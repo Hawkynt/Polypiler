@@ -196,9 +196,13 @@ public sealed class KatTests {
       return number;
     if (target == typeof(float))
       return (float)number;
+    // A translation that takes no Number there, a BigInteger of a setter whose typeof test of a Number it dropped, is told by name, not by a cast that traps (#2850).
+    var integer = Nullable.GetUnderlyingType(target) ?? target;
+    if (!integer.IsPrimitive)
+      Assert.Fail(FormattableString.Invariant($"the number {number} is given where the translation takes {target.Name}, which no Number is"));
     if (number != Math.Floor(number))
-      Assert.Fail(FormattableString.Invariant($"the number {number} is given where the translation takes an integer {target.Name}"));
-    return Convert.ChangeType(number, target, CultureInfo.InvariantCulture);
+      Assert.Fail(FormattableString.Invariant($"the number {number} is given where the translation takes an integer {integer.Name}"));
+    return Convert.ChangeType(number, integer, CultureInfo.InvariantCulture);
   }
 
   /// <summary>Elements as an array or a list of the element type the target has.</summary>

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 
 namespace Polypiler.Tooling.Toolchains;
@@ -124,9 +125,25 @@ public sealed class ProcessRunner : IProcessRunner {
   /// <returns>The processor time, or <see langword="null"/>.</returns>
   public static TimeSpan? Used(Process process) {
     ArgumentNullException.ThrowIfNull(process);
+    return Reading(() => process.TotalProcessorTime, () => process.WaitForExit(Sampling));
+  }
+
+  /// <summary>
+  /// A reading of the processor time that may meet the end of the process: Linux answers it with a
+  /// <see cref="Win32Exception"/>, no such process, where .NET has not noted the end yet (#4224).
+  /// </summary>
+  /// <param name="read">Reads the processor time.</param>
+  /// <param name="ended">Whether the process has ended, asked where the system refused the reading.</param>
+  /// <returns>The processor time, or <see langword="null"/> once the process has ended.</returns>
+  /// <exception cref="Win32Exception">The system refuses the time of a process that still runs.</exception>
+  public static TimeSpan? Reading(Func<TimeSpan> read, Func<bool> ended) {
+    ArgumentNullException.ThrowIfNull(read);
+    ArgumentNullException.ThrowIfNull(ended);
     try {
-      return process.TotalProcessorTime;
+      return read();
     } catch (InvalidOperationException) {
+      return null;
+    } catch (Win32Exception) when (ended()) {
       return null;
     }
   }

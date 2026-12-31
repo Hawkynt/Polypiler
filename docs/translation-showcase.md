@@ -62008,34 +62008,11 @@ public class StaticsShowcase {
 ```cpp
 #include "statics_showcase.hpp"
 #include <array>
-#include <cstddef>
-#include <stdexcept>
 
 namespace statics_showcase {
 
 namespace {
 
-[[noreturn]] void ply_throw_index() {
-  throw std::out_of_range("index out of range");
-}
-template <typename C>
-inline auto ply_at(C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
-  if (index < 0 || static_cast<std::size_t>(index) >= arr.size())
-    ply_throw_index();
-  return arr[static_cast<std::size_t>(index)];
-}
-template <typename C>
-inline auto ply_at(const C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
-  if (index < 0 || static_cast<std::size_t>(index) >= arr.size())
-    ply_throw_index();
-  return arr[static_cast<std::size_t>(index)];
-}
-
-} // namespace
-
-namespace {
-
-const std::int32_t ply_c_salt = 7;
 constexpr std::array<std::int32_t, 4> ply_c_weights = {3, 5, 11, 17};
 std::int32_t ply_g_counter = 1;
 
@@ -62043,7 +62020,7 @@ std::int32_t ply_g_counter = 1;
 
 std::int32_t next_weighted(std::int32_t index) {
   std::int32_t slot = index & 3;
-  std::int32_t value = static_cast<std::int32_t>((static_cast<std::uint32_t>(ply_g_counter) * static_cast<std::uint32_t>(ply_at(ply_c_weights, slot))) + 7u);
+  std::int32_t value = static_cast<std::int32_t>((static_cast<std::uint32_t>(ply_g_counter) * static_cast<std::uint32_t>(ply_c_weights[slot])) + 7u);
   ply_g_counter += 1u;
   return value;
 }
@@ -88164,7 +88141,7 @@ go 1.27
 
 </details>
 
-> **Refused by:** `kotlin` (`kotlin2.0`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.0' (function 'Run'); `kotlin2.0-jvm11`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.0-jvm11' (function 'Run'); `kotlin2.0-jvm17`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.0-jvm17' (function 'Run'); `kotlin2.0-jvm21`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.0-jvm21' (function 'Run'); `kotlin2.1`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.1' (function 'Run'); `kotlin2.1-jvm11`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.1-jvm11' (function 'Run'); `kotlin2.1-jvm17`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.1-jvm17' (function 'Run'); `kotlin2.1-jvm21`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.1-jvm21' (function 'Run'); `kotlin2.2`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.2' (function 'Run'); `kotlin2.2-jvm11`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.2-jvm11' (function 'Run'); `kotlin2.2-jvm17`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.2-jvm17' (function 'Run'); `kotlin2.2-jvm21`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.2-jvm21' (function 'Run'); `kotlin2.3`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.3' (function 'Run'); `kotlin2.3-jvm11`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.3-jvm11' (function 'Run'); `kotlin2.3-jvm17`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.3-jvm17' (function 'Run'); `kotlin2.3-jvm21`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.3-jvm21' (function 'Run'); `kotlin2.4`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.4' (function 'Run'); `kotlin2.4-jvm11`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.4-jvm11' (function 'Run'); `kotlin2.4-jvm17`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.4-jvm17' (function 'Run'); `kotlin2.4-jvm21`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.4-jvm21' (function 'Run')); `powerbasic` (`powerbasic/pb35`: `PLY1251`: 'Lambda' cannot be expressed in PowerBASIC profile 'powerbasic/pb35' (function 'Run'); `powerbasic/pb36`: `PLY1251`: 'Lambda' cannot be expressed in PowerBASIC profile 'powerbasic/pb36' (function 'Run'))
+> **Refused by:** `kotlin` (`kotlin2.0`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.0' (function 'Run'); `kotlin2.0-jvm11`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.0-jvm11' (function 'Run'); `kotlin2.0-jvm17`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.0-jvm17' (function 'Run'); `kotlin2.0-jvm21`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.0-jvm21' (function 'Run'); `kotlin2.1`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.1' (function 'Run'); `kotlin2.1-jvm11`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.1-jvm11' (function 'Run'); `kotlin2.1-jvm17`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.1-jvm17' (function 'Run'); `kotlin2.1-jvm21`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.1-jvm21' (function 'Run'); `kotlin2.2`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.2' (function 'Run'); `kotlin2.2-jvm11`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.2-jvm11' (function 'Run'); `kotlin2.2-jvm17`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.2-jvm17' (function 'Run'); `kotlin2.2-jvm21`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.2-jvm21' (function 'Run'); `kotlin2.3`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.3' (function 'Run'); `kotlin2.3-jvm11`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.3-jvm11' (function 'Run'); `kotlin2.3-jvm17`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.3-jvm17' (function 'Run'); `kotlin2.3-jvm21`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.3-jvm21' (function 'Run'); `kotlin2.4`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.4' (function 'Run'); `kotlin2.4-jvm11`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.4-jvm11' (function 'Run'); `kotlin2.4-jvm17`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.4-jvm17' (function 'Run'); `kotlin2.4-jvm21`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.4-jvm21' (function 'Run')); `powerbasic` (`powerbasic/pb35`: `PLY1251`: a lambda of 'Run' captures the variable 'acc', which is assigned: a function value of PowerBASIC profile 'powerbasic/pb35' holds a copy of what it captures; `powerbasic/pb36`: `PLY1251`: a lambda of 'Run' captures the variable 'acc', which is assigned: a function value of PowerBASIC profile 'powerbasic/pb36' holds a copy of what it captures)
 
 ## Callbacks & Delegates
 
@@ -112859,7 +112836,7 @@ std::int32_t run(const std::vector<std::int32_t>& values) {
       list.push_back(v);
     }
     std::string bucket = (v >= 0) ? std::string("pos") : std::string("neg");
-    std::int32_t current = static_cast<std::int32_t>(0);
+    std::int32_t current = 0;
     if (counts.contains_key(bucket)) {
       current = counts.get(bucket);
       counts.put(bucket, static_cast<std::int32_t>(static_cast<std::uint32_t>(current) + 1u));
@@ -112870,7 +112847,7 @@ std::int32_t run(const std::vector<std::int32_t>& values) {
   }
   std::int32_t pos = 0;
   std::string t8 = "pos";
-  std::int32_t p = static_cast<std::int32_t>(0);
+  std::int32_t p = 0;
   if (counts.contains_key(t8)) {
     p = counts.get(t8);
     pos = p;
@@ -113570,7 +113547,7 @@ func Run(values []int32) int32 {
 			counts[bucket] = 1
 		}
 	}
-	var t8 string = "pos"
+	t8 := "pos"
 	var pos int32
 	if p, ok := counts[t8]; ok {
 		pos = p
@@ -113623,7 +113600,7 @@ func Run(values []int32) int32 {
 			counts[bucket] = 1
 		}
 	}
-	var t8 string = "pos"
+	t8 := "pos"
 	var pos int32
 	if p, ok := counts[t8]; ok {
 		pos = p
@@ -113676,7 +113653,7 @@ func Run(values []int32) int32 {
 			counts[bucket] = 1
 		}
 	}
-	var t8 string = "pos"
+	t8 := "pos"
 	var pos int32
 	if p, ok := counts[t8]; ok {
 		pos = p
@@ -113729,7 +113706,7 @@ func Run(values []int32) int32 {
 			counts[bucket] = 1
 		}
 	}
-	var t8 string = "pos"
+	t8 := "pos"
 	var pos int32
 	if p, ok := counts[t8]; ok {
 		pos = p
@@ -113782,7 +113759,7 @@ func Run(values []int32) int32 {
 			counts[bucket] = 1
 		}
 	}
-	var t8 string = "pos"
+	t8 := "pos"
 	var pos int32
 	if p, ok := counts[t8]; ok {
 		pos = p
@@ -113835,7 +113812,7 @@ func Run(values []int32) int32 {
 			counts[bucket] = 1
 		}
 	}
-	var t8 string = "pos"
+	t8 := "pos"
 	var pos int32
 	if p, ok := counts[t8]; ok {
 		pos = p
@@ -113856,7 +113833,7 @@ go 1.27
 
 </details>
 
-> **Refused by:** `kotlin` (`kotlin2.0`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.0' (function 'Run'); `kotlin2.0-jvm11`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.0-jvm11' (function 'Run'); `kotlin2.0-jvm17`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.0-jvm17' (function 'Run'); `kotlin2.0-jvm21`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.0-jvm21' (function 'Run'); `kotlin2.1`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.1' (function 'Run'); `kotlin2.1-jvm11`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.1-jvm11' (function 'Run'); `kotlin2.1-jvm17`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.1-jvm17' (function 'Run'); `kotlin2.1-jvm21`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.1-jvm21' (function 'Run'); `kotlin2.2`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.2' (function 'Run'); `kotlin2.2-jvm11`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.2-jvm11' (function 'Run'); `kotlin2.2-jvm17`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.2-jvm17' (function 'Run'); `kotlin2.2-jvm21`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.2-jvm21' (function 'Run'); `kotlin2.3`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.3' (function 'Run'); `kotlin2.3-jvm11`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.3-jvm11' (function 'Run'); `kotlin2.3-jvm17`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.3-jvm17' (function 'Run'); `kotlin2.3-jvm21`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.3-jvm21' (function 'Run'); `kotlin2.4`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.4' (function 'Run'); `kotlin2.4-jvm11`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.4-jvm11' (function 'Run'); `kotlin2.4-jvm17`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.4-jvm17' (function 'Run'); `kotlin2.4-jvm21`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.4-jvm21' (function 'Run')); `powerbasic` (`powerbasic/pb35`: `PLY1251`: 'Collection' cannot be expressed in PowerBASIC profile 'powerbasic/pb35' (function 'Run'); `powerbasic/pb36`: `PLY1251`: 'Collection' cannot be expressed in PowerBASIC profile 'powerbasic/pb36' (function 'Run'))
+> **Refused by:** `kotlin` (`kotlin2.0`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.0' (function 'Run'); `kotlin2.0-jvm11`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.0-jvm11' (function 'Run'); `kotlin2.0-jvm17`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.0-jvm17' (function 'Run'); `kotlin2.0-jvm21`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.0-jvm21' (function 'Run'); `kotlin2.1`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.1' (function 'Run'); `kotlin2.1-jvm11`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.1-jvm11' (function 'Run'); `kotlin2.1-jvm17`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.1-jvm17' (function 'Run'); `kotlin2.1-jvm21`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.1-jvm21' (function 'Run'); `kotlin2.2`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.2' (function 'Run'); `kotlin2.2-jvm11`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.2-jvm11' (function 'Run'); `kotlin2.2-jvm17`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.2-jvm17' (function 'Run'); `kotlin2.2-jvm21`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.2-jvm21' (function 'Run'); `kotlin2.3`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.3' (function 'Run'); `kotlin2.3-jvm11`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.3-jvm11' (function 'Run'); `kotlin2.3-jvm17`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.3-jvm17' (function 'Run'); `kotlin2.3-jvm21`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.3-jvm21' (function 'Run'); `kotlin2.4`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.4' (function 'Run'); `kotlin2.4-jvm11`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.4-jvm11' (function 'Run'); `kotlin2.4-jvm17`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.4-jvm17' (function 'Run'); `kotlin2.4-jvm21`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.4-jvm21' (function 'Run')); `powerbasic` (`powerbasic/pb35`: `PLY1251`: 'the list operation SetNew on set<i32, slotreuse>' cannot be expressed in PowerBASIC profile 'powerbasic/pb35' (function 'Run'); `powerbasic/pb36`: `PLY1251`: 'the list operation SetNew on set<i32, slotreuse>' cannot be expressed in PowerBASIC profile 'powerbasic/pb36' (function 'Run'))
 
 ## Iterators & Lazy Sequences
 
@@ -119394,49 +119371,140 @@ IF EXIST _PLY.BAT DEL _PLY.BAT
 
 ```text
 // classfile version 65.0
-public final class IteratorsShowcase$Iter_EvensUpTo_1 implements IteratorsShowcase$Seq {
-  public final I p0;
+public class IteratorsShowcase$Cursor_I implements java/util/Iterator {
+  public I current;
+  private I ahead;
+  public advance()Z;
+  public close()V;
+  public <init>()V;
+    Code: stack=1, locals=1
+      0: aload_0
+      1: invokespecial // Method java/lang/Object.<init>:()V
+      4: return
+  public hasNext()Z;
+    Code: stack=2, locals=1
+      0: aload_0
+      1: getfield // Field IteratorsShowcase$Cursor_I.ahead:I
+      4: ifne 23
+      7: aload_0
+      8: aload_0
+      9: invokevirtual // Method IteratorsShowcase$Cursor_I.advance:()Z
+      12: ifeq 19
+      15: iconst_1
+      16: goto 20
+      19: iconst_2
+      20: putfield // Field IteratorsShowcase$Cursor_I.ahead:I
+      23: aload_0
+      24: getfield // Field IteratorsShowcase$Cursor_I.ahead:I
+      27: iconst_1
+      28: iand
+      29: ireturn
+  public next()Ljava/lang/Object;;
+    Code: stack=2, locals=1
+      0: aload_0
+      1: invokevirtual // Method IteratorsShowcase$Cursor_I.hasNext:()Z
+      4: ifne 15
+      7: new // class java/util/NoSuchElementException
+      10: dup
+      11: invokespecial // Method java/util/NoSuchElementException.<init>:()V
+      14: athrow
+      15: aload_0
+      16: iconst_0
+      17: putfield // Field IteratorsShowcase$Cursor_I.ahead:I
+      20: aload_0
+      21: getfield // Field IteratorsShowcase$Cursor_I.current:I
+      24: invokestatic // Method java/lang/Integer.valueOf:(I)Ljava/lang/Integer;
+      27: areturn
+}
+
+// classfile version 65.0
+public final class IteratorsShowcase$Iter_EvensUpTo_1 extends IteratorsShowcase$Cursor_I implements IteratorsShowcase$Seq_I {
+  private final I p0;
+  private I state;
+  private I l1;
+  private I l2;
   public <init>(I)V;
     Code: stack=2, locals=2
       0: aload_0
-      1: invokespecial // Method java/lang/Object.<init>:()V
+      1: invokespecial // Method IteratorsShowcase$Cursor_I.<init>:()V
       4: aload_0
       5: iload_1
       6: putfield // Field IteratorsShowcase$Iter_EvensUpTo_1.p0:I
       9: return
-  public enumerate()Ljava/util/ArrayList;;
-    Code: stack=2, locals=4
-      0: new // class java/util/ArrayList
+  public cursor()LIteratorsShowcase$Cursor_I;;
+    Code: stack=3, locals=1
+      0: new // class IteratorsShowcase$Iter_EvensUpTo_1
       3: dup
-      4: invokespecial // Method java/util/ArrayList.<init>:()V
-      7: astore_1
-      8: aload_0
-      9: getfield // Field IteratorsShowcase$Iter_EvensUpTo_1.p0:I
-      12: istore_2
-      13: iconst_0
-      14: istore_3
-      15: iload_3
-      16: iload_2
-      17: if_icmpgt 43
-      20: iload_3
-      21: bipush 100
-      23: if_icmple 28
-      26: aload_1
-      27: areturn
-      28: aload_1
-      29: iload_3
-      30: invokestatic // Method java/lang/Integer.valueOf:(I)Ljava/lang/Integer;
-      33: invokevirtual // Method java/util/ArrayList.add:(Ljava/lang/Object;)Z
-      36: pop
-      37: iinc 3, 2
-      40: goto 15
-      43: aload_1
-      44: areturn
+      4: aload_0
+      5: getfield // Field IteratorsShowcase$Iter_EvensUpTo_1.p0:I
+      8: invokespecial // Method IteratorsShowcase$Iter_EvensUpTo_1.<init>:(I)V
+      11: areturn
+  public advance()Z;
+    Code: stack=3, locals=3
+      0: goto 53
+      3: aload_0
+      4: getfield // Field IteratorsShowcase$Iter_EvensUpTo_1.p0:I
+      7: istore_1
+      8: iconst_0
+      9: istore_2
+      10: iload_2
+      11: iload_1
+      12: if_icmpgt 51
+      15: iload_2
+      16: bipush 100
+      18: if_icmple 23
+      21: iconst_0
+      22: ireturn
+      23: aload_0
+      24: iload_2
+      25: putfield // Field IteratorsShowcase$Cursor_I.current:I
+      28: aload_0
+      29: iload_1
+      30: putfield // Field IteratorsShowcase$Iter_EvensUpTo_1.l1:I
+      33: aload_0
+      34: iload_2
+      35: putfield // Field IteratorsShowcase$Iter_EvensUpTo_1.l2:I
+      38: aload_0
+      39: iconst_1
+      40: putfield // Field IteratorsShowcase$Iter_EvensUpTo_1.state:I
+      43: iconst_1
+      44: ireturn
+      45: iinc 2, 2
+      48: goto 10
+      51: iconst_0
+      52: ireturn
+      53: aload_0
+      54: getfield // Field IteratorsShowcase$Iter_EvensUpTo_1.state:I
+      57: aload_0
+      58: iconst_m1
+      59: putfield // Field IteratorsShowcase$Iter_EvensUpTo_1.state:I
+      62: tableswitch { 0->86, 1->89, default->84 }
+      84: iconst_0
+      85: ireturn
+      86: goto 3
+      89: aload_0
+      90: getfield // Field IteratorsShowcase$Iter_EvensUpTo_1.l1:I
+      93: istore_1
+      94: aload_0
+      95: getfield // Field IteratorsShowcase$Iter_EvensUpTo_1.l2:I
+      98: istore_2
+      99: goto 45
+  public close()V;
+    Code: stack=2, locals=1
+      0: aload_0
+      1: iconst_m1
+      2: putfield // Field IteratorsShowcase$Iter_EvensUpTo_1.state:I
+      5: return
 }
 
 // classfile version 65.0
-public class IteratorsShowcase$Seq {
-  public enumerate()Ljava/util/ArrayList;;
+public class IteratorsShowcase$Seq_I implements java/lang/Iterable {
+  public cursor()LIteratorsShowcase$Cursor_I;;
+  public iterator()Ljava/util/Iterator;;
+    Code: stack=1, locals=1
+      0: aload_0
+      1: invokeinterface // Method IteratorsShowcase$Seq_I.cursor:()LIteratorsShowcase$Cursor_I;
+      6: areturn
 }
 
 // classfile version 65.0
@@ -119446,7 +119514,7 @@ public class IteratorsShowcase {
       0: aload_0
       1: invokespecial // Method java/lang/Object.<init>:()V
       4: return
-  static EvensUpTo(I)LIteratorsShowcase$Seq;;
+  static EvensUpTo(I)LIteratorsShowcase$Seq_I;;
     Code: stack=3, locals=1
       0: new // class IteratorsShowcase$Iter_EvensUpTo_1
       3: dup
@@ -119454,38 +119522,31 @@ public class IteratorsShowcase {
       5: invokespecial // Method IteratorsShowcase$Iter_EvensUpTo_1.<init>:(I)V
       8: areturn
   public static SumEvens(I)I;
-    Code: stack=2, locals=6
+    Code: stack=2, locals=5
       0: iconst_0
       1: istore_1
       2: iload_0
-      3: invokestatic // Method IteratorsShowcase.EvensUpTo:(I)LIteratorsShowcase$Seq;
-      6: invokeinterface // Method IteratorsShowcase$Seq.enumerate:()Ljava/util/ArrayList;
+      3: invokestatic // Method IteratorsShowcase.EvensUpTo:(I)LIteratorsShowcase$Seq_I;
+      6: invokeinterface // Method IteratorsShowcase$Seq_I.cursor:()LIteratorsShowcase$Cursor_I;
       11: astore_3
       12: aload_3
-      13: invokevirtual // Method java/util/ArrayList.size:()I
-      16: istore 5
-      18: iconst_0
-      19: istore 4
-      21: iload 4
-      23: iload 5
-      25: if_icmpge 54
-      28: aload_3
-      29: iload 4
-      31: invokevirtual // Method java/util/ArrayList.get:(I)Ljava/lang/Object;
-      34: checkcast // class java/lang/Integer
-      37: invokevirtual // Method java/lang/Integer.intValue:()I
-      40: istore_2
-      41: iload_1
-      42: iload_2
-      43: iadd
-      44: istore_1
-      45: iload 4
-      47: iconst_1
-      48: iadd
-      49: istore 4
-      51: goto 21
-      54: iload_1
-      55: ireturn
+      13: invokevirtual // Method IteratorsShowcase$Cursor_I.advance:()Z
+      16: ifeq 40
+      19: aload_3
+      20: getfield // Field IteratorsShowcase$Cursor_I.current:I
+      23: istore_2
+      24: iload_1
+      25: iload_2
+      26: iadd
+      27: istore_1
+      28: goto 12
+      31: astore 4
+      33: aload_3
+      34: invokevirtual // Method IteratorsShowcase$Cursor_I.close:()V
+      37: aload 4
+      39: athrow
+      40: iload_1
+      41: ireturn
 }
 ```
 
@@ -139378,45 +139439,45 @@ public class ExceptionsAndUsingShowcase {
       66: getfield // Field ScopeTracker.Closed:I
       69: iadd
       70: istore_2
-      71: goto 139
+      71: goto 140
       74: astore 7
       76: aload 7
       78: instanceof // class DomainException
-      81: ifeq 117
+      81: ifeq 118
       84: aload 7
       86: checkcast // class DomainException
-      89: dup
-      90: astore 8
-      92: astore 4
-      94: aload 4
-      96: invokevirtual // Method java/lang/Throwable.getMessage:()Ljava/lang/String;
-      99: invokevirtual // Method java/lang/String.length:()I
-      102: ifle 117
-      105: iconst_m1
-      106: istore_2
-      107: iload_2
-      108: aload_1
-      109: getfield // Field ScopeTracker.Closed:I
-      112: iadd
-      113: istore_2
-      114: goto 139
-      117: iload_2
-      118: aload_1
-      119: getfield // Field ScopeTracker.Closed:I
-      122: iadd
-      123: istore_2
-      124: aload 7
-      126: athrow
-      127: astore 9
-      129: iload_2
-      130: aload_1
-      131: getfield // Field ScopeTracker.Closed:I
-      134: iadd
-      135: istore_2
-      136: aload 9
-      138: athrow
-      139: iload_2
-      140: ireturn
+      89: astore 8
+      91: aload 8
+      93: astore 4
+      95: aload 4
+      97: invokevirtual // Method java/lang/Throwable.getMessage:()Ljava/lang/String;
+      100: invokevirtual // Method java/lang/String.length:()I
+      103: ifle 118
+      106: iconst_m1
+      107: istore_2
+      108: iload_2
+      109: aload_1
+      110: getfield // Field ScopeTracker.Closed:I
+      113: iadd
+      114: istore_2
+      115: goto 140
+      118: iload_2
+      119: aload_1
+      120: getfield // Field ScopeTracker.Closed:I
+      123: iadd
+      124: istore_2
+      125: aload 7
+      127: athrow
+      128: astore 9
+      130: iload_2
+      131: aload_1
+      132: getfield // Field ScopeTracker.Closed:I
+      135: iadd
+      136: istore_2
+      137: aload 9
+      139: athrow
+      140: iload_2
+      141: ireturn
 }
 
 // classfile version 65.0
@@ -139496,7 +139557,7 @@ std::int32_t evaluate(std::int32_t value) {
         result = static_cast<std::int32_t>(static_cast<std::uint32_t>(value) * 2u);
       }
     } catch (const DomainException& e) {
-      if (!(static_cast<std::int32_t>(std::string(e.what()).size()) > 0)) throw;
+      if (std::string(e.what()).empty()) throw;
       result = -1;
     }
   }

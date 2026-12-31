@@ -34,8 +34,11 @@ and every column, so a diagnostic points at the line of the file it is about.
 
 The modules share one scope. `B.x` and a destructured `const { x } = B` are the declaration of `x`
 in the module `B` is; a module whose export is one object - `module.exports = OpCodes` - is reached
-through that object, under its own name. Refused by name: a name two modules declare, a destructured
-export under another name, a module used as a value, an export that is no name of its module, a
+through that object, under its own name. A name two modules declare is renamed apart in the one that
+does not export it (#1376). Where both export it, it is renamed in the one that is not the entry and
+whose export no module refers to, and its export keeps the name: `return { square }` becomes
+`return { square: square_2 }` (#3794). Refused by name: a name two modules export where neither can
+be renamed that way, a destructured export under another name, a module used as a value, an export that is no name of its module, a
 member the module does not export, a required file that is destructured, cannot be read or is no
 module, a cycle of required files, and a factory its wrapper does not call with what it requires.
 

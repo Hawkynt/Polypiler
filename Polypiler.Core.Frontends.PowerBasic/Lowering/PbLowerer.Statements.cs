@@ -205,6 +205,8 @@ internal sealed partial class PbLowerer {
         break;
       case PbIncrement increment: {
         var place = this.Target(increment.Target);
+        if (place.Fields is not null)
+          throw this.Unresolved(at, $"type mismatch: {(increment.Decrement ? "DECR" : "INCR")} of a {place.Type}");
         var amount = increment.Amount is { } written ? this.Expression(written) : new PbValue(new IrConst(IrType.I16, 1), PbType.Integer);
         var value = this.Operate(increment.Decrement ? "-" : "+", this.Read(place), amount, at);
         this.Store(place, value, at, into);
@@ -273,6 +275,9 @@ internal sealed partial class PbLowerer {
         break;
       case PbUnsupported unsupported:
         throw this.Unsupported(at, unsupported.Construct);
+      case PbAsm asm:
+        this.Asm(asm, into);
+        break;
       case PbRaise or PbErrClear or PbExitFar:
         this.ErrorStatement(statement, into);
         break;
@@ -302,13 +307,19 @@ internal sealed partial class PbLowerer {
 
   private void Assign(PbAssign assign, List<IrStmt> into) {
     var place = this.Target(assign.Target);
+    if (IsNullable(place)) {
+      this.AssignNullable(place, assign, into);
+      return;
+    }
+
     if (place.Fields is not null) {
-      // A record is assigned field by field.
-      var source = this.PlaceOf(assign.Value);
-      if (source?.Type.Record != place.Type.Record)
+      // A record is assigned field by field, a pb36 nullable's value once it is known to hold one.
+      var source = this.WholeRecord(assign.Value);
+      if (source?.Place.Type.Record != place.Type.Record)
         throw this.Unresolved(assign.At, $"type mismatch: a {place.Type} is assigned something else");
       into.AddRange(this.TakePending());
-      into.AddRange(Leaves(place).Zip(Leaves(source!), (target, value) => target.Store(value.Load())));
+      into.AddRange(source!.Value.Check);
+      CopyRecord(source.Value.Place, place, into);
       return;
     }
 
@@ -506,17 +517,11 @@ internal sealed partial class PbLowerer {
         return;
       }
 
-      var condition = this.LoopCondition(loop);
-      var pending = this.TakePending();
-      var body = this.Block(loop.Body);
-      if (!loop.PreTest) {
-        into.Add(new IrDoWhile(new IrBlock([.. body, .. pending]), condition));
-      } else if (pending.Count == 0) {
-        into.Add(new IrWhile(condition, new IrBlock(body)));
-      } else {
-        // A condition that needs statements is tested inside the loop, after them.
-        into.Add(new IrWhile(Truth(true), new IrBlock([.. pending, new IrIf(Not(condition), new IrBlock([new IrBreak()]), null), .. body])));
-      }
+      // The statements a condition needs run each time it is tested.
+      var tested = this.LoopCondition(loop);
+      var condition = After(this.TakePending(), tested);
+      var body = new IrBlock(this.Block(loop.Body));
+      into.Add(loop.PreTest ? new IrWhile(condition, body) : new IrDoWhile(body, condition));
     } finally {
       this._loops.RemoveAt(this._loops.Count - 1);
     }
@@ -835,6 +840,12 @@ internal sealed partial class PbLowerer {
   /// <summary><c>DIM</c> of a dynamic array allocates it; <c>REDIM</c> allocates it anew, <c>PRESERVE</c> keeping the elements that fit.</summary>
   private void Dim(PbDim dim, List<IrStmt> into) {
     foreach (var variable in dim.Variables) {
+      if (variable.Initializer is { } initializer) {
+        // pb36's DIM x [AS type] = value (#4143): the scope has declared the variable, here it takes its value
+        this.Lower(new PbAssign(new PbName(variable.Name, variable.Suffix, variable.At), initializer, variable.At), into);
+        continue;
+      }
+
       if (dim.Kind == PbDeclareKind.Shared || !(variable.IsArray || dim.Kind == PbDeclareKind.ReDim) || variable.Bounds.Count == 0)
         continue;
       var array = (variable.Type is null ? this.ArrayOf(variable.Name, variable.Suffix) : this._scope.Arrays.GetValueOrDefault(PbScope.Key(variable.Name, this.TypeOf(variable.Name, variable.Suffix, variable.Type, variable.At)))) ?? throw this.Unresolved(variable.At, $"the array '{variable.Name}' is not declared");

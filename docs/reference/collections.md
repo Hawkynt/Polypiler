@@ -26,13 +26,22 @@ Related: [repository README](../../README.md) · [optional values](optional-valu
   insertion and doubles when the count passes three quarters of it, each bucket splitting into its
   low and high half in order; `Clear` keeps its size. A key's bucket is `h ^ (h >>> 16)` masked to
   the table, of Java's hash code: `String.hashCode`, an integer of 32 bits or fewer itself, a 64-bit
-  one `(int)(v ^ (v >>> 32))`, `true` 1231 and `false` 1237; no other key has this order. A ninth key
+  one `(int)(v ^ (v >>> 32))`, `true` 1231 and `false` 1237, an object of a class with a value
+  equality and no `Hash` of its own `31 * h + hash` folded over its `EqualityFields` from 0, as a
+  Kotlin data class's `hashCode` does (#2817), every field one of these keys or a `double` or a
+  `float` by the canonical bits Java's `Double.hashCode` and `Float.hashCode` take, a character by
+  its code, an optional one 0 when absent (`IrCollections.HasJavaHash`, `HasJavaFieldHash`); no
+  other key has this order. A ninth key
   in one bucket of a table of 64 or more would become a tree bin, whose order differs: it traps
   with `UnsupportedOperation`. A checked loop traps after any insertion, removal or clear. The
   interpreter and the C# backend keep this order; every other backend refuses a module that has it.
 - **Key equality**, one rule for both orders: integers and truth values by value, strings by code
-  unit, class references by identity, floating-point numbers by `Equals` - every NaN equals every
-  NaN, `+0` equals `-0`. Inserting a key equal to a present one keeps the **present key** and
+  unit, class references by identity - but an object of a class with a value equality
+  (`IrClassType.Equality`, a Kotlin data class, pair or triple, #2817) by that equality, hashed by the
+  class's `Hash` or its `EqualityFields`, also where the key type is a base class or an interface of it - floating-point numbers by `Equals` - every NaN equals every
+  NaN, `+0` equals `-0`. A map or a set keyed by value is written by the C# backend, whose `Dictionary`
+  and `HashSet` call the class's `Equals` and `GetHashCode`; every other backend refuses it, as it refuses
+  `JavaHash` (`IrCollections.CSharpOnlyKeyed`). Inserting a key equal to a present one keeps the **present key** and
   replaces the value. The JavaScript frontend inserts a floating-point key as `k + 0`, which is how
   a `Map` stores `-0` as `+0`.
 - **Enumeration** (`IrForEachCollection(collection, mode, element, value, body)`; the element of a
@@ -109,6 +118,7 @@ in one place are `PLY1105`.
 | --- | --- | --- |
 | `a[i]`, `a[i] = v`, `a[i] op= v`, `a[i]++`, `a.length` | `Get`, `Set`, `Count`; a read or write outside traps (caveat `js-oob-read`) | supported |
 | `a[i]` and `a[i] = v` of a list of objects outside it, as a cache `const hit = CACHE[m]; if (hit) return hit; CACHE[m] = made` (#3372) | the read is `i` in range `? Get : null`, unguarded at the variable of a loop the length bounds; a store past the end first `Add`s null references up to the index, so the holes read null, and a store far past the end grows the list | supported where the module never tells `null` from `undefined` at the value; a read whose value, or the variable it is declared or assigned to, meets `=== null`, `!== null`, `typeof`, or `=== undefined` where it may be null, stays the element itself, which traps outside the list as before, and a store into such a list keeps the trap past the end |
+| `kHat[(r + 3) % 4] = ByteCombineBits(…)`: a store past the end of an Array of arrays - typed arrays, Arrays of numbers - built by index (#3952) | a store past the end first `Add`s null references up to the index; the element type takes `undefined`, as the holes of a list of numbers do (#2732) | supported: indexing a hole traps, as JavaScript throws a TypeError on an element of undefined; a strict or loose comparison, a test for truth, a variable or a parameter, a stated one as well, sees the hole as `undefined`, never as `null`. `forEach`, `map`, `filter`, `flatMap`, `some`, `every`, `reduce`, `reduceRight` and `sort` of an Array of arrays or numbers that may have holes are `PLY1102`: JavaScript does not run the callback on a hole, and the list cannot tell one from a stored `undefined`; `find` and `findIndex` visit it |
 | `push`, `pop`, `splice(i, 1)`, `splice(i, 0, x)`, `a.length = 0`, `a[a.length] = x` | `Add`, `RemoveLast`, `RemoveAt`, `Insert`, `Clear`, `Add` | supported |
 | `a.length = n`, `this.q.length = k + 1` (#2738, #2806) | the list, then the length; one that is no integer from 0 to 2^32 - 1 throws the RangeError `Invalid array length` (ECMA-262 §10.4.2.4), which a `catch` catches; `RemoveAt` of the last element while the list is longer, then the `Add` of the elements `new Array(n)` of the list holds - the value a new array holds, the null reference for objects - where JavaScript has holes; a list of records, for which there is no such value, throws the RangeError of a store past the end of a list (#2732) | supported; `a.length += 1` is refused |
 | `push(...a)`, `push(x, ...a, ...b)`, `a.push.apply(a, b)` (#2342) | the arguments into one array, left to right, as an array literal spreads them; then `Add` of each element | supported |
@@ -212,11 +222,12 @@ the type may get shorter, also in a function that is called.
 ## Go backend
 
 A list is a pointer to a slice, `*[]T`, which `append`, the index, `range` and the package `slices`
-work on ([Go backend](../architecture/GO-BACKEND.md#lists), #2890). A checked loop whose body may
-change a list of the type is `PLY2160`. Maps and sets are Go's `map`, or, where a loop of the module walks
-one of the type or a key may be a NaN, a map of entries linked in the order of insertion
-([Go backend](../architecture/GO-BACKEND.md#maps-and-sets), #3088). A loop in .NET's order over a map the
-module removes from, and a checked loop whose body may insert, are `PLY2160`.
+work on ([Go backend](../architecture/GO-BACKEND.md#lists), #2890). A checked loop that may take a step
+behind a change of a list of the type is `PLY2160`; one that is left behind the change is a loop as any other
+(#4439). Maps and sets are Go's `map`, or, where a loop of the module walks one of the type or a key may be a
+NaN, a map of entries linked in the order of insertion ([Go backend](../architecture/GO-BACKEND.md#maps-and-sets),
+#3088); where the module removes from a map in .NET's order that it walks, a slice of slots with the freed ones
+taken again (#4441). A checked loop that may take a step behind an insertion is `PLY2160`.
 
 ## Visual Basic .NET backend
 

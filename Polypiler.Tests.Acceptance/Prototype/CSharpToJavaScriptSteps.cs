@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
+using Polypiler.Backends.Testing;
 using Polypiler.Core.IR;
 using Polypiler.Prototype.Testing;
 using Polypiler.Tests.Acceptance.Support;
@@ -236,11 +237,27 @@ public sealed class CSharpToJavaScriptSteps(PrototypeScenario scenario) {
     Assert.That(Toolchain.NodeOutcomes(this.Output, this.Module, [decode], true).Single(), Is.EqualTo("6 | [2,1,2,3,128,9,255,5] | [1,2,3,9,9,9,0,0]"));
   }
 
-  /// <summary>Takes a class with a constant table and a method that writes to it.</summary>
-  [Given(@"^a class with ""public static readonly uint\[\] (\w+) = \{ 1, 2 \};"" and a method assigning \1\[0\]$")]
-  public void ClassWritingATable(string table) {
+  /// <summary>Takes a class with a public table and a method that writes to it.</summary>
+  [Given(@"^a class with ""public static ((?:readonly )?)uint\[\] (\w+) = \{ 1, 2 \};"" and a method assigning \2\[0\]$")]
+  public void ClassWritingATable(string modifier, string table) {
     this._table = table;
-    scenario.Snippet($"public static readonly uint[] {table} = {{ 1, 2 }}; public static void F() {{ {table}[0] = 3; }}");
+    scenario.Snippet($"public static {modifier}uint[] {table} = {{ 1, 2 }}; public static void F() {{ {table}[0] = 3; }}");
+  }
+
+  /// <summary>The function under the name of the table gives the one array, before and after the method wrote to it; the C# compiler's build has the same elements in the field.</summary>
+  [Then(@"^node gives (\[.*\]) for (\w+)\(\) before F\(\) and (\[.*\]) after it, as \.NET does$")]
+  public void TableShowsTheWrite(string before, string table, string after) {
+    var show = new PrototypeCall(table, []);
+    var write = new PrototypeCall("F", []);
+    string[] expected = [before.Replace(" ", ""), "void", after.Replace(" ", "")];
+    Assert.That(Toolchain.NodeOutcomes(this.Output, this.Module, [show, write, show], true), Is.EqualTo(expected));
+
+    var built = GeneratedCSharp.Compile(File.ReadAllText(scenario.Workspace.Resolve(scenario.Source)), false);
+    var field = built.Type(built.ClassName).GetField(table)!;
+    var array = (uint[])field.GetValue(null)!;
+    Assert.That($"[{string.Join(",", array)}]", Is.EqualTo(expected[0]));
+    built.Method("F").Invoke(null, null);
+    Assert.That($"[{string.Join(",", (uint[])field.GetValue(null)!)}]", Is.EqualTo(expected[2]));
   }
 
 }

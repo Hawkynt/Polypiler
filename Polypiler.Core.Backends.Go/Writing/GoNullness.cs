@@ -48,6 +48,12 @@ internal sealed partial class GoNullness {
 
   private sealed record Signature(string Text);
 
+  /// <summary>The text of every value of the dynamic type that holds one (#4392): which value it is read from is not known.</summary>
+  private static readonly Fact _texts = new(null, null, -1, typeof(IrVariantOf));
+
+  /// <summary>Whether a value of the dynamic type may hold <c>null</c> as its text.</summary>
+  public bool HoldsNullTexts => this._facts.Contains(_texts);
+
   private sealed class Reference(object value) {
 
     private readonly object _value = value;
@@ -133,7 +139,7 @@ internal sealed partial class GoNullness {
     _ => this.IsNullable(function, value) && !this._proven.Contains(value)
   };
 
-  /// <summary>Whether a reference to an object is known not to be <c>null</c> where it is read (#3855).</summary>
+  /// <summary>Whether a reference to an object (#3855) or an optional value is known not to be <c>null</c> where it is read.</summary>
   public bool IsProven(IrExpr value) => this._proven.Contains(value);
 
   private Fact? PlaceOf(string function, IrExpr value) => value switch {
@@ -147,6 +153,7 @@ internal sealed partial class GoNullness {
     IrInvoke { Type.IsArray: true } invoke => Of(invoke.Callee.Type, Result),
     IrArrayLoad load => this.ElementsOf(function, load.Array),
     IrRefLoad load => this.Of(function, load.Reference),
+    IrVariantValue { Tag: IrVariantTag.String } => _texts,
     _ => null
   };
 
@@ -188,6 +195,8 @@ internal sealed partial class GoNullness {
 
         foreach (var made in IrTree.Nodes(initializer).OfType<IrIntrinsic>())
           this.GiveElements(Package, made, given);
+
+        given.AddRange(IrTree.Nodes(initializer).OfType<IrVariantOf>().Where(made => made.Tag == IrVariantTag.String).Select(made => (Package, made.Value!, _texts)));
       }
 
     foreach (var type in module.Types.OfType<IrClassType>())
@@ -320,6 +329,9 @@ internal sealed partial class GoNullness {
           case IrIntrinsic made:
             this.GiveElements(function.Name, made, given);
             break;
+          case IrVariantOf { Tag: IrVariantTag.String, Value: var text }:
+            Give(text, _texts);
+            break;
           case IrLambda lambda:
             Value(lambda.Type, lambda.Parameters, parameter => this.Of(function.Name, parameter));
             this.Collect(function, lambda.Body, lambda, given, values);
@@ -347,7 +359,7 @@ internal sealed partial class GoNullness {
   }
 
   private void Test(string function, IrExpr tested, HashSet<IrLocal> elements) {
-    if (!(tested is IrLocalRef { Local: var local } && elements.Contains(local)) && this.PlaceOf(function, tested) is { } place)
+    if (!(tested is IrLocalRef { Local: var local } && elements.Contains(local)) && this.PlaceOf(function, tested) is { } place && place != _texts)
       this._facts.Add(place);
 
     if (tested is IrBind bind)

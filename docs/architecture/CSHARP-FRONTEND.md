@@ -38,6 +38,8 @@ flowchart LR
 | --- | --- |
 | [CSharpFrontend.cs](../../Polypiler.Core.Frontends.CSharp/CSharpFrontend.cs) | `Import`, Roslyn references, compiler diagnostics and the source list |
 | [Lowering.cs](../../Polypiler.Core.Frontends.CSharp/Lowering.cs) | The module, declarations, method bodies, expressions and type mapping |
+| [Globals/PartOrder.cs](../../Polypiler.Core.Frontends.CSharp/Globals/PartOrder.cs) | Static initializers whose value depends on the order of the files |
+| [Library/SourceFiles.cs](../../Polypiler.Core.Frontends.CSharp/Library/SourceFiles.cs) | The files of an import as a set, and the implicit usings of the SDK |
 | [Lowering.StaticClasses.cs](../../Polypiler.Core.Frontends.CSharp/Lowering.StaticClasses.cs) | The static classes of the files, the host among them and the names of the others' members |
 | [Lowering.NestedTypes.cs](../../Polypiler.Core.Frontends.CSharp/Objects/Lowering.NestedTypes.cs) | Types nested in a class: their names, where they stand and what they use of the classes around them |
 | [Lowering.ObjectArrays.cs](../../Polypiler.Core.Frontends.CSharp/Collections/Lowering.ObjectArrays.cs) | Arrays of objects of the source, and the arrays of a derived class that are refused as one |
@@ -58,8 +60,12 @@ flowchart LR
 
 ## Parsing, binding and the import boundary
 
-`CSharpFrontend.Import(path, source)` imports one file; the overload taking an ordered list of
-`CSharpSource` compiles several together. They hold static classes, each in one part or several,
+`CSharpFrontend.Import(path, source)` imports one file; the overloads taking a list of
+`CSharpSource` compile several together. Their order says nothing: they are sorted by path, ordinal,
+with `\` and `/` as one character, so the module is the same byte for byte. No file, or one path
+twice, is refused with `PLY1004`; a file without a declaration is ignored. A `global using` of any
+file holds for all, and `CSharpImportOptions.ImplicitUsings` adds the seven the .NET 10 SDK writes
+for `Microsoft.NET.Sdk`. An error is at the path, line and column of its own file. The files hold static classes, each in one part or several,
 beside or nested in one another, and supporting types, whose classes may have several parts too, beside or inside them and one another, or types alone. Namespaces and `using` directives are resolved by Roslyn.
 
 The host class is the first static class that is public, with every class around it, or the first
@@ -69,6 +75,12 @@ the source has that name, and is public in the module where it and its class are
 inside a class that holds objects is named so too and is never the host. The fields
 of the other classes are initialised before the host's, in source order; an initializer that reads a
 field initialised after it is refused, as is a native function outside the host.
+
+C# leaves the order of the parts of a type open. A static initializer that needs a static field or
+automatic property which a part in another file initialises - by its name, or through a method, an
+object or a class it uses - has one value for one order of the files and another for the other, so
+it is refused by name (`Globals/PartOrder.cs`, #4568), a `static readonly` field with a constant
+value included. A `const`, a function that is only kept, and parts of one file are as before.
 
 Files without a static class make a module of their classes, records, structs, interfaces and enums.
 It is named after the first public type, or the first where none is public, followed by `Module`:
