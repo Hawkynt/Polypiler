@@ -126,7 +126,7 @@ public sealed class CSharpHandedCursorTests {
 
   /// <summary>Test design 4: what stays refused.</summary>
   [TestCase("private static int G(Reader r) => r.Left; public static int F(int n) { var r = new Reader(Data); return G(r); }", "the ref struct Reader as a value")]
-  [TestCase("private static void G(out Reader r) => r = new Reader(Data); public static int F(int n) => n;", "out")]
+  [TestCase("private static void G(out Reader r) => r = new Reader(Data); public static int F(int n) => n;", "the ref struct Reader as a value")]
   [TestCase("private static int G(in Reader r) => r.Read(2); public static int F(int n) { var r = new Reader(Data); return G(in r); }", "a member that writes the ref struct Reader, called on a parameter that is only read")]
   [TestCase("private static int G(ref Reader a, ref Reader b) => a.Read(1) + b.Read(1); public static int F(int n) { var r = new Reader(Data); return G(ref r, ref r); }", "the ref struct Reader passed by reference twice in one call")]
   [TestCase("private static int G(ref Reader a, ref int b) => a.Calls + ++b; public static int F(int n) { var r = new Reader(Data); return G(ref r, ref r.Calls); }", "the ref struct Reader passed by reference twice in one call")]

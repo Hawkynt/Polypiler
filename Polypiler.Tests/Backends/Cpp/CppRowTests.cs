@@ -120,7 +120,7 @@ public sealed class CppRowTests {
   public void ATakenRowOnTheHeap_IsMoved([Values] CppStandard standard) {
     var source = Check(Moved, standard);
     Assert.Multiple(() => {
-      Assert.That(source, Does.Contain("a = std::move(ply_at(r, 0));").And.Contain("b = std::move(ply_at(r, 1));").And.Contain("return std::move(ply_at(r, 0));"));
+      Assert.That(source, Does.Contain("a = std::move(r[0]);").And.Contain("b = std::move(r[1]);").And.Contain("return std::move(r[0]);"));
       Assert.That(BehindTheHelpers(source), Does.Not.Contain("std::shared_ptr<").And.Not.Contain("std::array<"));
     });
   }

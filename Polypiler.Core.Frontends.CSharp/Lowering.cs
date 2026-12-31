@@ -69,6 +69,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     objects.RemoveAll(part => !StandsForItsClass(part));
     classes = this.HostLast(classes);
     var alone = this._class is null && this._diagnostics.Count == 0 ? this.TypeModule(parts) : "";
+    this.HoldStructs(structs, objects);
     this.NameNestedTypes([
       .. structs.Concat(objects).Select(part => part.Model.GetDeclaredSymbol(part.Type)!), .. enums.Select(part => part.Model.GetDeclaredSymbol(part.Type)!)
     ]);
@@ -170,6 +171,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     functions.AddRange(this._added.Values);
     functions = this.Instantiations(functions);
     functions.AddRange(this._tupleMakers);
+    functions.AddRange(this.OwnEqualities());
     if (this._diagnostics.Count == 0)
       this.RequireTypes(parts);
     if (this._diagnostics.Count == 0 && this._structConstants.Count > 0)
@@ -194,6 +196,8 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       module = module with { Caveats = [.. module.Caveats, CSharpFrontend.NullText] };
     if (this._sortsByComparison)
       module = module with { Caveats = [.. module.Caveats, CSharpFrontend.Sort] };
+    if (this._hidesMethod)
+      module = module with { Caveats = [.. module.Caveats, CSharpFrontend.MethodByReference] };
     if (this._diagnostics.Count == 0)
       this.Constructed(module);
 
@@ -272,7 +276,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
         => element is ExpressionElementSyntax single ? single.Expression : throw new UnsupportedException(element, element.Kind().ToString())),
       _ => throw new UnsupportedException(initializer, "an array initializer that is not a list of elements")
     };
-    return new IrIntrinsic(IrIntrinsicOp.ArrayOf, type, elements.Select(element => Convert(this.Value(element), type.Element!)).ToList());
+    return new IrIntrinsic(IrIntrinsicOp.ArrayOf, type, elements.Select(element => InArray(Convert(this.Value(element), type.Element!), type.Element!)).ToList());
   }
 
   /// <summary>What the source uses of a type of .NET that a module can declare itself, but not with that member (#4206).</summary>
@@ -345,8 +349,10 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       var parameterSymbol = symbol.Parameters[index];
       if (index < syntax.Count) {
         var parameter = syntax[index];
-        if (PassingOf(parameter) is [var passing, ..] && !IsListed(parameterSymbol) && !this.TakesByReference(symbol, receiver, parameter, parameterSymbol))
+        if (PassingOf(parameter) is [var passing, ..] && !IsListed(parameterSymbol) && !this.TakesByReference(symbol, receiver, parameter))
           throw new UnsupportedException(parameter, passing.Text);
+
+        this.RefuseGivenByField(parameterSymbol, parameter, (SyntaxNode?)block ?? expressionBody);
 
         if (parameterSymbol.IsOptional)
           Declare(defaults, this.DefaultOf(parameterSymbol, (SyntaxNode?)parameter.Default ?? parameter));
@@ -473,7 +479,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
     if (type is IArrayTypeSymbol { Rank: 1 } array) {
       var element = this.Map(array.ElementType, node);
-      if (element.IsNumeric || element == IrType.Bool || element.IsStruct || element.IsString || element.IsFunction || this.IsStandIn(element) || IsRow(element) || this.IsHeldTuple(element))
+      if (element.IsNumeric || element == IrType.Bool || element.IsStruct || element.IsString || element.IsFunction || this.IsStandIn(element) || IsRow(element) || this.IsObjectOfSource(element))
         return IrType.Array(element);
     }
 
@@ -610,14 +616,15 @@ internal sealed partial class Lowering(string path, BoundModel model) {
   /// <summary>
   /// A <c>foreach</c> over an array becomes a counted loop: the array is evaluated once, every pass
   /// reads one element into the iteration variable, converted as the source says, and the counter
-  /// advances after the pass.
+  /// advances after the pass. By reference, the iteration variable is the element itself.
   /// </summary>
   private IrBlock ForEach(CommonForEachStatementSyntax loop) {
     var outer = new List<IrStmt>();
     // The compiler converts the collection to IEnumerable; the loop is over the array itself, which a
     // variable of its own holds where the body gives the one it is read from another value (#4051).
     var moving = this._moving;
-    this._moving = [.. moving, .. this.MovedBy(loop.Statement)];
+    // So may a field of a cursor, which is a variable, too (#4446).
+    this._moving = [.. moving, .. this.MovedBy(loop.Statement), .. this.CursorFieldsIn(loop.Expression)];
     var array = this.Once(this.Read(loop.Expression), outer);
     this._moving = moving;
     var index = this.Local($"$t{this._localBase + this._locals.Count}", IrType.I32);
@@ -628,9 +635,15 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     var pass = new List<IrStmt>();
     if (loop is ForEachStatementSyntax single) {
       var symbol = model.GetDeclaredSymbol(single)!;
-      var item = this.Local(symbol.Name, this.Map(symbol.Type, single.Type));
-      this._variables[symbol] = item;
-      pass.Add(new IrDeclare(item, this.Converted(read, item.Type, this.IsChecked(loop))));
+      if (symbol.RefKind != RefKind.None)
+        // A loop by reference has no variable: its name is the element, which a copy would leave as it was (#4442).
+        // Only a span has one, so what is read is never a code unit of a string.
+        this._elements[symbol] = (IrArrayLoad)read;
+      else {
+        var item = this.Local(symbol.Name, this.Map(symbol.Type, single.Type));
+        this._variables[symbol] = item;
+        pass.Add(new IrDeclare(item, this.Converted(read, item.Type, this.IsChecked(loop))));
+      }
     } else {
       var element = this.Local($"$t{this._localBase + this._locals.Count}", read.Type);
       pass.Add(new IrDeclare(element, read));
@@ -1061,6 +1074,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       return foreign;
 
     var info = model.GetTypeInfo(expression);
+    RefuseDerivedArray(info, expression);
     if (expression is TupleExpressionSyntax literal)
       return this.TupleValue(literal, info.ConvertedType ?? info.Type);
 
@@ -1283,8 +1297,8 @@ internal sealed partial class Lowering(string path, BoundModel model) {
         return this.Creation(creation, type);
       case DefaultExpressionSyntax or LiteralExpressionSyntax when type.IsStruct:
         return this.Default(type, expression);
-      case DefaultExpressionSyntax or LiteralExpressionSyntax when this.IsHeldTuple(type):
-        throw NoDefault(type, expression);
+      case DefaultExpressionSyntax or LiteralExpressionSyntax when this.IsHeldValue(type):
+        throw this.NoDefault(type, expression);
       case WithExpressionSyntax:
         throw new UnsupportedException(expression, "a with expression");
       case MemberAccessExpressionSyntax { Name.Identifier.Text: "Length" } member when model.GetTypeInfo(member.Expression).Type is IArrayTypeSymbol:

@@ -201,8 +201,6 @@ public sealed class CSharpRecordImportTests {
   [TestCase("public static int F(R r) => r.GetHashCode();", "R.GetHashCode", "R")]
   [TestCase("public static bool F(R r) => r.Equals((object)r);", "R.Equals", "R")]
   [TestCase("public static bool F(Vec v) => v.Equals(v);", "ValueType.Equals", "Vec")]
-  [TestCase("public static double F(ref Vec v) => v.X;", "ref", "Vec")]
-  [TestCase("public static double F(in Vec v) => v.X;", "in", "Vec")]
   [TestCase("public static double F(Vec v) => v.X + v.X++;", "a step of a field whose value is used", "Vec")]
   [TestCase("public static Vec F() => new Vec { X = 1, Y = { } };", "a nested object initializer", "Vec")]
   [TestCase("private static Vec Origin = new Vec(); public static double F() => Origin.X;", "a static field of the type Vec", "Vec")]

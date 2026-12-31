@@ -113,6 +113,52 @@ public sealed class CSharpReferenceLocalTests {
     Assert.That(function, Does.Contain(text).And.Not.Contain("_ = ").And.Not.Contain("_t0"));
   }
 
+  /// <summary>A loop by reference (#4442) writes the elements of the span it walks.</summary>
+  [TestCase("Span<int> s = stackalloc int[4]; foreach (ref var x in s) x += n; return Sum(s);")]
+  [TestCase("var t = Made(); foreach (ref int x in t.AsSpan()) { var old = x; x ^= n; n = n * 3 + old; } return Sum(t) + n;")]
+  [TestCase("var t = Made(); foreach (ref var x in t.AsSpan(1, 2)) x = 9; return Sum(t);")]
+  [TestCase("var t = Made(); foreach (ref var x in t.AsSpan(0, n & 3)) x = n; return Sum(t);")]
+  [TestCase("var t = Made(); foreach (ref var x in t.AsSpan()) { if (x == n) continue; if (x > 3) break; x++; --x; x <<= 1; } return Sum(t);")]
+  [TestCase("var t = Made(); foreach (ref var x in t.AsSpan()) { var r = x++ * 10; x += r + ++x; } return Sum(t);")]
+  [TestCase("Span<int> s = Made(); var u = s; foreach (ref var x in s) { s = s[1..]; x = 7; } return Sum(u) * 10 + s.Length;")]
+  [TestCase("Span<int> s = Made(); foreach (ref var x in s) foreach (ref var y in s) { x += y; y -= n; } return Sum(s);")]
+  [TestCase("foreach (ref var x in Made().AsSpan()) x = 1; return _calls;")]
+  [TestCase("Span<byte> s = new byte[3]; foreach (ref var b in s) { b = (byte)((byte)(n >> 2 | n << 6) - 200); b ^= 0xD5; ++n; } return s[0] + s[1] * 256 + s[2] * 65536;")]
+  [TestCase("Span<bool> s = new bool[4]; foreach (ref var x in s) x = n-- > 1; return (s[0] ? 1 : 0) + (s[1] ? 2 : 0) + (s[3] ? 4 : 0);")]
+  [TestCase("Span<Mark> s = new Mark[2]; foreach (ref var x in s) x = Mark.Two; return (int)s[1];")]
+  public void Loop_WritesTheElements(string body) => AgreesWithDotNet(body);
+
+  /// <summary>The element of a loop by reference (#4442) handed on by reference is the element of the span (#3873).</summary>
+  [TestCase("Span<int> s = Made(); foreach (ref var x in s) Bump(ref x); return Sum(s);")]
+  [TestCase("var t = Made(); foreach (ref var x in t.AsSpan(1, 2)) { Bump(ref x); x += n; Bump(ref x); } return Sum(t);")]
+  [TestCase("Span<int> s = Made(); var u = s; foreach (ref var x in s) { s = s[1..]; Bump(ref x); } return Sum(u) * 10 + s.Length;")]
+  public void Loop_HandsTheElementOn(string body) => AgreesWithDotNet(body);
+
+  /// <summary>A loop by <c>ref readonly</c> reads the element, also where the body has written it before (#4442).</summary>
+  [TestCase("Span<int> s = Made(); var i = 0; var r = 0; foreach (ref readonly var x in s) { s[i++] = n; r = r * 7 + x; } return r;")]
+  [TestCase("ReadOnlySpan<int> s = Made(); var r = 0; foreach (ref readonly var x in s) r = r * 7 + x; return r;")]
+  public void Loop_ReadsTheElements(string body) => AgreesWithDotNet(body);
+
+  /// <summary>A loop over a field of a cursor walks the array it began with (#4446).</summary>
+  [TestCase("var c = new Cursor([1, 2, 3, 4]); var r = 0; foreach (var x in c.Data) { if (x == n) c.Move(); r = r * 7 + x; } return r * 10 + c.Data[0];")]
+  [TestCase("var c = new Cursor([1, 2, 3, 4]); var r = 0; foreach (var x in c.Data) { c.Data = [5, x]; r = r * 7 + x; } return r * 10 + c.Data[c.At];")]
+  [TestCase("var c = new Cursor([1, 2, 3]); var r = 0; foreach (var x in c.Data) { c.Data = []; r = r * 7 + x; } return r * 10 + c.Data.Length + c.At;")]
+  [TestCase("var t = Made(); var c = new Cursor(t); foreach (ref var x in c.Data.AsSpan()) { c.Move(); x += n; } return Sum(t) + c.Data[0];")]
+  public void Loop_StaysWithTheArrayOfACursor(string body) => AgreesWithDotNet(body);
+
+  /// <summary>The loop by reference makes no variable for its element.</summary>
+  [Test]
+  public void LoopOutput_NamesTheElement() {
+    var written = AgreesWithDotNet("Span<int> s = Made(); foreach (ref var x in s) x += n; return Sum(s);");
+    var function = written[written.IndexOf("int F(int n)", StringComparison.Ordinal)..];
+    Assert.That(function[..function.IndexOf("\n  }", StringComparison.Ordinal)], Does.Match(@"s\[(\w+)\] = s\[\1\] \+ n;").And.Not.Contain("var x"));
+  }
+
+  /// <summary>A loop by reference over elements that no reference reaches is refused by name, never a copy (#4442).</summary>
+  [TestCase("Span<string> s = new[] { \"a\", \"b\" }; foreach (ref var x in s) x = \"cd\"; return s[0].Length;", "Span<string>")]
+  [TestCase("var t = new Pair[4]; foreach (ref var x in t.AsSpan()) x.A = n; return t[0].A;", "Span<Pair>")]
+  public void OtherLoop_IsRefused(string body, string named) => CSharpSourceAgreement.RequireRefusal(Source(body), named);
+
   /// <summary>Test design 5: what stays refused, by name.</summary>
   [TestCase("var t = Made(); ref var p = ref t[n]; p = ref t[0]; return p;", "a ref variable that names another place")]
   [TestCase("var t = new int[2, 2]; ref var p = ref t[n, 0]; p = 1; return p;", "a ref variable of an element of int[*,*]")]

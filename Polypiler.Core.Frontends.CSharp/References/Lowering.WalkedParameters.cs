@@ -52,7 +52,7 @@ internal sealed partial class Lowering {
   /// <summary>Whether a parameter is passed by reference to a function no other module calls, and by every call.</summary>
   private bool MayWalk(IParameterSymbol parameter)
     => parameter is { RefKind: RefKind.Ref or RefKind.In or RefKind.RefReadOnlyParameter, IsOptional: false, ContainingSymbol: IMethodSymbol { MethodKind: MethodKind.Ordinary or MethodKind.LocalFunction, IsExtensionMethod: false } method }
-      && (IsLoose(method) || this._cursors.ContainsKey(method.ContainingType) || !this.IsPublic(method));
+      && (this.IsLoose(method) || this._cursors.ContainsKey(method.ContainingType) || !this.IsPublic(method));
 
   /// <summary>The parameter an expression names, as it is declared, or <see langword="null"/>.</summary>
   private static IParameterSymbol? ParameterNamed(BoundModel semantics, ExpressionSyntax expression)

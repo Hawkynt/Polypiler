@@ -40,11 +40,10 @@ Feature: Buffers and tables written with their values in C# sources
     Then the exit code is 0
     And the file "out/CoderModule.cs" contains "public static Coder Instance = "
 
-  Scenario: A record with rows is refused at the field
+  Scenario: A record with rows imports
     Given the file "R.cs" with content "public sealed record R { public byte[][] M { get; init; } = []; }"
     When I run "polypiler translate R.cs --from csharp --to python --output out"
-    Then the exit code is 3
-    And stderr contains "a field of the type u8[][] in a record, which compares it"
+    Then the exit code is 0
 
   Scenario: A class with rows is imported
     Given the file "R.cs" with content "public sealed class R { public byte[][] M { get; init; } = []; }"

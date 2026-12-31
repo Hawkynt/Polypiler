@@ -359,6 +359,9 @@ internal static partial class CppWholeNumbers {
       _ => null
     };
 
+    /// <summary>The division whose result <c>floor</c> or <c>trunc</c> cuts to a whole number (#4506); <see langword="null"/> for any other expression.</summary>
+    private static IrBinary? Quotient(IrExpr expression) => expression is IrIntrinsic { Op: IrIntrinsicOp.Truncate or IrIntrinsicOp.Floor, Type.Kind: IrTypeKind.F64, Arguments: [IrBinary { Op: IrBinaryOp.Divide } division] } ? division : null;
+
     /// <summary>A variable of a type under a name the function has no variable of that type for.</summary>
     private IrLocal Named(string name, IrType type) {
       var taken = function.Parameters.Concat(function.Locals).Concat(this._retyped.Values).ToHashSet();
@@ -520,6 +523,9 @@ internal static partial class CppWholeNumbers {
       IrConditional { Type.Kind: IrTypeKind.F64 } choice when this.Taken(choice, guards) is { } taken => this.Of(taken, guards),
       IrConditional { Type.Kind: IrTypeKind.F64 } choice
         => this.Of(choice.WhenTrue, this.Behind(choice.Condition, guards, choice.WhenTrue)) is { } chosen && this.Of(choice.WhenFalse, this.Unless(choice, guards)) is { } other ? chosen.With(other) : null,
+      // Below 2^53 a double rounds no quotient up to the next whole number.
+      _ when Quotient(expression) is { } quotient
+        => this.Of(quotient.Left, guards) is { } divided && this.Of(quotient.Right, guards) is { } by ? divided.IsNone || by.IsNone ? Interval.None : divided.Low >= 0 && by.Low > 0 ? new(divided.Low / by.High, divided.High / by.Low) : null : null,
       _ when this.Rounded(expression) is { } whole => this.Of(whole, guards),
       IrCall { Type.Kind: IrTypeKind.F64 } or IrMethodCall { Type.Kind: IrTypeKind.F64 } => Site.Of(expression, guards) is { } site ? results(this, site) : null,
       { Type: { IsInteger: true, Bits: <= 32 } } => this.Whole(expression, guards),
@@ -1165,6 +1171,7 @@ internal static partial class CppWholeNumbers {
         IrIntrinsic { Op: IrIntrinsicOp.Min or IrIntrinsicOp.Max, Arguments: [var first, var second] } => Fits(first, guards) && Fits(second, guards),
         IrConditional choice when this.Taken(choice, guards) is { } taken => Fits(taken, guards),
         IrConditional choice => Fits(choice.WhenTrue, this.Behind(choice.Condition, guards, choice.WhenTrue)) && Fits(choice.WhenFalse, this.Unless(choice, guards)),
+        _ when Quotient(expression) is { } quotient => Fits(quotient.Left, guards) && Fits(quotient.Right, guards),
         _ => this.Rounded(expression) is not { } whole || Fits(whole, guards)
       } ? IrType.I32 : IrType.I64;
 

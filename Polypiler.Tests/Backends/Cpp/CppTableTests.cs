@@ -63,7 +63,7 @@ public sealed class CppTableTests {
     public static class Changed {
       private static uint[] _global = { 1u, 2u, 3u };
       private static readonly string[] Names = { "a", "bc", "def" };
-      private static int Take(int[] a, int i) => a[i];
+      private static int Take(int[] a, int i) => ++a[i];
       private static int[] Give() { int[] t = { 1, 2, 3 }; return t; }
       private static Func<int, int> Make(int more) { int[] t = { 1, 2, 3 }; return x => t[x] + more; }
       public static uint Global(int i) { _global[i] += 5u; return _global[i]; }
@@ -78,6 +78,62 @@ public sealed class CppTableTests {
       public static int Mixed(int i) { int[] t = { 1, i, 3 }; return t[i]; }
       public static int Target(int i) { int[] t = { 1, 2, 3 }; Array.Copy(new[] { 8, 9 }, 0, t, 0, 2); return t[i]; }
       public static int Written(int i) { int[] t = { 1, 2, 3 }; Span<int> v = t; v[0] = 6; return t[i]; }
+    }
+    """;
+
+  private const string RowsOnlyRead = """
+    using System;
+    public enum Kind { None, Low = 3, High = 9 }
+    public static class Rows {
+      private static readonly uint[][] Words = { new uint[] { 7u, 11u, uint.MaxValue }, new uint[] { 17u, 19u, 23u } };
+      private static readonly byte[][][] Deep = { new byte[][] { new byte[] { 1, 2 }, new byte[] { 3, 4 } }, new byte[][] { new byte[] { 5, 6 }, new byte[] { 7, 255 } }, new byte[][] { new byte[] { 9, 10 }, new byte[] { 11, 12 } } };
+      private static readonly Kind[][] Kinds = { new Kind[] { Kind.Low, (Kind)5 } };
+      private static readonly double[][] Reals = { new double[] { -0.0 }, new double[] { 0.1 } };
+      private static readonly long[][] Bare = { new long[] { }, new long[] { } };
+      public static uint First(int i) => Words[i][2];
+      public static uint Second(int i) => Words[1][i];
+      public static uint Both(int i) => Words[i][i];
+      public static int Deepest(int i) => Deep[i][1][0] + 16 * Deep[2][i][1] + 4096 * Deep[1][0][i];
+      public static int Member(int i) => (int)Kinds[0][i];
+      public static long Real(int i) => BitConverter.DoubleToInt64Bits(Reals[i][0]);
+      public static int Lengths(int i) => Words.Length + 10 * Words[i].Length + 100 * Deep[0].Length + 1000 * Deep[i][i].Length + 10000 * Bare.Length + 100000 * Bare[1].Length;
+      public static uint Row(int i) { var row = Words[i]; var s = 0u; for (var k = 0; k < row.Length; ++k) s = s * 3u + row[k]; return s; }
+      public static int RowOfRow(int i) { var plane = Deep[i]; var row = plane[1]; return row[0] + 256 * row[1] + 65536 * plane[0][1]; }
+      public static uint Each(int i) { var s = (uint)i; foreach (var x in Words[1]) s = s * 5u + x; return s; }
+      public static uint EachRow(int i) { var s = 0u; foreach (var row in Words) s = s * 5u + row[i]; return s; }
+      public static uint Copied(int i) { var d = new uint[3]; Array.Copy(Words[i], 1, d, 0, 2); return d[0] ^ (d[1] * 3u); }
+      public static uint Whole(int i) { var d = new ReadOnlySpan<uint>(Words[i]).ToArray(); d[0] = 1u; return d[0] + d[2] + Words[i][0]; }
+      public static uint WholeOfVariable(int i) { var row = Words[i]; var d = new ReadOnlySpan<uint>(row).ToArray(); d[0] = 1u; return d[0] + d[1] + row[0]; }
+      public static uint View(int i) { ReadOnlySpan<uint> v = Words[1]; return v[i] + (uint)v.Length; }
+      public static int Variable(int i) { int[][] t = { new[] { 1, 2 }, new[] { 3, 4 }, new[] { 5, 6 } }; return t[i][1] * 10 + t[i][0]; }
+      public static uint All(int i) { var s = (uint)i; for (var k = 0; k < 2; ++k) for (var j = 0; j < 3; ++j) s = s * 31u + Words[k][j]; return s; }
+    }
+    """;
+
+  private const string RowsChanged = """
+    using System;
+    public static class Turned {
+      private static int[][] _global = { new[] { 1, 2, 3 }, new[] { 4, 5, 6 } };
+      private static readonly int[][] Uneven = { new[] { 1, 2 }, new[] { 3 } };
+      private static readonly string[][] Names = { new[] { "a", "bc" }, new[] { "def", "" } };
+      private static int Take(int[] a, int i) => ++a[i];
+      private static void Turn(ref int x) => x = -x;
+      private static int[] Give() { int[][] t = { new[] { 1, 2, 3 }, new[] { 4, 5, 6 } }; return t[1]; }
+      private static Func<int, int> Make(int more) { int[][] t = { new[] { 1, 2, 3 }, new[] { 4, 5, 6 } }; return x => t[1][x] + more; }
+      public static int Global(int i) { _global[i][0] += 5; return _global[i][0]; }
+      public static int Rows(int i) => Uneven[i][0] + 10 * Uneven[i].Length;
+      public static int Text(int i) => Names[i][0].Length;
+      public static int Stored(int i) { int[][] t = { new[] { 1, 2, 3 }, new[] { 4, 5, 6 } }; t[1][1] = 7; return t[1][i]; }
+      public static int Stepped(int i) { int[][] t = { new[] { 1, 2, 3 }, new[] { 4, 5, 6 } }; var a = t[1][1]++; return t[1][i] + a; }
+      public static int ByReference(int i) { int[][] t = { new[] { 1, 2, 3 }, new[] { 4, 5, 6 } }; Turn(ref t[1][0]); return t[1][i]; }
+      public static int Replaced(int i) { int[][] t = { new[] { 1, 2, 3 }, new[] { 4, 5, 6 } }; t[0] = new[] { 7, 8, 9 }; return t[0][i]; }
+      public static int Through(int i) { int[][] t = { new[] { 1, 2, 3 }, new[] { 4, 5, 6 } }; var r = t[1]; r[0] = 9; return t[1][i]; }
+      public static int Another(int i) { int[][] t = { new[] { 1, 2, 3 }, new[] { 4, 5, 6 } }; var r = t[1]; if (i > 0) r = t[0]; r[2] = 9; return r[i]; }
+      public static int Passed(int i) { int[][] t = { new[] { 1, 2, 3 }, new[] { 4, 5, 6 } }; return Take(t[1], i); }
+      public static int Returned(int i) => Give()[i];
+      public static int Captured(int i) => Make(i)(i);
+      public static int Mixed(int i) { int[][] t = { new[] { 1, i, 3 }, new[] { 4, 5, 6 } }; return t[0][i]; }
+      public static int Made(int i) { int[][] t = { new[] { 1, 2, 3 }, new int[3] }; return t[1][i] + t[0][i]; }
     }
     """;
 
@@ -101,6 +157,44 @@ public sealed class CppTableTests {
     var source = Check(Changed, standard);
     Assert.That(source, Does.Not.Contain("constexpr std::array"));
     Assert.That(Lists(source), Is.Not.Empty);
+  }
+
+  /// <summary>Rows of one length (#4532), test design 1, 2, 4 and 5: every depth and every kind of read, every index around the bounds.</summary>
+  [Test, Category("Slow")]
+  public void ATableOfRowsThatIsOnlyRead_IsOneConstantWithTheValuesOfTheInterpreter([Values] CppStandard standard) {
+    var source = Check(RowsOnlyRead, standard);
+    Assert.Multiple(() => {
+      Assert.That(source, Does.Match(@"\nconstexpr std::array<std::array<std::uint32_t, 3>, 2> ply_\w_words = \{\{\{7u, 11u, 4294967295u\}, \{17u, 19u, 23u\}\}\};\n"));
+      Assert.That(source, Does.Match(@"\nconstexpr std::array<std::array<std::array<std::uint8_t, 2>, 2>, 3> ply_\w_deep = \{\{\{\{\{1u?, 2u?\}, \{3u?, 4u?\}\}\}, "));
+      Assert.That(source, Does.Contain("constexpr std::array<std::array<Kind, 2>, 1> "));
+      Assert.That(source, Does.Contain("constexpr std::array<std::array<std::int64_t, 0>, 2> "));
+      Assert.That(source, Does.Contain("  static constexpr std::array<std::array<std::int32_t, 2>, 3> t = {{{1, 2}, {3, 4}, {5, 6}}};\n"));
+      Assert.That(source, Does.Contain("const auto& row = ").And.Contain("const auto& plane = "));
+      Assert.That(source, Does.Match(@"ply_\w_words\[k\]\[j\]"), "indices the loops show to be inside have no test");
+      Assert.That(source, Does.Not.Contain("std::vector<std::vector<"));
+    });
+  }
+
+  /// <summary>Rows of one length (#4532), test design 3 and 6: any other use of the table, of a row or of a variable that is one.</summary>
+  [Test, Category("Slow")]
+  public void ATableOfRowsWithAnotherUse_StaysAnArrayOfArrays([Values] CppStandard standard)
+    => Assert.That(Check(RowsChanged, standard), Does.Not.Contain("constexpr std::array<std::array"));
+
+  /// <summary>Tables of rows of one name in blocks beside each other have the length both have.</summary>
+  [Test]
+  public void TablesOfRowsOfOneName_CountTheShortest() {
+    var source = Source(ImportCSharp("""
+      public static class Arms {
+        public static int Read(int i) {
+          if (i > 0) { int[][] t = { new[] { 1, 2, 3 }, new[] { 4, 5, 6 } }; return t[1][2] + t[i][0]; }
+          else { int[][] t = { new[] { 1, 2 }, new[] { 4, 5 }, new[] { 7, 8 } }; return t[1][1] + t[-i][0]; }
+        }
+      }
+      """), CppProfile.Cpp20);
+    Assert.Multiple(() => {
+      Assert.That(source, Does.Contain("constexpr std::array<std::array<std::int32_t, 3>, 2> t_2 = ").And.Contain("constexpr std::array<std::array<std::int32_t, 2>, 3> t_2 = "));
+      Assert.That(source, Does.Contain("ply_at(t_2[1], 2)").And.Contain("t_2[1][1]"));
+    });
   }
 
   /// <summary>Test design 8: the variables of two functions have nothing to do with each other.</summary>
@@ -139,7 +233,7 @@ public sealed class CppTableTests {
   [TestCase("copied", true)]
   [TestCase("stored", false)]
   [TestCase("stepped", false)]
-  [TestCase("given", false)]
+  [TestCase("given", true)]
   [TestCase("unused", false)]
   [TestCase("initializer", false)]
   [TestCase("computed", false)]
@@ -170,6 +264,62 @@ public sealed class CppTableTests {
     var source = Source(module, CppProfile.Cpp20);
     Assert.That(source.Contains("constexpr std::array<std::uint32_t, 2> ply_g_table = {3u, 5u};", StringComparison.Ordinal), Is.EqualTo(isTable), source);
     Assert.That(CompileAndRun(module, CppProfile.Cpp20, "#include \"globals.hpp\"\n#include <iostream>\nint main() { std::cout << globals::f(); }\n"),
+      Is.EqualTo(Convert.ToString(Eval(module, "f"), CultureInfo.InvariantCulture)));
+  }
+
+  /// <summary>Rows of one length (#4532) in a list, as JavaScript has them, test design 2, 3, 5 and 6: by their uses and by what they are made of.</summary>
+  [TestCase("element", true)]
+  [TestCase("count", true)]
+  [TestCase("length of a row", true)]
+  [TestCase("variable", true)]
+  [TestCase("numbers", true)]
+  [TestCase("list of lists", true)]
+  [TestCase("stored", false)]
+  [TestCase("stepped", false)]
+  [TestCase("replaced", false)]
+  [TestCase("added", false)]
+  [TestCase("written through", false)]
+  [TestCase("uneven", false)]
+  [TestCase("computed", false)]
+  [TestCase("no rows", false)]
+  [TestCase("new row", false)]
+  [Category("Slow")]
+  public void AListOfRows_IsATableWhereItIsOnlyRead(string use, bool isTable) {
+    var array = IrType.Array(IrType.I32);
+    IrExpr Row(params IrExpr[] elements) => new IrIntrinsic(IrIntrinsicOp.ArrayOf, array, elements);
+    IrExpr List(IrType element, params IrExpr[] rows) => new IrCollection(IrCollectionOp.ListOf, IrType.List(element), rows);
+    var initializer = use switch {
+      "numbers" => List(IrType.I32, I(3), I(5)),
+      "list of lists" => List(IrType.List(IrType.I32), List(IrType.I32, I(1), I(2)), List(IrType.I32, I(3), I(4))),
+      "uneven" => List(array, Row(I(1), I(2)), Row(I(3), I(4), I(5))),
+      "computed" => List(array, Row(I(1), I(2)), Row(I(3), new IrUnary(IrUnaryOp.BitNot, I(4)))),
+      "no rows" => List(array),
+      "new row" => List(array, Row(I(1), I(2)), new IrNewArray(array, I(2))),
+      _ => List(array, Row(I(1), I(2)), Row(I(3), I(4)))
+    };
+    var table = new IrGlobal("table", initializer.Type, initializer);
+    var list = new IrGlobalRef(table);
+    IrExpr Get(IrExpr from, int at) => new IrCollection(IrCollectionOp.ListGet, from.Type.Element!, [from, I(at)]);
+    var count = new IrCollection(IrCollectionOp.ListCount, IrType.I32, [list]);
+    var row = L("row", array);
+    IrStmt[] body = use switch {
+      "count" or "no rows" => [new IrReturn(count)],
+      "length of a row" => [new IrReturn(new IrArrayLength(Get(list, 1)))],
+      "variable" => [new IrDeclare(row, Get(list, 1)), new IrReturn(new IrArrayLoad(R(row), I(0)))],
+      "numbers" => [new IrReturn(Get(list, 1))],
+      "list of lists" => [new IrReturn(Get(Get(list, 1), 0))],
+      "stored" => [new IrStore(Get(list, 1), I(0), I(9)), new IrReturn(new IrArrayLoad(Get(list, 1), I(0)))],
+      "stepped" => [new IrReturn(new IrStep(new IrArrayLoad(Get(list, 1), I(0)), true, false, false))],
+      "replaced" => [new IrExprStmt(new IrCollection(IrCollectionOp.ListSet, IrType.Void, [list, I(1), Row(I(8), I(9))])), new IrReturn(new IrArrayLoad(Get(list, 1), I(0)))],
+      "added" => [new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [list, Row(I(8), I(9))])), new IrReturn(count)],
+      "written through" => [new IrDeclare(row, Get(list, 1)), new IrStore(R(row), I(0), I(9)), new IrReturn(new IrArrayLoad(Get(list, 1), I(0)))],
+      _ => [new IrReturn(new IrArrayLoad(Get(list, 1), I(0)))]
+    };
+    var module = new IrModule("Lists", [Function("f", IrType.I32, [], body)]) { Globals = [table] };
+
+    var source = Source(module, CppProfile.Cpp20);
+    Assert.That(source.Contains("\nconstexpr std::array<", StringComparison.Ordinal), Is.EqualTo(isTable), source);
+    Assert.That(CompileAndRun(module, CppProfile.Cpp20, "#include \"lists.hpp\"\n#include <iostream>\nint main() { std::cout << lists::f(); }\n"),
       Is.EqualTo(Convert.ToString(Eval(module, "f"), CultureInfo.InvariantCulture)));
   }
 

@@ -49,8 +49,12 @@ internal sealed partial class Lowering {
         return null;
     }
 
-    if ((collection.Key ?? (collection.Kind == IrTypeKind.Set ? collection.Element : null)) is { } key)
+    if ((collection.Key ?? (collection.Kind == IrTypeKind.Set ? collection.Element : null)) is { } key) {
       this.RefuseComparison(key, node, "a key that is");
+      // A key of the IR that is an object is the object itself, whatever its class compares (#4484).
+      if (key.ClassType is { IsRecord: true })
+        throw new UnsupportedException(node, $"a key that is the record {key}, which .NET compares by its fields");
+    }
 
     return collection.IsStorable ? collection : throw new UnsupportedException(node, type!.ToDisplayString());
   }
@@ -337,9 +341,9 @@ internal sealed partial class Lowering {
     }
 
     IrStmt[] found = [new IrAssign(variable, CollectionOp(IrCollectionOp.MapGet, map, collection, lookup))];
-    var isNulled = value.IsString || value.IsArray || value.IsCollection || this.IsHeldTuple(value);
+    var isNulled = value.IsString || value.IsArray || value.IsCollection || this.IsHeldValue(value);
     if (isNulled && this.IsReadWhereMissing(symbol, conditional, negated ? conditional.Statement : conditional.Else?.Statement))
-      throw new UnsupportedException(output, $"TryGetValue of {(value.IsString ? "a string" : value.IsArray ? "an array" : value.IsObject ? "a tuple with a text or a collection" : "a collection")} that is read where the key is missing, which .NET sets to null");
+      throw new UnsupportedException(output, $"TryGetValue of {(value.IsString ? "a string" : value.IsArray ? "an array" : value.IsObject ? $"a {this.HeldKind(value)} with a text or a collection" : "a collection")} that is read where the key is missing, which .NET sets to null");
 
     IrStmt[] missing = isNulled ? [] : [new IrAssign(variable, this.Defaulted(value, output))];
     var then = this.Body(conditional.Statement).Statements;

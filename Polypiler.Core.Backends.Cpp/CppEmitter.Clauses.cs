@@ -58,7 +58,7 @@ public static partial class CppEmitter {
       if (helper == CppHelpers.PlyVariant)
         return this.VariantCode();
 
-      var code = CppHelpers.Get(helper, this._isWide).Code;
+      var code = helper == CppHelpers.ArrayAt && this._hasWideIndex ? CppHelpers.WideArrayAt : CppHelpers.Get(helper, this._isWide).Code;
       if (this._libraryNames.Count == 0)
         return code;
       if (helper == CppHelpers.ListTake)

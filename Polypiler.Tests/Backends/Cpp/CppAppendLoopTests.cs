@@ -169,7 +169,7 @@ public sealed class CppAppendLoopTests {
       """);
     var source = SourceOf(Legalize(module, CppProfile.Cpp20), CppProfile.Cpp20);
     Assert.That(source.Split("  ply_append_all("), Has.Length.EqualTo(2));
-    Assert.That(source.Split("push_back(ply_at("), Has.Length.EqualTo(2));
+    Assert.That(source.Split("push_back(data[i])"), Has.Length.EqualTo(2));
   }
 
   /// <summary>A table is a <c>constexpr std::array</c>, never the list, and no vector <c>ply_append</c> could take.</summary>
