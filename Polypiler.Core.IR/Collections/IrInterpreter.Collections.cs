@@ -163,9 +163,16 @@ public static partial class IrInterpreter {
     /// <summary>
     /// The Java hash of a value of a type: <c>String.hashCode</c>, a <c>boolean</c>'s, a <c>long</c>'s, an integer itself, and an
     /// object of a class with a value equality <c>31 * h + hash(field)</c> over its equality's fields from 0 (#2817), as Kotlin's
-    /// data classes, pairs and triples compute <c>hashCode</c>.
+    /// data classes, pairs and triples compute <c>hashCode</c>; of a field also a <c>double</c>'s, a <c>float</c>'s, a <c>char</c>'s
+    /// and 0 for an absent value.
     /// </summary>
     private static int JavaHash(object value, IrType type) {
+      if (value is Absent or NullReference)
+        return 0;
+
+      if (type.IsOptional)
+        type = type.Underlying!;
+
       if (value is Instance instance) {
         var hash = 0;
         foreach (var field in instance.Type.EqualityFields)
@@ -176,11 +183,16 @@ public static partial class IrInterpreter {
 
       return value switch {
         string text => JavaStringHash(text),
+        // Double.hashCode and Float.hashCode of the canonical bits: every NaN is the one of doubleToLongBits and floatToIntBits.
+        double number => JavaLongHash(double.IsNaN(number) ? 0x7ff8000000000000L : BitConverter.DoubleToInt64Bits(number)),
+        float number => float.IsNaN(number) ? 0x7fc00000 : BitConverter.SingleToInt32Bits(number),
         _ when type.Representation == IrType.Bool => Convert.ToBoolean(value) ? 1231 : 1237,
-        _ when type.Representation.Kind == IrTypeKind.I64 => (int)(Convert.ToInt64(value) ^ (long)((ulong)Convert.ToInt64(value) >> 32)),
+        _ when type.Representation.Kind == IrTypeKind.I64 => JavaLongHash(Convert.ToInt64(value)),
         _ => (int)Convert.ToInt64(value)
       };
     }
+
+    private static int JavaLongHash(long value) => (int)(value ^ (long)((ulong)value >> 32));
 
     private static int JavaStringHash(string text) {
       var hash = 0;
