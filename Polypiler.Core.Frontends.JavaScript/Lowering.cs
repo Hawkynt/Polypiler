@@ -612,7 +612,7 @@ internal sealed partial class Lowering(TypeInference types) {
 
     var before = this._assigned;
     var condition = loop.Test is null ? new IrConst(IrType.Bool, 1) : this.Condition(loop.Test);
-    var bounding = this.Bounding(loop);
+    var bounding = this.Bounding(loop) ?? this.BoundingField(loop);
     if (bounding is { } bound)
       this._inRange.Add(bound);
 

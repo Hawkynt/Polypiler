@@ -919,6 +919,7 @@ a store past the end of an Array of arrays built by index grows it with holes th
 and a callback method that skips holes, as `forEach` and `map` do, is refused for an Array that may have them;
 an element read outside a list of objects is null and a store past its end grows it with null references,
 where the module never tells null from undefined at the value (#3372);
+a read at the variable of the loop its length bounds needs no test of the index, also of a list a field holds (#3597);
 a destructuring swap of a literal of lists is typed by the lists (#2758);
 a module `const` that `new` makes of a class the file declares before it is a variable of the module its initializer makes when the module loads (#2752);
 a module constant a call computes when the module loads,
