@@ -338,6 +338,26 @@ public sealed class CppFrameArrayTests {
     Assert.That(source.Contains("made_frames", StringComparison.Ordinal), Is.EqualTo(isCopied), source);
   }
 
+  /// <summary>
+  /// Of functions only the module calls whose calls all went to their copies none is left, nor one that only such a function
+  /// called: g++ and clang++ report it (#4487).
+  /// </summary>
+  [Test]
+  public void FunctionsOnlyEmptiedOnesCall_AreGone() {
+    var array = IrType.Array(IrType.I32);
+    var (a, b, c, d, i, kept) = (L("a", array), L("b", array), L("c", array), L("d", array), L("i", IrType.I32), L("kept", array));
+    var module = new IrModule("Emptied", [
+      Function("inner$whole", IrType.I32, [a, b], new IrReturn(Bin(IrBinaryOp.Add, new IrArrayLoad(R(a), I(1)), new IrArrayLoad(R(b), I(0))))) with { IsPublic = false },
+      Function("outer$whole", IrType.I32, [c, d], new IrReturn(new IrCall("inner$whole", IrType.I32, [R(c), R(d)]))) with { IsPublic = false },
+      // The one array is in the frame already, the other one comes from anybody.
+      Function("f", IrType.I32, [i, kept], new IrReturn(new IrCall("outer$whole", IrType.I32, [new IrIntrinsic(IrIntrinsicOp.ArrayOf, array, [R(i), I(5)]), R(kept)]))) with { IsPublic = true }
+    ]);
+    Assert.That(IrVerifier.Verify(module), Is.Empty);
+    var copied = CppFrameCopies.Run(module, new HashSet<string>());
+    Assert.That(copied.Functions.Select(function => function.Name), Is.EquivalentTo(new[] { "f", "outer$wholeFrames", "inner$wholeFrames" }));
+    Assert.That(IrInterpreter.Call(copied, "f", [3, new[] { 7 }]), Is.EqualTo(12));
+  }
+
   /// <summary>Test design of #4054, 9: a name that is taken is left alone.</summary>
   [Test]
   public void ACopy_TakesAFreeName() {

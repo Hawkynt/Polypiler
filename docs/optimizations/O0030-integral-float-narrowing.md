@@ -922,6 +922,27 @@ for (std::int32_t i = 0; i < take; ++i) {
 
 A size that may be negative, a count that is stepped, and one a closure writes stay a `double`.
 
+A `bigint` made of a whole number is made of the integer ([#4487](https://github.com/Hawkynt/Polypiler/issues/4487)), and a
+number made of at most 32 bits of a wide integer is an integer of 32 bits
+([#4488](https://github.com/Hawkynt/Polypiler/issues/4488)). `CppWholeNumbers` runs once in front of the words of
+[O0062](O0062-python-int-specialization.md), so that a count of a shift has the bounds they need; `CppIntegerTests` drops the
+test for a fraction, which no integer has; `CppMaskedNumbers` reads the bits from the masks, the shifts and the types.
+
+```cpp
+// hpc.js, a subkey of a round, before
+std::uint64_t kk = ply_at(kx, ply_float_to_int<std::int32_t, true>(to_num(static_cast<std::uint64_t>(
+  ((t_2 + PlyBigInt::of_double(ply_js_integer(3.0 * static_cast<double>(ri))).low()) + 1ULL) & 255ULL)))).low();
+// after
+std::uint64_t kk = ply_at(kx, static_cast<std::int32_t>(((t_2 + static_cast<std::uint64_t>(3 * ri)) + 1ULL) & 255ULL)).low();
+```
+
+`BigInt(n / 4)` keeps the test, which throws for `n = 1`, and so does a number that may grow without a bound.
+`Number(x & 0x1FFFFFFFFn)` has 33 bits and stays a `double`.
+
+A position is an `i32` where its loop leaves it no larger value ([#4489](https://github.com/Hawkynt/Polypiler/issues/4489)): `CppWholeNumbers`
+takes the narrower of what the types say and the range `CppWholeTrees` finds, so `at = i * 8` with `i < 8` is
+`std::int32_t at = i * 8;`. With `i < 268435458` it passes the last `i32` and stays an `i64`.
+
 What the emitter knows of the variables goes further ([#3612](https://github.com/Hawkynt/Polypiler/issues/3612)):
 `CppProvenRanges` asks `RangeAnalysis` for the state at every statement, and where the exact result is an `i32`, a sum,
 a difference or a product of 32 bits has the operator of `std::int32_t`, a conversion from 64 bits loses its test and is
