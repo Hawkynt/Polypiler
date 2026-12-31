@@ -134,14 +134,14 @@ internal static partial class CppHelpers {
     CheckedConv, FloatToInt, ToInt32, RoundHalfUp, NumberText, ParseIntEcma, DecimalEnd, DecimalValue, ParseRealEcma, ParseNumberEcma, ParseFloatEcma, NetNumber, ParseNet, ParseRealNet, FloatMin, FloatMax, Clamp, RoundDigits, IntAbs, FloatSign, IntSign,
     BitCast17, Rotl17, Rotr17, Clz17, Ctz17, PopCount17, ByteSwap, Pext, Pdep,
     LoadEndian, StoreEndian, NewArray, FilledArray, FilledFrame, ArrayAt, ListItem, ArrayCopy, TableCopy, Append, AppendItems, AppendAll, Join,
-    Kept, Unwrap, NonNull, Deref, NonNullFn, Cast, UnionAs, AnyObject, ScopeGuard, ThrowingGuard, WhenAll,
+    Unwrap, NonNull, Deref, NonNullFn, Cast, UnionAs, AnyObject, ScopeGuard, ThrowingGuard, WhenAll,
     ViewOf, ViewSlice, ViewCopy, ViewTryCopy, ViewEqual, ViewReinterpret, ToVector, Fill,
     Pin, PtrLoad, PtrStore, PtrAdd,
     StrCodeUnitAt, StrFromCodeUnits, StrOfCodeUnits, StrToCodeUnits, StrRepeat, StrSubstring,
     StrCompare, StrIndexOf, StrLastIndexOf, StrStartsWith, StrEndsWith,
     StrReplaceAll, StrReplaceFirst, StrSplit, StrJoin, StrTrim, StrPad,
     AllUnits, AnyUnit, RegexTest,
-    ListRemoveLast, ListRemoveLastRef, ListInsert, ListRemoveAt, ListTake, ListFront, ValueEquals, ListIndexOf, ListIndexOfEquals,
+    ListRemoveLast, ListRemoveLastRef, ListInsert, ListRemoveAt, ListTake, ListFront, Kept, ValueEquals, ListIndexOf, ListIndexOfEquals,
     GenericCompare, FormatFloat, ToFixed, FixedNet, ToRadix, Widen, ToUtf16, ToUtf8,
     HostRandom, HostSecureBytes, HostWallClock, HostMonotonicClock
   ];
