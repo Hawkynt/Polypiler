@@ -286,6 +286,29 @@ public sealed class IrBlockValueTests {
     Assert.That(F(lowered).Locals.Select(local => local.Name), Is.SupersetOf(new[] { "$spill0", "$spill1" }).And.Not.Contains("$spill2"));
   }
 
+  /// <summary>
+  /// #3744: a call of a function value evaluates its callee and then its arguments, left to right, before
+  /// it checks the callee: a block value in an argument runs in front, after the callee, which is held in
+  /// a temporary when the body writes the variable it reads (f(x++), then f(f = g, x++)).
+  /// </summary>
+  [Test]
+  public void BlockValue_InAnArgumentOfAnInvoke_RunsInFront_AfterTheCallee() {
+    var f = new IrLocal("f", IrType.Function(IrType.I32, IrType.I32));
+    var v = new IrLocal("v", IrType.I32);
+    var w = new IrLocal("w", IrType.I32);
+    var plusOne = IrLambda.Of([v], IrType.I32, [], new IrBlock([new IrReturn(Add(R(v), I(1)))]));
+    var plusTwo = IrLambda.Of([w], IrType.I32, [], new IrBlock([new IrReturn(Add(R(w), I(2)))]));
+    var plain = Module([T, f], new IrDeclare(f, plusOne), new IrAssign(Y, new IrInvoke(IrType.I32, R(f), [PostIncrement()])));
+    var lowered = Lowered(plain, 606, 606);
+    Assert.That(IrTree.Nodes(F(lowered).Body).OfType<IrLambda>(), Has.Exactly(1).Items);
+    var increment = PostIncrement();
+    var swapped = new IrBlockValue(new IrBlock([new IrAssign(f, plusTwo), .. increment.Body.Statements]), increment.Value);
+    var held = Module([T, f], new IrDeclare(f, plusOne), new IrAssign(Y, new IrInvoke(IrType.I32, R(f), [swapped])));
+    var spilled = Lowered(held, 606, 606);
+    Assert.That(F(spilled).Locals.Select(local => local.Name), Has.Member("$spill0"));
+    Assert.That(IrTree.Nodes(F(spilled).Body).OfType<IrLambda>(), Has.Exactly(2).Items);
+  }
+
   /// <summary>#2445: an argument passed by reference before the block value is no value to hold: the block value stays where it is.</summary>
   [Test]
   public void BlockValue_AfterAnArgumentPassedByReference_StaysWhereItIs() {

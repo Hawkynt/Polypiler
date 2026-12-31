@@ -2,6 +2,8 @@
 
 <!-- status: planned -->
 > **Status: planned.** Not implemented yet. Once implemented it is switched off with `--disable-opt O0455`.
+>
+> One part runs in the Go backend ([#4247](https://github.com/Hawkynt/Polypiler/issues/4247)): a string that the statements from its declaration on only append to, at least one of them in a loop, is written to a `strings.Builder`, `sb.WriteString(x)` for `s += x` and one call for each part of a sum; the first statement that does anything else finds `s := sb.String()` in front of it. A string the loop reads, that is appended to itself or put behind something, that a closure reaches, and one in a field or a global stay strings. `--opt none` switches it off; `--disable-opt` does not know the number yet ([#3348](https://github.com/Hawkynt/Polypiler/issues/3348)).
 
 ## What it does
 

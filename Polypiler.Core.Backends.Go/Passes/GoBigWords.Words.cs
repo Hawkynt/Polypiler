@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Polypiler.Core.Analysis.Range;
 using Polypiler.Core.IR;
 
 namespace Polypiler.Core.Backends.Go.Passes;
@@ -252,6 +253,8 @@ public static partial class GoBigWords {
           return new IrBind(this.Now(bind.Local), this.Stored(bind.Value, this.IsWord(bind.Local))) { Origins = bind.Origins };
         case IrBlockValue value:
           return new IrBlockValue(this.Lowered(value.Body, true), this.Value(value.Value)) { Origins = value.Origins };
+        case IrBinary { Type.IsBigInt: true, Op: IrBinaryOp.ShiftLeft or IrBinaryOp.ShiftRight } shift:
+          return this.Shifted(shift);
         case IrCall or IrMethodCall when this._calls.Called(this, expression) is { IsChanged: true } called:
           var arguments = IrTree.Operands(expression).Zip(called.Function.Parameters, (argument, parameter) => this.Stored(argument, called.IsWord(parameter)));
           var type = called._result.Root.IsWord ? Of(expression.Type) : expression.Type;
@@ -318,6 +321,17 @@ public static partial class GoBigWords {
 
     /// <summary>A count from 0 to 63 as an <c>i32</c>.</summary>
     private IrExpr Count(IrExpr count) => this.Known(count) is { } known ? new IrConst(IrType.I32, (long)known) : this.Plain(count) is { Type.IsInteger: true } plain ? Converted(IrType.I32, this.Value(plain)) : this.Value(count);
+
+    /// <summary>A shift of any size by a count that is written; one that went through a <c>number</c> or an integer of any size is the integer it was, checked where it may be no <c>i32</c> (#4307).</summary>
+    private IrBinary Shifted(IrBinary shift) {
+      var count = shift.Right is IrConvert { Type.Kind: IrTypeKind.I32, Contract: IrConversion.Trap, Operand: var operand } && this.Plain(operand) is { Type.IsInteger: true } plain && (!operand.Type.IsInteger || this.IsI32(plain))
+        ? Converted(IrType.I32, this.Value(plain), this.IsI32(plain) ? IrConversion.Wrap : IrConversion.Trap)
+        : this.Value(shift.Right);
+      return shift with { Left = this.Stored(shift.Left, false), Right = count };
+    }
+
+    /// <summary>Whether an integer is known to be one of 32 bits.</summary>
+    private bool IsI32(IrExpr value) => this.RangeOf(value) is { } range && ValueRange.Of(IrType.I32).Covers(range);
 
     /// <summary>Whether an integer is <c>2^64 - 1</c>.</summary>
     private bool IsFull(IrExpr value) => value switch {

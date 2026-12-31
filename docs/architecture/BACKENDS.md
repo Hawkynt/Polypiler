@@ -300,10 +300,16 @@ every value written to it in the method:
 | Construct | Where the bounds allow it | Else |
 | --- | --- | --- |
 | `<`, `<=`, `>`, `>=` of unsigned integers | `if_icmp<cond>`, `lcmp` | `compareUnsigned` |
-| `/`, `%` of unsigned integers | `idiv`, `irem`, `ldiv`, `lrem` | `divideUnsigned`, `remainderUnsigned` |
+| `/`, `%` of unsigned integers | `idiv`, `irem`, `ldiv`, `lrem` | by a constant as below, else `divideUnsigned`, `remainderUnsigned` |
 | `/`, `%` of signed integers | `idiv`, `irem`, `ldiv`, `lrem` | the check for overflow first |
 | unsigned to a wider integer or a float | `i2l`, `i2d`, `l2d` | the mask, the two halves |
 | to a narrower integer | nothing, `l2i` | the mask, `i2b`, `i2s`, `i2c`, the check of a trap |
+
+HotSpot multiplies where `ldiv` has a constant divisor, but compiles `Integer.remainderUnsigned` to a division of the
+processor. So an unsigned number divided by a constant is written without the library
+([#4279](https://github.com/Hawkynt/Polypiler/issues/4279)): `x / 8` is `x >>> 3`, `x % 8` is `x & 7`, and a `u32` by any
+other constant below 2<sup>31</sup> is a division of `long`, `(int)((x & 0xFFFFFFFFL) % 65521)`. A larger constant, and
+one of `u64` that is no power of two, stays with the library.
 
 A `u8` local in a slot holds 0 to 255 and is loaded without a mask. A parameter, an element, a field, a
 result and a local other code writes too have the bound of their type.
@@ -399,7 +405,9 @@ each number type of the JVM. What the module does with a view is a call of a met
 ([#3279](https://github.com/Hawkynt/Polypiler/issues/3279)): `get` and `set`, `slice` and the static `of`,
 `copyTo`, `tryCopyTo`, `fill`, `contentEquals` and `toArray`, `getVolatile` and `setVolatile`, and for words of
 a view of bytes `getShortLE` to `setLongBE`. `JvmEmitter.Views.cs` writes a method when its first call is
-written, so a class has only those its module uses.
+written, so a class has only those its module uses. A view that may be null, as a typed array of JavaScript a variable
+keeps, is a reference to that class, null for none, and in no box
+([#4110](https://github.com/Hawkynt/Polypiler/issues/4110)).
 
 The checks lie inside the methods. HotSpot inlines every method of up to 35 bytes, which `get` and `set` keep
 to, and a hot one of up to 325; it never compiles one of 8,000 bytes or more, which a function reached when
@@ -409,8 +417,10 @@ before the check, as in .NET.
 A local span over a whole new array needs no such object ([#3736](https://github.com/Hawkynt/Polypiler/issues/3736)):
 `JvmWholeViews` makes `Span<int> t = stackalloc int[64]` an `int[]`, so `t[i]` is `iaload`, `t.Length` is
 `arraylength` and `t.Fill(v)` is `Arrays.fill`. Every value of the local has to be a `stackalloc`, a new array, a
-list of elements or a choice between such, and nothing may ask for the view as a whole: a call, a copy, a
-comparison, a word of bytes or a closure keeps it. A slice of the array is a view as before. The exceptions are
+list of elements or a choice between such, and no closure may capture it. Where something asks for the view as a
+whole too - a call, a copy, a comparison, a word of bytes - the one view of the array is made beside it
+([#4282](https://github.com/Hawkynt/Polypiler/issues/4282)): `t[i]` is still `iaload`, and `Round(t)` passes the view.
+A local that is only handed on stays a view. A slice of the array is a view as before. The exceptions are
 those of the view.
 
 ## Checked conversions of floats in the JVM backend

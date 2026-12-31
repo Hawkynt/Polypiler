@@ -265,11 +265,14 @@ internal sealed partial class KotlinLowerer {
     if (this.BuilderName(name) is { } builder)
       return builder;
 
-    if (name.Name == "this" && this._this is { } self)
+    if (name.Name is "this" or ExtensionReceiver && this._this is { } self)
       return new IrLocalRef(self);
 
     if (name.Name.StartsWith("this@", StringComparison.Ordinal))
       return this.LabeledThis(name);
+
+    if (this.ReceiverHas(name) is { } own)
+      return this.Member(own);
 
     if (this.PropertyName(name) is { } property)
       return property;
@@ -629,6 +632,10 @@ internal sealed partial class KotlinLowerer {
 
     if (left.Type.IsString && op == "+")
       return Concat(left, this.Text(right, at));
+
+    // a + b of two primitive arrays of one type: a new array of a's elements and then b's (#4322).
+    if (op == "+" && left.Type is { IsArray: true, Element: { IsNumeric: true } or { Kind: IrTypeKind.Bool } } && right.Type == left.Type && !this.IsCharArray(left))
+      return new IrCall(this.ArrayPlus(left.Type), left.Type, [left, right]);
 
     if (left.Type.IsString && right.Type.IsString && op is "==" or "!=" or "<" or "<=" or ">" or ">=") {
       if (op is "==" or "!=") {

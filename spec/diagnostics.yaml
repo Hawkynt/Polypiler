@@ -2372,6 +2372,14 @@ codes:
     area: kotlin
     owner: "#2361"
     surfaces: "standard error of polypiler translate --from kotlin; the import goes on"
+  - code: PLY1642
+    severity: info
+    title: Kotlin resource read beside the program
+    message: "the resource 'top/a.txt' is read from the program's directory: ship it beside the program"
+    rule: kotlin.frontend.resource
+    area: kotlin
+    owner: "#4285"
+    surfaces: "standard error of polypiler translate --from kotlin; the import goes on"
   - code: PLY1650
     severity: error
     exit: UnsupportedConstruct
