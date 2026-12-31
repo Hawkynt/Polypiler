@@ -25,12 +25,16 @@ internal sealed class CppZeroSigns {
   /// <summary>The variables and results each place is computed from.</summary>
   private readonly Dictionary<Place, HashSet<Place>> _sources = [];
 
-  private CppZeroSigns() { }
+  /// <summary>The functions that give a number back, or throw where it has a fraction.</summary>
+  private readonly IReadOnlySet<string> _tests;
+
+  private CppZeroSigns(IReadOnlySet<string> tests) => this._tests = tests;
 
   /// <summary>Reads a function once.</summary>
   /// <param name="body">The body of the function; what its closures read is seen.</param>
-  public static CppZeroSigns Of(IrBlock body) {
-    var signs = new CppZeroSigns();
+  /// <param name="tests">The functions that give a number back, or throw where it has a fraction; <see langword="null"/> for none.</param>
+  public static CppZeroSigns Of(IrBlock body, IReadOnlySet<string>? tests = null) {
+    var signs = new CppZeroSigns(tests ?? new HashSet<string>());
     signs.Block(body);
     return signs;
   }
@@ -117,7 +121,7 @@ internal sealed class CppZeroSigns {
         this.Note(new(bind.Local, null), reader);
         break;
       case IrBinary { Op: >= IrBinaryOp.Equal and <= IrBinaryOp.GreaterOrEqual }
-        or IrConvert { Type.IsInteger: true }
+        or IrConvert { Type: { IsInteger: true } or { IsBigInt: true } }
         or IrIntrinsic { Op: IrIntrinsicOp.ToInt32 or IrIntrinsicOp.ToUint32 }:
         this.Operands(expression, Reader.Blind);
         break;
@@ -137,6 +141,9 @@ internal sealed class CppZeroSigns {
         break;
       case IrLambda lambda:
         this._seen.UnionWith(lambda.Captures.Select(captured => new Place(captured, null)));
+        break;
+      case IrCall { Type.Kind: IrTypeKind.F64 } test when this._tests.Contains(test.Function):
+        this.Operands(test, reader);
         break;
       case IrCall { Type.Kind: IrTypeKind.F64 } call:
         this.Note(new(null, call.Function), reader);

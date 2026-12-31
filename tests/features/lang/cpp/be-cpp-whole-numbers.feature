@@ -89,7 +89,7 @@ Feature: C++ computes whole numbers with integers
     Given the whole-number module "function at(b, off) { return b[off] | 0; } /** @param {int32} n */ export function f(n) { const b = new Uint8Array([10, 20, 30, 40, 50, 60]); let t = at(b, n / 2) * 100; for (let i = 0; i < 3; i++) t += at(b, i * 2); return t; }"
     When the whole-number module is translated to C++ with "--profile cpp/cpp20"
     Then the whole-number C++ contains "double off"
-    And the whole-number C++ contains "std::int64_t off"
+    And the whole-number C++ contains "std::int32_t off"
     And "f" of the whole-number C++ gives 1090 for 0 and 90 for 1
 
   Scenario: A function that only returns whole numbers returns an integer

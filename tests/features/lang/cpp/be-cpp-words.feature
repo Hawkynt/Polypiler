@@ -96,3 +96,108 @@ Feature: C++ computes the 64-bit words of BigInt in std::uint64_t
     When the word module is translated to C++ with "--profile cpp/cpp20"
     Then the word C++ contains "std::vector<PlyBigInt> p{};"
     And "f" of the word C++ gives 102533220 for 1 and 1643040730 for -1
+
+  Scenario Outline: A number of which the low 64 bits are read behind a shift is a word
+    Given the word module "export function f(n) { const x = BigInt(n >>> 0) * 0x9E3779B97F4A7C15n; return Number(((x >> 8n) ^ (x >> 32n)) & 0xFFFFFFFFn) | 0; }"
+    When the word module is translated to C++ with "--profile <profile>"
+    Then the word C++ contains "std::uint64_t x = "
+    And the word C++ does not contain "PlyBigInt x"
+    And "f" of the word C++ gives 659043269 for 1 and -1164724264 for -1
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: The eight bytes of a number are read from a word
+    Given the word module "export function f(n) { const x = BigInt(n >>> 0) * 0x9E3779B97F4A7C15n; let r = 0; for (let i = 0; i < 8; ++i) r = (r * 31 + Number((x >> BigInt(i * 8)) & 0xFFn)) | 0; return r; }"
+    When the word module is translated to C++ with "--profile cpp/cpp20"
+    Then the word C++ contains "std::uint64_t x = "
+    And the word C++ does not contain "PlyBigInt x"
+    And "f" of the word C++ gives -1432908061 for 1 and -1449733032 for -1
+
+  Scenario: A read of the bit above the word keeps the number
+    Given the word module "export function f(n) { const x = BigInt(n >>> 0) * 0x9E3779B97F4A7C15n; return Number((x >> 33n) & 0xFFFFFFFFn) | 0; }"
+    When the word module is translated to C++ with "--profile cpp/cpp20"
+    Then the word C++ contains "PlyBigInt x = "
+    And the word C++ does not contain "std::uint64_t x"
+    And "f" of the word C++ gives 1327217884 for 1 and 1888059693 for -1
+
+  Scenario: A ninth byte keeps the number
+    Given the word module "export function f(n) { const x = BigInt(n >>> 0) * 0x9E3779B97F4A7C15n; let r = 0; for (let i = 0; i < 9; ++i) r = (r * 31 + Number((x >> BigInt(i * 8)) & 0xFFn)) | 0; return r; }"
+    When the word module is translated to C++ with "--profile cpp/cpp20"
+    Then the word C++ contains "PlyBigInt x = "
+    And the word C++ does not contain "std::uint64_t x"
+    And "f" of the word C++ gives -1470476931 for 1 and -1992050848 for -1
+
+  Scenario Outline: A variable is a word from the value on that is one
+    Given the word module "export function f(n) { let x = BigInt(n >>> 0) * 0x9E3779B97F4A7C15n; const high = Number((x >> 64n) & 0xFFFFFFFFn); x = (x ^ 0x1234n) & 0xFFFFFFFFFFFFFFFFn; x = (x ^ (x >> 29n)) & 0xFFFFFFFFFFFFFFFFn; x = (x * 5n + (x >> 7n)) & 0xFFFFFFFFFFFFFFFFn; return (Number((x >> 32n) & 0xFFFFFFFFn) ^ high) | 0; }"
+    When the word module is translated to C++ with "--profile <profile>"
+    Then the word C++ contains "PlyBigInt x = "
+    And the word C++ contains "std::uint64_t x_2 = "
+    And the word C++ contains "x_2 = static_cast<std::uint64_t>((x_2 ^ (x_2 >> 29))"
+    And "f" of the word C++ gives 408014759 for 1 and -115980181 for -1
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: A variable whose wide value comes around the loop stays one number
+    Given the word module "export function f(n) { let x = BigInt(n >>> 0); for (let i = 0; i < 3; ++i) { x = x ^ (x >> 29n); x = x * 0x9E3779B97F4A7C15n; } return Number((x >> 100n) & 0xFFFFFFFFn) | 0; }"
+    When the word module is translated to C++ with "--profile cpp/cpp20"
+    Then the word C++ contains "PlyBigInt x = "
+    And the word C++ does not contain "std::uint64_t x"
+    And "f" of the word C++ gives -1753070034 for 1 and -588993250 for -1
+
+  Scenario Outline: A count computed of whole numbers is an integer
+    Given the word module "export function f(n) { const x = BigInt(n >>> 0) * 0x9E3779B97F4A7C15n; let r = 0; for (let i = 0; i < 16; ++i) r = (r * 31 + Number((x >> BigInt((i % 8) * 8)) & 0xFFn)) | 0; return r; }"
+    When the word module is translated to C++ with "--profile <profile>"
+    Then the word C++ contains "x >> ((i % 8) * 8)"
+    And the word C++ does not contain "PlyBigInt"
+    And "f" of the word C++ gives 1013942982 for 1 and 10473648 for -1
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: A remainder that reaches a ninth byte keeps the number
+    Given the word module "export function f(n) { const x = BigInt(n >>> 0) * 0x9E3779B97F4A7C15n; let r = 0; for (let i = 0; i < 16; ++i) r = (r * 31 + Number((x >> BigInt((i % 9) * 8)) & 0xFFn)) | 0; return r; }"
+    When the word module is translated to C++ with "--profile cpp/cpp20"
+    Then the word C++ contains "PlyBigInt x = "
+    And "f" of the word C++ gives -1063055106 for 1 and 2046205513 for -1
+
+  Scenario Outline: An index cut from a word is an integer
+    Given the word module "/** @param {bigint} v @returns {int32} */ function num(v) { /** @type {int32} */ const n = Number(v); return n; } const T = [3n, 5n, 7n, 9n, 1n, 2n, 4n, 8n]; export function f(n) { const x = (BigInt(n >>> 0) * 0x9E3779B97F4A7C15n) & 0xFFFFFFFFFFFFFFFFn; return Number((T[num(x & 7n)] ^ (x >> BigInt(num(x & 15n) + 2))) & 0xFFFFFFFFn) | 0; }"
+    When the word module is translated to C++ with "--profile <profile>"
+    Then the word C++ does not contain "double"
+    And the word C++ does not contain "ply_js_integer"
+    And "f" of the word C++ gives 1929286906 for 1 and 316409253 for -1
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: A number of 33 bits is not cut to 32
+    Given the word module "export function f(n) { const x = (BigInt(n >>> 0) * 0x9E3779B97F4A7C15n) & 0xFFFFFFFFFFFFFFFFn; const a = Number(x & 0x1FFFFFFFFn); return (a / 3) | 0; }"
+    When the word module is translated to C++ with "--profile cpp/cpp20"
+    Then the word C++ contains "8589934591"
+    And "f" of the word C++ gives 2143518385 for 1 and -2143518386 for -1
+
+  Scenario: An offset in a loop is an int where every value fits
+    Given the word module "export function f(n) { const b = new Array(64); for (let i = 0; i < 64; i++) b[i] = (n + i) & 255; let r = 0; for (let i = 0; i < 8; i++) { const at = i * 8; r = (r * 31 + b[at + 3]) | 0; } return r; }"
+    When the word module is translated to C++ with "--profile cpp/cpp20"
+    Then the word C++ contains "std::int32_t at = i_2 * 8;"
+    And "f" of the word C++ gives 1040974368 for 1 and 16146720 for -1
+
+  Scenario: An offset beyond the last int stays wide
+    Given the word module "export function f(n) { const b = new Array(64); for (let i = 0; i < 64; i++) b[i] = (n + i) & 255; let r = 0; for (let i = 0; i < 268435458; i += 134217729) { const at = i * 8; r = (r + at % 1000003 + b[at % 64]) | 0; } return r; }"
+    When the word module is translated to C++ with "--profile cpp/cpp20"
+    Then the word C++ contains "std::int64_t at = "
+    And "f" of the word C++ gives 738623 for 1 and 738875 for -1

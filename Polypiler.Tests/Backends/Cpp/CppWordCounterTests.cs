@@ -169,10 +169,30 @@ public sealed class CppWordCounterTests {
       Assert.That(Most(i => Bin(IrBinaryOp.AddChecked, R(i), I(3)), 0, 7), Is.EqualTo(10));
       Assert.That(Most(i => Bin(IrBinaryOp.Add, R(i), n), 0, 7), Is.Null);
       Assert.That(Most(i => Bin(IrBinaryOp.Add, n, R(i)), 0, 7), Is.Null);
-      Assert.That(Most(i => Bin(IrBinaryOp.And, R(i), I(3)), 0, 7), Is.Null, "another operator");
+      Assert.That(Most(i => Bin(IrBinaryOp.Or, R(i), I(3)), 0, 7), Is.Null, "another operator");
       Assert.That(Most(i => new IrCall("same", IrType.I32, [R(i)]), 0, 7), Is.EqualTo(7));
       Assert.That(Most(i => new IrCall("other", IrType.I32, [R(i)]), 0, 7), Is.Null);
       Assert.That(Most(_ => n, 0, 7), Is.Null);
+    });
+  }
+
+  /// <summary>A remainder has the sign of its dividend and is below its divisor, a mask leaves neither a sign nor more than its own bits (#4487).</summary>
+  [Test]
+  public void ARemainderAndAMask_HaveARange() {
+    var n = R(L("n", IrType.I32));
+    Assert.Multiple(() => {
+      Assert.That(Most(i => Bin(IrBinaryOp.Remainder, R(i), I(8)), 0, 100), Is.EqualTo(7));
+      Assert.That(Most(i => Bin(IrBinaryOp.Remainder, R(i), I(8)), 0, 5), Is.EqualTo(5), "a dividend below the divisor");
+      Assert.That(Most(i => Bin(IrBinaryOp.Remainder, R(i), I(1)), 0, 5), Is.EqualTo(0));
+      Assert.That(Most(i => Bin(IrBinaryOp.Remainder, R(i), I(8)), -1, 100), Is.Null, "a dividend below zero");
+      Assert.That(Most(i => Bin(IrBinaryOp.Remainder, R(i), I(0)), 0, 100), Is.Null, "a remainder by nothing");
+      Assert.That(Most(i => Bin(IrBinaryOp.Remainder, R(i), n), 0, 100), Is.Null, "a divisor nobody knows");
+      Assert.That(Most(i => Bin(IrBinaryOp.Remainder, n, R(i)), 1, 100), Is.Null, "a dividend nobody knows");
+      Assert.That(Most(i => Bin(IrBinaryOp.And, R(i), I(3)), -9, 7), Is.EqualTo(3));
+      Assert.That(Most(_ => Bin(IrBinaryOp.And, I(7), n), 0, 7), Is.EqualTo(7), "the mask first");
+      Assert.That(Most(i => Bin(IrBinaryOp.And, R(i), I(0)), 0, 7), Is.EqualTo(0));
+      Assert.That(Most(i => Bin(IrBinaryOp.And, R(i), I(-1)), 0, 7), Is.Null, "a mask with a sign");
+      Assert.That(Most(i => Bin(IrBinaryOp.And, R(i), n), 0, 7), Is.Null, "a mask nobody knows");
     });
   }
 
