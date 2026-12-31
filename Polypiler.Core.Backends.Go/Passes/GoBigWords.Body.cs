@@ -341,6 +341,14 @@ public static partial class GoBigWords {
           return new(0, int.MaxValue);
         case IrConvert { Operand: { Type.IsInteger: true } operand }:
           return this.Range(operand, point) is var kept && type.Covers(kept) ? kept : type;
+        // A function of one operator, as `And32(a, b)`, is still a call here.
+        case IrCall call when this._calls.Functions.GetValueOrDefault(call.Function) is { Body.Statements: [IrReturn { Value: { } given }] } function && function.Parameters.All(parameter => !parameter.IsReference) && !IrTree.Nodes(given).Any(node => node is IrCall or IrLambda or IrBlockValue):
+          return this.Range(With(given, function.Parameters.Zip(call.Arguments).ToDictionary(pair => pair.First, pair => pair.Second)), point);
+        // What is declared with its value and never written again is that value, wherever it is read (#4330).
+        case IrLocalRef { Local: var local } when this.Fixed.Remove(local, out var value):
+          var bound = this.Range(value, null);
+          this.Fixed.Add(local, value);
+          return point is not null && this.Found(expression, point) is { } here ? new(Int128.Max(bound.Min, here.Min), Int128.Min(bound.Max, here.Max)) : bound;
         case IrBinary { Op: IrBinaryOp.And } mask:
           var (left, right) = (this.Range(mask.Left, point), this.Range(mask.Right, point));
           return left.Min >= 0 && right.Min >= 0 ? new(0, Int128.Min(left.Max, right.Max)) : right.Min >= 0 ? right with { Min = 0 } : left.Min >= 0 ? left with { Min = 0 } : type;
@@ -350,15 +358,37 @@ public static partial class GoBigWords {
           return computed;
       }
 
+      return this.Found(expression, point) ?? type;
+    }
+
+    /// <summary>An expression with other expressions in the place of its variables.</summary>
+    private static IrExpr With(IrExpr expression, Dictionary<IrLocal, IrExpr> values)
+      => expression is IrLocalRef { Local: var local } ? values.GetValueOrDefault(local, expression)
+        : IrTree.Operands(expression) is { Count: > 0 } operands ? IrTree.With(expression, [.. operands.Select(operand => With(operand, values))]) : expression;
+
+    /// <summary>The interval the range analysis knows at a point; <see langword="null"/> where it knows none.</summary>
+    private ValueRange? Found(IrExpr expression, ProgramPoint? point) {
       if (point is not { } at || this._facts is not { } facts || !IrTree.Nodes(expression).OfType<IrLocalRef>().All(read => facts.Layout.Defined(read.Local, at)))
-        return type;
+        return null;
 
       try {
-        return facts.At(expression, at) is { IsEmpty: false } found && type.Covers(found) ? found : type;
+        return facts.At(expression, at) is { IsEmpty: false } found && ValueRange.Of(expression.Type).Covers(found) ? found : null;
       } catch (FactBudgetException) {
         this._facts = null;
-        return type;
+        return null;
       }
+    }
+
+    private Dictionary<IrLocal, IrExpr>? _fixed;
+
+    /// <summary>The values of the integers one declaration writes and nothing else.</summary>
+    private Dictionary<IrLocal, IrExpr> Fixed => this._fixed ??= FixedOf(this._function);
+
+    private static Dictionary<IrLocal, IrExpr> FixedOf(IrFunction function) {
+      var writes = IrBodies.Writes(function.Body);
+      return IrBodies.Statements(function.Body).OfType<IrDeclare>().GroupBy(declaration => declaration.Local)
+        .Where(group => group.Key is { Type.IsInteger: true, IsReference: false } && !writes.ContainsKey(group.Key) && !function.Parameters.Contains(group.Key) && group.Count() == 1 && group.Single().Initializer is not null)
+        .ToDictionary(group => group.Key, group => group.Single().Initializer!);
     }
 
     /// <summary>The interval of an integer, also of one held in a <c>number</c> or in an integer of any size; <see langword="null"/> where none is known.</summary>

@@ -16,8 +16,15 @@ Feature: Go backend: whole numbers below bounds, through lengths and behind chec
     Given the JavaScript source "/** @param {uint8[]} a */ function g(a) { const m = a.length > 8 ? 8 : a.length; const h = Math.floor(m / 2); let t = 0; for (let i = 0; i < h; i++) t = (t * 31 + a[i] + a[m - 1 - i]) | 0; return t; } export function f(n) { return g(new Uint8Array(n | 0).fill(5)); }"
     When it is translated to Go
     Then the package does not contain "plyFloatToInt32Checked("
-    And the package contains "h := m >> 1"
+    And the package contains "h := m / 2"
     And "f" of 12 is 307840 and of 5 is 320
+
+  Scenario: Half of a number that may be negative is a shift, which rounds down
+    Given the JavaScript source "export function f(n) { const m = (n | 0) - 3; const h = Math.floor(m / 2); let t = 0; for (let i = h; i < 4; i++) t = (t * 31 + i) | 0; return t; }"
+    When it is translated to Go
+    Then the package contains ">> 1"
+    And the package does not contain "math.Floor"
+    And "f" of 0 is -58180797 and of 8 is 65
 
   Scenario: A third of a number that may be negative stays a float
     Given the JavaScript source "/** @param {uint8[]} a */ function g(a) { const h = Math.floor((a.length - 3) / 3); return h < 0 ? h : a[h]; } export function f(n) { return g(new Uint8Array([4, 5, 6, 7, 8, 9]).slice(0, n | 0)); }"

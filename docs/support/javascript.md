@@ -942,6 +942,18 @@ truth,
 text and `typeof` take either by the mathematical values,
 a string as StringToBigInt reads it,
 while a place only BigInts and Numbers reach stays their union (#4184);
+a variant's `length`,
+index and string methods are its string's,
+with `undefined` for the members of another kind and the `TypeError` of a method of one or of a member of `undefined` or `null`,
+and `toString` is the text of any kind;
+an Array a string and a Number reach holds variants,
+a literal of both kinds and a table's row too,
+read as `undefined` past the end,
+at a fraction and at a NaN,
+and one made of a length or grown by its length holds `undefined` until something is stored there,
+but one a callee stores the other kind into,
+`indexOf` and `includes` of one,
+and `++` of an element but as a statement on a list stay refused by name (#4185);
 a typed array made of a literal with spread elements joins the parts and converts each element,
 one made of an array that is `null` or `undefined` is empty,
 and a parameter handed only to a function that reads it is one its function only reads (#2756);

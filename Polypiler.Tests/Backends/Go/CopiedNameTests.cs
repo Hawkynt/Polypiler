@@ -9,7 +9,7 @@ using Polypiler.Core.IR;
 namespace Polypiler.Tests.Backends.Go;
 
 /// <summary>
-/// Variables that hold what another one holds (#3994), negations inside a condition (#3995) and an <c>if</c> around
+/// Variables that hold what another one holds (#3994), negations inside a condition (#3995), literals behind a comparison (#4200) and an <c>if</c> around
 /// nothing (#3996). <c>be-go-null.feature</c> runs packages with all three.
 /// </summary>
 [TestFixture]
@@ -94,6 +94,27 @@ public sealed class CopiedNameTests {
 
   [Test]
   public void AReceiver_IsAParameter() => Assert.That(Passed(GoCopiedNames.Run, "t := s\nh(t)", _object, head: "func (s *A) F()"), Is.EqualTo("h(s)"));
+
+  #endregion
+
+  #region literals behind a comparison
+
+  [TestCase("if 0 == len(b) {\n\th(a)\n}", "if len(b) == 0 {\n\th(a)\n}", TestName = "Literal behind: a length")]
+  [TestCase("if 1 != a+k {\n\th(a)\n}", "if a+k != 1 {\n\th(a)\n}", TestName = "Literal behind: a sum")]
+  [TestCase("if -1 == a || 0.5 == g(a) {\n\th(a)\n}", "if a == -1 || g(a) == 0.5 {\n\th(a)\n}", TestName = "Literal behind: a negative number and a float")]
+  [TestCase("if !(\"x\" == s(a)) {\n\th(a)\n}", "if s(a) != \"x\" {\n\th(a)\n}", TestName = "Literal behind: a text in a negation")]
+  [TestCase("h(0 == a&(k&7))", "h(a&(k&7) == 0)", TestName = "Literal behind: a value")]
+  [TestCase("if 0 == b[t(0 == k)] {\n\th(a)\n}", "if b[t(k == 0)] == 0 {\n\th(a)\n}", TestName = "Literal behind: a comparison in the other side")]
+  public void ALiteralInFront_GoesBehind(string body, string expected) => Assert.That(Plain(body), Is.EqualTo(expected));
+
+  [TestCase("if 0 <= a && 3 > k {\n\th(a)\n}", TestName = "Literal in front stays: an order")]
+  [TestCase("if 0 < a && 3 >= k {\n\th(a)\n}", TestName = "Literal in front stays: another order")]
+  [TestCase("if 0 == 1 {\n\th(a)\n}", TestName = "Literal in front stays: one on each side")]
+  [TestCase("if a == 0 || a == k {\n\th(a)\n}", TestName = "No literal in front")]
+  public void AnyOtherComparison_Stays(string body) => Assert.That(Plain(body), Is.EqualTo(body));
+
+  [Test]
+  public void ALiteralInFrontInAHelper_Stays() => Assert.That(Passed(GoPlainConditions.Run, "if 0 == a {\n\th(a)\n}", IrType.I32, true), Is.EqualTo("if 0 == a {\n\th(a)\n}"));
 
   #endregion
 
