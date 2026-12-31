@@ -172,6 +172,7 @@ an element of a table or of a `std::array` at an index the ranges of the variabl
 any other one with its test (#4128),
 [parameters passed by reference](../reference/storage-references.md) `ref`,
 `out` and `in` as `T&` and `const T&`,
+elements of a span among them, `mix(ply_at(s, 0), ply_at(s, 1))` (#4504),
 but for elements of a list or of an array of `bool` (#3518),
 a returned choice of arrays as two returns,
 so that the array is moved (#3532),
