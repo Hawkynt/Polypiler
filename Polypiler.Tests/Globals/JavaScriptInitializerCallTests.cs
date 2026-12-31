@@ -194,6 +194,13 @@ public sealed class JavaScriptInitializerCallTests {
   public void AFunctionThatUsesALaterClass_IsRefused(string source)
     => Assert.That(Refusals(source + "export function f() { return X; }\n"), Has.Some.Contains("a use of B, a class the module declares after X"));
 
+  /// <summary>Boundary (#3839): the class made for the rows of a table of tuples (#2843) is none of the source, so the table makes its objects.</summary>
+  [TestCase(0.0, 19.0)]
+  [TestCase(1.0, 28.0)]
+  public void ATableOfTuplesBesideAComputedVariable_IsAssignedWhenTheModuleLoads(double i, double node)
+    => Assert.That(Run(Imported("let k = 2;\nfunction g() { return k * 4; }\nconst X = g();\nconst T = [['a', 1], ['b', k]];\nk = 3;\n"
+      + "/** @param {int32} i @returns {number} */\nexport function f(i) { return T[i][1] * 10 + T[i][0].length + X - i * 1; }\n"), i), Is.EqualTo(node));
+
   /// <summary>Boundary (#3839): a constructor function is hoisted, so a call may make its object before the module reaches it.</summary>
   [TestCase(0.0, 65.0)]
   [TestCase(4.0, 69.0)]

@@ -66,8 +66,8 @@ internal static partial class ModuleState {
     var labelled = GlobalsRead(functions, lowering);
     var read = Closure(functions, function => labelled[function.Name], Called);
 
-    // The classes a node uses: the one it makes an object of and the one whose static method it calls. A literal uses none.
-    var sources = classes.Where(owner => owner is { Declaration: ClassDeclaration, RecordKeys: null }).ToList();
+    // The classes a node uses: the one it makes an object of and the one whose static method it calls. A literal and a row of a table of tuples use none.
+    var sources = classes.Where(owner => owner is { Declaration: ClassDeclaration, RecordKeys: null, IsMade: false }).ToList();
     var made = sources.ToDictionary<ClassModel, IrClassType>(owner => owner.Ir, ReferenceEqualityComparer.Instance);
     var statics = sources.SelectMany(owner => owner.Members.Where(member => member.IsStatic)).ToLookup(member => member.Name, member => member.Class!);
     IEnumerable<ClassModel> Uses(IEnumerable<IrExpr> nodes) => nodes.Select(node => node switch {
