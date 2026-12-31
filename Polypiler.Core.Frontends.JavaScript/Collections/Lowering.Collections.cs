@@ -125,7 +125,8 @@ internal sealed partial class Lowering {
   /// <summary>Whether an element read is at the variable of a loop the length of the list it reads bounds.</summary>
   private bool InRange(MemberExpression member) => member is { Object: Identifier array, Property: Identifier index }
     && this._model.Bindings.GetValueOrDefault(array) is { } arrayBinding && this._model.Bindings.GetValueOrDefault(index) is { } indexBinding
-    && this._inRange.Contains((indexBinding, arrayBinding));
+    && this._inRange.Contains((indexBinding, arrayBinding))
+    || member is { Object: MemberExpression field, Property: Identifier at } && this.FieldListOf(field) is { } list && this._model.Bindings.GetValueOrDefault(at) is { } atBinding && this._inRange.Contains((atBinding, list));
 
   /// <summary>An index of a list as an <c>int32</c>; one outside the list traps.</summary>
   private IrExpr ListIndex(Node node) => Convert(this.Index(node), IrType.I32);
