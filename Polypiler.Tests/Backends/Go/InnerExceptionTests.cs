@@ -84,6 +84,15 @@ public sealed class InnerExceptionTests {
     Assert.That(text, Does.Contain("plyInner(").And.Contain("\tcase *plyCausedError:\n\t\treturn errors.Unwrap(err)\n\t}\n\treturn nil\n"));
   }
 
+  /// <summary>The classes of the module are among those the program makes; an abstract one has no objects.</summary>
+  [Test]
+  public void AModuleWithTheHost_ReadsItsClassesAsWell() {
+    var module = Import("public static void Make(Exception e) { throw new Leaf(e); } public static bool Read(Exception e) => e.InnerException == null;",
+      "public abstract class Root : Exception { public Root(Exception e) : base(\"r\", e) { } } public sealed class Leaf : Root { public Leaf(Exception e) : base(e) { } } ");
+    var text = Emit(module with { Functions = [.. module.Functions, GoInnerExceptionModules.Hosted(IrExceptionClass.Exception, IrExceptionClass.Constructor(IrExceptionClass.Exception, 2)).Functions[0]] });
+    Assert.That(text, Does.Contain("\tcase *plyCausedError, *Leaf:\n\t\treturn errors.Unwrap(err)\n"));
+  }
+
   [Test]
   public void TheInnerExceptionOfAnIoError_IsRefused()
     => Assert.That(Problems(GoInnerExceptionModules.Hosted(IrExceptionClass.IoError, IrExceptionClass.Constructor(IrExceptionClass.IoError, 2))), Has.Some.Contains("PLY2151").And.Some.Contains("the inner exception of an IoError"));
