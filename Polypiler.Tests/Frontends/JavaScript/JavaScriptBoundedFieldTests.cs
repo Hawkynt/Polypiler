@@ -158,6 +158,30 @@ public sealed class JavaScriptBoundedFieldTests {
     Assert.That(IrInterpreter.Call(_module.Value, "relinked", []), Is.EqualTo(244.0));
   }
 
+  /// <summary>A step and a delete write the field as a store does; without either the function gets its copy.</summary>
+  [TestCase("", true)]
+  [TestCase("m.n++;", false)]
+  [TestCase("delete m.n;", false)]
+  public void AFieldSteppedOrDeleted_IsNotBounded(string write, bool copied) {
+    var imported = JavaScriptFrontend.Import("written.mjs", $$"""
+      class M {
+        /** @param {int32} n */
+        constructor(n) {
+          /** @type {int32} */
+          this.n = n;
+        }
+      }
+      /** @param {M} m */
+      function change(m) { {{write}} }
+      /** @param {M} m @param {int32[]} e @returns {number} */
+      function read(m, e) { const half = m.n - 1; let s = 0; for (let j = 0; j < half; ++j) s += e[j & 1]; return s; }
+      export function run() { const m = new M(4); const before = read(m, [2, 9]); change(m); return before; }
+      """);
+    Assert.That(imported.Diagnostics, Is.Empty);
+    Assert.That(imported.Module!.Functions.Any(function => function.Name == "readBounded"), Is.EqualTo(copied));
+    Assert.That(IrInterpreter.Call(imported.Module!, "run", []), Is.EqualTo(13.0));
+  }
+
   /// <summary>A key loop stores every field of its object, which no store in the file names.</summary>
   [Test]
   public void AFieldAKeyLoopStores_IsNotBounded() {
