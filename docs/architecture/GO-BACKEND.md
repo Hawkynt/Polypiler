@@ -1006,6 +1006,20 @@ be seen the map is a `*plyValueHashMap[K, V]`: `plyHashMap` with `plySame…` fo
 `31*hash + hash(field)`. `PLY2151`: such a map in .NET's order that keys are removed from, and a class with a value
 equality another derives from below the type of the key.
 
+An optional string, number, truth value or enum is a pointer in Go, whose `map` would compare it by identity. As a key
+of a map or an element of a set it is a `plyOptionalKey[T]` (#4894), a struct of the value and whether it is present, so
+that two absent keys are equal and no absent key equals a zero. The map is one of the above, as with a plain key:
+
+| Key | Go |
+| --- | --- |
+| `null` | `m[plyOptionalKey[string]{}]` |
+| known to be present | `m[plyOptionalKey[string]{held: "x", present: true}]` |
+| any other | `m[plyOptionalKeyOf(k)]` |
+| read by a loop | `k := t.key.pointer()` |
+
+In the order of the JVM its hash is `plyHashOptional(plyHashString)`, 0 for an absent key. An optional object is a pointer
+or an interface that is `nil` where it is absent, and is its own key.
+
 A test for a key and the reads of its value behind it are one lookup of Go's own `map` (#3854, `Writing/GoEmitter.Lookups.cs`):
 
 | IR | Go |

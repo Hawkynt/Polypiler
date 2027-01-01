@@ -31,8 +31,50 @@ internal static partial class GoHelpers {
   /// <summary>The name of the type of an entry of <see cref="OrderedMap"/>.</summary>
   public const string OrderedEntry = "plyEntry";
 
+  /// <summary>The name of the type of a key that may be absent (#4894).</summary>
+  public const string OptionalKey = "plyOptionalKey";
+
+  /// <summary>The name of the function that makes an <see cref="OptionalKey"/> of a pointer.</summary>
+  public const string OptionalKeyOf = "plyOptionalKeyOf";
+
+  /// <summary>The name of the function that gives Java's hash of an <see cref="OptionalKey"/>, 0 for an absent one.</summary>
+  public const string HashOptional = "plyHashOptional";
+
   /// <summary>The text of a helper of maps, or <see langword="null"/> for another name.</summary>
   private static string? MapText(string name) => name switch {
+    OptionalKey => """
+      // plyOptionalKey is a key that may be absent. Absent keys are equal, and no zero equals one.
+      type plyOptionalKey[T comparable] struct {
+      	held    T
+      	present bool
+      }
+
+      func (k plyOptionalKey[T]) pointer() *T {
+      	if !k.present {
+      		return nil
+      	}
+      	return &k.held
+      }
+      """,
+    OptionalKeyOf => """
+      func plyOptionalKeyOf[T comparable](p *T) (key plyOptionalKey[T]) {
+      	if p != nil {
+      		key.held, key.present = *p, true
+      	}
+      	return key
+      }
+      """,
+    HashOptional => """
+      // plyHashOptional hashes an absent key as Java does null, to 0.
+      func plyHashOptional[T comparable](hash func(T) uint32) func(key plyOptionalKey[T]) uint32 {
+      	return func(key plyOptionalKey[T]) uint32 {
+      		if !key.present {
+      			return 0
+      		}
+      		return hash(key.held)
+      	}
+      }
+      """,
     MapGet => """
       func plyMapGet[K comparable, V any](m map[K]V, key K) V {
       	value, ok := m[key]
