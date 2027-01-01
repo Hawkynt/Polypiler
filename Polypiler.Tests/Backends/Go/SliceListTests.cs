@@ -118,8 +118,8 @@ public sealed class SliceListTests {
     Assert.Multiple(() => {
       Assert.That(Text(IrType.Void, [], null, Made(), again, add), Does.StartWith("l := &[]int32{}\n"), "assigned");
       Assert.That(Text(IrType.Void, [], null, Block(Made(), add), Block(Made(), add)), Does.Contain("l := &[]int32{}\n"), "declared twice");
-      Assert.That(Text(IrType.Void, [Other], null, new IrDeclare(List, R(Other)), add), Is.EqualTo("l := k\n*l = append(*l, 1)"), "the list of another");
-      Assert.That(Text(Ints, [], null, Made(), new IrReturn(R(List))), Is.EqualTo("l := &[]int32{}\nreturn l"), "one nothing works on");
+      Assert.That(Text(IrType.Void, [Other], null, new IrDeclare(List, R(Other)), add), Is.EqualTo("*k = append(*k, 1)"), "the list of another");
+      Assert.That(Text(Ints, [], null, Made(), new IrReturn(R(List))), Is.EqualTo("l := []int32{}\nreturn &l"), "one nothing works on, a slice by GoListValues");
       Assert.That(Text(IrType.I32, [], null, Made(), new IrReturn(Bin(IrBinaryOp.Add, Op(IrCollectionOp.ListCount, IrType.I32, new IrBind(List, Op(IrCollectionOp.ListNew, Ints))), Count(List)))), Does.StartWith("l := &[]int32{}\n"), "bound");
     });
   }

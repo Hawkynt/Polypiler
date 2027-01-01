@@ -106,6 +106,13 @@ public sealed partial class PowerBasicRunner : LanguageRunnerBase {
     this._driverLimits = driverLimits ?? RunLimits.Default;
   }
 
+  /// <summary>
+  /// Whether <c>pbc</c> builds with <c>--optimize</c>, its optimizer on in any dialect. PB-Compiler puts the
+  /// program, its run time and its data into one 64 KiB near segment (PB-Compiler#891), and the optimizer's
+  /// smaller code is what lets a large translation fit.
+  /// </summary>
+  public bool Optimize { get; init; }
+
   /// <inheritdoc />
   public override string Language => "powerbasic";
 
@@ -223,7 +230,8 @@ public sealed partial class PowerBasicRunner : LanguageRunnerBase {
   /// <summary>The output of the failed steps of a run, which its diagnostics carry as their causes.</summary>
   private static string Causes(RunResult result) => string.Join("\n", result.Diagnostics.Select(diagnostic => diagnostic.Cause).OfType<string>());
 
-  private static ProcessSpec Build(string dialect, string program) => new(Compiler, "--dialect", dialect, program, "-O", Executable(program));
+  private ProcessSpec Build(string dialect, string program)
+    => this.Optimize ? new(Compiler, "--dialect", dialect, "--optimize", program, "-O", Executable(program)) : new(Compiler, "--dialect", dialect, program, "-O", Executable(program));
 
   private static string Executable(string program) => Path.ChangeExtension(program, ".EXE");
 

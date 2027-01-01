@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using NUnit.Framework;
+using Polypiler.Core.Verification.Running;
 using Polypiler.Tests.Tooling.Corpus;
 using Polypiler.Tooling;
 using Polypiler.Tooling.Cipher;
@@ -245,12 +246,12 @@ public sealed class CipherKatTests {
   }
 
   [Test]
-  public void PowerBasic_IsAKnownTarget_TranslatedWithTheDefaultProfile_AndNotRunYet() {
+  public void PowerBasic_IsAKnownTarget_TranslatedWithTheDefaultProfile_AndNotRunWithoutAnEmulator() {
     Assert.That(KatTarget.Known["powerbasic"], Is.SameAs(KatTarget.PowerBasic));
     Assert.That((KatTarget.PowerBasic.Language, KatTarget.PowerBasic.Profile), Is.EqualTo(("powerbasic", (string?)null)));
     var runner = new FakeRunner();
     var result = this.Harness(runner, ("a.js", Golden("a.js", Algorithm("A", Vector())))).Check("a.js", [KatTarget.PowerBasic]).Targets[0];
-    Assert.That((result.Stage, result.Reason), Is.EqualTo((KatStage.Translated, "no test project for powerbasic yet")));
+    Assert.That((result.Stage, result.Reason), Is.EqualTo((KatStage.Translated, "no emulator to run the program in")));
     Assert.That(runner.Calls[0], Does.Contain("powerbasic").And.Not.Contain("--profile"));
   }
 
@@ -404,12 +405,53 @@ public sealed class CipherKatTests {
     Scratch.Write(Path.Combine(this._root, CipherCommand.Goldens), "hash/b.kat.json", Golden("hash/b.js", Algorithm("B", Vector())));
   }
 
-  private (int ExitCode, string Output, string Error) Run(FakeRunner runner, params string[] args) {
+  private (int ExitCode, string Output, string Error) Run(FakeRunner runner, params string[] args) => this.Run(runner, null, args);
+
+  private (int ExitCode, string Output, string Error) Run(IProcessRunner runner, Func<string, ICrossLanguageRunner>? emulation, params string[] args) {
     using var output = new StringWriter();
     using var error = new StringWriter();
     var nested = Directory.CreateDirectory(Path.Combine(this._root, "some")).FullName;
-    var exitCode = new CipherCommand(runner, nested).Run(args, output, error);
+    var command = emulation is null ? new CipherCommand(runner, nested) : new CipherCommand(runner, nested, emulation);
+    var exitCode = command.Run(args, output, error);
     return (exitCode, output.ToString(), error.ToString());
+  }
+
+  /// <summary>#2821: the target powerbasic builds and runs in the emulator of the repository root, made once a program runs.</summary>
+  [Test]
+  public void Command_RunsThePowerBasicTarget_InTheEmulatorOfItsRoot() {
+    this.Repository();
+    var runner = new FakeRunner {
+      Translate = argv => {
+        var folder = argv[argv.ToList().IndexOf("--output") + 1];
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "KATRUN.BAS"), "DECLARE SUB katRun()\n");
+        return new(0, "", "", false);
+      }
+    };
+    var roots = new List<string>();
+    var (exitCode, output, error) = this.Run(runner, root => {
+      roots.Add(root);
+      return new CipherKatPowerBasicTests.Scripted(CipherKatPowerBasicTests.Built, CipherKatPowerBasicTests.Printed("KAT 0 pass\r\n"));
+    }, "kat", "checksum/a.js", "--targets", "powerbasic", "--require", "powerbasic", "--work", Path.Combine(this._root, "w"));
+    Assert.That((exitCode, error, output.Trim()), Is.EqualTo((Program.Success, "", "checksum/a.js: 1 / 1 KATs checkable; powerbasic 1 / 1 pass")));
+    Assert.That(roots, Is.EqualTo(new[] { Path.GetFullPath(this._root) }));
+  }
+
+  /// <summary>With <c>--gates</c> the run is evidence (#4575); a translation that leaves none is refused, and without the option nobody asks for it.</summary>
+  [Test]
+  public void Command_RecordsTheEvidenceItIsAskedFor() {
+    this.Repository();
+    string[] line = ["kat", "checksum/a.js", "--targets", "csharp", "--gates", Path.Combine(this._root, "corpus", "gates"), "--commit", "0123456789abcdef0123456789abcdef01234567"];
+    var bare = this.Run(new FakeRunner(), line);
+    Assert.That(bare.ExitCode, Is.EqualTo(Polypiler.Tooling.Program.Failure));
+    Assert.That(bare.Error, Does.Contain("PLY0026").And.Contain("the translation to csharp left no valid manifest"));
+    Assert.That(Directory.Exists(Path.Combine(this._root, "corpus", "gates")), Is.False);
+
+    var run = this.Run(new EvidenceLeavingRunner(new FakeRunner { Trx = _ => Trx(("A #1", "Passed", "")) }), null, line);
+    Assert.That((run.ExitCode, run.Error), Is.EqualTo((0, "")));
+    var record = Directory.GetFiles(Path.Combine(this._root, "corpus", "gates")).Single();
+    Assert.That(Path.GetFileName(record), Does.StartWith("javascript--csharp--es2022--"));
+    Assert.That(File.ReadAllText(record), Does.Contain("\"fixture\": \"checksum/a.js\"").And.Contain("\"state\": \"verified\"").And.Contain("\"refused\": []"));
   }
 
   [TestCase(new string[0], "cipher needs 'kat'")]
@@ -420,6 +462,8 @@ public sealed class CipherKatTests {
   [TestCase(new[] { "kat", "a.js", "--all" }, "cipher kat needs the files to check or '--all', not both")]
   [TestCase(new[] { "kat", "--all", "--targets", "csharp,cobol" }, "unknown target 'cobol'")]
   [TestCase(new[] { "kat", "--all", "--targets", "csharp", "--require", "rust" }, "the required target 'rust' is not checked")]
+  [TestCase(new[] { "kat", "--all", "--gates", "g", "--commit", "abc" }, "'--gates' needs the commit the run is of, 40 lower-case hexadecimal digits: '--commit <sha>' or GITHUB_SHA")]
+  [TestCase(new[] { "kat", "--all", "--commit", "abc" }, "'--commit' names the commit of the records of '--gates', which is not given")]
   [TestCase(new[] { "kat", "--all", "--jobs", "0" }, "--jobs needs a number of at least 1, not '0'")]
   [TestCase(new[] { "kat", "--all", "--jobs", "many" }, "--jobs needs a number of at least 1, not 'many'")]
   public void CommandLine_ThatIsWrong_IsAUsageError(string[] args, string message) {
@@ -476,6 +520,8 @@ public sealed class CipherKatTests {
   [Test]
   public void Templates_AreEmbedded() {
     Assert.That(KatHarness.Template("KatTests.cs.txt"), Does.Contain("namespace Polypiler.CipherKat;"));
+    // A Number given where the translation takes no Number is a failure by name (#2850).
+    Assert.That(KatHarness.Template("KatTests.cs.txt"), Does.Contain("where the translation takes {target.Name}, which no Number is"));
     Assert.That(KatHarness.Template("Kat.Tests.csproj.txt"), Does.Contain("<TargetFramework>net10.0</TargetFramework>"));
   }
 

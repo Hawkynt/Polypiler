@@ -44,6 +44,8 @@ internal sealed partial class KotlinLowerer {
     "ByteBuffer" when this.ImportsJavaNio("ByteBuffer") => this.ByteBufferType(type),
     "java.nio.ByteOrder" => this.ByteOrderType(type),
     "ByteOrder" when this.ImportsJavaNio("ByteOrder") => this.ByteOrderType(type),
+    _ when type.Name.StartsWith("java.nio.", System.StringComparison.Ordinal) && ViewValueNamed(type.Name["java.nio.".Length..]) is { } value => this.BufferViewType(value, type),
+    _ when ViewValueNamed(type.Name) is { } value && this.ImportsJavaNio(type.Name) => this.BufferViewType(value, type),
     _ => null
   };
 
@@ -136,7 +138,7 @@ internal sealed partial class KotlinLowerer {
   private IrExpr ByteArrayArgument(KExpression argument, string member) {
     var bytes = this.Value(this.Expression(argument, IrType.Array(IrType.I8)));
     return bytes.Type == IrType.Array(IrType.I8) ? bytes
-      : throw Refuse(KotlinFrontend.Function, argument, $"{member} of a {Spelled(bytes.Type)}, which is no ByteArray, is outside the imported subset");
+      : throw Refuse(KotlinFrontend.Function, argument, $"{member} of {this.An(bytes)}, which is no ByteArray, is outside the imported subset");
   }
 
   /// <summary>An argument that must be an <c>Int</c>.</summary>
@@ -165,7 +167,7 @@ internal sealed partial class KotlinLowerer {
       case ("order", 1): {
         var order = this.Value(this.Expression(arguments[0], this.ByteOrderType(member)));
         if (!this.IsByteOrder(order.Type))
-          throw Refuse(KotlinFrontend.Function, arguments[0], $"order of a {Spelled(order.Type)}, which is no ByteOrder, is outside the imported subset");
+          throw Refuse(KotlinFrontend.Function, arguments[0], $"order of {this.An(order)}, which is no ByteOrder, is outside the imported subset");
 
         return Done(new IrFieldStore(buffer, this._byteBuffer!.Fields[3], this.OrderLittle(order)));
       }
@@ -201,11 +203,15 @@ internal sealed partial class KotlinLowerer {
         return this.BufferDirect(buffer);
       case ("toString", 0):
         return new IrCall(this.BufferText(call), IrType.String, [buffer]);
+      case ("duplicate", 0):
+        return this.DuplicateBuffer(buffer);
+      case ("asShortBuffer" or "asIntBuffer" or "asLongBuffer" or "asFloatBuffer" or "asDoubleBuffer", 0):
+        return this.NewBufferView(name[2..^"Buffer".Length], buffer, call);
     }
 
     if (name is "get" or "put" && arguments.Count > 0) {
       // The first argument tells a bulk get or put of a ByteArray from one of a byte at an index.
-      var first = this.Value(this.Expression(arguments[0], null));
+      var first = this.Value(this.Expression(arguments[0], arguments.Count == 3 ? null : name == "put" && arguments.Count == 1 ? IrType.I8 : IrType.I32));
       if (first.Type == IrType.Array(IrType.I8)) {
         if (arguments.Count is not (1 or 3))
           return null;

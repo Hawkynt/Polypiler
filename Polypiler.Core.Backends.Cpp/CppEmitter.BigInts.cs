@@ -97,6 +97,9 @@ public static partial class CppEmitter {
 
     /// <summary>A conversion from or to an integer of any size, by the contracts of <see cref="IrBigInts"/>.</summary>
     private string EmitBigConvert(IrConvert convert) {
+      if (this.EmitShiftedWord(convert) is { } shifted)
+        return shifted;
+
       var operand = this.EmitExpr(convert.Operand);
       if (convert.Type.IsBigInt) {
         this.UseTypeHelper(CppHelpers.PlyBigInt, inHeader: false);
@@ -111,6 +114,30 @@ public static partial class CppEmitter {
         : convert.Type.Representation == IrType.U64 ? CppText.Member(operand, "low()")
         : $"static_cast<{target}>({CppText.Member(operand, "low()")})";
     }
+
+    /// <summary>
+    /// The low bits of a machine integer shifted to the right as an integer of any size, read from the word itself
+    /// (#4459); <see langword="null"/> for any other conversion. The count is no count of the word's own shift, which
+    /// takes it modulo the width: from 64 on nothing but the sign is left, and below 0 it is one to the left.
+    /// </summary>
+    private string? EmitShiftedWord(IrConvert convert) {
+      if (convert is not { Contract: IrConversion.Wrap, Type.IsInteger: true, Operand: IrBinary { Op: IrBinaryOp.ShiftRight, Left: IrConvert { Type.IsBigInt: true, Operand: { Type: { IsInteger: true, IsEnum: false } } word }, Right: var count } })
+        return null;
+
+      if (count is IrConst { Value: >= 0 and < 64 } || (count is not IrConst && this.IsBelow64(count)))
+        return this.EmitExpr(new IrConvert(convert.Type, word.Type.IsSigned
+          ? new IrBinary(IrBinaryOp.ShiftRight, Widened(word, IrType.I64), count)
+          : new IrBinary(IrBinaryOp.ShiftRightLogical, Widened(word, IrType.U64), count)));
+
+      this.UseHelper(CppHelpers.ShiftedWord);
+      var text = $"{CppHelpers.ShiftedWord}({this.EmitAlone(word)}, {this.EmitAlone(count)})";
+      return convert.Type.Representation == IrType.U64 ? text : $"static_cast<{this.CppType(convert.Type, inHeader: false)}>({text})";
+
+      static IrExpr Widened(IrExpr word, IrType type) => word.Type == type ? word : new IrConvert(type, word);
+    }
+
+    /// <summary>Whether a count is one of a 64-bit word: masked to one, or proven to be.</summary>
+    private bool IsBelow64(IrExpr count) => count is IrBinary { Op: IrBinaryOp.And, Right: IrConst { Value: >= 0 and < 64 } } || this._proven.IsCount(count, 64);
 
   }
 

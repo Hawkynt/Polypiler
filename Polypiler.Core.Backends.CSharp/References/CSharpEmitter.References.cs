@@ -51,11 +51,19 @@ public static partial class CSharpEmitter {
 
     /// <summary>An argument of a call of a function of the class: a place passed by reference with the keyword of the callee's parameter.</summary>
     private CsExpression Passed(IrCall call, IrExpr argument, int index) {
+      if (argument is IrNull { Type.IsArray: true } && this.IsOverloaded(call.Function))
+        return new CsCast(new CsType(this.TypeName(argument.Type)), new CsNullLiteral()) { Type = argument.Type };
       if (argument is not IrRef reference)
         return this.Stored(argument);
 
       var mode = this._module.Functions.First(function => function.Name == call.Function).Parameters[index].Mode;
       return new CsOutArgument(this.Text(reference.Place)) { Keyword = Keyword(mode)! };
+    }
+
+    /// <summary>Whether another function shares the C# name of one, a copy for another kind of array, between which a bare null does not choose.</summary>
+    private bool IsOverloaded(string function) {
+      var spelled = this.Spelled(function);
+      return this._module.Functions.Any(other => other.Name != function && this.Spelled(other.Name) == spelled);
     }
 
   }

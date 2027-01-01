@@ -70,7 +70,7 @@ public static partial class JvmEmitter {
   }
 
   /// <summary>A method body written with short names: a helper reads as the Java it stands for.</summary>
-  private sealed class HelperBody(JvmCodeBuilder code) {
+  private sealed partial class HelperBody(JvmCodeBuilder code) {
 
     public JvmCodeBuilder Code => code;
 
@@ -148,109 +148,38 @@ public static partial class JvmEmitter {
 
     /// <summary>
     /// <c>Number::toString(x, 10)</c> of ECMA-262 (§6.1.6.1.20). An integer up to 2^53 is the text of a
-    /// <c>long</c>. Any other number is its exact value rounded to the fewest digits that read back:
-    /// <c>Double.toString</c> finds these only from Java 19 on, and writes two digits where one is enough. The
-    /// nearest decimal is tried before the next one away from zero, since below a power of two the doubles lie
-    /// closer and the nearest may miss. A normal number starts at 15 digits, which every shorter text is found
-    /// at with zeros behind it.
+    /// <c>long</c>, any other number the shortest digits that read back.
     /// </summary>
     private string EnsureFormatEcmaHelper() {
       const string name = "$formatEcma";
       if (!this._helperNames.TryAdd(name, name))
         return name;
 
-      const string Decimal = "java/math/BigDecimal";
-      const string Context = "java/math/MathContext";
-      const string Rounding = "java/math/RoundingMode";
       var code = new JvmCodeBuilder(this._pool, [VType.Double]);
       var body = new HelperBody(code);
-      var (text, number, mode) = (body.Object(StringClass), body.Object(Decimal), body.Object(Rounding));
-      var (magnitude, exact, rounded, digits) = (body.Local(VType.Double), body.Local(number), body.Local(number), body.Local(VType.Int));
-      var (fraction, finite, next, found, exponential) = (body.Label(), body.Label(), body.Label(), body.Label(), body.Label());
+      var (text, number) = (body.Object(StringClass), body.Object(BigDecimalClass));
+      var (magnitude, rounded) = (body.Local(VType.Double), body.Local(number));
+      var (fraction, exponential) = (body.Label(), body.Label());
+      body.Magnitude(0, VType.Double, magnitude);
 
-      void Double(ushort slot) => code.EmitLoad(slot, VType.Double);
-      void Compare(JvmOpcode comparison, double value, JvmOpcode jump, JvmLabel target) {
-        code.EmitConstDoubleBits(BitConverter.DoubleToInt64Bits(value));
-        code.EmitOp(comparison, 2, VType.Int);
-        code.EmitBranch(jump, target);
-      }
-
-      Double(0);
-      body.Static("java/lang/Math", "abs", "(D)D", 1, VType.Double);
-      code.EmitStore(magnitude, VType.Double);
-
-      // An integer; a NaN is none, and compares as greater here.
-      Double(magnitude);
-      Compare(JvmOpcode.Dcmpg, 9007199254740992, JvmOpcode.Ifgt, fraction);
-      Double(0);
-      code.EmitOp(JvmOpcode.D2l, 1, VType.Long);
-      code.EmitOp(JvmOpcode.L2d, 1, VType.Double);
-      Double(0);
-      code.EmitOp(JvmOpcode.Dcmpl, 2, VType.Int);
-      code.EmitBranch(JvmOpcode.Ifne, fraction);
-      Double(0);
-      code.EmitOp(JvmOpcode.D2l, 1, VType.Long);
-      body.Static("java/lang/Long", "toString", "(J)Ljava/lang/String;", 1, text);
-      code.EmitReturn(JvmOpcode.Areturn);
-
-      // NaN, Infinity and -Infinity are spelled alike.
+      // An integer; a NaN is none.
+      body.WholeText(0, magnitude, 9007199254740992, fraction);
       body.Mark(fraction);
-      Double(magnitude);
-      Compare(JvmOpcode.Dcmpg, double.MaxValue, JvmOpcode.Ifle, finite);
-      Double(0);
-      body.Static("java/lang/Double", "toString", FormatEcmaDescriptor, 1, text);
-      code.EmitReturn(JvmOpcode.Areturn);
+      body.NameOfNoNumber(0, magnitude, double.MaxValue);
 
-      body.Mark(finite);
-      code.EmitNew(Decimal);
-      code.EmitDup();
-      Double(0);
-      code.EmitInvoke(JvmOpcode.Invokespecial, Decimal, "<init>", "(D)V", 1);
-      code.EmitStore(exact, number);
-      body.SetInt(digits, 15);
-      var search = body.Label();
-      Double(magnitude);
-      Compare(JvmOpcode.Dcmpl, 2.2250738585072014E-308, JvmOpcode.Ifge, search);
-      body.SetInt(digits, 1);
-
-      body.Mark(search);
-      foreach (var (rounding, missed) in new[] { ("HALF_EVEN", body.Label()), ("UP", next) }) {
-        code.EmitLoad(exact, number);
-        code.EmitNew(Context);
-        code.EmitDup();
-        body.Ints(digits);
-        code.EmitStaticField(JvmOpcode.Getstatic, Rounding, rounding, $"L{Rounding};", mode);
-        code.EmitInvoke(JvmOpcode.Invokespecial, Context, "<init>", $"(IL{Rounding};)V", 2);
-        body.Virtual(Decimal, "round", $"(L{Context};)L{Decimal};", 1, number);
-        code.EmitStore(rounded, number);
-        code.EmitLoad(rounded, number);
-        body.Virtual(Decimal, "doubleValue", "()D", 0, VType.Double);
-        Double(0);
-        code.EmitOp(JvmOpcode.Dcmpl, 2, VType.Int);
-        code.EmitBranch(JvmOpcode.Ifne, missed);
-        code.EmitGoto(found);
-        body.Mark(missed);
-      }
-
-      body.Step(digits, 1);
-      code.EmitGoto(search);
-
-      body.Mark(found);
-      code.EmitLoad(rounded, number);
-      body.Virtual(Decimal, "stripTrailingZeros", $"()L{Decimal};", 0, number);
+      code.EmitLoad(0, VType.Double);
+      this.EmitShortest(code, VType.Double);
       code.EmitStore(rounded, number);
-      Double(magnitude);
-      Compare(JvmOpcode.Dcmpl, 1e21, JvmOpcode.Ifge, exponential);
-      Double(magnitude);
-      Compare(JvmOpcode.Dcmpl, 1e-6, JvmOpcode.Iflt, exponential);
+      body.JumpReal(magnitude, 1e21, JvmOpcode.Ifge, exponential);
+      body.JumpReal(magnitude, 1e-6, JvmOpcode.Iflt, exponential);
       code.EmitLoad(rounded, number);
-      body.Virtual(Decimal, "toPlainString", "()Ljava/lang/String;", 0, text);
+      body.Virtual(BigDecimalClass, "toPlainString", "()Ljava/lang/String;", 0, text);
       code.EmitReturn(JvmOpcode.Areturn);
 
       // BigDecimal lays the exponent form out as ECMA-262 does, but for the capital E.
       body.Mark(exponential);
       code.EmitLoad(rounded, number);
-      body.Virtual(Decimal, "toString", "()Ljava/lang/String;", 0, text);
+      body.Virtual(BigDecimalClass, "toString", "()Ljava/lang/String;", 0, text);
       code.EmitConstInt('E');
       code.EmitConstInt('e');
       body.Virtual(StringClass, "replace", "(CC)Ljava/lang/String;", 2, text);
@@ -269,8 +198,8 @@ public static partial class JvmEmitter {
       if (!this._helperNames.TryAdd(name, name))
         return name;
 
-      const string Decimal = "java/math/BigDecimal";
-      const string Rounding = "java/math/RoundingMode";
+      const string Decimal = BigDecimalClass;
+      const string Rounding = RoundingModeClass;
       const ushort Digits = 2;
       var formatEcma = this.EnsureFormatEcmaHelper();
       var code = new JvmCodeBuilder(this._pool, [VType.Double, VType.Int]);

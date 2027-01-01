@@ -54,6 +54,9 @@ internal sealed partial class Lowering {
 
   /// <summary>Finds what the code of the types nested in classes names of the classes around them, and what the methods that become functions of the module use.</summary>
   private void FindShared(IReadOnlyList<(string Path, BoundModel Model, CompilationUnitSyntax Root)> parts) {
+    foreach (var (_, semantics, root) in parts)
+      this.FindReferenceCalls(semantics, root);
+
     foreach (var (_, semantics, root) in parts) {
       foreach (var member in root.DescendantNodes().OfType<MethodDeclarationSyntax>())
         this.ShareWithLoose(semantics, member);
