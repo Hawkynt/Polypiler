@@ -67,6 +67,9 @@ internal sealed class Candidate(string name, Node anchor, IFunction function) {
   /// </summary>
   public IReadOnlyDictionary<string, string>? Alternatives { get; init; }
 
+  /// <summary>Whether the function is a setter of a BigInt that takes a Number <c>n</c> as well, and as <c>BigInt(n)</c> (#4775).</summary>
+  public bool TakesNumber { get; set; }
+
   /// <summary>Whether a method of a class derived from this one's replaces it.</summary>
   public bool IsOverridden { get; set; }
 

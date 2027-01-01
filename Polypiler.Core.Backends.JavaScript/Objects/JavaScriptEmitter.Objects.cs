@@ -214,6 +214,13 @@ public static partial class JavaScriptEmitter {
       return new JsBlock(body);
     }
 
+    /// <summary>
+    /// The method that takes a Number for the setter of a property of a BigInt, <c>set_k_number</c> (#4775): the only specialisation
+    /// of its name, as the setter is the other one. <see langword="null"/> where the class has none.
+    /// </summary>
+    private static IrMethod? NumberSetter(IrClassType type, IrProperty property)
+      => property.Setter is null ? null : type.Methods.SingleOrDefault(method => method.IsSpecialisation && method.Name == $"set_{property.Name}_number");
+
     /// <summary>What <c>typeof</c> gives of every value of a type, or <see langword="null"/> where values of the type differ in it.</summary>
     private static string? TypeOf(IrType type)
       => type.IsString ? "string"
@@ -315,7 +322,9 @@ public static partial class JavaScriptEmitter {
             after.Add(new JsExpressionStatement(new JsAssignment(new JsMember(Prototype(), initializer), "=", new JsFunctionExpression(null, written, block))));
         }
 
-      foreach (var method in type.Methods.Where(method => method.Kind == IrMethodKind.Method && method.Dispatch != IrDispatch.Abstract)) {
+      // A setter tells a Number from a BigInt itself (#4775): what the method beside the property does for a Number stands in front of its body.
+      var numbers = type.Properties.Where(property => NumberSetter(type, property) is not null).ToDictionary(property => property, property => NumberSetter(type, property)!);
+      foreach (var method in type.Methods.Where(method => method.Kind == IrMethodKind.Method && method.Dispatch != IrDispatch.Abstract && !numbers.ContainsValue(method))) {
         var (written, block) = this.Member(functions[method.Function], type);
         var member = this.MemberName(method, type);
         if (classes)
@@ -335,6 +344,11 @@ public static partial class JavaScriptEmitter {
         var member = this._memberNames[property];
         var getter = property.Getter is { } read ? this.Member(functions[read.Function], type) : default;
         var setter = property.Setter is { } write ? this.Member(functions[write.Function], type) : default;
+        if (numbers.TryGetValue(property, out var number)) {
+          var (taken, converting) = this.Member(functions[number.Function], type);
+          setter.Body = new JsBlock([new JsIf(new JsBinary(new JsUnary("typeof", Id(taken[0])), "===", new JsString("number")), new JsBlock([.. converting.Statements, new JsReturn(null)]), null), .. setter.Body.Statements]);
+        }
+
         if (accessors) {
           if (property.Getter is not null)
             members.Add(new JsClassMember(JsClassMemberKind.Getter, member, false, [], getter.Body, null));
