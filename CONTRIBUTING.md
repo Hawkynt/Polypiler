@@ -289,6 +289,16 @@ JDK started with the options a `java` of their own had, `-XX:-UsePerfData -Xss64
 compiling: the worker loads the driver from the shared jar in a class loader of its own (#3692). A
 worker of other options is never taken for them, nor theirs for a harness.
 
+`KotlinDriver` compiles with a warm `kotlinc` (#3799): `WarmKotlinc` keeps one worker per set of compiler
+options, in which the compilations run one after the other, each with a new `K2JVMCompiler`, in a folder
+that is emptied between them. `KotlinDifferentialTests`, `KotlinFrontendDifferentialTests`,
+`KotlinOptionalReferenceTests`, `KotlinCorpusTests`, `KotlinSharedBuildTests` and `KotlinDriverTests` use it.
+Where the worker does not start or ends while it compiles, the command-line compiler compiles and the
+progress output of the test names the reason. `WarmKotlincTests` holds its jars, messages and exit codes to
+those of the command line. The tests of the Kotlin runner and its toolchain (`KotlinRunnerTests`,
+`infra-runner-kotlin.feature`) and the scenarios of `infra-ci-jvm.feature` start a `kotlinc` of their own, as the
+process is what they test.
+
 VBScript runs under `cscript.exe` on Windows and Wine's cscript elsewhere, always through
 `CScriptHost`. Wine keeps the user locale in its prefix and takes it from the process that starts it,
 so each run names its locale (en-US unless the test asks for another) and every locale has a prefix
