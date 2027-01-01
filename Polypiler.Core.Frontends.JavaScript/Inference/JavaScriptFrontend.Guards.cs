@@ -36,10 +36,11 @@ public static partial class JavaScriptFrontend {
   private static Dictionary<IFunction, IReadOnlySet<(int Parameter, string Key)>> Guards(TypeInference inference, List<FunctionModel> models, IReadOnlySet<IFunction> copied) {
     var initialized = inference.Initializers.Flows.Where(flow => flow.Kind == FlowKind.Argument).Select(flow => flow.Callee).ToHashSet();
     var guards = new Dictionary<IFunction, IReadOnlySet<(int Parameter, string Key)>>();
+    var written = new Lazy<(IReadOnlySet<(ClassModel Owner, string? Key)> Stored, IReadOnlySet<ClassModel> Handed)>(() => (Stored(inference, models), Handed(models)));
     foreach (var model in models.Where(model => model.Candidate is { Class: null, IsNested: false, IsProperty: false } && model.Nested.Count == 0
         && !initialized.Contains(model.Candidate) && !copied.Contains(model.Candidate.Function) && !model.Candidate.Function.Async && !model.Candidate.Function.Generator
         && model.Parameters.TrueForAll(parameter => parameter.Declared is not null && parameter.Default is null))) {
-      var bounded = Bounded(inference, models, model);
+      var bounded = Bounded(inference, model, written);
       if (bounded.Count > 0 || model.Parameters.Exists(parameter => Widened(model, parameter)))
         guards[model.Candidate.Function] = bounded;
     }
@@ -48,37 +49,53 @@ public static partial class JavaScriptFrontend {
   }
 
   /// <summary>
-  /// The int32 fields of the object parameters of a function that its copy reads bounded (#3405): fields JSDoc states int32, of a class
-  /// of the file, no virtual property, that the function reads and never writes, of a parameter it never assigns, and that nothing in
-  /// the file writes but a constructor of their class. A function that calls a function value gets none: it might run code that does.
+  /// The fields something in the file stores, steps or deletes but a constructor of their class in the object it makes, each with the class
+  /// of the object written; a store at a key a key loop takes writes any field of it, the key <see langword="null"/>.
   /// </summary>
-  private static HashSet<(int Parameter, string Key)> Bounded(TypeInference inference, List<FunctionModel> models, FunctionModel model) {
-    var bounded = new HashSet<(int Parameter, string Key)>();
-    if (model.Flows.Exists(flow => flow.Kind == FlowKind.Invoke))
-      return bounded;
-
-    var written = new HashSet<(ClassModel Owner, string Key)>();
+  private static HashSet<(ClassModel Owner, string? Key)> Stored(TypeInference inference, List<FunctionModel> models) {
+    var stored = new HashSet<(ClassModel, string?)>();
     foreach (var writer in models) {
       inference.Enter(writer);
-      foreach (var flow in writer.Flows.Where(flow => flow.Kind is FlowKind.FieldStore or FlowKind.FieldStep)) {
-        var target = flow.Node switch { AssignmentExpression { Left: MemberExpression stored } => stored, UpdateExpression { Argument: MemberExpression stepped } => stepped, _ => null };
-        if (target is not null && Binder.KeyOf(target) is { } key && inference.Of(target.Object).Class is { } owner
-            && !(writer.Candidate is { Member: MemberKind.Constructor, Class: { } made } && made.Lineage.Contains(owner)))
-          written.Add((owner, key));
+      foreach (var flow in writer.Flows.Where(flow => flow.Kind is FlowKind.FieldStore or FlowKind.FieldStep or FlowKind.Delete or FlowKind.KeyedStore)) {
+        var target = flow.Node switch {
+          AssignmentExpression { Left: MemberExpression assigned } => assigned,
+          UpdateExpression { Argument: MemberExpression stepped } => stepped,
+          UnaryExpression { Argument: MemberExpression removed } => removed,
+          _ => null
+        };
+        if (target is not null && inference.Of(target.Object).Class is { } owner && !(writer.Candidate.Member == MemberKind.Constructor && target.Object is ThisExpression))
+          stored.Add((owner, Binder.DeletedKey(target)));
       }
     }
 
-    // A constructor that hands its object on - passes this, or calls a method of it - may have it read before it stores the fields,
-    // where JavaScript reads undefined: its class's fields are not bounded.
-    var handed = models.Where(maker => maker.Candidate is { Member: MemberKind.Constructor, Class: not null } && Hands(maker.Candidate.Function.Body))
-      .Select(maker => maker.Candidate.Class!).ToHashSet();
+    return stored;
+  }
 
+  /// <summary>
+  /// The classes whose constructor hands its object on - passes <c>this</c>, or calls a method of it: it may have the object read before
+  /// it stores the fields, where JavaScript reads undefined.
+  /// </summary>
+  private static HashSet<ClassModel> Handed(List<FunctionModel> models)
+    => [.. models.Where(maker => maker.Candidate is { Member: MemberKind.Constructor, Class: not null } && Hands(maker.Candidate.Function.Body)).Select(maker => maker.Candidate.Class!)];
+
+  /// <summary>
+  /// The int32 fields of the object parameters of a function that its copy reads bounded (#3405): fields JSDoc states int32, of a class
+  /// of the file, no virtual property, that the function reads and never writes, of a parameter it never assigns, and that nothing in
+  /// the file writes but a constructor of their class in the object it makes. A function that calls a function value gets none: it might
+  /// run code that does.
+  /// </summary>
+  private static HashSet<(int Parameter, string Key)> Bounded(TypeInference inference, FunctionModel model, Lazy<(IReadOnlySet<(ClassModel Owner, string? Key)> Stored, IReadOnlySet<ClassModel> Handed)> written) {
+    var bounded = new HashSet<(int Parameter, string Key)>();
+    if (!model.Parameters.Exists(parameter => parameter.Declared is { Kind: JsKind.Object, Class: not null }) || model.Flows.Exists(flow => flow.Kind == FlowKind.Invoke))
+      return bounded;
+
+    var (stored, handed) = written.Value;
     inference.Enter(model);
     foreach (var read in Descendants(model.Candidate.Function.Body).OfType<MemberExpression>()) {
       if (read is not { Computed: false, Object: Identifier held, Property: Identifier { Name: var key } } || model.Bindings.GetValueOrDefault(held) is not Variable { IsParameter: true } parameter
           || parameter.Declared is not { Kind: JsKind.Object, Class: { } owner } || owner.Field(key) is not { IsVirtual: false } field
           || field.Variable.Type is not { Kind: JsKind.Number, IsAbsent: false } type || type.Ir != IrType.I32
-          || written.Any(entry => entry.Key == key && (entry.Owner.Lineage.Contains(owner) || owner.Lineage.Contains(entry.Owner)))
+          || stored.Any(entry => (entry.Key is null || entry.Key == key) && (entry.Owner.Lineage.Contains(owner) || owner.Lineage.Contains(entry.Owner)))
           || handed.Any(made => made.Lineage.Contains(owner) || owner.Lineage.Contains(made))
           || model.Flows.Exists(flow => flow.Target == parameter && flow.Kind is FlowKind.Assign or FlowKind.Compound or FlowKind.Step))
         continue;

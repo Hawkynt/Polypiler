@@ -63,6 +63,36 @@ public sealed class JavaScriptBoundedFieldTests {
     /** @param {Early} p @param {int32[]} t @returns {number} */
     function early(p, t) { const half = p.n - 1; let s = 0; for (let j = 0; j < half; ++j) s += t[j & 3]; return s; }
     export function made(n) { const p = new Early(n); return early(p, [3, 5, 7, 9]); }
+    class Linked {
+      /** @param {int32} n @param {Linked|null} other */
+      constructor(n, other) {
+        /** @type {int32} */
+        this.n = n;
+        if (other !== null) other.n = 3;
+      }
+    }
+    /** @param {Linked} p @param {int32[]} t @returns {number} */
+    function linked(p, t) {
+      let s = 0;
+      const half = p.n - 1;
+      for (let j = 0; j < half; ++j) s += t[j & 3];
+      const q = new Linked(1, p);
+      return s * 10 + p.n + q.n;
+    }
+    export function relinked() { const p = new Linked(5, null); return linked(p, [3, 5, 7, 9]); }
+    class Options {
+      constructor() {
+        /** @type {int32} */
+        this.n = 4;
+        /** @type {int32} */
+        this.k = 2;
+      }
+    }
+    /** @param {Options} into @param {Options} from */
+    function copyKeys(into, from) { for (const key of Object.keys(from)) into[key] = from[key]; }
+    /** @param {Options} p @param {int32[]} t @returns {number} */
+    function keyed(p, t) { const half = p.n - p.k; let s = 0; for (let j = 0; j < half; ++j) s += t[j & 3]; return s; }
+    export function copied() { const p = new Options(), q = new Options(); copyKeys(p, q); return keyed(p, [3, 5, 7, 9]); }
     """;
 
   private static readonly System.Lazy<IrModule> _module = new(() => {
@@ -101,6 +131,22 @@ public sealed class JavaScriptBoundedFieldTests {
   public void AFieldOfAnObjectItsConstructorHandsOn_IsNotBounded() {
     Assert.That(Named("early<int32>"), Is.Null);
     Assert.That(Named("earlyGuarded"), Is.Null);
+  }
+
+  /// <summary>A constructor that stores the field of another object may change one the copy reads: only its stores into <c>this</c> leave the field bounded.</summary>
+  [Test]
+  public void AFieldAConstructorStoresIntoAnotherObject_IsNotBounded() {
+    Assert.That(Named("linked<int32>"), Is.Null);
+    Assert.That(Named("linkedGuarded"), Is.Null);
+    Assert.That(IrInterpreter.Call(_module.Value, "relinked", []), Is.EqualTo(244.0));
+  }
+
+  /// <summary>A key loop stores every field of its object, which no store in the file names.</summary>
+  [Test]
+  public void AFieldAKeyLoopStores_IsNotBounded() {
+    Assert.That(Named("keyed<int32>"), Is.Null);
+    Assert.That(Named("keyedGuarded"), Is.Null);
+    Assert.That(IrInterpreter.Call(_module.Value, "copied", []), Is.EqualTo(8.0));
   }
 
   // The copy: small, n at 2^15 - 1, no iteration; the function itself: n at 2^15 and past it.
