@@ -24,6 +24,7 @@ namespace Polypiler.Tests.Acceptance.PowerBasic;
 public sealed class PowerBasicRegionScenarioSteps : IDisposable {
 
   private const string Source = """
+    using System;
     using System.Collections.Generic;
     namespace Regions;
     public sealed class Table {
@@ -61,6 +62,15 @@ public sealed class PowerBasicRegionScenarioSteps : IDisposable {
       public static int Redirected() {
         Snippet.PutOne(7); Snippet.PutOne(8); Snippet.PutOne(0);
         return Snippet.Log[0].Value * 100 + Snippet.Log[1].Value * 10 + Snippet.Log.Count;
+      }
+      private static int Apply(Func<int, int> f, int n) => f(n);
+      public static int Applied(int n) {
+        var l = new List<int> { n };
+        Func<int, int> ten = y => { var t = new List<int> { y, n }; return t[0] * 10 + t.Count; };
+        Func<int, int> last = y => { var t = new List<int> { y, y, n }; return t[2] + t.Count; };
+        var x = Snippet.Apply(n > 3 ? last : ten, n + 1);
+        l.Add(Snippet.Apply(n > 4 ? last : ten, 1));
+        return x * 100 + l[0] * 10 + l[1];
       }
     }
     """;
@@ -100,6 +110,12 @@ public sealed class PowerBasicRegionScenarioSteps : IDisposable {
 
   [Given("^\"Put\\(given, value\\)\" that adds to the static list \"Log\" instead of the list it is given, and \"PutOne\\(value\\)\" that gives it a new one$")]
   public void PutOne() => this._call = "Redirected";
+
+  [Given("^\"Applied\\(n\\)\" that keeps a list of its own while it calls two lambdas that each make one$")]
+  public void Applied() => this._call = "Applied";
+
+  [When("^Applied is called with (\\d+)$")]
+  public void AppliedCalled(int value) => this.Run("pb35", TargetPassOptions.Default, new PrototypeCall(this._call, [value]));
 
   [When("^the module is translated to PowerBASIC (\\w+) and Loop is called with (\\d+) under PB-Compiler and DOSBox-X$")]
   public void LoopCalled(string dialect, int count) => this.Run(dialect, TargetPassOptions.Default, new PrototypeCall("Loop", [count]));

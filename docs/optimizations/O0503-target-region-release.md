@@ -113,7 +113,8 @@ third more time. A region that reaches no top, one that only allocates native ar
 - A function that returns an object, a list or an array, or stores one into anything older than the
   call, a global included, directly or through any function it calls.
 - A function that makes or calls a function value, calls outside the module with a reference, or
-  hands a reference to an operation whose effect is not known.
+  hands a reference to an operation whose effect is not known. The procedure a lambda is
+  lifted to (#3744) is a function of its own, and may be a region.
 - A function that allocates nothing: it gets no marks, and its text is what it was without the pass.
 
 ## Error paths

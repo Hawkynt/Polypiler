@@ -48,3 +48,9 @@ Feature: PowerBASIC region release of allocations that die with their call
     When "Redirected()" calls PutOne with 7, 8 and 0 and reads Log
     Then the outcome is 782
     And the opt report lists "region: PutOne kept: calls 'Put', which grows a list older than the call"
+
+  Scenario: A list stays readable across calls of lambdas that release their own
+    Given "Applied(n)" that keeps a list of its own while it calls two lambdas that each make one
+    When Applied is called with 4
+    Then the outcome is 752
+    And the opt report lists "region: AppliedFn1 released"

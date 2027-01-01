@@ -218,6 +218,30 @@ public sealed class PowerBasicRegionTests {
     Assert.That(Marking(text), Is.EqualTo(new[] { "Listed&" }), text);
   }
 
+  /// <summary>
+  /// A function value (#3744) may keep what it is given, so who makes or calls one is no region, nor who calls that; the lambda's
+  /// own procedure releases what dies with it.
+  /// </summary>
+  [Test]
+  public void AFunctionThatCallsAFunctionValue_KeepsItsAllocations_AndTheLambdaReleasesItsOwn() {
+    const string source = """
+      public static class Demo {
+        private static int Apply(Func<int, int> f, int n) => f(n);
+        public static int Applied(int n) {
+          var l = new List<int> { n };
+          return Demo.Apply(x => { var t = new List<int> { x, n }; return t[0] * 10 + t.Count; }, n + 1) + l[0];
+        }
+        public static int Outer(int n) { var l = new List<int> { n }; return Demo.Applied(n) + l[0]; }
+      }
+      """;
+    var emission = Emission(source);
+    var marking = Marking(emission.Files.Single().Content.Replace("\r\n", "\n"));
+    Assert.That(marking, Is.EqualTo(new[] { "AppliedFn1&" }), emission.Files.Single().Content);
+    var report = emission.Applications.Where(application => application.Id == "O0503").Select(application => application.Detail).ToList();
+    Assert.That(report, Has.Some.StartsWith("region: AppliedFn1 released "));
+    Assert.That(report, Has.Some.StartsWith("region: Applied kept: ").And.Some.StartsWith("region: Outer kept: calls 'Applied'"));
+  }
+
   [Test]
   public void AModuleWithoutARegion_IsWrittenAsBefore() {
     var text = Emitted("public static class Demo { public static int Pure(int x) => x * 2 + 1; }");
