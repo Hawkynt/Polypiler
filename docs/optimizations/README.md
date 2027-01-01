@@ -7,7 +7,7 @@ the page then describes what the code does rather than what is planned. The fami
 "Loop transformations" on are borrowed from PB-Compiler; the [catalog](pb-compiler-catalog.md)
 maps every one of its optimization documents to the page here that covers it.
 
-**41 of 299 implemented** - in the pass pipeline of `translate` (#1307), in its DataFlow stage over DIR (#2212), among the passes over the legalized module that optimise the helpers (#1353), specialise functions for the lambdas passed to them (#1360) and evaluate, merge and remove calls by the effect summaries of their functions (#1361), in legalization (#1358) and among the target passes of the backends (#1336). Each page records its implemented scope and verification. O0102, O0103, O0105, O0106, O0108, O0110, O0120, O0121, O0122 and O0125 require SMT proofs of the actual tree-IR candidate; they count once because all ten already had prototype implementations. O0104 (de Bruijn bit scans) is new and also requires an SMT proof, its constant table included. O0126 (reciprocal division) is new and is accepted on an exact certificate rather than a solver run, as is O0627 (divisibility by an inverse); O0633 (range tests) requires an SMT proof. The last two run for JavaScript alone.
+**44 of 300 implemented** - in the pass pipeline of `translate` (#1307), in its DataFlow stage over DIR (#2212), among the passes over the legalized module that optimise the helpers (#1353), specialise functions for the lambdas passed to them (#1360) and evaluate, merge and remove calls by the effect summaries of their functions (#1361), in legalization (#1358) and among the target passes of the backends (#1336). Each page records its implemented scope and verification. O0102, O0103, O0105, O0106, O0108, O0110, O0120, O0121, O0122 and O0125 require SMT proofs of the actual tree-IR candidate; they count once because all ten already had prototype implementations. O0104 (de Bruijn bit scans) is new and also requires an SMT proof, its constant table included. O0126 (reciprocal division) is new and is accepted on an exact certificate rather than a solver run, as is O0627 (divisibility by an inverse); O0633 (range tests) requires an SMT proof. The last two run for JavaScript alone.
 
 ## General passes
 
@@ -324,6 +324,7 @@ maps every one of its optimization documents to the page here that covers it.
 - [ ] [O0432](O0432-cold-code-outlining.md) — Extract terminal cold regions of a function into a cold helper (P5)
 - [ ] [O0433](O0433-byte-class-table.md) — Classify a byte through a 256-entry class table and dispatch over class ids (P3)
 - [ ] [O0434](O0434-superblock-side-entry-duplication.md) — Give a likely trace a single entry by duplicating the blocks behind a side entry (P5)
+- [x] [O0630](O0630-switch-to-value-table.md) — Replace a switch that only chooses a constant by a table of the constants (P2)
 
 ## Profile-guided
 

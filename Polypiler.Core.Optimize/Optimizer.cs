@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Polypiler.Core.IR;
 using Polypiler.Core.Optimize.Cost;
+using Polypiler.Core.Optimize.Passes;
 using Polypiler.Core.Optimize.Saturation;
 using Polypiler.Core.Recognize;
 
@@ -123,12 +124,41 @@ public static class Optimizer {
     if (options.Costs is { } costs && !options.Disabled.Contains(O0602EqualitySaturation.Id))
       Saturate(module, functions, costs, rules, options, applications, notes, remarks, stops);
 
+    module = TableValues(module, functions, options, applications, remarks);
     if (!options.KeepAlternatives)
       functions = [.. functions.Select(IrAlternatives.Chosen)];
 
     var converted = new List<string>();
     DataFlow.DataFlowStage.Run(module, functions, options, applications, remarks.Add, stops, converted);
     return new(module with { Functions = functions }, applications) { Notes = [.. notes], Remarks = remarks.All, Stops = stops, Validations = validations, Converted = converted };
+  }
+
+  /// <summary>O0630, which runs once after the rules: a switch that only chooses constants as a table of them, which the module gets.</summary>
+  internal static SwitchToValueTable ValueTables { get; } = new();
+
+  private static IrModule TableValues(IrModule module, List<IrFunction> functions, OptimizerOptions options, List<RuleApplication> applications, Remarks remarks) {
+    if (!options.Target.ValueTables || options.Disabled.Contains(ValueTables.Id))
+      return module;
+
+    var changed = new HashSet<string>(StringComparer.Ordinal);
+    var result = ValueTables.Run(module with { Functions = [.. functions] }, function => !IrBlockValues.Holds(function), remark => {
+      remarks.Add(remark);
+      if (remark is not AppliedRemark)
+        return;
+
+      changed.Add(remark.Site.Function);
+      applications.Add(new(ValueTables.Id, ValueTables.Name, remark.Site.Function, remark.Site.Position));
+    });
+    if (changed.Count == 0)
+      return module;
+
+    for (var index = 0; index < functions.Count; ++index)
+      functions[index] = result.Functions[index];
+
+    if (options.Verify && IrVerifier.Verify(result, changed) is { Count: > 0 } problems)
+      throw new PassVerificationException(ValueTables.Id, changed.First(), [.. problems.Select(problem => problem.Message)]);
+
+    return result;
   }
 
   /// <summary>
