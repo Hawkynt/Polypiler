@@ -197,7 +197,10 @@ static int Window(int level) => level switch { 1 => 32, 2 or 3 => 64, >= 4 and <
   one that does something, may trap or may change is evaluated into a variable in front of the statement; where none can stand
   there, as behind `&&`, it is refused, and so is a variable another part changes.
 - `not > c` stays the negation of the comparison, which a NaN tells from `<= c`.
-- Refused by name (`PLY1002`): type, declaration, `var`, property and list patterns inside these forms, positional ones on
+- `x is A or B`, `x is not (A or B)` and `x is A and not B` with the names of classes and interfaces, as in
+  `catch (Exception e) when (e is FormatException or OverflowException)`, are the type tests they are, from left to right
+  (`Patterns/Lowering.TypePatterns.cs`, #4818). The object is evaluated once; `null` is of no class. Only `is` takes them.
+- Refused by name (`PLY1002`): type patterns on scalars, in `switch` and beside patterns of other kinds, declaration, `var`, property and list patterns inside these forms, positional ones on
   anything but a tuple written there, a NaN,
   `null` beside other patterns, patterns on a nullable value, an operand with work of its own that no pattern reads, and an
   argument of `base(…)` or `this(…)` that would need a temporary.
