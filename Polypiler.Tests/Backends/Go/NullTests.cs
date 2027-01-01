@@ -85,6 +85,26 @@ public sealed class NullTests {
   [TestCase("var e = n == 1 ? d : null; return e.Length;", 1)]
   public void AnArrayNothingProves_IsChecked(string body, int checks) => Assert.That(Body(body).Split($"len({Check}(").Length - 1, Is.EqualTo(checks));
 
+  /// <summary>A text nobody uses may be null (#4690): its effect is that of the pointer, which nothing reads through.</summary>
+  [Test]
+  public void TextNobodyUses_IsNotReadThroughItsPointer()
+    => Assert.That(CSharp("public static class S { static string M(int n) => n == 0 ? null : \"m\"; public static int F(int n) { M(n); return n; } }"), Does.Contain("\n\tm(n)\n").And.Not.Contain("*m(n)"));
+
+  [Test]
+  public void TextNobodyUses_OfAFieldAndAnArm() {
+    var text = JavaScript("""
+      class A {
+        /** @param {string} name */
+        constructor(name) { this.name = null; if (name !== "") this.name = name; }
+        /** @returns {string} */
+        read() { return this.name; }
+      }
+      /** @param {number} n @returns {number} */
+      export function f(n) { const a = new A("x"); n > 1 ? a.read() : a.name; return n; }
+      """);
+    Assert.That(text, Does.Contain("\t\ta.Read()\n\t} else {\n\t\t_ = a.Name\n\t}\n").And.Not.Contain("*a."));
+  }
+
   [Test]
   public void AnArrayTheModuleNeitherGivesNorTestsForNull_IsTakenForOne()
     => Assert.That(Body("return d.Length;"), Does.Contain("return int32(len(d))"));
@@ -118,8 +138,15 @@ public sealed class NullTests {
   }
 
   [Test]
-  public void AViewOfAnArrayThatMayBeNull_IsChecked()
-    => Assert.That(CSharp("using System; public static class S { static byte[] Make() => null; public static int F() { ReadOnlySpan<byte> v = Make(); return v.Length; } }"), Does.Contain("v := plyNotNilUint8s(make_())"));
+  public void AViewOfAnArrayThatMayBeNull_IsChecked() {
+    // The C# frontend asks for null itself, as .NET views it as nothing (#4427); a view of the IR is of an array that is there.
+    var bytes = IrType.Array(IrType.U8);
+    var v = new IrLocal("v", IrType.ReadOnlySpan(IrType.U8));
+    var make = new IrFunction("make", false, bytes, [], [], new IrBlock([new IrReturn(new IrNull(bytes))]));
+    var length = Function("f", IrType.I32, [], [v], new IrDeclare(v, new IrIntrinsic(IrIntrinsicOp.ViewOf, v.Type, [new IrCall("make", bytes, [])])),
+      new IrReturn(new IrIntrinsic(IrIntrinsicOp.ViewLength, IrType.I32, [new IrLocalRef(v)])));
+    Assert.That(GoIr.Emit(new IrModule("M", [make, length])), Does.Contain("v := plyNotNilUint8s(make_())"));
+  }
 
   [Test]
   public void AFieldAConstructorLeavesUnset_MayBeNull_AndOneEveryConstructorSetsMayNot() {
@@ -186,7 +213,7 @@ public sealed class NullTests {
       Function("plain", IrType.String, [_text], [], Return(Read(_text))),
       Function("give", IrType.String, [_text], [], Return(new IrCall("tested", IrType.String, [Read(_text)]))));
     Assert.That(text, Does.Contain("func Tested(s *string) string {\n\tif s == nil {\n\t\treturn \"none\"\n\t}\n\treturn *s\n}"));
-    Assert.That(text, Does.Contain("func Plain(s string) string {").And.Contain("return Tested(&[]string{s}[0])"));
+    Assert.That(text, Does.Contain("func Plain(s string) string {").And.Contain("return Tested(new(s))"));
   }
 
   [Test]
@@ -199,7 +226,7 @@ public sealed class NullTests {
       Assert.That(Of(Equal(Read(_text), Read(_other))), Is.EqualTo("return plyEqualText(s, o)"));
       Assert.That(Of(Not(Equal(Read(_text), Read(_other)))), Is.EqualTo("return !plyEqualText(s, o)"));
       Assert.That(Of(Equal(Read(_text), constant)), Is.EqualTo("return s != nil && *s == \"a\""));
-      Assert.That(Of(Not(Equal(constant, Read(_text)))), Is.EqualTo("return s == nil || \"a\" != *s"));
+      Assert.That(Of(Not(Equal(constant, Read(_text)))), Is.EqualTo("return s == nil || *s != \"a\""));
       Assert.That(Of(Equal(Read(_text), new IrNull(IrType.String))), Is.EqualTo("return s == nil"));
       Assert.That(Of(Not(Equal(new IrNull(IrType.String), Read(_text)))), Is.EqualTo("return s != nil"));
       Assert.That(Of(new IrReferenceEquals(new IrNull(IrType.String), Read(_text))), Is.EqualTo("return s == nil"));
@@ -237,7 +264,7 @@ public sealed class NullTests {
     var condition = new IrLocal("c", IrType.Bool);
     var choice = new IrConditional(Read(condition), Read(_text), new IrStrConst("x"));
     var test = new IrIf(IsNull(Read(_text)), Block(Return(new IrStrConst("none"))), null);
-    Assert.That(Emit(Function("f", IrType.String, [condition, _text], [], test, Return(new IrIntrinsic(IrIntrinsicOp.StrConcat, IrType.String, [choice, choice])))), Does.Contain("var t string = \"x\"\n\tif c {\n\t\tt = *s\n\t}"));
+    Assert.That(Emit(Function("f", IrType.String, [condition, _text], [], test, Return(new IrIntrinsic(IrIntrinsicOp.StrConcat, IrType.String, [choice, choice])))), Does.Contain("t := \"x\"\n\tif c {\n\t\tt = *s\n\t}"));
     var open = Emit(Function("f", IrType.Bool, [condition, _text], [], new IrWriteLine(choice), Return(new IrBinary(IrBinaryOp.LogicalOr, IsNull(Read(_text)), IsNull(choice)))));
     Assert.That(open, Does.Contain("*string").And.Contain("fmt.Println("));
   }
@@ -279,7 +306,7 @@ public sealed class NullTests {
   [Test]
   public void AModuleVariable_IsAPointerWhereItMayBeNull() {
     var text = JavaScript("let last = null;\n/** @param {string} s */ export function keep(s) { last = s; }\nexport function size() { return last === null ? 0 : last.length; }");
-    Assert.That(text, Does.Contain("var last *string").And.Contain("last = &[]string{s}[0]").And.Contain("plyUTF16Len(*last)"));
+    Assert.That(text, Does.Contain("var last *string").And.Contain("last = new(s)").And.Contain("plyUTF16Len(*last)"));
   }
 
   private static IrExpr Exception(params IrExpr[] arguments) {
@@ -303,7 +330,7 @@ public sealed class NullTests {
   public void TheMessageOfAThrowThatIsAValue_IsComputedWhereItIsThrown() {
     var condition = new IrLocal("c", IrType.Bool);
     var thrown = new IrThrowExpression(IrType.I32, Exception(new IrConditional(Read(condition), new IrStrConst("a"), new IrStrConst("b"))));
-    Assert.That(Emit(Function("f", IrType.I32, [condition], [], Return(thrown))), Does.Contain("return func() int32 {\n\t\tvar t string = \"b\"\n\t\tif c {\n\t\t\tt = \"a\"\n\t\t}\n\t\tpanic(t)\n\t}()"));
+    Assert.That(Emit(Function("f", IrType.I32, [condition], [], Return(thrown))), Does.Contain("return func() int32 {\n\t\tt := \"b\"\n\t\tif c {\n\t\t\tt = \"a\"\n\t\t}\n\t\tpanic(t)\n\t}()"));
   }
 
 }

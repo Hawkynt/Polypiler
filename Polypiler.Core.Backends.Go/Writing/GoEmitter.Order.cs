@@ -12,7 +12,8 @@ public static partial class GoEmitter {
     /// <param name="IsOneTrap">Whether all it panics for is an index outside an array: of two such operands no program can tell which one did.</param>
     private readonly record struct Doing(IrEffects Effects, bool IsOneTrap) {
 
-      private bool Ends => this.Effects.MayTrap || this.Effects.MayNotTerminate;
+      /// <summary>Whether it may panic or never end.</summary>
+      public bool Ends => this.Effects.MayTrap || this.Effects.MayNotTerminate;
 
       /// <summary>Whether it can be told whether another operand ran in front of this one where this one ends the evaluation.</summary>
       public bool Hides(Doing other) => this.Ends && (other.Effects.WritesAnything || other.Effects.MayNotTerminate || this.Effects.MayNotTerminate && other.Ends
@@ -40,16 +41,17 @@ public static partial class GoEmitter {
     /// <summary>
     /// What evaluating an expression of the function being written may do, with what the writer knows: objects and arrays
     /// that are there, conversions that are exact, reads of lists. Without what is in order anyhow: a function, whose
-    /// arguments Go evaluates first, is called in front of those behind it.
+    /// arguments Go evaluates first, is called in front of those behind it. With lists, the read of an element of one
+    /// counts as an index outside an array (#3920), though the list may be missing.
     /// </summary>
-    private Doing DoingOf(IrExpr expression, bool withoutCalls = false) {
+    private Doing DoingOf(IrExpr expression, bool withoutCalls = false, bool withLists = false) {
       if (withoutCalls && this.IsCalled(expression))
         return new(IrEffects.None, true);
 
       var table = IrEffectQuery.Of(this._module);
       var own = this.EffectsOfNode(expression, table);
       return expression is IrBlockValue or IrLambda or IrThrowExpression ? new(own, false)
-        : IrTree.Operands(expression).Aggregate(new Doing(own, expression is IrArrayLoad || !own.MayTrap), (doing, operand) => doing.With(this.DoingOf(operand, withoutCalls)));
+        : IrTree.Operands(expression).Aggregate(new Doing(own, (expression is IrArrayLoad load && !this.IsMissing(load.Array)) || !own.MayTrap || (withLists && !this._tellsLists && expression is IrCollection { Op: IrCollectionOp.ListGet })), (doing, operand) => doing.With(this.DoingOf(operand, withoutCalls, withLists)));
     }
 
     /// <summary>Whether Go writes an expression as the call of a function of the package and nothing behind it: a string may come as a pointer that is read behind the call.</summary>
@@ -66,6 +68,7 @@ public static partial class GoEmitter {
       IrLambda or IrThrowExpression => table.Expression(node),
       IrFieldLoad load when load.Target.Type.IsObject && this.IsObject(load.Target) => table.Node(node) with { MayTrap = false },
       IrArrayLength length when !this.MayBeNull(length.Array) => IrEffects.None,
+      IrBinary or IrUnary or IrConvert when this._fitting.TryGetValue(node, out var neverTraps) && neverTraps => IrEffects.None,
       // A method of an object is taken of one that is there, or panics.
       IrBoundMethod { Receiver: { } receiver } => table.Node(node) with { MayTrap = !this.IsObject(receiver) },
       IrNew created when this._literals.ContainsKey(created.Constructor.Function) => IrEffects.None with { Allocates = true },

@@ -138,6 +138,7 @@ claim that every JavaScript input has the same behavior after translation.
 | `js-sort-order` | An inconsistent double comparator, including NaN cases, is given the translation's stable-sort order |
 | `js-throw-string` | Text thrown out of a function becomes an `Error` carrying that message |
 | `js-host-call` | A call at the top level of a name the file declares nowhere, `Register(f)`, is left to the host and does not run in the translation; the caveat names each call and its line; a function of the language, a timer and a call whose arguments do something are no host's (#3710) |
+| `js-locale-compare` | `localeCompare` is ICU's root collation of ASCII strings: a string with a code unit beyond U+007F raises a `NotSupportedException` where JavaScript returns its order, and a default locale that orders ASCII otherwise than root (`da`, `lt`) gives JavaScript another order (#3007) |
 
 ## Refusals and diagnostics
 

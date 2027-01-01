@@ -195,7 +195,7 @@ internal sealed partial class Lowering {
             || declared.Find(statement => statement.Span.Contains(declaration.Span)) is not { } holder)
           continue;
 
-        if (holder is not LocalDeclarationStatementSyntax || declaration is not VariableDeclaratorSyntax)
+        if (holder is not LocalDeclarationStatementSyntax || declaration is not VariableDeclaratorSyntax || local.IsRef)
           throw new UnsupportedException(name, $"a variable behind a label that a skipped expression declares, {local.Name}");
 
         found.Add(holder);

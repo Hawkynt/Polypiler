@@ -46,6 +46,15 @@ public sealed class CSharpCorpusTests {
     /// <summary>The lines a program writes, by the name of its folder: <c>original</c> or the target.</summary>
     public Func<string, string[], string[]?> Results { get; init; } = (_, cases) => [.. cases.Select(Answer)];
 
+    /// <summary>The processor budgets and wall-clock ceilings of the programs that ran under one.</summary>
+    public List<(TimeSpan Cpu, TimeSpan Wall)> Budgets { get; } = [];
+
+    public ProcessResult Run(IReadOnlyList<string> argv, TimeSpan cpuBudget, TimeSpan wallCeiling) {
+      lock (this.Calls)
+        this.Budgets.Add((cpuBudget, wallCeiling));
+      return this.Run(argv, wallCeiling);
+    }
+
     public ProcessResult Run(IReadOnlyList<string> argv, TimeSpan timeout) {
       lock (this.Calls)
         this.Calls.Add(argv);
@@ -69,7 +78,7 @@ public sealed class CSharpCorpusTests {
     }
 
     /// <summary>The sum of the bytes, which is right for <c>Sum</c>, a stream of a codec, and a number for every other method.</summary>
-    public static string Answer(string line) => line.StartsWith("Encode", StringComparison.Ordinal) ? "0307" : line.Split(' ')[1] is var data && data.Length % 2 == 0 ? $"{Convert.FromHexString(data).Sum(value => value)}" : "0";
+    public static string Answer(string line) => line.StartsWith("Encode", StringComparison.Ordinal) || line.StartsWith("Pack", StringComparison.Ordinal) ? "0307" : line.Split(' ')[1] is var data && data.Length % 2 == 0 ? $"{Convert.FromHexString(data).Sum(value => value)}" : "0";
 
   }
 
@@ -327,6 +336,25 @@ public sealed class CSharpCorpusTests {
     Assert.That((result.Stage, result.Reason, result.AllPassed), Is.EqualTo((KatStage.BuildFailed, reason, false)));
   }
 
+  /// <summary>Python and Perl compute in the process that is started, so its processor time is their limit; a build has children, which nothing counts.</summary>
+  [TestCase("python", 1)]
+  [TestCase("perl", 1)]
+  [TestCase("csharp", 0)]
+  [TestCase("cpp", 0)]
+  public void ProgramOfOneProcess_RunsUnderAProcessorBudget(string target, int budgets) {
+    var runner = new FakeRunner();
+    this.Check(runner, KatTarget.Known[target]);
+    Assert.That(runner.Budgets, Is.EqualTo(Enumerable.Repeat((TimeSpan.FromMinutes(15), TimeSpan.FromMinutes(60)), budgets)));
+  }
+
+  [TestCase(ProcessLimit.Cpu, "the build and the run used their 15 min of CPU time")]
+  [TestCase(ProcessLimit.Wall, "the build and the run outlived their 60 min wall-clock ceiling (hang guard)")]
+  public void ProgramStoppedAtALimitOfItsBudget_NamesTheLimit(ProcessLimit limit, string reason) {
+    var runner = new FakeRunner { Results = (folder, cases) => folder == "original" ? [.. cases.Select(FakeRunner.Answer)] : null, Program = new(-1, "", "", true, limit) };
+    var result = this.Check(runner, KatTarget.Python);
+    Assert.That((result.Stage, result.Reason), Is.EqualTo((KatStage.BuildFailed, reason)));
+  }
+
   // --- an original that cannot be trusted (test design 9) ------------------------------------------------
 
   [Test]
@@ -404,6 +432,22 @@ public sealed class CSharpCorpusTests {
     Assert.That(File.ReadAllText(report), Does.StartWith("# C# corpus: mini/csharp\n\nClasses of `mini/csharp` at `0123456789abcdef0123456789abcdef01234567`").And.Contain("corpus csharp mini.mixer --targets csharp,perl --report").And.Contain("| `mini.mixer` |"));
   }
 
+  /// <summary>With <c>--gates</c> the run is evidence (#4575); a translation that leaves none is refused, and without the option nobody asks for it.</summary>
+  [Test]
+  public void Command_RecordsTheEvidenceItIsAskedFor() {
+    string[] line = ["mini.mixer", "--targets", "csharp", "--gates", Path.Combine(this._root, "corpus", "gates"), "--commit", "0123456789abcdef0123456789abcdef01234567"];
+    var bare = this.Run(new FakeRunner(), line);
+    Assert.That(bare.ExitCode, Is.EqualTo(Polypiler.Tooling.Program.Failure));
+    Assert.That(bare.Error, Does.Contain("PLY0026").And.Contain("the translation to csharp left no valid manifest"));
+    Assert.That(Directory.Exists(Path.Combine(this._root, "corpus", "gates")), Is.False);
+
+    var run = this.Run(new EvidenceLeavingRunner(new FakeRunner()), line);
+    Assert.That((run.ExitCode, run.Error), Is.EqualTo((0, "")));
+    var record = Directory.GetFiles(Path.Combine(this._root, "corpus", "gates")).Single();
+    Assert.That(Path.GetFileName(record), Does.StartWith("csharp--csharp--net10.0--"));
+    Assert.That(File.ReadAllText(record), Does.Contain("\"fixture\": \"mini.mixer\"").And.Contain("\"state\": \"verified\"").And.Contain("\"refused\": []"));
+  }
+
   [TestCase("--all")]
   [TestCase("--repository mini/csharp")]
   public void Selection_OfSeveralEntries_StandsInTheReport(string selection) {
@@ -437,8 +481,9 @@ public sealed class CSharpCorpusTests {
     var root = PrototypeFixture.RepositoryRoot;
     var manifest = CorpusManifest.Load(Path.Combine(root, CorpusManifest.RepositoryPath));
     var report = File.ReadAllText(Path.Combine(root, path)).ReplaceLineEndings("\n");
-    var entries = CSharpCorpusList.Load(root).Entries.Where(entry => manifest.Fixture(entry.Fixture)!.Repository == repository).Select(entry => entry.Id);
-    Assert.That(report.Split('\n').Where(line => line.StartsWith("| `", StringComparison.Ordinal)).Select(line => line.Split('`')[1]), Is.EqualTo(entries), $"write it again: polypiler-tooling corpus csharp --repository {repository} --report {path}");
+    var list = CSharpCorpusList.Load(root);
+    var entries = list.Entries.Concat(list.Folders!).Where(entry => manifest.Fixture(entry.Fixture)!.Repository == repository).Select(entry => entry.Id);
+    Assert.That(report.Split('\n').Where(line => line.StartsWith("| `", StringComparison.Ordinal)).Select(line => line.Split('`')[1]), Is.EqualTo(entries), $"write it again: polypiler-tooling corpus csharp --repository {repository} --report {path}, and --folders for the whole folders");
     Assert.That(report, Does.Contain($"`{repository}` at `{manifest.Repository(repository)!.Commit}`"));
   }
 
@@ -470,16 +515,18 @@ public sealed class CSharpCorpusTests {
     Assert.That(run.Error, Does.Contain("PLY0026").And.Contain("there is no entry 'mini.other'"));
   }
 
-  [TestCase("", "needs one of the entries to check, '--all' and '--repository'")]
-  [TestCase("--all mini.mixer", "needs one of the entries to check, '--all' and '--repository'")]
-  [TestCase("--all --repository mini/csharp", "needs one of the entries to check, '--all' and '--repository'")]
-  [TestCase("mini.mixer --repository mini/csharp", "needs one of the entries to check, '--all' and '--repository'")]
+  [TestCase("", "needs one of the entries to check, '--all', '--folders' and '--repository'")]
+  [TestCase("--all mini.mixer", "needs one of the entries to check, '--all', '--folders' and '--repository'")]
+  [TestCase("--all --repository mini/csharp", "needs one of the entries to check, '--all', '--folders' and '--repository'")]
+  [TestCase("mini.mixer --repository mini/csharp", "needs one of the entries to check, '--all', '--folders' and '--repository'")]
   [TestCase("--repository", "option '--repository' requires a value")]
   [TestCase("--all --what", "unknown option '--what'")]
   [TestCase("--all --targets", "option '--targets' requires a value")]
   [TestCase("--all --targets csharp,cobol", "unknown target 'cobol'")]
   [TestCase("--all --targets powerbasic", "unknown target 'powerbasic'")]
   [TestCase("--all --targets csharp --require rust", "the required target 'rust' is not checked")]
+  [TestCase("--all --gates g --commit abc", "'--gates' needs the commit the run is of, 40 lower-case hexadecimal digits: '--commit <sha>' or GITHUB_SHA")]
+  [TestCase("--all --commit abc", "'--commit' names the commit of the records of '--gates', which is not given")]
   [TestCase("--all --jobs 0", "--jobs needs a number of at least 1, not '0'")]
   [TestCase("--all --jobs two", "--jobs needs a number of at least 1, not 'two'")]
   public void CommandLine_ThatIsWrong_IsRefused(string line, string reason) {

@@ -847,7 +847,7 @@ public static class GoSyntaxReader {
         }
 
         // In the clause of if, for and switch a brace after a type name opens the block, not a composite literal.
-        if (this.Peek.Is("{") && IsLiteralType(expression) && (this._level >= 0 || expression is GoArrayType or GoMapType or GoStructType or GoInstance)) {
+        if (this.Peek.Is("{") && IsLiteralType(expression) && (this._level >= 0 || expression is GoArrayType or GoMapType or GoStructType)) {
           expression = this.Composite(expression);
           continue;
         }
@@ -945,6 +945,10 @@ public static class GoSyntaxReader {
         var radix = digits[1] is 'b' or 'B' ? 2 : 8;
         return new GoInt(digits[2..].Aggregate(BigInteger.Zero, (value, digit) => value * radix + (digit - '0')));
       }
+
+      // A leading zero alone makes an octal number too: 0666 is 438.
+      if (digits.Length > 1 && digits[0] == '0')
+        return new GoInt(digits.Aggregate(BigInteger.Zero, (value, digit) => value * 8 + (digit - '0')));
 
       return new GoInt(BigInteger.Parse(digits, NumberStyles.None, CultureInfo.InvariantCulture));
     }

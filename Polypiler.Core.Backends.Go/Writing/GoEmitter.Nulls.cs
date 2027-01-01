@@ -10,7 +10,8 @@ public static partial class GoEmitter {
   // Strings and arrays that may be null (#2965). A place of a string that may be is a *string, which the
   // writer states as the optional string of the IR: a value is taken there as a cast to that type of what
   // already is a pointer, or as `some` of a string that never is null. Read as a string it is *x, whose
-  // panic for nil is the IR's trap. A null array is the nil slice; only its length needs a check.
+  // panic for nil is the IR's trap. A null array is the nil slice; its length needs a check, and so does what
+  // indexes a row of an array of arrays that may be missing.
   private sealed partial class Writer {
 
     /// <summary>The type of a place of a string that may be <c>null</c>, which Go writes as <c>*string</c>.</summary>
@@ -33,7 +34,7 @@ public static partial class GoEmitter {
     private IrType PlaceType(string function, IrLocal local) => PlaceType(local.Type, this._nulls.MayBeNull(function, local), this._nulls.HoldsNulls(function, local));
 
     /// <summary>The type of a variable of the function being written.</summary>
-    private IrType PlaceType(IrLocal local) => this.PlaceType(this._function, local);
+    private IrType PlaceType(IrLocal local) => this._stepped.Contains(local) ? IrType.Cursor(local.Type.Element!) : this.PlaceType(this._function, local);
 
     private IrType PlaceType(IrField field) => PlaceType(field.Type, this._nulls.MayBeNull(field), this._nulls.HoldsNulls(field));
 
@@ -75,7 +76,10 @@ public static partial class GoEmitter {
         case IrConditional { Type.IsString: true } choice when this.MayBeNull(choice):
           return new GoStar(this.Expression(this.Nullable(choice))) { Type = IrType.String };
         case IrNull { Type.IsArray: true }:
-          return Name("nil") with { Type = expression.Type };
+          return Name("nil") with { Type = this.ArrayType(expression) };
+        // Read as a string, which panics; a place that takes null gets the pointer (Nullable).
+        case IrNull { Type.IsString: true }:
+          return new GoStar(Name("nil") with { Type = _nullableString }) { Type = IrType.String };
         case not IrNull and not IrConditional when this.IsPointer(expression):
           return new GoStar(this.Read(expression)) { Type = IrType.String };
         case IrIsNull { Value: { Type: { IsString: true } or { IsArray: true } } tested }:
@@ -164,6 +168,34 @@ public static partial class GoEmitter {
       }
 
       return new GoCall(Name(name), [written]) { Type = array.Type };
+    }
+
+    /// <summary>
+    /// Whether an array whose element is read or written is asked for <c>null</c> first: a row that may be missing
+    /// (#4523), and any array that may be where the module tells a null reference from an index outside the array.
+    /// </summary>
+    private bool IsMissing(IrExpr array) => array.Type.IsArray && (this._tellsNulls || array is IrArrayLoad) && this.MayBeNull(array);
+
+    /// <summary>
+    /// The operands of the read or store of an element, the array first: one that is asked for <c>null</c> goes through
+    /// the check, behind what the index and the value call; any other stays as it is, since Go panics for the index.
+    /// </summary>
+    private GoExpr[] Indexed(params IrExpr[] operands) {
+      var written = this.Operands(operands);
+      if (this.IsMissing(operands[0]))
+        written[0] = this.Measured(operands[0], this.InFront(operands, written)[0]);
+
+      return written;
+    }
+
+    /// <summary>What a check of the first operand stands behind: every operand in a temporary where a later one calls something.</summary>
+    private GoExpr[] InFront(IReadOnlyList<IrExpr> operands, GoExpr[] written) {
+      if (operands.Skip(1).Any(this.Calls))
+        for (var index = 0; index < written.Length; ++index)
+          if (written[index] is not GoIdent && !IsUntyped(written[index]))
+            written[index] = this.Hoist(written[index], operands[index].Type);
+
+      return written;
     }
 
     /// <summary>The text of the panic of the IR's <c>NullReference</c> trap where Go has none of its own.</summary>

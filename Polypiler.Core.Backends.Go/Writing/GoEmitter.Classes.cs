@@ -61,7 +61,7 @@ public static partial class GoEmitter {
 
     /// <summary>Whether Go writes a class: one of the module that derives from nothing but such classes and exceptions of the library.</summary>
     private static bool IsClass(IrTypeDeclaration declaration)
-      => declaration is IrClassType { IsLibrary: false, Builtin: null } type && (type.Base is null || IsLibraryException(type.Base) || IsClass(type.Base));
+      => declaration is IrClassType { IsLibrary: false } type && (type.Base is null || IsLibraryException(type.Base) || IsClass(type.Base));
 
     /// <summary>The topmost class of the module a class derives from, or itself: what an exception of the library is to it, an <c>error</c>, is no struct to embed.</summary>
     private static IrClassType RootOf(IrClassType type) => type.Lineage.Last(ancestor => !IrExceptionClass.IsLibrary(ancestor));
@@ -71,8 +71,6 @@ public static partial class GoEmitter {
 
     /// <summary>Whether a class is one of fields alone that nothing derives from, whose fields are all exported.</summary>
     private bool IsBare(IrTypeDeclaration declaration) => IsPlainClass(declaration) && !this._bases.Contains(declaration);
-
-    private static bool IsExported(string name, IrVisibility visibility) => visibility == IrVisibility.Public && !name.StartsWith('_');
 
     /// <summary>Finds the classes to write and their members.</summary>
     private void FindClasses(IrModule module) {
@@ -121,7 +119,7 @@ public static partial class GoEmitter {
 
         // The method that makes a class an error is Go's, so nothing of the source has its name.
         if (IrExceptionClass.IsException(hierarchy[0]))
-          this._ownNames[hierarchy[0]].Add(ErrorMethod);
+          this._ownNames[hierarchy[0]].UnionWith(this._keepsInner ? [ErrorMethod, UnwrapMethod] : [ErrorMethod]);
       }
 
       this.NameContracts();
@@ -169,8 +167,11 @@ public static partial class GoEmitter {
             this._selves[type] = this.TakeMember(type, "self");
         }
 
-        if (IrExceptionClass.IsException(hierarchy[0]))
+        if (IrExceptionClass.IsException(hierarchy[0])) {
           this._messages[hierarchy[0]] = this.TakeMember(hierarchy[0], "message");
+          if (this._keepsInner)
+            this._inners[hierarchy[0]] = this.TakeMember(hierarchy[0], "inner");
+        }
 
         foreach (var type in hierarchy)
           foreach (var field in type.Fields)
@@ -241,6 +242,9 @@ public static partial class GoEmitter {
       if (this._messages.TryGetValue(type, out var message))
         fields.Add(new GoField([message], Name("string")));
 
+      if (this._inners.TryGetValue(type, out var inner))
+        fields.Add(new GoField([inner], Name("error")));
+
       fields.AddRange(type.Fields.Select(field => new GoField([this._fields[field]], this.TypeOf(this.PlaceType(field)))));
       yield return new GoTypeDecl(name, new GoStructType(this.Sized(fields, type)));
 
@@ -248,6 +252,9 @@ public static partial class GoEmitter {
       GoField Receiver(string spelling) => new([spelling], new GoStar(Name(name)));
       if (message is not null)
         yield return new GoFuncDecl(ErrorMethod, new GoFuncType([], [new GoField([], Name("string"))]), new GoBlock([new GoReturn([new GoSelector(Name(receiver), message)])])) { Receiver = Receiver(receiver) };
+
+      if (inner is not null)
+        yield return new GoFuncDecl(UnwrapMethod, new GoFuncType([], [new GoField([], Name("error"))]), new GoBlock([new GoReturn([new GoSelector(Name(receiver), inner)])])) { Receiver = Receiver(receiver) };
 
       var dispatched = type.Methods.Where(this._dispatchers.ContainsKey).ToList();
       if (dispatched.Count > 0) {
@@ -392,8 +399,8 @@ public static partial class GoEmitter {
       while (this._objects.RemoveWhere(local => values[local].Any(value => value is null || !this.IsObject(value))) > 0) { }
     }
 
-    /// <summary>Whether a value of a class is known to be an object: the receiver of a member, a new object or a local that holds nothing else.</summary>
-    private bool IsObject(IrExpr value) => value switch {
+    /// <summary>Whether a value of a class is known to be an object: the receiver of a member, a new object, a local that holds nothing else, or a read behind an access or a test that has shown it (#3855).</summary>
+    private bool IsObject(IrExpr value) => this._nulls.IsProven(value) || value switch {
       IrLocalRef reference => reference.Local == this._receiver || this._objects.Contains(reference.Local),
       IrNew => true,
       IrCast cast => this.IsObject(cast.Value),
@@ -425,7 +432,7 @@ public static partial class GoEmitter {
     /// <summary>A call of a generated function on a reference, which is made the first time it is needed.</summary>
     private GoCall ReferenceHelper(string wanted, IrTypeDeclaration from, IrTypeDeclaration to, Func<GoExpr, IReadOnlyList<GoStmt>> body, GoExpr argument) {
       if (!this._references.TryGetValue((wanted, from, to), out var name)) {
-        GoExpr Reference(IrTypeDeclaration type) => type is IrInterfaceType ? Name(this._types[type]) : IrExceptionClass.IsLibrary((IrClassType)type) ? Name("error") : new GoStar(Name(this._types[type]));
+        GoExpr Reference(IrTypeDeclaration type) => type is IrInterfaceType ? Name(this._types[type]) : IsRoot(ReferenceTo(type)) ? Name("any") : IrExceptionClass.IsLibrary((IrClassType)type) ? Name("error") : new GoStar(Name(this._types[type]));
         name = this.TakeHelper(wanted);
         this._references[(wanted, from, to)] = name;
         this._generated.Add(new GoFuncDecl(name, new GoFuncType([new GoField(["o"], Reference(from))], [new GoField([], Reference(to))]), new GoBlock(body(Name("o")))) { IsHelper = true });
@@ -518,7 +525,13 @@ public static partial class GoEmitter {
     }
 
     /// <summary>Whether a method reads or writes a field of its object before it does anything else that can be observed, so that Go panics on a <c>nil</c> one where the IR traps.</summary>
-    private bool ReadsReceiverFirst(IrFunction function) {
+    private bool ReadsReceiverFirst(IrFunction function) => this.ReadsReceiverFirst(function, []);
+
+    /// <summary>The same with the methods followed already: one that comes back to them reads nothing first.</summary>
+    private bool ReadsReceiverFirst(IrFunction function, HashSet<string> followed) {
+      if (!followed.Add(function.Name))
+        return false;
+
       var self = function.Parameters[0];
       bool IsSelf(IrExpr expression) => expression is IrLocalRef reference && reference.Local == self;
       bool Reads(IrExpr expression) => expression switch {
@@ -532,13 +545,37 @@ public static partial class GoEmitter {
 
       // An element of another array could be out of range before the field is read.
       bool Harmless(IrExpr expression) => !this.Calls(expression) && !IrTree.Nodes(expression).Any(node => node is IrArrayLoad { Array: not IrFieldLoad } or IrNewArray or IrIntrinsic or IrBlockValue);
-      return function.Body.Statements is [var first, ..] && first switch {
-        IrFieldStore store => Harmless(store.Value) && (IsSelf(store.Target) || Reads(store.Target) || Reads(store.Value)),
-        IrReturn { Value: { } value } => Harmless(value) && Reads(value),
-        IrDeclare { Initializer: { } value } => Harmless(value) && Reads(value),
-        IrIf branch => Harmless(branch.Condition) && Reads(branch.Condition),
+
+      // The first thing the expression does that can be observed is a call of the same object that reads a field first (#3855).
+      bool CallsFirst(IrExpr expression) => expression switch {
+        IrMethodCall { Target: { } target } call => IsSelf(target) && call.Arguments.All(Harmless) && this.ReadsReceiverFirst(call, followed),
+        IrUnary or IrConvert => CallsFirst(IrTree.Operands(expression)[0]),
+        IrConditional choice => CallsFirst(choice.Condition),
+        IrBinary { Op: IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr } binary => CallsFirst(binary.Left),
+        IrBinary binary => CallsFirst(binary.Left) || (Harmless(binary.Left) && CallsFirst(binary.Right)),
         _ => false
       };
+
+      bool First(IrExpr expression) => (Harmless(expression) && Reads(expression)) || CallsFirst(expression);
+      return function.Body.Statements.SkipWhile(statement => statement is IrDeclare { Initializer: null or IrConst }).FirstOrDefault() switch {
+        IrFieldStore store => (Harmless(store.Value) && (IsSelf(store.Target) || Reads(store.Target) || Reads(store.Value))) || (IsSelf(store.Target) && CallsFirst(store.Value)),
+        IrReturn { Value: { } value } => First(value),
+        IrDeclare { Initializer: { } value } => First(value),
+        IrAssign assignment => First(assignment.Value),
+        IrExprStmt { Expression: var value } => First(value),
+        IrIf branch => First(branch.Condition),
+        IrWhile loop => First(loop.Condition),
+        _ => false
+      };
+    }
+
+    /// <summary>Whether the method a call on the receiver runs reads a field first; one selected by the class of the object is found through the object.</summary>
+    private bool ReadsReceiverFirst(IrMethodCall call, HashSet<string> followed) {
+      if (call.Kind == IrMethodCallKind.Base || !this._members.ContainsKey(call.Method.Function) || this._contractMethods.ContainsKey(call.Method.Function))
+        return false;
+
+      var body = call.Kind == IrMethodCallKind.Virtual ? this.OnlyBody(call.Method, call.Target!.Type.ClassType!) : call.Method;
+      return body is null || this.ReadsReceiverFirst(this._byName[body.Function], followed);
     }
 
   }

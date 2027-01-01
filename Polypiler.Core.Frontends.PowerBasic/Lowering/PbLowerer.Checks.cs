@@ -35,6 +35,12 @@ internal sealed partial class PbLowerer {
   /// <summary>The bytes of the stack a program has: <c>$STACK n</c>, else what a small DOS program has left.</summary>
   private int _stackBytes = DefaultStack;
 
+  /// <summary>
+  /// The longest string the program may build (#3985): <c>$STRING n</c>'s usable bytes per string segment,
+  /// as PB-Compiler's Ir/IrModule.cs <c>StringLengthLimitFor</c> gives them, 32750 without the metastatement.
+  /// </summary>
+  private int _stringLimit = 32750;
+
   /// <summary>The stack of a DOS program without <c>$STACK</c>: what its 64 KB data segment leaves.</summary>
   private const int DefaultStack = 32768;
 
@@ -48,6 +54,8 @@ internal sealed partial class PbLowerer {
       var words = meta.Rest.Split([' ', '\t', ','], StringSplitOptions.RemoveEmptyEntries).Select(word => word.ToUpperInvariant()).ToList();
       if (meta.Name == "STACK" && words is [var size, ..] && int.TryParse(size, NumberStyles.None, CultureInfo.InvariantCulture, out var bytes))
         this._stackBytes = Math.Clamp(bytes, 256, 0xF000);
+      if (meta.Name == "STRING" && words is [var granularity, ..] && int.TryParse(granularity, NumberStyles.None, CultureInfo.InvariantCulture, out var kilobytes))
+        this._stringLimit = kilobytes switch { 1 => 1006, 2 => 2030, 4 => 4078, 8 => 8174, 16 => 16366, _ => 32750 };
       if (meta.Name != "ERROR")
         continue;
       if (words.Count < 2 || words[^1] is not ("ON" or "OFF"))
@@ -68,6 +76,24 @@ internal sealed partial class PbLowerer {
   }
 
   private bool Checks(PbChecks check) => (this._checks & check) != 0;
+
+  /// <summary>The checks of <see cref="Limited"/>, by the call each one is, with the text it checks.</summary>
+  private readonly Dictionary<IrExpr, IrExpr> _limited = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>
+  /// A string the program builds, checked against <see cref="_stringLimit"/>: past it is error 15, "String too
+  /// long", before the string is stored. A constant within the limit, and a string of the helpers, are not checked.
+  /// </summary>
+  private PbValue Limited(IrExpr text) {
+    if (this._helper || text is IrStrConst constant && constant.Value.Length <= this._stringLimit)
+      return new(text, PbType.String);
+    var check = this.CallHelper("PlyLimit", new PbValue(text, PbType.String), new PbValue(Int32(this._stringLimit), PbType.Long));
+    this._limited[check.Expr] = text;
+    return check;
+  }
+
+  /// <summary>The text a check of <see cref="Limited"/> checks, or the expression itself.</summary>
+  private IrExpr Unlimited(IrExpr text) => this._limited.TryGetValue(text, out var inner) ? inner : text;
 
   /// <summary>
   /// A signed sum, difference or product of integers under <c>$ERROR OVERFLOW</c>, or <see langword="null"/> for

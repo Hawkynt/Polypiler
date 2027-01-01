@@ -233,6 +233,69 @@ public sealed class JavaScriptModuleGraphTests {
     Assert.That(refusal.Message, Does.Contain(message));
   }
 
+  private static readonly string Tables = """
+      /** @type {int32} */
+      const K = 7;
+      /** @type {int32[]} */
+      const T = [1, 2, 3];
+      /** @param {int32} a @returns {int32} */
+      function square(a) { return Math.imul(a, a); }
+      let count = 7;
+      function next() { count = count + 1; return count; }
+      let size = 0;
+      size = 5;
+      return { K, T, square, Other: K, count, next, size };
+    """.ReplaceLineEndings("\n");
+
+  /// <summary>
+  /// A function that destructures a required module, <c>const { x } = B;</c> as <c>compression/brotli.js</c> takes its dictionary
+  /// (#3773): each name is the declaration of the module, as at the top level. Happy path and equivalence classes: one name, several
+  /// names, two declarators, two functions taking the same name, a method, a name read several times, the head of a loop, an arrow function, a
+  /// name its module writes only as it is loaded. Boundary: lines without semicolons around it do not run together. Node gives the same.
+  /// </summary>
+  [TestCase("  function f() { const { K } = Lib; return K; }\n  return { f };", 7.0)]
+  [TestCase("  function f() { const { K, T } = Lib; return K + T[2]; }\n  return { f };", 10.0)]
+  [TestCase("  function f() { const { K } = Lib, { T } = Lib; return K * T[1]; }\n  return { f };", 14.0)]
+  [TestCase("  function g() { const { K } = Lib; return K; }\n  function f() { const { K, square } = Lib; return square(K) + g(); }\n  return { f };", 56.0)]
+  [TestCase("  class C { m() { const { T } = Lib; return T[0] + T[1] + T[2]; } }\n  function f() { const { K } = Lib; return new C().m() * K; }\n  return { f };", 42.0)]
+  [TestCase("  function f() { let s = 0; for (const { K } = Lib; s < K; s += 2) { } return s; }\n  return { f };", 8.0)]
+  [TestCase("  function f() { const h = () => { const { T } = Lib; return T[2]; }; return h(); }\n  return { f };", 3.0)]
+  [TestCase("  function f() { const { size } = Lib; return size; }\n  return { f };", 5.0)]
+  [TestCase("  function f() {\n    const y = [5, 6]\n    let x = 0\n    x = y[0]\n    const { K } = Lib\n    ;(K > 1) ? x++ : x--\n    return x\n  }\n  return { f };", 6.0)]
+  public void ModuleAFunctionDestructures_TakesItsDeclarations(string body, double expected) {
+    var module = Imported("a.js", ("a.js", Factory("Lib", "require('./lib')", body)), ("lib.js", Factory("", "", Tables)));
+    Assert.That(IrInterpreter.Call(module, "f", []), Is.EqualTo(expected));
+  }
+
+  /// <summary>
+  /// Error paths: a name the module does not export, one it exports under another name, a destructuring under another name, with a
+  /// default or a rest, and a name the file binds elsewhere as well - a parameter, a local, a declaration of its top level - are
+  /// refused by name. So are <c>let</c> and <c>var</c>, whose name is a variable of its own, a name the file writes, one a function of
+  /// the module writes, whose value was taken as the module was loaded, and a parameter named as the module.
+  /// </summary>
+  [TestCase("  function f() { const { Z } = Lib; return Z; }\n  return { f };", "'Z', which the module 'Lib' does not export by name")]
+  [TestCase("  function f() { const { Other } = Lib; return Other; }\n  return { f };", "'Other', which the module 'Lib' exports under another name")]
+  [TestCase("  function f() { const { K: k } = Lib; return k; }\n  return { f };", "a destructured export under another name")]
+  [TestCase("  function f() { const { K = 1 } = Lib; return K; }\n  return { f };", "a destructured export under another name")]
+  [TestCase("  function f() { const { ...r } = Lib; return r; }\n  return { f };", "a destructured export under another name")]
+  [TestCase("  function f() { const { K } = Lib; return K; }\n  function g(K) { return K; }\n  return { f, g };", "'K' destructured of the module 'Lib' in a file that binds it elsewhere as well")]
+  [TestCase("  function f() { const { K } = Lib; return K; }\n  function g() { const [K] = [1]; return K; }\n  return { f, g };", "binds it elsewhere as well")]
+  [TestCase("  const K = 3;\n  function f() { const { K } = Lib; return K; }\n  return { f };", "binds it elsewhere as well")]
+  [TestCase("  function f() { try { return 0; } catch (K) { return 1; } }\n  function g() { const { K } = Lib; return K; }\n  return { f, g };", "binds it elsewhere as well")]
+  [TestCase("  function g() { let { K } = Lib; K = K + 5; return K; }\n  function f() { return g(); }\n  return { f };", "the module 'Lib' as a value")]
+  [TestCase("  function f(c) { if (c) var { K } = Lib; return 2; return 3; }\n  return { f };", "the module 'Lib' as a value")]
+  [TestCase("  function f() { const { K } = Lib; K = 9; return K; }\n  return { f };", "'K' destructured of the module 'Lib' in a file that writes it")]
+  [TestCase("  function f() { const { K } = Lib; K++; return K; }\n  return { f };", "in a file that writes it")]
+  [TestCase("  function f() { const { K } = Lib; for (K of [1]) { } return K; }\n  return { f };", "in a file that writes it")]
+  [TestCase("  function f() { const { K } = Lib; for (K in [1]) { } return K; }\n  return { f };", "in a file that writes it")]
+  [TestCase("  function f() { const { K } = Lib; [K] = [1]; return K; }\n  return { f };", "in a file that writes it")]
+  [TestCase("  function f() { Lib.next(); const { count } = Lib; return count; }\n  return { f };", "'count' destructured of the module 'Lib', which a function of that module writes")]
+  [TestCase("  function f(Lib) { const { K } = Lib; return K; }\n  return { f };", "the module 'Lib' as a value")]
+  public void ModuleAFunctionDestructures_RefusesWhatIsNoDeclarationOfIt(string body, string message) {
+    var refusal = Refusal("a.js", ("a.js", Factory("Lib", "require('./lib')", body)), ("lib.js", Factory("", "", Tables)));
+    Assert.That(refusal.Message, Does.Contain(message));
+  }
+
   /// <summary>
   /// A wrapper that requires a file into the global object inside a probing <c>if</c> and registers what it makes, exporting nothing
   /// (#2610), as <c>hash/subterranean-hash.js</c> loads OpCodes: the file is linked under the name of the property, read by that name,
@@ -385,7 +448,7 @@ public sealed class JavaScriptModuleGraphTests {
   [TestCase("const L = require('./lib');\nconst { ['square']: square } = L;\nmodule.exports = {};", "'a destructured export under another name' is not supported yet")]
   [TestCase("const L = require('./lib');\nconst { square: { x } } = L;\nmodule.exports = {};", "'a destructured export under another name' is not supported yet")]
   [TestCase("const L = require('./lib');\nconst { ...rest } = L;\nmodule.exports = {};", "'a destructured export under another name' is not supported yet")]
-  [TestCase("const L = require('./lib');\nfunction square() { return 1; }\nmodule.exports = { square };", "'the name 'square', which 'lib.js' declares as well' is not supported yet")]
+  [TestCase("const L = require('./lib');\nfunction square() { return L.square(2); }\nmodule.exports = { square };", "'the name 'square', which 'lib.js' declares as well' is not supported yet")]
   [TestCase("const L = require('./lib');\nconst { cube } = L;\nmodule.exports = {};", "''cube', which the module 'L' does not export by name' is not supported yet")]
   [TestCase("const O = require('./ops');\nconst { Add } = O;\nmodule.exports = {};", "''Add', which the module 'O' does not export by name' is not supported yet")]
   [TestCase("const R = require('./renamed');\nconst { sq } = R;\nmodule.exports = {};", "''sq', which the module 'R' exports under another name' is not supported yet")]
@@ -506,10 +569,45 @@ public sealed class JavaScriptModuleGraphTests {
     Assert.That(IrInterpreter.Call(three, "f", []), Is.EqualTo(111));
   }
 
+  /// <summary>
+  /// A name two files both export is renamed apart in the required one, whose export keeps the name, where no file reaches that
+  /// export (#3794): each file's calls call its own function, and the entry's export keeps its name. node gives 1308 and 10.
+  /// </summary>
   [Test]
-  public void ClassThatTwoFilesDeclare_IsRefused() {
+  public void NameTwoFilesBothExport_IsRenamedInTheOneNoFileReaches() {
+    var module = Imported("a.js",
+      ("a.js", Factory("Lib", "require('./lib')", "  function square(a) { return a + a; }\n  function f() { return Lib.sumsq(2, 3) * 100 + square(4); }\n  return { f, square };")),
+      ("lib.js", Factory("", "", "  function square(a) { return a * a; }\n  function sumsq(a, b) { return square(a) + square(b); }\n  return { square, sumsq };")));
+    Assert.That(IrInterpreter.Call(module, "f", []), Is.EqualTo(1308));
+    Assert.That(IrInterpreter.Call(module, "square", [5.0]), Is.EqualTo(10.0));
+    Assert.That(module.Functions.Select(function => function.Name), Is.SupersetOf(new[] { "square", "square_2" }));
+  }
+
+  /// <summary>Equivalence class: module.exports of an object, and a renamed name that a third file declares renamed again past it.</summary>
+  [Test]
+  public void NameTwoFilesBothExport_ThroughModuleExports_TakesAFreeName() {
+    var module = Imported("main.js",
+      ("main.js", "const L = require('./lib');\nconst O = require('./other');\nfunction square(a) { return a + a; }\nfunction f() { return L.sumsq(1, 2) + square(3) + O.square_2(); }\nmodule.exports = { f, square };"),
+      ("lib.js", Factory("", "", "  function square(a) { return a * a; }\n  function sumsq(a, b) { return square(a) + square(b); }\n  return { square, sumsq };")),
+      ("other.js", "function square_2() { return 100; }\nmodule.exports = { square_2 };"));
+    Assert.That(IrInterpreter.Call(module, "f", []), Is.EqualTo(111));
+    Assert.That(module.Functions.Select(function => function.Name), Is.SupersetOf(new[] { "square", "square_2", "square_3" }));
+  }
+
+  /// <summary>Equivalence class: a class two files both export, each file making its own, as node gives 12.</summary>
+  [Test]
+  public void ClassThatTwoFilesBothExport_IsRenamedInTheOneNoFileReaches() {
+    var module = Imported("main.js",
+      ("main.js", "const B = require('./box');\nclass Box { v() { return 2; } }\nfunction f() { return B.make() * 10 + new Box().v(); }\nmodule.exports = { f, Box };"),
+      ("box.js", Factory("", "", "  class Box { v() { return 1; } }\n  function make() { return new Box().v(); }\n  return { Box, make };")));
+    Assert.That(IrInterpreter.Call(module, "f", []), Is.EqualTo(12));
+  }
+
+  /// <summary>Error path: a class both files export, whose required one the entry reaches, stays refused.</summary>
+  [Test]
+  public void ClassThatTwoFilesBothExportAndTheEntryReaches_IsRefused() {
     var refusal = Refusal("main.js",
-      ("main.js", "const B = require('./box');\nclass Box { }\nmodule.exports = { Box };"),
+      ("main.js", "const B = require('./box');\nclass Box { }\nfunction f() { return new B.Box(); }\nmodule.exports = { Box, f };"),
       ("box.js", Factory("", "", "  class Box { }\n  return { Box };")));
     Assert.That(refusal.Message, Is.EqualTo("'the name 'Box', which 'box.js' declares as well' is not supported yet"));
   }

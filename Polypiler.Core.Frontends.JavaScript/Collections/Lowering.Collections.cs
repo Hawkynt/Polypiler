@@ -55,11 +55,20 @@ internal sealed partial class Lowering {
         this.AccessesElements = true;
         var items = this.Listed(element.Object, list);
         var index = this.ListIndex(element.Property);
+        if (list.Element == IrType.Variant && !this.InRange(element)) {
+          // An element of variants outside the list is the undefined JavaScript reads there, which a variant holds (#4185).
+          var (inside, read) = this.ListGuard(list, items, index);
+          return new IrConditional(inside, read, _undefinedValue);
+        }
+
         return list.Element!.IsObject && !this.InRange(element) ? this.Absent(element, list, items, index) : Read(ListOp(IrCollectionOp.ListGet, list, items, index));
       case MemberExpression { Computed: false, Property: Identifier { Name: "length" } } length when this.ListOf(length.Object) is { } list:
         return ListOp(IrCollectionOp.ListCount, list, this.Listed(length.Object, list));
       case CallExpression { Callee: MemberExpression { Computed: false, Property: Identifier { Name: var method } } member } call when this.ListOf(member.Object) is { } list:
         return this.ListCall(call, method, member, list);
+      // An array literal is searched where it stands, for a value that is a BigInt or a Number or among elements that are (#4394).
+      case CallExpression { Callee: MemberExpression { Computed: false, Object: ArrayExpression, Property: Identifier { Name: ("indexOf" or "includes") and var search } } searching } sought:
+        return this.UnionSearch(sought, search, searching);
       default:
         return null;
     }
@@ -69,7 +78,8 @@ internal sealed partial class Lowering {
   /// <c>a.length = n</c> of a list (#2738, #2806), as ECMA-262 §10.4.2.4 sets it. A length that is no integer from 0 to 2^32 - 1
   /// throws the RangeError <c>Invalid array length</c>, which a catch catches. A shorter one removes the elements from <c>n</c> on,
   /// and an equal one changes nothing. A longer one leaves holes in JavaScript, which no list of the IR holds: it adds the value a
-  /// new array of the IR holds there - zero, false, the empty string or the null reference (caveat js-oob-read) - and, for elements
+  /// new array of the IR holds there - zero, false, the empty string, the null reference (caveat js-oob-read) or, in a variant, the
+  /// undefined JavaScript reads - and, for elements
   /// that have none, throws the RangeError a store past the end of a list throws (#2732).
   /// </summary>
   private void SetLength(AssignmentExpression assignment, IrType list, Node holder, Node value, List<IrStmt> into) {
@@ -84,6 +94,8 @@ internal sealed partial class Lowering {
       _ when element == IrType.Bool => new IrConst(IrType.Bool, 0),
       { IsString: true } => new IrStrConst(""),
       { IsNullable: true } => new IrNull(element),
+      // A hole of variants is the undefined JavaScript reads there (#4185).
+      _ when element == IrType.Variant => _undefinedValue,
       _ => null
     };
     var items = this.Once(this.Expression(holder), into);
@@ -116,7 +128,8 @@ internal sealed partial class Lowering {
   /// <summary>Whether an element read is at the variable of a loop the length of the list it reads bounds.</summary>
   private bool InRange(MemberExpression member) => member is { Object: Identifier array, Property: Identifier index }
     && this._model.Bindings.GetValueOrDefault(array) is { } arrayBinding && this._model.Bindings.GetValueOrDefault(index) is { } indexBinding
-    && this._inRange.Contains((indexBinding, arrayBinding));
+    && this._inRange.Contains((indexBinding, arrayBinding))
+    || member is { Object: MemberExpression field, Property: Identifier at } && this.FieldListOf(field) is { } list && this._model.Bindings.GetValueOrDefault(at) is { } atBinding && this._inRange.Contains((atBinding, list));
 
   /// <summary>An index of a list as an <c>int32</c>; one outside the list traps.</summary>
   private IrExpr ListIndex(Node node) => Convert(this.Index(node), IrType.I32);
@@ -144,6 +157,14 @@ internal sealed partial class Lowering {
       case "indexOf" or "includes" when call.Arguments.Count == 1:
         if (element.IsStruct)
           throw this.Unsupported(call, $"{method} of a list of records, which compares them by identity");
+
+        // Elements or a value that are BigInts and Numbers both are compared by their tags (#4394).
+        if (this.UnionSearch(call, method, member) is { } searched)
+          return searched;
+
+        // The targets compare what a variant is written as - a pair, a boxed value -, which is not the === of the values (#4185).
+        if (element == IrType.Variant)
+          throw this.Unsupported(call, $"{method} of a list of variants");
 
         var op = method == "indexOf" ? IrCollectionOp.ListIndexOfStrict : IrCollectionOp.ListIncludesSameValueZero;
         return ListOp(op, list, this.Listed(member.Object, list), this.Value(call.Arguments[0], element));
@@ -379,6 +400,16 @@ internal sealed partial class Lowering {
         // a[i]++ reads and writes one element, in double arithmetic as every ++ of JavaScript; of a list a typed array may be the step
         // may leave the range of its elements.
         this.Unwrapped(stepped.Object, step, JsType.F64);
+        // An element that is a BigInt or a Number steps by a one of its own kind (#4394).
+        if (types.Of(stepped).IsBigOrNumber) {
+          this.StepUnion(step, into, false);
+          return true;
+        }
+
+        // A BigInt steps by 1n, which no helper of the table does yet (#4184).
+        if (types.Of(stepped).MayBeBig)
+          throw this.Unsupported(step, "a ++ or -- of a variant that may hold a BigInt");
+
         var target = this.Once(this.Expression(stepped.Object), into);
         var index = this.Once(this.ListIndex(stepped.Property), into);
         var current = this.Float(new Typed(Read(ListOp(IrCollectionOp.ListGet, list, target, index)), types.Of(stepped)), stepped);
@@ -521,9 +552,11 @@ internal sealed partial class Lowering {
       into.Add(new IrWhile(new IrBinary(IrBinaryOp.Less, ListOp(IrCollectionOp.ListCount, list, target), index),
         new IrBlock([new IrExprStmt(ListOp(IrCollectionOp.ListAdd, list, target, None(type, true)))])));
 
-    // A store past the length of a list of objects grows it, and its holes read as the null reference (#3372); where the module
-    // tells undefined from null at an element of the list, the store keeps the trap past the end (caveat js-oob-read).
-    if (type.IsObject && !types.ToldHolder(element.Object)) {
+    // A store past the length of a list of objects grows it, and its holes read as the null reference (#3372); so does one of a list of
+    // arrays the inference finds may leave holes (#3952), a list filled in order keeps its arrays. An element read of a hole traps, as
+    // JavaScript throws reading an element of undefined. Where the module tells undefined from null at an element of the list, the
+    // store keeps the trap past the end (caveat js-oob-read).
+    if ((type.IsObject || (type.IsArray && types.Holes(assignment))) && !types.ToldHolder(element.Object)) {
       into.Add(new IrWhile(new IrBinary(IrBinaryOp.Less, ListOp(IrCollectionOp.ListCount, list, target), index),
         new IrBlock([new IrExprStmt(ListOp(IrCollectionOp.ListAdd, list, target, new IrNull(type)))])));
     }

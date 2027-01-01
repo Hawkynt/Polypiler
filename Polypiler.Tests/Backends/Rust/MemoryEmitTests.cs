@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
+using Polypiler.Prototype.Testing;
 using Polypiler.Backends.Testing;
 using Polypiler.Core.Backends.Rust;
 using Polypiler.Core.Backends.Rust.Printing;
@@ -130,6 +131,37 @@ public sealed class MemoryEmitTests {
     Assert.That(text, Does.Not.Contain("fn copy("));
   }
 
+  private static string EmittedClass(string members)
+    => RustCrates.ModuleText(RustCrates.Emit(PrototypeFixture.Import("Box.cs", "public sealed class Box {\n" + members + "\n  private static void Copy(int[] s, int[] d) { d[0] = s[1]; }\n}\npublic static class Run { public static int G() => new Box().F(); }"), level: OptimizationLevel.None));
+
+  /// <summary>#2630: one field passed twice where it is written calls the copy of the callee with one parameter, as a variable does.</summary>
+  [Test]
+  public void OneFieldPassedTwiceWhereItIsWritten_CallsACopyOfTheCalleeWithOneParameter() {
+    var text = EmittedClass("  private readonly int[] _s = new int[2];\n  public int F() { Copy(_s, _s); Copy(this._s, _s); return _s[0]; }");
+    Assert.That(text, Does.Contain("box_copy_aliased01(&mut self.s);\n        box_copy_aliased01(&mut self.s);"));
+    Assert.That(text, Does.Contain("fn box_copy_aliased01(s: &mut [i32]) {\n    s[0] = s[1];\n}").And.Not.Contain("fn box_copy("));
+  }
+
+  /// <summary>#2630: one field of a field passed twice is one place too and calls the copy of the callee with one parameter.</summary>
+  [Test]
+  public void OneFieldOfAFieldPassedTwiceWhereItIsWritten_CallsACopyOfTheCalleeWithOneParameter() {
+    var text = EmittedClass("  private readonly Box _inner = null;\n  private readonly int[] _s = new int[2];\n  public int F() { if (_inner != null) Copy(_inner._s, _inner._s); return _s[0]; }");
+    Assert.That(text, Does.Contain("box_copy_aliased01(").And.Not.Contain("fn box_copy("));
+  }
+
+  /// <summary>The fields of two different fields are no one array.</summary>
+  [Test]
+  public void FieldsOfTwoFields_KeepBothParameters()
+    => Assert.That(EmittedClass("  private readonly Box _inner = null;\n  private readonly Box _outer = null;\n  private readonly int[] _s = new int[2];\n  public int F() { if (_inner != null && _outer != null) Copy(_inner._s, _outer._s); return _s[0]; }"), Does.Not.Contain("aliased"));
+
+  /// <summary>Equivalence classes: two fields, a field and a variable, the field of two objects and of a call are no one array.</summary>
+  [TestCase("  private readonly int[] _s = new int[2];\n  private readonly int[] _t = new int[2];\n  public int F() { Copy(_s, _t); return _t[0]; }")]
+  [TestCase("  private readonly int[] _s = new int[2];\n  public int F() { var a = new int[2]; Copy(a, _s); return _s[0]; }")]
+  [TestCase("  private readonly int[] _s = new int[2];\n  public int F() => H(new Box());\n  public int H(Box other) { Copy(_s, other._s); return other._s[0]; }")]
+  [TestCase("  private readonly int[] _s = new int[2];\n  public int F() { Copy(Make()._s, Make()._s); return 0; }\n  private static Box Make() => new Box();")]
+  public void ArraysThatAreNotOnePlace_KeepBothParameters(string members)
+    => Assert.That(EmittedClass(members), Does.Not.Contain("aliased"));
+
   [Test]
   public void OneArrayPassedTwiceToACalleeThatSwapsItsParameters_IsRefusedAsAliasing() {
     var problems = Problems("public static void F(int[] a) { Copy(a, a); } private static void Copy(int[] s, int[] d) { if (s.Length > 9) { var t = s; s = d; d = t; } d[0] = s[1]; }");
@@ -160,8 +192,8 @@ public sealed class MemoryEmitTests {
   public void SecondVariableUsedUpBeforeTheSource_BorrowsTheArray() {
     var text = Emitted("public static int F() { var a = new int[1]; var b = a; b[0] = 1; return a[0]; }");
     Assert.That(text, Does.Contain("let mut a: Vec<i32> = vec![0; 1];\n    let b: &mut [i32] = &mut a;"));
-    // The array is written, so its group is mutable: the borrow is exclusive, which ends before a is read.
-    Assert.That(Emitted("public static int F() { var a = new int[2]; a[1] = 3; var b = a; var s = b[1]; return a[0] + s; }"), Does.Contain("let b: &mut [i32] = &mut a;\n    let s: i32 = b[1];"));
+    // The array is written before, but not through b nor while it lives: the borrow is shared (#3183).
+    Assert.That(Emitted("public static int F() { var a = new int[2]; a[1] = 3; var b = a; var s = b[1]; return a[0] + s; }"), Does.Contain("let b: &[i32] = &a;\n    let s: i32 = b[1];"));
   }
 
   [Test]

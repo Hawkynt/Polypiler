@@ -34,6 +34,12 @@ internal sealed class Candidate(string name, Node anchor, IFunction function) {
   /// <summary>The text of the JSDoc comment right before the function, or <see langword="null"/>.</summary>
   public string? Documentation { get; init; }
 
+  /// <summary>
+  /// The JSDoc comment right before a function declaration inside a function, or <see langword="null"/> (#2916): it states no
+  /// contract, as every call is known, and says only what an array holds whose elements no call and no store decides.
+  /// </summary>
+  public string? ArrayHints { get; init; }
+
   /// <summary>Why the function cannot be imported whatever its body is, or <see langword="null"/>.</summary>
   public string? Problem { get; set; }
 
@@ -69,6 +75,12 @@ internal sealed class Candidate(string name, Node anchor, IFunction function) {
 
   /// <summary>The key of a member as the source spells it, with <c>#</c> when it is private.</summary>
   public string Key { get; init; } = "";
+
+  /// <summary>
+  /// The constant key a copy binds a parameter to (#2955): its name and the string every call of the copy passes there, which a
+  /// computed member <c>o[name]</c> of the copy reads as <c>o.key</c>; <see langword="null"/> for a function that is no such copy.
+  /// </summary>
+  public (string Parameter, string Key)? BoundKey { get; init; }
 
   /// <summary>The function a nested function stands in - an arrow, a function expression or a function declaration inside a function - or <see langword="null"/>.</summary>
   public FunctionModel? Parent { get; init; }
@@ -234,6 +246,9 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
   /// <summary>The statements at the top level that do something when the module is loaded, in source order (#1365).</summary>
   public IReadOnlyList<Statement> Effects { get; private set; } = [];
 
+  /// <summary>The statement at the top level that throws whenever the module is loaded, or <see langword="null"/>: the module never finishes loading (#2822).</summary>
+  public Statement? Throwing { get; private set; }
+
   /// <summary>The function of the effects, which the module runs once when it is loaded, or <see langword="null"/> for a module without any.</summary>
   public Candidate? Initializer { get; private set; }
 
@@ -247,11 +262,13 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
   /// then, compares them strictly, negates, tests their type or voids them - a pure definition of the file's
   /// functions, as <c>module.exports = { f() { … } }</c>, and a call of a name the file declares nowhere,
   /// <c>Register(f)</c>, which hands what the file defines to a host the translation has none of; each
-  /// such call is named in a caveat (<see cref="HostCalls"/>).
+  /// such call is named in a caveat (<see cref="HostCalls"/>). A module that throws at its top level never finishes loading, and nothing
+  /// behind that statement runs (#2822).
   /// </summary>
   private void Initialize(Program program) {
+    this.Throwing = program.Body.FirstOrDefault(statement => statement is ThrowStatement || statement is BlockStatement { Body: var block } && block.LastOrDefault() is ThrowStatement);
     var declared = program.Body.SelectMany(Declared).ToHashSet();
-    var held = this._constants.Select(constant => constant.Name).Concat(this._globals.Select(global => global.Name))
+    var held = this._constants.Select(constant => constant.Name).Concat(this._globals.Select(global => global.Name)).Concat(this._aliases.Keys)
       // An object of numbers that is no enum and that no function reads is an object of the initializer, which may write it (#3710).
       .Concat(this._enums.Where(named => named.Problem is null || this._readInFunctions.Contains(named.Name)).Select(named => named.Name)).Concat(this._candidates.Select(candidate => candidate.Owner).OfType<string>()).ToHashSet();
     // The statements that read a name, and the names that have their value where a statement stands: a function and a var from the
@@ -260,7 +277,7 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
       .SelectMany(statement => Nodes(statement).OfType<Identifier>().Select(read => (read.Name, Statement: statement))).ToLookup(read => read.Name, read => read.Statement);
     var ready = program.Body.Where(IsHoisted).SelectMany(Declared).ToHashSet();
     var effects = new List<Statement>();
-    foreach (var statement in program.Body) {
+    foreach (var statement in program.Body.Where(statement => this.Throwing is null || statement.Start <= this.Throwing.Start)) {
       if (IsEffect(statement) && !(Inert(statement, declared, ready) && !ReadElsewhere(statement)) && !(this.Defines(statement) && Pure(statement)) && !this.Hands(statement, declared))
         effects.Add(statement);
 
@@ -448,6 +465,13 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
         continue;
 
       var constant = declaration.Kind == VariableDeclarationKind.Const;
+      // A const that names a const array of the module declared before it, const GF256_BYTE_MUL = GF256_MUL, is that variable:
+      // two names of one array, which a write through either changes for both (#3810).
+      if (constant && !exported && declarator.Init is Identifier { Name: var other } && this.Aliased(other) is { } named) {
+        this._aliases[name] = new(name, named, declarator);
+        continue;
+      }
+
       // A const a function reads that new makes - a parameter set of a class of the file - is state the module makes when it loads (#2752).
       if (constant && !IsArray(declarator.Init) && !this.IsComputed(name, declarator)
           && !(declarator.Init is NewExpression { Callee: Identifier { Name: var made } } && this._classNames.Contains(made) && this._readInFunctions.Contains(name)))
@@ -466,6 +490,25 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
         Problem = exported ? $"the exported variable {name}" : null,
         Spelling = declaration.Declarations.Count == 1 ? JsDoc.TypeSpelling(this.Documentation(statement)) : null
       });
+    }
+  }
+
+  private readonly Dictionary<string, ModuleAlias> _aliases = new(System.StringComparer.Ordinal);
+
+  /// <summary>The const array of the module a name declared so far names: one a const declares with an array, or an alias of one.</summary>
+  private Variable? Aliased(string name)
+    => this._aliases.TryGetValue(name, out var aliased) ? aliased.Variable
+      : this._globals.LastOrDefault(global => global.Name == name) is { IsConstant: true, Initializer: var made } named && IsArray(made) ? named : null;
+
+  /// <summary>
+  /// The consts of the module that name a const array of it declared before them, in source order (#3810). A name that a variable, a
+  /// constant or a function of the module has as well names no alias.
+  /// </summary>
+  public IReadOnlyList<ModuleAlias> Aliases {
+    get {
+      var taken = this.Constants.Select(constant => constant.Name).Concat(this._globals.Select(global => global.Name)).Concat(this._candidates.Select(candidate => candidate.Name)).ToHashSet();
+      var globals = this.Globals;
+      return [.. this._aliases.Values.Where(alias => !taken.Contains(alias.Name) && globals.Contains(alias.Variable)).OrderBy(alias => alias.Declaration.Start)];
     }
   }
 
@@ -712,3 +755,9 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
   }
 
 }
+
+/// <summary>A <c>const</c> of the module that names a <c>const</c> array of it, <c>const GF256_BYTE_MUL = GF256_MUL</c> (#3810).</summary>
+/// <param name="Name">The name.</param>
+/// <param name="Variable">The variable of the array it names.</param>
+/// <param name="Declaration">Its declarator, before which the name has no value yet.</param>
+internal sealed record ModuleAlias(string Name, Variable Variable, Node Declaration);
