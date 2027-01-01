@@ -83,6 +83,20 @@ internal sealed partial class CppListStores {
     }
   }
 
+  /// <summary>Notes what is known of an index where it is compared with a length, under the length; the comparison itself tells nothing.</summary>
+  private void NoteTest(IrExpr index, IrExpr length, State state) {
+    var (isInside, isBelow, least) = this.MeasuredBy(length, state) is { } place ? this.KnownOf(place, index, state) : default;
+    this._elements!.Add(length, index, isInside, isBelow, least);
+  }
+
+  /// <summary>What is known of an index of a place: whether it is from 0 on and below the length, whether it is below it, and the least number of elements.</summary>
+  private (bool IsInside, bool IsBelow, int Least) KnownOf(Place place, IrExpr index, State state) {
+    var number = this.NumberOf(index, state);
+    return (number is not null && (state.Tested.Contains((place, number)) || (number is IrConst { Value: >= 0 } && state.IsInside(place, number))),
+      number is not null && (state.IsInside(place, number) || (state.Made.TryGetValue(place, out var made) && this.TermOf(index, state) is { } term && state.Below.Contains((term, made)))),
+      state.Least.GetValueOrDefault(place));
+  }
+
   /// <summary>Notes what is known of an element where it is read or written, and what the access itself tells.</summary>
   /// <param name="container">The array or the list.</param>
   /// <param name="index">The index.</param>
@@ -94,11 +108,9 @@ internal sealed partial class CppListStores {
       return;
     }
 
-    var number = this.NumberOf(index, state);
-    var isInside = number is not null && (state.Tested.Contains((place, number)) || (number is IrConst { Value: >= 0 } && state.IsInside(place, number)));
-    var isBelow = number is not null && (state.IsInside(place, number) || (state.Made.TryGetValue(place, out var made) && this.TermOf(index, state) is { } term && state.Below.Contains((term, made))));
-    this._elements!.Add(container, index, isInside, isBelow, state.Least.GetValueOrDefault(place));
-    if (number is not null && isLasting)
+    var (isInside, isBelow, least) = this.KnownOf(place, index, state);
+    this._elements!.Add(container, index, isInside, isBelow, least);
+    if (isLasting && this.NumberOf(index, state) is { } number)
       state.Pending.Add((place, number));
   }
 

@@ -17,7 +17,7 @@ namespace Polypiler.Core.Frontends.JavaScript;
 /// constants, <c>TRANSFORMS.map(t => t[0])</c> (#4160, brotli-dictionary), is the Array of that position's constants, which is what
 /// map makes of it, in the rows' order (ECMA-262 §23.1.3.21).
 /// </summary>
-internal sealed class Tuples : AstRewriter {
+internal sealed class Tuples : PositionedRewriter {
 
   private readonly Dictionary<ArrayExpression, string> _rows;
   private readonly HashSet<MemberExpression> _reads;

@@ -247,10 +247,50 @@ public sealed class KeptArrayEmitTests {
     => Assert.That(TranslateProblems(source), refused ? Does.Contain("'an array two places keep that is written after'") : Is.Empty);
 
   /// <summary>What <c>polypiler translate</c> reports: the optimizer inlines and forwards before the backend sees the module.</summary>
+  private const string Plain = "class Parts { constructor(a, b) { this.k1 = a; this.k2 = b; } }\n/** @param {int32[]} x */\nfunction fifty(x) { x[1] = 50; }\n"
+    + "export function f(/** @type {int32} */ n) {\n  let a = [1, 2];\n  const p = new Parts([5, 6], [3, 4]);\n  ";
+
+  /// <summary>
+  /// A variable whose array a field of a plain struct takes and which is written, or the field is, while both name the array (#4730):
+  /// the variable is the field from there to its last use.
+  /// </summary>
+  [TestCase("p.k1 = a;\n  a[1] = 50;\n  return p.k1[1] * 100 + p.k2[1];", "p.k1[1] = 50;", TestName = "AVariableWrittenAfterAPlainFieldTookIt_IsTheField")]
+  [TestCase("p.k1 = a;\n  p.k1[1] = 50;\n  return a[1] * 100 + p.k2[1];", "p.k1[1] as f64", TestName = "AVariableReadAfterThePlainFieldIsWritten_IsTheField")]
+  [TestCase("p.k1 = a;\n  fifty(a);\n  return p.k1[1] * 100 + p.k2[1];", "fifty(&mut p.k1)", TestName = "AVariableAFunctionWritesAfterAPlainFieldTookIt_IsTheField")]
+  public void AVariableAPlainFieldTook_IsTheField(string tail, string expected) => Assert.That(Translated(Plain + tail + "\n}"), Does.Contain(expected));
+
+  /// <summary>A variable and the field that took its array, one of them written where the variable cannot be read as the field (#4730).</summary>
+  [TestCase("if (n > 0) p.k1 = a;\n  a[1] = 50;\n  return p.k1[1];", TestName = "AFieldThatTakesAVariableOnOnePath_IsRefused")]
+  [TestCase("if (n > 0) p.k1 = a;\n  p.k1[1] = 50;\n  return a[1];", TestName = "AFieldThatTakesAVariableOnOnePathAndIsWritten_IsRefused")]
+  [TestCase("if (n > 0) p.k1 = a;\n  if (n > 1) { a[1] = 50; return p.k1[1]; }\n  return 0;", TestName = "AFieldThatTakesAVariableReadInTheBranchOfTheWrite_IsRefused")]
+  [TestCase("p.k1 = a;\n  a[1] = 50;\n  a = [7, 8];\n  return p.k1[1] + a[1];", TestName = "AVariableGivenAnotherArrayAfterTheWrite_IsRefused")]
+  [TestCase("for (let i = 0; i < 3; i++) {\n    p.k1 = a;\n  }\n  a[1] = 50;\n  return p.k1[1];", TestName = "AFieldThatTakesAVariableInALoop_IsRefused")]
+  [TestCase("for (let i = 0; i < 3; i++) {\n    a[1] = i;\n    if (i === n) break;\n    p.k1 = a;\n  }\n  return p.k1[1];", TestName = "ALoopLeftBetweenTheWriteAndTheStore_IsRefused")]
+  public void AVariableAFieldTookWrittenAfter_IsRefused(string tail)
+    => Assert.That(TranslateProblems(Plain + tail + "\n}"), Does.Contain("'an array two places keep that is written after'"));
+
+  /// <summary>Copies that stay alike, or that nobody reads after the write, are kept as they were (#4730).</summary>
+  [TestCase("p.k1 = a;\n  return p.k1[1] * 100 + a[1];", TestName = "AVariableAPlainFieldTookUnwritten_IsNotRefused")]
+  [TestCase("if (n > 0) p.k1 = a;\n  const s = p.k1[1];\n  a[1] = 50;\n  return s + a[1];", TestName = "AFieldReadOnlyBeforeTheWrite_IsNotRefused")]
+  [TestCase("for (let i = 0; i < 3; i++) {\n    a[1] = i;\n    p.k1 = a;\n  }\n  return p.k1[1];", TestName = "AFieldThatTakesTheVariableAgainAfterEachWrite_IsNotRefused")]
+  [TestCase("if (n > 0) p.k1 = a;\n  a = [7, 8];\n  a[1] = 50;\n  return p.k1[1] + a[1];", TestName = "AVariableGivenAnotherArrayBeforeTheWrite_IsNotRefused")]
+  [TestCase("if (n > 0) p.k1 = a;\n  p.k1 = [7, 8];\n  a[1] = 50;\n  return p.k1[1] + a[1];", TestName = "AFieldGivenAnotherArrayBeforeTheWrite_IsNotRefused")]
+  [TestCase("if (n > 0) { p.k1 = a; return p.k1[1]; }\n  a[1] = 50;\n  return p.k1[1] + a[1];", TestName = "AFieldThatTakesAVariableOnAPathThatReturns_IsNotRefused")]
+  public void AVariableAFieldTookUnwritten_IsNotRefused(string tail) => Assert.That(TranslateProblems(Plain + tail + "\n}"), Is.Empty);
+
   private static string PartsProblems(string tail)
     => TranslateProblems(tail.Length == 0 ? (Parts + Mode).Replace("class ", "export class ") : Parts + (tail.Contains("Mode") ? Mode : "") + (tail.Contains("put(") ? Put : "") + (tail.Contains("share(") ? Share : "") + "/** @param {int32} k @returns {int32} */\nexport function f(k) {\n  " + tail + "\n}");
 
-  private static string TranslateProblems(string body) {
+  private static string TranslateProblems(string body) => Translate(body).Problems;
+
+  /// <summary>The Rust of a module that translates.</summary>
+  private static string Translated(string body) {
+    var (problems, source) = Translate(body);
+    Assert.That(problems, Is.Empty);
+    return source;
+  }
+
+  private static (string Problems, string Source) Translate(string body) {
     var folder = Path.Combine(Path.GetTempPath(), "polypiler-rustkeyparts-" + Guid.NewGuid().ToString("N"));
     Directory.CreateDirectory(folder);
     try {
@@ -260,7 +300,7 @@ public sealed class KeptArrayEmitTests {
       using var error = new StringWriter();
       var code = TranslateCommand.Run([path, "--from", "javascript", "--to", "rust", "--output", Path.Combine(folder, "out")], printed, error);
       Assert.That(code == 0, Is.EqualTo(!error.ToString().Contains(": error ")), error.ToString());
-      return code == 0 ? "" : error.ToString();
+      return code == 0 ? ("", File.ReadAllText(Path.Combine(folder, "out", "src", "parts.rs"))) : (error.ToString(), "");
     } finally {
       Directory.Delete(folder, true);
     }

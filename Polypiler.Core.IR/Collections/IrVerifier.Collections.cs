@@ -29,6 +29,9 @@ public static partial class IrVerifier {
       // A list of elements takes each of the element type.
       if (operation.Op == IrCollectionOp.ListOf)
         operands = [.. given.Select(_ => collection.Element!)];
+      // A new list may be given the room it is going to need.
+      else if (operation.Op == IrCollectionOp.ListNew && given.Count == 1)
+        operands = [IrType.I32];
       this.Require(given.Count == operands.Count, $"{operation.Op} takes {operands.Count} operands, not {given.Count}");
       for (var index = 0; index < operands.Count && index < given.Count; ++index)
         this.Require(given[index].Type.IsAssignableTo(operands[index]), $"operand {index + 1} of {operation.Op} has the type {given[index].Type}, expected {operands[index]}");

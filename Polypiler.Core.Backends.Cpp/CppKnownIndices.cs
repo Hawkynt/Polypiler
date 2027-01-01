@@ -44,7 +44,14 @@ internal sealed class CppKnownIndices {
   /// <param name="index">The index.</param>
   /// <param name="ranges">What the ranges of the variables tell.</param>
   public bool IsInside(IrExpr container, IrExpr index, CppProvenRanges ranges) => this._facts.TryGetValue((container, index), out var fact)
-    && (fact.IsInside || (fact.IsBelow && ranges.IsInside(index, 1L << 31))
-      || (CppNamedNumbers.Of(index) is { } number ? number >= 0 && number < fact.Least : ranges.IsInside(index, fact.Least)));
+    && (fact.IsInside || (fact.IsBelow && ranges.IsInside(index, 1L << 31)) || IsMade(fact, index, ranges));
+
+  /// <summary>Whether the number of elements its container was made with shows an index to be inside, whatever else does.</summary>
+  /// <param name="container">The array or the list.</param>
+  /// <param name="index">The index.</param>
+  /// <param name="ranges">What the ranges of the variables tell.</param>
+  public bool IsMade(IrExpr container, IrExpr index, CppProvenRanges ranges) => this._facts.TryGetValue((container, index), out var fact) && IsMade(fact, index, ranges);
+
+  private static bool IsMade(Fact fact, IrExpr index, CppProvenRanges ranges) => CppNamedNumbers.Of(index) is { } number ? number >= 0 && number < fact.Least : ranges.IsInside(index, fact.Least);
 
 }

@@ -91,6 +91,11 @@ public static partial class CppEmitter {
             break;
           }
 
+          if (this.IsInFrame(new IrLocalRef(declare.Local))) {
+            text.Append(pad).Append(unread).Append(this.EmitFrameObject(name, (IrNew)declare.Initializer!)).Append(";\n");
+            break;
+          }
+
           var type = this.TypeOf(declare.Local);
           if (declare.Initializer is IrCall filled && this.IsFrameFill(filled) && !this._capturedLocals.Contains(declare.Local)) {
             text.Append(pad).Append(unread).Append(type).Append(' ').Append(name).Append("{};\n")

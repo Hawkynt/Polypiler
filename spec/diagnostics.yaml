@@ -1625,6 +1625,15 @@ codes:
     area: javascript
     owner: "#1323"
     surfaces: standard error of polypiler translate --from javascript
+  - code: PLY1108
+    severity: warning
+    title: exported value left out of the translation
+    message: "export '<key>' is not part of the translation"
+    strict: true
+    rule: javascript.export
+    area: javascript
+    owner: "#3783"
+    surfaces: "standard error of polypiler translate --from javascript; the import goes on"
   - code: PLY1109
     severity: warning
     title: frozen case of a write not enforced on the target

@@ -520,6 +520,12 @@ public sealed partial class TranslateCommand : ICliCommand {
   private static readonly HashSet<string> _flatLoopNests = ["cpp", "csharp", "go", "javascript", "python", "rust"];
 
   /// <summary>
+  /// The targets whose lists are made with the room a loop fills (O0648). C++ and Go make the room themselves, in front of
+  /// the loop and from their own trees; the lists of the others take none, or have not been looked at.
+  /// </summary>
+  private static readonly HashSet<string> _listCapacities = ["csharp", "msil", "rust", "visualbasic"];
+
+  /// <summary>
   /// Runs the pass pipeline on an imported module with the options of the command line; with
   /// <c>--explain-opt</c> every rule application is written to the error stream as a note.
   /// </summary>
@@ -538,7 +544,7 @@ public sealed partial class TranslateCommand : ICliCommand {
       Level = LevelOf(options)!.Value,
       Disabled = disabled,
       // Without a backend the rules see the neutral target, which no target's capabilities narrow.
-      Target = backend is null ? RuleTarget.Neutral : backend.Target with { Native = CapabilityQuery(backend, options).Native, ValueTables = _valueTables.Contains(backend.Name), FlatLoopNests = _flatLoopNests.Contains(backend.Name) },
+      Target = backend is null ? RuleTarget.Neutral : backend.Target with { Native = CapabilityQuery(backend, options).Native, ValueTables = _valueTables.Contains(backend.Name), ListCapacities = _listCapacities.Contains(backend.Name), FlatLoopNests = _flatLoopNests.Contains(backend.Name) },
       Contract = ContractOf(options),
       Prover = new Polypiler.Core.Verification.Proofs.SmtRecognitionProver(),
       // A function a rule changed is checked again (#157); a module the frontend left invalid is the backend's to refuse, not a rule's fault.
@@ -1283,7 +1289,7 @@ public sealed partial class TranslateCommand : ICliCommand {
   private static Backend CSharp(CSharpCapabilities capabilities, Func<IrModule> implementations) => new("csharp",
     NativeAccuracy.DotNet,
     options => CSharpProfileOf(options).ToString(),
-    new RuleTarget(capabilities.RemainderFromQuotient),
+    new RuleTarget(capabilities.RemainderFromQuotient) { NarrowMathCalls = true },
     [new(Namespace, "<name>"), new(Profile, "<name>"), new(LangVersion, "<version>"), new(Float, FloatChoice)],
     options => FloatMisuse(options) ?? CSharpMisuse(options),
     (module, options) => CSharpEmitter.Legalize(module, implementations, CSharpProfileOf(options), FloatModeOf(options), capabilities, PassesOf(options)),
@@ -1308,7 +1314,7 @@ public sealed partial class TranslateCommand : ICliCommand {
   private static Backend Msil(Func<IrModule> implementations) => new("msil",
     MsilEmitter.Runtime,
     options => MsilProfileOf(options).Profile!.ToString(),
-    RuleTarget.Neutral,
+    RuleTarget.Neutral with { NarrowMathCalls = true },
     [new(Profile, Choice(MsilProfile.Names)), new(OutputTypeOption, Choice(MsilProfile.OutputKindNames)), new(Float, FloatChoice)],
     options => FloatMisuse(options) ?? MsilProfileOf(options).Error,
     (module, options) => MsilEmitter.Legalize(module, implementations, MsilProfileOf(options).Profile!, FloatModeOf(options)),
@@ -1342,7 +1348,7 @@ public sealed partial class TranslateCommand : ICliCommand {
   private static Backend Cpp(Func<IrModule> implementations) => new("cpp",
     CppEmitter.Runtime,
     options => CppProfileOf(options).Profile!.ToString(),
-    RuleTarget.Neutral with { TruthValues = new(64, false, true), ExactDivisionBits = 64, WrapByComparisonBits = 64, FloatThresholdBits = 64 },
+    RuleTarget.Neutral with { TruthValues = new(64, false, true), ExactDivisionBits = 64, WrapByComparisonBits = 64, FloatThresholdBits = 64, NarrowMathCalls = true },
     [new(Profile, Choice(CppProfile.Names)), new(Namespace, "<name>"), new(Float, FloatChoice)],
     options => FloatMisuse(options) ?? CppProfileOf(options).Error,
     (module, options) => CppEmitter.Legalize(module, implementations, CppProfileOf(options).Profile!, FloatModeOf(options), PassesOf(options)),
@@ -1492,7 +1498,7 @@ public sealed partial class TranslateCommand : ICliCommand {
   private static Backend Rust(RustCapabilities capabilities, Func<IrModule> implementations) => new("rust",
     "rust",
     options => RustProfileOf(options).Profile!.ToString(),
-    new RuleTarget(false),
+    new RuleTarget(false) { NarrowMathCalls = true },
     [new(Profile, "<name>"), new(RustVersion, "<version>"), new(TrapPolicyOption, Choice(RustProfile.TrapPolicies)), new(AllowUnsafe, null), new(Float, FloatChoice)],
     options => FloatMisuse(options) ?? RustProfileOf(options).Error,
     (module, options) => RustEmitter.Legalize(module, implementations, RustProfileOf(options).Profile!, capabilities, PassesOf(options)),

@@ -89,6 +89,7 @@ public sealed class PassRegistry {
     new(Saturation.O0602EqualitySaturation.Id, Saturation.O0602EqualitySaturation.Name, PassStage.Rules, PassKind.Optional),
     new(Optimizer.ValueTables.Id, Optimizer.ValueTables.Name, PassStage.Rules, PassKind.Optional),
     new(Optimizer.LoopNests.Id, Optimizer.LoopNests.Name, PassStage.Rules, PassKind.Optional),
+    new(Optimizer.KnownSizes.Id, Optimizer.KnownSizes.Name, PassStage.Rules, PassKind.Optional),
     .. DataFlow.DataFlowStage.DefaultPasses.Select(pass => new PassEntry(pass.Id, pass.Name, PassStage.DataFlow, PassKind.Optional)),
     .. IrPassPipeline.Default.Passes.Select(pass => new PassEntry(pass.Id, pass.Name, PassStage.ModulePasses, PassKind.Optional))
   ]);
