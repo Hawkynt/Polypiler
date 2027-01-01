@@ -210,4 +210,108 @@ public sealed class CppLookupTableTests {
     });
   }
 
+  /// <summary>A few factors, and the product by one of them that a number chooses.</summary>
+  private const string Factors = "static readonly int[] W = { 2, 3, 19, 1 }; ";
+
+  /// <summary>Test design 1 of #4743.</summary>
+  [TestCase("Mul((uint)W[n >> 8 & 3], (byte)n)", "Mul_W: u8[1024]")]
+  [TestCase("Mul((byte)n, (uint)W[n >> 8 & 3])", "Mul_W: u8[1024]")]
+  [TestCase("Mul((uint)W[n >> 8 & 3], (byte)n) ^ Mul((byte)n, (uint)W[n >> 9 & 3])", "Mul_W: u8[1024], Mul_W_2: u8[1024]")]
+  [TestCase("Mul((uint)W[n >> 8 & 3], (uint)n & 15)", "Mul_W: u8[64]")]
+  [TestCase("Mul((uint)W[n >> 8 & 3], (uint)n & 15) ^ Mul((uint)W[n & 1], (uint)n >> 4 & 63)", "Mul_W: u8[256]")]
+  public void AnElementOfAFewNumbers_IsARow(string value, string tables)
+    => Assert.That(Of(Factors + Product + $"public static int F(int n) => {value};"), Is.EqualTo($"W: i32[4], {tables} | F"));
+
+  /// <summary>Test design 1 of #4743: FIPS 197, section 4.2, {57}·{02} = {ae} and {57}·{13} = {fe}.</summary>
+  [Test]
+  public void TheRows_AreInTheOrderOfTheTable() {
+    var table = Run(Factors + Product + "public static int F(int n) => Mul((uint)W[n >> 8 & 3], (byte)n);").Constants[^1];
+    Assert.That(new[] { 0x57, 2 * 256 + 0x57, 3 * 256 + 0x57 }.Select(index => table.Values[index]), Is.EqualTo(new long[] { 0xae, 0xfe, 0x57 }));
+  }
+
+  /// <summary>Test design 2 of #4743.</summary>
+  [TestCase(1, 1, false)]
+  [TestCase(1, 2, false)]
+  [TestCase(2, 2, true)]
+  [TestCase(16, 16, true)]
+  [TestCase(17, 16, false)]
+  public void ATable_HasAtMostSixteenRows(int count, int chosen, bool isTable) {
+    var body = $"static readonly byte[] W = {{ {string.Join(", ", Enumerable.Range(3, count))} }}; {Product}public static int F(int n) => Mul(W[n >> 8 & {chosen - 1}], (byte)n);";
+    if (isTable)
+      Assert.That(Of(body), Is.EqualTo($"W: u8[{count}], Mul_W: u8[{count * 256}] | F"));
+    else
+      Stays(body, $"{count} rows");
+  }
+
+  /// <summary>Test design 3, 4 and 5 of #4743.</summary>
+  [TestCase("Mul((uint)W[n >> 8 & 3], (uint)n & 256)", "257 numbers")]
+  [TestCase("Mul((uint)W[n >> 8 & 3], (uint)n)", "any number")]
+  [TestCase("Mul((uint)W[n >> 8 & 7], (byte)n)", "an index that may be behind the table")]
+  [TestCase("Mul((uint)W[(n >> 8 & 3) - 1], (byte)n)", "an index that may be below zero")]
+  [TestCase("Mul((uint)W[2], (byte)n)", "one element")]
+  [TestCase("Mul((uint)W[n >> 8 & 3], (byte)n) ^ Mul((byte)n, (byte)(n >> 8))", "two numbers", "Mul, F")]
+  [TestCase("Mul((uint)W[n >> 8 & 3] + 1, (byte)n)", "a sum with an element")]
+  public void AnotherArgument_IsPassed(string value, string why, string left = "") {
+    var body = Factors + Product + $"public static int F(int n) => {value};";
+    if (left.Length == 0)
+      Stays(body, why);
+    else
+      Assert.That(Of(body), Does.EndWith($"| {left}"), why);
+  }
+
+  /// <summary>Test design 4 of #4743: an index a loop counts to the end of the table, and one behind it.</summary>
+  [TestCase(4, true)]
+  [TestCase(5, false)]
+  public void AnIndexOfALoop_IsInsideTheTable(int end, bool isTable) {
+    var body = Factors + Product + $"public static int F(int n) {{ var r = 0; for (var k = 0; k < {end}; ++k) r = r * 256 + Mul((uint)W[k], (byte)n); return r; }}";
+    if (isTable)
+      Assert.That(Of(body), Is.EqualTo("W: i32[4], Mul_W: u8[1024] | F"));
+    else
+      Stays(body, "one behind the table");
+  }
+
+  /// <summary>Test design 5 of #4743.</summary>
+  [Test]
+  public void TwoElements_AreARowAndANumber()
+    => Assert.That(Of("static readonly byte[] S = { 7, 200, 9, 255 }; " + Factors + Product + "public static int F(int n) => Mul((uint)W[n & 3], S[n >> 2 & 3]);"), Does.Contain("Mul_W: u8[1024]"));
+
+  /// <summary>Test design 6 of #4743.</summary>
+  [Test]
+  public void EachElement_IsComputedWithItsSign() => Assert.Multiple(() => {
+    const string sum = "static int S(int d, int a) { var r = 0; for (var i = 1; i < 4; ++i) if (i != 2) r += 1000 / (d * i) + a; return r; } public static int F(int n) => S(W[n >> 4 & 1], n & 15);";
+    Assert.That(Of("static readonly int[] W = { -7, 5 }; " + sum), Is.EqualTo("W: i32[2], S_W: i32[32] | F"), "a negative element");
+    Assert.That(Of("static readonly sbyte[] W = { -7, 5 }; " + sum), Is.EqualTo("W: i8[2], S_W: i32[32] | F"), "a negative element that is widened");
+    Stays("static readonly int[] W = { 5, 0 }; " + sum, "a trap for an element");
+  });
+
+  /// <summary>Test design 6 of #4743: an element is what the conversions in front of the function leave of it.</summary>
+  [Test]
+  public void AnElementThatIsCut_HasATableOfItsOwn()
+    => Assert.That(Of("static readonly int[] W = { 258, -3 }; static int S(long d, int a) { var r = 0; while (a > 0) { if (a > 3) r += (int)(d % 1000); --a; } return r; } public static int F(int n) => S((byte)W[n >> 4 & 1], n & 15) ^ S((uint)W[n >> 4 & 1], n & 15) ^ S(W[n >> 4 & 1], n & 15);"), Is.EqualTo("W: i32[2], S_W: u16[32], S_W_2: u16[32], S_W_3: i32[32] | F"));
+
+  /// <summary>Test design 7 of #4743.</summary>
+  [Test]
+  public void ConstantsAndOtherTables_HaveTheirOwn() => Assert.Multiple(() => {
+    const string scaled = "static int S(int d, int a, int c) { var r = 0; while (a > 0) { if (a > 3) r += d; r += c; --a; } return r; } ";
+    Assert.That(Of(Factors + scaled + "public static int F(int n) => S(W[n >> 4 & 3], n & 15, 5) * 1000 + S(W[n >> 4 & 3], n & 15, -6);"), Is.EqualTo("W: i32[4], S_W_5: u16[64], S_W_m6: i32[64] | F"), "a third argument");
+    Assert.That(Of("static readonly int[] U = { 9, 8 }; " + Factors + Product + "public static int F(int n) => Mul((uint)W[n >> 8 & 3], (byte)n) ^ Mul((uint)U[n >> 8 & 1], (byte)n);"), Does.EndWith("Mul_W: u8[1024], Mul_U: u8[512] | F"), "two tables");
+  });
+
+  /// <summary>Test design 8 of #4743.</summary>
+  [TestCase("Mul((uint)W[i++ & 3], (uint)(i++ & 255))")]
+  [TestCase("Mul((uint)(i++ & 255), (uint)W[i++ & 3])")]
+  public void TheArguments_AreEvaluatedOnceInOrder(string call)
+    => Assert.That(Of(Factors + Product + $"public static int F(int n) {{ var i = n; var r = {call} * 1000; return r + i - n; }}"), Is.EqualTo("W: i32[4], Mul_W: u8[1024] | F"));
+
+  /// <summary>Test design 9 of #4743.</summary>
+  [TestCase("", false)]
+  [TestCase(" + W[n & 3]", true)]
+  public void ATableNothingReads_IsLeftOut(string read, bool isWritten) {
+    var cpp = CppEmitter.Emit(CppEmitter.Legalize(ImportCSharp($"public static class T {{\n{Factors}{Product}public static int F(int n) => Mul((uint)W[n >> 8 & 3], (byte)n){read};\n}}\n"), () => throw new InvalidOperationException("no library is needed"), CppProfile.Cpp20), CppProfile.Cpp20).Single(file => file.Path.EndsWith(".cpp", StringComparison.Ordinal)).Content;
+    Assert.Multiple(() => {
+      Assert.That(cpp, Does.Contain("ply_c_mul_w[(((n >> 8) & 3) * 256) + "));
+      Assert.That(cpp.Contains("ply_c_w =", StringComparison.Ordinal), Is.EqualTo(isWritten));
+    });
+  }
+
 }
