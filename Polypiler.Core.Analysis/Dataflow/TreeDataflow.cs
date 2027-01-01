@@ -14,11 +14,11 @@ namespace Polypiler.Core.Analysis.Dataflow;
 /// </summary>
 /// <remarks>
 /// Soundness rules of the walk: a variable written inside an expression (a step or a binding) is Unknown
-/// after the statement and makes the expression's own value Unknown; a variable a lambda captures or whose
-/// address is taken is Unknown everywhere; a statement the walk does not model forgets every variable it
-/// may write, before each of its blocks and after it; a catch block and a finally block start from the
-/// state before the try with every variable the try may write forgotten, and a break or continue that
-/// leaves a try with a finally block forgets what that block writes.
+/// after the statement and makes the expression's own value Unknown; a variable a lambda captures, whose
+/// address is taken or to which a reference is bound is Unknown everywhere; a statement the walk does not
+/// model forgets every variable it may write, before each of its blocks and after it; a catch block and a
+/// finally block start from the state before the try with every variable the try may write forgotten, and a
+/// break or continue that leaves a try with a finally block forgets what that block writes.
 /// </remarks>
 /// <typeparam name="TFact">The fact type.</typeparam>
 public abstract class TreeDataflow<TFact> where TFact : IFact<TFact> {
@@ -394,9 +394,9 @@ public abstract class TreeDataflow<TFact> where TFact : IFact<TFact> {
     return found;
   }
 
-  /// <summary>The variables of a function that change behind the walk's back: captured by a lambda, or with their address taken.</summary>
+  /// <summary>The variables of a function that change behind the walk's back: captured by a lambda, with their address taken, or bound to a reference (ADR 0013).</summary>
   private static HashSet<IrLocal> Escaping(IrFunction function) {
-    var escaping = new HashSet<IrLocal>();
+    var escaping = IrReferences.Bound(function);
     foreach (var node in IrTree.Nodes(function.Body)) {
       if (node is IrLambda lambda)
         escaping.UnionWith(lambda.Captures);
