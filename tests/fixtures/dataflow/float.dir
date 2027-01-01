@@ -1,0 +1,53 @@
+fn add(a: f64, b: f64) -> f64 {
+entry:
+  r = add.f64 a, b
+  return r
+}
+
+fn div(a: f64, b: f64) -> f64 {
+entry:
+  r = div.f64 a, b
+  return r
+}
+
+fn lt(a: f64, b: f64) -> bool {
+entry:
+  r = lt.f64 a, b
+  return r
+}
+
+fn eq(a: f64, b: f64) -> bool {
+entry:
+  r = eq.f64 a, b
+  return r
+}
+
+fn abs(a: f64, b: f64) -> f64 {
+entry:
+  r = abs.f64 a
+  return r
+}
+
+fn max(a: f64, b: f64) -> f64 {
+entry:
+  r = max.f64 a, b
+  return r
+}
+
+fn sqrt(a: f64, b: f64) -> f64 {
+entry:
+  r = sqrt.f64 a
+  return r
+}
+
+fn floor(a: f64, b: f64) -> f64 {
+entry:
+  r = floor.f64 a
+  return r
+}
+
+fn saturate(a: f64, b: f64) -> i32 {
+entry:
+  r = convert_saturate.i32 a
+  return r
+}

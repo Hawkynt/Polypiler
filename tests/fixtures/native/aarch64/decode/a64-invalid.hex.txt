@@ -1,0 +1,9 @@
+# One refused word per line (#915), decoded with no features unless the line names them: word | features | diagnostic.
+# llvm-mc --disassemble -triple=aarch64 refuses every PLY3850 word; with -mattr=-crc it refuses the PLY3853 word too.
+FFFFFFFF | | PLY3850
+1E000000 | | PLY3850
+00200000 | | PLY3850
+3200FFE0 | | PLY3850
+52C00020 | | PLY3850
+1AC04000 | | PLY3853
+1AC04000 | crc | PLY3852

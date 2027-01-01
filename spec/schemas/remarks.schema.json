@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Hawkynt/Polypiler/spec/schemas/remarks.schema.json",
+  "title": "Optimization remarks",
+  "description": "What polypiler translate --remarks writes (#1998, #157): every rewrite a rule applied or refused, grouped by rule - the rules in the order they first remarked, the remarks of a rule in the order they happened. An application carries its proof and what the proof showed when it needed one; a refusal carries its reason code and what the check found.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "remarks"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "remarks": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/remark" }
+    }
+  },
+  "$defs": {
+    "remark": {
+      "type": "object",
+      "required": ["rule", "function", "statement", "status"],
+      "properties": {
+        "rule": { "type": "string", "pattern": "^O[0-9]{4}$", "description": "The optimization number." },
+        "function": { "type": "string", "description": "The function the rewrite was considered in." },
+        "statement": { "type": "string", "pattern": "^([1-9][0-9]*(\\.[1-9][0-9]*)*)?$", "description": "The path of the statement, 1-based from the body inwards, such as 2.1; empty where no statement is known." },
+        "status": { "enum": ["applied", "refused"] }
+      },
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "rule": true,
+            "function": true,
+            "statement": true,
+            "status": { "const": "applied" }
+          }
+        },
+        {
+          "additionalProperties": false,
+          "required": ["proof", "detail"],
+          "properties": {
+            "rule": true,
+            "function": true,
+            "statement": true,
+            "status": { "const": "applied" },
+            "proof": { "type": "string", "minLength": 1, "description": "The proof class or the prover's verdict." },
+            "detail": { "type": "string", "description": "What the proof showed." }
+          }
+        },
+        {
+          "additionalProperties": false,
+          "required": ["reason", "detail"],
+          "properties": {
+            "rule": true,
+            "function": true,
+            "statement": true,
+            "status": { "const": "refused" },
+            "reason": { "enum": ["shape", "effects", "alias", "bounds", "volatility", "trap-order", "target-capability", "profitability", "proof", "contract", "error"] },
+            "detail": { "type": "string", "description": "What the check found." }
+          }
+        }
+      ]
+    }
+  }
+}

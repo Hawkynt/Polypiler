@@ -1,0 +1,1 @@
+- tests/fixtures/kotlin/golden/probes.golden: the probe `@Suppress("x") fun f() { }` reads with the annotation on the function, as an annotation before the first declaration now belongs to it and only `@file:` annotations to the file (#2361) (source: the generated KotlinParser of kotlin.pgram on this branch, run on the probe as it is now)

@@ -1,0 +1,28 @@
+id: TYPES.vaxf
+title: VAX F_floating number in PDP-11 word order
+version: 1
+status: draft
+owner: Hawkynt
+issue: TYPE-LEGACYFLOAT
+tests: []
+introducedIn: P5
+compatibility: none
+reviewedRevision: 0
+normative: ""
+spec:
+  family: float
+  parameters: []
+  bits: 32
+  signedness: signed
+  rounding: [nearest-even, nearest-away, toward-zero, toward-positive, toward-negative]
+  nan: none
+  subnormals: false
+  layout: {sizeBytes: 4, alignment: 4, byteOrder: little}
+  distinctFrom: []
+  values:
+    - {bits: "0x00000000", value: "0.000000000000000000000000000000000000001469367938527859384960920671527807097273331945965109401885939632848021574318408966064453125"}
+    - {bits: "0x00004080", value: "1"}
+    - {bits: "0x0000C080", value: "-1"}
+    - {bits: "0x000040C0", value: "1.5"}
+    - {bits: "0x00000080", value: "0.00000000000000000000000000000000000000293873587705571876992184134305561419454666389193021880377187926569604314863681793212890625"}
+    - {bits: "0xFFFF7FFF", value: "170141173319264429905852091742258462720"}

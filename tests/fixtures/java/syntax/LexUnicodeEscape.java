@@ -1,0 +1,1 @@
+class LexUnicodeEscape { char c = '\uuu0041'; int \u0062 = 1; }

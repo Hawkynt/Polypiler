@@ -1,0 +1,93 @@
+(TranslationUnit 2:1
+  (Declaration 2:1
+    (Specifiers 2:1
+      (TypeSpecifier 2:1 "int")
+    )
+    (InitDeclarator 2:5
+      (Declarator 2:5
+        (Name 2:5 "spliced")
+      )
+      (Integer 3:7 "1")
+    )
+  )
+  (Declaration 4:1
+    (Specifiers 4:1
+      (Qualifier 4:1 "const")
+      (TypeSpecifier 4:7 "char")
+    )
+    (InitDeclarator 4:12
+      (Declarator 4:12
+        (Pointer 4:12)
+        (Name 4:13 "text")
+      )
+      (String 4:20 "\"a long string\"")
+    )
+  )
+  (Declaration 8:1
+    (Specifiers 8:1
+      (TypeSpecifier 8:1 "int")
+    )
+    (InitDeclarator 8:5
+      (Declarator 8:5
+        (Name 8:5 "array")
+        (Array 8:10
+          (Integer 8:12 "2")
+        )
+      )
+      (InitializerList 8:18
+        (Integer 8:21 "1")
+        (Integer 8:24 "2")
+      )
+    )
+  )
+  (Declaration 9:1
+    (Specifiers 9:1
+      (TypeSpecifier 9:1 "int")
+    )
+    (InitDeclarator 9:5
+      (Declarator 9:5
+        (Name 9:5 "trigraph_array")
+        (Array 9:19
+          (Integer 9:22 "2")
+        )
+      )
+      (InitializerList 9:29
+        (Integer 9:33 "3")
+        (Integer 9:36 "4")
+      )
+    )
+  )
+  (Declaration 10:1
+    (Specifiers 10:1
+      (TypeSpecifier 10:1 "int")
+    )
+    (InitDeclarator 10:8
+      (Declarator 10:8
+        (Name 10:8 "glued")
+      )
+      (Integer 10:22 "2")
+    )
+  )
+  (Declaration 11:1
+    (Specifiers 11:1
+      (TypeSpecifier 11:1 "int")
+    )
+    (InitDeclarator 11:7
+      (Declarator 11:7
+        (Name 11:7 "tabs")
+      )
+      (Integer 11:16 "3")
+    )
+  )
+  (Declaration 12:1
+    (Specifiers 12:1
+      (TypeSpecifier 12:1 "int")
+    )
+    (InitDeclarator 12:5
+      (Declarator 12:5
+        (Name 12:5 "dollar$sign")
+      )
+      (Integer 12:19 "4")
+    )
+  )
+)

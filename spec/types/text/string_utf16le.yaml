@@ -1,0 +1,22 @@
+id: TYPES.string_utf16le
+title: String of UTF-16LE code units
+version: 1
+status: draft
+owner: Hawkynt
+issue: "#379"
+tests: [Polypiler.Tests/IR/StringTests.cs, Polypiler.Tests/IR/StringTwinTests.cs]
+introducedIn: P2
+compatibility: none
+reviewedRevision: 0
+normative: "A value of string<utf16le> is an immutable sequence of UTF-16LE code units of any length: units of 16 bits in little-endian order, one per scalar of the BMP and a surrogate pair (D91) for each above. bits and layout describe one code unit. Every index and length names its unit, code unit or scalar; equality and order are by code unit, without normalization. The type string<utf16le>[unvalidated] holds the same units without the promise that they are well formed. A literal of the type in a spec document is the list of its code units."
+spec:
+  family: text
+  parameters: []
+  bits: 16
+  signedness: none
+  layout: {sizeBytes: 2, alignment: 2, byteOrder: little}
+  distinctFrom: []
+  values:
+    - {bits: "0x0041", value: "65"}
+    - {bits: "0xD83D", value: "55357"}
+    - {bits: "0xFEFF", value: "65279"}

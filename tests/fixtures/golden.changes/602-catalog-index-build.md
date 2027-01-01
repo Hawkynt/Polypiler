@@ -1,0 +1,2 @@
+- tests/fixtures/catalog/store/tree-a/catalog/vectors/demo.arithmetic.sum32.vectors.json: new vector set of the catalogue store fixture, sums modulo 2^32 (#602) (source: python3 -c "print('%08X' % ((0xFFFFFFFF + 1) % 2**32), '%08X' % ((0x80000000 + 0x80000000) % 2**32))")
+- tests/fixtures/catalog/store/tree-orphan/catalog/vectors/demo.nothing.vectors.json: new vector file that no document names, for the orphan rule (#602) (source: python3 -c "print('%08X' % 0)")

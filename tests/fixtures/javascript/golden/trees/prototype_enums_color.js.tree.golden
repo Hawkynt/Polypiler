@@ -1,0 +1,544 @@
+Program@0:867
+  End: 867
+  Location: [1..42,0)
+  SourceType: Module
+  Strict: True
+  Children: [
+ExportNamedDeclaration@223:289
+    End: 289
+    Location: [5,0..66)
+    Start: 223
+    Children: [
+VariableDeclaration@230:289
+      End: 289
+      Kind: Const
+      Location: [5,7..66)
+      Start: 230
+      Children: [
+VariableDeclarator@236:288
+        End: 288
+        Location: [5,13..65)
+        Start: 236
+        Children: [
+Identifier@236:241
+          End: 241
+          Location: [5,13..18)
+          Start: 236
+CallExpression@244:288
+          End: 288
+          Location: [5,21..65)
+          Start: 244
+          Children: [
+MemberExpression@244:257
+            End: 257
+            Location: [5,21..34)
+            Start: 244
+            Children: [
+Identifier@244:250
+              End: 250
+              Location: [5,21..27)
+              Start: 244
+Identifier@251:257
+              End: 257
+              Location: [5,28..34)
+              Start: 251
+            ]
+ObjectExpression@258:287
+            End: 287
+            Location: [5,35..64)
+            Start: 258
+            Children: [
+Property@260:266
+              End: 266
+              Kind: Init
+              Location: [5,37..43)
+              Start: 260
+              Children: [
+Identifier@260:263
+                End: 263
+                Location: [5,37..40)
+                Start: 260
+Literal@265:266
+                End: 266
+                Kind: NumericLiteral
+                Location: [5,42..43)
+                Start: 265
+              ]
+Property@268:276
+              End: 276
+              Kind: Init
+              Location: [5,45..53)
+              Start: 268
+              Children: [
+Identifier@268:273
+                End: 273
+                Location: [5,45..50)
+                Start: 268
+Literal@275:276
+                End: 276
+                Kind: NumericLiteral
+                Location: [5,52..53)
+                Start: 275
+                Value: 5
+              ]
+Property@278:285
+              End: 285
+              Kind: Init
+              Location: [5,55..62)
+              Start: 278
+              Children: [
+Identifier@278:282
+                End: 282
+                Location: [5,55..59)
+                Start: 278
+Literal@284:285
+                End: 285
+                Kind: NumericLiteral
+                Location: [5,61..62)
+                Start: 284
+                Value: 6
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+ExportNamedDeclaration@339:492
+    End: 492
+    Location: [11,0..20,1)
+    Start: 339
+    Children: [
+FunctionDeclaration@346:492
+      End: 492
+      Location: [11,7..20,1)
+      Start: 346
+      Children: [
+Identifier@355:360
+        End: 360
+        Location: [11,16..21)
+        Start: 355
+Identifier@361:362
+        End: 362
+        Location: [11,22..23)
+        Start: 361
+BlockStatement@364:492
+        End: 492
+        Location: [11,25..20,1)
+        Start: 364
+        Strict: True
+        Children: [
+SwitchStatement@368:490
+          End: 490
+          Location: [12,2..19,3)
+          Start: 368
+          Children: [
+Identifier@376:377
+            End: 377
+            Location: [12,10..11)
+            Start: 376
+SwitchCase@385:417
+            End: 417
+            Location: [13,4..14,16)
+            Start: 385
+            Children: [
+MemberExpression@390:399
+              End: 399
+              Location: [13,9..18)
+              Start: 390
+              Children: [
+Identifier@390:395
+                End: 395
+                Location: [13,9..14)
+                Start: 390
+Identifier@396:399
+                End: 399
+                Location: [13,15..18)
+                Start: 396
+              ]
+ReturnStatement@407:417
+              End: 417
+              Location: [14,6..16)
+              Start: 407
+              Children: [
+Literal@414:416
+                End: 416
+                Kind: NumericLiteral
+                Location: [14,13..15)
+                Start: 414
+                Value: 10
+              ]
+            ]
+SwitchCase@422:456
+            End: 456
+            Location: [15,4..16,16)
+            Start: 422
+            Children: [
+MemberExpression@427:438
+              End: 438
+              Location: [15,9..20)
+              Start: 427
+              Children: [
+Identifier@427:432
+                End: 432
+                Location: [15,9..14)
+                Start: 427
+Identifier@433:438
+                End: 438
+                Location: [15,15..20)
+                Start: 433
+              ]
+ReturnStatement@446:456
+              End: 456
+              Location: [16,6..16)
+              Start: 446
+              Children: [
+Literal@453:455
+                End: 455
+                Kind: NumericLiteral
+                Location: [16,13..15)
+                Start: 453
+                Value: 20
+              ]
+            ]
+SwitchCase@461:486
+            End: 486
+            Location: [17,4..18,16)
+            Start: 461
+            Children: [
+ReturnStatement@476:486
+              End: 486
+              Location: [18,6..16)
+              Start: 476
+              Children: [
+Literal@483:485
+                End: 485
+                Kind: NumericLiteral
+                Location: [18,13..15)
+                Start: 483
+                Value: 30
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+FunctionDeclaration@534:591
+    End: 591
+    Location: [23,0..25,1)
+    Start: 534
+    Children: [
+Identifier@543:549
+      End: 549
+      Location: [23,9..15)
+      Start: 543
+Identifier@550:551
+      End: 551
+      Location: [23,16..17)
+      Start: 550
+BlockStatement@553:591
+      End: 591
+      Location: [23,19..25,1)
+      Start: 553
+      Strict: True
+      Children: [
+ReturnStatement@557:589
+        End: 589
+        Location: [24,2..34)
+        Start: 557
+        Children: [
+ConditionalExpression@564:588
+          End: 588
+          Location: [24,9..33)
+          Start: 564
+          Children: [
+BinaryExpression@564:580
+            End: 580
+            Location: [24,9..25)
+            Operator: StrictEquality
+            Start: 564
+            Children: [
+Identifier@564:565
+              End: 565
+              Location: [24,9..10)
+              Start: 564
+MemberExpression@570:580
+              End: 580
+              Location: [24,15..25)
+              Start: 570
+              Children: [
+Identifier@570:575
+                End: 575
+                Location: [24,15..20)
+                Start: 570
+Identifier@576:580
+                End: 580
+                Location: [24,21..25)
+                Start: 576
+              ]
+            ]
+Literal@583:584
+            End: 584
+            Kind: NumericLiteral
+            Location: [24,28..29)
+            Start: 583
+            Value: 3
+Literal@587:588
+            End: 588
+            Kind: NumericLiteral
+            Location: [24,32..33)
+            Start: 587
+            Value: 1
+          ]
+        ]
+      ]
+    ]
+ExportNamedDeclaration@593:764
+    End: 764
+    Location: [27,0..33,1)
+    Start: 593
+    Children: [
+FunctionDeclaration@600:764
+      End: 764
+      Location: [27,7..33,1)
+      Start: 600
+      Children: [
+Identifier@609:614
+        End: 614
+        Location: [27,16..21)
+        Start: 609
+BlockStatement@617:764
+        End: 764
+        Location: [27,24..33,1)
+        Start: 617
+        Strict: True
+        Children: [
+VariableDeclaration@621:649
+          End: 649
+          Kind: Let
+          Location: [28,2..30)
+          Start: 621
+          Children: [
+VariableDeclarator@625:648
+            End: 648
+            Location: [28,6..29)
+            Start: 625
+            Children: [
+Identifier@625:634
+              End: 634
+              Location: [28,6..15)
+              Start: 625
+MemberExpression@637:648
+              End: 648
+              Location: [28,18..29)
+              Start: 637
+              Children: [
+Identifier@637:642
+                End: 642
+                Location: [28,18..23)
+                Start: 637
+Identifier@643:648
+                End: 648
+                Location: [28,24..29)
+                Start: 643
+              ]
+            ]
+          ]
+IfStatement@652:707
+          End: 707
+          Location: [29,2..30,27)
+          Start: 652
+          Children: [
+BinaryExpression@656:678
+            End: 678
+            Location: [29,6..28)
+            Operator: GreaterThan
+            Start: 656
+            Children: [
+CallExpression@656:674
+              End: 674
+              Location: [29,6..24)
+              Start: 656
+              Children: [
+Identifier@656:662
+                End: 662
+                Location: [29,6..12)
+                Start: 656
+MemberExpression@663:673
+                End: 673
+                Location: [29,13..23)
+                Start: 663
+                Children: [
+Identifier@663:668
+                  End: 668
+                  Location: [29,13..18)
+                  Start: 663
+Identifier@669:673
+                  End: 673
+                  Location: [29,19..23)
+                  Start: 669
+                ]
+              ]
+Literal@677:678
+              End: 678
+              Kind: NumericLiteral
+              Location: [29,27..28)
+              Start: 677
+              Value: 2
+            ]
+ExpressionStatement@684:707
+            End: 707
+            Location: [30,4..27)
+            Start: 684
+            Children: [
+AssignmentExpression@684:706
+              End: 706
+              Location: [30,4..26)
+              Operator: Assignment
+              Start: 684
+              Children: [
+Identifier@684:693
+                End: 693
+                Location: [30,4..13)
+                Start: 684
+MemberExpression@696:706
+                End: 706
+                Location: [30,16..26)
+                Start: 696
+                Children: [
+Identifier@696:701
+                  End: 701
+                  Location: [30,16..21)
+                  Start: 696
+Identifier@702:706
+                  End: 706
+                  Location: [30,22..26)
+                  Start: 702
+                ]
+              ]
+            ]
+          ]
+ReturnStatement@711:762
+          End: 762
+          Location: [32,2..53)
+          Start: 711
+          Children: [
+BinaryExpression@718:761
+            End: 761
+            Location: [32,9..52)
+            Operator: BitwiseOr
+            Start: 718
+            Children: [
+BinaryExpression@719:756
+              End: 756
+              Location: [32,10..47)
+              Operator: Addition
+              Start: 719
+              Children: [
+CallExpression@719:736
+                End: 736
+                Location: [32,10..27)
+                Start: 719
+                Children: [
+Identifier@719:725
+                  End: 725
+                  Location: [32,10..16)
+                  Start: 719
+Identifier@726:735
+                  End: 735
+                  Location: [32,17..26)
+                  Start: 726
+                ]
+CallExpression@739:756
+                End: 756
+                Location: [32,30..47)
+                Start: 739
+                Children: [
+Identifier@739:745
+                  End: 745
+                  Location: [32,30..36)
+                  Start: 739
+MemberExpression@746:755
+                  End: 755
+                  Location: [32,37..46)
+                  Start: 746
+                  Children: [
+Identifier@746:751
+                    End: 751
+                    Location: [32,37..42)
+                    Start: 746
+Identifier@752:755
+                    End: 755
+                    Location: [32,43..46)
+                    Start: 752
+                  ]
+                ]
+              ]
+Literal@760:761
+              End: 761
+              Kind: NumericLiteral
+              Location: [32,51..52)
+              Start: 760
+            ]
+          ]
+        ]
+      ]
+    ]
+ExportNamedDeclaration@814:866
+    End: 866
+    Location: [39,0..41,1)
+    Start: 814
+    Children: [
+FunctionDeclaration@821:866
+      End: 866
+      Location: [39,7..41,1)
+      Start: 821
+      Children: [
+Identifier@830:833
+        End: 833
+        Location: [39,16..19)
+        Start: 830
+Identifier@834:835
+        End: 835
+        Location: [39,20..21)
+        Start: 834
+BlockStatement@837:866
+        End: 866
+        Location: [39,23..41,1)
+        Start: 837
+        Strict: True
+        Children: [
+ReturnStatement@841:864
+          End: 864
+          Location: [40,2..25)
+          Start: 841
+          Children: [
+BinaryExpression@848:863
+            End: 863
+            Location: [40,9..24)
+            Operator: BitwiseOr
+            Start: 848
+            Children: [
+Identifier@848:849
+              End: 849
+              Location: [40,9..10)
+              Start: 848
+MemberExpression@852:863
+              End: 863
+              Location: [40,13..24)
+              Start: 852
+              Children: [
+Identifier@852:857
+                End: 857
+                Location: [40,13..18)
+                Start: 852
+Identifier@858:863
+                End: 863
+                Location: [40,19..24)
+                Start: 858
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  ]

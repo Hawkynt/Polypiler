@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "provenance": {
+    "kind": "reference-run",
+    "source": "testfloat",
+    "detail": "tests/fixtures/types/halfquad/testfloat/generate.sh <build/Linux-x86_64-GCC of berkeley-testfloat-3 at a9c849f1b0eb0264b626d9686ffae167d996e3be, built against berkeley-softfloat-3 at 7ba7965422693f5f45b41378481f25916673d3b1>: testfloat_gen -seed 384 -level 1 -tininessafter in the five rounding modes, every n-th case kept, gzip -n -9",
+    "generatedBy": "testfloat"
+  },
+  "exclude": ["generate.sh", "THIRD-PARTY-NOTICE.TestFloat.txt"]
+}

@@ -1,0 +1,1576 @@
+name: CI
+
+# The full battery. It does NOT run on a pull request or on a push to main: the merge train
+# (train.yml) dispatches it on the `merge-train` branch, once for a whole batch of pull requests that
+# each passed smoke.yml, and merges the batch when it is green. `workflow_call` stays, because
+# release.yml runs this as its own first gate. See the template's CONTRIBUTING.md, "The merge train".
+#
+# smoke.yml calls it too, as the push tier (CONTRIBUTING.md, "The three tiers"): `tier: push` with the
+# layers `polypiler-tooling ci matrix --tier push` selects for the branch. Then only those layer jobs,
+# core-focus in place of layer-core, and the cheap structural jobs (generated documents, licence fence,
+# golden integrity) run. Without the inputs - the train's dispatch, release.yml - every job runs as
+# before: each guard below is true for `tier: full` and an empty `layers`.
+on:
+  workflow_call:
+    inputs:
+      tier:
+        description: "'full' (the default): the whole battery. 'push': the push tier of smoke.yml."
+        required: false
+        type: string
+        default: full
+      layers:
+        description: 'A JSON array of the layers to run, such as ["core","jvm"]; empty runs every layer.'
+        required: false
+        type: string
+        default: ''
+  workflow_dispatch:
+    inputs:
+      tier:
+        description: "'full' (the default): the whole battery. 'push': the push tier of smoke.yml."
+        required: false
+        type: string
+        default: full
+      layers:
+        description: 'A JSON array of the layers to run, such as ["core","jvm"]; empty runs every layer.'
+        required: false
+        type: string
+        default: ''
+
+jobs:
+  # The `if:` guard keeps this from running in RepositoryTemplate itself, which has no solution to
+  # build. It is harmless in generated repos: their name never equals the template's.
+  ci:
+    if: ${{ github.repository != 'Hawkynt/RepositoryTemplate' && inputs.tier != 'push' }}
+    uses: Hawkynt/RepositoryTemplate/.github/workflows/dotnet-ci.yml@v1
+    with:
+      solution: Polypiler.slnx
+      dotnet-version: '10.0.x'
+      # The tests run in the layer jobs below, on the runners of their layer files (layer-core: ubuntu
+      # and windows), and the full target sweep in target-sweep; this job keeps the build and the
+      # package and repository README checks of the shared workflow. Its test step is pointed at a
+      # project without tests, so that the suite does not run a second time.
+      os-matrix: '["ubuntu-latest"]'
+      test-target: Polypiler.Core/Polypiler.Core.csproj
+      repo-readme: true
+      # The coverage shards and the coverage gate below measure the unit tests once and publish the
+      # report; a second run under the collector here would only repeat it.
+      coverage: false
+
+  # The Release build of the solution, made once per operating system and shared by every job that tests
+  # it: some two dozen jobs of a train run built the same commit, two to four minutes each. The action
+  # .github/actions/shared-build unpacks it. Warnings are errors here, so the jobs need no build of their
+  # own. layer-native builds for itself - an Arch Linux container and macOS, neither of which has this
+  # build's paths - and so do the coverage shards, which measure a Debug build, and the jobs that check
+  # the build or only need the tooling.
+  shared-build:
+    name: shared build ${{ matrix.os == 'windows-2025' && 'windows-latest' || matrix.os }}
+    if: ${{ inputs.tier != 'push' || inputs.layers != '[]' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+      DOTNET_NOLOGO: 'true'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      # global.json holds every dotnet to the SDK the lock pins, whichever others the runner has; it
+      # travels with the build to the jobs that use it.
+      - name: pinned SDK
+        run: |
+          sdk=$(awk '/^  dotnet-sdk:$/{found=1} found && /version:/{gsub(/"/, "", $2); print $2; exit}' tooling/toolchains.lock)
+          printf '{ "sdk": { "version": "%s", "rollForward": "disable" } }\n' "$sdk" > global.json
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: build
+        run: dotnet build Polypiler.slnx -c Release -warnaserror
+      # The same assemblies lie in the output of several projects; the 128 MB window finds them again,
+      # which is why the pack is zstd's and the artifact is not compressed a second time.
+      - name: pack
+        run: tar -cf - global.json */bin */obj | zstd -T0 -3 --long=27 -q -o shared-build.tar.zst
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shared-build-${{ runner.os }}
+          path: shared-build.tar.zst
+          compression-level: 0
+          if-no-files-found: error
+          # Long enough for a second attempt of a failed job.
+          retention-days: 3
+
+  # The documents generated from the specifications must match them: the error catalogue docs/errors
+  # is what spec/diagnostics.yaml and the notes of docs/errors/notes give (PLY0091 otherwise), and the
+  # capability report docs/capabilities.{json,md} claims no pair above its gate records (PLY0061) and
+  # none below them (PLY0091), and the capability matrix docs/capabilities/index.html is the page that
+  # report gives (PLY0091). No job publishes gate records to this one yet, so the gate directory is
+  # created empty and every committed cell must read planned; a missing directory would be an error.
+  generated-docs:
+    name: generated documents
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: report errors --check
+        run: dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -- report errors --check
+      - name: report capabilities --check
+        run: |
+          mkdir -p artifacts/gates
+          time dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release --no-build -- report capabilities --gates artifacts/gates --check
+      - name: report capability-matrix --check
+        run: dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release --no-build -- report capability-matrix --check
+      # The catalogue index is built from spec/catalog and must equal the committed one (PLY0902, #602).
+      - name: catalog build --check
+        run: dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release --no-build -- catalog build --check
+      # The translation showcase is not checked here: it is regenerated from the build on every push and
+      # after every landing (refresh-showcase.yml), and a batch of pull requests that are each current
+      # alone can be stale together, which must not fail the train.
+
+  # The fence around the LGPL compiler: no GPL-derived, reference-only or denied code in a Polypiler.*
+  # folder, and every provenance-notice entry there names its origin and licence (PLY0024, PLY0029).
+  # The wall time of the scan is printed for the record, not gated.
+  licence-fence:
+    name: licence fence
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build the tooling
+        run: dotnet build Polypiler.Tooling/Polypiler.Tooling.csproj -c Release
+      - name: licenses scan --mode project
+        run: time dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release --no-build -- licenses scan --mode project
+
+  # Polypiler gates coverage, which the shared workflow only reports: at least 95 % of all lines AND
+  # of all conditional branches must be executed by the tests (ISSUES.md, "Test strategy"). The full
+  # target sweep (category Sweep) runs in target-sweep, not under the collector: its representative
+  # slice, which stays here, reaches the same code. The category Exhaustive (the same paths up to
+  # millions of times, run by the layer jobs on every OS) stays out too: under the collector it was
+  # more than half of this job and added no line.
+  #
+  # The unit tests run under the collector as shards side by side, split by the top-level namespace of
+  # Polypiler.Tests (#1779): one run took 1734 s and outgrew its budget (#1778). Each named shard runs
+  # the namespaces of its `namespaces`; the shard `rest` runs every test of a namespace that SHARDED
+  # does not name, so every test runs in a shard, of every category the filter keeps, and a new
+  # namespace lands in `rest` by itself. SHARDED is the top-level namespaces of the named shards. A
+  # shard may name a nested namespace (`Backends.Cpp`), which the shard of its parent then names in
+  # `without`. CoverageShardTests holds the matrix to all of it. The shards are balanced by the test
+  # times of run 52143997881 (Linux, CPU seconds: Backends 1786, of these C++ and C# 887; Recognize
+  # 729; Frontends and Verification 807; Analysis, DataFlow, Integer and Optimize 1206).
+  coverage-shard:
+    name: coverage shard ${{ matrix.shard }}
+    if: ${{ inputs.tier != 'push' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: backends
+            namespaces: Backends
+            without: Backends.Cpp Backends.CSharp
+          - shard: backends-cpp-csharp
+            namespaces: Backends.Cpp Backends.CSharp
+          - shard: recognize
+            namespaces: Recognize
+          - shard: frontends
+            namespaces: Frontends Verification
+          - shard: passes
+            namespaces: Analysis DataFlow Integer Optimize
+          - shard: rest
+            namespaces: ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+      SHARDED: Backends Recognize Frontends Verification Analysis DataFlow Integer Optimize
+      NAMESPACES: ${{ matrix.namespaces }}
+      WITHOUT: ${{ matrix.without }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      # The Go frontend's tests run its helper, which the pinned go builds and runs.
+      - name: go version of tooling/toolchains.lock
+        id: go
+        run: echo "version=$(awk '/^  go:$/{found=1} found && /version:/{gsub(/"/, "", $2); print $2; exit}' tooling/toolchains.lock)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ steps.go.outputs.version }}
+          cache: false
+      # The unit tests carry the coverage (AGENTS.md); the acceptance tests run in the test matrix. The
+      # JSON report is what the gate merges, line by line and branch by branch; Cobertura feeds the
+      # HTML report.
+      - name: Test with coverage
+        run: |
+          kept="TestCategory!=Sweep&TestCategory!=Exhaustive"
+          if [ -n "$NAMESPACES" ]; then
+            selected=$(for space in $NAMESPACES; do printf '|FullyQualifiedName~Polypiler.Tests.%s.' "$space"; done)
+            filter="(${selected#|})&$(for space in $WITHOUT; do printf 'FullyQualifiedName!~Polypiler.Tests.%s.&' "$space"; done)$kept"
+          else
+            filter="$(for space in $SHARDED; do printf 'FullyQualifiedName!~Polypiler.Tests.%s.&' "$space"; done)$kept"
+          fi
+          echo "filter: $filter"
+          dotnet test Polypiler.Tests/Polypiler.Tests.csproj -c Debug --filter "$filter" --collect:"XPlat Code Coverage;Format=json,cobertura" --results-directory ./coverage
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage-shard-${{ matrix.shard }}
+          path: coverage/**/coverage.*
+          if-no-files-found: error
+
+  # The gate of the shards: their reports merged as one run of every shard's tests would count them,
+  # at 95 % of the lines and of the branches. It runs whatever became of the shards, so that a shard
+  # that failed or was cancelled fails the gate instead of skipping it, as a skipped required check
+  # would pass.
+  coverage-gate:
+    name: coverage gate
+    needs: coverage-shard
+    if: ${{ !cancelled() && inputs.tier != 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+      MIN_LINE: '95'
+      MIN_BRANCH: '95'
+      SHARDS: '6'
+    steps:
+      - name: shards
+        if: ${{ needs.coverage-shard.result != 'success' }}
+        run: |
+          echo "::error::a coverage shard did not succeed: ${{ needs.coverage-shard.result }}"
+          exit 1
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: coverage-shard-*
+          path: coverage
+      - name: Enforce line and branch thresholds
+        run: |
+          dotnet build Polypiler.Tooling/Polypiler.Tooling.csproj -c Release
+          dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release --no-build -- ci coverage --reports coverage --shards "$SHARDS" --min-line "$MIN_LINE" --min-branch "$MIN_BRANCH"
+      # The HTML report merges the Cobertura files, which keep how many of a line's branches were taken
+      # and not which: where two shards take different branches of one line, its branch rate reads
+      # lower than the gate's.
+      - name: Coverage report
+        if: ${{ !cancelled() }}
+        run: |
+          dotnet tool install -g dotnet-reportgenerator-globaltool
+          reportgenerator -reports:./coverage/**/coverage.cobertura.xml -targetdir:./coverage/report -reporttypes:HtmlInline_AzurePipelines
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: coverage-report
+          path: coverage/report
+          if-no-files-found: ignore
+
+  # The core layer of PRD §7.3 (tooling/ci/layers/core.yaml): warnings as errors, format, every test
+  # that belongs to no other layer, the IR verifier, spec validation and the audit that holds layer
+  # files, this workflow, the test categories and the tests to each other (tooling/ci/categories.yaml).
+  # The toolchains come at the versions tooling/toolchains.lock pins, as `ci env` prints them; format,
+  # spec validation and the audit read nothing that differs per runner and run on Linux only, in the
+  # acceptance part, the shortest. Each OS runs the tests as five parts side by side: the unit tests in
+  # two halves of about the same time (#3486; `unit-backends` runs the namespaces Backends and Recognize,
+  # `unit` every other one, a new one too), the acceptance tests, and of these the end-to-end suites of
+  # the prototype (category Prototype) and the scenarios that run 20 times under a CPU load (category
+  # UnderLoad, #1347) on runners of their own - run together on one runner they compete for its cores
+  # and take twice as long, and a load test slows every test beside it. CoreUnitPartTests holds the two
+  # halves to every unit test, each in one. The full target sweep (category Sweep) runs once, in
+  # target-sweep; its representative slice runs here.
+  layer-core:
+    # Keep the Windows check names required by main's branch protection.
+    name: layer-core ${{ matrix.os == 'windows-2025' && 'windows-latest' || matrix.os }} ${{ matrix.part }}
+    if: ${{ inputs.tier != 'push' && (inputs.layers == '' || contains(fromJSON(inputs.layers || '[]'), 'core')) }}
+    needs: shared-build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-2025]
+        part: [unit, unit-backends, acceptance, acceptance-prototype, acceptance-load]
+        include:
+          - part: unit
+            project: Polypiler.Tests/Polypiler.Tests.csproj
+          - part: unit-backends
+            project: Polypiler.Tests/Polypiler.Tests.csproj
+          - part: acceptance
+            project: Polypiler.Tests.Acceptance/Polypiler.Tests.Acceptance.csproj
+          - part: acceptance-prototype
+            project: Polypiler.Tests.Acceptance/Polypiler.Tests.Acceptance.csproj
+          - part: acceptance-load
+            project: Polypiler.Tests.Acceptance/Polypiler.Tests.Acceptance.csproj
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+      POLYPILER_REQUIRE_TOOLCHAINS: '1'
+      DOTNET_NOLOGO: 'true'
+      TOOLING: dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release --no-build --
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/shared-build
+      - name: ci env
+        id: env
+        run: |
+          $TOOLING ci env --layer core > "$RUNNER_TEMP/toolchains.env"
+          tee -a "$GITHUB_OUTPUT" < "$RUNNER_TEMP/toolchains.env"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ steps.env.outputs.node }}
+      # ILVerify checks what the MSIL backend writes (#2050): the global tool at the version the lock pins.
+      - name: ilverify
+        run: |
+          dotnet tool install --global dotnet-ilverify --version "${{ steps.env.outputs.ilverify }}"
+          echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
+      - name: toolchains
+        run: |
+          $TOOLING toolchains validate
+          $TOOLING toolchains probe --only dotnet-sdk,node,cmd,ilverify
+      - name: format
+        if: runner.os == 'Linux' && matrix.part == 'acceptance'
+        # The fixtures are inputs whose exact text the tests read; tests/fixtures/infra/ci/core holds
+        # an unformatted file on purpose.
+        run: dotnet format Polypiler.slnx --verify-no-changes --no-restore --exclude tests/fixtures
+      - name: test
+        if: matrix.part == 'unit' || matrix.part == 'acceptance'
+        run: dotnet test ${{ matrix.project }} -c Release --no-build --filter "FullyQualifiedName!~Polypiler.Tests.Backends.&FullyQualifiedName!~Polypiler.Tests.Recognize.&(TestCategory!~Layer.|TestCategory=Layer.core)&TestCategory!=Sweep&TestCategory!=Prototype&TestCategory!=UnderLoad" --logger "trx;LogFileName=tests.trx"
+      - name: test-backends
+        if: matrix.part == 'unit-backends'
+        run: dotnet test ${{ matrix.project }} -c Release --no-build --filter "(FullyQualifiedName~Polypiler.Tests.Backends.|FullyQualifiedName~Polypiler.Tests.Recognize.)&(TestCategory!~Layer.|TestCategory=Layer.core)&TestCategory!=Sweep&TestCategory!=Prototype&TestCategory!=UnderLoad" --logger "trx;LogFileName=tests.trx"
+      - name: test-prototype
+        if: matrix.part == 'acceptance-prototype'
+        run: dotnet test ${{ matrix.project }} -c Release --no-build --filter "(TestCategory!~Layer.|TestCategory=Layer.core)&TestCategory!=Sweep&TestCategory=Prototype&TestCategory!=UnderLoad" --logger "trx;LogFileName=tests.trx"
+      - name: test-load
+        if: matrix.part == 'acceptance-load'
+        run: dotnet test ${{ matrix.project }} -c Release --no-build --filter "(TestCategory!~Layer.|TestCategory=Layer.core)&TestCategory=UnderLoad" --logger "trx;LogFileName=tests.trx"
+      - name: ir-verifier
+        if: matrix.part == 'unit' || matrix.part == 'acceptance'
+        run: dotnet test ${{ matrix.project }} -c Release --no-build --filter "TestCategory=IrVerifier"
+      - name: spec validate
+        if: runner.os == 'Linux' && matrix.part == 'acceptance'
+        run: $TOOLING spec validate
+      - name: spec feature-names --check
+        if: runner.os == 'Linux' && matrix.part == 'acceptance'
+        run: $TOOLING spec feature-names --check
+      - name: ci audit
+        if: runner.os == 'Linux' && matrix.part == 'acceptance'
+        run: $TOOLING ci audit
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: test-results-${{ matrix.os }}-${{ matrix.part }}
+          path: '**/TestResults/*.trx'
+          if-no-files-found: ignore
+
+  # The core layer in the push tier (tier: push, from smoke.yml; CONTRIBUTING.md, "The three tiers"): on
+  # the runners of the layer, the build with warnings as errors, the format check, spec validation and
+  # the CI audit as in layer-core, then instead of the whole layer the focused selection that
+  # `polypiler-tooling test focus --layer core` makes of the branch: the tests of the changed areas,
+  # slow ones included, and always the structural tests that tooling/ci/layers/core.yaml names. Each OS
+  # runs it as two parts side by side, the backend tests and every other one, about half of the work
+  # each. On Linux it leaves out the fast tier, which the job smoke of the same Smoke run has on the same
+  # commit and the same OS; on Windows nothing else runs those tests before the train.
+  core-focus:
+    name: core focus ${{ matrix.os == 'windows-2025' && 'windows-latest' || matrix.os }} ${{ matrix.part }}
+    if: ${{ inputs.tier == 'push' && contains(fromJSON(inputs.layers || '[]'), 'core') }}
+    needs: shared-build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-2025]
+        part: [backends, rest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+      POLYPILER_REQUIRE_TOOLCHAINS: '1'
+      DOTNET_NOLOGO: 'true'
+      TOOLING: dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release --no-build --
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/shared-build
+      - name: ci env
+        id: env
+        run: |
+          $TOOLING ci env --layer core > "$RUNNER_TEMP/toolchains.env"
+          tee -a "$GITHUB_OUTPUT" < "$RUNNER_TEMP/toolchains.env"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ steps.env.outputs.node }}
+      - name: ilverify
+        run: |
+          dotnet tool install --global dotnet-ilverify --version "${{ steps.env.outputs.ilverify }}"
+          echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
+      - name: toolchains
+        run: |
+          $TOOLING toolchains validate
+          $TOOLING toolchains probe --only dotnet-sdk,node,cmd,ilverify
+      - name: format
+        if: runner.os == 'Linux' && matrix.part == 'backends'
+        run: dotnet format Polypiler.slnx --verify-no-changes --no-restore --exclude tests/fixtures
+      - name: focus
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          $TOOLING test focus --base origin/main --layer core --print-filter > "$RUNNER_TEMP/filter.txt"
+          backends="FullyQualifiedName~Polypiler.Tests.Backends.|FullyQualifiedName~Polypiler.Tests.Recognize."
+          others="FullyQualifiedName!~Polypiler.Tests.Backends.&FullyQualifiedName!~Polypiler.Tests.Recognize."
+          slow="TestCategory=Slow|TestCategory=EndToEnd|TestCategory=OsIntegration|TestCategory=ExternalInterop|TestCategory=PolyglotInterop|TestCategory=Performance"
+          filter="($(cat "$RUNNER_TEMP/filter.txt"))"
+          if [ "$PART" = backends ]; then filter="$filter&($backends)"; else filter="$filter&$others"; fi
+          if [ "$RUNNER_OS" = Linux ]; then filter="$filter&($slow)"; fi
+          echo "$filter" > "$RUNNER_TEMP/filter.txt"
+          echo "filter: $filter"
+      - name: test
+        run: dotnet test Polypiler.slnx -c Release --no-build --filter "$(cat "$RUNNER_TEMP/filter.txt")" --logger "trx;LogFileName=tests.trx"
+      - name: spec validate
+        if: runner.os == 'Linux' && matrix.part == 'backends'
+        run: $TOOLING spec validate
+      - name: spec feature-names --check
+        if: runner.os == 'Linux' && matrix.part == 'backends'
+        run: $TOOLING spec feature-names --check
+      - name: ci audit
+        if: runner.os == 'Linux' && matrix.part == 'backends'
+        run: $TOOLING ci audit
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: test-results-core-focus-${{ matrix.os }}-${{ matrix.part }}
+          path: '**/TestResults/*.trx'
+          if-no-files-found: ignore
+
+  # The full target sweep (category Sweep): every fixture in every profile, module format and float
+  # mode of both backends, compared byte for byte with its golden output and parsed back by Roslyn and
+  # Acornima. What differs per OS shows in its representative slice, which the layer jobs run on each
+  # OS and the coverage gate under the collector, so the full matrix runs once, on Linux and without
+  # the collector. The unit and the acceptance sweep are two parts side by side, for the reason
+  # layer-core gives. The round trip of every fixture through the data-flow IR in every profile of
+  # every backend (#2210, about ten minutes) is a third part, so that the unit sweep keeps its budget.
+  # The acceptance part runs 13 to 20 minutes depending on the runner; the budget is twice that (#2765).
+  target-sweep:
+    name: target sweep ${{ matrix.part }}
+    if: ${{ inputs.tier != 'push' }}
+    needs: shared-build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: unit
+            project: Polypiler.Tests/Polypiler.Tests.csproj
+          - part: acceptance
+            project: Polypiler.Tests.Acceptance/Polypiler.Tests.Acceptance.csproj
+          - part: round-trip
+            project: Polypiler.Tests/Polypiler.Tests.csproj
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+      DOTNET_NOLOGO: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/shared-build
+      - name: test
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          if [ "$PART" = round-trip ]; then
+            dotnet test ${{ matrix.project }} -c Release --no-build --filter "TestCategory=Sweep&TestCategory=DataFlowRoundTrip" --logger "trx;LogFileName=tests.trx"
+          elif [ "$PART" = unit ]; then
+            dotnet test ${{ matrix.project }} -c Release --no-build --filter "TestCategory=Sweep&TestCategory!=DataFlowRoundTrip" --logger "trx;LogFileName=tests.trx"
+          else
+            dotnet test ${{ matrix.project }} -c Release --no-build --filter "TestCategory=Sweep" --logger "trx;LogFileName=tests.trx"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: test-results-sweep-${{ matrix.part }}
+          path: '**/TestResults/*.trx'
+          if-no-files-found: ignore
+
+  # Golden files (PRD 11.2): every one matches tests/fixtures/golden.lock.json and names an independent
+  # source, and on a pull request no commit changes one together with code or without its line in a
+  # file of its own in tests/fixtures/golden.changes/.
+  golden-integrity:
+    name: golden integrity
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Check golden files
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ -n "$BASE_REF" ]; then
+            dotnet run --project Polypiler.Tooling -c Release -- integrity check --base "origin/$BASE_REF"
+          else
+            dotnet run --project Polypiler.Tooling -c Release -- integrity check
+          fi
+
+  # tests/fixtures/bitperm is exported from the pinned BitPerm page (tooling/bitperm/export.mjs). This
+  # re-runs the exporter on the corpus copy of the page and fails on any file that differs, is missing
+  # or is no longer produced; the wall time of the export is printed for the record, not gated.
+  bitperm-drift:
+    name: bitperm fixture drift
+    if: ${{ inputs.tier != 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+      PAGE: corpus/upstream/Hawkynt/Hawkynt.github.io@b3a8a8e92cbca83475986391c3cac56f0b185d29/BitPerm/index.html
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Import the pinned page
+        run: dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -- corpus import --fixture bitperm.page
+      - name: Check the fixtures against the page
+        run: |
+          start=$(date +%s%N)
+          node tooling/bitperm/export.mjs --page "$PAGE" --out tests/fixtures/bitperm --check --expect-blocks 16 --expect-presets 25 --expect-tests 51
+          echo "export wall time: $(( ($(date +%s%N) - start) / 1000000 )) ms"
+      # spec/permutations/{mappings,grammars,costs}/bitperm-*.yaml are generated from those fixtures.
+      - name: Check spec/permutations against the fixtures
+        run: dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release --no-build -- permutations import-bitperm --fixtures tests/fixtures/bitperm --out spec/permutations --check
+
+  # The Cipher corpus of #1365 on a fixed sample: the known-answer tests node records for adler,
+  # sha256 and chacha20 must be the golden ones (tooling/cipher/record-kats.mjs --check), and their
+  # translations to C# and Rust are checked on them (polypiler-tooling cipher kat); the table is an
+  # artifact. Not a required check: the table records how far the translation gets, and the full run
+  # over all 933 files is the manual command of docs/corpus/cipher.md.
+  cipher-kat:
+    name: cipher kat sample
+    if: ${{ inputs.tier != 'push' }}
+    needs: shared-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+      FRAMEWORK: corpus/upstream/Hawkynt/Hawkynt.github.io@48928fc1013dc7d3d42f76b05d0f200dbae23dd1/Cipher/AlgorithmFramework.js
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/shared-build
+      - name: Import the pinned corpus
+        run: dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release --no-build -- corpus import --fixture cipher.algorithms
+      - name: Check the golden files of the sample against node
+        run: node tooling/cipher/record-kats.mjs --corpus "$FRAMEWORK" --out tests/fixtures/corpus/cipher --check --only checksum/adler.js --only hash/sha256.js --only stream/chacha20.js
+      - name: Check the translations of the sample
+        run: dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release --no-build -- cipher kat checksum/adler.js hash/sha256.js stream/chacha20.js --jobs 3 --report cipher-kat.md
+      # The round trip JavaScript -> IR -> JavaScript computes what the original computes, on the Arrays the corpus passes (#1404).
+      - name: Check the JavaScript round trip of the sample
+        run: |
+          for file in checksum/adler checksum/isbn hash/sha256 stream/chacha20; do
+            dotnet Polypiler.Cli/bin/Release/net10.0/polypiler.dll translate "$(dirname "$FRAMEWORK")/algorithms/$file.js" --from javascript --to javascript --output "js-round-trip/$file"
+            echo "$file:"
+            node tooling/cipher/run-js-kats.mjs "js-round-trip/$file/$(basename "$file").mjs" "tests/fixtures/corpus/cipher/$file.kat.json"
+          done
+      - name: Publish the table
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cipher-kat
+          path: cipher-kat.md
+          if-no-files-found: ignore
+
+  # The BASIC/PB layer of PRD §7.3 (tooling/ci/layers/basic.yaml): PowerBASIC programs compiled by
+  # PB-Compiler, built from its pinned commit, and run in DOSBox-X; the modules pbc emits checked by
+  # LLVM; the Commodore BASIC oracles VICE and petcat, the GW-BASIC oracle PC-BASIC, the 6502
+  # assembler, linker and disassembler of cc65 and the 8086 assembler and disassembler of NASM.
+  # tooling/ci/basic/install.sh installs the toolchains, LLVM, the VICE build, the pcbasic environment
+  # and the cc65 and nasm builds from a cache keyed by their versions and the script itself; the oracle availability table
+  # (tooling/ci/layers/basic.oracles.yaml) goes into the job summary, the record of every run into the
+  # uploaded artifacts.
+  layer-basic:
+    name: layer-basic ${{ matrix.os }}
+    if: ${{ inputs.layers == '' || contains(fromJSON(inputs.layers || '[]'), 'basic') }}
+    needs: shared-build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+      POLYPILER_REQUIRE_TOOLCHAINS: '1'
+      DOTNET_NOLOGO: 'true'
+      TOOLING: dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release --no-build --
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/shared-build
+      - name: ci env
+        id: env
+        run: |
+          $TOOLING ci env --layer basic > "$RUNNER_TEMP/toolchains.env"
+          tee -a "$GITHUB_OUTPUT" < "$RUNNER_TEMP/toolchains.env"
+      - name: corpus import
+        run: $TOOLING corpus import --fixture pb.dos.arith
+      - uses: actions/cache@v4
+        with:
+          path: ~/basic-cache
+          key: layer-basic-llvm-${{ steps.env.outputs.llvm }}-vice-${{ steps.env.outputs.vice }}-pcbasic-${{ steps.env.outputs.pcbasic }}-cc65-${{ steps.env.outputs.cc65 }}-nasm-${{ steps.env.outputs.nasm }}-${{ hashFiles('tooling/ci/basic/install.sh') }}
+      - name: install toolchains
+        run: |
+          bash tooling/ci/basic/install.sh "$RUNNER_TEMP/toolchains.env" "$RUNNER_TEMP/basic" ~/basic-cache
+          echo "$RUNNER_TEMP/basic/bin" >> "$GITHUB_PATH"
+          echo "PCBASIC_HOME=$HOME/basic-cache/pcbasic-${{ steps.env.outputs.pcbasic }}" >> "$GITHUB_ENV"
+      - name: toolchains
+        run: $TOOLING toolchains probe --only dotnet-sdk,git,pb-compiler,dosbox-x,llvm,vice,vice-x128,vice-xvic,petcat,xvfb-run,pcbasic,cc65,nasm
+      - name: test
+        run: dotnet test Polypiler.Tests.Acceptance/Polypiler.Tests.Acceptance.csproj -c Release --no-build --filter "TestCategory=Layer.basic" --logger "console;verbosity=normal"
+      - name: oracle availability
+        if: always()
+        run: |
+          {
+            echo '### BASIC/PB oracle availability'
+            echo
+            cat artifacts/basic/oracle-availability.md 2>/dev/null || echo 'The table was not written: the test step did not reach it.'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: layer-basic-${{ matrix.os }}
+          path: artifacts/basic/
+          if-no-files-found: warn
+
+  # The JS/TS layer of PRD §7.3 (tooling/ci/layers/js.yaml): the tests tagged Layer.js run the smoke
+  # fixtures of tests/fixtures/infra/ci/js under the pinned Node, its built-in test runner and the
+  # TypeScript checker, through the sandboxed cross-language runner. Node comes at the version the lock
+  # pins, not the runner image's; TypeScript is installed outside the repository with its install
+  # scripts disabled, and the native checker of its platform package goes on PATH as `tsc`.
+  layer-js:
+    name: layer-js ${{ matrix.os }}
+    if: ${{ inputs.layers == '' || contains(fromJSON(inputs.layers || '[]'), 'js') }}
+    needs: shared-build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+      POLYPILER_REQUIRE_TOOLCHAINS: '1'
+      DOTNET_NOLOGO: 'true'
+      TOOLING: dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release --no-build --
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/shared-build
+      - name: ci env
+        id: env
+        run: |
+          $TOOLING ci env --layer js > "$RUNNER_TEMP/toolchains.env"
+          tee -a "$GITHUB_OUTPUT" < "$RUNNER_TEMP/toolchains.env"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ steps.env.outputs.node }}
+      - name: install typescript
+        env:
+          TYPESCRIPT: ${{ steps.env.outputs.typescript }}
+        run: |
+          prefix="$RUNNER_TEMP/typescript"
+          npm install --prefix "$prefix" --ignore-scripts --no-audit --no-fund "typescript@$TYPESCRIPT"
+          platform=$(node -p 'process.platform + "-" + process.arch')
+          echo "$prefix/node_modules/@typescript/typescript-$platform/lib" >> "$GITHUB_PATH"
+      - name: toolchains
+        run: |
+          mkdir -p artifacts
+          $TOOLING toolchains probe --only node,typescript | tee artifacts/probe.txt
+      # BitPerm's own suite on the pinned page (#266): fails when a test fails, when the page no longer
+      # defines 51 tests or when tests/fixtures/bitperm-audit/audit.json no longer matches the tests it ran.
+      - name: bitperm tests
+        env:
+          PAGE: corpus/upstream/Hawkynt/Hawkynt.github.io@b3a8a8e92cbca83475986391c3cac56f0b185d29/BitPerm/index.html
+        run: |
+          $TOOLING corpus import --fixture bitperm.page
+          node tooling/bitperm/run-tests.mjs --page "$PAGE" --audit tests/fixtures/bitperm-audit/audit.json --json artifacts/bitperm-tests.json
+      - name: test
+        run: dotnet test Polypiler.Tests.Acceptance/Polypiler.Tests.Acceptance.csproj -c Release --no-build --filter "TestCategory=Layer.js" --logger "trx;LogFileName=layer-js.trx" --logger "console;verbosity=detailed" --results-directory artifacts
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: layer-js-${{ matrix.os }}
+          path: artifacts/
+          if-no-files-found: warn
+
+  # The full cross-corpus layer of PRD §7.3 (tooling/ci/layers/corpus.yaml, #30): the corpus as a whole.
+  # The pinned corpus is imported - the only step that reaches the network - and verified against its
+  # lock, its licences and the golden files are checked, then the tests tagged Layer.corpus run every
+  # fixture of tooling/corpus/matrix.yaml: its own vectors on the pinned runtime, and each registered pair
+  # translated with --verify, rebuilt and licence-checked. The committed capability report may claim
+  # nothing this run did not show. The job stops at the first failing step and still uploads artifacts/.
+  layer-corpus:
+    name: layer-corpus ${{ matrix.os }}
+    if: ${{ inputs.layers == '' || contains(fromJSON(inputs.layers || '[]'), 'corpus') }}
+    needs: shared-build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+      POLYPILER_REQUIRE_TOOLCHAINS: '1'
+      DOTNET_NOLOGO: 'true'
+      TOOLING: dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release --no-build --
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/shared-build
+      - name: ci env
+        id: env
+        run: |
+          $TOOLING ci env --layer corpus > "$RUNNER_TEMP/toolchains.env"
+          tee -a "$GITHUB_OUTPUT" < "$RUNNER_TEMP/toolchains.env"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ steps.env.outputs.node }}
+      - name: toolchains
+        run: |
+          mkdir -p artifacts
+          $TOOLING toolchains probe --only node,git | tee artifacts/probe.txt
+      - name: corpus import
+        run: $TOOLING corpus import
+      - name: corpus verify
+        run: $TOOLING corpus verify
+      - name: licences and integrity
+        run: |
+          $TOOLING licenses scan --mode corpus --report artifacts/licenses/report.json
+          $TOOLING integrity check
+      - name: test
+        run: dotnet test Polypiler.Tests.Acceptance/Polypiler.Tests.Acceptance.csproj -c Release --no-build --filter "TestCategory=Layer.corpus" --logger "trx;LogFileName=layer-corpus.trx" --logger "console;verbosity=detailed" --results-directory artifacts
+      - name: report capabilities --check
+        run: $TOOLING report capabilities --gates artifacts/gates --check
+      # run.json beside the gate records (spec/schemas/run-description.schema.json): the leg, the commit
+      # the records name, this run and the versions the toolchain probe reported. The nightly's
+      # dashboard job folds the legs into the compatibility dashboard (#637).
+      - name: describe run
+        if: always()
+        env:
+          LEG: ${{ matrix.os == 'windows-latest' && 'windows-x64' || 'linux-x64' }}
+        run: |
+          mkdir -p artifacts
+          toolchains=""
+          if [ -f artifacts/probe.txt ]; then
+            toolchains=$(sed -n 's/^\([a-z0-9][a-z0-9.-]*\) [A-Za-z]* expected=[^ ]* actual=\([^ ]*\).*/"\1": "\2"/p' artifacts/probe.txt | paste -sd, -)
+          fi
+          printf '{\n  "schemaVersion": 1,\n  "leg": "%s",\n  "commit": "%s",\n  "runId": "%s",\n  "runUrl": "%s/%s/actions/runs/%s",\n  "os": "%s",\n  "finishedAt": "%s",\n  "toolchains": {%s}\n}\n' \
+            "$LEG" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$RUNNER_OS" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$toolchains" > artifacts/run.json
+          cat artifacts/run.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: layer-corpus-${{ matrix.os == 'windows-latest' && 'windows-x64' || 'linux-x64' }}
+          path: artifacts/
+          if-no-files-found: warn
+
+  # The Kotlin/Java layer of PRD §7.3 (tooling/ci/layers/jvm.yaml): the JDK and the Kotlin compiler at
+  # the versions tooling/toolchains.lock pins, as `ci env` prints them, and the acceptance tests that
+  # compile Java and Kotlin with warnings as errors, run them on that JDK and compare their outputs.
+  # The JDK is Temurin's: a lock version without a dot is the GA release, which setup-java names x.0.0.
+  # kotlinc goes to /opt, outside the home and /tmp that the runner's sandbox hides from its steps, and
+  # so does the JUnit console launcher, with bin/junit to start it on that JDK (JUNIT_HOME).
+  layer-jvm:
+    name: layer-jvm ${{ matrix.os }}
+    if: ${{ inputs.layers == '' || contains(fromJSON(inputs.layers || '[]'), 'jvm') }}
+    needs: shared-build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+      POLYPILER_REQUIRE_TOOLCHAINS: '1'
+      DOTNET_NOLOGO: 'true'
+      TOOLING: dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release --no-build --
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/shared-build
+      - name: ci env
+        id: env
+        run: |
+          $TOOLING ci env --layer jvm > "$RUNNER_TEMP/toolchains.env"
+          tee -a "$GITHUB_OUTPUT" < "$RUNNER_TEMP/toolchains.env"
+          jdk=$(sed -n 's/^jdk=//p' "$RUNNER_TEMP/toolchains.env")
+          [[ "$jdk" == *.* ]] || jdk="$jdk.0.0"
+          echo "temurin=$jdk" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ steps.env.outputs.temurin }}
+      - name: install kotlinc
+        env:
+          KOTLINC: ${{ steps.env.outputs.kotlinc }}
+        run: |
+          curl -fsSL --retry 3 --retry-delay 5 --retry-all-errors -o "$RUNNER_TEMP/kotlinc.zip" "https://github.com/JetBrains/kotlin/releases/download/v$KOTLINC/kotlin-compiler-$KOTLINC.zip"
+          sudo unzip -q "$RUNNER_TEMP/kotlinc.zip" -d /opt
+          echo /opt/kotlinc/bin >> "$GITHUB_PATH"
+      - name: install junit
+        env:
+          JUNIT: ${{ steps.env.outputs.junit }}
+        run: |
+          sudo mkdir -p /opt/junit/bin
+          sudo curl -fsSL --retry 3 --retry-delay 5 --retry-all-errors -o /opt/junit/junit-platform-console-standalone.jar "https://repo1.maven.org/maven2/org/junit/platform/junit-platform-console-standalone/$JUNIT/junit-platform-console-standalone-$JUNIT.jar"
+          printf '#!/bin/sh\nexec "$JAVA_HOME/bin/java" -jar "$(dirname "$0")/../junit-platform-console-standalone.jar" "$@"\n' | sudo tee /opt/junit/bin/junit > /dev/null
+          sudo chmod +x /opt/junit/bin/junit
+          echo JUNIT_HOME=/opt/junit >> "$GITHUB_ENV"
+      - name: toolchains
+        run: $TOOLING toolchains probe --only jdk,junit,kotlinc
+      - name: test
+        run: dotnet test Polypiler.Tests.Acceptance -c Release --no-build --filter "TestCategory=Layer.jvm" --logger "console;verbosity=normal" --logger trx --results-directory artifacts
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: layer-jvm-${{ matrix.os }}
+          path: artifacts/
+          if-no-files-found: warn
+
+  # The native layer of PRD §7.3 (tooling/ci/layers/native.yaml): C and C++ compiled by the pinned gcc
+  # and clang and executed under the sanitizers tooling/ci/layers/native.sanitizers.yaml names; a
+  # heap overflow and a signed overflow must be caught wherever there are sanitizers. No hosted
+  # runner image carries gcc 16.2.1, so the Linux leg runs in the Arch Linux image of 2026-10-25 with
+  # pacman on the archive snapshot of that day, which holds gcc 16.2.1, clang 23.1.3 and bubblewrap
+  # 0.13.1. The container is privileged so that bubblewrap can unshare its namespaces: the runner is
+  # isolated there, and the sanitizers' leak check can stop the program's threads. macOS and Windows
+  # take clang from the LLVM release of the pinned version, Windows with its lld-link (NativeFlags).
+  layer-native:
+    name: layer-native ${{ matrix.os }}
+    if: ${{ inputs.layers == '' || contains(fromJSON(inputs.layers || '[]'), 'native') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            container: { image: 'archlinux:base-20261025.0.616225', options: --privileged }
+          - os: macos-latest
+          - os: windows-latest
+    runs-on: ${{ matrix.os }}
+    container: ${{ matrix.container }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+      POLYPILER_REQUIRE_TOOLCHAINS: '1'
+      DOTNET_NOLOGO: 'true'
+      TOOLING: dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release --no-build --
+      ARCHIVE: https://archive.archlinux.org/repos/2026/10/25
+      PACKAGES: git icu gcc clang llvm lld python compiler-rt bubblewrap
+      QEMU_PACKAGE: qemu-user-static-11.1.3-1-x86_64.pkg.tar.zst
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # archive.archlinux.org is a single host without mirrors, and from the runners it stalls: runs
+      # 46071055802, 46046997817 and 46045435768 timed out connecting for core.db, runs 46083574411,
+      # 46068182810 and 46045694980 lost gcc, llvm-libs and clang at "less than 1 byte/s for 10 s".
+      # A snapshot never changes, so its sync databases and packages are cached by the snapshot and the
+      # package list: only a cache miss downloads, and then with bounded, logged retries.
+      - name: archive cache key
+        if: runner.os == 'Linux'
+        id: pacman-key
+        run: echo "key=pacman-$(printf '%s\n%s\n%s\n' "$ARCHIVE" "$PACKAGES" "$QEMU_PACKAGE" | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - name: archive cache
+        if: runner.os == 'Linux'
+        id: pacman-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            /var/cache/pacman/pkg
+            /var/lib/pacman/sync
+          key: ${{ steps.pacman-key.outputs.key }}
+      - name: archive snapshot
+        if: runner.os == 'Linux'
+        env:
+          CACHED: ${{ steps.pacman-cache.outputs.cache-hit }}
+        run: |
+          echo "Server = $ARCHIVE/\$repo/os/\$arch" > /etc/pacman.d/mirrorlist
+          # The cached databases are the snapshot's own: refreshing them would only reach the server.
+          refresh=-yy
+          [ "$CACHED" = true ] && refresh=
+          attempt() {
+            for try in 1 2 3 4; do
+              "$@" && return 0
+              [ "$try" = 4 ] && break
+              echo "::warning::'$*' failed (attempt $try of 4); retrying in $((try * 20)) s"
+              sleep $((try * 20))
+            done
+            return 1
+          }
+          attempt pacman -S $refresh -uu --noconfirm
+          attempt pacman -S --noconfirm --needed $PACKAGES
+          # The pinned QEMU was built after the compiler snapshot.
+          qemu_archive=https://archive.archlinux.org/packages/q/qemu-user-static
+          qemu_file=/var/cache/pacman/pkg/$QEMU_PACKAGE
+          if [ ! -s "$qemu_file" ] || [ ! -s "$qemu_file.sig" ]; then
+            attempt curl -fSL --connect-timeout 15 --max-time 180 -o "$qemu_file" "$qemu_archive/$QEMU_PACKAGE"
+            attempt curl -fSL --connect-timeout 15 --max-time 30 -o "$qemu_file.sig" "$qemu_archive/$QEMU_PACKAGE.sig"
+          fi
+          echo "2cc771423fa4c38d4f557dddf29d15c082a156f71e4f7af498318dbb7bd6b775  $qemu_file" | sha256sum --check
+          pacman-key --verify "$qemu_file.sig" "$qemu_file"
+          pacman -U --noconfirm "$qemu_file"
+          qemu_bin=$(mktemp -d /tmp/polypiler-qemu-bin.XXXXXX)
+          ln -s /usr/bin/qemu-x86_64-static "$qemu_bin/qemu-x86_64"
+          ln -s /usr/bin/qemu-i386-static "$qemu_bin/qemu-i386"
+          echo "$qemu_bin" >> "$GITHUB_PATH"
+      - name: archive cache save
+        if: runner.os == 'Linux' && steps.pacman-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            /var/cache/pacman/pkg
+            /var/lib/pacman/sync
+          key: ${{ steps.pacman-key.outputs.key }}
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: ci env
+        id: env
+        run: |
+          dotnet build Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -warnaserror
+          $TOOLING ci env --layer native > "$RUNNER_TEMP/toolchains.env"
+          tee -a "$GITHUB_OUTPUT" < "$RUNNER_TEMP/toolchains.env"
+          sdk=$(sed -n 's/^dotnet-sdk=//p' "$RUNNER_TEMP/toolchains.env")
+          printf '{ "sdk": { "version": "%s", "rollForward": "disable" } }\n' "$sdk" > global.json
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: clang
+        if: runner.os != 'Linux'
+        env:
+          VERSION: ${{ steps.env.outputs.clang }}
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then
+            name="LLVM-$VERSION-macOS-ARM64"
+            members=("$name/bin/clang" "$name/bin/clang-${VERSION%%.*}" "$name/lib/clang"
+              "$name/bin/ld.lld" "$name/bin/lld" "$name/bin/llvm-config" "$name/bin/llvm-readelf" "$name/bin/llvm-mc"
+              "$name/bin/llvm-readobj" "$name/bin/llvm-objdump" "$name/bin/llvm-objcopy" "$name/bin/llvm-strip"
+              "$name/bin/llvm-dlltool" "$name/bin/llvm-ar")
+          else
+            name="clang+llvm-$VERSION-x86_64-pc-windows-msvc"
+            members=("$name/bin/clang.exe" "$name/bin/lld-link.exe" "$name/lib/clang"
+              "$name/bin/ld.lld.exe" "$name/bin/lld.exe" "$name/bin/llvm-config.exe" "$name/bin/llvm-readelf.exe" "$name/bin/llvm-mc.exe"
+              "$name/bin/llvm-readobj.exe" "$name/bin/llvm-objdump.exe" "$name/bin/llvm-objcopy.exe" "$name/bin/llvm-strip.exe"
+              "$name/bin/llvm-dlltool.exe" "$name/bin/llvm-ar.exe")
+          fi
+          temp=$(cd "$RUNNER_TEMP" && pwd)
+          command -v zstd || brew install zstd
+          curl -fsSL --retry 3 -o "$temp/llvm.tar.zst" "https://github.com/llvm/llvm-project/releases/download/llvmorg-$VERSION/$name.tar.zst"
+          mkdir -p "$temp/llvm"
+          zstd -dc --long=31 "$temp/llvm.tar.zst" | (cd "$temp/llvm" && tar -xf - --strip-components 1 "${members[@]}")
+          rm "$temp/llvm.tar.zst"
+          if [ "$RUNNER_OS" = macOS ]; then
+            echo "$temp/llvm/bin" >> "$GITHUB_PATH"
+            echo "SDKROOT=$(xcrun --show-sdk-path)" >> "$GITHUB_ENV"
+          else
+            cygpath -w "$temp/llvm/bin" >> "$GITHUB_PATH"
+          fi
+      # The first link of the freshly extracted clang on Windows is a cold start: the first runs of
+      # clang.exe and lld-link.exe, the lookup and the first reads of the MSVC and Windows SDK
+      # libraries. It took 2 to 12 s in runs 47163425806 to 47157764186 and over 60 s twice in run
+      # 47157200729, where it timed out the smoke test; every later link took under 2 s (#1751).
+      # It is paid here, with its time logged, before the tests and their 60 s budget.
+      - name: warm clang
+        if: runner.os == 'Windows'
+        run: |
+          warm="$RUNNER_TEMP/warm-clang"
+          mkdir -p "$warm"
+          cd "$warm"
+          printf '#include <stdio.h>\nint main(void) { puts("warm"); return 0; }\n' > warm.c
+          printf '#include <iostream>\nint main() { std::cout << "warm\\n"; return 0; }\n' > warm.cpp
+          for round in 1 2; do
+            for source in warm.c warm.cpp; do
+              mode=()
+              [ "$source" = warm.cpp ] && mode=(--driver-mode=g++)
+              start=$(date +%s.%N)
+              clang "${mode[@]}" -fuse-ld=lld "$source" -o warm.exe
+              ./warm.exe
+              echo "round $round, $source: built and ran in $(awk -v start="$start" -v end="$(date +%s.%N)" 'BEGIN { printf "%.1f", end - start }') s"
+            done
+          done
+      - name: toolchains
+        run: |
+          mkdir -p artifacts/layer-native
+          $TOOLING toolchains probe --only dotnet-sdk,gcc,clang,llvm,lld,bubblewrap,doctest,qemu-user | tee artifacts/layer-native/probe.txt
+      - name: build
+        run: dotnet build Polypiler.Tests.Acceptance/Polypiler.Tests.Acceptance.csproj -c Release -warnaserror
+      - name: test
+        run: >-
+          dotnet test Polypiler.Tests.Acceptance/Polypiler.Tests.Acceptance.csproj -c Release --no-build
+          --filter "TestCategory=Layer.native"
+          --logger "trx;LogFileName=native.trx" --logger "console;verbosity=normal"
+          --results-directory artifacts/layer-native
+      - name: summary
+        if: always()
+        run: |
+          case "$RUNNER_OS" in Linux) platform=linux ;; macOS) platform=macos ;; *) platform=windows ;; esac
+          {
+            echo "### layer-native $platform"
+            for compiler in gcc clang; do
+              groups=$(sed -n "s|^  $platform/$compiler: ||p" tooling/ci/layers/native.sanitizers.yaml)
+              if [ -z "$groups" ]; then
+                echo "- $platform/$compiler: not used on this platform"
+              elif [ "$groups" = none ]; then
+                echo "- $platform/$compiler: sanitizers: unavailable; the positive fixtures ran without them, the sanitizer negatives were not run"
+              else
+                echo "- $platform/$compiler: sanitizers: $groups"
+              fi
+            done
+            echo
+            echo '```'
+            cat artifacts/layer-native/probe.txt 2>/dev/null || echo "no probe output"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: layer-native-${{ matrix.os }}
+          path: artifacts/layer-native
+          if-no-files-found: warn
+
+  # The layer of the interpreted languages (tooling/ci/layers/pyperl.yaml, PRD §7.3): python and perl
+  # at the versions tooling/toolchains.lock pins, installed by their setup actions and never taken from
+  # the runner image, and the acceptance tests of the layer, which run the fixtures of
+  # tests/fixtures/infra/ci/pyperl through the cross-language runner. The packages from PyPI are py65,
+  # the NMOS 6502 emulator oracle, and mpmath, the oracle that re-derives the reference vectors of
+  # tests/vectors/float, each at the version of the lock in a virtual environment PY65_HOME or
+  # MPMATH_HOME names.
+  # The sources of the pinned perl distribution, checked against their SHA-256, are the input of the
+  # oracle of the Perl frontend's parser (PerlOracleTests); nothing of them is built or vendored.
+  # The Python frontend's parser is compared with CPython's ast and compile on the interpreter's whole
+  # library at every version of the frontend and on every string of Lib/test, which takes some minutes.
+  layer-pyperl:
+    name: layer-pyperl ${{ matrix.os }}
+    if: ${{ inputs.layers == '' || contains(fromJSON(inputs.layers || '[]'), 'pyperl') }}
+    needs: shared-build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 50
+    permissions:
+      contents: read
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+      POLYPILER_REQUIRE_TOOLCHAINS: '1'
+      DOTNET_NOLOGO: 'true'
+      TOOLING: dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release --no-build --
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/shared-build
+      - name: ci env
+        id: env
+        run: |
+          $TOOLING ci env --layer pyperl | tee -a "$GITHUB_OUTPUT"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ steps.env.outputs.python }}
+      - uses: shogo82148/actions-setup-perl@v1
+        with:
+          perl-version: ${{ steps.env.outputs.perl }}
+      # The Ruby runner (#733): the pinned ruby, whose bundled gems hold the pinned minitest.
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: ${{ steps.env.outputs.ruby }}
+      - name: perl distribution
+        run: |
+          curl -sSfL --retry 3 --retry-delay 5 --retry-all-errors -o "$RUNNER_TEMP/perl.tar.gz" "https://www.cpan.org/src/5.0/perl-${{ steps.env.outputs.perl }}.tar.gz"
+          echo "1137740985837b5cdf15f0cfab932279dcb4352f912fed6fc144e8b4f0823627  $RUNNER_TEMP/perl.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/perl-dist"
+          tar xzf "$RUNNER_TEMP/perl.tar.gz" -C "$RUNNER_TEMP/perl-dist" --strip-components=1
+          echo "POLYPILER_PERL_DIST=$RUNNER_TEMP/perl-dist" >> "$GITHUB_ENV"
+      # The PHP runner (#727): php 8.5.12 built from the php.net tarball with every extension the
+      # runner, Composer and PHPUnit need compiled in (the runner starts php with -n, so no ini file and
+      # no shared extension is read), installed outside the home folder the sandbox hides; Composer
+      # next to it; and the Composer cache of tooling/ci/php/composer.lock (phpunit, php-parser), which
+      # PhpRunner.RunTests installs from read-only with the network disabled.
+      - name: php prefix
+        run: sudo install -d -o "$USER" /opt/polypiler-php
+      - name: php cache
+        id: php-cache
+        uses: actions/cache@v4
+        with:
+          path: /opt/polypiler-php
+          key: php-8.5.12-composer-2.11.4-${{ hashFiles('tooling/ci/php/composer.lock') }}
+      - name: php
+        if: steps.php-cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends libxml2-dev libssl-dev zlib1g-dev
+          curl -sSfL -o "$RUNNER_TEMP/php.tar.xz" https://www.php.net/distributions/php-8.5.12.tar.xz
+          echo "08bc2eba2a588654ade1357174aa646b761556c862dda0678345ee29ed481209  $RUNNER_TEMP/php.tar.xz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/php-src"
+          tar xJf "$RUNNER_TEMP/php.tar.xz" -C "$RUNNER_TEMP/php-src" --strip-components=1
+          cd "$RUNNER_TEMP/php-src"
+          ./configure --prefix=/opt/polypiler-php --disable-all --disable-cgi --disable-phpdbg --enable-cli \
+            --with-config-file-path=/nonexistent --enable-ctype --enable-dom --enable-filter --enable-mbstring \
+            --disable-mbregex --enable-phar --enable-tokenizer --enable-xml --enable-xmlwriter --enable-simplexml \
+            --with-libxml --with-openssl --with-zlib > configure.log
+          make -j"$(nproc)" > make.log
+          make install > install.log
+          curl -sSfL -o /opt/polypiler-php/bin/composer https://getcomposer.org/download/2.11.4/composer.phar
+          echo "564e8ef1c09f08d3e3244b652e61379ee5153a8ea014debce0490ac9f81ec8de  /opt/polypiler-php/bin/composer" | sha256sum -c -
+          chmod +x /opt/polypiler-php/bin/composer
+          mkdir -p /opt/polypiler-php/artifacts
+          cp -r "$GITHUB_WORKSPACE/tooling/ci/php" "$RUNNER_TEMP/php-artifacts"
+          cd "$RUNNER_TEMP/php-artifacts"
+          PATH=/opt/polypiler-php/bin:$PATH COMPOSER_CACHE_DIR=/opt/polypiler-php/artifacts composer install --no-interaction --no-progress --no-scripts
+          cp vendor/composer/installed.json /opt/polypiler-php/artifacts/installed.json
+      - name: php environment
+        run: |
+          echo /opt/polypiler-php/bin >> "$GITHUB_PATH"
+          echo "POLYPILER_PHP_ARTIFACTS=/opt/polypiler-php/artifacts" >> "$GITHUB_ENV"
+      - name: py65
+        run: |
+          python -m venv "$RUNNER_TEMP/py65"
+          "$RUNNER_TEMP/py65/bin/pip" install --quiet --disable-pip-version-check "py65==${{ steps.env.outputs.py65 }}"
+          echo "PY65_HOME=$RUNNER_TEMP/py65" >> "$GITHUB_ENV"
+      - name: mpmath
+        run: |
+          python -m venv "$RUNNER_TEMP/mpmath"
+          "$RUNNER_TEMP/mpmath/bin/pip" install --quiet --disable-pip-version-check "mpmath==${{ steps.env.outputs.mpmath }}"
+          echo "MPMATH_HOME=$RUNNER_TEMP/mpmath" >> "$GITHUB_ENV"
+      - name: toolchains
+        run: $TOOLING toolchains probe --only python,perl,py65,ruby,minitest,php,composer,phpunit,php-parser,mpmath
+      - name: test
+        run: dotnet test Polypiler.Tests.Acceptance/Polypiler.Tests.Acceptance.csproj -c Release --no-build --filter "TestCategory=Layer.pyperl" --logger "trx;LogFileName=layer-pyperl.trx" --logger "console;verbosity=detailed" --results-directory artifacts
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: layer-pyperl-${{ matrix.os }}
+          path: artifacts/
+          if-no-files-found: warn
+
+  # PythonInteropTests on Windows (#2182): the native calls of translated Python under the pinned CPython,
+  # compared with .NET, against msvcrt (LibC.Windows.cs), an ANSI string in the system code page (#2024),
+  # WinDLL and get_last_error. layer-pyperl runs the Linux half; the rest of that layer, Perl and py65,
+  # does not run here. The tests marked Linux-only ignore themselves on Windows.
+  python-interop-windows:
+    name: python interop windows-latest
+    if: ${{ inputs.layers == '' || contains(fromJSON(inputs.layers || '[]'), 'pyperl') }}
+    needs: shared-build
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+      POLYPILER_REQUIRE_TOOLCHAINS: '1'
+      DOTNET_NOLOGO: 'true'
+      TOOLING: dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release --no-build --
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/shared-build
+      - name: ci env
+        id: env
+        run: |
+          $TOOLING ci env --layer pyperl | tee -a "$GITHUB_OUTPUT"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ steps.env.outputs.python }}
+      - name: toolchains
+        run: $TOOLING toolchains probe --only python
+      - name: test
+        run: dotnet test Polypiler.Tests.Acceptance/Polypiler.Tests.Acceptance.csproj -c Release --no-build --filter "FullyQualifiedName~PythonInteropTests" --logger "trx;LogFileName=python-interop-windows.trx" --logger "console;verbosity=detailed" --results-directory artifacts
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: python-interop-windows
+          path: artifacts/
+          if-no-files-found: warn
+
+  # The Go layer (tooling/ci/layers/go.yaml): the pinned go, which builds, vets and runs the modules
+  # the Go backend writes and the helper of the Go frontend, offline (GOPROXY=off, GOTOOLCHAIN=local).
+  layer-go:
+    name: layer-go ${{ matrix.os }}
+    if: ${{ inputs.layers == '' || contains(fromJSON(inputs.layers || '[]'), 'go') }}
+    needs: shared-build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+      POLYPILER_REQUIRE_TOOLCHAINS: '1'
+      DOTNET_NOLOGO: 'true'
+      TOOLING: dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release --no-build --
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/shared-build
+      - name: ci env
+        id: env
+        run: |
+          $TOOLING ci env --layer go | tee -a "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ steps.env.outputs.go }}
+          cache: false
+      - name: toolchains
+        run: $TOOLING toolchains probe --only go
+      - name: test
+        run: dotnet test Polypiler.Tests.Acceptance/Polypiler.Tests.Acceptance.csproj -c Release --no-build --filter "TestCategory=Layer.go" --logger "trx;LogFileName=layer-go.trx" --logger "console;verbosity=detailed" --results-directory artifacts
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: layer-go-${{ matrix.os }}
+          path: artifacts/
+          if-no-files-found: warn
+
+  # The Rust layer of PRD §7.3 (tooling/ci/layers/rust.yaml): the stable toolchain `rust` with rustfmt
+  # and clippy, and the dated nightly `rust-miri`, which only runs Miri, at the versions
+  # tooling/toolchains.lock pins. The Miri sysroot is prepared here, where the network is allowed; the
+  # tests run cargo offline (CARGO_NET_OFFLINE) and show each tool rejecting its negative crate.
+  layer-rust:
+    name: layer-rust ${{ matrix.os }}
+    if: ${{ inputs.layers == '' || contains(fromJSON(inputs.layers || '[]'), 'rust') }}
+    needs: shared-build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    # The seeded differentials of the Rust frontend (2,000 calls per function, both overflow modes) take
+    # about half an hour on a hosted runner with the rest of the layer.
+    timeout-minutes: 50
+    permissions:
+      contents: read
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+      POLYPILER_REQUIRE_TOOLCHAINS: '1'
+      DOTNET_NOLOGO: 'true'
+      RUSTUP_AUTO_INSTALL: '0'
+      TOOLING: dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release --no-build --
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/shared-build
+      - name: ci env
+        id: env
+        run: |
+          $TOOLING ci env --layer rust | tee -a "$GITHUB_OUTPUT"
+      # The stable toolchain becomes rustup's default, so `cargo` is the pinned one; the nightly is
+      # named by its channel only where Miri runs. RUST_MIRI_HOME is the nightly's sysroot, where the
+      # probe finds miri, and MIRI_SYSROOT the standard library Miri builds for itself.
+      - name: install rust
+        env:
+          STABLE: ${{ steps.env.outputs.rust }}
+          NIGHTLY: ${{ steps.env.outputs['rust-miri'] }}
+        run: |
+          rustup toolchain install "$STABLE" --profile minimal --component rustfmt,clippy
+          rustup default "$STABLE"
+          rustup toolchain install "$NIGHTLY" --profile minimal --component miri,rust-src
+          echo "RUST_MIRI_HOME=$(rustc +"$NIGHTLY" --print sysroot)" >> "$GITHUB_ENV"
+          cargo +"$NIGHTLY" miri setup
+          echo "MIRI_SYSROOT=$(cargo +"$NIGHTLY" miri setup --print-sysroot)" >> "$GITHUB_ENV"
+      - name: toolchains
+        run: $TOOLING toolchains probe --only rust,rust-miri
+      - name: test
+        run: >-
+          dotnet test Polypiler.Tests.Acceptance/Polypiler.Tests.Acceptance.csproj -c Release --no-build
+          --filter "TestCategory=Layer.rust"
+          --logger "console;verbosity=detailed" --logger "trx;LogFileName=layer-rust.trx" --results-directory artifacts/layer-rust
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: layer-rust-${{ matrix.os }}
+          path: artifacts/
+          if-no-files-found: ignore
+
+  # The Visual Basic layer (tooling/ci/layers/visualbasic.yaml): LibreOffice at the version
+  # tooling/toolchains.lock pins, installed from the Debian packages of the Document Foundation's
+  # archive, runs the VB6 / VBA modules of the frontend and the backend headless as the oracle (ADR
+  # 2600); the Visual Basic compiler and runtime of the pinned dotnet-sdk, held to it by global.json as
+  # in layer-core, build and run the Visual Basic .NET of the frontend and the backend.
+  layer-visualbasic:
+    name: layer-visualbasic ${{ matrix.os }}
+    if: ${{ inputs.layers == '' || contains(fromJSON(inputs.layers || '[]'), 'visualbasic') }}
+    needs: shared-build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+      POLYPILER_REQUIRE_TOOLCHAINS: '1'
+      DOTNET_NOLOGO: 'true'
+      TOOLING: dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release --no-build --
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/shared-build
+      - name: ci env
+        id: env
+        run: |
+          $TOOLING ci env --layer visualbasic > "$RUNNER_TEMP/toolchains.env"
+          tee -a "$GITHUB_OUTPUT" < "$RUNNER_TEMP/toolchains.env"
+      - name: install libreoffice
+        run: tooling/ci/visualbasic/install.sh "${{ steps.env.outputs.libreoffice }}"
+      - name: toolchains
+        run: $TOOLING toolchains probe --only libreoffice,dotnet-sdk
+      - name: test
+        run: dotnet test Polypiler.Tests.Acceptance/Polypiler.Tests.Acceptance.csproj -c Release --no-build --filter "TestCategory=Layer.visualbasic" --logger "trx;LogFileName=layer-visualbasic.trx" --logger "console;verbosity=detailed" --results-directory artifacts
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: layer-visualbasic-${{ matrix.os }}
+          path: artifacts/
+          if-no-files-found: warn
+
+  # PRD §13.1 and §23.3: what Polypiler writes must come out byte for byte the same when it is generated
+  # again. `rebuild check` runs each command twice through the sandboxed runner, each run in a fresh
+  # directory, and compares the trees with tooling/ci/rebuild-ignore.yaml applied (PLY0036 otherwise):
+  # the floating-point implementations the build embeds into polypiler, and a strict float translation
+  # with its manifest. The ReadyToRun publish of polypiler cannot run inside the runner (restore needs
+  # the network and the package cache), so it is published twice, each time from a build directory
+  # deleted beforehand, into separate output directories, and the two trees are compared with
+  # `rebuild compare`. The build directory keeps its path: the regex source generator names its types
+  # after the path of the file it generates, so assemblies built under different paths differ, which
+  # is the build-path independence of #29, not run-to-run determinism.
+  rebuild-check:
+    name: deterministic rebuild
+    if: ${{ inputs.tier != 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+      TOOLING: Polypiler.Tooling/bin/Release/net10.0/polypiler-tooling
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build polypiler and polypiler-tooling
+        run: dotnet build Polypiler.Cli/Polypiler.Cli.csproj -c Release
+      - name: Float implementations embedded into polypiler
+        run: |
+          "$TOOLING" rebuild check --output out --input Polypiler.Tooling/bin/Release/net10.0 \
+            -- dotnet-sdk net10.0/polypiler-tooling.dll float-implementations '{output}/float-implementations.irm'
+      - name: Strict float translation with its manifest
+        run: |
+          "$TOOLING" rebuild check --output out --input Polypiler.Cli/bin/Release/net10.0 --input tests/fixtures/prototype/float/Dct8.cs \
+            -- dotnet-sdk net10.0/polypiler.dll translate Dct8.cs --from csharp --to javascript --profile es5 --float strict --output '{output}'
+      - name: ReadyToRun publish of polypiler
+        run: |
+          for run in 1 2; do
+            rm -rf "$RUNNER_TEMP/build"
+            dotnet publish Polypiler.Cli/Polypiler.Cli.csproj -c Release -r linux-x64 -p:UseSharedCompilation=false \
+              --artifacts-path "$RUNNER_TEMP/build" -o "$RUNNER_TEMP/publish$run"
+          done
+          "$TOOLING" rebuild compare "$RUNNER_TEMP/publish1" "$RUNNER_TEMP/publish2"
+
+  # The speed of the generated parsers (ADR 1000, decision 5): every language's parser on a fixed slice -
+  # the src/net of the go that tooling/toolchains.lock pins for Go, the repository's fixtures for the
+  # others - built from this pull request and from its merge base with main, run alternately on the same
+  # runner, CPU time (#1692). The ratio of the two is what the job reports; it fails on nothing, because a
+  # shared runner's CPU time moves by more than the changes it would judge (up to twice between two runs
+  # of one build). The ratio against the hand-written parsers, which exist only in the history, is
+  # measured locally and recorded in docs/benchmarks.
+  parser-bench:
+    name: parser bench
+    if: ${{ inputs.tier != 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+      DOTNET_NOLOGO: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: go version of tooling/toolchains.lock
+        id: go
+        run: echo "version=$(awk '/^  go:$/{found=1} found && /version:/{gsub(/"/, "", $2); print $2; exit}' tooling/toolchains.lock)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ steps.go.outputs.version }}
+          cache: false
+      - name: build this pull request and its merge base
+        run: |
+          base=$(git merge-base HEAD origin/main)
+          git worktree add "$RUNNER_TEMP/base" "$base"
+          dotnet build Polypiler.Tooling/Polypiler.Tooling.csproj -c Release
+          dotnet build "$RUNNER_TEMP/base/Polypiler.Tooling/Polypiler.Tooling.csproj" -c Release
+      - name: measure
+        run: |
+          mkdir -p artifacts/bench
+          for run in 1 2; do
+            for language in batch cpp go kotlin perl python rust vbscript visualbasic; do
+              corpus=tests/fixtures
+              [ "$language" = go ] && corpus="$(go env GOROOT)/src/net"
+              for side in base head; do
+                tooling=Polypiler.Tooling/bin/Release/net10.0/polypiler-tooling.dll
+                [ "$side" = base ] && tooling="$RUNNER_TEMP/base/$tooling"
+                dotnet "$tooling" bench parsers --language "$language" --corpus "$corpus" --rounds 10 --out "artifacts/bench/$language-$side-$run.json" > /dev/null
+              done
+            done
+          done
+      - name: report
+        shell: python
+        run: |
+          import glob, json, os
+          def cpu(path):
+            rounds = json.load(open(path))["rounds"]
+            values = [result["cpuMilliseconds"] for result in (r["results"][0] for r in rounds)]
+            return values[0], min(values[1:])
+          rows = ["| Language | Cold, base → head | Warm (least), base → head | Ratio cold, warm |", "| --- | --- | --- | --- |"]
+          for language in ["batch", "cpp", "go", "kotlin", "perl", "python", "rust", "vbscript", "visualbasic"]:
+            base = [cpu(path) for path in sorted(glob.glob(f"artifacts/bench/{language}-base-*.json"))]
+            head = [cpu(path) for path in sorted(glob.glob(f"artifacts/bench/{language}-head-*.json"))]
+            if not base or not head:
+              rows.append(f"| {language} | - | - | not measured |")
+              continue
+            (bc, bw), (hc, hw) = (min(v[0] for v in base), min(v[1] for v in base)), (min(v[0] for v in head), min(v[1] for v in head))
+            rc, rw = hc / bc if bc else 0, hw / bw if bw else 0
+            rows.append(f"| {language} | {bc:.0f} → {hc:.0f} ms | {bw:.0f} → {hw:.0f} ms | {rc:.2f}×, {rw:.2f}× |")
+            if rc > 1.10 or rw > 1.10:
+              print(f"::warning::{language}: the generated parser takes {rc:.2f}× cold and {rw:.2f}× warm the CPU time of the merge base's")
+          table = "\n".join(rows)
+          print(table)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+            summary.write("### Generated parsers, CPU time against the merge base\n\n" + table + "\n")
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: parser-bench
+          path: artifacts/bench
+          if-no-files-found: warn
+
+  # GITHUB_TOKEN-dispatched runs do not emit downstream workflow_run events, so Train never wakes
+  # when a merge-train CI run finishes unless CI dispatches it explicitly. Runs without checking out
+  # pull request code and passes the run id so Train waits for this run to reach `completed`.
+  wake-train:
+    name: wake merge train
+    if: ${{ always() && github.ref_name == 'merge-train' }}
+    needs:
+      - shared-build
+      - ci
+      - generated-docs
+      - licence-fence
+      - coverage-shard
+      - coverage-gate
+      - layer-core
+      - target-sweep
+      - golden-integrity
+      - bitperm-drift
+      - cipher-kat
+      - layer-basic
+      - layer-js
+      - layer-jvm
+      - layer-native
+      - layer-pyperl
+      - python-interop-windows
+      - layer-go
+      - layer-rust
+      - layer-visualbasic
+      - layer-corpus
+      - rebuild-check
+      - parser-bench
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+    steps:
+      - name: Dispatch Train workflow
+        continue-on-error: true
+        run: |
+          for attempt in 1 2 3; do
+            if gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/train.yml/dispatches" \
+              -f ref=main \
+              -f "inputs[wait_for_run]=${GITHUB_RUN_ID}"; then
+              exit 0
+            fi
+            sleep 5
+          done
+          exit 1

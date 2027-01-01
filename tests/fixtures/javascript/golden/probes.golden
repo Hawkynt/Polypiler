@@ -1,0 +1,3606 @@
+@@@ source
+var a = "str\té";
+@@@ outcome
+Program@0:18
+  End: 18
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+VariableDeclaration@0:17
+    End: 17
+    Kind: Var
+    Location: [1,0..17)
+    Children: [
+VariableDeclarator@4:16
+      End: 16
+      Location: [1,4..16)
+      Start: 4
+      Children: [
+Identifier@4:5
+        End: 5
+        Location: [1,4..5)
+        Start: 4
+Literal@8:16
+        End: 16
+        Kind: StringLiteral
+        Location: [1,8..16)
+        Start: 8
+      ]
+    ]
+  ]
+@@@ source
+var a = 'sq\'ote';
+@@@ outcome
+Program@0:19
+  End: 19
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+VariableDeclaration@0:18
+    End: 18
+    Kind: Var
+    Location: [1,0..18)
+    Children: [
+VariableDeclarator@4:17
+      End: 17
+      Location: [1,4..17)
+      Start: 4
+      Children: [
+Identifier@4:5
+        End: 5
+        Location: [1,4..5)
+        Start: 4
+Literal@8:17
+        End: 17
+        Kind: StringLiteral
+        Location: [1,8..17)
+        Start: 8
+      ]
+    ]
+  ]
+@@@ source
+var a = `tpl ${x} tail`;
+@@@ outcome
+Program@0:25
+  End: 25
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+VariableDeclaration@0:24
+    End: 24
+    Kind: Var
+    Location: [1,0..24)
+    Children: [
+VariableDeclarator@4:23
+      End: 23
+      Location: [1,4..23)
+      Start: 4
+      Children: [
+Identifier@4:5
+        End: 5
+        Location: [1,4..5)
+        Start: 4
+TemplateLiteral@8:23
+        End: 23
+        Location: [1,8..23)
+        Start: 8
+        Children: [
+TemplateElement@9:13
+          End: 13
+          Location: [1,9..13)
+          Start: 9
+          Value: tpl 
+Identifier@15:16
+          End: 16
+          Location: [1,15..16)
+          Start: 15
+TemplateElement@17:22
+          End: 22
+          Location: [1,17..22)
+          Start: 17
+          Tail: True
+          Value:  tail
+        ]
+      ]
+    ]
+  ]
+@@@ source
+var a = `outer ${`inner ${y}`}`;
+@@@ outcome
+Program@0:33
+  End: 33
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+VariableDeclaration@0:32
+    End: 32
+    Kind: Var
+    Location: [1,0..32)
+    Children: [
+VariableDeclarator@4:31
+      End: 31
+      Location: [1,4..31)
+      Start: 4
+      Children: [
+Identifier@4:5
+        End: 5
+        Location: [1,4..5)
+        Start: 4
+TemplateLiteral@8:31
+        End: 31
+        Location: [1,8..31)
+        Start: 8
+        Children: [
+TemplateElement@9:15
+          End: 15
+          Location: [1,9..15)
+          Start: 9
+          Value: outer 
+TemplateLiteral@17:29
+          End: 29
+          Location: [1,17..29)
+          Start: 17
+          Children: [
+TemplateElement@18:24
+            End: 24
+            Location: [1,18..24)
+            Start: 18
+            Value: inner 
+Identifier@26:27
+            End: 27
+            Location: [1,26..27)
+            Start: 26
+TemplateElement@28:28
+            End: 28
+            Location: [1,28)
+            Start: 28
+            Tail: True
+            Value: 
+          ]
+TemplateElement@30:30
+          End: 30
+          Location: [1,30)
+          Start: 30
+          Tail: True
+          Value: 
+        ]
+      ]
+    ]
+  ]
+@@@ source
+tag`x${a}`;
+@@@ outcome
+Program@0:12
+  End: 12
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+ExpressionStatement@0:11
+    End: 11
+    Location: [1,0..11)
+    Children: [
+TaggedTemplateExpression@0:10
+      End: 10
+      Location: [1,0..10)
+      Children: [
+Identifier@0:3
+        End: 3
+        Location: [1,0..3)
+TemplateLiteral@3:10
+        End: 10
+        Location: [1,3..10)
+        Start: 3
+        Children: [
+TemplateElement@4:5
+          End: 5
+          Location: [1,4..5)
+          Start: 4
+          Value: x
+Identifier@7:8
+          End: 8
+          Location: [1,7..8)
+          Start: 7
+TemplateElement@9:9
+          End: 9
+          Location: [1,9)
+          Start: 9
+          Tail: True
+          Value: 
+        ]
+      ]
+    ]
+  ]
+@@@ source
+var a = 0xDE_beef;
+@@@ outcome
+Program@0:19
+  End: 19
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+VariableDeclaration@0:18
+    End: 18
+    Kind: Var
+    Location: [1,0..18)
+    Children: [
+VariableDeclarator@4:17
+      End: 17
+      Location: [1,4..17)
+      Start: 4
+      Children: [
+Identifier@4:5
+        End: 5
+        Location: [1,4..5)
+        Start: 4
+Literal@8:17
+        End: 17
+        Kind: NumericLiteral
+        Location: [1,8..17)
+        Start: 8
+        Value: 14597871
+      ]
+    ]
+  ]
+@@@ source
+var a = 0b1010_0101;
+@@@ outcome
+Program@0:21
+  End: 21
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+VariableDeclaration@0:20
+    End: 20
+    Kind: Var
+    Location: [1,0..20)
+    Children: [
+VariableDeclarator@4:19
+      End: 19
+      Location: [1,4..19)
+      Start: 4
+      Children: [
+Identifier@4:5
+        End: 5
+        Location: [1,4..5)
+        Start: 4
+Literal@8:19
+        End: 19
+        Kind: NumericLiteral
+        Location: [1,8..19)
+        Start: 8
+        Value: 165
+      ]
+    ]
+  ]
+@@@ source
+var a = 0o17;
+@@@ outcome
+Program@0:14
+  End: 14
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+VariableDeclaration@0:13
+    End: 13
+    Kind: Var
+    Location: [1,0..13)
+    Children: [
+VariableDeclarator@4:12
+      End: 12
+      Location: [1,4..12)
+      Start: 4
+      Children: [
+Identifier@4:5
+        End: 5
+        Location: [1,4..5)
+        Start: 4
+Literal@8:12
+        End: 12
+        Kind: NumericLiteral
+        Location: [1,8..12)
+        Start: 8
+        Value: 15
+      ]
+    ]
+  ]
+@@@ source
+var a = 0777;
+@@@ outcome
+Program@0:14
+  End: 14
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+VariableDeclaration@0:13
+    End: 13
+    Kind: Var
+    Location: [1,0..13)
+    Children: [
+VariableDeclarator@4:12
+      End: 12
+      Location: [1,4..12)
+      Start: 4
+      Children: [
+Identifier@4:5
+        End: 5
+        Location: [1,4..5)
+        Start: 4
+Literal@8:12
+        End: 12
+        Kind: NumericLiteral
+        Location: [1,8..12)
+        Start: 8
+        Value: 511
+      ]
+    ]
+  ]
+@@@ source
+var a = 1_0.0_1e1_0;
+@@@ outcome
+Program@0:21
+  End: 21
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+VariableDeclaration@0:20
+    End: 20
+    Kind: Var
+    Location: [1,0..20)
+    Children: [
+VariableDeclarator@4:19
+      End: 19
+      Location: [1,4..19)
+      Start: 4
+      Children: [
+Identifier@4:5
+        End: 5
+        Location: [1,4..5)
+        Start: 4
+Literal@8:19
+        End: 19
+        Kind: NumericLiteral
+        Location: [1,8..19)
+        Start: 8
+        Value: 100100000000
+      ]
+    ]
+  ]
+@@@ source
+var a = .5; var b = 1.;
+@@@ outcome
+Program@0:24
+  End: 24
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+VariableDeclaration@0:11
+    End: 11
+    Kind: Var
+    Location: [1,0..11)
+    Children: [
+VariableDeclarator@4:10
+      End: 10
+      Location: [1,4..10)
+      Start: 4
+      Children: [
+Identifier@4:5
+        End: 5
+        Location: [1,4..5)
+        Start: 4
+Literal@8:10
+        End: 10
+        Kind: NumericLiteral
+        Location: [1,8..10)
+        Start: 8
+        Value: 0.5
+      ]
+    ]
+VariableDeclaration@12:23
+    End: 23
+    Kind: Var
+    Location: [1,12..23)
+    Start: 12
+    Children: [
+VariableDeclarator@16:22
+      End: 22
+      Location: [1,16..22)
+      Start: 16
+      Children: [
+Identifier@16:17
+        End: 17
+        Location: [1,16..17)
+        Start: 16
+Literal@20:22
+        End: 22
+        Kind: NumericLiteral
+        Location: [1,20..22)
+        Start: 20
+        Value: 1
+      ]
+    ]
+  ]
+@@@ source
+var a = 10n; var b = 0x1Fn;
+@@@ outcome
+Program@0:28
+  End: 28
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+VariableDeclaration@0:12
+    End: 12
+    Kind: Var
+    Location: [1,0..12)
+    Children: [
+VariableDeclarator@4:11
+      End: 11
+      Location: [1,4..11)
+      Start: 4
+      Children: [
+Identifier@4:5
+        End: 5
+        Location: [1,4..5)
+        Start: 4
+Literal@8:11
+        End: 11
+        Kind: BigIntLiteral
+        Location: [1,8..11)
+        Start: 8
+        Value: 10
+      ]
+    ]
+VariableDeclaration@13:27
+    End: 27
+    Kind: Var
+    Location: [1,13..27)
+    Start: 13
+    Children: [
+VariableDeclarator@17:26
+      End: 26
+      Location: [1,17..26)
+      Start: 17
+      Children: [
+Identifier@17:18
+        End: 18
+        Location: [1,17..18)
+        Start: 17
+Literal@21:26
+        End: 26
+        Kind: BigIntLiteral
+        Location: [1,21..26)
+        Start: 21
+        Value: 31
+      ]
+    ]
+  ]
+@@@ source
+var big = 123456789012345678901234567890;
+@@@ outcome
+Program@0:42
+  End: 42
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+VariableDeclaration@0:41
+    End: 41
+    Kind: Var
+    Location: [1,0..41)
+    Children: [
+VariableDeclarator@4:40
+      End: 40
+      Location: [1,4..40)
+      Start: 4
+      Children: [
+Identifier@4:7
+        End: 7
+        Location: [1,4..7)
+        Start: 4
+Literal@10:40
+        End: 40
+        Kind: NumericLiteral
+        Location: [1,10..40)
+        Start: 10
+        Value: 1.2345678901234568E+29
+      ]
+    ]
+  ]
+@@@ source
+var r = /ab+c/gi;
+@@@ outcome
+Program@0:18
+  End: 18
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+VariableDeclaration@0:17
+    End: 17
+    Kind: Var
+    Location: [1,0..17)
+    Children: [
+VariableDeclarator@4:16
+      End: 16
+      Location: [1,4..16)
+      Start: 4
+      Children: [
+Identifier@4:5
+        End: 5
+        Location: [1,4..5)
+        Start: 4
+Literal@8:16
+        End: 16
+        Kind: RegExpLiteral
+        Location: [1,8..16)
+        ParseResult: Acornima.RegExpParseResult
+        RegExp: /ab+c/gi
+        Start: 8
+      ]
+    ]
+  ]
+@@@ source
+var r = /[\/]x/;
+@@@ outcome
+Program@0:17
+  End: 17
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+VariableDeclaration@0:16
+    End: 16
+    Kind: Var
+    Location: [1,0..16)
+    Children: [
+VariableDeclarator@4:15
+      End: 15
+      Location: [1,4..15)
+      Start: 4
+      Children: [
+Identifier@4:5
+        End: 5
+        Location: [1,4..5)
+        Start: 4
+Literal@8:15
+        End: 15
+        Kind: RegExpLiteral
+        Location: [1,8..15)
+        ParseResult: Acornima.RegExpParseResult
+        RegExp: /[\/]x/
+        Start: 8
+      ]
+    ]
+  ]
+@@@ source
+var r = /re[/]/;
+@@@ outcome
+Program@0:17
+  End: 17
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+VariableDeclaration@0:16
+    End: 16
+    Kind: Var
+    Location: [1,0..16)
+    Children: [
+VariableDeclarator@4:15
+      End: 15
+      Location: [1,4..15)
+      Start: 4
+      Children: [
+Identifier@4:5
+        End: 5
+        Location: [1,4..5)
+        Start: 4
+Literal@8:15
+        End: 15
+        Kind: RegExpLiteral
+        Location: [1,8..15)
+        ParseResult: Acornima.RegExpParseResult
+        RegExp: /re[/]/
+        Start: 8
+      ]
+    ]
+  ]
+@@@ source
+var q = a / b / c;
+@@@ outcome
+Program@0:19
+  End: 19
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+VariableDeclaration@0:18
+    End: 18
+    Kind: Var
+    Location: [1,0..18)
+    Children: [
+VariableDeclarator@4:17
+      End: 17
+      Location: [1,4..17)
+      Start: 4
+      Children: [
+Identifier@4:5
+        End: 5
+        Location: [1,4..5)
+        Start: 4
+BinaryExpression@8:17
+        End: 17
+        Location: [1,8..17)
+        Operator: Division
+        Start: 8
+        Children: [
+BinaryExpression@8:13
+          End: 13
+          Location: [1,8..13)
+          Operator: Division
+          Start: 8
+          Children: [
+Identifier@8:9
+            End: 9
+            Location: [1,8..9)
+            Start: 8
+Identifier@12:13
+            End: 13
+            Location: [1,12..13)
+            Start: 12
+          ]
+Identifier@16:17
+          End: 17
+          Location: [1,16..17)
+          Start: 16
+        ]
+      ]
+    ]
+  ]
+@@@ source
+var q = (a + b) / 2;
+@@@ outcome
+Program@0:21
+  End: 21
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+VariableDeclaration@0:20
+    End: 20
+    Kind: Var
+    Location: [1,0..20)
+    Children: [
+VariableDeclarator@4:19
+      End: 19
+      Location: [1,4..19)
+      Start: 4
+      Children: [
+Identifier@4:5
+        End: 5
+        Location: [1,4..5)
+        Start: 4
+BinaryExpression@8:19
+        End: 19
+        Location: [1,8..19)
+        Operator: Division
+        Start: 8
+        Children: [
+BinaryExpression@9:14
+          End: 14
+          Location: [1,9..14)
+          Operator: Addition
+          Start: 9
+          Children: [
+Identifier@9:10
+            End: 10
+            Location: [1,9..10)
+            Start: 9
+Identifier@13:14
+            End: 14
+            Location: [1,13..14)
+            Start: 13
+          ]
+Literal@18:19
+          End: 19
+          Kind: NumericLiteral
+          Location: [1,18..19)
+          Start: 18
+          Value: 2
+        ]
+      ]
+    ]
+  ]
+@@@ source
+var q = a++ / b;
+@@@ outcome
+Program@0:17
+  End: 17
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+VariableDeclaration@0:16
+    End: 16
+    Kind: Var
+    Location: [1,0..16)
+    Children: [
+VariableDeclarator@4:15
+      End: 15
+      Location: [1,4..15)
+      Start: 4
+      Children: [
+Identifier@4:5
+        End: 5
+        Location: [1,4..5)
+        Start: 4
+BinaryExpression@8:15
+        End: 15
+        Location: [1,8..15)
+        Operator: Division
+        Start: 8
+        Children: [
+UpdateExpression@8:11
+          End: 11
+          Location: [1,8..11)
+          Operator: Increment
+          Start: 8
+          Children: [
+Identifier@8:9
+            End: 9
+            Location: [1,8..9)
+            Start: 8
+          ]
+Identifier@14:15
+          End: 15
+          Location: [1,14..15)
+          Start: 14
+        ]
+      ]
+    ]
+  ]
+@@@ source
+var q = x[y] / 2;
+@@@ outcome
+Program@0:18
+  End: 18
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+VariableDeclaration@0:17
+    End: 17
+    Kind: Var
+    Location: [1,0..17)
+    Children: [
+VariableDeclarator@4:16
+      End: 16
+      Location: [1,4..16)
+      Start: 4
+      Children: [
+Identifier@4:5
+        End: 5
+        Location: [1,4..5)
+        Start: 4
+BinaryExpression@8:16
+        End: 16
+        Location: [1,8..16)
+        Operator: Division
+        Start: 8
+        Children: [
+MemberExpression@8:12
+          Computed: True
+          End: 12
+          Location: [1,8..12)
+          Start: 8
+          Children: [
+Identifier@8:9
+            End: 9
+            Location: [1,8..9)
+            Start: 8
+Identifier@10:11
+            End: 11
+            Location: [1,10..11)
+            Start: 10
+          ]
+Literal@15:16
+          End: 16
+          Kind: NumericLiteral
+          Location: [1,15..16)
+          Start: 15
+          Value: 2
+        ]
+      ]
+    ]
+  ]
+@@@ source
+var r = typeof /re/;
+@@@ outcome
+Program@0:21
+  End: 21
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+VariableDeclaration@0:20
+    End: 20
+    Kind: Var
+    Location: [1,0..20)
+    Children: [
+VariableDeclarator@4:19
+      End: 19
+      Location: [1,4..19)
+      Start: 4
+      Children: [
+Identifier@4:5
+        End: 5
+        Location: [1,4..5)
+        Start: 4
+UnaryExpression@8:19
+        End: 19
+        Location: [1,8..19)
+        Operator: TypeOf
+        Prefix: True
+        Start: 8
+        Children: [
+Literal@15:19
+          End: 19
+          Kind: RegExpLiteral
+          Location: [1,15..19)
+          ParseResult: Acornima.RegExpParseResult
+          RegExp: /re/
+          Start: 15
+        ]
+      ]
+    ]
+  ]
+@@@ source
+function f(){ return /re/; }
+@@@ outcome
+Program@0:29
+  End: 29
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+FunctionDeclaration@0:28
+    End: 28
+    Location: [1,0..28)
+    Children: [
+Identifier@9:10
+      End: 10
+      Location: [1,9..10)
+      Start: 9
+BlockStatement@12:28
+      End: 28
+      Location: [1,12..28)
+      Start: 12
+      Children: [
+ReturnStatement@14:26
+        End: 26
+        Location: [1,14..26)
+        Start: 14
+        Children: [
+Literal@21:25
+          End: 25
+          Kind: RegExpLiteral
+          Location: [1,21..25)
+          ParseResult: Acornima.RegExpParseResult
+          RegExp: /re/
+          Start: 21
+        ]
+      ]
+    ]
+  ]
+@@@ source
+var r = (0, /re/.test("x"));
+@@@ outcome
+Program@0:29
+  End: 29
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+VariableDeclaration@0:28
+    End: 28
+    Kind: Var
+    Location: [1,0..28)
+    Children: [
+VariableDeclarator@4:27
+      End: 27
+      Location: [1,4..27)
+      Start: 4
+      Children: [
+Identifier@4:5
+        End: 5
+        Location: [1,4..5)
+        Start: 4
+SequenceExpression@9:26
+        End: 26
+        Location: [1,9..26)
+        Start: 9
+        Children: [
+Literal@9:10
+          End: 10
+          Kind: NumericLiteral
+          Location: [1,9..10)
+          Start: 9
+CallExpression@12:26
+          End: 26
+          Location: [1,12..26)
+          Start: 12
+          Children: [
+MemberExpression@12:21
+            End: 21
+            Location: [1,12..21)
+            Start: 12
+            Children: [
+Literal@12:16
+              End: 16
+              Kind: RegExpLiteral
+              Location: [1,12..16)
+              ParseResult: Acornima.RegExpParseResult
+              RegExp: /re/
+              Start: 12
+Identifier@17:21
+              End: 21
+              Location: [1,17..21)
+              Start: 17
+            ]
+Literal@22:25
+            End: 25
+            Kind: StringLiteral
+            Location: [1,22..25)
+            Start: 22
+          ]
+        ]
+      ]
+    ]
+  ]
+@@@ source
+if (a) /re/.test(b);
+@@@ outcome
+Program@0:21
+  End: 21
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+IfStatement@0:20
+    End: 20
+    Location: [1,0..20)
+    Children: [
+Identifier@4:5
+      End: 5
+      Location: [1,4..5)
+      Start: 4
+ExpressionStatement@7:20
+      End: 20
+      Location: [1,7..20)
+      Start: 7
+      Children: [
+CallExpression@7:19
+        End: 19
+        Location: [1,7..19)
+        Start: 7
+        Children: [
+MemberExpression@7:16
+          End: 16
+          Location: [1,7..16)
+          Start: 7
+          Children: [
+Literal@7:11
+            End: 11
+            Kind: RegExpLiteral
+            Location: [1,7..11)
+            ParseResult: Acornima.RegExpParseResult
+            RegExp: /re/
+            Start: 7
+Identifier@12:16
+            End: 16
+            Location: [1,12..16)
+            Start: 12
+          ]
+Identifier@17:18
+          End: 18
+          Location: [1,17..18)
+          Start: 17
+        ]
+      ]
+    ]
+  ]
+@@@ source
+var $x_1 = 1, é = 2;
+@@@ outcome
+Program@0:21
+  End: 21
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+VariableDeclaration@0:20
+    End: 20
+    Kind: Var
+    Location: [1,0..20)
+    Children: [
+VariableDeclarator@4:12
+      End: 12
+      Location: [1,4..12)
+      Start: 4
+      Children: [
+Identifier@4:8
+        End: 8
+        Location: [1,4..8)
+        Start: 4
+Literal@11:12
+        End: 12
+        Kind: NumericLiteral
+        Location: [1,11..12)
+        Start: 11
+        Value: 1
+      ]
+VariableDeclarator@14:19
+      End: 19
+      Location: [1,14..19)
+      Start: 14
+      Children: [
+Identifier@14:15
+        End: 15
+        Location: [1,14..15)
+        Start: 14
+Literal@18:19
+        End: 19
+        Kind: NumericLiteral
+        Location: [1,18..19)
+        Start: 18
+        Value: 2
+      ]
+    ]
+  ]
+@@@ source
+var \u0069d = 3;
+@@@ outcome
+Program@0:17
+  End: 17
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+VariableDeclaration@0:16
+    End: 16
+    Kind: Var
+    Location: [1,0..16)
+    Children: [
+VariableDeclarator@4:15
+      End: 15
+      Location: [1,4..15)
+      Start: 4
+      Children: [
+Identifier@4:11
+        End: 11
+        Location: [1,4..11)
+        Start: 4
+Literal@14:15
+        End: 15
+        Kind: NumericLiteral
+        Location: [1,14..15)
+        Start: 14
+        Value: 3
+      ]
+    ]
+  ]
+@@@ source
+var let = 1;
+@@@ outcome
+Program@0:13
+  End: 13
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+VariableDeclaration@0:12
+    End: 12
+    Kind: Var
+    Location: [1,0..12)
+    Children: [
+VariableDeclarator@4:11
+      End: 11
+      Location: [1,4..11)
+      Start: 4
+      Children: [
+Identifier@4:7
+        End: 7
+        Location: [1,4..7)
+        Start: 4
+Literal@10:11
+        End: 11
+        Kind: NumericLiteral
+        Location: [1,10..11)
+        Start: 10
+        Value: 1
+      ]
+    ]
+  ]
+@@@ source
+var undefined = 1;
+@@@ outcome
+Program@0:19
+  End: 19
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+VariableDeclaration@0:18
+    End: 18
+    Kind: Var
+    Location: [1,0..18)
+    Children: [
+VariableDeclarator@4:17
+      End: 17
+      Location: [1,4..17)
+      Start: 4
+      Children: [
+Identifier@4:13
+        End: 13
+        Location: [1,4..13)
+        Start: 4
+Literal@16:17
+        End: 17
+        Kind: NumericLiteral
+        Location: [1,16..17)
+        Start: 16
+        Value: 1
+      ]
+    ]
+  ]
+@@@ source
+function f(){
+return
+1;
+}
+@@@ outcome
+Program@0:26
+  End: 26
+  Location: [1..5,0)
+  SourceType: Script
+  Children: [
+FunctionDeclaration@0:25
+    End: 25
+    Location: [1,0..4,1)
+    Children: [
+Identifier@9:10
+      End: 10
+      Location: [1,9..10)
+      Start: 9
+BlockStatement@12:25
+      End: 25
+      Location: [1,12..4,1)
+      Start: 12
+      Children: [
+ReturnStatement@14:20
+        End: 20
+        Location: [2,0..6)
+        Start: 14
+ExpressionStatement@21:23
+        End: 23
+        Location: [3,0..2)
+        Start: 21
+        Children: [
+Literal@21:22
+          End: 22
+          Kind: NumericLiteral
+          Location: [3,0..1)
+          Start: 21
+          Value: 1
+        ]
+      ]
+    ]
+  ]
+@@@ source
+a = b
+(c)();
+@@@ outcome
+Program@0:13
+  End: 13
+  Location: [1..3,0)
+  SourceType: Script
+  Children: [
+ExpressionStatement@0:12
+    End: 12
+    Location: [1,0..2,6)
+    Children: [
+AssignmentExpression@0:11
+      End: 11
+      Location: [1,0..2,5)
+      Operator: Assignment
+      Children: [
+Identifier@0:1
+        End: 1
+        Location: [1,0..1)
+CallExpression@4:11
+        End: 11
+        Location: [1,4..2,5)
+        Start: 4
+        Children: [
+CallExpression@4:9
+          End: 9
+          Location: [1,4..2,3)
+          Start: 4
+          Children: [
+Identifier@4:5
+            End: 5
+            Location: [1,4..5)
+            Start: 4
+Identifier@7:8
+            End: 8
+            Location: [2,1..2)
+            Start: 7
+          ]
+        ]
+      ]
+    ]
+  ]
+@@@ source
+a = b;
+(c)();
+@@@ outcome
+Program@0:14
+  End: 14
+  Location: [1..3,0)
+  SourceType: Script
+  Children: [
+ExpressionStatement@0:6
+    End: 6
+    Location: [1,0..6)
+    Children: [
+AssignmentExpression@0:5
+      End: 5
+      Location: [1,0..5)
+      Operator: Assignment
+      Children: [
+Identifier@0:1
+        End: 1
+        Location: [1,0..1)
+Identifier@4:5
+        End: 5
+        Location: [1,4..5)
+        Start: 4
+      ]
+    ]
+ExpressionStatement@7:13
+    End: 13
+    Location: [2,0..6)
+    Start: 7
+    Children: [
+CallExpression@7:12
+      End: 12
+      Location: [2,0..5)
+      Start: 7
+      Children: [
+Identifier@8:9
+        End: 9
+        Location: [2,1..2)
+        Start: 8
+      ]
+    ]
+  ]
+@@@ source
+function g(){
+throw
+new Error();
+}
+@@@ outcome
+error: Illegal newline after throw (2:6) at 2:5
+@@@ source
+let x =
+()=>1;
+@@@ outcome
+Program@0:15
+  End: 15
+  Location: [1..3,0)
+  SourceType: Script
+  Children: [
+VariableDeclaration@0:14
+    End: 14
+    Kind: Let
+    Location: [1,0..2,6)
+    Children: [
+VariableDeclarator@4:13
+      End: 13
+      Location: [1,4..2,5)
+      Start: 4
+      Children: [
+Identifier@4:5
+        End: 5
+        Location: [1,4..5)
+        Start: 4
+ArrowFunctionExpression@8:13
+        End: 13
+        Expression: True
+        Location: [2,0..5)
+        Start: 8
+        Children: [
+Literal@12:13
+          End: 13
+          Kind: NumericLiteral
+          Location: [2,4..5)
+          Start: 12
+          Value: 1
+        ]
+      ]
+    ]
+  ]
+@@@ source
+a++
+++b;
+@@@ outcome
+Program@0:9
+  End: 9
+  Location: [1..3,0)
+  SourceType: Script
+  Children: [
+ExpressionStatement@0:3
+    End: 3
+    Location: [1,0..3)
+    Children: [
+UpdateExpression@0:3
+      End: 3
+      Location: [1,0..3)
+      Operator: Increment
+      Children: [
+Identifier@0:1
+        End: 1
+        Location: [1,0..1)
+      ]
+    ]
+ExpressionStatement@4:8
+    End: 8
+    Location: [2,0..4)
+    Start: 4
+    Children: [
+UpdateExpression@4:7
+      End: 7
+      Location: [2,0..3)
+      Operator: Increment
+      Prefix: True
+      Start: 4
+      Children: [
+Identifier@6:7
+        End: 7
+        Location: [2,2..3)
+        Start: 6
+      ]
+    ]
+  ]
+@@@ source
+outer: for(;;) { for(;;) { continue outer; } }
+@@@ outcome
+Program@0:47
+  End: 47
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+LabeledStatement@0:46
+    End: 46
+    Location: [1,0..46)
+    Children: [
+Identifier@0:5
+      End: 5
+      Location: [1,0..5)
+ForStatement@7:46
+      End: 46
+      Location: [1,7..46)
+      Start: 7
+      Children: [
+BlockStatement@15:46
+        End: 46
+        Location: [1,15..46)
+        Start: 15
+        Children: [
+ForStatement@17:44
+          End: 44
+          Location: [1,17..44)
+          Start: 17
+          Children: [
+BlockStatement@25:44
+            End: 44
+            Location: [1,25..44)
+            Start: 25
+            Children: [
+ContinueStatement@27:42
+              End: 42
+              Location: [1,27..42)
+              Start: 27
+              Children: [
+Identifier@36:41
+                End: 41
+                Location: [1,36..41)
+                Start: 36
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  ]
+@@@ source
+if (a) b; else ;
+@@@ outcome
+Program@0:17
+  End: 17
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+IfStatement@0:16
+    End: 16
+    Location: [1,0..16)
+    Children: [
+Identifier@4:5
+      End: 5
+      Location: [1,4..5)
+      Start: 4
+ExpressionStatement@7:9
+      End: 9
+      Location: [1,7..9)
+      Start: 7
+      Children: [
+Identifier@7:8
+        End: 8
+        Location: [1,7..8)
+        Start: 7
+      ]
+EmptyStatement@15:16
+      End: 16
+      Location: [1,15..16)
+      Start: 15
+    ]
+  ]
+@@@ source
+do x(); while (a)
+@@@ outcome
+Program@0:18
+  End: 18
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+DoWhileStatement@0:17
+    End: 17
+    Location: [1,0..17)
+    Children: [
+ExpressionStatement@3:7
+      End: 7
+      Location: [1,3..7)
+      Start: 3
+      Children: [
+CallExpression@3:6
+        End: 6
+        Location: [1,3..6)
+        Start: 3
+        Children: [
+Identifier@3:4
+          End: 4
+          Location: [1,3..4)
+          Start: 3
+        ]
+      ]
+Identifier@15:16
+      End: 16
+      Location: [1,15..16)
+      Start: 15
+    ]
+  ]
+@@@ source
+for (var i = 0, j = 1; i < 10; ++i, --j) {}
+@@@ outcome
+Program@0:44
+  End: 44
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+ForStatement@0:43
+    End: 43
+    Location: [1,0..43)
+    Children: [
+VariableDeclaration@5:21
+      End: 21
+      Kind: Var
+      Location: [1,5..21)
+      Start: 5
+      Children: [
+VariableDeclarator@9:14
+        End: 14
+        Location: [1,9..14)
+        Start: 9
+        Children: [
+Identifier@9:10
+          End: 10
+          Location: [1,9..10)
+          Start: 9
+Literal@13:14
+          End: 14
+          Kind: NumericLiteral
+          Location: [1,13..14)
+          Start: 13
+        ]
+VariableDeclarator@16:21
+        End: 21
+        Location: [1,16..21)
+        Start: 16
+        Children: [
+Identifier@16:17
+          End: 17
+          Location: [1,16..17)
+          Start: 16
+Literal@20:21
+          End: 21
+          Kind: NumericLiteral
+          Location: [1,20..21)
+          Start: 20
+          Value: 1
+        ]
+      ]
+BinaryExpression@23:29
+      End: 29
+      Location: [1,23..29)
+      Operator: LessThan
+      Start: 23
+      Children: [
+Identifier@23:24
+        End: 24
+        Location: [1,23..24)
+        Start: 23
+Literal@27:29
+        End: 29
+        Kind: NumericLiteral
+        Location: [1,27..29)
+        Start: 27
+        Value: 10
+      ]
+SequenceExpression@31:39
+      End: 39
+      Location: [1,31..39)
+      Start: 31
+      Children: [
+UpdateExpression@31:34
+        End: 34
+        Location: [1,31..34)
+        Operator: Increment
+        Prefix: True
+        Start: 31
+        Children: [
+Identifier@33:34
+          End: 34
+          Location: [1,33..34)
+          Start: 33
+        ]
+UpdateExpression@36:39
+        End: 39
+        Location: [1,36..39)
+        Operator: Decrement
+        Prefix: True
+        Start: 36
+        Children: [
+Identifier@38:39
+          End: 39
+          Location: [1,38..39)
+          Start: 38
+        ]
+      ]
+BlockStatement@41:43
+      End: 43
+      Location: [1,41..43)
+      Start: 41
+    ]
+  ]
+@@@ source
+for (var x in a) ;
+@@@ outcome
+Program@0:19
+  End: 19
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+ForInStatement@0:18
+    End: 18
+    Location: [1,0..18)
+    Children: [
+VariableDeclaration@5:10
+      End: 10
+      Kind: Var
+      Location: [1,5..10)
+      Start: 5
+      Children: [
+VariableDeclarator@9:10
+        End: 10
+        Location: [1,9..10)
+        Start: 9
+        Children: [
+Identifier@9:10
+          End: 10
+          Location: [1,9..10)
+          Start: 9
+        ]
+      ]
+Identifier@14:15
+      End: 15
+      Location: [1,14..15)
+      Start: 14
+EmptyStatement@17:18
+      End: 18
+      Location: [1,17..18)
+      Start: 17
+    ]
+  ]
+@@@ source
+for (var x = 1 in a) ;
+@@@ outcome
+Program@0:23
+  End: 23
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+ForInStatement@0:22
+    End: 22
+    Location: [1,0..22)
+    Children: [
+VariableDeclaration@5:14
+      End: 14
+      Kind: Var
+      Location: [1,5..14)
+      Start: 5
+      Children: [
+VariableDeclarator@9:14
+        End: 14
+        Location: [1,9..14)
+        Start: 9
+        Children: [
+Identifier@9:10
+          End: 10
+          Location: [1,9..10)
+          Start: 9
+Literal@13:14
+          End: 14
+          Kind: NumericLiteral
+          Location: [1,13..14)
+          Start: 13
+          Value: 1
+        ]
+      ]
+Identifier@18:19
+      End: 19
+      Location: [1,18..19)
+      Start: 18
+EmptyStatement@21:22
+      End: 22
+      Location: [1,21..22)
+      Start: 21
+    ]
+  ]
+@@@ source
+for (var x = (1 in a); ;) ;
+@@@ outcome
+Program@0:28
+  End: 28
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+ForStatement@0:27
+    End: 27
+    Location: [1,0..27)
+    Children: [
+VariableDeclaration@5:21
+      End: 21
+      Kind: Var
+      Location: [1,5..21)
+      Start: 5
+      Children: [
+VariableDeclarator@9:21
+        End: 21
+        Location: [1,9..21)
+        Start: 9
+        Children: [
+Identifier@9:10
+          End: 10
+          Location: [1,9..10)
+          Start: 9
+BinaryExpression@14:20
+          End: 20
+          Location: [1,14..20)
+          Operator: In
+          Start: 14
+          Children: [
+Literal@14:15
+            End: 15
+            Kind: NumericLiteral
+            Location: [1,14..15)
+            Start: 14
+            Value: 1
+Identifier@19:20
+            End: 20
+            Location: [1,19..20)
+            Start: 19
+          ]
+        ]
+      ]
+EmptyStatement@26:27
+      End: 27
+      Location: [1,26..27)
+      Start: 26
+    ]
+  ]
+@@@ source
+for (const v of list) ;
+@@@ outcome
+Program@0:24
+  End: 24
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+ForOfStatement@0:23
+    End: 23
+    Location: [1,0..23)
+    Children: [
+VariableDeclaration@5:12
+      End: 12
+      Kind: Const
+      Location: [1,5..12)
+      Start: 5
+      Children: [
+VariableDeclarator@11:12
+        End: 12
+        Location: [1,11..12)
+        Start: 11
+        Children: [
+Identifier@11:12
+          End: 12
+          Location: [1,11..12)
+          Start: 11
+        ]
+      ]
+Identifier@16:20
+      End: 20
+      Location: [1,16..20)
+      Start: 16
+EmptyStatement@22:23
+      End: 23
+      Location: [1,22..23)
+      Start: 22
+    ]
+  ]
+@@@ source
+async function f(){ for await (const v of list) ; }
+@@@ outcome
+Program@0:52
+  End: 52
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+FunctionDeclaration@0:51
+    Async: True
+    End: 51
+    Location: [1,0..51)
+    Children: [
+Identifier@15:16
+      End: 16
+      Location: [1,15..16)
+      Start: 15
+BlockStatement@18:51
+      End: 51
+      Location: [1,18..51)
+      Start: 18
+      Children: [
+ForOfStatement@20:49
+        Await: True
+        End: 49
+        Location: [1,20..49)
+        Start: 20
+        Children: [
+VariableDeclaration@31:38
+          End: 38
+          Kind: Const
+          Location: [1,31..38)
+          Start: 31
+          Children: [
+VariableDeclarator@37:38
+            End: 38
+            Location: [1,37..38)
+            Start: 37
+            Children: [
+Identifier@37:38
+              End: 38
+              Location: [1,37..38)
+              Start: 37
+            ]
+          ]
+Identifier@42:46
+          End: 46
+          Location: [1,42..46)
+          Start: 42
+EmptyStatement@48:49
+          End: 49
+          Location: [1,48..49)
+          Start: 48
+        ]
+      ]
+    ]
+  ]
+@@@ source
+if (a) { function m(){} }
+@@@ outcome
+Program@0:26
+  End: 26
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+IfStatement@0:25
+    End: 25
+    Location: [1,0..25)
+    Children: [
+Identifier@4:5
+      End: 5
+      Location: [1,4..5)
+      Start: 4
+BlockStatement@7:25
+      End: 25
+      Location: [1,7..25)
+      Start: 7
+      Children: [
+FunctionDeclaration@9:23
+        End: 23
+        Location: [1,9..23)
+        Start: 9
+        Children: [
+Identifier@18:19
+          End: 19
+          Location: [1,18..19)
+          Start: 18
+BlockStatement@21:23
+          End: 23
+          Location: [1,21..23)
+          Start: 21
+        ]
+      ]
+    ]
+  ]
+@@@ source
+var f = () => {}
+@@@ outcome
+Program@0:17
+  End: 17
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+VariableDeclaration@0:16
+    End: 16
+    Kind: Var
+    Location: [1,0..16)
+    Children: [
+VariableDeclarator@4:16
+      End: 16
+      Location: [1,4..16)
+      Start: 4
+      Children: [
+Identifier@4:5
+        End: 5
+        Location: [1,4..5)
+        Start: 4
+ArrowFunctionExpression@8:16
+        End: 16
+        Location: [1,8..16)
+        Start: 8
+        Children: [
+BlockStatement@14:16
+          End: 16
+          Location: [1,14..16)
+          Start: 14
+        ]
+      ]
+    ]
+  ]
+@@@ source
+var f = ({a, b}) => 1
+@@@ outcome
+Program@0:22
+  End: 22
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+VariableDeclaration@0:21
+    End: 21
+    Kind: Var
+    Location: [1,0..21)
+    Children: [
+VariableDeclarator@4:21
+      End: 21
+      Location: [1,4..21)
+      Start: 4
+      Children: [
+Identifier@4:5
+        End: 5
+        Location: [1,4..5)
+        Start: 4
+ArrowFunctionExpression@8:21
+        End: 21
+        Expression: True
+        Location: [1,8..21)
+        Start: 8
+        Children: [
+ObjectPattern@9:15
+          End: 15
+          Location: [1,9..15)
+          Start: 9
+          Children: [
+Property@10:11
+            End: 11
+            Kind: Init
+            Location: [1,10..11)
+            Shorthand: True
+            Start: 10
+            Children: [
+Identifier@10:11
+              End: 11
+              Location: [1,10..11)
+              Start: 10
+            ]
+Property@13:14
+            End: 14
+            Kind: Init
+            Location: [1,13..14)
+            Shorthand: True
+            Start: 13
+            Children: [
+Identifier@13:14
+              End: 14
+              Location: [1,13..14)
+              Start: 13
+            ]
+          ]
+Literal@20:21
+          End: 21
+          Kind: NumericLiteral
+          Location: [1,20..21)
+          Start: 20
+          Value: 1
+        ]
+      ]
+    ]
+  ]
+@@@ source
+var f = (a, b) => ({ c: a })
+@@@ outcome
+Program@0:29
+  End: 29
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+VariableDeclaration@0:28
+    End: 28
+    Kind: Var
+    Location: [1,0..28)
+    Children: [
+VariableDeclarator@4:28
+      End: 28
+      Location: [1,4..28)
+      Start: 4
+      Children: [
+Identifier@4:5
+        End: 5
+        Location: [1,4..5)
+        Start: 4
+ArrowFunctionExpression@8:28
+        End: 28
+        Expression: True
+        Location: [1,8..28)
+        Start: 8
+        Children: [
+Identifier@9:10
+          End: 10
+          Location: [1,9..10)
+          Start: 9
+Identifier@12:13
+          End: 13
+          Location: [1,12..13)
+          Start: 12
+ObjectExpression@19:27
+          End: 27
+          Location: [1,19..27)
+          Start: 19
+          Children: [
+Property@21:25
+            End: 25
+            Kind: Init
+            Location: [1,21..25)
+            Start: 21
+            Children: [
+Identifier@21:22
+              End: 22
+              Location: [1,21..22)
+              Start: 21
+Identifier@24:25
+              End: 25
+              Location: [1,24..25)
+              Start: 24
+            ]
+          ]
+        ]
+      ]
+    ]
+  ]
+@@@ source
+var f = a => a; var g = (a) => a;
+@@@ outcome
+Program@0:34
+  End: 34
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+VariableDeclaration@0:15
+    End: 15
+    Kind: Var
+    Location: [1,0..15)
+    Children: [
+VariableDeclarator@4:14
+      End: 14
+      Location: [1,4..14)
+      Start: 4
+      Children: [
+Identifier@4:5
+        End: 5
+        Location: [1,4..5)
+        Start: 4
+ArrowFunctionExpression@8:14
+        End: 14
+        Expression: True
+        Location: [1,8..14)
+        Start: 8
+        Children: [
+Identifier@8:9
+          End: 9
+          Location: [1,8..9)
+          Start: 8
+Identifier@13:14
+          End: 14
+          Location: [1,13..14)
+          Start: 13
+        ]
+      ]
+    ]
+VariableDeclaration@16:33
+    End: 33
+    Kind: Var
+    Location: [1,16..33)
+    Start: 16
+    Children: [
+VariableDeclarator@20:32
+      End: 32
+      Location: [1,20..32)
+      Start: 20
+      Children: [
+Identifier@20:21
+        End: 21
+        Location: [1,20..21)
+        Start: 20
+ArrowFunctionExpression@24:32
+        End: 32
+        Expression: True
+        Location: [1,24..32)
+        Start: 24
+        Children: [
+Identifier@25:26
+          End: 26
+          Location: [1,25..26)
+          Start: 25
+Identifier@31:32
+          End: 32
+          Location: [1,31..32)
+          Start: 31
+        ]
+      ]
+    ]
+  ]
+@@@ source
+var v = a?.b?.[c]?.(d);
+@@@ outcome
+Program@0:24
+  End: 24
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+VariableDeclaration@0:23
+    End: 23
+    Kind: Var
+    Location: [1,0..23)
+    Children: [
+VariableDeclarator@4:22
+      End: 22
+      Location: [1,4..22)
+      Start: 4
+      Children: [
+Identifier@4:5
+        End: 5
+        Location: [1,4..5)
+        Start: 4
+ChainExpression@8:22
+        End: 22
+        Location: [1,8..22)
+        Start: 8
+        Children: [
+CallExpression@8:22
+          End: 22
+          Location: [1,8..22)
+          Optional: True
+          Start: 8
+          Children: [
+MemberExpression@8:17
+            Computed: True
+            End: 17
+            Location: [1,8..17)
+            Optional: True
+            Start: 8
+            Children: [
+MemberExpression@8:12
+              End: 12
+              Location: [1,8..12)
+              Optional: True
+              Start: 8
+              Children: [
+Identifier@8:9
+                End: 9
+                Location: [1,8..9)
+                Start: 8
+Identifier@11:12
+                End: 12
+                Location: [1,11..12)
+                Start: 11
+              ]
+Identifier@15:16
+              End: 16
+              Location: [1,15..16)
+              Start: 15
+            ]
+Identifier@20:21
+            End: 21
+            Location: [1,20..21)
+            Start: 20
+          ]
+        ]
+      ]
+    ]
+  ]
+@@@ source
+a?.b = c;
+@@@ outcome
+error: Invalid left-hand side in assignment (1:1) at 1:0
+@@@ source
+var v = a ?? b;
+@@@ outcome
+Program@0:16
+  End: 16
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+VariableDeclaration@0:15
+    End: 15
+    Kind: Var
+    Location: [1,0..15)
+    Children: [
+VariableDeclarator@4:14
+      End: 14
+      Location: [1,4..14)
+      Start: 4
+      Children: [
+Identifier@4:5
+        End: 5
+        Location: [1,4..5)
+        Start: 4
+LogicalExpression@8:14
+        End: 14
+        Location: [1,8..14)
+        Operator: NullishCoalescing
+        Start: 8
+        Children: [
+Identifier@8:9
+          End: 9
+          Location: [1,8..9)
+          Start: 8
+Identifier@13:14
+          End: 14
+          Location: [1,13..14)
+          Start: 13
+        ]
+      ]
+    ]
+  ]
+@@@ source
+var w = a ?? b || c;
+@@@ outcome
+error: Unexpected token '||' (1:16) at 1:15
+@@@ source
+var [a, , b = 2, ...rest] = arr;
+@@@ outcome
+Program@0:33
+  End: 33
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+VariableDeclaration@0:32
+    End: 32
+    Kind: Var
+    Location: [1,0..32)
+    Children: [
+VariableDeclarator@4:31
+      End: 31
+      Location: [1,4..31)
+      Start: 4
+      Children: [
+ArrayPattern@4:25
+        End: 25
+        Location: [1,4..25)
+        Start: 4
+        Children: [
+Identifier@5:6
+          End: 6
+          Location: [1,5..6)
+          Start: 5
+AssignmentPattern@10:15
+          End: 15
+          Location: [1,10..15)
+          Start: 10
+          Children: [
+Identifier@10:11
+            End: 11
+            Location: [1,10..11)
+            Start: 10
+Literal@14:15
+            End: 15
+            Kind: NumericLiteral
+            Location: [1,14..15)
+            Start: 14
+            Value: 2
+          ]
+RestElement@17:24
+          End: 24
+          Location: [1,17..24)
+          Start: 17
+          Children: [
+Identifier@20:24
+            End: 24
+            Location: [1,20..24)
+            Start: 20
+          ]
+        ]
+Identifier@28:31
+        End: 31
+        Location: [1,28..31)
+        Start: 28
+      ]
+    ]
+  ]
+@@@ source
+var {p, q: [r], ...others} = obj;
+@@@ outcome
+Program@0:34
+  End: 34
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+VariableDeclaration@0:33
+    End: 33
+    Kind: Var
+    Location: [1,0..33)
+    Children: [
+VariableDeclarator@4:32
+      End: 32
+      Location: [1,4..32)
+      Start: 4
+      Children: [
+ObjectPattern@4:26
+        End: 26
+        Location: [1,4..26)
+        Start: 4
+        Children: [
+Property@5:6
+          End: 6
+          Kind: Init
+          Location: [1,5..6)
+          Shorthand: True
+          Start: 5
+          Children: [
+Identifier@5:6
+            End: 6
+            Location: [1,5..6)
+            Start: 5
+          ]
+Property@8:14
+          End: 14
+          Kind: Init
+          Location: [1,8..14)
+          Start: 8
+          Children: [
+Identifier@8:9
+            End: 9
+            Location: [1,8..9)
+            Start: 8
+ArrayPattern@11:14
+            End: 14
+            Location: [1,11..14)
+            Start: 11
+            Children: [
+Identifier@12:13
+              End: 13
+              Location: [1,12..13)
+              Start: 12
+            ]
+          ]
+RestElement@16:25
+          End: 25
+          Location: [1,16..25)
+          Start: 16
+          Children: [
+Identifier@19:25
+            End: 25
+            Location: [1,19..25)
+            Start: 19
+          ]
+        ]
+Identifier@29:32
+        End: 32
+        Location: [1,29..32)
+        Start: 29
+      ]
+    ]
+  ]
+@@@ source
+var o = {...src, k: 1, m() {}, get n(){ return 1; }, set n(v) {}, __proto__: 1};
+@@@ outcome
+Program@0:81
+  End: 81
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+VariableDeclaration@0:80
+    End: 80
+    Kind: Var
+    Location: [1,0..80)
+    Children: [
+VariableDeclarator@4:79
+      End: 79
+      Location: [1,4..79)
+      Start: 4
+      Children: [
+Identifier@4:5
+        End: 5
+        Location: [1,4..5)
+        Start: 4
+ObjectExpression@8:79
+        End: 79
+        Location: [1,8..79)
+        Start: 8
+        Children: [
+SpreadElement@9:15
+          End: 15
+          Location: [1,9..15)
+          Start: 9
+          Children: [
+Identifier@12:15
+            End: 15
+            Location: [1,12..15)
+            Start: 12
+          ]
+Property@17:21
+          End: 21
+          Kind: Init
+          Location: [1,17..21)
+          Start: 17
+          Children: [
+Identifier@17:18
+            End: 18
+            Location: [1,17..18)
+            Start: 17
+Literal@20:21
+            End: 21
+            Kind: NumericLiteral
+            Location: [1,20..21)
+            Start: 20
+            Value: 1
+          ]
+Property@23:29
+          End: 29
+          Kind: Init
+          Location: [1,23..29)
+          Method: True
+          Start: 23
+          Children: [
+Identifier@23:24
+            End: 24
+            Location: [1,23..24)
+            Start: 23
+FunctionExpression@24:29
+            End: 29
+            Location: [1,24..29)
+            Start: 24
+            Children: [
+BlockStatement@27:29
+              End: 29
+              Location: [1,27..29)
+              Start: 27
+            ]
+          ]
+Property@31:51
+          End: 51
+          Kind: Get
+          Location: [1,31..51)
+          Start: 31
+          Children: [
+Identifier@35:36
+            End: 36
+            Location: [1,35..36)
+            Start: 35
+FunctionExpression@36:51
+            End: 51
+            Location: [1,36..51)
+            Start: 36
+            Children: [
+BlockStatement@38:51
+              End: 51
+              Location: [1,38..51)
+              Start: 38
+              Children: [
+ReturnStatement@40:49
+                End: 49
+                Location: [1,40..49)
+                Start: 40
+                Children: [
+Literal@47:48
+                  End: 48
+                  Kind: NumericLiteral
+                  Location: [1,47..48)
+                  Start: 47
+                  Value: 1
+                ]
+              ]
+            ]
+          ]
+Property@53:64
+          End: 64
+          Kind: Set
+          Location: [1,53..64)
+          Start: 53
+          Children: [
+Identifier@57:58
+            End: 58
+            Location: [1,57..58)
+            Start: 57
+FunctionExpression@58:64
+            End: 64
+            Location: [1,58..64)
+            Start: 58
+            Children: [
+Identifier@59:60
+              End: 60
+              Location: [1,59..60)
+              Start: 59
+BlockStatement@62:64
+              End: 64
+              Location: [1,62..64)
+              Start: 62
+            ]
+          ]
+Property@66:78
+          End: 78
+          Kind: Init
+          Location: [1,66..78)
+          Start: 66
+          Children: [
+Identifier@66:75
+            End: 75
+            Location: [1,66..75)
+            Start: 66
+Literal@77:78
+            End: 78
+            Kind: NumericLiteral
+            Location: [1,77..78)
+            Start: 77
+            Value: 1
+          ]
+        ]
+      ]
+    ]
+  ]
+@@@ source
+function p(a = 1, b = a, ...args) {}
+@@@ outcome
+Program@0:37
+  End: 37
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+FunctionDeclaration@0:36
+    End: 36
+    Location: [1,0..36)
+    Children: [
+Identifier@9:10
+      End: 10
+      Location: [1,9..10)
+      Start: 9
+AssignmentPattern@11:16
+      End: 16
+      Location: [1,11..16)
+      Start: 11
+      Children: [
+Identifier@11:12
+        End: 12
+        Location: [1,11..12)
+        Start: 11
+Literal@15:16
+        End: 16
+        Kind: NumericLiteral
+        Location: [1,15..16)
+        Start: 15
+        Value: 1
+      ]
+AssignmentPattern@18:23
+      End: 23
+      Location: [1,18..23)
+      Start: 18
+      Children: [
+Identifier@18:19
+        End: 19
+        Location: [1,18..19)
+        Start: 18
+Identifier@22:23
+        End: 23
+        Location: [1,22..23)
+        Start: 22
+      ]
+RestElement@25:32
+      End: 32
+      Location: [1,25..32)
+      Start: 25
+      Children: [
+Identifier@28:32
+        End: 32
+        Location: [1,28..32)
+        Start: 28
+      ]
+BlockStatement@34:36
+      End: 36
+      Location: [1,34..36)
+      Start: 34
+    ]
+  ]
+@@@ source
+var t = a ? b : c ? d : e;
+@@@ outcome
+Program@0:27
+  End: 27
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+VariableDeclaration@0:26
+    End: 26
+    Kind: Var
+    Location: [1,0..26)
+    Children: [
+VariableDeclarator@4:25
+      End: 25
+      Location: [1,4..25)
+      Start: 4
+      Children: [
+Identifier@4:5
+        End: 5
+        Location: [1,4..5)
+        Start: 4
+ConditionalExpression@8:25
+        End: 25
+        Location: [1,8..25)
+        Start: 8
+        Children: [
+Identifier@8:9
+          End: 9
+          Location: [1,8..9)
+          Start: 8
+Identifier@12:13
+          End: 13
+          Location: [1,12..13)
+          Start: 12
+ConditionalExpression@16:25
+          End: 25
+          Location: [1,16..25)
+          Start: 16
+          Children: [
+Identifier@16:17
+            End: 17
+            Location: [1,16..17)
+            Start: 16
+Identifier@20:21
+            End: 21
+            Location: [1,20..21)
+            Start: 20
+Identifier@24:25
+            End: 25
+            Location: [1,24..25)
+            Start: 24
+          ]
+        ]
+      ]
+    ]
+  ]
+@@@ source
+var u = a ** b ** c;
+@@@ outcome
+Program@0:21
+  End: 21
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+VariableDeclaration@0:20
+    End: 20
+    Kind: Var
+    Location: [1,0..20)
+    Children: [
+VariableDeclarator@4:19
+      End: 19
+      Location: [1,4..19)
+      Start: 4
+      Children: [
+Identifier@4:5
+        End: 5
+        Location: [1,4..5)
+        Start: 4
+BinaryExpression@8:19
+        End: 19
+        Location: [1,8..19)
+        Operator: Exponentiation
+        Start: 8
+        Children: [
+Identifier@8:9
+          End: 9
+          Location: [1,8..9)
+          Start: 8
+BinaryExpression@13:19
+          End: 19
+          Location: [1,13..19)
+          Operator: Exponentiation
+          Start: 13
+          Children: [
+Identifier@13:14
+            End: 14
+            Location: [1,13..14)
+            Start: 13
+Identifier@18:19
+            End: 19
+            Location: [1,18..19)
+            Start: 18
+          ]
+        ]
+      ]
+    ]
+  ]
+@@@ source
+var u = -a ** 2;
+@@@ outcome
+error: Unary operator used immediately before exponentiation expression. Parenthesis must be used to disambiguate operator precedence (1:12) at 1:11
+@@@ source
+new new C(1)(2);
+@@@ outcome
+Program@0:17
+  End: 17
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+ExpressionStatement@0:16
+    End: 16
+    Location: [1,0..16)
+    Children: [
+NewExpression@0:15
+      End: 15
+      Location: [1,0..15)
+      Children: [
+NewExpression@4:12
+        End: 12
+        Location: [1,4..12)
+        Start: 4
+        Children: [
+Identifier@8:9
+          End: 9
+          Location: [1,8..9)
+          Start: 8
+Literal@10:11
+          End: 11
+          Kind: NumericLiteral
+          Location: [1,10..11)
+          Start: 10
+          Value: 1
+        ]
+Literal@13:14
+        End: 14
+        Kind: NumericLiteral
+        Location: [1,13..14)
+        Start: 13
+        Value: 2
+      ]
+    ]
+  ]
+@@@ source
+import("m").then(x => x);
+@@@ outcome
+Program@0:26
+  End: 26
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+ExpressionStatement@0:25
+    End: 25
+    Location: [1,0..25)
+    Children: [
+CallExpression@0:24
+      End: 24
+      Location: [1,0..24)
+      Children: [
+MemberExpression@0:16
+        End: 16
+        Location: [1,0..16)
+        Children: [
+ImportExpression@0:11
+          End: 11
+          Location: [1,0..11)
+          Children: [
+Literal@7:10
+            End: 10
+            Kind: StringLiteral
+            Location: [1,7..10)
+            Start: 7
+          ]
+Identifier@12:16
+          End: 16
+          Location: [1,12..16)
+          Start: 12
+        ]
+ArrowFunctionExpression@17:23
+        End: 23
+        Expression: True
+        Location: [1,17..23)
+        Start: 17
+        Children: [
+Identifier@17:18
+          End: 18
+          Location: [1,17..18)
+          Start: 17
+Identifier@22:23
+          End: 23
+          Location: [1,22..23)
+          Start: 22
+        ]
+      ]
+    ]
+  ]
+@@@ source
+class A extends B { constructor(x){ super(x); } static s = 1; #p = 2; #m(){ return this.#p; } get y(){ return 0; } set y(v) {} [computed](){ return 3; } static { A.i = 0; } }
+@@@ outcome
+Program@0:175
+  End: 175
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+ClassDeclaration@0:174
+    End: 174
+    Location: [1,0..174)
+    Children: [
+Identifier@6:7
+      End: 7
+      Location: [1,6..7)
+      Start: 6
+Identifier@16:17
+      End: 17
+      Location: [1,16..17)
+      Start: 16
+ClassBody@18:174
+      End: 174
+      Location: [1,18..174)
+      Start: 18
+      Children: [
+MethodDefinition@20:47
+        End: 47
+        Kind: Constructor
+        Location: [1,20..47)
+        Start: 20
+        Children: [
+Identifier@20:31
+          End: 31
+          Location: [1,20..31)
+          Start: 20
+FunctionExpression@31:47
+          End: 47
+          Location: [1,31..47)
+          Start: 31
+          Children: [
+Identifier@32:33
+            End: 33
+            Location: [1,32..33)
+            Start: 32
+BlockStatement@34:47
+            End: 47
+            Location: [1,34..47)
+            Start: 34
+            Strict: True
+            Children: [
+ExpressionStatement@36:45
+              End: 45
+              Location: [1,36..45)
+              Start: 36
+              Children: [
+CallExpression@36:44
+                End: 44
+                Location: [1,36..44)
+                Start: 36
+                Children: [
+Super@36:41
+                  End: 41
+                  Location: [1,36..41)
+                  Start: 36
+Identifier@42:43
+                  End: 43
+                  Location: [1,42..43)
+                  Start: 42
+                ]
+              ]
+            ]
+          ]
+        ]
+PropertyDefinition@48:61
+        End: 61
+        Kind: Property
+        Location: [1,48..61)
+        Start: 48
+        Static: True
+        Children: [
+Identifier@55:56
+          End: 56
+          Location: [1,55..56)
+          Start: 55
+Literal@59:60
+          End: 60
+          Kind: NumericLiteral
+          Location: [1,59..60)
+          Start: 59
+          Value: 1
+        ]
+PropertyDefinition@62:69
+        End: 69
+        Kind: Property
+        Location: [1,62..69)
+        Start: 62
+        Children: [
+PrivateIdentifier@62:64
+          End: 64
+          Location: [1,62..64)
+          Start: 62
+Literal@67:68
+          End: 68
+          Kind: NumericLiteral
+          Location: [1,67..68)
+          Start: 67
+          Value: 2
+        ]
+MethodDefinition@70:93
+        End: 93
+        Kind: Method
+        Location: [1,70..93)
+        Start: 70
+        Children: [
+PrivateIdentifier@70:72
+          End: 72
+          Location: [1,70..72)
+          Start: 70
+FunctionExpression@72:93
+          End: 93
+          Location: [1,72..93)
+          Start: 72
+          Children: [
+BlockStatement@74:93
+            End: 93
+            Location: [1,74..93)
+            Start: 74
+            Strict: True
+            Children: [
+ReturnStatement@76:91
+              End: 91
+              Location: [1,76..91)
+              Start: 76
+              Children: [
+MemberExpression@83:90
+                End: 90
+                Location: [1,83..90)
+                Start: 83
+                Children: [
+ThisExpression@83:87
+                  End: 87
+                  Location: [1,83..87)
+                  Start: 83
+PrivateIdentifier@88:90
+                  End: 90
+                  Location: [1,88..90)
+                  Start: 88
+                ]
+              ]
+            ]
+          ]
+        ]
+MethodDefinition@94:114
+        End: 114
+        Kind: Get
+        Location: [1,94..114)
+        Start: 94
+        Children: [
+Identifier@98:99
+          End: 99
+          Location: [1,98..99)
+          Start: 98
+FunctionExpression@99:114
+          End: 114
+          Location: [1,99..114)
+          Start: 99
+          Children: [
+BlockStatement@101:114
+            End: 114
+            Location: [1,101..114)
+            Start: 101
+            Strict: True
+            Children: [
+ReturnStatement@103:112
+              End: 112
+              Location: [1,103..112)
+              Start: 103
+              Children: [
+Literal@110:111
+                End: 111
+                Kind: NumericLiteral
+                Location: [1,110..111)
+                Start: 110
+              ]
+            ]
+          ]
+        ]
+MethodDefinition@115:126
+        End: 126
+        Kind: Set
+        Location: [1,115..126)
+        Start: 115
+        Children: [
+Identifier@119:120
+          End: 120
+          Location: [1,119..120)
+          Start: 119
+FunctionExpression@120:126
+          End: 126
+          Location: [1,120..126)
+          Start: 120
+          Children: [
+Identifier@121:122
+            End: 122
+            Location: [1,121..122)
+            Start: 121
+BlockStatement@124:126
+            End: 126
+            Location: [1,124..126)
+            Start: 124
+            Strict: True
+          ]
+        ]
+MethodDefinition@127:152
+        Computed: True
+        End: 152
+        Kind: Method
+        Location: [1,127..152)
+        Start: 127
+        Children: [
+Identifier@128:136
+          End: 136
+          Location: [1,128..136)
+          Start: 128
+FunctionExpression@137:152
+          End: 152
+          Location: [1,137..152)
+          Start: 137
+          Children: [
+BlockStatement@139:152
+            End: 152
+            Location: [1,139..152)
+            Start: 139
+            Strict: True
+            Children: [
+ReturnStatement@141:150
+              End: 150
+              Location: [1,141..150)
+              Start: 141
+              Children: [
+Literal@148:149
+                End: 149
+                Kind: NumericLiteral
+                Location: [1,148..149)
+                Start: 148
+                Value: 3
+              ]
+            ]
+          ]
+        ]
+StaticBlock@153:172
+        End: 172
+        Location: [1,153..172)
+        Start: 153
+        Children: [
+ExpressionStatement@162:170
+          End: 170
+          Location: [1,162..170)
+          Start: 162
+          Children: [
+AssignmentExpression@162:169
+            End: 169
+            Location: [1,162..169)
+            Operator: Assignment
+            Start: 162
+            Children: [
+MemberExpression@162:165
+              End: 165
+              Location: [1,162..165)
+              Start: 162
+              Children: [
+Identifier@162:163
+                End: 163
+                Location: [1,162..163)
+                Start: 162
+Identifier@164:165
+                End: 165
+                Location: [1,164..165)
+                Start: 164
+              ]
+Literal@168:169
+              End: 169
+              Kind: NumericLiteral
+              Location: [1,168..169)
+              Start: 168
+            ]
+          ]
+        ]
+      ]
+    ]
+  ]
+@@@ source
+var k = class {};
+@@@ outcome
+Program@0:18
+  End: 18
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+VariableDeclaration@0:17
+    End: 17
+    Kind: Var
+    Location: [1,0..17)
+    Children: [
+VariableDeclarator@4:16
+      End: 16
+      Location: [1,4..16)
+      Start: 4
+      Children: [
+Identifier@4:5
+        End: 5
+        Location: [1,4..5)
+        Start: 4
+ClassExpression@8:16
+        End: 16
+        Location: [1,8..16)
+        Start: 8
+        Children: [
+ClassBody@14:16
+          End: 16
+          Location: [1,14..16)
+          Start: 14
+        ]
+      ]
+    ]
+  ]
+@@@ source
+class C { #x; access(){ return this.#x; } }
+@@@ outcome
+Program@0:44
+  End: 44
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+ClassDeclaration@0:43
+    End: 43
+    Location: [1,0..43)
+    Children: [
+Identifier@6:7
+      End: 7
+      Location: [1,6..7)
+      Start: 6
+ClassBody@8:43
+      End: 43
+      Location: [1,8..43)
+      Start: 8
+      Children: [
+PropertyDefinition@10:13
+        End: 13
+        Kind: Property
+        Location: [1,10..13)
+        Start: 10
+        Children: [
+PrivateIdentifier@10:12
+          End: 12
+          Location: [1,10..12)
+          Start: 10
+        ]
+MethodDefinition@14:41
+        End: 41
+        Kind: Method
+        Location: [1,14..41)
+        Start: 14
+        Children: [
+Identifier@14:20
+          End: 20
+          Location: [1,14..20)
+          Start: 14
+FunctionExpression@20:41
+          End: 41
+          Location: [1,20..41)
+          Start: 20
+          Children: [
+BlockStatement@22:41
+            End: 41
+            Location: [1,22..41)
+            Start: 22
+            Strict: True
+            Children: [
+ReturnStatement@24:39
+              End: 39
+              Location: [1,24..39)
+              Start: 24
+              Children: [
+MemberExpression@31:38
+                End: 38
+                Location: [1,31..38)
+                Start: 31
+                Children: [
+ThisExpression@31:35
+                  End: 35
+                  Location: [1,31..35)
+                  Start: 31
+PrivateIdentifier@36:38
+                  End: 38
+                  Location: [1,36..38)
+                  Start: 36
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  ]
+@@@ source
+function f(){ return new.target; }
+@@@ outcome
+Program@0:35
+  End: 35
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+FunctionDeclaration@0:34
+    End: 34
+    Location: [1,0..34)
+    Children: [
+Identifier@9:10
+      End: 10
+      Location: [1,9..10)
+      Start: 9
+BlockStatement@12:34
+      End: 34
+      Location: [1,12..34)
+      Start: 12
+      Children: [
+ReturnStatement@14:32
+        End: 32
+        Location: [1,14..32)
+        Start: 14
+        Children: [
+MetaProperty@21:31
+          End: 31
+          Location: [1,21..31)
+          Start: 21
+          Children: [
+Identifier@21:24
+            End: 24
+            Location: [1,21..24)
+            Start: 21
+Identifier@25:31
+            End: 31
+            Location: [1,25..31)
+            Start: 25
+          ]
+        ]
+      ]
+    ]
+  ]
+@@@ source
+class C extends (mixin(B)) { }
+@@@ outcome
+Program@0:31
+  End: 31
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+ClassDeclaration@0:30
+    End: 30
+    Location: [1,0..30)
+    Children: [
+Identifier@6:7
+      End: 7
+      Location: [1,6..7)
+      Start: 6
+CallExpression@17:25
+      End: 25
+      Location: [1,17..25)
+      Start: 17
+      Children: [
+Identifier@17:22
+        End: 22
+        Location: [1,17..22)
+        Start: 17
+Identifier@23:24
+        End: 24
+        Location: [1,23..24)
+        Start: 23
+      ]
+ClassBody@27:30
+      End: 30
+      Location: [1,27..30)
+      Start: 27
+    ]
+  ]
+@@@ source
+export const x = 1;
+@@@ outcome
+Program@0:20
+  End: 20
+  Location: [1..2,0)
+  SourceType: Module
+  Strict: True
+  Children: [
+ExportNamedDeclaration@0:19
+    End: 19
+    Location: [1,0..19)
+    Children: [
+VariableDeclaration@7:19
+      End: 19
+      Kind: Const
+      Location: [1,7..19)
+      Start: 7
+      Children: [
+VariableDeclarator@13:18
+        End: 18
+        Location: [1,13..18)
+        Start: 13
+        Children: [
+Identifier@13:14
+          End: 14
+          Location: [1,13..14)
+          Start: 13
+Literal@17:18
+          End: 18
+          Kind: NumericLiteral
+          Location: [1,17..18)
+          Start: 17
+          Value: 1
+        ]
+      ]
+    ]
+  ]
+@@@ source
+import def, {a as b, c} from "m";
+@@@ outcome
+Program@0:34
+  End: 34
+  Location: [1..2,0)
+  SourceType: Module
+  Strict: True
+  Children: [
+ImportDeclaration@0:33
+    End: 33
+    Location: [1,0..33)
+    Children: [
+ImportDefaultSpecifier@7:10
+      End: 10
+      Location: [1,7..10)
+      Start: 7
+      Children: [
+Identifier@7:10
+        End: 10
+        Location: [1,7..10)
+        Start: 7
+      ]
+ImportSpecifier@13:19
+      End: 19
+      Location: [1,13..19)
+      Start: 13
+      Children: [
+Identifier@13:14
+        End: 14
+        Location: [1,13..14)
+        Start: 13
+Identifier@18:19
+        End: 19
+        Location: [1,18..19)
+        Start: 18
+      ]
+ImportSpecifier@21:22
+      End: 22
+      Location: [1,21..22)
+      Start: 21
+      Children: [
+Identifier@21:22
+        End: 22
+        Location: [1,21..22)
+        Start: 21
+      ]
+Literal@29:32
+      End: 32
+      Kind: StringLiteral
+      Location: [1,29..32)
+      Start: 29
+    ]
+  ]
+@@@ source
+import * as ns from "m"; import "side";
+@@@ outcome
+Program@0:40
+  End: 40
+  Location: [1..2,0)
+  SourceType: Module
+  Strict: True
+  Children: [
+ImportDeclaration@0:24
+    End: 24
+    Location: [1,0..24)
+    Children: [
+ImportNamespaceSpecifier@7:14
+      End: 14
+      Location: [1,7..14)
+      Start: 7
+      Children: [
+Identifier@12:14
+        End: 14
+        Location: [1,12..14)
+        Start: 12
+      ]
+Literal@20:23
+      End: 23
+      Kind: StringLiteral
+      Location: [1,20..23)
+      Start: 20
+    ]
+ImportDeclaration@25:39
+    End: 39
+    Location: [1,25..39)
+    Start: 25
+    Children: [
+Literal@32:38
+      End: 38
+      Kind: StringLiteral
+      Location: [1,32..38)
+      Start: 32
+    ]
+  ]
+@@@ source
+export {q as default};
+@@@ outcome
+error: Export 'q' is not defined in module (1:9) at 1:8
+@@@ source
+export default function n(){}
+@@@ outcome
+Program@0:30
+  End: 30
+  Location: [1..2,0)
+  SourceType: Module
+  Strict: True
+  Children: [
+ExportDefaultDeclaration@0:29
+    End: 29
+    Location: [1,0..29)
+    Children: [
+FunctionDeclaration@15:29
+      End: 29
+      Location: [1,15..29)
+      Start: 15
+      Children: [
+Identifier@24:25
+        End: 25
+        Location: [1,24..25)
+        Start: 24
+BlockStatement@27:29
+        End: 29
+        Location: [1,27..29)
+        Start: 27
+        Strict: True
+      ]
+    ]
+  ]
+@@@ source
+export default class {}
+@@@ outcome
+Program@0:24
+  End: 24
+  Location: [1..2,0)
+  SourceType: Module
+  Strict: True
+  Children: [
+ExportDefaultDeclaration@0:23
+    End: 23
+    Location: [1,0..23)
+    Children: [
+ClassDeclaration@15:23
+      End: 23
+      Location: [1,15..23)
+      Start: 15
+      Children: [
+ClassBody@21:23
+        End: 23
+        Location: [1,21..23)
+        Start: 21
+      ]
+    ]
+  ]
+@@@ source
+import.meta.url;
+@@@ outcome
+Program@0:17
+  End: 17
+  Location: [1..2,0)
+  SourceType: Module
+  Strict: True
+  Children: [
+ExpressionStatement@0:16
+    End: 16
+    Location: [1,0..16)
+    Children: [
+MemberExpression@0:15
+      End: 15
+      Location: [1,0..15)
+      Children: [
+MetaProperty@0:11
+        End: 11
+        Location: [1,0..11)
+        Children: [
+Identifier@0:6
+          End: 6
+          Location: [1,0..6)
+Identifier@7:11
+          End: 11
+          Location: [1,7..11)
+          Start: 7
+        ]
+Identifier@12:15
+        End: 15
+        Location: [1,12..15)
+        Start: 12
+      ]
+    ]
+  ]
+@@@ source
+await f();
+@@@ outcome
+Program@0:11
+  End: 11
+  Location: [1..2,0)
+  SourceType: Module
+  Strict: True
+  Children: [
+ExpressionStatement@0:10
+    End: 10
+    Location: [1,0..10)
+    Children: [
+AwaitExpression@0:9
+      End: 9
+      Location: [1,0..9)
+      Children: [
+CallExpression@6:9
+        End: 9
+        Location: [1,6..9)
+        Start: 6
+        Children: [
+Identifier@6:7
+          End: 7
+          Location: [1,6..7)
+          Start: 6
+        ]
+      ]
+    ]
+  ]
+@@@ source
+var await = 1;
+@@@ outcome
+Program@0:15
+  End: 15
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+VariableDeclaration@0:14
+    End: 14
+    Kind: Var
+    Location: [1,0..14)
+    Children: [
+VariableDeclarator@4:13
+      End: 13
+      Location: [1,4..13)
+      Start: 4
+      Children: [
+Identifier@4:9
+        End: 9
+        Location: [1,4..9)
+        Start: 4
+Literal@12:13
+        End: 13
+        Kind: NumericLiteral
+        Location: [1,12..13)
+        Start: 12
+        Value: 1
+      ]
+    ]
+  ]
+@@@ source
+export var a = 010;
+@@@ outcome
+error: Octal literals are not allowed in strict mode (1:16) at 1:15
+@@@ source
+with (o) x;
+@@@ outcome
+Program@0:12
+  End: 12
+  Location: [1..2,0)
+  SourceType: Script
+  Children: [
+WithStatement@0:11
+    End: 11
+    Location: [1,0..11)
+    Children: [
+Identifier@6:7
+      End: 7
+      Location: [1,6..7)
+      Start: 6
+ExpressionStatement@9:11
+      End: 11
+      Location: [1,9..11)
+      Start: 9
+      Children: [
+Identifier@9:10
+        End: 10
+        Location: [1,9..10)
+        Start: 9
+      ]
+    ]
+  ]
+@@@ source
+var a = "unterminated;
+@@@ outcome
+error: Invalid or unexpected token (1:9) at 1:8
+@@@ source
+var a = `unterminated;
+@@@ outcome
+error: Unexpected end of input (2:1) at 2:0
+@@@ source
+var a = /unterminated;
+@@@ outcome
+error: Invalid regular expression: missing / (1:9) at 1:8
+@@@ source
+/* unterminated
+@@@ outcome
+error: Invalid or unexpected token (1:1) at 1:0
+@@@ source
+let 1 = 2;
+@@@ outcome
+error: Unexpected number (1:5) at 1:4
+@@@ source
+function f(1) {}
+@@@ outcome
+error: Unexpected number (1:12) at 1:11
+@@@ source
+a = ;
+@@@ outcome
+error: Unexpected token ';' (1:5) at 1:4
+@@@ source
+if a ;
+@@@ outcome
+error: Unexpected identifier 'a' (1:4) at 1:3
+@@@ source
+class {}
+@@@ outcome
+error: Unexpected token '{' (1:7) at 1:6
+@@@ source
+var = 2;
+@@@ outcome
+error: Unexpected token '=' (1:5) at 1:4

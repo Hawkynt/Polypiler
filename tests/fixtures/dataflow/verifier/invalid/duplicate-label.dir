@@ -1,0 +1,5 @@
+fn f(v: i32) -> i32 {
+entry: switch v, 1: a(), 1: b(), default: b()
+a(): return 1
+b(): return 2
+}

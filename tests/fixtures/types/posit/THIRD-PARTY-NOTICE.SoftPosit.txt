@@ -1,0 +1,7 @@
+Origin: https://gitlab.com/cerlane/SoftPosit (the softposit Python package 0.3.4.4, https://pypi.org/project/softposit/0.3.4.4/)
+Licence: CC0-1.0
+
+arith.tsv.gz holds results computed by SoftPosit, the reference posit implementation by S. H. Leong
+(Cerlane), through its softposit Python package, run by generate_arith.py. No SoftPosit code is copied
+into Polypiler; the results serve as the oracle of Polypiler.Tests/Types/PositTests.cs. The softposit
+0.3.4.4 package carries the Creative Commons CC0 1.0 Universal dedication as its LICENSE file.
