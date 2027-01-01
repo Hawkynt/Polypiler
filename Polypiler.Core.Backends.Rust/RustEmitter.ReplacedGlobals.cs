@@ -31,6 +31,15 @@ public static partial class RustEmitter {
     }
 
     /// <summary>
+    /// Refuses a global whose first value reads a replaced array global (#3938): Rust makes such a value on first use, when the array may
+    /// be another than the one the module started with.
+    /// </summary>
+    private void CheckFirstValue(IrGlobal global) {
+      if (global.Initializer is { } first && IrTree.Nodes(first).OfType<IrGlobalRef>().FirstOrDefault(read => this.IsReplaced(read.Global)) is { } late)
+        this.Refuse($"the global '{global.Name}' whose first value holds the global array '{late.Global.Name}', which a statement replaces");
+    }
+
+    /// <summary>
     /// The array a statement gives a global (#3938), moved into its vector: one nothing else holds, as a store through another holder
     /// would not reach the vector.
     /// </summary>

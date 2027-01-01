@@ -310,11 +310,14 @@ public static partial class CSharpEmitter {
       IrGlobalMutability.ReadOnly => ["static", "readonly"],
       _ when global.IsVolatile => WithVolatile(["static"], true, global.Type),
       // An array global holds one array unless a statement replaces it (#3938): that one is a field like any written global.
-      _ => global.Type.IsArray && !(this._replaced ??= IrReplacedGlobals.Of(this._module)).Contains(global.Name) ? ["static", "readonly"] : ["static"]
+      _ => global.Type.IsArray && !this.IsReplaced(global) ? ["static", "readonly"] : ["static"]
     };
 
     /// <summary>The array globals of the module a statement replaces (#3938), once asked for.</summary>
     private IReadOnlySet<string>? _replaced;
+
+    /// <summary>Whether a statement gives an array global another array (#3938).</summary>
+    private bool IsReplaced(IrGlobal global) => (this._replaced ??= IrReplacedGlobals.Of(this._module)).Contains(global.Name);
 
     #endregion
 

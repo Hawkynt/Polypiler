@@ -42,7 +42,7 @@ public static partial class CSharpEmitter {
       if (!global.IsPublic)
         return field;
 
-      if (global.Mutability == IrGlobalMutability.Mutable && !global.Type.IsArray && this.Has(CSharpFeature.GetOnlyAutoProperty))
+      if (global.Mutability == IrGlobalMutability.Mutable && (!global.Type.IsArray || this.IsReplaced(global)) && this.Has(CSharpFeature.GetOnlyAutoProperty))
         return new CsProperty(["public", "static"], field.FieldType, field.Name, [new CsAccessor("get", null, null), new CsAccessor("private set", null, null)], null) {
           Initializer = field.Initializer
         };

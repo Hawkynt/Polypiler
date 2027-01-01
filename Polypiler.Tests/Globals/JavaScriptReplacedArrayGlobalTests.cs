@@ -43,10 +43,10 @@ public sealed class JavaScriptReplacedArrayGlobalTests {
   private (int ExitCode, string Error, string Text) Translate(string source, string target) {
     var path = Path.Combine(this._directory, "m.mjs");
     File.WriteAllText(path, source);
-    var output = Path.Combine(this._directory, "out-" + target);
+    var output = Path.Combine(this._directory, "out-" + target.Replace(' ', '-'));
     using var written = new StringWriter();
     using var error = new StringWriter();
-    var exitCode = Program.Run(["translate", path, "--from", "javascript", "--to", target, "--output", output], written, error);
+    var exitCode = Program.Run(["translate", path, "--from", "javascript", "--to", .. target.Split(' '), "--output", output], written, error);
     var text = Directory.Exists(output) ? string.Join("\n", Directory.EnumerateFiles(output, "*", SearchOption.AllDirectories).Where(name => !name.EndsWith(".json", StringComparison.Ordinal)).Order(StringComparer.Ordinal).Select(File.ReadAllText)) : "";
     return (exitCode, error.ToString(), text);
   }
@@ -90,6 +90,34 @@ public sealed class JavaScriptReplacedArrayGlobalTests {
     Assert.That(Convert.ToDouble(IrInterpreter.Call(module, "f", [])), Is.EqualTo(expected));
     var compiled = GeneratedCSharp.Compile(LegalizedCSharp.Emit(module, CSharpProfile.Default)[0].Content, false);
     Assert.That(Convert.ToDouble(compiled.Method("f").Invoke(null, [])), Is.EqualTo(expected));
+  }
+
+  /// <summary>
+  /// Order: a declaration whose value the module computes as it loads gives the variable its Array, also where a function the module ran
+  /// before gave it another, longer one. The expected values are node's: the length, then the first element.
+  /// </summary>
+  [TestCase("const T = [1, 2, 3, 4]; function early() { N = [9, 9, 9, 9, 9]; }\nearly(); var N = T.slice(0, 2); export function f() { return N.length * 100 + N[0]; }", 201.0)]
+  [TestCase("const T = [1, 2, 3, 4]; let N = T.slice(0, 2); N = T.slice(1); export function f() { return N.length * 100 + N[0]; }", 302.0)]
+  public void ADeclarationComputedAsTheModuleLoads_ReplacesTheArrayGivenBefore(string source, double expected) {
+    var module = Imported(source);
+    Assert.That(Convert.ToDouble(IrInterpreter.Call(module, "f", [])), Is.EqualTo(expected));
+    var compiled = GeneratedCSharp.Compile(LegalizedCSharp.Emit(module, CSharpProfile.Default)[0].Content, false);
+    Assert.That(Convert.ToDouble(compiled.Method("f").Invoke(null, [])), Is.EqualTo(expected));
+  }
+
+  /// <summary>
+  /// An exported variable a statement gives another Array (#3783 with #3938) is read by importers and written by the module alone: a
+  /// property with a private setter in C#, a plain Array before and after in JavaScript where every Array it is given is listed, a typed
+  /// array before and after where one is not, and a getter where the target is CommonJS, as the binding is live.
+  /// </summary>
+  [TestCase("export let N = [1, 2]; export function f() { N = [7, 8, 9]; return N.length; }", "csharp", "public static int[] N { get; private set; } = new int[] { 1, 2 };", "N = new int[] { 7, 8, 9 };")]
+  [TestCase("export let N = [1, 2]; export function f() { N = [7, 8, 9]; return N.length; }", "javascript", "export let N = [1, 2];", "N = [7, 8, 9];")]
+  [TestCase("export let N = [1, 2]; function mk() { const a = [4, 5]; a[0] = 9; return a; } export function f() { N = mk(); return N.length; }", "javascript", "export let N = new Int32Array([1, 2]);", "N = mk();")]
+  [TestCase("export let N = [1, 2]; export function f() { N = [7, 8, 9]; return N.length; }", "javascript --module cjs", "Object.defineProperty(exports, \"N\"", "N = [7, 8, 9];")]
+  public void AnExportedReplacedArray_IsALiveBinding(string source, string target, string declared, string replaced) {
+    var (exitCode, error, text) = this.Translate(source, target);
+    Assert.That(exitCode, Is.EqualTo(0), error);
+    Assert.That(text, Does.Contain(declared).And.Contain(replaced), text);
   }
 
   /// <summary>Equivalence: an Array only written element by element, or never, is not replaced, and keeps the form of one array.</summary>
@@ -141,6 +169,7 @@ public sealed class JavaScriptReplacedArrayGlobalTests {
   [TestCase("let N = [1, 2]; function reset(a) { N = a; } export function f() { const b = [3, 4]; reset(b); b[0] = 9; return N[0]; }", "the global array 'N' given an array another variable, field or function may hold")]
   [TestCase("let N = [1, 2]; export function f() { const b = [3, 4]; N = b; b[0] = 9; return N[0]; }", "the global array 'N' given an array another variable, field or function may hold")]
   [TestCase("class C { constructor() { this.a = [1, 2]; } } let N = [1]; export function f() { const c = new C(); N = c.a; c.a[0] = 9; return N[0]; }", "the global array 'N' given an array another variable, field or function may hold")]
+  [TestCase("let N = [1, 2]; const H = [N, N]; function swap() { N = [7]; } export function f() { swap(); return H[1][0]; }", "the global 'H' whose first value holds the global array 'N', which a statement replaces")]
   public void Rust_RefusesWhatItsVectorCannotShare(string source, string reason) {
     var (exitCode, error, _) = this.Translate(source, "rust");
     Assert.That(exitCode, Is.EqualTo(3), error);
@@ -155,6 +184,29 @@ public sealed class JavaScriptReplacedArrayGlobalTests {
     var (exitCode, error, text) = this.Translate(source, "rust");
     Assert.That(exitCode, Is.EqualTo(0), error);
     Assert.That(text, Does.Contain(expected), text);
+  }
+
+  /// <summary>
+  /// The other frontends that import such an assignment: Kotlin's array is a reference, taken before the index that replaces it (kotlinc:
+  /// 27); C++ gives a new array, and a copy of another one is refused by name, as the IR would share the array where C++ copies it.
+  /// </summary>
+  [Test]
+  public void AKotlinArrayAStatementReplaces_IsReplaced() {
+    var result = Polypiler.Core.Frontends.Kotlin.KotlinFrontend.Import("m.kt", "var N = intArrayOf(1, 2, 3)\nfun swap(): Int { N = intArrayOf(7, 8, 9); return 1 }\nfun f(): Int { N = intArrayOf(1, 2, 3); return N[swap()] * 10 + N[0] }\n");
+    Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
+    Assert.That(Convert.ToInt32(IrInterpreter.Call(result.Module!, "f", [])), Is.EqualTo(27));
+  }
+
+  [TestCase("n = {7, 8, 9};", null)]
+  [TestCase("n = m;", "the array variable 'n' assigned a copy of another array")]
+  [TestCase("std::array<std::int32_t, 3> b = {7, 8, 9}; n = b;", "the array variable 'n' assigned a copy of another array")]
+  public void ACppArrayAStatementAssigns_IsNewOrRefused(string statement, string? refused) {
+    var source = "#include <array>\n#include <cstdint>\nstd::array<std::int32_t, 3> n = {1, 2, 3};\nstd::array<std::int32_t, 3> m = {4, 5, 6};\nstd::int32_t f() { " + statement + " return n[0] + m[0]; }\n";
+    var result = Polypiler.Core.Frontends.Cpp.CppFrontend.Import("m.cpp", source);
+    if (refused is null)
+      Assert.That(Convert.ToInt32(IrInterpreter.Call(result.Module!, "f", [])), Is.EqualTo(11));
+    else
+      Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains(refused));
   }
 
   /// <summary>Exception: a backend without the form refuses the module by name, exit code 3, PLY0174.</summary>

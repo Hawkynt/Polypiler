@@ -106,6 +106,9 @@ internal sealed partial class Lowering {
   /// <summary>The array variables of the module a statement gives another Array (#3938).</summary>
   private readonly HashSet<IrGlobal> _replacedArrays = new(ReferenceEqualityComparer.Instance);
 
+  /// <summary>Whether a statement gives an array variable of the module another Array (#3938).</summary>
+  public bool IsReplaced(IrGlobal global) => this._replacedArrays.Contains(global);
+
   /// <summary>
   /// Whether an expression is an array of the module that holds one array for good: no statement replaces it (#3938), so it is read
   /// again rather than held.

@@ -30,10 +30,15 @@ public static class IrReplacedGlobals {
   /// <summary>The array globals of a module that a statement assigns, by name.</summary>
   /// <param name="module">The module.</param>
   /// <returns>The names; empty where no array global is replaced.</returns>
-  public static IReadOnlySet<string> Of(IrModule module)
+  public static IReadOnlySet<string> Of(IrModule module) => Assignments(module).Select(assign => assign.Global.Name).ToHashSet(System.StringComparer.Ordinal);
+
+  /// <summary>The statements of a module that give an array global another array.</summary>
+  /// <param name="module">The module.</param>
+  /// <returns>The assignments; empty where no array global is replaced.</returns>
+  public static IEnumerable<IrGlobalAssign> Assignments(IrModule module)
     => module.Functions.SelectMany(function => IrClosures.Within(function.Body)
         // An assignment that is a value stands in the block of a block value.
         .Concat(IrTree.Nodes(function.Body).OfType<IrBlockValue>().SelectMany(value => IrClosures.Within(value.Body)))).OfType<IrGlobalAssign>()
-      .Where(assign => assign.Global.Type.IsArray).Select(assign => assign.Global.Name).ToHashSet(System.StringComparer.Ordinal);
+      .Where(assign => assign.Global.Type.IsArray);
 
 }
