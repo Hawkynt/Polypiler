@@ -298,6 +298,40 @@ public static partial class RustEmitter {
 
     private List<IrClassType>? _made;
 
+    /// <summary>Whether a result is the array a field of an object holds, on some path: <c>return this.keep;</c>.</summary>
+    private static bool ReturnsField(IrExpr value)
+      => value is IrFieldLoad { Target.Type.IsObject: true } || value is IrConditional choice && (ReturnsField(choice.WhenTrue) || ReturnsField(choice.WhenFalse));
+
+    /// <summary>
+    /// Whether a caller writes the array a function gives back (#4086): through the call, <c>d.r()[1] = 9</c>, through a variable
+    /// given the call, or through the callers of a caller that gives the call back in turn. The function's vector is a copy of
+    /// the field's, so such a write would not reach the field, which JavaScript and .NET share with the caller.
+    /// </summary>
+    private bool ResultWritten(string function, HashSet<string> seen) {
+      if (!seen.Add(function))
+        return false;
+
+      foreach (var caller in this._module.Functions) {
+        bool Calls(IrExpr value) => value is IrCall call && call.Function == function || value is IrMethodCall method && this.MayRun(method, function, caller);
+        var statements = IrClosures.Within(caller.Body).ToList();
+        if (!statements.SelectMany(IrTree.Expressions).SelectMany(IrTree.Nodes).Any(Calls))
+          continue;
+
+        var held = statements.Select(statement => statement switch {
+          IrDeclare { Local: var declared, Initializer: { } initial } when Calls(initial) => declared,
+          IrAssign { Local: var assigned, Value: var given } when Calls(given) => assigned,
+          _ => null
+        }).OfType<IrLocal>().ToHashSet(ReferenceEqualityComparer.Instance);
+        bool Names(IrExpr array) => Calls(array) || array is IrLocalRef { Local: var local } && held.Contains(local);
+        if (statements.Any(statement => this.WritesArray(statement, Names))
+            || this._arrays.TryGetValue(caller.Name, out var facts) && facts.MutableLocals.Any(held.Contains)
+            || statements.Any(statement => statement is IrReturn { Value: { } given } && Names(given)) && this.ResultWritten(caller.Name, seen))
+          return true;
+      }
+
+      return false;
+    }
+
     /// <summary>Whether a statement writes the elements of an array a test names: a store, a step, a fill or a copy into it, a writable view, a call that writes its parameter.</summary>
     private bool WritesArray(IrStmt statement, Func<IrExpr, bool> names) {
       var nodes = IrTree.Expressions(statement).SelectMany(IrTree.Nodes).ToList();

@@ -93,7 +93,13 @@ internal sealed partial class KotlinLowerer {
     try {
       return this.Scoped(() => {
         var self = receiver is null ? null : this.NewLocal("receiver", receiver, declare: false);
-        using var seen = this.Receiving(self);
+        // Among the receivers of run, apply, with or a builder around it, the lambda's is the innermost (#3145).
+        var nested = self is not null && this._builders.Count > 0;
+        using var seen = this.Receiving(nested ? null : self);
+        if (nested)
+          this.Nest(lambda, self!);
+
+        using var nesting = new Nesting(this._builders, nested);
         var parameters = this.BindParameters(lambda, types, declare: false);
         if (self is not null)
           parameters.Insert(0, self);

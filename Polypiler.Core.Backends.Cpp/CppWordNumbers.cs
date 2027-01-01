@@ -161,6 +161,9 @@ internal static partial class CppWordNumbers {
     /// <summary>The whole numbers the floats made of integers can be.</summary>
     public CppWholeTrees Whole { get; }
 
+    /// <summary>The functions that give back their argument, or throw where it has a fraction (#4751).</summary>
+    public HashSet<string> Tests { get; }
+
     /// <summary>The functions that copy an array into one of another type.</summary>
     public Copies Copies { get; }
 
@@ -192,6 +195,7 @@ internal static partial class CppWordNumbers {
       this._module = module;
       this.Whole = new(module);
       this.Copies = new(module);
+      this.Tests = module.Functions.Where(CppWordFacts.IsIntegerTest).Select(function => function.Name).ToHashSet(StringComparer.Ordinal);
       var classes = module.Types.OfType<IrClassType>().ToList();
       foreach (var field in classes.Where(type => type is { IsRecord: false, IsLibrary: false, IsShape: false, HasValue: false }).SelectMany(type => type.Fields.Where(field => IsFollowed(field.Type) && type.PropertyOf(field) is null && CppWordFacts.IsInternal(field.Visibility, field.Name))))
         if (CppWordClasses.CanChange(module, other => ReferenceEquals(other, field)))
