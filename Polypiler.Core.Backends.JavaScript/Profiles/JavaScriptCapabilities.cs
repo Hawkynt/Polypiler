@@ -283,6 +283,13 @@ public sealed class JavaScriptCapabilities {
   /// </summary>
   public bool RangeByOneComparison { get; init; } = true;
 
+  /// <summary>
+  /// The widest signed division without a remainder a shift and <c>Math.imul</c> are cheaper for - which the optimization
+  /// O0628 asks; 0 for none. The standard table says 32 bits: V8 divides by a reciprocal and corrects the sign. A
+  /// <c>BigInt</c> would have to be cut to 64 bits after the product.
+  /// </summary>
+  public int ExactDivisionBits { get; init; } = 32;
+
   /// <summary>The entry of a name.</summary>
   /// <exception cref="ArgumentException">The table has no such entry.</exception>
   public JavaScriptCapability this[string name]
