@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using Polypiler.Core;
+using Polypiler.Core.Frontends.CSharp;
 using Polypiler.Core.Verification.Manifests;
 
 namespace Polypiler.Cli;
@@ -13,6 +14,10 @@ public sealed partial class TranslateCommand {
 
   private const string Exclude = "--exclude";
   private const string ImplicitUsingsOption = "--implicit-usings";
+  private const string EntryOption = "--entry";
+
+  /// <summary>The extension of a project file, which stands for the files it names (#4570).</summary>
+  private const string ProjectExtension = ".csproj";
 
   /// <summary>A source file of a translation.</summary>
   /// <param name="Name">
@@ -22,6 +27,38 @@ public sealed partial class TranslateCommand {
   /// <param name="Path">Its full path.</param>
   /// <param name="Bytes">Its bytes.</param>
   private sealed record SourceInput(string Name, string Path, byte[] Bytes);
+
+  /// <summary>Whether an operand is a C# project rather than a source.</summary>
+  private static bool IsProject(string operand) => operand.EndsWith(ProjectExtension, StringComparison.OrdinalIgnoreCase);
+
+  /// <summary>What is wrong with a command line that names a project, or <see langword="null"/>: the project says itself what belongs to it.</summary>
+  private static string? ProjectMisuse(string[] operands, IReadOnlyDictionary<string, string> options)
+    => operands.Length > 1 ? $"a project is translated alone; '{Array.Find(operands, operand => !IsProject(operand)) ?? operands[1]}' is given beside '{Array.Find(operands, IsProject)}'"
+      : options.Keys.FirstOrDefault(option => option is Exclude or ImplicitUsingsOption) is { } said ? $"the option '{said}' does not apply to a project, which says so itself"
+      : null;
+
+  /// <summary>Reads a project with its files and its project files.</summary>
+  /// <returns>The project and both kinds of files, or the exit code after the diagnostic that says why there is none.</returns>
+  private static (CSharpProject? Project, IReadOnlyList<SourceInput> Sources, IReadOnlyList<SourceInput> ProjectFiles, int ExitCode) ReadProject(string operand, CliContext context) {
+    if (!CliPaths.RequireInput(operand, context))
+      return (null, [], [], (int)ExitCode.EnvironmentError);
+
+    try {
+      var (project, refusal) = CSharpProject.Read(context.Resolve(operand), NameOf);
+      if (project is not null)
+        return (project, [.. project.Sources.Select(source => Input(source.Path)).OrderBy(input => input.Name, StringComparer.Ordinal)], [.. project.ProjectFiles.Select(Input)], (int)ExitCode.Success);
+
+      context.Report(refusal!);
+      return (null, [], [], (int)refusal!.ExitCode!.Value);
+    } catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) {
+      context.Report(Diagnostic.Create(CliDiagnostics.Unreadable, null, exception.Message));
+      return (null, [], [], (int)ExitCode.EnvironmentError);
+    }
+
+    string NameOf(string path) => Path.GetRelativePath(context.WorkingDirectory, path).Replace('\\', '/');
+
+    SourceInput Input(string path) => new(NameOf(path), path, File.ReadAllBytes(path));
+  }
 
   /// <summary>
   /// The files the operands name, each once and in the ordinal order of their names, so that neither the
