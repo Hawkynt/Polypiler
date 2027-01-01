@@ -826,6 +826,10 @@ internal sealed partial class KotlinLowerer {
       this.Guard(property, () => this.DeclareExtensionProperty(property, container));
 
     if (container.Class is { } type && !container.Failed) {
+      if (type.Modifiers.Contains("data") || this._dataObjects.Contains(type))
+        foreach (var function in this.GeneratedMembers(container, type))
+          this.Guard(type, () => this.DeclareFunction(function, container, instance: true));
+
       foreach (var function in type.Members.OfType<KFunction>().Concat(container.EnumGetters.Values).Where(function => !this._declaredEarly.Contains(function)))
         this.Guard(function, () => this.DeclareFunction(function, container, instance: true));
 

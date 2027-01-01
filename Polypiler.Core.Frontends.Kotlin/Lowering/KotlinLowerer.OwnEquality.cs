@@ -47,10 +47,13 @@ internal sealed partial class KotlinLowerer {
       throw Refuse(KotlinFrontend.Type, function, $"the function '{function.Name}' returns {this.Spelled(result)}, where Any's returns {this.Spelled(expected)}");
   }
 
-  /// <summary>The member of <c>Any</c> named so that objects of a class type run, their class's own or one it inherits; <see langword="null"/> for none.</summary>
+  /// <summary>
+  /// The member of <c>Any</c> named so that objects of a class type run, their class's own or one it inherits; <see langword="null"/> for
+  /// none, and for one generated for a data class or a data object, whose own functions of the module do the same (#4888).
+  /// </summary>
   private Signature? AnyMember(IrType type, string name)
     => this.ContainerOf(type) is { Type: not null } container
-      ? this.MethodsOf(container, name)?.FirstOrDefault(this._anyMembers.Contains)
+      ? this.MethodsOf(container, name)?.FirstOrDefault(member => this._anyMembers.Contains(member) && !this._generatedMembers.Contains(member.Declaration))
       : null;
 
   /// <summary>Whether a class below a type, but not the type itself, declares the member of <c>Any</c> named so, which only a call at run time would select.</summary>

@@ -116,6 +116,7 @@ the constructor properties of a public enum class stay public functions where th
 data classes with `copy`,
 `componentN`,
 equality and destructuring (#2347), objects of a sealed or an open type compared by their class at run time (#4584),
+the generated `equals`, `hashCode` and `toString` below a class that declares its own (#4888),
 `File`, `ByteOrder` and `Charset` compared by value in data classes and collections (#4593),
 in C# values with `Equals`,
 `GetHashCode`,

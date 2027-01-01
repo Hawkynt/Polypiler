@@ -428,6 +428,8 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
       // The signature of an abstract member, which nothing calls: its body is empty.
     } else if (signature.Kind == Callable.Constructor) {
       this.ConstructorBody(signature.Owner, this._this!, own, body);
+    } else if (this._generatedMembers.Contains(function)) {
+      body.Add(this.GeneratedBody(signature, own));
     } else if (function.Expression is { } expression) {
       if (signature.Result == IrType.Void) {
         this.ExpressionStatement(expression, body);

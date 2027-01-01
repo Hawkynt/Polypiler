@@ -554,7 +554,7 @@ internal sealed partial class KotlinLowerer {
     var made = new IrLocal("made", target);
     var name = this.Helper($"distinct {source.Type}", target, [new IrLocal("source", source.Type)], parameters => {
       var item = new IrLocal("element", element);
-      var seen = new IrBinary(IrBinaryOp.Less, this.IndexOf(Local(made), Local(item)), Integer(0));
+      var seen = new IrBinary(IrBinaryOp.Less, this.IndexOf(Local(made), Local(item), OwnSearch.Table), Integer(0));
       return [
         new IrDeclare(made, new IrCollection(IrCollectionOp.ListNew, target, [])),
         new IrForEachCollection(Local(parameters[0]), EnumerationMode.Checked, item, null,
@@ -738,19 +738,31 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>
   /// The first index of an element equal to a value as Kotlin's equals says, or -1: the IR's own
-  /// search where its equality is Kotlin's, else a loop that compares by <see cref="Same"/>.
+  /// search where its equality is Kotlin's, else a loop that compares by <see cref="Same"/>, the value's
+  /// <c>equals</c> asked about the element as the JDK's lists ask it.
   /// </summary>
-  private IrExpr IndexOf(IrExpr list, IrExpr value) {
+  /// <param name="list">The list.</param>
+  /// <param name="value">The value searched.</param>
+  /// <param name="search">Which of the library's searches it is, where the elements have an <c>equals</c> of their own.</param>
+  private IrExpr IndexOf(IrExpr list, IrExpr value, OwnSearch search = OwnSearch.List) {
     var element = list.Type.Element!;
     if (this.IsPlainElement(element))
       return new IrCollection(IrCollectionOp.ListIndexOfEquals, IrType.I32, [list, value]);
 
-    var name = this.Helper($"indexOf {list.Type}", IrType.I32, [new IrLocal("list", list.Type), new IrLocal("value", element)], parameters => {
+    var present = element.Underlying ?? element;
+    var hash = search == OwnSearch.Table ? this.AnyMember(present, "hashCode") : null;
+    var asked = search == OwnSearch.Minus && this.AnyMember(present, "equals") is not null;
+    var name = this.Helper($"indexOf {list.Type}{(hash is not null ? " hashed" : asked ? " asked" : "")}", IrType.I32, [new IrLocal("list", list.Type), new IrLocal("value", element)], parameters => {
       var index = new IrLocal("index", IrType.I32);
+      var (sought, at) = (Local(parameters[1]), Get(Local(parameters[0]), Local(index)));
+      var same = asked ? this.Same(at, sought, element) : this.Same(sought, at, element);
+      if (hash is not null)
+        same = Binary(IrBinaryOp.LogicalAnd, Binary(IrBinaryOp.Equal, this.OwnHash(hash, sought), this.OwnHash(hash, at)), same);
+
       return [
         new IrDeclare(index, Integer(0)),
         new IrFor(new IrBinary(IrBinaryOp.Less, Local(index), Count(Local(parameters[0]))),
-          new IrBlock([new IrIf(this.Same(Get(Local(parameters[0]), Local(index)), Local(parameters[1]), element), new IrBlock([new IrReturn(Local(index))]), null)]),
+          new IrBlock([new IrIf(same, new IrBlock([new IrReturn(Local(index))]), null)]),
           new IrBlock([new IrAssign(index, new IrBinary(IrBinaryOp.Add, Local(index), Integer(1)))])),
         new IrReturn(Integer(-1))
       ];
@@ -1165,7 +1177,7 @@ internal sealed partial class KotlinLowerer {
           new IrDeclare(rest, this.Copy(source, result)),
           .. type.IsList
             ? (IrStmt[])[
-              new IrDeclare(found, this.IndexOf(source, removed)),
+              new IrDeclare(found, this.IndexOf(source, removed, OwnSearch.Minus)),
               new IrIf(new IrBinary(IrBinaryOp.GreaterOrEqual, Local(found), Integer(0)),
                 new IrBlock([new IrExprStmt(new IrCollection(IrCollectionOp.ListRemoveAt, IrType.Void, [Local(rest), Local(found)]))]), null)
             ]
