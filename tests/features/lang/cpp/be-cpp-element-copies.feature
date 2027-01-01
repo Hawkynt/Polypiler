@@ -59,3 +59,23 @@ Feature: C++ converts elements from where they are
     When the storing module is translated to C++ with "cpp/cpp20" and compiled with g++
     Then the storing C++ has 0 "b.end())"
     And "f" of the storing C++ gives 390 for 0 and 1670 for 5
+
+  Scenario Outline: A text of bytes is made from where the bytes are
+    Given the storing module "/** @param {uint8[]} b */ function text(b) { return String.fromCharCode(...b); } export function f(n) { const b = []; for (let i = 0; i < 3; i++) b.push((n * 50 + i) & 255); const t = text(b); return t.length * 1000 + t.charCodeAt(2); }"
+    When the storing module is translated to C++ with "<profile>" and compiled with g++
+    Then the storing C++ contains "string(a.begin(), a.end())"
+    And the storing C++ has 0 "ply_str_of_units"
+    And "f" of the storing C++ gives 3002 for 0 and 3252 for 5
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: A text of numbers that are no integers is made of its units
+    Given the storing module "/** @param {number[]} b */ function text(b) { return String.fromCharCode(...b); } export function f(n) { const b = []; for (let i = 0; i < 3; i++) b.push(n + i + 0.5); const t = text(b); return t.length * 1000 + t.charCodeAt(2); }"
+    When the storing module is translated to C++ with "cpp/cpp20" and compiled with g++
+    Then the storing C++ contains "string(u.begin(), u.end())"
+    And the storing C++ has 0 "a.end())"
+    And "f" of the storing C++ gives 3002 for 0 and 3007 for 5

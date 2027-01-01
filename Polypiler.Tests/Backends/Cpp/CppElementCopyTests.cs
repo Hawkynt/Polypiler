@@ -311,6 +311,73 @@ public sealed class CppElementCopyTests {
     Assert.That(After(module), Is.SameAs(module));
   }
 
+  private static readonly IrLocal _m = L("m", IrType.I32);
+  private static readonly IrLocal _u = L("u", IrType.Array(IrType.U16));
+
+  private static IrExpr Text(IrExpr units) => new IrIntrinsic(IrIntrinsicOp.StrFromCodeUnits, IrType.String, [units]);
+
+  /// <summary>A loop to the length a variable in front of it holds (#4774).</summary>
+  private static IrStmt[] Named(IrLocal source, IrLocal copy, IrExpr? value = null, bool isFor = false) => [new IrDeclare(_m, Length(source)), .. Loop(source, copy, value, R(_m), R(_m), isFor: isFor)];
+
+  [TestCaseSource(nameof(Sources))]
+  public void ALoopToALengthInAVariable_IsOneCopy(IrType type, IrExpr given) {
+    var (source, same) = (L("s", type), L("c", _bytes));
+    Assert.Multiple(() => {
+      foreach (var isFor in new[] { false, true }) {
+        Assert.That(Shape(Plain(source, given, _r, Named(source, _r, isFor: isFor))), Is.EqualTo("3 1"), "converted");
+        Assert.That(Shape(Plain(source, given, same, Named(source, same, Element(source, R(_i)), isFor))), Is.EqualTo("3 0"), "as they are");
+      }
+    });
+  }
+
+  [Test]
+  public void TheLengthInAVariable_StaysWhereItIsReadAgain() {
+    IrStmt[] Of(IrExpr? length, IrExpr? end) => [new IrDeclare(_m, Length(_s)), .. Loop(_s, _r, length: length, end: end)];
+    Assert.Multiple(() => {
+      Assert.That(Shape(Plain(_s, R(_x), _r, Named(_s, _r), Return(new IrConvert(IrType.F64, R(_m))))), Is.EqualTo("4 1"), "behind the loop");
+      Assert.That(Shape(Plain(_s, R(_x), _r, Named(_s, _r), new IrAssign(_m, I(7)), Return(new IrConvert(IrType.F64, R(_m))))), Is.EqualTo("5 1"), "written behind the loop");
+      Assert.That(Shape(Plain(_s, R(_x), _r, Of(R(_m), null))), Is.EqualTo("3 1"), "the array alone");
+      Assert.That(Shape(Plain(_s, R(_x), _r, Of(null, R(_m)))), Is.EqualTo("3 1"), "the end alone");
+      Assert.That(Shape(Plain(_s, R(_x), _r, Of(null, null))), Is.EqualTo("3 1"), "a variable nothing reads");
+    });
+  }
+
+  private static IEnumerable<TestCaseData> OtherLengths() {
+    static TestCaseData Of(string name, IrStmt[] loop) => new TestCaseData((object)loop).SetArgDisplayNames(name);
+    var loop = Loop(_s, _r, length: R(_m), end: R(_m));
+    yield return Of("of another list", [new IrDeclare(_m, Length(_x)), .. loop]);
+    yield return Of("a number", [new IrDeclare(_m, I(2)), .. loop]);
+    yield return Of("the list grows behind it", [new IrDeclare(_m, Length(_s)), new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [R(_s), C(IrType.U8, 5)])), .. loop]);
+    yield return Of("no value", [new IrDeclare(_m, null), new IrAssign(_m, Length(_s)), .. loop]);
+  }
+
+  [TestCaseSource(nameof(OtherLengths))]
+  public void ALoopToAnotherLength_StaysOne(IrStmt[] loop) {
+    var module = Plain(_s, Listed(3, 4, 5), _r, loop);
+    Assert.That(After(module), Is.SameAs(module));
+  }
+
+  [Test]
+  public void ATextOfUnits_TakesTheCopy() {
+    string Of(IrStmt[] loop, params IrStmt[] rest) => Shape(Module(IrType.String, [.. loop, .. rest]));
+    Assert.Multiple(() => {
+      Assert.That(Of(Named(_x, _u), Return(Text(R(_u)))), Is.EqualTo("1 1"), "alone");
+      Assert.That(Of(Named(_x, _u), new IrStore(R(_u), I(0), C(IrType.U16, 65)), Return(Text(R(_u)))), Is.EqualTo("3 1"), "a unit is written");
+      Assert.That(Of(Named(_x, _u), Return(new IrIntrinsic(IrIntrinsicOp.StrFromCodeUnits, IrType.String, [R(_u), I(0), I(2)]))), Is.EqualTo("2 1"), "a part of it");
+    });
+  }
+
+  [Test]
+  public void ATextOfUnits_IsTheConstructorOfARange() {
+    string Of(params IrStmt[] statements) => CppEmitter.Emit(CppEmitter.Legalize(Module(IrType.String, statements), () => throw new System.InvalidOperationException())).Single(file => file.Path.EndsWith(".cpp", System.StringComparison.Ordinal)).Content;
+    IrExpr units = new IrIntrinsic(IrIntrinsicOp.ArrayOf, _u.Type, [C(IrType.U16, 65), new IrConvert(IrType.U16, R(_n))]);
+    Assert.Multiple(() => {
+      Assert.That(Of([.. Named(_x, _u), Return(Text(R(_u)))]), Does.Contain("string(x.begin(), x.end());").And.Not.Contain("for (").And.Not.Contain("ply_str_of_units").And.Not.Contain("m = "), "of bytes");
+      Assert.That(Of([new IrDeclare(_u, units), new IrStore(R(_u), I(0), new IrArrayLoad(R(_u), I(1))), Return(Text(R(_u)))]), Does.Contain("string(u.begin(), u.end());").And.Not.Contain("ply_str_of_units"), "of a variable");
+      Assert.That(Of([Return(Text(units))]), Does.Contain("return ply_str_of_units(std::vector<std::uint16_t>{"), "without a name");
+    });
+  }
+
   /// <summary>The IR has views of numbers only; a list of anything is copied.</summary>
   [Test]
   public void TruthsOfAList_AreCopied_AndThoseOfAnArrayAreNot() {

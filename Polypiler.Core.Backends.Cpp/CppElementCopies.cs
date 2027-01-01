@@ -10,7 +10,8 @@ namespace Polypiler.Core.Backends.Cpp;
 /// the bytes, a loop that converts each and a copy of the result. A loop that only converts is one call of a function that takes a
 /// read-only view here, for which the writer has the constructor of a range, <c>std::vector&lt;std::uint32_t&gt;(b.begin(), b.end())</c>;
 /// a copy made for it alone is not written, nor is one of its result where nothing else names that. A loop over a variable, which
-/// converts the elements or takes them as they are, is such a declaration as well (#4765).
+/// converts the elements or takes them as they are, is such a declaration as well (#4765), also where the statement in front of it
+/// gives the length a name, which goes where nothing else reads it (#4774).
 /// </summary>
 internal sealed class CppElementCopies : CppMapper {
 
@@ -86,6 +87,10 @@ internal sealed class CppElementCopies : CppMapper {
         continue;
       }
 
+      // The length the loop ran to stands right in front of it.
+      if (index > 0 && CppCopyLoop.LengthIn(statements[index - 1]) is var (length, _) && this._gone.Contains(length))
+        written.RemoveAt(written.Count - 1);
+
       index += CppCopyLoop.Length - 1;
       // The declaration, the store of the loop and what the next statement does with it.
       if (index + 1 < statements.Count && this._uses[made.Local] == 3 && Taking(statements[index + 1], made) is { } next) {
@@ -120,14 +125,20 @@ internal sealed class CppElementCopies : CppMapper {
       return null;
 
     this._gone.Add(loop.At);
+    if (Named(statements, index) is var (length, _) && this._uses[length] == 1 + statements.Skip(index).Take(CppCopyLoop.Length).SelectMany(IrTree.Nodes).Count(node => node is IrLocalRef { Local: var read } && read == length))
+      this._gone.Add(length);
+
     var elements = new IrLocalRef(source);
     return new(loop.Copy, loop.IsSame ? Whole(elements) : this.Copy(loop, elements)) { Origins = statements[index].Origins };
   }
 
   /// <summary>The loop that starts at a statement, where a copy or a range does the same and nothing else reads its counter.</summary>
-  private CppCopyLoop? LoopAt(IReadOnlyList<IrStmt> statements, int first) => CppCopyLoop.Find(statements, first) is { } loop && (loop.IsRange || loop.IsSame)
+  private CppCopyLoop? LoopAt(IReadOnlyList<IrStmt> statements, int first) => CppCopyLoop.Find(statements, first, Named(statements, first)) is { } loop && (loop.IsRange || loop.IsSame)
     // The declaration, the test, the step and the two indices.
     && this._uses[loop.At] == 6 ? loop : null;
+
+  /// <summary>The length the statement in front of a loop names: nothing runs between the two that could change it.</summary>
+  private static (IrLocal Length, IrLocal Source)? Named(IReadOnlyList<IrStmt> statements, int first) => first > 0 ? CppCopyLoop.LengthIn(statements[first - 1]) : null;
 
   /// <summary>An array with the elements of an array, a list or a view.</summary>
   private static IrExpr Whole(IrExpr elements) {
@@ -139,7 +150,7 @@ internal sealed class CppElementCopies : CppMapper {
     };
   }
 
-  /// <summary>A statement that copies an array, or gives it on, with the new array itself; <see langword="null"/> for one that does something else first.</summary>
+  /// <summary>A statement that copies an array, makes a text of it, or gives it on, with the new array itself; <see langword="null"/> for one that does something else first.</summary>
   private static IrStmt? Taking(IrStmt statement, IrDeclare made) {
     var value = statement switch {
       IrDeclare declare => declare.Initializer,
@@ -152,13 +163,18 @@ internal sealed class CppElementCopies : CppMapper {
     IrExpr? taken = value switch {
       IrLocalRef => value,
       IrCollection { Op: IrCollectionOp.ListFromArray, Arguments: [IrLocalRef array] } => array,
+      IrIntrinsic { Op: IrIntrinsicOp.StrFromCodeUnits, Arguments: [IrLocalRef array] } => array,
       IrIntrinsic { Op: IrIntrinsicOp.ViewToArray, Arguments: [IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Arguments: [IrLocalRef array] }] } => array,
       _ => null
     };
     if (taken is not IrLocalRef { Local: var local } || local != made.Local)
       return null;
 
-    var given = value is IrCollection list ? list with { Arguments = [made.Initializer!] } : made.Initializer!;
+    IrExpr given = value switch {
+      IrCollection list => list with { Arguments = [made.Initializer!] },
+      IrIntrinsic { Op: IrIntrinsicOp.StrFromCodeUnits } text => text with { Arguments = [made.Initializer!] },
+      _ => made.Initializer!
+    };
     return IrTree.With(statement, [.. IrTree.Expressions(statement).Select(part => ReferenceEquals(part, value) ? given : part)], IrTree.Blocks(statement));
   }
 
