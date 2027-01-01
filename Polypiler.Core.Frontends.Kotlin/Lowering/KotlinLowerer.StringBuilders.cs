@@ -86,7 +86,7 @@ internal sealed partial class KotlinLowerer {
         if (this.IsStringBuilder(value.Type))
           return this.NewStringBuilder(this.TextOf(value), call);
 
-        throw Refuse(KotlinFrontend.Function, call, $"StringBuilder of a {Spelled(value.Type)} is outside the imported subset: it takes a capacity or a text");
+        throw Refuse(KotlinFrontend.Function, call, $"StringBuilder of {this.An(value)} is outside the imported subset: it takes a capacity or a text");
       }
       default:
         throw Refuse(KotlinFrontend.Function, call, "StringBuilder takes a capacity, a text or nothing");
@@ -366,7 +366,7 @@ internal sealed partial class KotlinLowerer {
   /// <summary>The calls, each with what Kotlin evaluates before it in the statement it stands in.</summary>
   private readonly Dictionary<KNode, IReadOnlyList<EarlierOperand>> _earlierOperands = new(ReferenceEqualityComparer.Instance);
 
-  /// <summary>The calls of <c>buildString</c> and <c>getOrPut</c> being lowered as the body of a lambda called where they stand.</summary>
+  /// <summary>The calls of <c>buildString</c> being lowered as the body of a lambda called where they stand.</summary>
   private readonly HashSet<KNode> _inPlace = new(ReferenceEqualityComparer.Instance);
 
   /// <summary>Finds the operands before every call below a node, <paramref name="earlier"/> being those before the node.</summary>

@@ -295,8 +295,8 @@ public sealed class KotlinJavaXmlTests {
   [TestCase("fun f() { DocumentBuilderFactory.newInstance(\"a\", null) }", "DocumentBuilderFactory.newInstance of 2 arguments")]
   [TestCase("fun f(): Short = Node.ENTITY_NOTHING", "the member 'ENTITY_NOTHING' of org.w3c.dom.Node")]
   [TestCase("fun f(): String = XMLConstants.XML_NS_URI", "the member 'XML_NS_URI' of javax.xml.XMLConstants")]
-  [TestCase("fun f(x: Int): Boolean = x is Element", "a test of a i32 for the node type 'Element'")]
-  [TestCase("fun f(x: Int): Element = x as Element", "a cast of a i32 to the node type 'Element'")]
+  [TestCase("fun f(x: Int): Boolean = x is Element", "a test of an Int for the node type 'Element'")]
+  [TestCase("fun f(x: Int): Element = x as Element", "a cast of an Int to the node type 'Element'")]
   public void WhatTheSubsetDoesNotHave_IsRefusedByName(string source, string message)
     => Assert.That(Diagnostics(source), Does.Contain(message));
 

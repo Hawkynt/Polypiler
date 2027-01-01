@@ -103,7 +103,7 @@ internal sealed partial class KotlinLowerer {
     IrExpr Text(int index) {
       var value = this.Value(this.Expression(arguments[index], IrType.String));
       return value.Type.IsString ? value
-        : throw Refuse(KotlinFrontend.Function, arguments[index], $"{member.Name} of a {Spelled(value.Type)} is outside the imported subset: the keys and values of a Properties are strings here");
+        : throw Refuse(KotlinFrontend.Function, arguments[index], $"{member.Name} of {this.An(value)} is outside the imported subset: the keys and values of a Properties are strings here");
     }
 
     var optional = IrType.Optional(IrType.String);
@@ -136,7 +136,7 @@ internal sealed partial class KotlinLowerer {
       case ("load", 1): {
         var stream = this.Value(this.Expression(arguments[0], null));
         if (!this.IsInputStream(stream.Type))
-          throw Refuse(KotlinFrontend.Function, arguments[0], $"load of a {Spelled(stream.Type)} is outside the imported subset: it reads a java.io.InputStream");
+          throw Refuse(KotlinFrontend.Function, arguments[0], $"load of {this.An(stream)} is outside the imported subset: it reads a java.io.InputStream");
 
         return new IrCall(this.PropertiesLoad(call), IrType.Void, [receiver, stream]);
       }

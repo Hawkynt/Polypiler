@@ -108,14 +108,27 @@ internal sealed partial class CppForms {
   /// <param name="module">The legalized module.</param>
   /// <param name="tables">The arrays that are constants of the C++ program.</param>
   /// <param name="slices">The variables that are views of elements nothing writes before their last use (<see cref="CppReadSlices"/>).</param>
-  public static CppForms Of(IrModule module, CppTables tables, IReadOnlySet<(string Function, IrLocal Local)>? slices = null) {
+  public static CppForms Of(IrModule module, CppTables tables, CppReadPlaces? slices = null) {
     var forms = new CppForms(tables);
-    foreach (var function in slices is { Count: > 0 } ? module.Functions : [])
-      foreach (var declare in IrBodies.Statements(function.Body).OfType<IrDeclare>().Where(declare => slices!.Contains((function.Name, declare.Local))))
+    foreach (var function in slices is { Variables.Count: > 0 } ? module.Functions : [])
+      foreach (var declare in IrBodies.Statements(function.Body).OfType<IrDeclare>().Where(declare => slices!.Variables.Contains((function.Name, declare.Local))))
         forms._passing.UnionWith(IrTree.Nodes(declare.Initializer!).OfType<IrIntrinsic>().Where(node => node.Op == IrIntrinsicOp.ViewOf));
+    // A parameter shows what it is given while the call runs.
+    foreach (var call in slices is { Parameters.Count: > 0 } ? module.Functions.SelectMany(function => IrTree.Nodes(function.Body)) : [])
+      foreach (var argument in Shown(call, slices!.Parameters))
+        forms._passing.UnionWith(CppReadViews.Views(argument));
     forms.Find(module);
     return forms;
   }
+
+  /// <summary>The arguments of a call that parameters show while it runs.</summary>
+  /// <param name="call">The call; any other node has none.</param>
+  /// <param name="parameters">The parameters by their numbers.</param>
+  public static IEnumerable<IrExpr> Shown(IrExpr call, IReadOnlySet<(string Function, int Index)> parameters) => call switch {
+    IrCall { Function: var name, Arguments: var arguments } => arguments.Where((_, index) => parameters.Contains((name, index))),
+    IrMethodCall { Method.Function: var name, Target: var target, Arguments: var arguments } => arguments.Where((_, index) => parameters.Contains((name, index + (target is null ? 0 : 1)))),
+    _ => []
+  };
 
   /// <summary>The form of a variable or a parameter of a function.</summary>
   public CppForm? Of(string function, IrLocal local) => Get(this._locals, (function, local), local.Type);

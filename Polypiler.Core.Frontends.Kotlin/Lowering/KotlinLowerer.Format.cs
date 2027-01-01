@@ -138,7 +138,7 @@ internal sealed partial class KotlinLowerer {
 
         break;
       default:
-        throw Refuse(KotlinFrontend.Function, at, $"%{conversion} of a {Spelled(value.Type)} in \"{pattern}\" is outside the imported subset: Java throws IllegalFormatConversionException or the subset has no such conversion");
+        throw Refuse(KotlinFrontend.Function, at, $"%{conversion} of {this.An(value)} in \"{pattern}\" is outside the imported subset: Java throws IllegalFormatConversionException or the subset has no such conversion");
     }
 
     return width == 0 ? text : new IrCall(this.Padded(!left), IrType.String, [text, Integer(width), new IrStrConst(" ")]);

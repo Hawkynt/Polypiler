@@ -62,6 +62,9 @@ internal sealed class CppOperandOrder {
   private readonly HashSet<IrLocal> _receivers = [];
   private readonly HashSet<IrExpr> _chained = new(ReferenceEqualityComparer.Instance);
 
+  /// <summary>The arguments of the parameters that show what they are given while their function runs.</summary>
+  private readonly HashSet<IrExpr> _shown = new(ReferenceEqualityComparer.Instance);
+
   /// <summary>The object the function rewritten is a method of.</summary>
   private IrLocal? _self;
 
@@ -71,7 +74,9 @@ internal sealed class CppOperandOrder {
   /// <summary>How many operands of the function are held, so that each variable has a name of its own.</summary>
   private int _count;
 
-  private CppOperandOrder(IrModule module, IReadOnlySet<string> steps) {
+  private CppOperandOrder(IrModule module, IReadOnlySet<string> steps, IReadOnlySet<(string Function, int Index)> shown) {
+    if (shown.Count > 0)
+      this._shown.UnionWith(module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).SelectMany(node => CppForms.Shown(node, shown)));
     this._steps = steps;
     this._effects = IrEffectQuery.Of(module);
     this._confined = new(module);
@@ -89,10 +94,11 @@ internal sealed class CppOperandOrder {
   /// <summary>A module whose operands are evaluated in the order of the IR whatever order C++ takes.</summary>
   /// <param name="module">The legalized module.</param>
   /// <param name="steps">The constructors of the classes made in two steps, whose statements stand in a method.</param>
+  /// <param name="shown">The parameters that show what they are given while their function runs (<see cref="CppReadSlices"/>).</param>
   /// <param name="order">What the writer has to know of it.</param>
   /// <returns>The module; a function without such operands is the same one.</returns>
-  public static IrModule Keep(IrModule module, IReadOnlySet<string> steps, out CppOperandOrder order) {
-    var keeper = order = new(module, steps);
+  public static IrModule Keep(IrModule module, IReadOnlySet<string> steps, IReadOnlySet<(string Function, int Index)> shown, out CppOperandOrder order) {
+    var keeper = order = new(module, steps, shown);
     var functions = module.Functions.Select(keeper.Function).ToList();
     return functions.SequenceEqual(module.Functions, ReferenceEqualityComparer.Instance) ? module : module with { Functions = functions };
   }
@@ -253,6 +259,10 @@ internal sealed class CppOperandOrder {
   private IrExpr Held(IrExpr operand, List<Doing> later, List<IrStmt> front, bool isPlace) {
     if (operand is IrRef reference)
       return this.HeldReference(reference, later, front);
+
+    // What such a parameter shows the whole of is shown where the call takes it, as the reference to the container would be.
+    if (this._shown.Contains(operand) && operand is IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Arguments: [var whole] } && IsPlace(whole))
+      return IrTree.With(operand, [this.Held(whole, later, front, false)]);
 
     if (isPlace || HoldsContainer(operand.Type)) {
       IrExpr Part(IrExpr part) => later.All(this.Does(part).Commutes) ? this.Expression(part, front) : this.Held(part, later, front, part.Type.IsStruct);

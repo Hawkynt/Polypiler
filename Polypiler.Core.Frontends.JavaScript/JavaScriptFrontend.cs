@@ -540,6 +540,7 @@ public static partial class JavaScriptFrontend {
     lowered.AddRange(Classes.Define(classes, inference));
     // The helpers of JavaScript's semantics table the variants are computed with (#1593).
     lowered.AddRange(Polypiler.Core.Frontends.JavaScript.Semantics.JsHelpers.Closure(lowering.Helpers));
+    lowering.CheckNames(diagnostics);
     ModuleState.CheckInitializers(state, lowered, classes, lowering, diagnostics);
     ModuleState.CheckOrder(state, initializer is null ? null : functions.GetValueOrDefault(initializer), lowered, classes.Select(owner => owner.Ir), lowering.ModuleSites, lowering, diagnostics);
     ModuleState.CheckConstants(state, lowered, classes.Select(owner => owner.Ir), constants, lowering, diagnostics);
@@ -580,7 +581,7 @@ public static partial class JavaScriptFrontend {
     if (boundary is null)
       return Refused([.. inference.BoundaryRefusals]);
 
-    module = module with { FrozenBoundary = boundary };
+    module = lowering.SettleNames(module with { FrozenBoundary = boundary });
     var caveats = new List<ImportCaveat>();
     if (!boundary.IsEmpty)
       caveats.Add(new ImportCaveat(FrozenBoundaryCaveat, IrFrozenBoundary.Describe(module)));

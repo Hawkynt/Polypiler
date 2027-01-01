@@ -70,7 +70,7 @@ internal sealed partial class Lowering {
       case JsKind.Number or JsKind.BigInt:
         return new IrIntrinsic(IrIntrinsicOp.FormatEcma, _str, [value.Expr.Type.IsInteger ? value.Expr : this.Float(value, node)]);
       case JsKind.Object when TypeInference.IsError(value.Type):
-        return this.ErrorText(value.Expr, value.Type.Class!);
+        return this.ErrorText(value.Expr, value.Type.Class!, node);
       default:
         throw this.Unsupported(node, $"{value.Type.Describe()} as {role}");
     }
@@ -80,33 +80,41 @@ internal sealed partial class Lowering {
   /// The text of an error as Error.prototype.toString writes it (ECMA-262 §20.5.3.4, #3703): the name, a colon and a
   /// space, and the message; the name alone where the message is empty, the message alone where the name is.
   /// </summary>
-  private IrExpr ErrorText(IrExpr error, ClassModel owner) {
+  private IrExpr ErrorText(IrExpr error, ClassModel owner, Node node) {
     var message = owner.Field("message")!.Ir!;
     IrExpr Empty(IrExpr text) => new IrBinary(IrBinaryOp.Equal, new IrIntrinsic(IrIntrinsicOp.StrLength, IrType.I32, [text]), new IrConst(IrType.I32, 0));
     IrExpr Joined(IrExpr name, IrExpr text) => new IrIntrinsic(IrIntrinsicOp.StrConcat, _str, [new IrIntrinsic(IrIntrinsicOp.StrConcat, _str, [name, new IrStrConst(": ")]), text]);
     if (this.NamedBelow(owner).Count == 0) {
-      var native = this.ErrorName(error, error, owner);
+      // The name of an error that may be of any native class is a choice, written once (#4717).
+      if (IsAnyError(owner)) {
+        var (tested, kept) = this.Bound(error);
+        var read = new IrFieldLoad(kept, message);
+        return new IrIntrinsic(IrIntrinsicOp.StrConcat, _str, [this.ErrorName(tested, kept, owner, node), new IrConditional(Empty(read), new IrStrConst(""), new IrIntrinsic(IrIntrinsicOp.StrConcat, _str, [new IrStrConst(": "), read]))]);
+      }
+
+      var native = this.ErrorName(error, error, owner, node);
       var (said, again) = this.Bound(new IrFieldLoad(error, message));
-      return native is IrStrConst { Value.Length: 0 } ? again : new IrConditional(Empty(said), native, Joined(native, again));
+      return new IrConditional(Empty(said), native, Joined(native, again));
     }
 
     var (first, held) = this.Bound(error);
-    var (named, name) = this.Bound(this.ErrorName(first, held, owner));
-    var (text, read) = this.Bound(new IrFieldLoad(held, message));
-    return new IrConditional(Empty(named), new IrFieldLoad(held, message), new IrConditional(Empty(text), name, Joined(name, read)));
+    var (named, name) = this.Bound(this.ErrorName(first, held, owner, node));
+    var (text, content) = this.Bound(new IrFieldLoad(held, message));
+    return new IrConditional(Empty(named), new IrFieldLoad(held, message), new IrConditional(Empty(text), name, Joined(name, content)));
   }
 
   /// <summary>
   /// The name of an error (#3703): the field a store of it makes - of the class, or by a type test of each class below
-  /// that has one - and otherwise the native error's own, Error.prototype.name. <paramref name="first"/> is the object
+  /// that has one - and otherwise the native class's own: the class the error is known to be of, or by a type test the one
+  /// it is of (#4717). <paramref name="first"/> is the object
   /// where it is read first, <paramref name="again"/> where it is read again.
   /// </summary>
-  private IrExpr ErrorName(IrExpr first, IrExpr again, ClassModel owner) {
+  private IrExpr ErrorName(IrExpr first, IrExpr again, ClassModel owner, Node node) {
     if (owner.Field("name") is { Ir: { } field })
       return new IrFieldLoad(first, field);
 
-    IrExpr name = new IrStrConst(owner.Lineage.First(ancestor => ancestor.IsLibrary).Name);
     var below = this.NamedBelow(owner);
+    IrExpr name = IsAnyError(owner) ? this.NativeName(below.Count == 0 ? first : again, again, node) : new IrStrConst(owner.Lineage.First(ancestor => ancestor.IsLibrary).Name);
     for (var index = below.Count - 1; index >= 0; --index) {
       var type = IrType.Object(below[index].Ir);
       name = new IrConditional(new IrTypeTest(index == 0 ? first : again, type), new IrFieldLoad(new IrCast(type, again), below[index].OwnField("name")!.Ir!), name);

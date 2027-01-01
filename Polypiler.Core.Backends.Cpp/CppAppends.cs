@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Polypiler.Core.IR;
@@ -13,7 +14,7 @@ internal sealed record CppAppend(IrExpr List, IrExpr Source, IrExpr? From, IrExp
 
 /// <summary>
 /// The loops that are one <c>insert</c> of the standard library (#3435). The passes read the same list and the
-/// same source, since an append changes no variable; a view is left out, which may show the list itself; whether both are one at run time is for the caller to ask.
+/// same source, since an append changes no variable; a view is left out where it may show the list itself; whether both are one at run time is for the caller to ask.
 /// </summary>
 internal static class CppAppends {
 
@@ -21,17 +22,22 @@ internal static class CppAppends {
   /// <param name="counter">The counter.</param>
   /// <param name="first">The value the counter starts with, which may be evaluated twice.</param>
   /// <param name="loop">The loop.</param>
-  public static CppAppend? Of(IrLocal counter, IrExpr first, IrFor loop) {
+  /// <param name="isApart">Whether a view shows no element of a list the loop writes; <see langword="null"/> where nobody knows.</param>
+  public static CppAppend? Of(IrLocal counter, IrExpr first, IrFor loop, Func<IrExpr, bool>? isApart = null) {
     if (CppCounters.StepOf(loop.Step.Statements[0]) is not { IsByOne: true, IsUp: true }
       || loop.Condition is not IrBinary { Op: IrBinaryOp.Less, Left: IrLocalRef { Local: var compared }, Right: var bound } || compared != counter
       || Appended(loop.Body.Statements) is not var (list, value) || ElementOf(Unwidened(value)) is not var (source, index)
       || Whole(index) is not IrLocalRef { Local: var at } || at != counter
-      || !IsPath(list) || !IsPath(source) || source.Type.IsView || list == source || value.Type != list.Type.Element || !IsValue(source.Type.Element!))
+      || !IsPath(list) || !IsPath(source) || (source.Type.IsView && isApart?.Invoke(source) != true) || list == source || value.Type != list.Type.Element || !IsValue(source.Type.Element!))
       return null;
 
     var end = Whole(bound);
     if (first is IrConst { Value: 0 } && Measured(end) == source)
       return new(list, source, null, end);
+
+    // A part of a view would be cut out of it once more.
+    if (source.Type.IsView)
+      return null;
 
     var isEnd = end is IrConst || (end is IrLocalRef { Local: var last } && last != counter) || Measured(end) == source;
     return counter.Type == IrType.I32 && isEnd ? new(list, source, first, end) : null;
@@ -73,6 +79,7 @@ internal static class CppAppends {
   private static IrExpr? Measured(IrExpr end) => end switch {
     IrArrayLength length => length.Array,
     IrCollection { Op: IrCollectionOp.ListCount, Arguments: [var list] } => list,
+    IrIntrinsic { Op: IrIntrinsicOp.ViewLength, Arguments: [var view] } => view,
     _ => null
   };
 
