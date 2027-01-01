@@ -125,7 +125,7 @@ as `IrTypeKind.Memory` and `IrTypeKind.ReadOnlyMemory`.
 | `"RIFF"u8`, also joined with `+`, as a value (#3128) | `ViewOf` of a constant table, one per text: `Utf8_RIFF`, or `Utf8_2`, the number of the table, for more than 16 bytes, for other characters than ASCII letters and digits and for a text that differs from another in case alone |
 | `"RIFF"u8.ToArray()` | `ArrayOf` of the bytes; the value of a `static readonly byte[]` is a constant table |
 | `array.AsSpan()`, `AsSpan(start)`, `AsSpan(start, length)`, `new Span<T>(array[, start, length])` | `ViewOf` |
-| `.Slice(a)`, `.Slice(a, n)`, `v[a..b]`, `v[..b]`, `v[a..]`, `v[^n..]`, `v[a..^n]` | `Slice` (an end from the end needs a view in a variable) |
+| `.Slice(a)`, `.Slice(a, n)`, `v[a..b]`, `v[..b]`, `v[a..]`, `v[^n..]`, `v[a..^n]` | `Slice` (an end from the end needs a view in a variable; a start that is more than a variable is evaluated once into a temporary, #4526) |
 | `array[a..b]` | `ViewToArray` of the slice: C# copies |
 | `v[i]`, `v[^n]`, `.Length`, `.IsEmpty`, `foreach` | element load and store, `ViewLength` |
 | `stackalloc T[n]` into a span | `StackAlloc` |
@@ -137,6 +137,7 @@ as `IrTypeKind.Memory` and `IrTypeKind.ReadOnlyMemory`.
 | `MemoryMarshal.Cast<TFrom, TTo>`, `AsBytes` into a read-only span | `Reinterpret` |
 | `MemoryMarshal.Read<T>`, `Write<T>` of a number of more than one byte; `BinaryPrimitives.Read…`/`Write…` on any span of bytes | `LoadLittle`, `StoreLittle`, … |
 | `Memory<T>`, `ReadOnlyMemory<T>` of the same number types as locals, parameters, results and fields of a class or a record class | the memory types |
+| an array that may be `null`, made a span or a memory in one of these ways (#4427) | the empty view of .NET, `a == null ? ViewOf([]) : ViewOf(a)`, so that a view that is returned is of no array made for it; `a.AsSpan(1)` of it lies outside. Where no `null` can arrive nothing is added |
 | `array.AsMemory()`, `AsMemory(start)`, `AsMemory(start, length)`, `new Memory<T>(array[, start, length])`, an array converted to a memory, a memory to a read-only one | `ViewOf` |
 | `m.Span`, `m.Slice(a)`, `m.Slice(a, n)`, `m.Length`, `m.IsEmpty`, `m.ToArray()` | `ViewOf` as a span, `Slice`, `ViewLength`, `ViewToArray` |
 

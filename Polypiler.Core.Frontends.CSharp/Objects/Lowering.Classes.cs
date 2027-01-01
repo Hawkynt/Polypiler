@@ -206,7 +206,7 @@ internal sealed partial class Lowering {
           continue;
         }
 
-        var field = new IrField(fieldSymbol.Name, fieldType, fieldSymbol.IsReadOnly && !(fieldType.IsArray && this.MayBeAbsent(fieldSymbol, variable.Initializer))) { Visibility = this.VisibilityOf(fieldSymbol) };
+        var field = new IrField(fieldSymbol.Name, fieldType, !this.StartsAbsent(fieldSymbol, fieldType, variable.Initializer) && fieldSymbol.IsReadOnly) { Visibility = this.VisibilityOf(fieldSymbol) };
         this._fields[fieldSymbol] = field;
         fields.Add(field);
         if (variable.Initializer is { } initializer)
@@ -364,6 +364,15 @@ internal sealed partial class Lowering {
       throw new UnsupportedException(node, $"a field of the type {type} in a record, which compares it");
   }
 
+  /// <summary>Whether a member is an array that may be <c>null</c> once its object is made, which is noted for the views of it (#4427).</summary>
+  private bool StartsAbsent(ISymbol member, IrType type, EqualsValueClauseSyntax? initializer) {
+    if (!type.IsArray || !this.MayBeAbsent(member, initializer))
+      return false;
+
+    this._nullArrays.Add(member.OriginalDefinition);
+    return true;
+  }
+
   /// <summary>
   /// Whether a constructor can leave an array field or property without an array (#3680), <c>null</c>, for no statement at the top
   /// of its body gives it one. The IR has an array in every read-only field, so such a field is not read-only there.
@@ -408,7 +417,7 @@ internal sealed partial class Lowering {
         throw new UnsupportedException(mixed, "a property with an automatic and a written accessor");
 
       if (this.IsContracted(symbol)) {
-        var contracted = this.ContractedProperty(symbol, type, visibility, owner, fields, methods, names);
+        var contracted = this.ContractedProperty(symbol, type, member.Initializer, visibility, owner, fields, methods, names);
         if (member.Initializer is { } given)
           initializers.Add((this._fields[symbol], given.Value));
 
@@ -416,7 +425,7 @@ internal sealed partial class Lowering {
       }
 
       var setter = accessors.FirstOrDefault(accessor => accessor.Kind() is SyntaxKind.SetAccessorDeclaration or SyntaxKind.InitAccessorDeclaration);
-      var field = new IrField(symbol.Name, type, setter is null && !(type.IsArray && this.MayBeAbsent(symbol, member.Initializer))) { Visibility = visibility };
+      var field = new IrField(symbol.Name, type, !this.StartsAbsent(symbol, type, member.Initializer) && setter is null) { Visibility = visibility };
       this._fields[symbol] = field;
       fields.Add(field);
       if (member.Initializer is { } initializer)

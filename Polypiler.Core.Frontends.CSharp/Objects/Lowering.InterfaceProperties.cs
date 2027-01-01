@@ -16,9 +16,9 @@ internal sealed partial class Lowering {
   private bool IsContracted(IPropertySymbol property) => this._lent.Contains(property.GetMethod!) || this.InterfaceMembers(property.GetMethod).Count > 0 || this.InterfaceMembers(property.SetMethod).Count > 0;
 
   /// <summary>Declares the field and the accessors of an automatic property that implements one of an interface.</summary>
-  private IrProperty ContractedProperty(IPropertySymbol symbol, IrType type, IrVisibility visibility, IrClassType owner, List<IrField> fields, List<IrMethod> methods, MemberNames names) {
+  private IrProperty ContractedProperty(IPropertySymbol symbol, IrType type, EqualsValueClauseSyntax? initializer, IrVisibility visibility, IrClassType owner, List<IrField> fields, List<IrMethod> methods, MemberNames names) {
     var name = MemberNames.Of(symbol);
-    var field = new IrField(this.KeptName(symbol.ContainingType, $"_{char.ToLowerInvariant(name[0])}{name[1..]}", fields.Select(other => other.Name)), type, symbol.SetMethod is null) {
+    var field = new IrField(this.KeptName(symbol.ContainingType, $"_{char.ToLowerInvariant(name[0])}{name[1..]}", fields.Select(other => other.Name)), type, !this.StartsAbsent(symbol, type, initializer) && symbol.SetMethod is null) {
       Visibility = this._shared.Contains(symbol) ? IrVisibility.Internal : IrVisibility.Private
     };
     this._fields[symbol] = field;

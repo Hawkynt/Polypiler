@@ -74,7 +74,8 @@ Related: [repository README](../../README.md) · [classes](classes.md) · [value
 | `== !=` on nullable values, `x == null`, `x is null`, `x is not null` | two nones are equal, none and a value are not | supported |
 | `< > <= >=` on nullable values | false if an operand is none | supported |
 | `string?`, `int[]?`, the null-forgiving `!` | the type itself; no operation | supported (carried, not checked) |
-| `is int i` and other type patterns, `&`/`\|` of `bool?` (three-valued), `++`/`--` of a nullable value, `?.` of anything but a length, an element or a field | - | `PLY1002` naming it |
+| `x is { } v`, `x is int v` with the type the value holds (#4524) | `IrIsNone` on the value, which `v` names | supported |
+| type patterns with another type, `&`/`\|` of `bool?` (three-valued), `++`/`--` of a nullable value, `?.` of anything but a length, an element or a field | - | `PLY1002` naming it |
 
 ### C# strings that may be null
 

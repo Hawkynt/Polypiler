@@ -14,15 +14,11 @@ namespace Polypiler.Core.Frontends.CSharp;
 /// </summary>
 internal sealed partial class Lowering {
 
-  /// <summary>The members a pattern tests, or <see langword="null"/> for one that is no property pattern or names a type or a variable too.</summary>
-  private static SeparatedSyntaxList<SubpatternSyntax>? MembersTested(PatternSyntax pattern)
-    => pattern is RecursivePatternSyntax { Type: null, PositionalPatternClause: null, Designation: null, PropertyPatternClause: { } members } ? members.Subpatterns : null;
-
-  /// <summary>Whether a pattern is a property pattern, in parentheses or behind <c>not</c> or neither.</summary>
-  private static bool IsPropertyPattern(PatternSyntax pattern) => pattern switch {
-    ParenthesizedPatternSyntax parenthesized => IsPropertyPattern(parenthesized.Pattern),
-    UnaryPatternSyntax negated => IsPropertyPattern(negated.Pattern),
-    _ => MembersTested(pattern) is not null
+  /// <summary>Whether a pattern is a property pattern or tests only that there is a value, in parentheses or behind <c>not</c> or neither.</summary>
+  private bool IsPropertyPattern(PatternSyntax pattern) => pattern switch {
+    ParenthesizedPatternSyntax parenthesized => this.IsPropertyPattern(parenthesized.Pattern),
+    UnaryPatternSyntax negated => this.IsPropertyPattern(negated.Pattern),
+    _ => this.ValueTested(pattern) is not null
   };
 
   /// <summary>Whether a value matches a property pattern, <c>not</c> in front of it included.</summary>
@@ -34,14 +30,17 @@ internal sealed partial class Lowering {
         return Not(this.PropertyTest(negated.Pattern, value));
     }
 
-    var members = MembersTested(pattern)!.Value;
+    var (members, name) = this.ValueTested(pattern)!.Value;
     // Between two members nothing runs but a getter, so the value may be read again where there is none.
-    var isStill = IsPlace(value) && (members.Count <= 1 || members.All(member => !this.IsComputed(NameOf(member)) && !IsPropertyPattern(member.Pattern)));
-    var (first, again) = isStill ? (value, value) : this.Bound(value);
-    var test = value.Type.IsOptional && members.Count == 0 ? Not(new IrIsNone(first))
+    var isStill = IsPlace(value) && (members.Count <= 1 || members.All(member => !this.IsComputed(NameOf(member)) && !this.IsPropertyPattern(member.Pattern)));
+    var (first, again) = name is not null && (value.Type.IsOptional || value.Type.IsNullable) ? this.Named(name, value) : isStill ? (value, value) : this.Bound(value);
+    var test = value.Type.IsOptional ? Not(new IrIsNone(first))
       : value.Type.IsNullable ? Not(new IrIsNull(first))
-      : value.Type.IsStruct || value.Type.IsView ? null
-      : throw new UnsupportedException(pattern, $"a property pattern on {value.Type}");
+      : name is null && (value.Type.IsStruct || value.Type.IsView) ? null
+      : throw new UnsupportedException(pattern, name is null ? $"a property pattern on {value.Type}" : $"a pattern that names a value of the type {value.Type}, which is never missing");
+    if (value.Type.IsOptional)
+      again = Held(again);
+
     foreach (var member in members) {
       var next = this.MemberTest(member.Pattern, this.MemberOf(test is null ? first : again, NameOf(member)), NameOf(member));
       test = test is null ? next : new IrBinary(IrBinaryOp.LogicalAnd, test, next);
@@ -56,7 +55,7 @@ internal sealed partial class Lowering {
 
   /// <summary>Whether a member of the value matches its pattern: a property pattern, <c>null</c>, or one on a scalar.</summary>
   private IrExpr MemberTest(PatternSyntax pattern, IrExpr value, IdentifierNameSyntax name) => pattern switch {
-    _ when IsPropertyPattern(pattern) => this.PropertyTest(pattern, value),
+    _ when this.IsPropertyPattern(pattern) => this.PropertyTest(pattern, value),
     ConstantPatternSyntax { Expression: var constant } when IsNull(constant) => Absent(value),
     UnaryPatternSyntax { Pattern: ConstantPatternSyntax { Expression: var constant } } when IsNull(constant) => Not(Absent(value)),
     _ when Tests(pattern) is > 0 and var tests => this.Test(pattern, this.PatternOperand(name, value, tests, [])),

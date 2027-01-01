@@ -8,21 +8,23 @@ using Microsoft.CodeAnalysis.Operations;
 namespace Polypiler.Core.Frontends.CSharp;
 
 /// <summary>
-/// Which strings of the sources may be <c>null</c> (#4346). A <c>null</c>, a <c>?.</c> and a field that starts as
-/// <c>null</c> are where one comes from; assignments, arguments, returned values and initializers lead it on to other
-/// places: a field, a property, a variable, a parameter or the result of a method. A place that is not known by its
+/// Which strings (#4346) or arrays (#4427) of the sources may be <c>null</c>. A <c>null</c>, a <c>?.</c> and a field that
+/// starts as <c>null</c> are where one comes from; assignments, arguments, returned values and initializers lead it on to
+/// other places: a field, a property, a variable, a parameter or the result of a method. A place that is not known by its
 /// name alone - a virtual or interface member, a function value, a <c>ref</c> variable - may hold one as soon as one
-/// of them is given one. Where a <c>null</c> would go to anything else, the module is refused.
+/// of them is given one. Where a <c>null</c> string would go to anything else, the module is refused; once a <c>null</c>
+/// array goes there - an element, a collection, a tuple -, whatever is read from such a place may be one.
 /// </summary>
-internal sealed class TextNullness {
+internal sealed class Nullness {
 
-  /// <summary>A string an expression gives, or a place holds, on its way to a place.</summary>
+  /// <summary>A value an expression gives, or a place holds, on its way to a place.</summary>
   /// <param name="Value">The expression, or <see langword="null"/> for what <paramref name="From"/> holds.</param>
-  /// <param name="From">The place the string is read from, or <see langword="null"/>.</param>
+  /// <param name="From">The place the value is read from, or <see langword="null"/>.</param>
   /// <param name="To">The place it is stored in, or <see langword="null"/> where no <c>null</c> may go.</param>
   /// <param name="Node">What a refusal names.</param>
-  /// <param name="What">Where the string would go, for a refusal.</param>
-  private sealed record Way(IOperation? Value, ISymbol? From, ISymbol? To, SyntaxNode Node, string What);
+  /// <param name="What">Where the value would go, for a refusal.</param>
+  /// <param name="IsKept">Whether a place without a name keeps it, from which it may be read again.</param>
+  private sealed record Way(IOperation? Value, ISymbol? From, ISymbol? To, SyntaxNode Node, string What, bool IsKept = true);
 
   private readonly HashSet<ISymbol> _places = new(SymbolEqualityComparer.Default);
   private readonly HashSet<ISymbol> _handedOn = new(SymbolEqualityComparer.Default);
@@ -32,23 +34,33 @@ internal sealed class TextNullness {
   /// <summary>Whether a place that is not known by its name alone may hold <c>null</c>.</summary>
   private bool _anyOpen;
 
+  /// <summary>Whether a place without a name, an element or an entry of a collection, may hold an array that is <c>null</c>.</summary>
+  private bool _anyKept;
+
+  /// <summary>Whether arrays are followed, not strings.</summary>
+  private bool _ofArrays;
+
   /// <summary>Whether the sources write no <c>null</c> of the type string and no field starts as one.</summary>
   public bool IsEmpty { get; private init; }
 
-  /// <summary>Follows the strings of the sources.</summary>
+  /// <summary>Follows the strings, or the arrays, of the sources.</summary>
   /// <param name="models">The semantic model of every tree.</param>
   /// <param name="started">The fields and properties that start as <c>null</c>.</param>
+  /// <param name="ofArrays">Whether arrays are followed, not strings.</param>
   /// <returns>What may be <c>null</c>.</returns>
-  public static TextNullness Of(IReadOnlyCollection<SemanticModel> models, IReadOnlyCollection<ISymbol> started) {
-    if (started.Count == 0 && !models.Any(NamesNull))
+  public static Nullness Of(IReadOnlyCollection<SemanticModel> models, IReadOnlyCollection<ISymbol> started, bool ofArrays = false) {
+    var nullness = new Nullness { _ofArrays = ofArrays };
+    if (started.Count == 0 && !models.Any(nullness.NamesNull))
       return new() { IsEmpty = true };
 
-    var nullness = new TextNullness();
-    nullness._places.UnionWith(started);
     foreach (var model in models) {
       nullness.Read(model, model.SyntaxTree.GetRoot());
       nullness.ReadPositional(model);
     }
+
+    // A property that starts as null may be read by the name the interface has for it.
+    foreach (var place in started)
+      nullness.Reach(place);
 
     nullness.Follow();
     return nullness;
@@ -57,7 +69,7 @@ internal sealed class TextNullness {
   /// <summary>The places a <c>null</c> would go to that take none, with the words of the refusal.</summary>
   public IEnumerable<(SyntaxNode Node, string What)> Refused => this._ways.Where(way => way.To is null && this.MayArrive(way)).Select(way => (way.Node, $"a string that may be null {way.What}"));
 
-  /// <summary>Whether an expression of the type string may give <c>null</c>.</summary>
+  /// <summary>Whether an expression of the followed type may give <c>null</c>.</summary>
   /// <param name="model">The semantic model of its tree.</param>
   /// <param name="expression">The expression.</param>
   /// <returns><see langword="false"/> only where it never does.</returns>
@@ -71,14 +83,15 @@ internal sealed class TextNullness {
     return model.GetOperation(expression) is { } operation && this.MayBeNull(operation);
   }
 
-  /// <summary>Whether a tree writes <c>null</c> or <c>default</c> as a string, or a <c>?.</c> that gives one.</summary>
-  private static bool NamesNull(SemanticModel model) => model.SyntaxTree.GetRoot().DescendantNodes().Any(node => node switch {
-    LiteralExpressionSyntax literal when literal.Kind() is SyntaxKind.NullLiteralExpression or SyntaxKind.DefaultLiteralExpression => IsText(model.GetTypeInfo(literal).ConvertedType),
-    DefaultExpressionSyntax or ConditionalAccessExpressionSyntax => IsText(model.GetTypeInfo(node).Type),
+  /// <summary>Whether a tree writes <c>null</c> or <c>default</c> as a string or an array, or a <c>?.</c> that gives one.</summary>
+  private bool NamesNull(SemanticModel model) => model.SyntaxTree.GetRoot().DescendantNodes().Any(node => node switch {
+    LiteralExpressionSyntax literal when literal.Kind() is SyntaxKind.NullLiteralExpression or SyntaxKind.DefaultLiteralExpression => this.IsFollowed(model.GetTypeInfo(literal).ConvertedType),
+    DefaultExpressionSyntax or ConditionalAccessExpressionSyntax => this.IsFollowed(model.GetTypeInfo(node).Type),
     _ => false
   });
 
-  private static bool IsText(ITypeSymbol? type) => type?.SpecialType == SpecialType.System_String;
+  /// <summary>Whether a type is the one that is followed.</summary>
+  private bool IsFollowed(ITypeSymbol? type) => this._ofArrays ? type is IArrayTypeSymbol : type?.SpecialType == SpecialType.System_String;
 
   /// <summary>Notes the ways of the strings in a body, an initializer or the bodies and initializers below a node.</summary>
   private void Read(SemanticModel model, SyntaxNode node) {
@@ -99,7 +112,7 @@ internal sealed class TextNullness {
   private void ReadPositional(SemanticModel model) {
     foreach (var stated in model.SyntaxTree.GetRoot().DescendantNodes().OfType<RecordDeclarationSyntax>().SelectMany(record => record.ParameterList?.Parameters ?? [])) {
       var parameter = model.GetDeclaredSymbol(stated)!;
-      if (IsText(parameter.Type) && parameter.ContainingType.GetMembers(parameter.Name).FirstOrDefault(member => member.DeclaringSyntaxReferences.Any(reference => reference.GetSyntax() == stated)) is { } property)
+      if (this.IsFollowed(parameter.Type) && parameter.ContainingType.GetMembers(parameter.Name).FirstOrDefault(member => member.DeclaringSyntaxReferences.Any(reference => reference.GetSyntax() == stated)) is { } property)
         this._ways.Add(new(null, parameter.OriginalDefinition, property.OriginalDefinition, stated, ""));
     }
   }
@@ -110,12 +123,12 @@ internal sealed class TextNullness {
         this._handedOn.Add(reference.Method.OriginalDefinition);
         break;
       // What a method leaves in a variable it is handed by reference.
-      case IArgumentOperation { Parameter: { RefKind: RefKind.Ref or RefKind.Out } parameter, Value: var place } when IsText(place.Type) && IsOfSource(parameter):
-        this._ways.Add(new(null, parameter.OriginalDefinition, PlaceOf(place), operation.Syntax, "in a variable passed by reference"));
+      case IArgumentOperation { Parameter: { RefKind: RefKind.Ref or RefKind.Out } parameter, Value: var place } when this.IsFollowed(place.Type) && IsOfSource(parameter):
+        this._ways.Add(new(null, parameter.OriginalDefinition, this.PlaceOf(place), operation.Syntax, "in a variable passed by reference"));
         break;
     }
 
-    if (IsText(operation.Type) && !IsWritten(operation) && this.WayOf(model, operation) is { } way)
+    if (this.IsFollowed(operation.Type) && !IsWritten(operation) && this.WayOf(model, operation) is { } way)
       this._ways.Add(way);
   }
 
@@ -135,9 +148,9 @@ internal sealed class TextNullness {
     var place = value.Parent;
     switch (place) {
       case ISimpleAssignmentOperation assignment:
-        return To(PlaceOf(assignment.Target), "in a place that is no field, property or variable");
+        return To(this.PlaceOf(assignment.Target), "in a place that is no field, property or variable");
       case ICoalesceAssignmentOperation assignment:
-        return assignment.Target == value ? null : To(PlaceOf(assignment.Target), "in a place that is no field, property or variable");
+        return assignment.Target == value ? null : To(this.PlaceOf(assignment.Target), "in a place that is no field, property or variable");
       case IVariableInitializerOperation:
         return To(((IVariableDeclaratorOperation)place.Parent!).Symbol, "");
       case IFieldInitializerOperation initializer:
@@ -157,8 +170,11 @@ internal sealed class TextNullness {
         return this.WayOf(model, place);
       case IInvocationOperation { TargetMethod.Name: "Equals" }:
         return To(null, "whose Equals is called");
+      // A view of an array that is null holds none.
+      case IConversionOperation { Type: { ContainingNamespace.Name: "System", Name: "Span" or "ReadOnlySpan" or "Memory" or "ReadOnlyMemory" } } when this._ofArrays:
+        return null;
       case IConversionOperation conversion:
-        return IsText(conversion.Type) && conversion.OperatorMethod is null ? null : To(null, $"as {conversion.Type!.ToDisplayString()}");
+        return this.IsFollowed(conversion.Type) && conversion.OperatorMethod is null ? null : To(null, $"as {conversion.Type!.ToDisplayString()}");
       case IBinaryOperation { OperatorMethod: { } method } when IsOfSource(method):
         return To(null, $"as an operand of the operator {method.Name}");
       // The value of the operation around it, which is noted itself.
@@ -181,11 +197,13 @@ internal sealed class TextNullness {
   private Way? Argument(IParameterSymbol parameter, IOperation value) {
     var method = (parameter.ContainingSymbol as IMethodSymbol)?.OriginalDefinition;
     var stated = parameter.OriginalDefinition;
-    if (IsOfSource(stated) && IsText(stated.Type) && !stated.IsParams)
+    if (IsOfSource(stated) && this.IsFollowed(stated.Type) && !stated.IsParams)
       return new(value, null, stated, value.Syntax, "");
 
     var what = $"as the argument {parameter.Name} of {method?.ContainingType.ToDisplayString()}.{method?.Name}";
-    return method is not null && !IsOfSource(stated) && TakesNull(method, value) ? null : new(value, null, null, value.Syntax, what);
+    // Of the parameters of .NET one of a type parameter, as of List<T>.Add, keeps an array.
+    return method is not null && !IsOfSource(stated) && TakesNull(method, value) ? null
+      : new(value, null, null, value.Syntax, what, IsOfSource(stated) || stated.Type is ITypeParameterSymbol);
   }
 
   /// <summary>The methods of .NET that take a string that is <c>null</c> and are lowered so: the tests, those that join, and an argument exception that names a parameter and has no message.</summary>
@@ -203,12 +221,12 @@ internal sealed class TextNullness {
   };
 
   /// <summary>The place an expression names, or <see langword="null"/> for one that takes no <c>null</c>.</summary>
-  private static ISymbol? PlaceOf(IOperation target) => target switch {
+  private ISymbol? PlaceOf(IOperation target) => target switch {
     ILocalReferenceOperation local => local.Local,
     IDeclarationExpressionOperation { Expression: ILocalReferenceOperation local } => local.Local,
     IParameterReferenceOperation parameter => parameter.Parameter,
-    IFieldReferenceOperation { Field: var field } when IsText(field.OriginalDefinition.Type) && IsOfSource(field) => field,
-    IPropertyReferenceOperation { Property: var property } when IsText(property.OriginalDefinition.Type) && IsOfSource(property) => property,
+    IFieldReferenceOperation { Field: var field } when this.IsFollowed(field.OriginalDefinition.Type) && IsOfSource(field) => field,
+    IPropertyReferenceOperation { Property: var property } when this.IsFollowed(property.OriginalDefinition.Type) && IsOfSource(property) => property,
     _ => null
   };
 
@@ -219,8 +237,11 @@ internal sealed class TextNullness {
     for (var isNew = true; isNew;) {
       isNew = false;
       foreach (var way in this._ways)
-        if (way.To is { } to && this.MayArrive(way))
-          isNew |= this.Reach(to);
+        if (way.To is { } to) {
+          if (this.MayArrive(way))
+            isNew |= this.Reach(to);
+        } else if (this._ofArrays && !this._anyKept && way.IsKept && this.MayArrive(way))
+          isNew = this._anyKept = true;
     }
   }
 
@@ -244,7 +265,7 @@ internal sealed class TextNullness {
     return isNew;
   }
 
-  private bool MayHold(ISymbol place) => this._places.Contains(place) || this._anyOpen && this.IsOpen(place);
+  private bool MayHold(ISymbol place) => this._places.Contains(place) || (this._anyOpen || this._anyKept) && this.IsOpen(place);
 
   /// <summary>Whether a place may be written or read under another name than its own.</summary>
   private bool IsOpen(ISymbol place) {
@@ -252,7 +273,7 @@ internal sealed class TextNullness {
       return known;
 
     return this._open[place] = place switch {
-      ILocalSymbol local => local.IsRef || local.DeclaringSyntaxReferences is not [var reference] || reference.GetSyntax() is not VariableDeclaratorSyntax,
+      ILocalSymbol local => local.IsRef || local.DeclaringSyntaxReferences is not [var reference] || reference.GetSyntax() is not (VariableDeclaratorSyntax or SingleVariableDesignationSyntax { Parent: DeclarationPatternSyntax or RecursivePatternSyntax }), // that of a pattern holds what was tested
       IParameterSymbol parameter => this.IsOpen((parameter.ContainingSymbol as IMethodSymbol)?.AssociatedSymbol ?? parameter.ContainingSymbol),
       IMethodSymbol { MethodKind: MethodKind.AnonymousFunction or MethodKind.DelegateInvoke } => true,
       IMethodSymbol method => this._handedOn.Contains(method) || IsReplaceable(method),
@@ -284,10 +305,24 @@ internal sealed class TextNullness {
     IInvocationOperation call => this.Gives(call.TargetMethod),
     IBinaryOperation { OperatorMethod: { } method } => this.Gives(method),
     IUnaryOperation { OperatorMethod: { } method } => this.Gives(method),
-    _ => false
+    IArrayCreationOperation or ICollectionExpressionOperation => false,
+    _ => this._anyKept
   };
 
-  /// <summary>Whether a member may give <c>null</c>: one of the sources of the type string. No string of .NET that is imported is one, nor is one of a type parameter given one.</summary>
-  private bool Gives(ISymbol member) => member is IMethodSymbol { MethodKind: MethodKind.DelegateInvoke } ? this._anyOpen : IsOfSource(member) && this.MayHold(member.OriginalDefinition);
+  /// <summary>
+  /// Whether a member may give <c>null</c>: one of the sources of the followed type. No string of .NET that is imported is
+  /// one, nor is one of a type parameter given one; an array of .NET or of a type parameter may be one that was kept.
+  /// </summary>
+  private bool Gives(ISymbol member) => member switch {
+    IMethodSymbol { MethodKind: MethodKind.DelegateInvoke } => this._anyOpen || this._anyKept,
+    _ when !IsOfSource(member) => this._anyKept,
+    _ => this.MayHold(member.OriginalDefinition) || this._anyKept && !this.IsFollowed(TypeOf(member.OriginalDefinition))
+  };
+
+  private static ITypeSymbol? TypeOf(ISymbol member) => member switch {
+    IMethodSymbol method => method.ReturnType,
+    IPropertySymbol property => property.Type,
+    _ => ((IFieldSymbol)member).Type
+  };
 
 }

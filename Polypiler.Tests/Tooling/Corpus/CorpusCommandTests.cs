@@ -128,7 +128,7 @@ public sealed class CorpusCommandTests {
     => Assert.That(FixtureDiscovery.Stub(new CorpusRepository("o/r", "u", new string('0', 40), "MIT", []), "it's.js"), Does.Contain("  path: 'it''s.js'\n  export: ''\n"));
 
   [TestCase(new string[0], "corpus needs 'import', 'verify', 'discover' or 'csharp'")]
-  [TestCase(new[] { "csharp" }, "corpus csharp needs one of the entries to check, '--all' and '--repository'")]
+  [TestCase(new[] { "csharp" }, "corpus csharp needs one of the entries to check, '--all', '--folders' and '--repository'")]
   [TestCase(new[] { "fetch" }, "unknown corpus command 'fetch'")]
   [TestCase(new[] { "verify", "--source", "x" }, "unknown option '--source'")]
   [TestCase(new[] { "import", "--glob", "x" }, "unknown option '--glob'")]
