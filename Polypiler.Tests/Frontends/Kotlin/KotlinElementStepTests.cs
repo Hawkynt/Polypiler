@@ -52,6 +52,7 @@ public sealed class KotlinElementStepTests {
   public void InCSharp_TheValueIsKotlincs(string source, string expected)
     => Assert.That(GeneratedCSharp.Compile(LegalizedCSharp.Emit(Import(source), CSharpProfile.Default)[0].Content, false).Method("f").Invoke(null, [1]), Is.EqualTo(expected));
 
+  [TestCase("fun f(a: Int): String = \"${mapOf(a)}\"", "an entry of mapOf other than 'key to value'")]
   [TestCase("fun f(a: Int): String { val m = mutableMapOf(1 to a); m[1]++; return \"$m\" }", "the step of")]
   [TestCase("fun f(a: Int): String { val l = mutableListOf(\"a\"); l[0]++; return \"$l\" }", "the step of an element of a List<String> is outside the imported subset")]
   [TestCase("fun f(a: Int): String { val l: MutableList<Int?> = mutableListOf(1); val p = l[0]++; return \"$l $p\" }", "the step of an element of")]
