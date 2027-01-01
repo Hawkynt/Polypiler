@@ -1,0 +1,60 @@
+parameters(0) => {width=0, height=0} 2
+parameters(1) => {width=1, height=1} 2
+parameters(-1) => {width=3, height=-1} 2
+parameters(2) => {width=2, height=2} 2
+parameters(7) => {width=3, height=0} 2
+parameters(-7) => {width=1, height=0} 2
+parameters(31) => {width=3, height=3} 2
+parameters(32) => {width=0, height=4} 2
+parameters(33) => {width=1, height=5} 2
+parameters(65521) => {width=1, height=1} 2
+parameters(2147483647) => {width=3, height=1} 2
+parameters(-2147483648) => {width=0, height=-2} 2
+single(0) => null 0
+single(1) => 0 1
+single(-1) => null null
+single(2) => null null
+single(7) => null null
+single(-7) => 0 null
+single(31) => null null
+single(32) => null null
+single(33) => 0 null
+single(65521) => 0 null
+single(2147483647) => null null
+single(-2147483648) => null null
+library(0) => {_debug.glsl=_debug.glsl11, anime4k.glsl=anime4k.glsl12, blur.glsl=blur.glsl9, Sharpen.glsl=sharpen.glsl12, Zoom.glsl=zoom.glsl9} [_debug.glsl, anime4k.glsl, Sharpen.glsl]
+library(1) => {_debug.glsl=_debug.glsl11, anime4k.glsl=anime4k.glsl12, blur.glsl=blur.glsl9, Zoom.glsl=zoom.glsl9} [_debug.glsl, anime4k.glsl]
+library(-1) => {} []
+library(2) => {_debug.glsl=_debug.glsl11, anime4k.glsl=anime4k.glsl12, BLUR.glsl=blur.glsl9, Sharpen.glsl=sharpen.glsl12, Zoom.glsl=zoom.glsl9} [_debug.glsl, anime4k.glsl, Sharpen.glsl]
+library(7) => {_debug.glsl=_debug.glsl11, anime4k.glsl=anime4k.glsl12, BLUR.glsl=blur.glsl9, Zoom.glsl=zoom.glsl9} [_debug.glsl, anime4k.glsl]
+library(-7) => {blur.glsl=blur.glsl9} []
+library(31) => {anime4k.glsl=anime4k.glsl12, Zoom.glsl=zoom.glsl9} [anime4k.glsl]
+library(32) => {_debug.glsl=_debug.glsl11, blur.glsl=blur.glsl9, Sharpen.glsl=sharpen.glsl12, Zoom.glsl=zoom.glsl9} [_debug.glsl, Sharpen.glsl]
+library(33) => {_debug.glsl=_debug.glsl11, blur.glsl=blur.glsl9, Zoom.glsl=zoom.glsl9} [_debug.glsl]
+library(65521) => {blur.glsl=blur.glsl9} []
+library(2147483647) => {} []
+library(-2147483648) => {_debug.glsl=_debug.glsl11, anime4k.glsl=anime4k.glsl12, blur.glsl=blur.glsl9, Sharpen.glsl=sharpen.glsl12, Zoom.glsl=zoom.glsl9} [_debug.glsl, anime4k.glsl, Sharpen.glsl]
+natural(0) => {0=zero} {B=2, a=3, b=0, é=4} [0]
+natural(1) => {-1=minus, 0=zero, 1=low} {B=2, a=3, b=1, é=4} [-1, 0, 1]
+natural(-1) => {-1=n, 0=zero, 1=minus, 7=low} {B=2, a=3, b=-1, é=4} [-1, 0, 1, 7]
+natural(2) => {-2=minus, 0=zero, 2=low} {B=2, a=3, b=2, é=4} [-2, 0, 2]
+natural(7) => {-7=minus, 0=zero, 7=low} {B=2, a=3, b=7, é=4} [-7, 0, 7]
+natural(-7) => {-7=n, 0=zero, 1=low, 7=minus} {B=2, a=3, b=-7, é=4} [-7, 0, 1, 7]
+natural(31) => {-31=minus, 0=zero, 7=low, 31=n} {B=2, a=3, b=31, é=4} [-31, 0, 7, 31]
+natural(32) => {-32=minus, 0=zero, 32=n} {B=2, a=3, b=32, é=4} [-32, 0, 32]
+natural(33) => {-33=minus, 0=zero, 1=low, 33=n} {B=2, a=3, b=33, é=4} [-33, 0, 1, 33]
+natural(65521) => {-65521=minus, 0=zero, 1=low, 65521=n} {B=2, a=3, b=65521, é=4} [-65521, 0, 1, 65521]
+natural(2147483647) => {-2147483647=minus, 0=zero, 7=low, 2147483647=n} {B=2, a=3, b=2147483647, é=4} [-2147483647, 0, 7, 2147483647]
+natural(-2147483648) => {-2147483648=minus, 0=zero} {B=2, a=3, b=-2147483648, é=4} [-2147483648, 0]
+folder(0) => {} 0 []
+folder(1) => {a.glsl=7} 0 [a.glsl]
+folder(-1) => {a.glsl=5, b.glsl=5} 0 [a.glsl, b.glsl]
+folder(2) => {a.glsl=8, b.glsl=8} 2 [a.glsl, b.glsl]
+folder(7) => {a.glsl=13, b.glsl=13} 0 [a.glsl, b.glsl]
+folder(-7) => {a.glsl=-1} 0 [a.glsl]
+folder(31) => {a.glsl=37, b.glsl=37} 0 [a.glsl, b.glsl]
+folder(32) => {} 0 []
+folder(33) => {a.glsl=39} 0 [a.glsl]
+folder(65521) => {a.glsl=65527} 0 [a.glsl]
+folder(2147483647) => {a.glsl=-2147483643, b.glsl=-2147483643} 0 [a.glsl, b.glsl]
+folder(-2147483648) => {} 0 []

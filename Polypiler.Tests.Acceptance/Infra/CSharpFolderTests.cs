@@ -6,8 +6,11 @@ using System.Reflection;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using NUnit.Framework;
+using Polypiler.Cli;
 using Polypiler.Core.Frontends.CSharp;
 using Polypiler.Core.IR;
+using Polypiler.Prototype.Testing;
+using Polypiler.Tests.Acceptance.Prototype;
 using Polypiler.Tests.Support;
 
 namespace Polypiler.Tests.Acceptance.Infra;
@@ -118,6 +121,36 @@ public sealed class CSharpFolderTests {
     var compress = Method<Compressor>(original, "SnappyCompressor", "Compress");
     var decompress = Method<Compressor>(original, "SnappyDecompressor", "Decompress");
     Agrees(module, (_, input) => ("Compress", [], compress(input)), "SnappyDecompressor_Decompress", (stream, _) => ([], decompress(stream)));
+  }
+
+  /// <summary>Test design 1 of #4569: <c>translate</c> on the Lz4 folder; node gives what the original gives.</summary>
+  [Test, Layer("corpus"), Category("EndToEnd")]
+  public void TheLz4Folder_TranslatedByTheCommand_DoesWhatTheOriginalDoes() {
+    var folder = Path.GetDirectoryName(CorpusFixture.Open("cwb.dictionary.lz4"))!;
+    var original = Original(Folder("cwb.dictionary.lz4"));
+    var compress = Method<LeveledCompressor>(original, "Lz4BlockCompressor", "Compress");
+    var levels = original.GetExportedTypes().Single(type => type.Name == "Lz4CompressionLevel").GetEnumValues().Cast<object>().Select(level => (int)level).ToArray();
+    var calls = new List<PrototypeCall>();
+    var expected = new List<string>();
+    for (var index = 0; index < Inputs; ++index) {
+      var input = Input(index);
+      var level = levels[index % levels.Length];
+      var stream = compress(input, level);
+      calls.Add(new("Compress", [input, level]));
+      expected.Add(PrototypeFixture.Outcome(stream, [input]));
+      calls.Add(new("Lz4BlockDecompressor_Decompress", [stream, input.Length]));
+      expected.Add(PrototypeFixture.Outcome(input, [stream]));
+    }
+
+    var output = Directory.CreateTempSubdirectory("polypiler-lz4-folder-").FullName;
+    try {
+      using var written = new StringWriter();
+      using var error = new StringWriter();
+      Assert.That(Program.Run(["translate", folder, "--exclude", "*BuildingBlock.cs", "--implicit-usings", "--from", "csharp", "--to", "javascript", "--output", output], written, error), Is.Zero, error.ToString());
+      Assert.That(Toolchain.NodeOutcomes(output, "Lz4BlockCompressor.mjs", calls), Is.EqualTo(expected));
+    } finally {
+      Directory.Delete(output, true);
+    }
   }
 
 }

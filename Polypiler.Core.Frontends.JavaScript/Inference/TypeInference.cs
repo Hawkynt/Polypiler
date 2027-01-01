@@ -85,7 +85,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
 
   /// <summary>
   /// Whether an expression calls a function of the file that reads or writes a variable of the module, directly or through the
-  /// functions it calls by name (#2652).
+  /// functions it calls by name (#2652) or the classes of the file it makes objects of (#3839).
   /// </summary>
   public bool CallsModuleReader(Node expression) {
     var seen = new HashSet<Candidate>();
@@ -97,8 +97,15 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       return model.Bindings.Values.OfType<Variable>().Any(variable => variable.IsGlobal) || Calls(model, (Node)candidate.Function);
     }
 
+    // A new of a class of the file runs its constructor and those of the classes it derives from, which store the values of their
+    // field declarations first and may call any of their methods (#3839).
+    bool Makes(ClassModel type) => type.Lineage.Any(each => each.Constructor is { } constructor
+      && (Reads(constructor) || each.Fields.Any(field => field.Start is { } start && Calls(this.ModelOf(constructor), start))) || each.Members.Any(Reads));
+
     bool Calls(FunctionModel model, Node node)
-      => node is CallExpression call && this._binders[model].Callee(call.Callee) is { } callee && Reads(callee) || node.ChildNodes.Any(child => Calls(model, child));
+      => node is CallExpression call && this._binders[model].Callee(call.Callee) is { } callee && Reads(callee)
+        || node is NewExpression creation && this._binders[model].ClassNamed(creation.Callee) is { } type && Makes(type)
+        || node.ChildNodes.Any(child => Calls(model, child));
     return Calls(this._scope!, expression);
   }
 

@@ -500,7 +500,7 @@ public static partial class JavaScriptFrontend {
     // Before a fold, which leaves no call of what reads an alias too early.
     ModuleState.CheckAliases(state, models, inference.Initializers, aliases,
       candidate => functions.TryGetValue(candidate, out var function) ? shapes.GetValueOrDefault(candidate, []).Prepend(function) : [], [.. functions.Values, .. shapes.Values.SelectMany(copy => copy), .. lowering.Callbacks],
-      classes.Select(owner => owner.Ir), lowering, diagnostics);
+      classes, lowering, diagnostics);
     if (diagnostics.Count > 0)
       return Refused(diagnostics);
 
@@ -538,7 +538,7 @@ public static partial class JavaScriptFrontend {
     lowered.AddRange(Classes.Define(classes, inference));
     // The helpers of JavaScript's semantics table the variants are computed with (#1593).
     lowered.AddRange(Polypiler.Core.Frontends.JavaScript.Semantics.JsHelpers.Closure(lowering.Helpers));
-    ModuleState.CheckInitializers(state, lowered, lowering, diagnostics);
+    ModuleState.CheckInitializers(state, lowered, classes, lowering, diagnostics);
     ModuleState.CheckOrder(state, initializer is null ? null : functions.GetValueOrDefault(initializer), lowered, classes.Select(owner => owner.Ir), lowering.ModuleSites, lowering, diagnostics);
     ModuleState.CheckConstants(state, lowered, classes.Select(owner => owner.Ir), constants, lowering, diagnostics);
     if (diagnostics.Count > 0)

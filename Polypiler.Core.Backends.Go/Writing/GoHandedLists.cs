@@ -47,8 +47,8 @@ internal sealed class GoHandedLists {
   }
 
   /// <summary>The appends of a function to private lists, by reference.</summary>
-  /// <param name="function">A function of the module.</param>
-  public HashSet<IrStmt> Appends(IrFunction function) => this._appends[function.Name];
+  /// <param name="function">A function of the module, or one the writer made, which appends to none.</param>
+  public HashSet<IrStmt> Appends(IrFunction function) => this._appends.GetValueOrDefault(function.Name, []);
 
   /// <summary>Whether a call leaves the list it gives a parameter to the caller alone.</summary>
   private bool IsLent(IrExpr call, int index) => GoApartLists.Direct(call) is var (name, _) && this._lent.Contains((name, index));

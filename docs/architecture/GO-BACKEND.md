@@ -72,7 +72,7 @@ the functions with one Go name is called so (`get_id`, `getId`), they are `PLY21
 | identity of two arrays (#3001) | `plySameInt32s(a, b)`: the addresses of their first elements, `&a[:1][0] == &b[:1][0]`; [below](#identity-of-two-arrays) |
 | string that may be `null` (#2965) | `*string`, every other one stays `string`; [below](#strings-and-arrays-that-may-be-null) |
 | list (#2890) | `*[]T`, a pointer to a slice, since every holder of a list sees its length change; `nil` the absent list, identity `==`; the operations below |
-| map, set (#3088) | `map[K]V`, `map[K]struct{}`; `*plyOrderedMap[K, V]` or `*plySlotMap[K, V]` where the order can be seen or a key may be a NaN; [below](#maps-and-sets) |
+| map, set (#3088) | `map[K]V`, `map[K]struct{}`; `*plyOrderedMap[K, V]`, `*plySlotMap[K, V]` or `*plyHashMap[K, V]` where the order can be seen or a key may be a NaN; `*plyValueMap[K, D, V]` or `*plyValueHashMap[K, V]` where a class compares its keys by value; [below](#maps-and-sets) |
 | view, memory ([views](../reference/views.md), #2950) | the slice `[]T` of the same elements; the operations below |
 | integer of any size, `bigint` (#3010) | `*big.Int`, never `nil` and never changed once made; `uint64` where it is a word (#3924); [below](#integers-of-any-size) |
 | struct | struct type with exported fields; `==` where Go compares as the IR does, otherwise a generated `plyEqual<T>`; [below](#equality-by-value) |
@@ -127,6 +127,9 @@ the functions with one Go name is called so (`get_id`, `getId`), they are `PLY21
 | exception class of the module (#2960) | a struct with the message in a field and the method `Error() string`, held and thrown as a pointer; [below](#exceptions) |
 | write to a stream, exit, sleep of the [host](../adr/0010-ir-host-layer.md) (#3059) | `os.Stdout.WriteString(s)`, `os.Stderr.WriteString(s)`, under `if s != nil` where the string may be `null`; `os.Exit(int(n))`, after which no `defer` runs; `time.Sleep(time.Duration(n))` |
 | arguments, environment, platform, program of the host (#3059) | `plyArguments()`, `plyEnvironment(name)`, a `*string` that is `nil` for a variable that is not set, `plyPlatform()`, `plyProgram()` |
+| open file of the host (#4583) | `*plyTextFile` or `*plyBinaryFile`: `f := plyOpenText(path, os.O_RDONLY, "utf-8", "universal")`, `plyOpenBinary(path, os.O_WRONLY\|os.O_CREATE\|os.O_TRUNC)`, `f.read()`, `f.readLine()`, `f.write(x)`, `f.close()`; `plyInput()` is standard input; [below](#files) |
+| stream of bytes (#4594) | the interface of `io` its capabilities name, `io.Reader`, `io.Writer`, `io.ReadSeeker`: `plyOpenStream(path)`, `plyCreateStream(path)`, `plyReadStream(s, p)`, `plyReadStreamFully(s, p)`, `plyWriteStream(s, p)`, `plySeekStream(s, n)`, `plyStreamPosition(s)`, `plyStreamLength(s)`, `plyFlushStream(s)`, `plyCloseStream(s)`; [below](#streams) |
+| paths and directories of the host (#4583) | `plyExists(p)`, `plyIsDirectory(p)`, `plyRemove(p)`, `plyRename(from, to)`, `plyMakeDirectory(p)`, `plyRemoveDirectory(p)`, `plyListDirectory(p)`, `plyFileSize(p)`, `plyModified(p)`, `plyWorkingDirectory()` |
 | random number, secure random bytes (#3059) | `rand.Float64()` of `math/rand/v2`; `plySecureBytes(n)` of `crypto/rand`, `integer overflow` for a negative count |
 | clocks and the zone of the host (#3059) | `time.Now().UnixNano()`; `int64(time.Since(plyStart))` with `var plyStart = time.Now()`; `plyLocalOffset(t)`, `plyLocalAbbreviation(t)`, `time.Unix(0, t).IsDST()` |
 | the first value of a global | `var x int32 = 5`; one that needs statements is the result of a function literal called there, `var x int32 = func() int32 { …; return t }()`, whose names Go counts for the order of the variables (#3095) |
@@ -290,8 +293,8 @@ Text the process is given, an argument or a variable of the environment, may hol
 UTF-8 becomes U+FFFD (#3059). Before `go1.22` a random number is no function of `math/rand`: before Go 1.20 its
 source starts every run of a program with the same seed.
 
-Refused: a reference to an element of a list or to a field of one, which a longer list leaves behind, or to a string Go makes itself for a function that writes `null`; a loop over a map or a set that needs the slots or the count of changes of .NET; the files, directories and standard input of the host; the identity of two arrays of a struct without fields, whose elements have no address of their own; two methods of one hierarchy for one method of an interface, the identity of an interface and a class that does not implement it, a test or cast of an interface for an exception of the library,
-a clause or a type test for an index out of range that may be of two classes or for an `IoError` ([exceptions](#exceptions)), a string that may be `null` as an element of a list or of an array whose type cannot follow (#3123), a member of a union or for a function value, the equality of a record in a hierarchy or with a field that is an exception or an interface some record implements, [cursors](../reference/sequences.md#cursors), and `==` of a union with a struct member or an optional slice or function
+Refused: a reference to an element of a list or to a field of one, which a longer list leaves behind, or to a string Go makes itself for a function that writes `null`; a loop over a map or a set that needs the slots or the count of changes of .NET; a stream of other values than bytes or over a view (#378); the identity of two arrays of a struct without fields, whose elements have no address of their own; two methods of one hierarchy for one method of an interface, the identity of an interface and a class that does not implement it, a test or cast of an interface for an exception of the library,
+a clause or a type test for an index out of range that may be of two classes ([exceptions](#exceptions)), an exception class of the module that hands a kind to `IoError`, a string that may be `null` as an element of a list or of an array whose type cannot follow (#3123), a member of a union or for a function value, the equality of a record in a hierarchy or with a field that is an exception or an interface some record implements, [cursors](../reference/sequences.md#cursors), and `==` of a union with a struct member or an optional slice or function
 value (`PLY2150`, `PLY2151`, `PLY2160`, `PLY2170`).
 
 ## Interfaces
@@ -511,6 +514,36 @@ s1 := bits.RotateLeft64(e, -14) ^ bits.RotateLeft64(e, -18) ^ bits.RotateLeft64(
   and what a closure, a reference or a virtual method holds.
 
 A search in a list of them is `PLY2151`. The text comes from the frontend's own function, digit by digit.
+
+## Files
+
+An open file of the [host](../adr/0010-ir-host-layer.md) is a `plyFile` around the `*os.File` with what its text needs (#4583). Each use asks first
+whether it is closed, `file closed`, and whether it was opened for that, `unsupported operation`. A write goes to
+the file at once; the first read takes the whole rest of it, also of standard input, so that data that does not
+decode fails there whatever line it is in, as in every other target. `os` opens a directory to read and removes an empty one like a file:
+the helpers ask first, since the IR says `IsADirectory`.
+
+What fails panics with a `*plyFileError`: the kind of `IrIoErrorKind`, the path or `nil`, and the error of the
+system. `Unwrap` gives that, so a Go caller may ask `errors.Is(err, fs.ErrNotExist)`. A module that has files, or that
+makes an `IoError` of a kind or reads its kind or path, makes every `IoError` a `plyFileError`; `plyIoKind(err)` and
+`plyIoPath(err)` read them. In any other an `IoError` is its text, as every exception of the library.
+
+The helpers import `bytes`, `io/fs`, `path/filepath`, `sort` and `syscall`; only in a module with files are these no names of its own.
+
+## Streams
+
+A [stream](../reference/streams.md) of bytes is an interface of `io` (#4594), so that a Go caller hands over a file, a
+`bytes.Reader`, a `bufio.Writer` or a connection. `r` is a `Reader`, `w` a `Writer`, `s` and `l` are a `Seeker`: `io` has no
+other way to a length than to seek to the end and back. A stream that is only flushed and closed is `any`. A restriction
+is a conversion, and nothing in front of an operation. A stream of the host is the `*os.File` itself.
+
+The helpers give what `io` leaves open. A read that brings nothing before the end is made again, since 0 bytes are the
+end in the IR; an exact read that ends early panics with `stream ended`. `plyFlushStream` and `plyCloseStream` call `Flush` and
+`Close` where the value has them, a second close does nothing. What is done with a closed file panics with `file closed`, a
+negative position with `argument out of range`, any other error is a `*plyFileError`. A reader of the caller's own that goes
+on after its `Close` goes on here as well.
+
+A module with a stream imports `io`, whose name no local, parameter or function of it takes then.
 
 ## Exceptions
 
@@ -914,7 +947,43 @@ for _, t := range d.slots {
 and a live one goes by index up to the present length. A checked loop that may take a step behind an insertion is
 `PLY2160`, by the rule of the [lists](#lists). Go compares a map with `nil` alone, so a type of
 maps the module compares by identity is held through pointers too, `a == b` of two of them (#4392). O0501 removes
-the methods of both types nothing calls.
+the methods nothing calls.
+
+A map or a set in the order of the JVM's `HashMap` (#2777) that is walked, compared by identity or made with a
+capacity that is no constant of 0 or more is a `*plyHashMap[K, V]` (#4578), any other Go's own `map`. It is the table
+itself, a slice of buckets, with the methods above; a new one is `plyNewHashMap[K, V](16, plyHashInt32)`, the hash that
+of the key type (`plyHashInt8` to `plyHashInt64`, `plyHashBool`, `plyHashString` over UTF-16 code units). Its loop is
+
+```go
+for t := m.first(); t != nil; t = m.after(t) {
+```
+
+and, where a step may come behind an insertion, a removal or a clear, `for t, t2 := m.first(), m.changes; t != nil; t = m.next(t, t2)`,
+which panics with `collection modified` as the IR asks. A ninth key in one bucket of 64 or more, a tree in the JVM,
+panics with `unsupported operation`; Go's `map`, whose order nothing sees, takes it. A live loop over such a map is `PLY2160`.
+
+A map or a set whose keys a class compares by value, a Kotlin data class, pair or triple (#2817), is a
+`*plyValueMap[K, D, V]` (#4665, `Writing/GoEmitter.ValueKeys.cs`), walked or not. Go compares a pointer by identity, so
+each key gives a digest `D` that Go's `map` compares, and the equality of the class decides between the keys of one digest:
+
+```go
+type plyKeyOfP struct {
+	A int32
+	B string
+}
+
+m := &plyValueMap[*P, plyKeyOfP, int32]{digest: plyDigestP, equal: plySameP}
+```
+
+The digest holds the `EqualityFields`, the only one without a struct: a number, a text or a truth value itself, a
+floating-point number as its bits with one NaN (`plyKeyBits`), an absent value as the zero of its type (`plyKeyHeld`), a
+nested key as its own digest, any other object as its pointer. It leaves out what Go cannot compare or what leads back to the
+class itself; keys that differ in that alone are told apart one after the other. A class with a `Hash` has that as its
+digest. For a key of a type above such classes it is a struct with a field for each class, and `plySame…` asks for the class
+of both keys. A key that is changed after its insertion is not found, as on the JVM. Where the order of the JVM can
+be seen the map is a `*plyValueHashMap[K, V]`: `plyHashMap` with `plySame…` for `==` and `plyHash…`, which is
+`31*hash + hash(field)`. `PLY2151`: such a map in .NET's order that keys are removed from, and a class with a value
+equality another derives from below the type of the key.
 
 A test for a key and the reads of its value behind it are one lookup of Go's own `map` (#3854, `Writing/GoEmitter.Lookups.cs`):
 

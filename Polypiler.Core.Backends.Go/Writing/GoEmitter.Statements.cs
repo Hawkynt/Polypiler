@@ -166,7 +166,7 @@ public static partial class GoEmitter {
 
     /// <summary>Whether a local may not take a name.</summary>
     private bool Taken(string candidate)
-      => this._localNames.Contains(candidate) || this._referenced.Contains(candidate) || GoNaming.Keywords.Contains(candidate) || GoNaming.Reserved.Contains(candidate) || candidate == package;
+      => this._localNames.Contains(candidate) || this._referenced.Contains(candidate) || GoNaming.Keywords.Contains(candidate) || GoNaming.Reserved.Contains(candidate) || (this._hasStreams && candidate == StreamPackage) || candidate == package;
 
     /// <summary>A name for a value the writer keeps itself.</summary>
     private string Temporary() {
@@ -647,12 +647,14 @@ public static partial class GoEmitter {
         case IrCall { Function: var called } call when !this._functions.ContainsKey(called) && IrExceptionClass.ConstructorOf(called) is { } library:
           return this.Initialized(call, library);
         case IrCall or IrMethodCall or IrInvoke or IrThrowExpression or IrCursor { Op: IrCursorOp.MoveNext }:
-        case IrIntrinsic change when ChangesElements(change):
+        case IrIntrinsic change when ChangesElements(change) || IsStreamCall(change):
           return [new GoExprStmt(this.Expression(expression))];
         case IrConst or IrStrConst or IrConstRef or IrLocalRef or IrGlobalRef or IrRefLoad:
           return [];
         case IrConditional choice:
           return this.EffectOf(choice);
+        case IrIntrinsic { Op: IrIntrinsicOp.StreamRestrict } restricted:
+          return this.Effect(restricted.Arguments[0]);
         case IrCollection operation when (this.MapChange(operation) ?? this.ListChange(operation)) is { } change:
           return change;
         case IrHost operation when this.HostChange(operation) is { } change:

@@ -126,6 +126,7 @@ internal sealed partial class GoNullness {
   /// <param name="value">The expression.</param>
   public bool IsNullable(string function, IrExpr value) => IsTracked(value.Type) && value switch {
     IrNull or IrHost { Op: IrHostOp.Environment } => true,
+    IrFieldLoad { Field: var field } when ReferenceEquals(field, IrExceptionClass.Path) => true,
     IrConditional choice => this.IsNullable(function, choice.WhenTrue) || this.IsNullable(function, choice.WhenFalse),
     IrBlockValue block => this.IsNullable(function, block.Value),
     _ => this.PlaceOf(function, value) is { } fact && this._facts.Contains(fact)

@@ -872,7 +872,8 @@ A list passed where JSDoc states `string[]` or another Array that nothing shapes
 `reverse()` of an Array whose length never changes or of a typed array swaps it in place (#2639).
 A top-level variable a function reads whose initializer is not static - an Array of objects made with `new`,
 the length of an array - is assigned by the module's initializer in source order (#2641),
-and so is one that calls a function reading or writing variables declared before it (#2652),
+and so is one that calls a function reading or writing variables declared before it (#2652)
+or makes an object whose constructor reads them (#3839),
 and an array computed of a length known in advance,
 `T.slice(1, 3)` of a `const T`,
 which is copied into the array the global starts with (#2660).
