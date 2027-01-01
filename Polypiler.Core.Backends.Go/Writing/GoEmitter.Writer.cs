@@ -188,6 +188,7 @@ public static partial class GoEmitter {
       var names = used.Select(member => member.Package).ToHashSet(StringComparer.Ordinal);
       return [.. _packages.Where(pair => names.Contains(pair.Name)).Select(pair => pair.Path)
         .Concat(_packagesOfFiles.Where(pair => names.Contains(pair.Name) && GoHelpers.HasFiles(file)).Select(pair => pair.Path))
+        .Concat(GoHelpers.XmlPackages.Where(pair => names.Contains(pair.Name) && GoHelpers.HasXml(file)).Select(pair => pair.Path))
         .Concat(file.Imports.Where(names.Contains))
         .Concat(names.Contains("rand") ? [used.Contains(("rand", "Read")) ? "crypto/rand" : "math/rand/v2"] : []).Order(StringComparer.Ordinal)];
     }
@@ -222,6 +223,9 @@ public static partial class GoEmitter {
       this._hasStreams = HasStreams(module);
       if (this._hasStreams)
         this._packageNames.UnionWith([StreamPackage, .. _packagesOfFiles.Select(pair => pair.Name)]);
+
+      if (module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).Any(node => node is IrIntrinsic operation && IrXml.IsXml(operation.Op)))
+        this._packageNames.UnionWith(GoHelpers.XmlPackages.Select(pair => pair.Name));
 
       this._packageNames.UnionWith(GoNaming.Keywords);
       this._packageNames.UnionWith(GoNaming.Reserved);
@@ -369,6 +373,8 @@ public static partial class GoEmitter {
           return new GoIdent("error");
         case { IsObject: true } when IrHostFiles.IsFile(type):
           return this.FileType(type);
+        case { IsObject: true } when IsXml(type):
+          return this.XmlType(type);
         case { IsObject: true, Declaration: { } declaration } when IsClass(declaration) && this._types.TryGetValue(declaration, out var name):
           return new GoStar(new GoIdent(name));
         case { InterfaceType: { } contract }:

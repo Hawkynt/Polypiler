@@ -1,7 +1,8 @@
 # XML
 
 **Status:** implemented for the prototype: the IR, the Kotlin frontend (`org.w3c.dom` over
-`javax.xml.parsers`) and the C# backend from .NET Framework 4.6 on ([#2746](https://github.com/Hawkynt/Polypiler/issues/2746)).
+`javax.xml.parsers`), the C# backend from .NET Framework 4.6 on ([#2746](https://github.com/Hawkynt/Polypiler/issues/2746))
+and the Go backend ([#4861](https://github.com/Hawkynt/Polypiler/issues/4861)).
 
 A text parsed into a tree that never changes, and the reads of that tree. The IR names its operations
 after the concepts of the DOM (document, node, kind, name, value, parent, children, attributes) and
@@ -70,7 +71,8 @@ and US-ASCII (6).
 
 ## The tree
 
-The parse reads a document as the JDK's parser (Xerces) does, every case below pinned with kotlinc:
+The parse reads a document as the JDK's parser (Xerces) does, every case below pinned with kotlinc, and with the
+trees the JDK makes of 207 small documents in `tests/fixtures/xml/trees.jdk.txt`:
 
 - Whitespace is kept: text between elements is a text node, whatever `xml:space` says.
 - Adjacent text is one node: `a&amp;b`, `&#x41;` and an internal entity merge into the text around them.
@@ -80,7 +82,8 @@ The parse reads a document as the JDK's parser (Xerces) does, every case below p
   its spaces collapsed and trimmed.
 - The DTD's defaults of attributes are attributes of the element, after those written.
 - Comments and processing instructions before and after the root element are children of the
-  document node; the XML declaration is no node.
+  document node; the XML declaration and the whitespace beside the root are no nodes. The interpreter and C# still
+  make text nodes of that whitespace ([#4862](https://github.com/Hawkynt/Polypiler/issues/4862)).
 - Attributes are in source order. The JDK keeps them sorted by name, a difference only its
   `attributes` map shows, which the Kotlin frontend refuses.
 
@@ -154,6 +157,21 @@ validating, loaded into an `XmlDocument` that preserves whitespace and copied in
 charsets (65001, 1200, 1201, 28591, 20127) with the rules of [Bytes](#bytes). `DtdProcessing` came with .NET
 Framework 4.0, so the first profile with the operations is .NET Framework 4.6; the older profiles
 refuse them.
+
+## Go
+
+A document is a `*plyXmlDocument`, a node a `*plyXmlNode`, and every read of the tree a field or an element:
+`n.name`, `int32(len(n.children))`, `n.children[i]`, `n.attributes[i].value`; the parent of the document is `nil`. The
+parses are `plyParseXml` and `plyParseXmlBytes`, a parser of XML 1.0 and of Namespaces in XML 1.0 in the package's
+`polyrt.go`: Go's `encoding/xml` gives a CDATA section as text, reads no declaration of a DTD and lets an attribute be
+written twice. Which characters a name may have, its reader is asked. Known differences from the JDK beside those
+above:
+
+| Case | JDK | Go |
+| --- | --- | --- |
+| `<!NOTATION n PUBLIC 'p''u'>`, no space between the two | parsed | the parse fails |
+| a carriage return an entity gives, `<!ENTITY e "&#13;">` and `&e;` in the content | a line feed | a carriage return, as the recommendation has it |
+| the namespace of a name that starts with a colon, `<:a/>` with `Namespaces` | parsed | the parse fails |
 
 ## Other backends
 

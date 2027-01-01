@@ -90,6 +90,7 @@ the clock and random numbers of the [host](../adr/0010-ir-host-layer.md) by Go's
 its files,
 directories and standard input (#4583),
 [streams](../reference/streams.md) of bytes as the interfaces of `io` (#4594),
+[XML](../reference/xml.md) documents parsed by the package (#4861),
 every loop and switch form,
 an [optional](../reference/optional-values.md) slice, function value or `BigInt` as itself or `nil` and an optional string,
 number, truth value or struct (#4209) as a pointer (#1756),
