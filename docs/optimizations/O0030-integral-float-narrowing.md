@@ -973,6 +973,20 @@ std::uint64_t kk = ply_at(kx, static_cast<std::int32_t>(((t_2 + static_cast<std:
 ```
 
 `BigInt(n / 4)` keeps the test, which throws for `n = 1`, and so does a number that may grow without a bound.
+
+Variables and arrays a `bigint` is made of are integers too ([#4751](https://github.com/Hawkynt/Polypiler/issues/4751)): `CppWordNumbers`
+takes the test for a fraction for a read of an integer, which passes it as it is. What is a `bigint` only between two
+conversions is none: `PlyBigInt(b0).fit<std::uint64_t>()` of a `std::uint64_t` is `b0`.
+
+```cpp
+// kalyna.js, the bytes of a round key, before
+std::array<double, 16> odd_bytes{};
+word |= PlyBigInt::of_double(ply_js_integer(odd_bytes[(i_4 * 8) + j_2])).low() << (j_2 * 8);
+// after
+std::array<std::int32_t, 16> odd_bytes{};
+word |= static_cast<std::uint64_t>(odd_bytes[(i_4 * 8) + j_2]) << (j_2 * 8);
+```
+
 `Number(x & 0x1FFFFFFFFn)` has 33 bits and stays a `double`.
 
 A position is an `i32` where its loop leaves it no larger value ([#4489](https://github.com/Hawkynt/Polypiler/issues/4489)): `CppWholeNumbers`
