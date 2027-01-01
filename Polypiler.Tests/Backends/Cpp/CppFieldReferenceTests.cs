@@ -90,7 +90,9 @@ public sealed class CppFieldReferenceTests {
     var source = BehindTheHelpers(Check(Referred, standard));
     Assert.Multiple(() => {
       Assert.That(source, Does.Not.Contain("std::shared_ptr<std::vector"));
-      Assert.That(source, Does.Contain("  auto& t = this->items;").And.Contain("const auto& t = Box::fixed;").And.Contain("auto& t = this->map;").And.Contain("auto& t = this->words;").And.Contain("auto& t = ply_g_list;"));
+      Assert.That(source, Does.Contain("  auto& t = this->items;").And.Contain("auto& t = this->map;").And.Contain("auto& t = this->words;").And.Contain("auto& t = ply_g_list;"));
+      // A second name of a constant table is the table (#4536).
+      Assert.That(source, Does.Contain("ply_at(Box::fixed, i)").And.Not.Contain("t = Box::fixed"));
       Assert.That(Regex.Matches(source, @"^ +[^/\n]*\bt = ", RegexOptions.Multiline).Where(name => !name.Value.Contains("auto& ", StringComparison.Ordinal)), Is.Empty);
     });
   }
