@@ -257,6 +257,30 @@ public static partial class RustEmitter {
       }
     }
 
+    /// <summary>
+    /// Whether an argument of a call is an array, or a view of it, that another argument is or views as well, where the callee
+    /// writes one of the two and one is a view: Rust lends an array exclusively or shared, never both (#4844).
+    /// One array given twice is a version of the callee with one parameter, or refused (<see cref="Alias"/>).
+    /// </summary>
+    private bool OverlapsWritten(IrCall call, int index, Emit.FunctionArrays callee) {
+      bool Written(int at) => call.Arguments[at].Type.IsView ? this.ViewParameterWritten(call.Function, at) : callee.MutableParameters.Contains(at);
+      var argument = call.Arguments[index];
+      if (!argument.Type.IsView && !argument.Type.IsArray)
+        return false;
+
+      return Enumerable.Range(0, call.Arguments.Count).Any(other => other != index && call.Arguments[other] is { Type: { IsView: true } or { IsArray: true } } second
+        && (argument.Type.IsView || second.Type.IsView) && this.SameStorage(argument, second) && (Written(index) || Written(other)));
+    }
+
+    /// <summary>Whether two arrays or views are of one variable, or of one field of the same object.</summary>
+    private bool SameStorage(IrExpr first, IrExpr second) {
+      if (this.ViewRootOf(first) is { } local)
+        return local == this.ViewRootOf(second);
+
+      static IrExpr Viewed(IrExpr view) => view is IrIntrinsic { Op: IrIntrinsicOp.ViewOf or IrIntrinsicOp.Slice } operation ? Viewed(operation.Arguments[0]) : view;
+      return Viewed(first) is IrFieldLoad field && IsFieldPath(field) && field.Equals(Viewed(second));
+    }
+
     /// <summary>Whether a function stores into the elements of its view parameter at a position.</summary>
     private bool ViewParameterWritten(string callee, int index) {
       if (this._module.Functions.FirstOrDefault(function => function.Name == callee) is not { } function || index >= function.Parameters.Count)

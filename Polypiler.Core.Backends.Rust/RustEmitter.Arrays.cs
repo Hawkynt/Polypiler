@@ -546,7 +546,7 @@ public static partial class RustEmitter {
     /// </summary>
     private RsExpression ArrayCopy(IrIntrinsic copy) {
       var (source, sourceIndex, target, targetIndex, count) = (copy.Arguments[0], copy.Arguments[1], copy.Arguments[2], copy.Arguments[3], copy.Arguments[4]);
-      if (source is IrLocalRef { Local: var a } && target is IrLocalRef { Local: var b } && a == b)
+      if (source is IrLocalRef { Local: var a } && target is IrLocalRef { Local: var b } && a == b || source is IrFieldLoad && IsFieldPath(source) && source.Equals(target))
         return this.Spelled(new RsCall(new RsPath(this.CopyHelper(true)), [this.Borrow(target, true), this.Expression(sourceIndex), this.Expression(targetIndex), this.Expression(count)]));
 
       // A copy into a global array, the slice a module's start copies into its global (#2668, block/darkcrypt-cobra128576.js):
@@ -831,7 +831,15 @@ public static partial class RustEmitter {
         arguments[position] = new RsPath(name) { Type = call.Arguments[position].Type };
       }
 
-      return new RsBlockExpression(new RsBlock(statements, make(arguments))) { Type = call.Type };
+      var made = make(arguments);
+      // Before the 2024 edition the guard of a cell the block's value takes lives on to the end of the statement, whose rest may read the cell.
+      if (this._profile.Edition < 2024 && call.Type != IrType.Void && call.Arguments.Any(argument => argument is IrFieldLoad { Type.IsArray: true })) {
+        var result = this.Temporary("result");
+        statements.Add(new RsLet(result, false, null, made));
+        made = new RsPath(result) { Type = call.Type };
+      }
+
+      return new RsBlockExpression(new RsBlock(statements, made)) { Type = call.Type };
     }
 
     /// <summary>
@@ -881,6 +889,11 @@ public static partial class RustEmitter {
 
         if (argument.Type.IsObject) {
           arguments.Add(this.ObjectArgument(call.Function, index, argument));
+          continue;
+        }
+
+        if (this.OverlapsWritten(call, index, callee)) {
+          arguments.Add(this.Refuse("a call given a view and the array it is of, one of which it writes"));
           continue;
         }
 
