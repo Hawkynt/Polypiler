@@ -713,6 +713,9 @@ internal sealed partial class KotlinLowerer {
     if (op == "+" && (left.Type.IsList || left.Type.Kind == IrTypeKind.Set))
       return this.CollectionPlus(left, right, at);
 
+    if (op == "-" && (left.Type.IsList || left.Type.Kind == IrTypeKind.Set))
+      return this.CollectionMinus(left, right, at);
+
     if (op == "+" && left.Type.Kind == IrTypeKind.Array && IsPrimitiveElement(left.Type.Element!))
       return this.ArrayPlus(left, right, at);
 
