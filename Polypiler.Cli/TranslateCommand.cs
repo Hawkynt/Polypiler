@@ -649,6 +649,9 @@ public sealed partial class TranslateCommand : ICliCommand {
     var refusals = !backend.WritesMissingSets ? IrMissingSets.VariantRefusals(module, backend.Name)
       : backend.HoldsMissingSets ? IrMissingSets.FieldRefusals(module, backend.Name)
       : [.. IrMissingSets.FieldRefusals(module, backend.Name), .. IrMissingSets.StructRefusals(module, backend.Name)];
+    // An array global a statement replaces (#3938) is refused by name by every backend that does not write it yet.
+    if (refusals.Count == 0 && !backend.ReplacesArrayGlobals)
+      refusals = IrReplacedGlobals.Refusals(module, backend.Name);
     if (refusals.Count > 0) {
       foreach (var refusal in refusals)
         context.Report(refusal);
@@ -1256,7 +1259,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     (module, options) => JavaScriptEmitter.Legalize(module, implementations, JavaScriptProfileOf(options).Profile!, FloatModeOf(options), capabilities),
     (module, options) => JavaScriptEmitter.Check(module, JavaScriptProfileOf(options).Profile!, capabilities),
     (module, options, passes, _) => JavaScriptEmitter.Emit(module, JavaScriptProfileOf(options).Profile!, FloatModeOf(options), capabilities, passes),
-    JavaScriptProfile.LevelNames) { WritesUnions = true, WritesMissingSets = true, HoldsMissingSets = true };
+    JavaScriptProfile.LevelNames) { WritesUnions = true, WritesMissingSets = true, HoldsMissingSets = true, ReplacesArrayGlobals = true };
 
   /// <summary>The JavaScript profile the options of a command line name, or what is wrong with them.</summary>
   private static (JavaScriptProfile? Profile, string? Error) JavaScriptProfileOf(IReadOnlyDictionary<string, string> options) {
@@ -1284,7 +1287,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     (module, options) => CSharpEmitter.Legalize(module, implementations, CSharpProfileOf(options), FloatModeOf(options), capabilities, PassesOf(options)),
     (module, options) => CSharpEmitter.Check(module, CSharpProfileOf(options), capabilities),
     (module, options, passes, _) => CSharpEmitter.Emit(module, CSharpProfileOf(options), FloatModeOf(options), options.GetValueOrDefault(Namespace), capabilities, passes),
-    [.. CSharpProfile.All.Select(profile => profile.Name)]) { WritesUnions = true, WritesMissingSets = true, KeepsMonitors = true, MakesInstancesOnFirstUse = true };
+    [.. CSharpProfile.All.Select(profile => profile.Name)]) { WritesUnions = true, WritesMissingSets = true, KeepsMonitors = true, MakesInstancesOnFirstUse = true, ReplacesArrayGlobals = true };
 
   private static Backend Batch(Func<IrModule> implementations) => new("batch", "cmd", options => options.GetValueOrDefault(Profile, BatchEmitter.Profile), RuleTarget.Neutral,
     [new(Profile, "<cmd|dos622>")],
@@ -1419,7 +1422,7 @@ public sealed partial class TranslateCommand : ICliCommand {
       PackageName = layout?.Package,
       TestFunctions = layout?.Tests is { Count: > 0 } tests ? tests.ToHashSet(StringComparer.Ordinal) : new HashSet<string>(StringComparer.Ordinal)
     }),
-    PerlProfile.Names);
+    PerlProfile.Names) { ReplacesArrayGlobals = true };
 
   private static (PerlProfile? Profile, string? Error) PerlProfileOf(IReadOnlyDictionary<string, string> options) {
     PerlProfile.TryParse(options.GetValueOrDefault(Profile), options.GetValueOrDefault(ByteStorageOption), options.GetValueOrDefault(ObjectModelOption), out var profile, out var error);
@@ -1457,7 +1460,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     (module, options) => PythonEmitter.Legalize(module, implementations, PythonProfileOf(options).Profile!, FloatModeOf(options), capabilities, PassesOf(options)),
     (module, options) => PythonEmitter.Check(module, PythonProfileOf(options).Profile!, capabilities),
     (module, options, passes, _) => PythonEmitter.Emit(module, PythonProfileOf(options).Profile!, FloatModeOf(options), capabilities, passes),
-    PythonProfile.Names) { WritesUnions = true, WritesMissingSets = true, BlockValueForms = PythonEmitter.BlockValueForms };
+    PythonProfile.Names) { WritesUnions = true, WritesMissingSets = true, BlockValueForms = PythonEmitter.BlockValueForms, ReplacesArrayGlobals = true };
 
   /// <summary>The Kotlin backend; <c>--profile</c> names the language version and, after <c>-jvm</c>, the JVM target (<c>kotlin2.4-jvm17</c>).</summary>
   private static Backend Kotlin(Func<IrModule> implementations) => new("kotlin",
@@ -1499,7 +1502,7 @@ public sealed partial class TranslateCommand : ICliCommand {
       CrateRoot = layout?.Modules.Count > 0,
       TestFunctions = layout?.Tests ?? []
     }),
-    [.. RustProfile.All.Select(profile => profile.Name)]) { WritesMissingSets = true };
+    [.. RustProfile.All.Select(profile => profile.Name)]) { WritesMissingSets = true, ReplacesArrayGlobals = true };
 
   /// <summary>The Rust profile the options of a command line name, unsafe code allowed by <c>--allow-unsafe</c>, or what is wrong with them.</summary>
   private static (RustProfile? Profile, string? Error) RustProfileOf(IReadOnlyDictionary<string, string> options) {
@@ -1736,6 +1739,9 @@ public sealed partial class TranslateCommand : ICliCommand {
 
     /// <summary>Whether the backend writes an optional of several missing values (#2029): JavaScript natively, C#, Python, Rust and C++ as a struct.</summary>
     public bool WritesMissingSets { get; init; }
+
+    /// <summary>Whether the backend writes an array global that a statement replaces (#3938): C#, JavaScript, Python, Perl and Rust.</summary>
+    public bool ReplacesArrayGlobals { get; init; }
 
     /// <summary>Whether the backend writes a monitor and the volatile mark of a field (#2362): C# as <c>lock</c> and <c>volatile</c>; every other target runs the code on one thread.</summary>
     public bool KeepsMonitors { get; init; }

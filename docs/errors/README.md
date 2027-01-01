@@ -114,6 +114,7 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY0171](PLY0171.md) | error | 4 (InvalidSource) | `'<operation>' transfers <type> elements through a stream of <type>` | #378 |
 | [PLY0172](PLY0172.md) | error | 70 (InternalError) | `'<operation>' mixes strings of <encoding> and <encoding>; transcode first` | IR-STRING |
 | [PLY0173](PLY0173.md) | error | 70 (InternalError) | `string constant is not well-formed <encoding> at code unit <index>` | IR-STRING |
+| [PLY0174](PLY0174.md) | error | 3 (UnsupportedConstruct) | `the replaced array global <name> cannot be written by the <backend> backend yet` | #3938 |
 
 ## PLY0200–PLY0299 · types
 
