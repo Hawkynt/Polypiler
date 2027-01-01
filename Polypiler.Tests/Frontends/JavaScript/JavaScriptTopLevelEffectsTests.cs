@@ -189,6 +189,32 @@ public sealed class JavaScriptTopLevelEffectsTests {
     Assert.That(imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(diagnostic => diagnostic.Code), Has.Some.EqualTo("PLY1102"));
   }
 
+  /// <summary>
+  /// An export of names the file has declared by then only hands them out: in a file imported alone, which no link takes the export
+  /// of (#4161), it is left out. One of a name that has no value yet or is declared nowhere throws in node, one that calls runs the
+  /// call, and a <c>module</c> or <c>exports</c> the file declares is an object of its own: none of these is left out.
+  /// </summary>
+  [TestCase("module.exports = { f };", true)]
+  [TestCase("module.exports = f;", true)]
+  [TestCase("module.exports.f = f;", true)]
+  [TestCase("exports.f = f;", true)]
+  [TestCase("exports.f = exports.g = f;", true)]
+  [TestCase("module.exports = Object.freeze({ f });", true)]
+  [TestCase("if (typeof module !== 'undefined' && module.exports) module.exports = { f };", true)]
+  [TestCase("if (typeof module !== 'undefined') { module.exports = { f }; }", true)]
+  [TestCase("const late = 1;\nmodule.exports = { f, late };", true)]
+  [TestCase("module.exports = { f, late };\nconst late = 1;", false)]
+  [TestCase("module.exports = { f, missing };", false)]
+  [TestCase("module.exports = { f, two: f(2) };", false)]
+  [TestCase("module.exports.a.b = f;", false)]
+  [TestCase("module.other = f;", false)]
+  [TestCase("class Box { constructor() { this.f = 1; } }\nconst exports = new Box();\nexports.f = 2;", false)]
+  public void AnExportOfNames_IsLeftOut(string statements, bool leftOut) {
+    var imported = JavaScriptFrontend.Import("alone.js", "function f(n) { return n; }\n" + statements);
+    var refused = imported.Diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+    Assert.That(!refused && imported.Module!.Initializer is null, Is.EqualTo(leftOut), string.Join("; ", imported.Diagnostics));
+  }
+
   /// <summary>Freezing a literal nothing reads does nothing; freezing what the file calls for runs or is refused.</summary>
   [TestCase("const D = Object.freeze({ A: 'a' });", true)]
   [TestCase("Object.freeze([1, 2]);", true)]

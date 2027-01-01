@@ -292,7 +292,7 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
     var ready = program.Body.Where(IsHoisted).SelectMany(Declared).ToHashSet();
     var effects = new List<Statement>();
     foreach (var statement in program.Body.Where(statement => this.Throwing is null || statement.Start <= this.Throwing.Start)) {
-      if (IsEffect(statement) && !(Inert(statement, declared, ready) && !ReadElsewhere(statement)) && !(this.Defines(statement) && Pure(statement)) && !this.Hands(statement, declared))
+      if (IsEffect(statement) && !(Inert(statement, declared, ready) && !ReadElsewhere(statement)) && !(this.Defines(statement) && Pure(statement)) && !HandsOut(statement, declared, ready) && !this.Hands(statement, declared))
         effects.Add(statement);
 
       ready.UnionWith(Declared(statement));
@@ -361,6 +361,31 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
     CallExpression { Callee: MemberExpression { Computed: false, Object: Identifier { Name: "Object" }, Property: Identifier { Name: "freeze" } }, Arguments: [ObjectExpression or ArrayExpression] } frozen
       => !declared.Contains("Object") && Inert(frozen.Arguments[0], declared, ready),
     _ => false
+  };
+
+  /// <summary>
+  /// Whether a statement only hands out names that have their value, <c>module.exports = { f }</c> or <c>exports.f = f</c>, which the
+  /// link of a module takes out and a file imported alone still holds (#4161); behind a probe of the environment it is the same.
+  /// </summary>
+  private static bool HandsOut(Node node, HashSet<string> declared, HashSet<string> ready) => node switch {
+    BlockStatement block => block.Body.All(inner => HandsOut(inner, declared, ready)),
+    IfStatement { Alternate: null } test => Probe(test.Test, declared) && HandsOut(test.Consequent, declared, ready),
+    ExpressionStatement { Expression: var expression } => HandsOut(expression, declared, ready),
+    AssignmentExpression { Operator: Operator.Assignment, Left: MemberExpression { Computed: false } target } assigned
+      => (IsModuleExports(target, declared) || IsModuleExports(target.Object, declared) || target.Object is Identifier { Name: "exports" } && !declared.Contains("exports"))
+        && (Inert(assigned.Right, declared, ready) || HandsOut(assigned.Right, declared, ready)),
+    _ => false
+  };
+
+  /// <summary>Whether a node is <c>module.exports</c> of the host, not of a variable of the file.</summary>
+  private static bool IsModuleExports(Node node, HashSet<string> declared)
+    => node is MemberExpression { Computed: false, Object: Identifier { Name: "module" }, Property: Identifier { Name: "exports" } } && !declared.Contains("module");
+
+  /// <summary>Whether a test only asks for the <c>module</c> of the host: <c>typeof module !== 'undefined'</c>, <c>module.exports</c> or both.</summary>
+  private static bool Probe(Node node, HashSet<string> declared) => node switch {
+    LogicalExpression { Operator: Operator.LogicalAnd } both => Probe(both.Left, declared) && Probe(both.Right, declared),
+    BinaryExpression { Operator: Operator.StrictInequality or Operator.Inequality, Left: UnaryExpression { Operator: Operator.TypeOf, Argument: Identifier { Name: "module" } }, Right: StringLiteral { Value: "undefined" } } => !declared.Contains("module"),
+    _ => IsModuleExports(node, declared)
   };
 
   /// <summary>Whether a statement holds a function the file takes.</summary>
