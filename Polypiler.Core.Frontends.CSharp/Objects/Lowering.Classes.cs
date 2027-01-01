@@ -14,7 +14,7 @@ namespace Polypiler.Core.Frontends.CSharp;
 /// static fields, constructors (also chained with <c>this(…)</c> or <c>base(…)</c>), instance and
 /// static methods, auto-properties and computed properties. Each becomes an <see cref="IrClassType"/>;
 /// its constructors and methods are functions of the module that take the receiver first. Generics,
-/// events, indexers, operators, finalizers, static constructors and <c>with</c> are refused by name.
+/// events, operators, finalizers, static constructors and <c>with</c> are refused by name.
 /// </summary>
 internal sealed partial class Lowering {
 
@@ -99,7 +99,7 @@ internal sealed partial class Lowering {
   /// <summary>What a diagnostic calls a member a class of the subset cannot have.</summary>
   private static string? Refused(MemberDeclarationSyntax member) => member switch {
     EventDeclarationSyntax or EventFieldDeclarationSyntax => "an event",
-    IndexerDeclarationSyntax => "an indexer",
+    IndexerDeclarationSyntax => member.Parent is InterfaceDeclarationSyntax ? "an indexer of an interface" : null,
     OperatorDeclarationSyntax or ConversionOperatorDeclarationSyntax => "an operator",
     DestructorDeclarationSyntax => "a finalizer",
     BaseTypeDeclarationSyntax or DelegateDeclarationSyntax => member.Parent is InterfaceDeclarationSyntax ? "a type nested in an interface" : "a type nested in a generic class",
@@ -250,9 +250,14 @@ internal sealed partial class Lowering {
         method.IsStatic ? null : Receiver(declared), null, member.Body, member.ExpressionBody?.Expression));
     }
 
+    foreach (var member in members.OfType<IndexerDeclarationSyntax>()) {
+      this.Enter(member);
+      this.Indexer(member, declared, methods, names);
+    }
+
     this.Enter(type);
     this.BorrowedMembers(symbol, type, declared, methods, properties, names);
-    var explicitConstructors = members.OfType<ConstructorDeclarationSyntax>().Where(constructor => !IsStaticConstructor(constructor)).ToList();
+    var explicitConstructors = members.OfType<ConstructorDeclarationSyntax>().Where(constructor => !IsStaticConstructor(constructor) && !StreamClasses.TakesCapacity(constructor)).ToList();
     foreach (var constructor in explicitConstructors) {
       var constructorSymbol = model.GetDeclaredSymbol(constructor)!;
       var creator = new IrConstructor(names.Next("ctor")) { Visibility = this.VisibilityOf(constructorSymbol) };
@@ -336,8 +341,8 @@ internal sealed partial class Lowering {
   }
 
   /// <summary>
-  /// The type of a field of a class: a truth value, a number, a struct, an array of numbers, of truth values or of rows, a reference to an
-  /// object, a string that no record compares, or outside a record a <c>Memory&lt;T&gt;</c> or <c>ReadOnlyMemory&lt;T&gt;</c> of a number type.
+  /// The type of a field of a class: a truth value, a number, a struct, an array of numbers, of truth values or of rows, a collection,
+  /// which in a record holds numbers (#4050), a reference to an object, a string that no record compares, or outside a record a <c>Memory&lt;T&gt;</c> or <c>ReadOnlyMemory&lt;T&gt;</c> of a number type.
   /// </summary>
   private IrType ClassFieldType(ITypeSymbol type, SyntaxNode node) {
     var mapped = this.Map(type, node);
@@ -345,7 +350,7 @@ internal sealed partial class Lowering {
       throw new UnsupportedException(node, $"a field of the type {type.ToDisplayString()} in a record, which compares it");
 
     RefuseCompared(mapped, node);
-    return mapped.IsString && IsCompared(node) || mapped.Element is { IsNumeric: false } element && !(mapped.IsArray && element == IrType.Bool) && !this.IsStandIn(element) && !IsRow(element) ? throw new UnsupportedException(node, $"a field of the type {mapped}") : mapped;
+    return mapped.IsString && IsCompared(node) || mapped.Element is { IsNumeric: false } element && !(mapped.IsArray && element == IrType.Bool) && !(mapped.IsCollection && !IsCompared(node)) && !this.IsStandIn(element) && !IsRow(element) ? throw new UnsupportedException(node, $"a field of the type {mapped}") : mapped;
   }
 
   /// <summary>Refuses a field of a record of a type whose values not every target compares as .NET does (#3898): rows, truth values, functions.</summary>
@@ -528,7 +533,7 @@ internal sealed partial class Lowering {
   private IrExpr? ObjectNatural(ExpressionSyntax expression, IrType type) {
     switch (expression) {
       case ThisExpressionSyntax:
-        return this._receiver is { } receiver ? new IrLocalRef(receiver) : null;
+        return this._receiver is { } receiver ? new IrLocalRef(receiver) : this._making is null ? null : this.Made();
       // A reference in parentheses is the reference, not the object the operator around it converts it to.
       case ParenthesizedExpressionSyntax parenthesized when type.IsObject:
         return this.Natural(parenthesized.Expression, type);
@@ -562,8 +567,7 @@ internal sealed partial class Lowering {
         if (creation.Initializer is not null)
           throw new UnsupportedException(creation, "an object initializer inside an expression");
 
-        var constructor = (IMethodSymbol)model.GetSymbolInfo(creation).Symbol!;
-        return new IrNew(type, this.CreatorOf(constructor, creation), this.ByValue(constructor, creation.ArgumentList?.Arguments ?? [], creation));
+        return this.Created(creation, type);
       case IsPatternExpressionSyntax { Pattern: ConstantPatternSyntax constant } pattern when IsNull(constant.Expression):
         return this.Identity(pattern.Expression, constant.Expression, pattern);
       case IsPatternExpressionSyntax { Pattern: UnaryPatternSyntax { Pattern: ConstantPatternSyntax constant } } pattern when IsNull(constant.Expression):
@@ -571,6 +575,17 @@ internal sealed partial class Lowering {
       default:
         return this.Conversion(expression, type);
     }
+  }
+
+  /// <summary>An object of a class without the entries of its initializer. The capacity of a stream is only checked: it starts empty and grows.</summary>
+  private IrNew Created(BaseObjectCreationExpressionSyntax creation, IrType type) {
+    var constructor = (IMethodSymbol)model.GetSymbolInfo(creation).Symbol!;
+    if (this.CapacityOf(creation) is not { } capacity)
+      return new IrNew(type, this.CreatorOf(constructor, creation), this.ByValue(constructor, creation.ArgumentList?.Arguments ?? [], creation));
+
+    return this.IsSized(creation, capacity)
+      ? new IrNew(type, this.CreatorOf(constructor.ContainingType.InstanceConstructors.First(empty => empty.Parameters.IsEmpty), creation), [])
+      : throw new UnsupportedException(creation, UncheckedCapacity("new MemoryStream(int)"));
   }
 
   /// <summary>The lowered constructor; a class that is refused - an instantiation of a generic class among them - has none.</summary>
@@ -655,8 +670,7 @@ internal sealed partial class Lowering {
   /// being declared where that is of the class itself, and the entries stored into it one after the other.
   /// </summary>
   private (IrExpr Value, List<IrStmt> After) ObjectInitialized(BaseObjectCreationExpressionSyntax creation, InitializerExpressionSyntax initializer, IrType type, List<IrStmt> into, IrLocal? declared) {
-    var constructor = (IMethodSymbol)model.GetSymbolInfo(creation).Symbol!;
-    var start = new IrNew(type, this.CreatorOf(constructor, creation), this.ByValue(constructor, creation.ArgumentList?.Arguments ?? [], creation));
+    var start = this.Created(creation, type);
     var own = declared?.Type == type ? declared : null;
     var target = own ?? this.Local($"$t{this._localBase + this._locals.Count}", type);
     var stores = new List<IrStmt>();
