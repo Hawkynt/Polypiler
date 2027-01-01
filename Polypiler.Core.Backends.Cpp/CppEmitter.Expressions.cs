@@ -232,6 +232,10 @@ public static partial class CppEmitter {
     /// <summary>The table a value is a view of the whole of (#4536), which a <c>std::span&lt;const T&gt;</c> is made of by itself; <see langword="null"/> for any other value.</summary>
     private IrExpr? TableOf(IrExpr value) => this._profile.HasSpanHeader && value is IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Type: { Kind: IrTypeKind.ReadOnlySpan, IsVolatile: false }, Arguments: [var table] } && this._tables.Holds(this.FunctionName, table) ? table : null;
 
+    /// <summary>The container an argument is a view of the whole of, where the parameter is a <c>std::span&lt;const T&gt;</c> of <see cref="CppReadSlices"/>, which is made of it by itself; <see langword="null"/> for any other argument.</summary>
+    private IrExpr? ShownBy(IrExpr argument, string function, int parameter) => this._profile.HasSpanHeader && this._shown.Contains((function, parameter))
+      && argument is IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Arguments: [var container] } && CppForm.IsContainer(container.Type) ? container : null;
+
     /// <summary>The first value of a variable; that of the receiver of a call is tested for <c>null</c>.</summary>
     private string HeldValue(IrLocal local, IrExpr value) {
       if (this.TableOf(value) is { } table)

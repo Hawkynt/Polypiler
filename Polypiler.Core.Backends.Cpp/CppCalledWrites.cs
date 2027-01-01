@@ -114,6 +114,16 @@ internal sealed class CppCalledWrites {
   /// <param name="call">The call.</param>
   public IEnumerable<string> Selected(IrMethodCall call) => this.Selected(call.Method, call.Kind);
 
+  /// <summary>The arguments of a call, each with the parameters it may be given to.</summary>
+  /// <param name="node">The call of a function, a method or a constructor; any other node has none.</param>
+  public IEnumerable<(IrExpr Value, List<(string Function, int Index)> To)> Arguments(IrExpr node) => node switch {
+    IrCall call => call.Arguments.Select((value, index) => (value, new List<(string, int)> { (call.Function, index) })),
+    IrNew creation => creation.Arguments.Select((value, index) => (value, new List<(string, int)> { (creation.Constructor.Function, index + 1) })),
+    IrMethodCall call when this.Selected(call).Append(call.Method.Function).Distinct().ToList() is var run
+      => call.Arguments.Select((value, index) => (value, run.Select(name => (name, index + (call.Target is null ? 0 : 1))).ToList())),
+    _ => []
+  };
+
   private IEnumerable<string> Selected(IrMethod method, IrMethodCallKind kind) => kind switch {
     IrMethodCallKind.Virtual => this.Overrides(method),
     IrMethodCallKind.Interface => this._classes.Select(type => type.Implementation(method)).OfType<IrMethod>().Distinct().SelectMany(this.Overrides).Distinct(),
