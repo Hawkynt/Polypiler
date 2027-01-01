@@ -26,6 +26,7 @@ internal sealed partial class Lowering {
   /// <summary>Whether an expression has no value: a call whose every implementation only throws, or a conditional of two such.</summary>
   private bool HasNoValue(Node node) => node switch {
     CallExpression call => types.Of(node).Kind == JsKind.Unknown && this.CallsCode(call),
+    ConditionalExpression when this._model.Chosen(node) is { } chosen => this.HasNoValue(chosen),
     ConditionalExpression choice => this.HasNoValue(choice.Consequent) && this.HasNoValue(choice.Alternate),
     _ => false
   };
@@ -41,6 +42,7 @@ internal sealed partial class Lowering {
 
   /// <summary>The call of no value of an expression that holds one, which a refusal names.</summary>
   private Node NoValueCall(Node node) => node switch {
+    ConditionalExpression when this._model.Chosen(node) is { } chosen => this.NoValueCall(chosen),
     ConditionalExpression choice => this.NoValueCall(this.Diverges(choice.Consequent) ? choice.Consequent : choice.Alternate),
     CallExpression call when !this.HasNoValue(call) => this.NoValueCall(call.Arguments.First(this.Diverges)),
     _ => node
@@ -74,6 +76,9 @@ internal sealed partial class Lowering {
   /// <summary>Runs an expression that reaches a call of no value as statements, up to that call: what JavaScript evaluates before it, in its order.</summary>
   private void Run(Node node, List<IrStmt> into) {
     switch (node) {
+      case ConditionalExpression when this._model.Chosen(node) is { } chosen:
+        this.Run(chosen, into);
+        break;
       case ConditionalExpression choice:
         var condition = this.Condition(choice.Test);
         var (whenTrue, whenFalse) = this.Narrowed(choice.Test);

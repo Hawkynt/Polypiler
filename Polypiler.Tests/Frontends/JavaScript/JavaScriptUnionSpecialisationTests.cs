@@ -113,6 +113,55 @@ public sealed class JavaScriptUnionSpecialisationTests {
     Assert.That(Convert.ToInt32(compiled.Method("run").Invoke(null, [])), Is.EqualTo(node), "C#");
   }
 
+  /// <summary>
+  /// The branch of a <c>?:</c> the alternative rules out, and what stands behind an <c>if</c> whose taken branch leaves, are not typed
+  /// either (#4759): an element of the string made the result a string or a number, and the call ill-typed IR. An empty string, one
+  /// element and several; a <c>var</c> and a function declared behind such an <c>if</c> are kept. The values are node's.
+  /// </summary>
+  [TestCase("string|uint8[]", "return typeof v === 'string' ? v.length : v[0];", 7040)]
+  [TestCase("uint8[]|string", "return typeof v !== 'string' ? v[0] : v.length;", 7040)]
+  [TestCase("string|uint8[]", "if (typeof v === 'string') return v.length; return v[0];", 7040)]
+  [TestCase("string|uint8[]", "if (typeof v === 'string') { const n = v.length; return n * 2; } const r = v[0]; return r + 1;", 8080)]
+  [TestCase("string|uint8[]", "const r = typeof v === 'string' ? v.length : v[0]; return r;", 7040)]
+  [TestCase("string|uint8[]", "let r = 1; typeof v === 'string' ? r += v.length : r += v[0]; return r;", 8051)]
+  [TestCase("string|uint8[]", "return Array.isArray(v) ? v[0] : v.length;", 7040)]
+  [TestCase("string|uint8[]", "if (Array.isArray(v)) return v[0]; return v.length;", 7040)]
+  [TestCase("string|uint8[]", "if (typeof v !== 'string') return v[v.length - 1]; if (v.length === 0) return 9; return v.charCodeAt(0);", 8979)]
+  [TestCase("string|uint8[]", "if (typeof v === 'string') return v.length; var k = v.length; return k;", 2040)]
+  [TestCase("string|uint8[]", "if (typeof v === 'string') return g(); return v.length + g(); function g() { return 3; }", 5033)]
+  public void AnElementOfTheOtherAlternative_IsNotTyped(string type, string body, int node) {
+    foreach (var name in new[] { "hid", "#hid" }) {
+      var module = Imported($$"""
+        export class C {
+          /** @param {{{type}}} v @returns {int32} */
+          {{name}}(v) { {{body}} }
+          /** @returns {int32} */
+          own() { return this.{{name}}([7, 8]) * 1000 + this.{{name}}("abcd") * 10 + this.{{name}}(""); }
+        }
+        /** @returns {int32} */
+        export function run() { const c = new C(); return c.own(); }
+        """);
+      Assert.That(Convert.ToInt32(IrInterpreter.Call(module, "run", [])), Is.EqualTo(node), $"{name}, interpreter");
+      var compiled = GeneratedCSharp.Compile(LegalizedCSharp.Emit(module, CSharpProfile.Default)[0].Content, false);
+      Assert.That(Convert.ToInt32(compiled.Method("run").Invoke(null, [])), Is.EqualTo(node), $"{name}, C#");
+    }
+  }
+
+  private const string Dies = "export class C { /** @returns {int32} */ static Die() { throw new Error('x'); } /** @param {string|uint8[]} v @returns {int32} */ static Size(v) { BODY } }\n"
+    + "/** @returns {int32} */ export function run() { return C.Size([7]); }";
+
+  /// <summary>Boundary: an alternative whose branch is a call that only throws throws, and the other one gives its value, 7 in node.</summary>
+  [Test]
+  public void AnAlternativeThatOnlyThrows_LeavesTheOtherItsValue() {
+    var module = Imported(Dies.Replace("BODY", "return typeof v === 'string' ? C.Die() : v[0];"));
+    Assert.That(Convert.ToInt32(IrInterpreter.Call(module, "run", [])), Is.EqualTo(7));
+  }
+
+  /// <summary>Error path: the value of such a call is needed, which is refused by the name of the call and never ill-typed IR.</summary>
+  [Test]
+  public void TheValueOfAnAlternativeThatOnlyThrows_IsRefusedByName()
+    => Assert.That(Refusal(Dies.Replace("BODY", "return 1 + (typeof v === 'string' ? C.Die() : v[0]);")).Message, Does.Contain("the value of C.Die(), a call that only throws"));
+
   /// <summary>Error paths: what is no union of types a test separates stays refused - the union is never narrowed to one alternative.</summary>
   [TestCase("export class C { /** @param {string|uint8[]} d @returns {int32} */ Size(d) { return d.length; } }", "no test separates")]
   [TestCase("/** @param {string|uint8[]} d @returns {int32} */ export function size(d) { return typeof d === 'string' ? 1 : 2; }", "a function of the module")]
