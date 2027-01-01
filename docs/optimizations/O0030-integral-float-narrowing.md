@@ -868,6 +868,22 @@ most 2^48 times, three days at one a nanosecond. Go takes twice as many; with 2^
 ciphers, stays below 2^53, one of 32 does not. All loops around a statement share that time. The variable has 64 bits, and
 is an integer only where something reads it as one.
 
+In C++ two variables of one name are two ([#4846](https://github.com/Hawkynt/Polypiler/issues/4846)). The IR knows a
+variable by its name and its type, so a `for (let i = …)` from an unknown number would keep every other `i` of the function
+a `double`. `CppScopedVariables` gives each declaration a name of its own in front of the passes of O0030 and takes it back
+behind them, unless two of one type are in scope together by then. A variable a closure or a reference names is left alone.
+
+```cpp
+// rijndael.js, the key schedule: a loop from nk follows, before
+for (double i_3 = 0.0; i_3 < nk; ++i_3) {
+  double offset_2 = i_3 * 4.0;
+  std::uint32_t t6 = pack32_be(static_cast<std::uint32_t>(ply_at(key_copy, ply_float_to_int<std::int32_t, true>(offset_2))), …);
+// after
+for (std::int64_t i = 0LL; static_cast<double>(i) < nk; ply_pre_inc(i)) {
+  std::int64_t offset = static_cast<std::int64_t>(static_cast<std::uint64_t>(i) * 4ULL);
+  std::uint32_t t6 = ply_load_endian<std::uint32_t, false>(key_copy, offset);
+```
+
 A remainder of whole numbers is one of integers where it is converted to an integer or compared
 ([#4316](https://github.com/Hawkynt/Polypiler/issues/4316), by the rules of `GoIntegerRemainders`), as neither sees the
 sign of a `-0`. A divisor that may be 0 makes a NaN: as an index that throws, and `ply_rem` throws as well, though

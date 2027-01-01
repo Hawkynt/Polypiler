@@ -303,3 +303,24 @@ Feature: C++ computes whole numbers with integers
     When the storing module is translated to C++ with "cpp/cpp20" and compiled with g++
     Then the storing C++ has 0 "std::int64_t"
     And "f" of the storing C++ gives 2 for 0 and 7 for 5
+
+  Scenario Outline: A counter is an integer beside one of its name that is none
+    Given the whole-number module "const A = [3, 1, 4, 1, 5, 9, 2, 6]; export function f(n) { const h = (n & 7) / 2; let t = 0; for (let i = h; i < 6; i++) t = (t * 3 + i * 2) | 0; for (let i = 0; i < h; i++) t = (t * 7 + A[i]) | 0; return t; }"
+    When the whole-number module is translated to C++ with "--profile <profile>"
+    Then the whole-number C++ contains "for (double i = h; i < 6.0; ++i) {"
+    And the whole-number C++ contains "for (std::int64_t i_2 = 0LL; static_cast<double>(i_2) < h; "
+    And "f" of the whole-number C++ gives 358 for 0 and 81106 for 5
+    And "f" of the whole-number C++ gives 243608 for 7 and 30342 for -2
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: Two counters of fractions stay doubles
+    Given the whole-number module "export function f(n) { const h = (n & 7) / 2; let t = 0; for (let i = h; i < 6; i++) t = (t * 3 + i * 2) | 0; for (let i = h; i < 5; i++) t = (t * 5 + i * 4) | 0; return t; }"
+    When the whole-number module is translated to C++ with "--profile cpp/cpp20"
+    Then the whole-number C++ does not contain "std::int64_t i"
+    And "f" of the whole-number C++ gives 1119526 for 0 and 29838 for 5
+    And "f" of the whole-number C++ gives 2613 for 7 and 2276 for -2
