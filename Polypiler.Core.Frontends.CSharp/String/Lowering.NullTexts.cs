@@ -19,11 +19,11 @@ internal sealed partial class Lowering {
   /// <summary>The same as fields of the IR.</summary>
   private readonly HashSet<IrField> _nullFields = new(ReferenceEqualityComparer.Instance);
 
-  private TextNullness? _textNullness;
+  private Nullness? _textNullness;
 
   /// <summary>Follows the strings of the files once their classes are declared.</summary>
   private void FindNullTexts(IReadOnlyList<(string Path, BoundModel Model, CompilationUnitSyntax Root)> parts)
-    => this._textNullness = TextNullness.Of([.. parts.Select(part => part.Model.Inner)], this._nullTexts);
+    => this._textNullness = Nullness.Of([.. parts.Select(part => part.Model.Inner)], this._nullTexts);
 
   /// <summary>Refuses the places a <c>null</c> would reach that take none, but in the tables of tuples, which refuse one where it is read.</summary>
   private void RefuseNullTexts() {
