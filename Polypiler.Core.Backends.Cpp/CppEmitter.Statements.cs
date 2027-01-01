@@ -19,6 +19,8 @@ public static partial class CppEmitter {
         this._before = new ArraySegment<IrStmt>(statements, 0, i);
         if (this.TryEmitCounted(block.Statements, i, text, indent))
           ++i;
+        else if (this.EmitSwap(block.Statements, i, text, indent) is > 0 and var length)
+          i += length - 1;
         else if (!this.TryEmitAppend(block.Statements, i, text, indent) && !this.TryEmitRemoval(block.Statements, i, text, indent))
           this.EmitStatement(block.Statements[i], text, indent);
       }
