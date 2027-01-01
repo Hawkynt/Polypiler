@@ -318,6 +318,8 @@ public static partial class CppEmitter {
         return this.EmitLossless(convert);
       if (IsWrapping(convert))
         return this.EmitIntegerConvert(convert);
+      if (this.EmitParsedInteger(convert) is { } parsed)
+        return parsed;
 
       var operand = this.EmitConverted(convert.Operand);
       var dstRaw = convert.Type;
@@ -503,9 +505,10 @@ public static partial class CppEmitter {
         return this.EmitMemory(intrinsic);
       if (intrinsic.Op is IrIntrinsicOp.LoadLittle or IrIntrinsicOp.LoadBig)
         return this.EmitEndianLoad(intrinsic);
+      if (this.EmitParsedWord(intrinsic) is { } word)
+        return word;
 
-      var read = CppTextParts.ReadBy(intrinsic);
-      var args = (intrinsic.Op is IrIntrinsicOp.ViewFill or IrIntrinsicOp.ViewToArray ? intrinsic.Arguments.Select(Whole) : intrinsic.Arguments).Select(argument => ReferenceEquals(argument, read) ? this.EmitTextView(read!) : CppText.Alone(this.EmitHeld(argument))).ToArray();
+      var args = this.EmitArguments(intrinsic, intrinsic.Op is IrIntrinsicOp.ViewFill or IrIntrinsicOp.ViewToArray ? intrinsic.Arguments.Select(Whole) : intrinsic.Arguments);
       switch (intrinsic.Op) {
         case IrIntrinsicOp.ArrayCopy:
           var copy = this._tables.Holds(this.FunctionName, intrinsic.Arguments[0]) ? CppHelpers.TableCopy : CppHelpers.ArrayCopy;
@@ -546,6 +549,12 @@ public static partial class CppEmitter {
       IrIntrinsicOp.ByteSwap when this._profile.HasByteSwap => "std::byteswap",
       _ => null
     };
+
+    /// <summary>The arguments of an operation, a part of a text that is only parsed as a view of it.</summary>
+    private string[] EmitArguments(IrIntrinsic intrinsic, IEnumerable<IrExpr> arguments) {
+      var read = CppTextParts.ReadBy(intrinsic);
+      return [.. arguments.Select(argument => ReferenceEquals(argument, read) ? this.EmitTextView(read!) : CppText.Alone(this.EmitHeld(argument)))];
+    }
 
     private string EmitScalarAndBitIntrinsic(IrIntrinsic intrinsic, string[] args) {
       var type = intrinsic.Type.Integral;
@@ -617,7 +626,7 @@ public static partial class CppEmitter {
           return $"static_cast<std::uint32_t>({CppHelpers.ToInt32}({args[0]}))";
         case IrIntrinsicOp.ParseIntEcma:
           this.UseHelper(CppHelpers.ParseIntEcma);
-          return $"{CppHelpers.ParseIntEcma}({this.NumberText(args[0], WhitespaceSet.Ecma)}, {(args.Length > 1 ? args[1] : "0")})";
+          return $"{CppHelpers.ParseIntEcma}({this.ParsedText(args)})";
         case IrIntrinsicOp.ParseNumberEcma:
           return $"{this.Helper(CppHelpers.ParseIntEcma, CppHelpers.DecimalEnd, CppHelpers.DecimalValue, CppHelpers.ParseRealEcma, CppHelpers.ParseNumberEcma)}({this.NumberText(args[0], WhitespaceSet.Ecma)})";
         case IrIntrinsicOp.ParseFloatEcma:
