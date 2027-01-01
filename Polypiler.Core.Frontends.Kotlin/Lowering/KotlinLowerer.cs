@@ -288,7 +288,7 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
       : this._reserved.GetValueOrDefault(property) ?? this.TakeName(property.Name);
     var isConst = property.Modifiers.Contains("const");
     var initialized = this.AssignedInPlace.Contains(property.At) || this.NeedsInitializer(value) || !isConst && !type.IsArray && this.FollowsStatements;
-    if (container.Type is null && !property.Mutable && !initialized && this.ConstantOf(irName, type, value) is { } constant) {
+    if (container.Type is null && !property.Mutable && !initialized && this.ConstantOf(irName, type, value, property.Name) is { } constant) {
       // A const val is a constant of the language, any other val a value its callers read where they run (#2601).
       constant = constant with { IsPublic = !isPrivate && !container.IsPrivate, IsValue = !isConst };
       this._constants.Add(constant);
@@ -366,11 +366,11 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
   }
 
   /// <summary>The constant of the module a value is, or <see langword="null"/> for a value that is computed.</summary>
-  private IrModuleConst? ConstantOf(string name, IrType type, IrExpr value) => value switch {
+  private IrModuleConst? ConstantOf(string name, IrType type, IrExpr value, string declared) => value switch {
     IrConst constant when type.IsNumeric || type == IrType.Bool => new IrModuleConst(name, type, [constant.Value]),
     IrStrConst text => IrModuleConst.OfStrings(name, IrType.String, [text.Value]),
     IrIntrinsic { Op: IrIntrinsicOp.ArrayOf } array when array.Arguments.All(element => element is IrConst) && type.Element is { IsNumeric: true } or { Kind: IrTypeKind.Bool }
-      && !this._written.Contains(name)
+      && !this._written.Contains(declared)
       => new IrModuleConst(name, type, [.. array.Arguments.Cast<IrConst>().Select(element => element.Value)]),
     _ => null
   };
@@ -385,23 +385,25 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
   private void FindWritten(KFile kotlin) {
     var properties = kotlin.Declarations.OfType<KProperty>().Concat(this.AllContainers(this._file).Where(container => container.Type is null).SelectMany(container => container.Statics.OfType<KProperty>()))
       .Where(property => property.Receiver is null).Select(property => property.Name).ToHashSet(StringComparer.Ordinal);
-    foreach (var (node, parent) in KotlinAstWalker.Descendants(kotlin)) {
-      switch (node) {
-        case KName name when properties.Contains(name.Name) && !(parent is KIndex index && ReferenceEquals(index.Receiver, node)
-            || parent is KMember { Name: "size" or "indices" or "lastIndex" } member && ReferenceEquals(member.Receiver, node)
-            || parent is KFor loop && ReferenceEquals(loop.Range, node)):
-          this._written.Add(name.Name);
-          break;
-        case KAssignment { Target: KIndex { Receiver: KName target } }:
-          this._written.Add(target.Name);
-          break;
-        case KPrefix { Operator: "++" or "--", Operand: KIndex { Receiver: KName before } }:
-          this._written.Add(before.Name);
-          break;
-        case KPostfix { Operator: "++" or "--", Operand: KIndex { Receiver: KName after } }:
-          this._written.Add(after.Name);
-          break;
-      }
+    var holders = this.AllContainers(this._file).Where(container => container.Type is null).Select(container => container.Name).ToHashSet(StringComparer.Ordinal);
+    // The property an expression names: T, or Tables.T of an object whose properties are the module's (#4810).
+    string? Named(KNode? node) => node switch {
+      KName name when properties.Contains(name.Name) => name.Name,
+      KMember { Receiver: KName { Name: var holder } } member when properties.Contains(member.Name) && holders.Contains(holder) => member.Name,
+      _ => null
+    };
+    foreach (var (node, parent) in WithMembers(kotlin)) {
+      var written = node switch {
+        KAssignment { Target: KIndex target } => Named(target.Receiver),
+        KPrefix { Operator: "++" or "--", Operand: KIndex before } => Named(before.Receiver),
+        KPostfix { Operator: "++" or "--", Operand: KIndex after } => Named(after.Receiver),
+        _ when parent is KIndex index && ReferenceEquals(index.Receiver, node)
+          || parent is KMember { Name: "size" or "indices" or "lastIndex" } member && ReferenceEquals(member.Receiver, node)
+          || parent is KFor loop && ReferenceEquals(loop.Range, node) => null,
+        _ => Named(node)
+      };
+      if (written is not null)
+        this._written.Add(written);
     }
   }
 
