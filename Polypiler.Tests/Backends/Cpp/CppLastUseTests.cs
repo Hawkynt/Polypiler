@@ -94,6 +94,42 @@ public sealed class CppLastUseTests {
     }
     """;
 
+  /// <summary>Test design of #4673, 1, 3 and 5: the variable gets another container before anything reads it.</summary>
+  private const string Replaced = """
+    using System;
+    public static class Replaced {
+    MAKERS
+      private static int[] Mix(int[] a, int[] b) { var r = new int[a.Length]; for (var i = 0; i < a.Length; ++i) r[i] = a[i] * 2 + b[i]; return r; }
+      public static int Rotated(int n) { var a = Of(n); var b = Mix(a, a); var c = Mix(a, b); for (var i = 0; i < n; ++i) { var made = Mix(b, c); a = b; b = c; c = made; } return Sum(a) - Sum(b) * 3 + Sum(c); }
+      public static int CopiedBefore(int n) { var whole = Of(n); var other = Of(1); var kept = (int[])whole.Clone(); whole = (int[])other.Clone(); whole[0] += n; return Sum(kept) * 5 + Sum(whole) + Sum(other); }
+      public static int BehindOthers(int n) { var far = Of(n); var taken = far; var s = n * 3; if (s > 4) s = Sum(taken); far = Of(s & 3); return s + Sum(far); }
+      public static int BeforeReturn(int n) { var ended = Of(n); var taken = Of(0); for (var i = 0; i < 3; ++i) { taken = ended; if (i == n) return Sum(taken); ended = Of(i); } return Sum(taken) + Sum(ended); }
+      public static int InsideTry(int n) { var taken = Of(0); try { var tried = Of(n); taken = tried; tried = Of(100 / (n - 2)); return Sum(taken) + Sum(tried); } catch (DivideByZeroException) { return Sum(taken) + 1; } }
+      public static int InNestedLoops(int n) { var outer = Of(n); var taken = Of(0); for (var i = 0; i < 2; ++i) { for (var j = 0; j < n; ++j) { taken = outer; outer = Of(j); if (j == 1) break; } } return Sum(taken) * 7 + Sum(outer); }
+    }
+    """;
+
+  /// <summary>Test design of #4673, 2 to 4: something reads the variable before it gets another container, or may.</summary>
+  private const string Shown = """
+    using System;
+    using System.Collections.Generic;
+    public static class Shown {
+    MAKERS
+      private static int[] Made(int[] a, int n) { if (n > 2) throw new InvalidOperationException(); return Of(a.Length); }
+      public static int ByTheNewValue(int n) { var own = Of(n); var taken = own; own = Made(own, n & 1); return Sum(taken) + Sum(own); }
+      public static int Between(int n) { var read = Of(n); var taken = read; var s = read.Length; read = Of(1); return Sum(taken) + Sum(read) * s; }
+      public static int InOneBranch(int n) { var half = Of(n); var taken = half; if (n > 1) half = Of(1); return Sum(taken) + Sum(half); }
+      public static int ByBreak(int n) { var broken = Of(n); var taken = Of(0); for (var i = 0; i < 4; ++i) { taken = broken; if (i == n) break; broken = Of(i); } return Sum(taken) * 3 + Sum(broken); }
+      public static int ByContinue(int n) { var again = Of(n); var taken = Of(0); var s = 0; for (var i = 0; i < 4; ++i) { s += again[0]; taken = again; if ((i & 1) == n) { s += 5; continue; } again = Of(i); } return Sum(taken) + s; }
+      public static int ByBreakOfSwitch(int n) { var chosen = Of(n); var taken = Of(0); switch (n) { case 1: taken = chosen; if (taken.Length > 1) break; chosen = Of(3); break; default: break; } return Sum(taken) + Sum(chosen); }
+      public static int ByHandler(int n) { var caught = Of(n); var taken = Of(0); try { taken = caught; caught = Made(taken, n); return Sum(taken) + Sum(caught); } catch (InvalidOperationException) { return Sum(caught) + 1; } }
+      public static int ByFinally(int n) { var final = Of(n); var taken = Of(0); var s = 0; try { try { taken = final; final = Made(taken, n); s = Sum(taken); } finally { s += Sum(final); } } catch (InvalidOperationException) { s += 2; } return s; }
+      public static int BehindTheTry(int n) { var behind = Of(n); var taken = Of(0); try { taken = behind; behind = Made(taken, n); } catch (InvalidOperationException) { taken = Of(2); } return Sum(taken) + Sum(behind); }
+      public static int ByTheLoopItself(int n) { var walked = new List<int>(Of(n)); var taken = new List<int>(); var s = 0; foreach (var x in walked) { s = s * 3 + x; taken = walked; walked = new List<int>(Of(1)); } return s + taken.Count * 10 + taken[0] + walked.Count; }
+      public static int ByTheLoopAlone(int n) { var gone = new List<int>(Of(n)); var s = 0; foreach (var x in gone) { var taken = gone; s = s * 3 + x + taken.Count; gone = new List<int>(Of(1)); if (x > 1) break; } return s; }
+    }
+    """;
+
   /// <summary>The checks of the build: MinGW has no library of the sanitizers, there the assertions of libstdc++ stand alone.</summary>
   private static readonly string[] Sanitizers = OperatingSystem.IsLinux()
     ? ["-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-D_GLIBCXX_ASSERTIONS"]
@@ -110,8 +146,7 @@ public sealed class CppLastUseTests {
   public void AContainerGivenAwayForTheLastTime_IsMoved([Values] CppStandard standard) {
     var moved = Moved(Given, standard, out var source);
     Assert.Multiple(() => {
-      Assert.That(moved, Is.EquivalentTo(new[] { "next", "first", "data", "row", "item", "source", "numbers" }));
-      Assert.That(source, Does.Contain("  left = right;\n"));
+      Assert.That(moved, Is.EquivalentTo(new[] { "right", "next", "first", "data", "row", "item", "source", "numbers" }));
       Assert.That(source, Does.Contain("  return made;\n"));
       Assert.That(source, Does.Contain("  return given;\n"));
     });
@@ -135,11 +170,24 @@ public sealed class CppLastUseTests {
 
   [Test, Category("Slow")]
   public void AContainerReadAgain_IsCopied([Values] CppStandard standard)
-    => Assert.That(Moved(Again, standard, out _), Is.EquivalentTo(new[] { "same" }));
+    => Assert.That(Moved(Again, standard, out _), Is.EquivalentTo(new[] { "same", "again" }));
 
   [Test, Category("Slow")]
   public void AContainerNoLaterStatementReads_IsMovedInEachPart([Values] CppStandard standard)
     => Assert.That(Moved(Apart, standard, out _), Is.EquivalentTo(new[] { "either", "late", "run", "one", "two", "inside" }));
+
+  [Test, Category("Slow")]
+  public void AContainerThatIsReplacedNext_IsMoved([Values] CppStandard standard) {
+    var moved = Moved(Replaced, standard, out var source);
+    Assert.Multiple(() => {
+      Assert.That(moved, Is.EquivalentTo(new[] { "b", "c", "made", "whole", "far", "ended", "tried", "outer" }));
+      Assert.That(source, Does.Contain("    a = std::move(b);\n    b = std::move(c);\n    c = std::move(made);\n"));
+    });
+  }
+
+  [Test, Category("Slow")]
+  public void AContainerReadBeforeItIsReplaced_IsCopied([Values] CppStandard standard)
+    => Assert.That(Moved(Shown, standard, out _), Is.Empty);
 
   [Test, Category("Slow")]
   public void AContainerSomethingElseReaches_IsCopied([Values] CppStandard standard)

@@ -253,6 +253,10 @@ internal static partial class CppWordNumbers {
           this.Visit(index);
           this.Reads(list, target, use);
           return;
+        // An integer passes the test as it is.
+        case IrCall { Arguments: [var tested] } call when target is null && calls.Tests.Contains(call.Function):
+          this.Value(tested, null, use is Use.Float ? use : Use.Integer);
+          return;
         case IrCall or IrMethodCall when this.Called(expression) is { } called:
           this.Reads(called._result, target, use);
           return;
@@ -347,7 +351,7 @@ internal static partial class CppWordNumbers {
         case IrIntrinsic { Op: IrIntrinsicOp.ToInt32 or IrIntrinsicOp.ToUint32, Arguments: [{ } number] } when number.Type == IrType.F64:
           this.Value(number, null, Use.Word);
           return;
-        case IrConvert { Type.IsInteger: true, Operand: { } number } when number.Type == IrType.F64:
+        case IrConvert { Type: { IsInteger: true } or { IsBigInt: true }, Operand: { } number } when number.Type == IrType.F64:
           this.Value(number, null, Use.Integer);
           return;
         case IrBinary { Op: >= IrBinaryOp.Equal and <= IrBinaryOp.GreaterOrEqual } comparison when comparison.Left.Type == IrType.F64:
@@ -541,6 +545,9 @@ internal static partial class CppWordNumbers {
 
       var before = IrTree.Operands(expression);
       IReadOnlyList<IrExpr> operands = [.. before.Select(this.Lowered)];
+      if (expression is IrCall { Arguments.Count: 1 } test && calls.Tests.Contains(test.Function) && operands[0] is IrConvert { Operand: { Type: { IsInteger: true, Bits: <= 32 } } })
+        return operands[0];
+
       if (expression is IrCall or IrMethodCall && this.Callee(expression) is { IsChanged: true } callee) {
         operands = [.. operands.Zip(callee.Function.Parameters, (operand, parameter) => callee.Type(parameter) is { } type ? Typed(operand, Of(parameter.Type, type)) : operand)];
         var given = callee._result.Root.Type is { } result ? Of(expression.Type, result) : expression.Type;
@@ -575,6 +582,8 @@ internal static partial class CppWordNumbers {
       return expression switch {
         IrBinary { Op: >= IrBinaryOp.Equal and <= IrBinaryOp.GreaterOrEqual } comparison when Common(operands[0], operands[1]) is { } common => new IrBinary(comparison.Op, Typed(operands[0], common), Typed(operands[1], common)) { Origins = comparison.Origins },
         IrIntrinsic { Op: IrIntrinsicOp.ToInt32 or IrIntrinsicOp.ToUint32 } when operands[0] is IrConvert { Operand: { Type.IsInteger: true, Type.Bits: <= 32 } } => Typed(operands[0], expression.Type),
+        // No float is left in between.
+        IrConvert { Type.IsBigInt: true } when operands[0] is IrConvert { Operand: { Type.IsInteger: true } integer } => new IrConvert(expression.Type, integer) { Origins = expression.Origins },
         _ => IrTree.With(expression, operands)
       };
     }
