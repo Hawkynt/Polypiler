@@ -45,6 +45,8 @@ public static partial class CSharpEmitter {
         : type == IrExceptionClass.IoError ? this.Nested(CSharpHostFiles.IoErrorName)
         : type == IrHostFiles.TextFile || type == IrHostFiles.BinaryFile ? this.Nested(CSharpHostFiles.HostFileName)
         : type == IrHostDigests.Digest ? Base + "Security.Cryptography.IncrementalHash"
+        : type == IrXml.Document ? this.Nested(CSharpXml.TreeName)
+        : type == IrXml.Node ? this.Nested(CSharpXml.TreeName) + ".Node"
         : type.IsLibrary ? Base + type.Name : this._typeNames[type.Name];
 
     /// <summary>The statements of exception handling; <see langword="false"/> for any other.</summary>

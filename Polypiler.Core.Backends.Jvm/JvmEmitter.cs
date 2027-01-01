@@ -142,9 +142,9 @@ public static partial class JvmEmitter {
       return [.. streams.Select(name => UnsupportedConstruct.At($"a stream in '{name}' is not supported by the JVM backend"))];
 
     // A map or a set in the JVM's order (#2777) has no form here; the C# backend keeps it.
-    var javaHashed = IrCollections.JavaHashed(module);
-    if (javaHashed.Count > 0)
-      return [.. javaHashed.Select(name => UnsupportedConstruct.At($"a map or a set in the JVM's order in '{name}' is not supported by the JVM backend"))];
+    var csharpOnly = IrCollections.CSharpOnlyKeyed(module);
+    if (csharpOnly.Count > 0)
+      return [.. csharpOnly.Select(item => UnsupportedConstruct.At($"{item.Construct} in '{item.Name}' is not supported by the JVM backend"))];
 
     // A digest (#2993) has no form here; the C# backend keeps it.
     var digests = IrHostDigests.Of(module);

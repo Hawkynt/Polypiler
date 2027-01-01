@@ -28,6 +28,9 @@ public sealed record CSharpCorpusRow(CSharpCorpusEntry Entry, int Vectors, int C
 /// <param name="work">The folder the programs and translations go to.</param>
 public sealed class CSharpCorpusHarness(IProcessRunner runner, IReadOnlyList<string> polypiler, CorpusManifest manifest, string root, string work) {
 
+  /// <summary>Whether the translations keep their IR, which evidence of them needs (#4575).</summary>
+  public bool KeepIr { get; init; }
+
   /// <summary>Checks one entry on every target.</summary>
   /// <param name="entry">The entry.</param>
   /// <param name="targets">The targets.</param>
@@ -41,10 +44,19 @@ public sealed class CSharpCorpusHarness(IProcessRunner runner, IReadOnlyList<str
     if (files.FirstOrDefault(file => !File.Exists(file)) is { } missing)
       throw CSharpCorpusList.Problem($"entry '{entry.Id}': '{missing}' is not imported; run '{Program.Name} corpus import --fixture {fixture.Id}'");
 
-    var source = CSharpCorpusSource.Cut(entry, File.ReadAllText(files[0]), fixture.Licence, [.. files.Skip(1).Select(File.ReadAllText)]);
+    var texts = files.Select(File.ReadAllText).ToList();
+    var adapter = entry.Adapter is { } members ? CSharpCorpusSource.Adapter(entry, members, texts) : null;
+    if (adapter is not null)
+      texts.Insert(0, adapter);
+    var source = CSharpCorpusSource.Cut(entry, texts[0], fixture.Licence, [.. texts.Skip(1)]);
     var folder = Path.Combine(work, entry.Id);
     if (Directory.Exists(folder))
       Directory.Delete(folder, true);
+    if (adapter is not null) {
+      files.Insert(0, Path.Combine(folder, "adapter", entry.Type + ".cs"));
+      Directory.CreateDirectory(Path.GetDirectoryName(files[0])!);
+      File.WriteAllText(files[0], adapter);
+    }
 
     var streams = new Dictionary<string, IReadOnlyList<CSharpCorpusStream>>(StringComparer.Ordinal);
     foreach (var (method, signature) in entry.Methods.Zip(source.Methods))
@@ -70,7 +82,7 @@ public sealed class CSharpCorpusHarness(IProcessRunner runner, IReadOnlyList<str
       throw Problem("which is not <Type>.<Method>");
 
     var text = files.Select(File.ReadAllText).FirstOrDefault(file => CSharpCorpusSource.Declares(file, type)) ?? throw Problem($"whose class no file of '{entry.Fixture}' declares");
-    var encoding = entry with { Type = type, Methods = [new(name, [])] };
+    var encoding = entry with { Type = type, Methods = [new(name, [])], Uses = null }; // the original is compiled whole
     var source = CSharpCorpusSource.Cut(encoding, text, "");
     var made = source.Methods[0];
     if (made is not { Parameters: [CSharpCorpusSource.Span, ..], Returns: CSharpCorpusSource.Bytes } || made.Names.Skip(1).Any(parameter => method.Values?.ContainsKey(parameter) != true))
@@ -105,24 +117,28 @@ public sealed class CSharpCorpusHarness(IProcessRunner runner, IReadOnlyList<str
   }
 
   private KatTargetResult Translated(KatTarget target, CSharpCorpusSource source, IReadOnlyList<CSharpCorpusCase> cases, string[] expected, string input, string folder) {
-    var argv = new List<string>(polypiler) { "translate", input, "--from", "csharp", "--to", target.Language, "--output", Path.Combine(folder, CSharpCorpusDriver.Sources) };
+    var sources = Path.Combine(folder, CSharpCorpusDriver.Sources);
+    var argv = new List<string>(polypiler) { "translate", input, "--from", "csharp", "--to", target.Language, "--output", sources };
     if (target.Profile is { } profile)
       argv.AddRange(["--profile", profile]);
     if (target.Language == "csharp" && source.Namespace.Length > 0)
       argv.AddRange(["--namespace", source.Namespace]);
+    if (this.KeepIr)
+      argv.Add(KatTranslation.KeepIr);
     var translation = runner.Run(argv, KatHarness.TranslateTimeout);
     if (translation.ExitCode != 0)
       return new(target.Name, KatStage.Refused, KatHarness.FirstProblem(translation.TimedOut ? "the translation timed out" : translation.StandardError + "\n" + translation.StandardOutput, ": error "), 0, []);
 
+    var left = new KatTranslation(sources, translation.StandardOutput + translation.StandardError);
     var (results, run) = this.Run(target.Language, CSharpCorpusDriver.Write(folder, target.Language, source), cases, folder);
     if (results.Length == 0)
-      return new(target.Name, KatStage.BuildFailed, Reason(target.Language, run), 0, []);
+      return new(target.Name, KatStage.BuildFailed, Reason(target.Language, run), 0, []) { Translation = left };
 
     var failures = cases.Select((checking, index) => (checking.Shown, Expected: expected[index], Given: index < results.Length ? results[index] : null))
       .Where(outcome => outcome.Given is null || !Agree(outcome.Expected, outcome.Given))
       .Select(outcome => $"{outcome.Shown}: {(outcome.Given is null ? "did not run" : Difference(outcome.Expected, outcome.Given))}")
       .ToList();
-    return new(target.Name, KatStage.Ran, null, cases.Count - failures.Count, failures);
+    return new(target.Name, KatStage.Ran, null, cases.Count - failures.Count, failures) { Translation = left };
   }
 
   private static bool Threw(string result) => result.StartsWith(CSharpCorpusDriver.Thrown, StringComparison.Ordinal);

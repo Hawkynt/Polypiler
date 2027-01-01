@@ -158,9 +158,9 @@ public static partial class CSharpEmitter {
       var type = IrCollections.Constructs(operation.Op) ? operation.Type : arguments[0].Type;
       var slotted = this.Slotted(type);
       if (operation.Op is IrCollectionOp.MapNew or IrCollectionOp.SetNew && type.Order == MapOrder.JavaHash) {
-        // The initial capacity, and the Java hash of the keys: String's, an int's, a long's, a boolean's.
+        // The initial capacity, and the Java hash of the keys: String's, an int's, a long's, a boolean's, an object's GetHashCode (#2817).
         var key = type.Key ?? type.Element!;
-        var kind = key.IsString ? 0 : key.Representation == IrType.I64 ? 2 : key.Representation == IrType.Bool ? 3 : 1;
+        var kind = key.IsString ? 0 : key.IsObject ? 4 : key.Representation == IrType.I64 ? 2 : key.Representation == IrType.Bool ? 3 : 1;
         return (new CsObjectCreation(new CsType(this.TypeName(type)), [this.Stored(arguments[0]), new CsIntegerLiteral(kind)]), Primary);
       }
 
@@ -274,6 +274,7 @@ public static partial class CSharpEmitter {
       CSharpCollectionClasses.VariantDateName => CSharpCollectionClasses.VariantDate,
       CSharpCollectionClasses.VariantBoxName => CSharpCollectionClasses.VariantBox,
       CSharpHostFiles.HostFileName => CSharpHostFiles.HostFile,
+      CSharpXml.TreeName => CSharpXml.Tree,
       CSharpHostFiles.IoErrorName => CSharpHostFiles.IoError,
       CSharpHostFiles.HostStreamsName => CSharpHostFiles.HostStreams,
       CSharpHostFiles.HostRandomName => CSharpHostFiles.HostRandom,

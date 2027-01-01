@@ -151,8 +151,13 @@ public sealed class TextEmissionTests {
     Assert.That(net, Does.Contain("return plyFixedDotNet(x, 15)").And.Contain("func plyFixedDotNet(x float64, digits int) string {").And.Not.Contain("Ldexp"));
   }
 
+  // #4560: 15 digits of a Double, 7 of a Single, whose exact value a float64 holds, and the separator as a text.
   [Test]
-  public void TextOfVisualBasic_StaysRefused()
-    => Assert.That(Problems(Returning(IrType.String, [_x], NumberTextOperations.VisualBasic(R(_x), '.'))), Has.One.Contains("PLY2151").And.One.Contains("FormatVisualBasic of f64"));
+  public void TextOfVisualBasic_IsLaidOutByAHelper() {
+    var single = L("y", IrType.F32);
+    Assert.That(Emit(Returning(IrType.String, [_x], NumberTextOperations.VisualBasic(R(_x), '.'))), Does.Contain("return plyFormatVisualBasic(x, 15, \".\")").And.Contain("func plyFormatVisualBasic(x float64, precision int, point string) string {"));
+    Assert.That(Emit(Returning(IrType.String, [single], NumberTextOperations.VisualBasic(R(single), ','))), Does.Contain("return plyFormatVisualBasic(float64(y), 7, \",\")"));
+    Assert.That(Emit(Returning(IrType.String, [_x], new IrIntrinsic(IrIntrinsicOp.FormatDotNet, IrType.String, [R(_x)]))), Does.Not.Contain("plyFormatVisualBasic"));
+  }
 
 }

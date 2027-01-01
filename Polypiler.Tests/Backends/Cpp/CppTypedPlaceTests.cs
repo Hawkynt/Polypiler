@@ -67,16 +67,15 @@ public sealed class CppTypedPlaceTests {
   [TestCase("ply_c_low = {-128, 0, 127};")]
   [TestCase("ply_c_wide = {-32768, -1, 32767};")]
   [TestCase("ply_c_most = {0u, 65535u, 7u};")]
-  [TestCase("const std::uint8_t ply_c_k = 7u;")]
   [TestCase("std::uint16_t ply_g_g = 65535u;")]
   [TestCase("  ply_g_g = 3u;\n")]
   [TestCase("  return 9u;\n")]
   [TestCase("  std::uint8_t b = 3u;\n")]
   [TestCase("  b = 4u;\n")]
-  [TestCase("  std::vector<std::uint8_t> a = {1u, 2u, static_cast<std::uint8_t>(n)};\n")]
-  [TestCase("  ply_at(a, 0) = 200u;\n")]
+  [TestCase("  std::array<std::uint8_t, 3> a = {1u, 2u, static_cast<std::uint8_t>(n)};\n")]
+  [TestCase("  a[0] = 200u;\n")]
   [TestCase("  list.push_back(3u);\n")]
-  [TestCase("  ply_at(list, 0) = 9u;\n")]
+  [TestCase("  list[0] = 9u;\n")]
   [TestCase(".push_back(5u);\n")]
   [TestCase("  return {};\n")]
   [TestCase("  return {7u};\n")]
@@ -96,10 +95,10 @@ public sealed class CppTypedPlaceTests {
   public void AChoiceOfConstantsOf16Bits_KeepsTheCasts(string type, string expected, int value)
     => Assert.That(Emitted(ImportCSharp($"public static class C {{ public static {type} F(int n) {{ return n > 0 ? ({type})({value}) : ({type})5; }} }}")), Does.Contain(expected));
 
-  [TestCase("new List<byte>(new byte[] { 1, 2 })", "= {1u, 2u};\n")]
-  [TestCase("new List<byte>(new byte[a.Length])", "= ply_new_array<std::uint8_t>(static_cast<std::int32_t>(a.size()));\n")]
+  [TestCase("new List<byte>(new byte[] { 1, 2 })", " = {1u, 2u};\n")]
+  [TestCase("new List<byte>(new byte[a.Length])", "(a.size());\n")]
   public void AListOfANewArray_IsThatArray(string made, string expected)
-    => Assert.That(Emitted(ImportCSharp($"using System.Collections.Generic; public static class C {{ public static int F(byte[] a) {{ var l = {made}; l.Add(a[0]); return l.Count; }} }}")), Does.Contain(" l " + expected));
+    => Assert.That(Emitted(ImportCSharp($"using System.Collections.Generic; public static class C {{ public static int F(byte[] a) {{ var l = {made}; l.Add(a[0]); return l.Count; }} }}")), Does.Contain(" l" + expected));
 
   [Test]
   public void ASharedConstantArray_HoldsNumbers()
@@ -118,7 +117,7 @@ public sealed class CppTypedPlaceTests {
       """).Module!);
     Assert.Multiple(() => {
       Assert.That(source, Does.Contain("std::make_shared<std::vector<std::uint8_t>>("));
-      Assert.That(source, Does.Contain("std::make_shared<std::vector<std::uint32_t>>(ply_new_array<std::uint32_t>("));
+      Assert.That(source, Does.Contain("std::make_shared<std::vector<std::uint32_t>>("));
       Assert.That(source, Does.Not.Contain("std::vector<std::uint8_t>>(std::vector<std::uint8_t>("));
       Assert.That(source, Does.Not.Contain("std::vector<std::uint8_t>(std::vector<std::uint8_t>"));
     });

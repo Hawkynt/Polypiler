@@ -80,10 +80,8 @@ public sealed class KotlinJavaBuffersTests {
   public void ABuffer_DoesWhatTheJdkDoes(string name, string source, string expected)
     => Assert.That(Run(source), Is.EqualTo(expected), name);
 
-  // A view, a mark, a comparison of buffers, an absolute bulk get, a member of an order and a charset are not in the subset.
-  [TestCase("fun f(): String = \"\" + ByteBuffer.allocate(4).asFloatBuffer()", "the member 'asFloatBuffer' of java.nio.ByteBuffer is outside the imported subset")]
+  // A mark, an absolute bulk get, a member of an order and a charset are not in the subset.
   [TestCase("fun f(): String {\n  val b = ByteBuffer.allocate(4)\n  b.mark()\n  return \"\"\n}", "the member 'mark' of java.nio.ByteBuffer is outside the imported subset")]
-  [TestCase("fun f(): Boolean = ByteBuffer.allocate(1) == ByteBuffer.allocate(1)", "== of two ByteBuffers compares what remains of them, which the imported subset does not")]
   [TestCase("fun f(): String = \"\" + ByteBuffer.allocate(4).get(ByteArray(2), 0)", "the member 'get' of java.nio.ByteBuffer is outside the imported subset")]
   [TestCase("fun f(): String = \"\" + ByteBuffer.allocate(4).getInt(0, 1)", "the member 'getInt' of java.nio.ByteBuffer is outside the imported subset")]
   [TestCase("fun f(): String = \"\" + ByteBuffer.allocate(4).isReadOnly", "the member 'isReadOnly' of java.nio.ByteBuffer is outside the imported subset")]

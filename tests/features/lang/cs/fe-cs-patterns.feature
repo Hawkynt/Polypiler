@@ -14,8 +14,8 @@ Feature: Patterns on scalar values in C# sources
     Then the exit code is 3
     And stderr contains "a switch expression that does not cover every value"
 
-  Scenario: A property pattern is refused by name
-    Given the file "Snippet.cs" with content "public static class Snippet { public static bool F(int[] a) => a is { Length: 3 }; }"
+  Scenario: A property pattern with a type is refused by name
+    Given the file "Snippet.cs" with content "public static class Snippet { public static bool F(int[] a) => a is int[] { Length: 3 }; }"
     When I run "polypiler translate Snippet.cs --from csharp --to python --output out"
     Then the exit code is 3
 

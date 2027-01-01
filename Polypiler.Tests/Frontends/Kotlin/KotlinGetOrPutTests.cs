@@ -39,11 +39,12 @@ public sealed class KotlinGetOrPutTests {
   [TestCase("fun f(a: Int): String { val m = mutableMapOf<String, Int>(); var x = 1; val s = x + m.getOrPut(\"a\") { x = 5; 2 }; return \"$s $x\" }", "3 5")]
   [TestCase("fun f(a: Int): String { val m = mutableMapOf<String, Int>(); val b = m.size > 0 && m.getOrPut(\"a\") { 1 } == 1; return \"$b $m\" }", "false {}")]
   [TestCase("var log = \"\"\nfun e(n: Int): Int { log += \"e$n;\"; return n }\nfun f(a: Int): String { val m: MutableMap<String, Int>? = mutableMapOf(); return \"${e(1)} ${m?.getOrPut(\"a\") { e(2) }} $log\" }", "1 2 e1;e2;")]
+  // A return out of the function in the lambda, after what stands before the call; a continue of the loop around it.
+  [TestCase("var log = \"\"\nfun e(n: Int): Int { log += \"e$n;\"; return n }\nfun g(m: MutableMap<Int, Int>, k: Int): Int = e(1) + m.getOrPut(k) { if (k == 0) return e(3); 5 }\nfun f(a: Int): String { val m = mutableMapOf<Int, Int>(); return \"${g(m, 0)} ${g(m, 1)} $m $log\" }", "3 6 {1=5} e1;e3;e1;")]
+  [TestCase("fun f(a: Int): String { val m = mutableMapOf<Int, Int>(); var t = 0; for (i in 0..9) { t += i + m.getOrPut(i % 3) { if (i == 1) continue; i } }; return \"$t $m\" }", "58 {0=0, 2=2, 1=4}")]
   public void TheValue_IsPutOnce(string source, string expected)
     => Assert.That(Run(source), Is.EqualTo(expected));
 
-  // A return out of the function in a lambda called where it stands.
-  [TestCase("fun e(n: Int): Int = n\nfun f(a: Int): Int { val m = mutableMapOf<Int, Int>(); return e(1) + m.getOrPut(a) { return 3 } }", "a return inside a lambda that is no argument of an inline function")]
   // A lambda with a parameter; a map of nullable values, whose null getOrPut counts as missing (kotlinc: a b {x=a, y=b}).
   [TestCase("fun f(a: Int): String {\n  val n = mutableMapOf<String, String?>(\"x\" to null)\n  return \"${n.getOrPut(\"x\") { \"a\" }}\"\n}", "of nullable elements is outside the imported subset")]
   [TestCase("fun f(a: Int): Int = mutableMapOf(1 to 2).getOrPut(a) { x -> 3 }", "the lambda of getOrPut takes 0 parameters")]

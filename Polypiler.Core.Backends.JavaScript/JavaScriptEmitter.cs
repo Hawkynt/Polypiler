@@ -196,9 +196,9 @@ public static partial class JavaScriptEmitter {
       return [.. streams.Select(name => InexpressibleDescriptor.At($"'stream' cannot be expressed in JavaScript profile '{profile.LevelName}'") with { Cause = $"in {name}" })];
 
     // A map or a set in the JVM's order (#2777) has no form here; the C# backend keeps it.
-    var javaHashed = IrCollections.JavaHashed(module);
-    if (javaHashed.Count > 0)
-      return [.. javaHashed.Select(name => InexpressibleDescriptor.At($"'a map or a set in the JVM's order' cannot be expressed in JavaScript profile '{profile.LevelName}'") with { Cause = $"in {name}" })];
+    var csharpOnly = IrCollections.CSharpOnlyKeyed(module);
+    if (csharpOnly.Count > 0)
+      return [.. csharpOnly.Select(item => InexpressibleDescriptor.At($"'{item.Construct}' cannot be expressed in JavaScript profile '{profile.LevelName}'") with { Cause = $"in {item.Name}" })];
 
     // A digest (#2993) has no form here; the C# backend keeps it.
     var digests = IrHostDigests.Of(module);
@@ -339,7 +339,7 @@ public static partial class JavaScriptEmitter {
     private bool Halves => !this.Native("BigInt");
 
     /// <summary>Whether elements of a type are kept in the typed array of their type: a BigInt of no bound has none, and is kept in an Array (#2383).</summary>
-    private bool TypedStorage(IrType element) => !element.IsBigInt && !element.IsUnion && !Referenced(element) && this.Native(Storage(element));
+    private bool TypedStorage(IrType element) => !element.IsBigInt && !element.IsUnion && !element.IsVariant && !Referenced(element) && this.Native(Storage(element));
 
     /// <summary>Whether an element is a reference - an object, an array, a list or one of them that may be null - which only an Array holds.</summary>
     private static bool Referenced(IrType element) => IrType.Array(element).IsReferenceArray;
@@ -922,11 +922,12 @@ public static partial class JavaScriptEmitter {
 
     /// <summary>
     /// An identifier JavaScript reserves, or one the emitted code relies on itself, gets a <c>$</c>
-    /// appended, which no C# identifier can contain.
+    /// appended, which no C# identifier can contain; one that starts with a digit, the hidden parameter of
+    /// a destructured Kotlin lambda (#4136), gets it in front.
     /// </summary>
     private string Name(string identifier) {
       var aliased = this.Naming.References.GetValueOrDefault(identifier, identifier);
-      return this._reserved.Contains(aliased) ? aliased + "$" : aliased;
+      return this._reserved.Contains(aliased) ? aliased + "$" : aliased.Length > 0 && char.IsAsciiDigit(aliased[0]) ? "$" + aliased : aliased;
     }
 
     /// <summary>The module being written, whose functions the comment of a merged set reads.</summary>

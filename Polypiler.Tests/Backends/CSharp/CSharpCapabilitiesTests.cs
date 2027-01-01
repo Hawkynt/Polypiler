@@ -398,14 +398,16 @@ public sealed class CSharpCapabilitiesTests {
   internal static bool IsFloating(CSharpCapability row)
     => row.Operation is { } op && FloatOperationTable.Of(op) is { DoubleName: not null } && row.Operands.All(kind => kind is IrTypeKind.F32 or IrTypeKind.F64);
 
-  /// <summary>Whether a row writes a string operation, a conversion between numbers and text or an operation on enums, which their own emission tests test.</summary>
-  internal static bool IsStringRow(CSharpCapability row) => row.Operation is { } op && (StringOperations.IsString(op) || NumberTextOperations.IsNumberText(op) || EnumOperations.IsEnum(op) || RegexOperations.IsRegex(op) || op == IrIntrinsicOp.RegexExec);
+  /// <summary>Whether a row writes a string operation, a conversion between numbers and text, an operation on enums or one on XML, which their own emission tests test.</summary>
+  internal static bool IsStringRow(CSharpCapability row) => row.Operation is { } op && (StringOperations.IsString(op) || NumberTextOperations.IsNumberText(op) || EnumOperations.IsEnum(op) || RegexOperations.IsRegex(op) || op == IrIntrinsicOp.RegexExec
+    || IrXml.IsXml(op));
 
   /// <summary>The table names every API and every feature of the language the issue lists, each with the first profile or version that has it.</summary>
   [Test]
   public void Table_IsWhatTheBackendKnows() {
     // The rows of the integer and bit operations, one per operation and width, have tests of their own
-    // (IntegerCSharpTests), and so do the rows of the floating-point operations (CSharpFloatCapabilitiesTests).
+    // (IntegerCSharpTests), and so do the rows of the floating-point operations (CSharpFloatCapabilitiesTests)
+    // and those of the XML (CSharpXmlTests).
     var rows = CSharpCapabilities.Default.Rows.Where(row => !IsIntegerRow(row) && !IsFloating(row) && !IsStringRow(row)).ToList();
     Assert.That(rows.Select(row => (row.Name, First(row))), Is.EqualTo(_table));
     Assert.That(rows.Select(row => row.Name), Is.Unique);

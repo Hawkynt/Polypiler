@@ -440,6 +440,14 @@ public static partial class RustEmitter {
         return;
       }
 
+      // The element as the right operand of an operator that commutes, lo[0] = tl + yl + lo[0] of asymmetric/hawk.js's two_sum: the same compound form,
+      // where the other operand has no effect that could write the element.
+      if (store.Value is IrBinary { Right: IrArrayLoad other } swapped && Same(other.Array, store.Array) && Same(other.Index, store.Index) && store.Index is IrLocalRef or IrConst
+        && Compound(swapped) is "&" or "|" or "^" or "+" or "*" && !HasEffect(swapped.Left)) {
+        into.Add(new RsExpressionStatement(new RsAssign(element, Compound(swapped) + "=", this.Operand(this.Expression(swapped.Left), 2))));
+        return;
+      }
+
       into.Add(new RsExpressionStatement(new RsAssign(element, "=", this.ElementValue(store.Value))));
     }
 
@@ -907,10 +915,26 @@ public static partial class RustEmitter {
           continue;
         }
 
-        arguments.Add((mutable ? this.SharedRowLent(call, index, false) : null) ?? this.Borrow(argument, mutable));
+        arguments.Add((mutable ? this.SharedRowLent(call, index, false) : null) ?? this.Borrow(mutable ? argument : this.Uncopied(argument, call.Arguments), mutable));
       }
 
       return arguments;
+    }
+
+    /// <summary>
+    /// The array a whole copy is made of, where the copy is only lent to a callee that reads it (clippy's
+    /// <c>unnecessary_to_owned</c>, asymmetric/hawk.js's <c>instance.Feed(Array.from(block))</c>): a variable the
+    /// function owns or borrows, which nothing but its own name reaches - no field's, no shared one, none
+    /// that may be null - and that no other argument of the call names, so nothing can write it while the
+    /// callee reads it. Any other argument as it is.
+    /// </summary>
+    private IrExpr Uncopied(IrExpr argument, IReadOnlyList<IrExpr> siblings) {
+      if (argument is not IrIntrinsic { Op: IrIntrinsicOp.ViewToArray, Arguments: [IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Arguments: [IrLocalRef { Local: var local } original] }] }
+        || original.Type != argument.Type || this.IsFieldAlias(local) || this._takenAliases.Contains(local) || this.IsNullableArray(original))
+        return argument;
+
+      var named = siblings.Where(sibling => !ReferenceEquals(sibling, argument)).SelectMany(IrTree.Nodes).Any(node => node is IrLocalRef { Local: var other } && other == local);
+      return named ? argument : original;
     }
 
     /// <summary>

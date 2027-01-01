@@ -6,8 +6,8 @@ using Polypiler.Core.IR;
 namespace Polypiler.Core.Backends.Go.Passes;
 
 /// <summary>
-/// A module some of whose fields and globals get another type (#3936). A declaration has its fields once and a type names
-/// its declaration, so a class with such a field is declared anew, and so is every class that names one of them; the
+/// A module some of whose fields and globals get another type (#3936), and some of whose classes get more methods (#3979). A declaration has its fields once and a type names
+/// its declaration, so a class with such a field or method is declared anew, and so is every class that names one of them; the
 /// module names the new ones everywhere. The module and the declarations it was given stay as they are. Converted from the
 /// classes of the JVM backend (#3588).
 /// </summary>
@@ -22,9 +22,9 @@ internal sealed class GoRetypedClasses {
   /// <summary>The new globals by their names.</summary>
   private readonly Dictionary<string, IrGlobal> _globals = new(StringComparer.Ordinal);
 
-  private GoRetypedClasses(IrModule module, IReadOnlyDictionary<IrField, IrField> fields) {
+  private GoRetypedClasses(IrModule module, IReadOnlyDictionary<IrField, IrField> fields, IReadOnlyDictionary<IrMethod, IrMethod> copies) {
     this._fields = new(fields, ReferenceEqualityComparer.Instance);
-    var named = Naming(module, fields.ContainsKey);
+    var named = Naming(module, fields.ContainsKey, copies.ContainsKey);
     var old = module.Types.OfType<IrClassType>().Where(named.Contains).ToList();
     this._classes = old.ToDictionary(type => (IrTypeDeclaration)type, type => new IrClassType(type.Name) {
       IsSealed = type.IsSealed, IsAbstract = type.IsAbstract, IsRecord = type.IsRecord, IsShape = type.IsShape, Visibility = type.Visibility, Builtin = type.Builtin
@@ -45,7 +45,7 @@ internal sealed class GoRetypedClasses {
 
     foreach (var type in old) {
       var made = this._classes[type];
-      made.DefineMembers(type.Constructors, type.Methods, [.. type.Properties.Select(property => property with { Type = this.Type(property.Type), BackingField = property.BackingField is { } field ? this.Field(field) : null })], [.. type.StaticFields.Select(this.Global)]);
+      made.DefineMembers(type.Constructors, [.. type.Methods.SelectMany(method => copies.TryGetValue(method, out var copy) ? new[] { method, copy } : [method])], [.. type.Properties.Select(property => property with { Type = this.Type(property.Type), BackingField = property.BackingField is { } field ? this.Field(field) : null })], [.. type.StaticFields.Select(this.Global)]);
       if (type.Instance is { } instance)
         made.DefineInstance(this.Global(instance));
       if (type.HasValue)
@@ -56,8 +56,9 @@ internal sealed class GoRetypedClasses {
   /// <summary>The module with other fields; it already reads and writes them, and its globals have their new types.</summary>
   /// <param name="module">The module.</param>
   /// <param name="fields">The new fields by the old ones, which <see cref="CanChange"/> agreed to.</param>
+  /// <param name="copies">The new methods by the ones they stand behind, which it agreed to as well.</param>
   /// <returns>The module rebuilt.</returns>
-  public static IrModule Run(IrModule module, IReadOnlyDictionary<IrField, IrField> fields) => new GoRetypedClasses(module, fields).Module(module);
+  public static IrModule Run(IrModule module, IReadOnlyDictionary<IrField, IrField> fields, IReadOnlyDictionary<IrMethod, IrMethod> copies) => new GoRetypedClasses(module, fields, copies).Module(module);
 
   /// <summary>
   /// Whether the classes of some fields can be declared anew: not where a struct, an interface or an instantiation of
@@ -65,9 +66,10 @@ internal sealed class GoRetypedClasses {
   /// </summary>
   /// <param name="module">The module.</param>
   /// <param name="changes">Whether a field gets another type.</param>
+  /// <param name="isCopied">Whether a method gets another one beside it.</param>
   /// <returns>Whether they can.</returns>
-  public static bool CanChange(IrModule module, Func<IrField, bool> changes) {
-    var classes = Naming(module, changes);
+  public static bool CanChange(IrModule module, Func<IrField, bool> changes, Func<IrMethod, bool> isCopied) {
+    var classes = Naming(module, changes, isCopied);
     bool Names(IrType type) => Mentions(type, classes);
     return !module.Types.Any(type => type switch {
       IrClassType { Origin: { } origin } made => classes.Contains(made) || origin.TypeArguments.Any(Names),
@@ -79,10 +81,10 @@ internal sealed class GoRetypedClasses {
 
   private static bool IsInside(IrTypeDeclaration type, HashSet<IrTypeDeclaration> classes) => type.Nesting is { Outer: { } outer } && classes.Contains(outer);
 
-  /// <summary>The classes with a field that changes, and those that name one of them.</summary>
-  private static HashSet<IrTypeDeclaration> Naming(IrModule module, Func<IrField, bool> changes) {
+  /// <summary>The classes with a field that changes or a method that is copied, and those that name one of them.</summary>
+  private static HashSet<IrTypeDeclaration> Naming(IrModule module, Func<IrField, bool> changes, Func<IrMethod, bool> isCopied) {
     var all = module.Types.OfType<IrClassType>().ToList();
-    var classes = new HashSet<IrTypeDeclaration>(all.Where(type => type.Fields.Any(changes)), ReferenceEqualityComparer.Instance);
+    var classes = new HashSet<IrTypeDeclaration>(all.Where(type => type.Fields.Any(changes) || type.Methods.Any(isCopied)), ReferenceEqualityComparer.Instance);
     while (all.Where(type => !classes.Contains(type) && Named(type)).ToList() is { Count: > 0 } more)
       classes.UnionWith(more);
     return classes;

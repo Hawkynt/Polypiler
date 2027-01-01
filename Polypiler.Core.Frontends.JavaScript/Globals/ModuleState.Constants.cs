@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Acornima.Ast;
@@ -26,7 +27,7 @@ internal static partial class ModuleState {
       if (constant.Declaration is { } declaration)
         declared[constant.Constant] = declaration.Start;
 
-    var read = ConstantsRead(functions, classes);
+    var read = ConstantsRead(functions, classes, lowering);
     IrModuleConst? Late(IEnumerable<IrExpr> nodes, int start)
       => Reached(nodes, read, classes).FirstOrDefault(constant => declared.GetValueOrDefault(constant, -1) > start);
 
@@ -36,7 +37,7 @@ internal static partial class ModuleState {
         diagnostics.Add(lowering.ReadEarly(global.Initializer!, late.Name));
 
     foreach (var (statement, node) in lowering.ModuleSites)
-      if (Late(IrTree.Nodes(statement), node.Start) is { } late)
+      if (Late(IrTree.Nodes(statement).Concat(LabelReads(node, lowering)), node.Start) is { } late)
         diagnostics.Add(lowering.ReadEarly(node, late.Name));
   }
 
@@ -47,12 +48,17 @@ internal static partial class ModuleState {
   /// function counts as a reader for what the functions within it read.
   /// </summary>
   public static void CheckAliases(IReadOnlyList<Variable> state, IReadOnlyList<FunctionModel> models, FunctionModel initializers, IReadOnlyList<ModuleAlias> aliases,
-    System.Func<Candidate, IEnumerable<IrFunction>> lowered, IReadOnlyList<IrFunction> functions, IEnumerable<IrClassType> classes, Lowering lowering, List<Diagnostic> diagnostics) {
+    Func<Candidate, IEnumerable<IrFunction>> lowered, IReadOnlyList<IrFunction> functions, IReadOnlyList<ClassModel> classes, Lowering lowering, List<Diagnostic> diagnostics) {
     if (aliases.Count == 0)
       return;
 
-    var overriders = Overriders(classes);
+    // The classes get their methods and the constructors they do not write only after this check: both are taken from their models (#3839).
+    var overriders = Overriders(classes.SelectMany(owner => owner.Methods.Values));
     var runs = functions.GroupBy(function => function.Name).ToDictionary(named => named.Key, named => Runs(named.SelectMany(function => IrTree.Nodes(function.Body)), overriders).ToHashSet());
+    foreach (var owner in classes)
+      if (owner is { Constructor: null, Base.Creator: { } inherited, Creator: { SkipsBase: false } creator })
+        runs.TryAdd(creator.Function, [inherited.Function]);
+
     var deferred = lowering.Deferred.ToDictionary(each => each.Variable, each => each.Value);
     var bound = models.Append(initializers).SelectMany(model => model.Bindings).ToList();
     foreach (var alias in aliases) {
@@ -75,23 +81,33 @@ internal static partial class ModuleState {
     }
   }
 
-  /// <summary>The constants each function reads, directly or through what it runs: the least fixed point over the calls.</summary>
-  private static Dictionary<string, HashSet<IrModuleConst>> ConstantsRead(IReadOnlyList<IrFunction> functions, IEnumerable<IrClassType> classes) {
-    var read = functions.GroupBy(function => function.Name).ToDictionary(named => named.Key,
-      named => named.SelectMany(function => IrTree.Nodes(function.Body)).OfType<IrConstRef>().Select(reference => reference.Constant).ToHashSet<IrModuleConst>(ReferenceEqualityComparer.Instance));
+  /// <summary>The constants each function reads, directly or through what it runs.</summary>
+  private static Dictionary<string, HashSet<IrModuleConst>> ConstantsRead(IReadOnlyList<IrFunction> functions, IEnumerable<IrClassType> classes, Lowering lowering) {
     var overriders = Overriders(classes);
-    var calls = functions.Select(function => (function.Name, Callees: Runs(IrTree.Nodes(function.Body), overriders).Where(read.ContainsKey).Distinct().ToList())).ToList();
+    return Closure<IrModuleConst>(functions, function => IrTree.Nodes(function.Body).Concat(LabelReads(function.Name, lowering)).OfType<IrConstRef>().Select(reference => reference.Constant),
+      nodes => Runs(nodes, overriders), ReferenceEqualityComparer.Instance);
+  }
+
+  /// <summary>What each function has itself or through the functions it runs: the least fixed point over the calls.</summary>
+  /// <param name="functions">The functions.</param>
+  /// <param name="own">What a function has itself.</param>
+  /// <param name="runs">The names of the functions a set of nodes runs.</param>
+  /// <param name="comparer">How two of the things compare, or <see langword="null"/> for their own equality.</param>
+  private static Dictionary<string, HashSet<T>> Closure<T>(IReadOnlyList<IrFunction> functions, Func<IrFunction, IEnumerable<T>> own,
+    Func<IEnumerable<IrExpr>, IEnumerable<string>> runs, IEqualityComparer<T>? comparer = null) {
+    var all = functions.GroupBy(function => function.Name).ToDictionary(named => named.Key, named => named.SelectMany(own).ToHashSet(comparer));
+    var calls = functions.Select(function => (function.Name, Callees: runs(IrTree.Nodes(function.Body)).Where(all.ContainsKey).Distinct().ToList())).ToList();
     for (var changed = true; changed;) {
       changed = false;
       foreach (var (name, callees) in calls)
         foreach (var callee in callees)
-          if (!read[callee].IsSubsetOf(read[name])) {
-            read[name].UnionWith(read[callee]);
+          if (!all[callee].IsSubsetOf(all[name])) {
+            all[name].UnionWith(all[callee]);
             changed = true;
           }
     }
 
-    return read;
+    return all;
   }
 
   /// <summary>The constants a set of nodes reads: those it names and those of the functions it runs.</summary>
@@ -102,8 +118,11 @@ internal static partial class ModuleState {
   }
 
   /// <summary>The methods that override each method, by the function of the method they override.</summary>
-  private static ILookup<string, string> Overriders(IEnumerable<IrClassType> classes)
-    => classes.SelectMany(type => type.Methods).Where(method => method.Overrides is not null).ToLookup(method => method.Overrides!.Function, method => method.Function);
+  private static ILookup<string, string> Overriders(IEnumerable<IrClassType> classes) => Overriders(classes.SelectMany(type => type.Methods));
+
+  /// <summary>The methods among some that override each method, by the function of the method they override.</summary>
+  private static ILookup<string, string> Overriders(IEnumerable<IrMethod> methods)
+    => methods.Where(method => method.Overrides is not null).ToLookup(method => method.Overrides!.Function, method => method.Function);
 
   /// <summary>The functions a set of nodes runs: those it calls, the overrides of the methods it calls, the constructors of what it makes and the functions it makes values of.</summary>
   private static IEnumerable<string> Runs(IEnumerable<IrExpr> nodes, ILookup<string, string> overriders) => nodes.SelectMany(node => node switch {
@@ -111,7 +130,7 @@ internal static partial class ModuleState {
     IrMethodCall call => overriders[call.Method.Function].Prepend(call.Method.Function),
     IrNew creation => [creation.Constructor.Function],
     IrFunctionRef value => [value.Function],
-    _ => System.Array.Empty<string>()
+    _ => Array.Empty<string>()
   });
 
 }

@@ -600,7 +600,10 @@ public sealed class CSharpCapabilities {
 
     // The first match of a pattern made at run time, of #1895: a helper over Regex, which every framework has.
     CSharpCapability.OfOperation("Regex.Match(String, Int32) of a canonical pattern", null, IrIntrinsicOp.RegexExec, [IrTypeKind.String, IrTypeKind.String, IrTypeKind.I32], null,
-      new CSharpForm(null, Template: "{h}({0}, {1}, {2})"), CSharpRegexHelpers.Exec)
+      new CSharpForm(null, Template: "{h}({0}, {1}, {2})"), CSharpRegexHelpers.Exec),
+
+    // The XML of #2746: a nested class over System.Xml.
+    .. CSharpXmlRows.All
   ]) { RemainderFromQuotient = true };
 
   /// <summary>The name of the row of the arbitrary-precision integer.</summary>

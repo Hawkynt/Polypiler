@@ -99,6 +99,22 @@ public sealed class FocusSelectionTests {
     Assert.That(Select(tree, "Polypiler.Core.IR/Nodes/IrNode.cs").Terms, Is.EqualTo(Fqn("Polypiler.Tests.IR.", "Polypiler.Tests.Backends.", "Polypiler.Tests.Architecture.")));
   }
 
+  /// <summary>
+  /// #4303, a train red in <c>be-vbs-in-place.feature</c> after a change of the IR: a frontend and the IR also select the features of
+  /// every language, which run what the backends emit; a backend and any other project do not.
+  /// </summary>
+  [TestCase("Polypiler.Core.IR/BlockValues/IrBlockValues.cs", true)]
+  [TestCase("Polypiler.Core.Frontends.JavaScript/Lowering.cs", true)]
+  [TestCase("Polypiler.Core.Backends.Rust/RustEmitter.cs", false)]
+  [TestCase("Polypiler.Tests/IR/IrTests.cs", false)]
+  public void FrontendAndIr_SelectTheLanguageFeatures(string path, bool selected) {
+    using var tree = ImportTree();
+    tree.Write("tests/features/lang/vbs/be-vbs-in-place.feature", "@Layer.core\nFeature: x\n");
+    var result = Select(tree, path);
+    Assert.That(result.Terms.Contains("FullyQualifiedName~Polypiler.Tests.Acceptance.Features.Lang."), Is.EqualTo(selected));
+    Assert.That(() => TestFilter.Parse(result.Filter), Throws.Nothing);
+  }
+
   /// <summary>#3641: a backend selects its folders and the folders that import it, but not every backend folder.</summary>
   [Test]
   public void Backend_SelectsItsFoldersAndItsImporters_NotEveryBackendFolder() {

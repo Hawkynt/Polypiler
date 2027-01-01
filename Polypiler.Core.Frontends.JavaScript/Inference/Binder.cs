@@ -171,6 +171,9 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
     _ => null
   };
 
+  /// <summary>The key <c>delete o.k</c> or <c>delete o['k']</c> removes (#3834), or <see langword="null"/>.</summary>
+  public static string? DeletedKey(MemberExpression member) => KeyOf(member) ?? (member is { Computed: true, Property: StringLiteral { Value: var key } } ? key : null);
+
   /// <summary>The key of a member as the source spells it - a name, or <c>#name</c> for a private one - or <see langword="null"/> for a computed one.</summary>
   public static string? KeyOf(MemberExpression member) => member switch {
     { Computed: false, Property: Identifier { Name: var name } } => name,
@@ -588,7 +591,10 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
   }
 
   /// <summary>The <c>/** … */</c> comment that ends right before a node, with nothing but white space between the two, or <see langword="null"/>.</summary>
-  private string? Documentation(Node node) {
+  private string? Documentation(Node node) => DocumentationOf(source, node);
+
+  /// <summary>The <c>/** … */</c> comment in a source that ends right before a node, with nothing but white space between the two, or <see langword="null"/>.</summary>
+  internal static string? DocumentationOf(string source, Node node) {
     var before = source[..node.Start].TrimEnd();
     var open = before.LastIndexOf("/**", System.StringComparison.Ordinal);
     return before.EndsWith("*/", System.StringComparison.Ordinal) && open >= 0 && before.IndexOf("*/", open + 3, System.StringComparison.Ordinal) == before.Length - 2
@@ -707,8 +713,14 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
           this.Expression(step.Argument);
           if (this.Holder(step.Argument) is { } holder)
             model.Flows.Add(new Flow(FlowKind.StepElement, step, holder));
+          else if (step.Argument is MemberExpression { Computed: true, Object: MemberExpression held } && KeyOf(held) is not null)
+            model.Flows.Add(new Flow(FlowKind.FieldStepElement, step, Source: held));
         }
 
+        break;
+      case UnaryExpression { Operator: Operator.Delete, Argument: MemberExpression removed } deleted when DeletedKey(removed) is not null:
+        this.Expression(removed.Object);
+        model.Flows.Add(new Flow(FlowKind.Delete, deleted, Source: removed.Object));
         break;
       case UnaryExpression { Operator: Operator.BitwiseNot } complement:
         this.Expression(complement.Argument, Coercion.Int32, complement);
@@ -829,8 +841,15 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
     }
   }
 
+  /// <summary>Whether an expression is an assignment whose value is <c>null</c>, itself or at the end of a chain (#3711).</summary>
+  public static bool AssignsNull(Node node)
+    => node is AssignmentExpression { Operator: Operator.Assignment, Right: var value } && (value is NullLiteral || AssignsNull(value));
+
   private void Assignment(AssignmentExpression assignment) {
     var op = Compound(assignment.Operator);
+    if (assignment.Operator == Operator.Assignment && AssignsNull(assignment.Right))
+      model.NullLinks.Add(assignment.Right);
+
     switch (assignment.Left) {
       case Identifier target:
         if (this.Lookup(target.Name, out var variable)) {

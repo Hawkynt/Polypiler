@@ -1,0 +1,147 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using Polypiler.Core.IR;
+
+namespace Polypiler.Core.Backends.Cpp;
+
+/// <summary>
+/// The tables a module computes from constants when it is loaded (#4656), a part of O0002: <c>const K = hex32ToDWords("428a2f98…")</c>.
+/// The first values of a module depend on nothing but the module and are computed once, in order, so the interpreter computes
+/// them while translating. One that is written down makes its variable a table (<see cref="CppTables"/>), a <c>constexpr
+/// std::array</c>; one whose variable has another use than to be read keeps its function.
+/// </summary>
+internal static class CppComputedTables {
+
+  /// <summary>The most steps the first values of a module may take together.</summary>
+  private const long Steps = 5_000_000;
+
+  /// <summary>The most elements of a table that is written down, unless the text it is made from has more characters.</summary>
+  internal const int Limit = 1024;
+
+  private const string Nothing = "$loaded";
+
+  /// <summary>The module with its computed tables written down.</summary>
+  /// <param name="module">The module in front of the legalization.</param>
+  /// <returns>The module without what only computed them; itself where it has none.</returns>
+  public static IrModule Run(IrModule module) {
+    var assigned = module.Functions.SelectMany(function => CppInPlace.Statements(function.Body).Concat(CppInPlace.Closures(function.Body).SelectMany(lambda => CppInPlace.Statements(lambda.Body))))
+      .OfType<IrGlobalAssign>().Select(assign => assign.Global).ToHashSet<object>(ReferenceEqualityComparer.Instance);
+    // A static field is declared in the header, whose types stay as they are, and its class names it as it is.
+    foreach (var field in module.Types.OfType<IrClassType>().SelectMany(type => type.StaticFields))
+      assigned.UnionWith(Named(field.Initializer).Prepend(field));
+    var candidates = module.Globals.Where(global => !assigned.Contains(global) && IsComputed(global)).ToList();
+    if (candidates.Count == 0)
+      return module;
+
+    var values = Values(module, candidates);
+    while (values.Count > 0) {
+      var written = new Writer(module, values).Module;
+      var prepared = CppFieldTables.Run(written, CppTableCopies.Run, out _);
+      var tables = new CppTables(CppReadViews.Narrow(prepared));
+      var held = prepared.Globals.Where(tables.Holds).Select(global => global.Name).ToHashSet(StringComparer.Ordinal);
+      var others = values.Keys.Where(name => !held.Contains(name)).ToList();
+      if (others.Count == 0)
+        return CppOperatorCalls.WithoutEmptied(module, written);
+
+      others.ForEach(name => values.Remove(name));
+    }
+
+    return module;
+  }
+
+  /// <summary>Whether the first value of a variable is an array of numbers a function of the module makes, and none a variable declared before it holds.</summary>
+  private static bool IsComputed(IrGlobal global) => global is { IsVolatile: false, Initializer: { } first, Type: { IsArray: true } or { IsList: true } }
+    && global.Type.Element is { IsEnum: false } element && (element.IsNumeric || element.Representation == IrType.Bool)
+    && IrTree.Nodes(first).OfType<IrCall>().Any() && !Named(first).Any(named => Holds(named.Type, global.Type));
+
+  /// <summary>The variables a first value reads.</summary>
+  private static IEnumerable<IrGlobal> Named(IrExpr? first) => first is null ? [] : IrTree.Nodes(first).OfType<IrGlobalRef>().Select(reference => reference.Global);
+
+  /// <summary>Whether a value of a type is one of another type, or may hold one.</summary>
+  private static bool Holds(IrType type, IrType held) => type == held || (type.Element is { } element && Holds(element, held));
+
+  private static bool IsContainer(IrGlobal global) => global.Type.IsArray || global.Type.IsCollection || global.Type.IsObject;
+
+  /// <summary>What the interpreter computes for variables, by their names; nothing where one of them throws, does something that is seen or changes a variable declared before it.</summary>
+  private static Dictionary<string, IrExpr> Values(IrModule module, IReadOnlyList<IrGlobal> candidates) {
+    var values = new Dictionary<string, IrExpr>(StringComparer.Ordinal);
+    // What other first values are given may be changed by them, or by the objects that keep it.
+    var given = module.Globals.Except(candidates).Where(global => global.Initializer is not null && IrTree.Nodes(global.Initializer).Any(node => node is IrCall or IrMethodCall or IrNew or IrInvoke))
+      .SelectMany(global => Named(global.Initializer)).ToHashSet<object>(ReferenceEqualityComparer.Instance);
+    var needed = new HashSet<IrGlobal>(ReferenceEqualityComparer.Instance);
+    var computed = candidates.Select(candidate => (Candidate: candidate, Needs: Needs(candidate))).Where(each => !each.Needs.Any(global => given.Contains(global) && IsContainer(global))).ToList();
+    foreach (var (_, needs) in computed)
+      needed.UnionWith(needs);
+    var globals = module.Globals.Where(needed.Contains).ToList();
+    try {
+      for (var index = 0; index < globals.Count; ++index)
+        if (Named(globals[index].Initializer).Any(IsContainer)) {
+          var before = Loaded(module, globals.Take(index));
+          if (Loaded(module, globals.Take(index + 1)) is var after && !before.All(value => Same(value.Value, after[value.Key])))
+            return values;
+        }
+
+      var loaded = Loaded(module, globals);
+      foreach (var (candidate, _) in computed)
+        if (loaded[candidate] is IList { Count: > 0 } elements && elements.Count <= Math.Max(Limit, IrTree.Nodes(candidate.Initializer!).OfType<IrStrConst>().Sum(text => text.Value.Length)))
+          values[candidate.Name] = Written(candidate.Type, elements);
+    } catch (Exception exception) when (exception is IrException or IrBudgetException or ArgumentException or InvalidOperationException) {
+      // The program computes them when it is loaded, and fails then where they do.
+    }
+
+    return values;
+  }
+
+  /// <summary>A variable and those its first value reads, whose first values may read others.</summary>
+  private static HashSet<IrGlobal> Needs(IrGlobal global) => new(Named(global.Initializer).SelectMany(Needs).Prepend(global), ReferenceEqualityComparer.Instance);
+
+  /// <summary>The values of variables once the first ones are computed. The functions these call name no variable.</summary>
+  private static IReadOnlyDictionary<IrGlobal, object?> Loaded(IrModule module, IEnumerable<IrGlobal> globals) {
+    var nothing = new IrFunction(Nothing, false, IrType.Void, [], [], new IrBlock([]));
+    IrInterpreter.Call(module with { Globals = [.. globals], Functions = [.. module.Functions, nothing], Initializer = null }, Nothing, Steps, out var loaded);
+    return loaded;
+  }
+
+  private static bool Same(object? first, object? second)
+    => first is IList left && second is IList right ? left.Count == right.Count && left.Cast<object?>().Zip(right.Cast<object?>()).All(pair => Same(pair.First, pair.Second)) : Equals(first, second);
+
+  /// <summary>An array or a list of numbers as the source writes one down.</summary>
+  private static IrExpr Written(IrType type, IList elements) {
+    var constants = elements.Cast<object>().Select(element => (IrExpr)new IrConst(type.Element!, element switch {
+      bool truth => truth ? 1 : 0,
+      double or float => IrOperators.Bits(type.Element!, Convert.ToDouble(element, CultureInfo.InvariantCulture)),
+      ulong word => unchecked((long)word),
+      _ => Convert.ToInt64(element, CultureInfo.InvariantCulture)
+    })).ToList();
+    return type.IsArray ? new IrIntrinsic(IrIntrinsicOp.ArrayOf, type, constants) : new IrCollection(IrCollectionOp.ListOf, type, constants);
+  }
+
+  /// <summary>Writes the module with other first values: what reads a variable names the new one.</summary>
+  private sealed class Writer : CppMapper {
+
+    private readonly Dictionary<IrGlobal, IrGlobal> _globals = new(ReferenceEqualityComparer.Instance);
+
+    public Writer(IrModule module, IReadOnlyDictionary<string, IrExpr> values) {
+      foreach (var global in module.Globals)
+        this._globals[global] = values.TryGetValue(global.Name, out var written) ? global with { Initializer = written }
+          : Named(global.Initializer).Any(named => !ReferenceEquals(this._globals[named], named)) ? global with { Initializer = this.Value(global.Initializer!) }
+          : global;
+
+      this.Module = module with { Globals = [.. module.Globals.Select(global => this._globals[global])], Functions = [.. module.Functions.Select(function => function with { Body = this.Block(function.Body) })] };
+    }
+
+    public IrModule Module { get; }
+
+    protected override IrStmt Statement(IrStmt statement) => base.Statement(statement) switch {
+      IrGlobalAssign assign => assign with { Global = this._globals[assign.Global] },
+      var other => other
+    };
+
+    protected override IrExpr Value(IrExpr expression) => expression is IrGlobalRef reference ? new IrGlobalRef(this._globals[reference.Global]) { Origins = expression.Origins } : this.Inside(expression);
+
+  }
+
+}

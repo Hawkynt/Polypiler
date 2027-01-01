@@ -88,12 +88,6 @@ internal sealed partial class Lowering {
     return new IrBlockValue(new IrBlock(statements), kept);
   }
 
-  /// <summary>Refuses <c>++</c> and <c>--</c> of a BigInt or a Number, which step each by a one of its own kind.</summary>
-  private void RefuseUnionStep(UpdateExpression step) {
-    if (types.Of(step.Argument).IsBigOrNumber)
-      throw this.Unsupported(step, $"{(step.Operator == Operator.Increment ? "++" : "--")} on {types.Of(step.Argument).Describe()}");
-  }
-
   /// <summary>
   /// <c>===</c> or <c>!==</c> of a BigInt or a Number and a value of either kind (#3015): the member of the other operand's kind compares as
   /// that kind compares, exactly, as a BigInt and as a double; the other member is never strictly equal to it (ECMA-262 §7.2.15).

@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Runtime;
 using System.Threading;
 using System.Threading.Tasks;
@@ -121,13 +122,17 @@ public sealed class Z3SolverResourceTests {
     return peak.Value;
   }
 
-  /// <summary>Runs 128 trivial queries and gives the largest growth of the private memory, failing where it passes 128 MiB.</summary>
+  /// <summary>
+  /// Runs 128 trivial queries and gives the largest growth of the private memory. A context that is
+  /// kept adds about 19 MiB with every query, so it shows in every stretch of <see cref="Stretch"/>
+  /// queries; the process itself may take 128 MiB at once, which shows in one (#4431).
+  /// </summary>
   private static long Measure(Z3Solver solver, string[] queries) {
     using var process = Process.GetCurrentProcess();
     process.Refresh();
-    var baseline = process.PrivateMemorySize64;
-    var peak = 0L;
-    for (var query = 0; query < 128; ++query) {
+    var memory = new long[8 * Stretch + 1];
+    memory[0] = process.PrivateMemorySize64;
+    for (var query = 0; query < memory.Length - 1; ++query) {
       var kind = query % queries.Length;
       var answer = solver.Check(queries[kind], kind == 2 ? ["flag"] : ["x"], ProofBudget.DefaultSolverWork, TimeSpan.FromSeconds(1));
       Assert.That(answer.Status, Is.EqualTo(kind == 0 ? SmtStatus.Unsat : SmtStatus.Sat));
@@ -135,11 +140,38 @@ public sealed class Z3SolverResourceTests {
         Assert.That(answer.Model[kind == 2 ? "flag" : "x"], Is.EqualTo(kind == 2 ? 1UL : 17UL));
 
       process.Refresh();
-      peak = Math.Max(peak, process.PrivateMemorySize64 - baseline);
-      Assert.That(peak, Is.LessThan(128L * 1024 * 1024),
-        $"native memory accumulated after {query + 1} trivial queries without a managed collection");
+      memory[query + 1] = process.PrivateMemorySize64;
     }
 
-    return peak;
+    Assert.That(SteadyGrowth(memory), Is.LessThan(SteadyLimit),
+      $"native memory grows by this much in every {Stretch} trivial queries without a managed collection");
+    return memory.Max() - memory[0];
+  }
+
+  /// <summary>The queries of one stretch.</summary>
+  private const int Stretch = 16;
+
+  /// <summary>The growth every stretch must reach to count as a leak: 1 MiB a query.</summary>
+  private const long SteadyLimit = Stretch * 1024L * 1024;
+
+  /// <summary>The growth of the stretch that grew least: what the queries add, without what the process took once.</summary>
+  private static long SteadyGrowth(long[] memory) {
+    var least = long.MaxValue;
+    for (var end = Stretch; end < memory.Length; end += Stretch)
+      least = Math.Min(least, memory[end] - memory[end - Stretch]);
+
+    return least;
+  }
+
+  [Test]
+  public void SteadyGrowth_OfOneJump_IsBelowTheLimit([Values(1, 19, 42, 64, 128)] int at) {
+    var memory = Enumerable.Range(0, 8 * Stretch + 1).Select(query => query < at ? 0L : 131L * 1024 * 1024).ToArray();
+    Assert.That(SteadyGrowth(memory), Is.LessThan(SteadyLimit));
+  }
+
+  [Test]
+  public void SteadyGrowth_OfAContextKeptPerQuery_ReachesTheLimit([Values(1, 19)] int perQuery) {
+    var memory = Enumerable.Range(0, 8 * Stretch + 1).Select(query => query * perQuery * 1024L * 1024).ToArray();
+    Assert.That(SteadyGrowth(memory), Is.GreaterThanOrEqualTo(SteadyLimit));
   }
 }

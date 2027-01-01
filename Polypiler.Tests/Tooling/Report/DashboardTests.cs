@@ -367,4 +367,42 @@ public sealed class DashboardTests {
     Assert.That(() => DashboardAggregator.Aggregate(".", "", Commit, report, null!), Throws.ArgumentNullException);
   }
 
+  /// <summary>Adds a corpus run of csharp to go to a leg of a tree: one entry that passes, one that was refused.</summary>
+  private static void Corpus(string leg, string commit) {
+    DashboardTrees.CopyEvidence(Path.Combine(leg, "corpus", "evidence"));
+    var recorder = new GateRecorder(Path.Combine(leg, "corpus", "gates"), commit);
+    recorder.RecordRun(_corpusPair,
+      [new("e", [.. GateStates.Evidenced.Where(state => state <= GateState.Verified && !GateStates.IsOptional(state)).Select(state => recorder.Evidence(state, Path.Combine(recorder.Root, DashboardTrees.EvidenceOf(state))))])],
+      [new("r", "a reason")]);
+  }
+
+  private static readonly PairKey _corpusPair = new("csharp", "go", "net10.0", "go1.27");
+
+  /// <summary>The corpus run of a leg (#4575) is a column of its own: it neither hides nor changes the leg's fixtures.</summary>
+  [Test]
+  public void ACorpusRun_IsAColumnOfItsOwn_WithItsCounts() {
+    this.Tree("all-verified");
+    Corpus(this.At("all-verified/linux-x64"), Commit);
+    var (exitCode, output, error) = this.Generate("all-verified");
+    Assert.That((exitCode, error), Is.EqualTo((0, "")));
+    Assert.That(output, Does.Contain("3 pairs on 3 legs"));
+    var pair = PairOf(this.Json(), "csharp", "go");
+    Assert.That(((string)pair["summary"]!, Cell(pair, "linux-x64"), Cell(pair, "linux-x64-corpus")), Is.EqualTo(("verified", "not run", "verified")));
+    Assert.That(pair["cells"]!["linux-x64-corpus"]!["corpus"]!.ToJsonString(), Is.EqualTo("""{"entries":2,"passed":1,"refused":1}"""));
+    Assert.That(PairOf(this.Json(), "javascript", "csharp")["cells"]!["linux-x64"]!["corpus"], Is.Null);
+    Assert.That(File.ReadAllText(this.At("out/index.html")), Does.Contain("1 of 2 entries pass, 1 refused"));
+    var schema = JsonSchema.FromText(File.ReadAllText(Path.Combine(PrototypeFixture.RepositoryRoot, "spec", "schemas", "dashboard.schema.json")), new BuildOptions { SchemaRegistry = new SchemaRegistry() });
+    Assert.That(schema.Evaluate(JsonDocument.Parse(File.ReadAllText(this.At("out/dashboard.json"))).RootElement).IsValid, Is.True);
+  }
+
+  [Test]
+  public void ACorpusRunOfAnotherCommit_IsRefused() {
+    this.Tree("all-verified");
+    Corpus(this.At("all-verified/linux-x64"), OtherCommit);
+    var (exitCode, _, error) = this.Generate("all-verified");
+    Assert.That(exitCode, Is.EqualTo(1));
+    Assert.That(error, Does.Contain($"PLY0090: dashboard evidence missing or stale: gate record 'linux-x64/corpus/gates/{_corpusPair.FileName}' names commit {OtherCommit}"));
+    Assert.That(this.Files(), Is.Empty);
+  }
+
 }

@@ -105,7 +105,7 @@ codes:
     rule: io.read
     area: infrastructure
     owner: INFRA-TOOLCHAINS
-    surfaces: "standard error of polypiler-tooling toolchains validate and probe; standard error of polypiler as \"input '<path>' does not exist or is not readable\" for an input of the command line; standard error of polypiler-tooling ci as \"'<path>' cannot be read: <reason>\" for a workflow, category file, test listing, lock, changed-file list or test build it needs and cannot read; standard error of polypiler-tooling report capabilities as \"'<path>' cannot be read: the spec root does not exist\" or \"... the gate directory does not exist\"; standard error of polypiler-tooling report capability-matrix as \"'<path>' cannot be read: <reason>\" for a capability report it cannot read; standard error of polypiler-tooling report dashboard as \"'<path>' cannot be read: the run tree does not exist\" or \"... the capability report does not exist\""
+    surfaces: "standard error of polypiler-tooling toolchains validate and probe; standard error of polypiler as \"input '<path>' does not exist or is not readable\" for an input of the command line, and of polypiler translate as \"folder '<path>' has no source file; looked for <extensions>\"; standard error of polypiler-tooling ci as \"'<path>' cannot be read: <reason>\" for a workflow, category file, test listing, lock, changed-file list or test build it needs and cannot read; standard error of polypiler-tooling report capabilities as \"'<path>' cannot be read: the spec root does not exist\" or \"... the gate directory does not exist\"; standard error of polypiler-tooling report capability-matrix as \"'<path>' cannot be read: <reason>\" for a capability report it cannot read; standard error of polypiler-tooling report dashboard as \"'<path>' cannot be read: the run tree does not exist\" or \"... the capability report does not exist\""
   - code: PLY0005
     severity: error
     exit: EnvironmentError
@@ -781,7 +781,7 @@ codes:
     rule: ir.blockvalue.form
     area: ir
     owner: "#1994"
-    surfaces: "standard error of polypiler translate, from IrBlockValues.Refusals after legalization, for a function that still holds a block value - an assignment or a comma inside a JavaScript expression under &&, || or ?:, in a loop's condition or after another operand - when the target's profile names no form for it; and from AlternativeSelection.Refusals in a backend's check, as 'an alternative that legalization did not select', for a function that still holds an alternative of a recovered operation (ADR 0400, #2194)"
+    surfaces: "standard error of polypiler translate, from IrBlockValues.Refusals after legalization, for a function that still holds a block value - an assignment or a comma inside a JavaScript expression under &&, || or ?:, in a loop's condition or after an operand no temporary can hold (an argument passed by reference, the receiver of a method of a struct) - when the target's profile names no form for it; and from AlternativeSelection.Refusals in a backend's check, as 'an alternative that legalization did not select', for a function that still holds an alternative of a recovered operation (ADR 0400, #2194)"
   - code: PLY0103
     severity: error
     exit: UnsupportedConstruct
@@ -1490,6 +1490,15 @@ codes:
     area: csharp
     owner: PROTOTYPE
     surfaces: standard error of polypiler translate --from csharp
+  - code: PLY1004
+    severity: error
+    exit: InvalidSource
+    title: C# files are no set of sources
+    message: "no C# file is given | the C# file '<path>' is given <n> times"
+    rule: csharp.source-set
+    area: csharp
+    owner: "#4568"
+    surfaces: an import of several C# files by the C# frontend
   - code: PLY1052
     severity: error
     exit: UnsupportedConstruct
@@ -1788,6 +1797,24 @@ codes:
     area: powerbasic
     owner: "#248"
     surfaces: "the diagnostics of PowerBasicRunner: driver output that is no image or trap line or has the wrong line count, an export without a DECLARE line, a DECLARE line that is not canonical, a signature that does not agree with it or uses opt or out, a profile that is not powerbasic/pb35 or powerbasic/pb36"
+  - code: PLY1300
+    severity: error
+    exit: InvalidSource
+    title: C syntax error
+    message: "C syntax error: <clang's reason>, at clang's line and column"
+    rule: c.syntax
+    area: c
+    owner: "#1681"
+    surfaces: "CFrontend.Parse and Import, and translate --from c, where clang -std=c17 -fsyntax-only refuses the source"
+  - code: PLY1301
+    severity: error
+    exit: UnsupportedConstruct
+    title: C construct not supported
+    message: "C construct not supported: <the construct named>"
+    rule: c.subset
+    area: c
+    owner: "#1681"
+    surfaces: "CFrontend.Parse for C the grammar does not read (a C23 spelling, a GNU extension, a preprocessor directive other than #include, #pragma and #line, a header the standard does not name, K&R, _Complex, nesting deeper than the parser's limit), and CFrontend.Import and translate --from c for every source that parses, naming the lowering that comes with the FE-C issues"
   - code: PLY1400
     severity: error
     exit: InvalidSource
@@ -2353,6 +2380,14 @@ codes:
     rule: kotlin.frontend.dropped
     area: kotlin
     owner: "#2361"
+    surfaces: "standard error of polypiler translate --from kotlin; the import goes on"
+  - code: PLY1642
+    severity: info
+    title: Kotlin resource read beside the program
+    message: "the resource 'top/a.txt' is read from the program's directory: ship it beside the program"
+    rule: kotlin.frontend.resource
+    area: kotlin
+    owner: "#4285"
     surfaces: "standard error of polypiler translate --from kotlin; the import goes on"
   - code: PLY1650
     severity: error

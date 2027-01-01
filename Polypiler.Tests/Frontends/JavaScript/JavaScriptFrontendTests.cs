@@ -206,8 +206,9 @@ public sealed class JavaScriptFrontendTests {
     // A property is not reached by its bare name, nor a declaration through an object.
     Assert.That(Refusal("const O = { " + Ints + "f: function (a, b) { return g(b, a); }, " + Ints + "g: function (a, b) { return a; } };").Message,
       Is.EqualTo("'a call of g' is not supported yet"));
-    Assert.That(Refusal(Ints + "function f(a, b) { return O.g(b, a); } " + Ints + "function g(a, b) { return a; }", ["f"]).Message,
-      Is.EqualTo("'a call of O.g' is not supported yet"));
+    // An object nothing declares is no global of node either: the call throws node's message (#4161).
+    var undeclared = Import(Ints + "function f(a, b) { return O.g(b, a); } " + Ints + "function g(a, b) { return a; }", ["f"]);
+    Assert.That(undeclared.Functions.Single(function => function.Name == "f").Body.Statements[0], Is.TypeOf<IrThrow>());
   }
 
   /// <summary>A function of a literal inside the literal is called through the properties that lead to it.</summary>
@@ -313,6 +314,20 @@ public sealed class JavaScriptFrontendTests {
   [TestCase("function f(a) { }")]
   public void ParameterWithoutAType_IsADouble(string source)
     => Assert.That(Import(source).Functions[0].Parameters.Single().Type, Is.EqualTo(IrType.F64));
+
+  /// <summary>
+  /// A case label that is no literal of the selector's type is compared with === as node compares it (#4129), no longer refused: one of
+  /// another integer type, a fraction, a number beyond the selector's range and a computed one, matched or not.
+  /// </summary>
+  [TestCase("switch (a) { case u: return 1; } return a;", 5, 5u, 3, 1)]
+  [TestCase("switch (a) { case u: return 1; } return a;", -1, 4294967295u, 3, -1)]
+  [TestCase("switch (a) { case 0.5: return 1; } return a;", 0, 0u, 3, 0)]
+  [TestCase("switch (a) { case 4294967295: return 1; } return a;", -1, 0u, 3, -1)]
+  [TestCase("switch (u) { case -1: return 1; } return a;", 7, 4294967295u, 3, 7)]
+  [TestCase("switch (c) { case 1 + 1: return 1; } return a;", 9, 0u, 2, 1)]
+  [TestCase("switch (c) { case 1 + 1: return 1; } return a;", 9, 0u, 3, 9)]
+  public void ALabelOfAnotherNumber_IsComparedAsNodeDoes(string body, int a, uint u, int c, int expected)
+    => Assert.That(IrInterpreter.Call(Import(WithBody(body)), "f", [a, u, (byte)c, false, new byte[] { 1, 2 }]), Is.EqualTo(expected));
 
   /// <summary>
   /// The body of Cipher's RotL32, node for node: the self-coercion of a <c>uint32</c> leaves nothing
@@ -557,9 +572,6 @@ public sealed class JavaScriptFrontendTests {
   [TestCase("return BigInt.asUintN(64);", "BigInt.asUintN with 1 arguments")]
   [TestCase("return BigInt.asUintN(64, a);", "number as a bigint")]
   [TestCase("return BigInt.asUintN(64, 1n >>> 1n);", ">>> on bigint and bigint")]
-  [TestCase("return BigInt.asUintN(64, 1n + a);", "+ on bigint and number")]
-  [TestCase("return BigInt.asUintN(64, a + 1n);", "+ on number and bigint")]
-  [TestCase("return 1n < a;", "< on bigint and number")]
   [TestCase("return BigInt(t);", "BigInt of boolean")]
   [TestCase("return BigInt();", "BigInt with 0 arguments")]
   [TestCase("return BigInt.parse(a);", "BigInt.parse")]
@@ -577,7 +589,7 @@ public sealed class JavaScriptFrontendTests {
   [TestCase("const m = new WeakMap(); return a;", "new WeakMap")]
   [TestCase("const m = new a.b(); return a;", "new a.b")]
   [TestCase("return [1, ...t].length;", "a spread of boolean")]
-  [TestCase("return [1, true].length;", "boolean where float64 is expected")]
+  [TestCase("return [1, new Uint8Array(1)].length;", "uint8[] where float64 is expected")]
   [TestCase("const [x = 1] = d; return 1;", "a default in a destructuring")]
   [TestCase("const [x] = t; return 1;", "a destructuring of boolean")]
   [TestCase("var x = 1; { var x = 2; } return x;", "a second declaration of x")]
@@ -613,11 +625,6 @@ public sealed class JavaScriptFrontendTests {
   [TestCase("function g(x = 1) { return x; } return g();", "a call of g with 0 arguments for 1 parameters")]
   [TestCase("switch (d) { } return a;", "a switch on uint8[]")]
   [TestCase("switch (t) { } return a;", "a switch on boolean")]
-  [TestCase("switch (a) { case u: return 1; } return a;", "the case label u")]
-  [TestCase("switch (a) { case 0.5: return 1; } return a;", "the case label 0.5")]
-  [TestCase("switch (a) { case 4294967295: return 1; } return a;", "the case label 4294967295")]
-  [TestCase("switch (u) { case -1: return 1; } return a;", "the case label -1")]
-  [TestCase("switch (c) { case 1 + 1: return 1; } return a;", "the case label 1 + 1")]
   [TestCase("switch (a) { case 1: return 1; case 1: return 2; } return a;", "a second case label 1")]
   [TestCase("return g();", "a call of g")]
   public void UnsupportedConstruct_IsRefusedWithItsPosition(string body, string what) {

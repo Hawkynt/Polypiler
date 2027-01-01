@@ -156,9 +156,9 @@ public static partial class PowerBasicEmitter {
       return [.. streams.Select(name => InexpressibleDescriptor.At($"'stream' cannot be expressed in PowerBASIC profile '{profile.Name}'") with { Cause = $"in {name}" })];
 
     // A map or a set in the JVM's order (#2777) has no form here; the C# backend keeps it.
-    var javaHashed = IrCollections.JavaHashed(module);
-    if (javaHashed.Count > 0)
-      return [.. javaHashed.Select(name => InexpressibleDescriptor.At($"'a map or a set in the JVM's order' cannot be expressed in PowerBASIC profile '{profile.Name}'") with { Cause = $"in {name}" })];
+    var csharpOnly = IrCollections.CSharpOnlyKeyed(module);
+    if (csharpOnly.Count > 0)
+      return [.. csharpOnly.Select(item => InexpressibleDescriptor.At($"'{item.Construct}' cannot be expressed in PowerBASIC profile '{profile.Name}'") with { Cause = $"in {item.Name}" })];
 
     // A digest (#2993) has no form here; the C# backend keeps it.
     var digests = IrHostDigests.Of(module);
@@ -201,6 +201,10 @@ public static partial class PowerBasicEmitter {
     ArgumentNullException.ThrowIfNull(profile);
     // No object is seen outside a PowerBASIC program, so a field nothing reads goes (O0334, #2821).
     module = PowerBasicUnreadFields.Run(module);
+    // A view an operation takes as it is made is a copy or a loop over the array (#3587).
+    module = PowerBasicViews.Run(module);
+    // The text of a double that is an integer by its form is the integer's, without the helpers of any double (#3623).
+    module = PowerBasicIntegerTexts.Run(module);
     var floats = FloatLegalization.Rewrite(intrinsic => !FloatLegalization.IsReplaceable(intrinsic) || Writes(intrinsic));
     LibraryRewrite integers = (expression, calls) => expression is IrIntrinsic intrinsic && intrinsic.Arguments.Count > 0 && IntegerLibrary.Operand(intrinsic).IsInteger
       ? IntegerLibrary.Call(intrinsic, calls) : null;

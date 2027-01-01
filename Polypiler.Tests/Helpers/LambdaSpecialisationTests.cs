@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -602,16 +603,12 @@ internal sealed class LambdaSpecialisationTests {
   private static IEnumerable<TestCaseData> FixtureCalls()
     => LinqFixtures.CSharpFixtures.SelectMany(fixture => LinqFixtures.Calls(fixture).Select(call => new TestCaseData(fixture, call).SetName($"Fixture_{fixture}.{call}")));
 
-  private static readonly Dictionary<string, IrModule> _optimized = [];
+  /// <summary>Every fixture after the passes, made once; tests of different fixtures do not wait for each other.</summary>
+  private static readonly ConcurrentDictionary<string, Lazy<IrModule>> _optimized = new();
 
-  private static IrModule OptimizedFixture(string fixture) {
-    lock (_optimized) {
-      if (!_optimized.TryGetValue(fixture, out var module))
-        _optimized[fixture] = module = Optimized(CSharpEmitter.Legalize(LinqFixtures.Imported(fixture), () => PrecomputedImplementations.Module, CSharpProfile.All[^1], FloatMode.Accurate)).Module;
-
-      return module;
-    }
-  }
+  private static IrModule OptimizedFixture(string fixture)
+    => _optimized.GetOrAdd(fixture, key => new(() =>
+      Optimized(CSharpEmitter.Legalize(LinqFixtures.Imported(key), () => PrecomputedImplementations.Module, CSharpProfile.All[^1], FloatMode.Accurate)).Module)).Value;
 
   /// <summary>Test design 1 and 7: the optimised module of every LINQ fixture computes what .NET computes, call by call, the traces of the lambdas included.</summary>
   [TestCaseSource(nameof(FixtureCalls))]

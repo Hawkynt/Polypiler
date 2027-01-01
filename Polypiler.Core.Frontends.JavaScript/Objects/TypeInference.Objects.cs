@@ -68,6 +68,33 @@ internal sealed partial class TypeInference {
     return field;
   }
 
+  /// <summary>
+  /// <c>delete o.k</c> (#3834): the field of the key, of the class of <c>o</c> or of a class made below it for literals or copied
+  /// keys, may lack the key and holds undefined from then on. Says whether a type changed.
+  /// </summary>
+  private bool Deleted(Flow flow) {
+    if (this.Of(flow.Source!).Class is not { } owner || Binder.DeletedKey((MemberExpression)((UnaryExpression)flow.Node).Argument) is not { } key)
+      return false;
+
+    var changed = false;
+    foreach (var field in this.Removable(owner, key).Where(field => !field.Deletable)) {
+      field.Deletable = true;
+      changed = true;
+    }
+
+    foreach (var field in this.Removable(owner, key))
+      changed |= this.Reach(field.Variable, JsType.UndefinedValue, flow.Node);
+
+    if (changed)
+      this._known.Clear();
+
+    return changed;
+  }
+
+  /// <summary>The fields of a key that an object of a class may have: the class's own, or those of the classes made below it.</summary>
+  public IReadOnlyList<ClassField> Removable(ClassModel owner, string key)
+    => owner.Field(key) is { } field ? [field] : [.. this.Shapes.Classes.Below(owner).Select(below => below.OwnField(key)).OfType<ClassField>()];
+
   /// <summary>Every value a function of the file stores into a field, and the value of its declaration (#2482).</summary>
   private readonly Dictionary<ClassField, HashSet<Node>> _made = new(ReferenceEqualityComparer.Instance);
 
@@ -135,6 +162,9 @@ internal sealed partial class TypeInference {
 
         return owner.Member(MemberKind.Setter, key) is { } setter && this.ModelOf(setter).Parameters.ElementAtOrDefault(0) is { } parameter
           && ((parameter.Declared is null ? this.Pass(parameter, value, store.Right) : parameter.Declared.IsStated && this.Shape(parameter, value, store.Right))
+            | (parameter.Declared is { Kind: JsKind.Array, IsStated: false } && this.NullArray(parameter, value))
+            // An object of a class above the one a setter states is stored as it is, as a method takes it (#4156).
+            | (parameter.Declared is { Kind: JsKind.Object or JsKind.Array } && this.Generalized(parameter, value))
             | this.Nulled(parameter, value) | this.Alias(model, store.Right, parameter.Type));
       case FlowKind.FieldStep:
         var step = (UpdateExpression)flow.Node;
@@ -159,8 +189,9 @@ internal sealed partial class TypeInference {
             | (argument.Declared is not null && this.Hint(argument, this.Of(flow.Node)))
             | this.Nulled(argument, this.Of(flow.Node))
             | (argument.Declared is { Kind: JsKind.Array, IsStated: false } && this.Listed(argument, this.Of(flow.Node)))
+            | (argument.Declared is { Kind: JsKind.Array, IsStated: false } && this.NullArray(argument, this.Of(flow.Node)))
             // An object of a class above the one a method states holds the class above, as one passed to a function does (#2753, #2824).
-            | (argument.Declared is { Kind: JsKind.Object } && this.Generalized(argument, this.Of(flow.Node)))
+            | (argument.Declared is { Kind: JsKind.Object or JsKind.Array } && this.Generalized(argument, this.Of(flow.Node)))
             | this.Alias(model, flow.Node, argument.Type));
     }
   }
@@ -348,7 +379,12 @@ internal sealed partial class TypeInference {
   /// </summary>
   private bool Unify() {
     var changed = this.UnifyShapes();
-    foreach (var slot in this._slots ??= Inheritance.Slots(this.Classes.Values)) {
+    if ((this._slots ??= Inheritance.Slots(this.Classes.Values)).Exists(this.Apart)) {
+      this._slots = Inheritance.Slots(this.Classes.Values);
+      changed = true;
+    }
+
+    foreach (var slot in this._slots) {
       var models = slot.Select(this.ModelOf).ToList();
       // A method that states no result returns what the one it overrides, or one that overrides it, states (#1413).
       if (models.Select(model => model.StatedResult).FirstOrDefault(stated => stated is not null) is { } statedResult)
@@ -356,6 +392,11 @@ internal sealed partial class TypeInference {
           model.StatedResult = statedResult;
           changed = true;
         }
+
+      // The type JSDoc states for the result is that of the whole slot too: the one the highest method states that states one (#2858).
+      if (models.Select(model => model.DeclaredResult).FirstOrDefault(declared => declared is not null) is { } declaredResult)
+        foreach (var model in models)
+          model.DeclaredResult = declaredResult;
 
       var result = models.Select(model => model.Result).Aggregate(JsType.Join);
       foreach (var model in models.Where(model => model.Result != result)) {
@@ -373,7 +414,7 @@ internal sealed partial class TypeInference {
           changed |= parameter.Declared is null ? this.Pass(parameter, entry, parameter.Declaration)
             : (parameter.Declared.IsStated && this.Shape(parameter, entry, parameter.Declaration))
               // A stated class gives way to the class above that one of the methods holds, so an override keeps its signature (#2753).
-              | (parameter.Declared.Kind == JsKind.Object && this.Generalized(parameter, entry));
+              | (parameter.Declared.Kind is JsKind.Object or JsKind.Array && this.Generalized(parameter, entry));
         // A null passed for an optional parameter of one of them may reach every other one (#2936).
         if (parameters.Exists(parameter => parameter.Entry.MayBeNull))
           foreach (var parameter in parameters)
@@ -382,6 +423,32 @@ internal sealed partial class TypeInference {
     }
 
     return changed | this.UnifyFields();
+  }
+
+  /// <summary>
+  /// Takes the getters of a slot out of it that give another type than the getter they replace (#4158, darkcrypt-cartman2x's
+  /// <c>get key() { return this._hasKey ? true : null; }</c> over the key bytes): JavaScript finds the getter of the object's class
+  /// first (ECMA-262 §10.1.8), so such a getter is one of its own that hides the other, of the type of its own returns, and a read
+  /// through a class above that may reach it is refused where it is lowered. Every getter of the slot starts again from what its own
+  /// returns give. Says whether one was taken out.
+  /// </summary>
+  private bool Apart(List<Candidate> slot) {
+    if (slot[0].Member != MemberKind.Getter)
+      return false;
+
+    var root = this.ModelOf(slot[0]).Returned;
+    var apart = slot.Skip(1).Where(getter => JsType.Join(root, this.ModelOf(getter).Returned) is { Kind: JsKind.Conflict, IsDynamic: false }).ToList();
+    foreach (var getter in apart)
+      (getter.Hides, getter.Overrides) = (getter.Overrides, null);
+
+    if (apart.Count == 0)
+      return false;
+
+    foreach (var model in slot.Select(this.ModelOf))
+      model.Result = model.Returned;
+
+    this._known.Clear();
+    return true;
   }
 
   /// <summary>

@@ -80,6 +80,16 @@ internal sealed record ClassField(string Key, Variable Variable, Node? Initializ
   /// </summary>
   public IrField? Kind { get; set; }
 
+  /// <summary>Whether an object of the class says that it lacks the key: a <c>delete</c> of the file may remove it, or a copy asks for one a store adds later (#3834).</summary>
+  public bool Deletable { get; set; }
+
+  /// <summary>
+  /// The field beside it in the IR that says whether a <c>delete</c> removed the key, which a store gives back (#3834): false
+  /// as the object is made, true for a key a store adds later, a literal lacks or a copy has yet to take. Only a class a
+  /// <c>delete</c> or such a copy reaches pays for it; <see langword="null"/> for any other field.
+  /// </summary>
+  public IrField? Deleted { get; set; }
+
 }
 
 /// <summary>
@@ -198,6 +208,9 @@ internal sealed class ClassModel(string name, Node declaration, IrClassType? lib
   /// class lacks are then added to (#1388): a genuine <c>C</c> with those properties as fields of its own.
   /// </summary>
   public bool IsExtension { get; init; }
+
+  /// <summary>Whether the frontend made the declaration, as for the rows of a table of tuples (#2843): the source has no such class, so none is in its temporal dead zone.</summary>
+  public bool IsMade { get; init; }
 
   /// <summary>Whether the file declares no such class: it is synthesized for a record or an extension.</summary>
   public bool IsSynthesized => this.RecordKeys is not null || this.IsExtension;

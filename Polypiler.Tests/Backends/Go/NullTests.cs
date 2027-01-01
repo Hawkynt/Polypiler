@@ -199,7 +199,7 @@ public sealed class NullTests {
       Assert.That(Of(Equal(Read(_text), Read(_other))), Is.EqualTo("return plyEqualText(s, o)"));
       Assert.That(Of(Not(Equal(Read(_text), Read(_other)))), Is.EqualTo("return !plyEqualText(s, o)"));
       Assert.That(Of(Equal(Read(_text), constant)), Is.EqualTo("return s != nil && *s == \"a\""));
-      Assert.That(Of(Not(Equal(constant, Read(_text)))), Is.EqualTo("return s == nil || \"a\" != *s"));
+      Assert.That(Of(Not(Equal(constant, Read(_text)))), Is.EqualTo("return s == nil || *s != \"a\""));
       Assert.That(Of(Equal(Read(_text), new IrNull(IrType.String))), Is.EqualTo("return s == nil"));
       Assert.That(Of(Not(Equal(new IrNull(IrType.String), Read(_text)))), Is.EqualTo("return s != nil"));
       Assert.That(Of(new IrReferenceEquals(new IrNull(IrType.String), Read(_text))), Is.EqualTo("return s == nil"));

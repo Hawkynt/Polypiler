@@ -9,19 +9,20 @@ Feature: A C++ parameter keeps what it was passed
     Then "<function>" gives <value>
 
     Examples:
-      | function | value |
-      | field    | 3     |
-      | object   | 41    |
-      | array    | 11    |
-      | element  | 45    |
-      | digits   | 1024  |
-      | word     | 7     |
-      | node     | 7     |
-      | unlinked | 9     |
-      | hooked   | 5     |
-      | summed   | 13    |
-      | shrunk   | 52    |
-      | ended    | 7     |
+      | function   | value |
+      | field      | 3     |
+      | object     | 41    |
+      | array      | 11    |
+      | element    | 45    |
+      | digits     | 1024  |
+      | word       | 7     |
+      | node       | 7     |
+      | unlinked   | 9     |
+      | hooked     | 5     |
+      | summed     | 13    |
+      | shrunk     | 52    |
+      | ended      | 7     |
+      | unsigned64 | 7     |
 
   Scenario: A function that replaces nothing is passed a reference
     Given the JavaScript functions that replace what they were passed
@@ -55,6 +56,6 @@ Feature: A C++ parameter keeps what it was passed
 
     Examples:
       | definition                                                                         |
-      | double Rows::sum(const std::shared_ptr<std::vector<std::int32_t>>& seen) {         |
+      | double Rows::sum(const std::vector<std::int32_t>& seen) {                          |
       | double Rows::shrink(std::shared_ptr<std::vector<std::int32_t>> seen) {             |
       | std::int32_t LateRows::last(std::shared_ptr<std::vector<std::int32_t>> seen) {     |
