@@ -277,6 +277,7 @@ nested classes, enum classes and objects imported by their full name and used by
 in the file of the import and before what the top of the files declares (#4320),
 inner classes holding the instance around them,
 with `this@Outer` (#2725),
+an inner class of the same class or of one further out as their base class (#4742),
 the String members of case,
 numbers,
 trimming and splitting - `lowercase` and `uppercase` by Unicode's full case mapping,
