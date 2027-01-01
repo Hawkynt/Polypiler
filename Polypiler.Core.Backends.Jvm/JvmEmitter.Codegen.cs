@@ -445,6 +445,9 @@ public static partial class JvmEmitter {
 
         // A captured or addressed local has no slot: other code writes it too.
         this._bounds = new(body, this._slots.ContainsKey);
+        // What a closure captures, others write between its statements.
+        if (this._closureCaptures.Count == 0)
+          this._dividends = new(parameters, locals, body);
 
         // Normalize u8 parameters, copy mutable struct parameters, and box captured/addressed parameters.
         foreach (var param in parameters) {
@@ -1647,7 +1650,8 @@ public static partial class JvmEmitter {
             break;
           case IrBinaryOp.Divide:
           case IrBinaryOp.Remainder:
-            this.EmitDivRem(binary.Op, type, binary.Left, binary.Right);
+            if (!this.EmitSmallRemainder(binary, type))
+              this.EmitDivRem(binary.Op, type, binary.Left, binary.Right);
             break;
           case IrBinaryOp.And:
             this.EmitExpr(binary.Left);
