@@ -745,6 +745,8 @@ while one that only an Array outside code passes in could make throw is made as 
 `Array.from(a)` of an array,
 a list or a typed array the copy `[...a]` makes (#2343),
 which of a typed array that may be `null` is a copy of what it holds and traps where it holds none (#3842),
+as do its `slice`,
+`subarray` and `fill`,
 and `Array.from({ length: n }, (_, i) => …)` the array of what the callback returns at every index (#2392);
 an Array and a typed array of one element type share a place (#2344),
 and `slice` of it is such a place too;

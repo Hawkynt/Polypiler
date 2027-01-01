@@ -51,8 +51,8 @@ public sealed class JavaScriptOptionalViewCopyTests {
     export function g() { return open(new Uint8Array(1)).length; }
     """;
 
-  private static IrModule Import() {
-    var result = JavaScriptFrontend.Import("m.mjs", Source);
+  private static IrModule Import(string source = Source) {
+    var result = JavaScriptFrontend.Import("m.mjs", source);
     Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == Polypiler.Core.DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
     Assert.That(IrVerifier.Verify(result.Module!), Is.Empty);
     return result.Module!;
@@ -77,6 +77,57 @@ public sealed class JavaScriptOptionalViewCopyTests {
     var module = Import();
     Assert.That(() => IrInterpreter.Call(module, "g", []), Throws.Exception);
     Assert.That(() => GeneratedCSharp.Compile(LegalizedCSharp.Emit(module, CSharpProfile.Default)[0].Content, false).Method("g").Invoke(null, []), Throws.Exception);
+  }
+
+  /// <summary>
+  /// The methods of a typed array that may be null - a part, a copy of all or of a part, a fill, of a local and of a field - work on the
+  /// memory it holds: a write through the part and the fill reach the array, a write into the copy does not.
+  /// </summary>
+  private const string Methods = """
+    class K {
+      constructor() { /** @type {Uint8Array} */ this.m = null; }
+      /** @param {Uint8Array} a */
+      keep(a) { this.m = a.subarray(0, 3); }
+    }
+    /** @param {number} n @param {number} how @returns {number} */
+    export function f(n, how) {
+      const a = new Uint8Array(n);
+      for (let i = 0; i < n; ++i) a[i] = i + 1;
+      /** @type {Uint8Array} */
+      let m = null;
+      const k = new K();
+      if (n >= 3) { m = a.subarray(1, n); k.keep(a); }
+      if (how === 0) { const r = m.subarray(1); r[0] = 90; return r.length * 1000 + a[2]; }
+      if (how === 1) { const r = m.slice(); r[0] = 90; return r.length * 1000 + a[1]; }
+      if (how === 2) { const r = m.slice(1); return r.length * 1000 + r[0]; }
+      if (how === 3) { m.fill(7); return a[0] * 100 + a[n - 1]; }
+      if (how === 4) { const r = k.m.slice(-1); return r.length * 1000 + r[0]; }
+      k.m.fill(9);
+      return a[2] * 100 + n;
+    }
+    """;
+
+  /// <summary>Happy path, boundary (n = 3, a part of two elements) and equivalence classes: each method, of a local and of a field.</summary>
+  [TestCase(3.0, 0.0, 1090.0)]
+  [TestCase(5.0, 0.0, 3090.0)]
+  [TestCase(3.0, 1.0, 2002.0)]
+  [TestCase(5.0, 2.0, 3003.0)]
+  [TestCase(5.0, 3.0, 107.0)]
+  [TestCase(5.0, 4.0, 1003.0)]
+  [TestCase(3.0, 5.0, 903.0)]
+  public void AMethodOfATypedArrayThatMayBeNull_WorksOnWhatItHolds(double n, double how, double node) {
+    var module = Import(Methods);
+    Assert.That(IrInterpreter.Call(module, "f", [n, how]), Is.EqualTo(node));
+    var text = LegalizedCSharp.Emit(module, CSharpProfile.Default)[0].Content;
+    Assert.That(GeneratedCSharp.Compile(text, false).Method("f").Invoke(null, [n, how]), Is.EqualTo(node), text);
+  }
+
+  /// <summary>Error path, just outside the boundary: each method traps while the place holds null, where node throws "Cannot read properties of null".</summary>
+  [Test]
+  public void AMethodOfNull_Traps([Values(0.0, 1.0, 2.0, 3.0, 4.0, 5.0)] double how) {
+    var module = Import(Methods);
+    Assert.That(() => IrInterpreter.Call(module, "f", [2.0, how]), Throws.Exception);
+    Assert.That(() => GeneratedCSharp.Compile(LegalizedCSharp.Emit(module, CSharpProfile.Default)[0].Content, false).Method("f").Invoke(null, [2.0, how]), Throws.Exception);
   }
 
   /// <summary>Error path: the verifier refuses a view operation of an operand that may be null, as of a view with no element, and never throws.</summary>
