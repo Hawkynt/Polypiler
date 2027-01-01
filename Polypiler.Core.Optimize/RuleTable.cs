@@ -34,6 +34,7 @@ public sealed class RuleTable {
     new O0127QuotientRemainder(),
     new O0140EndianLoad(),
     new O0141EndianStore(),
+    new O0615MathCallNarrowing(),
     new O0627DivisibilityByInverse(),
     new O0633RangeTest()
   ]);
