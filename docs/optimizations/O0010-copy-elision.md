@@ -107,6 +107,38 @@ A use is no last one where the statement names the variable twice, where a state
 around it or the next round of a loop may read it, or where a closure, a view, a sequence or a row still reads the elements. It does not fire for parameters, tables
 and shared containers.
 
+A variable that is given another container before anything reads it shows the old one to nobody either
+([#4673](https://github.com/Hawkynt/Polypiler/issues/4673)):
+
+```cpp
+// before
+left = right;
+right = std::move(next);
+// after
+left = std::move(right);
+right = std::move(next);
+```
+
+It stays a copy where a `break` or a `continue` between the two goes to a statement that reads `right`, and in a `try` whose handler,
+`finally` block or what follows it reads `right`, as the new value may throw.
+
+A round that copies a half before it computes the new one needs the copy in that order only. `CppKeptHalves`
+([#4674](https://github.com/Hawkynt/Polypiler/issues/4674)) computes first:
+
+```cpp
+// before
+std::vector<std::uint8_t> temp = std::vector<std::uint8_t>(right);
+right = this->xor_bits(left, this->feistel_function(right, key));
+left = std::move(temp);
+// after
+std::vector<std::uint8_t> temp = this->xor_bits(left, this->feistel_function(right, key));
+left = std::move(right);
+right = std::move(temp);
+```
+
+It does not fire where the round, or a function it calls, writes into the half or replaces it before that, where the copy is named once
+more, or where a closure captures one of the two.
+
 ## Slices that are views in C++
 
 A block of a message is mostly a slice that is only looked into. `CppReadSlices`
