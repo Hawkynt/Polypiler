@@ -146,10 +146,11 @@ internal sealed partial class PbLowerer {
         ?? throw this.Unresolved(member.At, $"'?.{member.Name}' needs a nullable of a TYPE on its left"));
   }
 
-  /// <summary>The kind of what the left operand of <c>??</c> holds.</summary>
+  /// <summary>The kind of what the left operand of <c>??</c> holds; what was pending before it stays.</summary>
   private PbKind HeldKind(PbExpr operand) {
+    var pending = this.TakePending();
     var kind = this.ValueAt(this.Held(operand).Held, operand.At).Type.Kind;
-    this.TakePending();
+    this._pending = pending;
     return kind;
   }
 }

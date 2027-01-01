@@ -488,6 +488,14 @@ internal sealed partial class PbLowerer {
   /// <summary>Whether an operand may stand in a result twice: a constant or a variable, or a few operations on them without an effect.</summary>
   private static bool IsPlain(IrExpr value) => IrPurity.IsPure(value) && Nodes(value) <= 8;
 
+  /// <summary>A result that reads a value more than once: one with an effect is evaluated once, in its place.</summary>
+  private IrExpr ReadOnce(IrExpr value, Func<IrExpr, IrExpr> result) {
+    if (IrPurity.IsPure(value))
+      return result(value);
+    var temporary = this._scope.Temporary(value.Type);
+    return After([new IrAssign(temporary, value)], result(new IrLocalRef(temporary)));
+  }
+
   private static int Nodes(IrExpr value) => 1 + IrPurity.Operands(value).Sum(Nodes);
 
   /// <summary>An integer of 32 bits or fewer as the <c>u32</c> of its low 32 bits.</summary>

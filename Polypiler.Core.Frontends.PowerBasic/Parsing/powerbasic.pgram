@@ -383,7 +383,7 @@ ShiftOps[List<PbOperation>]: (o=SHIFT x=&&(B9) { new PbOperation(this.ShiftOpera
 InTail[List<PbInitElement>]:
     | 'IN' '{' f=&&(InElement) r=(',' e=&&(InElement) { e })* &&'}' { Gathered(f, r) }
     | 'IN' a=B8 'TO' b=&&(B8) { [new PbInitElement(a, b, null)] }
-InElement[PbInitElement]: a=&&(B8) b=('TO' e=&&(B8) { e })? { new PbInitElement(a, b, null) }
+InElement[PbInitElement]: a=&&(Expression) b=('TO' e=&&(Expression) { e })? { new PbInitElement(a, b, null) }
 AddOps[List<PbOperation>]: (o=('+' | '-') x=&&(B10) { new PbOperation(o.Text, x) })+
 ModOps[List<PbOperation>]: ('MOD' x=&&(B11) { new PbOperation("MOD", x) })+
 IntDivOps[List<PbOperation>]: ('\\' x=&&(B12) { new PbOperation("\\", x) })+

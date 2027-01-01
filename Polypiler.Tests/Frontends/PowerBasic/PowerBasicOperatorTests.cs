@@ -80,6 +80,78 @@ public sealed class PowerBasicOperatorTests {
   public void ACompoundAssignmentOfTheResult_ReadsIt(string program, string expected)
     => Assert.That(Run(program), Is.EqualTo(expected));
 
+  /// <summary>A nullable (#4208) is an operand and a target of the operators: what it holds, error 5 where it is empty.</summary>
+  [TestCase("DIM m AS INTEGER?, e AS INTEGER?, i AS INTEGER, k AS LONG\nm = 5\ni = 3\nk = 70000\nm += 2\nPRINT m ?? 0\nm -= 1\nPRINT m ?? 0\nm *= 3\nPRINT m ?? 0\nm \\= 2\nPRINT m ?? 0\n", " 7\n 6\n 18\n 9")]
+  [TestCase("DIM m AS INTEGER?, e AS INTEGER?, i AS INTEGER, k AS LONG\nm = 5\ni = 3\nk = 70000\ni += m\nPRINT i\ni -= m ?? 9\nPRINT i\ni += e ?? 9\nPRINT i\n", " 8\n 3\n 12")]
+  [TestCase("DIM m AS INTEGER?, e AS INTEGER?, i AS INTEGER, k AS LONG\nm = 5\ni = 3\nk = 70000\nON ERROR GOTO H\ni += e\nPRINT i\nEND\nH:\nPRINT \"err\"; ERR\nRESUME NEXT\n", "err 5\n 3")]
+  [TestCase("DIM m AS INTEGER?, e AS INTEGER?, i AS INTEGER, k AS LONG\nm = 5\ni = 3\nk = 70000\nm <<= 2\nPRINT m ?? 0\nm >>= 1\nPRINT m ?? 0\nm <<>= 3\nPRINT m ?? 0\nm <>>= 5\nPRINT m ?? 0\nm >>>= 1\nPRINT m ?? 0\n", " 20\n 10\n 80\n-32766\n 16385")]
+  [TestCase("DIM m AS INTEGER?, e AS INTEGER?, i AS INTEGER, k AS LONG\nm = 5\ni = 3\nk = 70000\nm.Value += 2\nPRINT m ?? 0\ne.Value += 2\nPRINT e ?? 8\n", " 7\n 8")]
+  [TestCase("TYPE R\n A AS INTEGER\n B AS LONG\n S AS STRING * 4\nEND TYPE\nDIM r AS R?, z AS R?, q AS R\nq.A = 6\nq.B = 70000\nr = q\nr.Value.A += 2\nPRINT r?.A\nq.B <<= 1\nPRINT q.B\n", " 8\n 140000")]
+  [TestCase("DIM m AS INTEGER?, e AS INTEGER?, i AS INTEGER, k AS LONG\nm = 5\ni = 3\nk = 70000\nON ERROR GOTO H\nPRINT e << 2\nPRINT \"z\"\nPRINT 1 << e\nEND\nH:\nPRINT \"err\"; ERR\nRESUME NEXT\n", "err 5\nz\nerr 5")]
+  [TestCase("DIM m AS INTEGER?, e AS INTEGER?, i AS INTEGER, k AS LONG\nm = 5\ni = 3\nk = 70000\nPRINT (m ?? 1) << 3; (e ?? 1) << 3\n", " 40  8")]
+  [TestCase("DIM m AS INTEGER?, e AS INTEGER?, i AS INTEGER, k AS LONG\nm = 5\ni = 3\nk = 70000\nPRINT (e ?? k) << 3; (e ?? -1) >>> 3; (m ?? k) >>> 1; (m ?? -7&) >>> 1\n", " 560000  8191  2  2")]
+  [TestCase("DIM d AS DWORD?, w AS WORD?, b AS BYTE?, l AS LONG?, qq AS QUAD?, s AS SINGLE?\nd = 4000000000\nw = 40000\nb = 200\nl = -5\nqq = -9\ns = 2.5\nPRINT d <<> 5; w <<> 5; b <<> 5; l <<> 5; qq <<> 5\nPRINT d <>> 5; w <>> 5; b <>> 5; l <>> 5; qq <>> 5\n", " 3445948445  34835  25 -129 -257\n 125000000  1250  70 -536870913 -4611686018427387905")]
+  [TestCase("DIM d AS DWORD?, w AS WORD?, b AS BYTE?, l AS LONG?, qq AS QUAD?, s AS SINGLE?\nd = 4000000000\nw = 40000\nb = 200\nl = -5\nqq = -9\ns = 2.5\nPRINT (d ?? 1) <<> 5; (w ?? 1) <<> 5; (b ?? 1) <<> 5; (l ?? 1) <<> 5; (b ?? 300) <<> 5\n", " 3445948445  1280000  6400 -129  6400")]
+  [TestCase("TYPE R\n A AS INTEGER\n B AS LONG\n S AS STRING * 4\nEND TYPE\nDIM r AS R?, z AS R?, q AS R\nq.A = 6\nq.B = 70000\nr = q\nPRINT r?.A << 2; r?.B <<> 9; z?.A << 2; (z?.B ?? -1) >>> 30\n", " 24  35840000  0  3")]
+  [TestCase("DIM d AS DWORD?, w AS WORD?, b AS BYTE?, l AS LONG?, qq AS QUAD?, s AS SINGLE?\nd = 4000000000\nw = 40000\nb = 200\nl = -5\nqq = -9\ns = 2.5\nPRINT (d ?? 1 XOR 5) <<> 7; ((w ?? 1) AND 255) <<> 7; ((b ?? 1) OR 1) <<> 7; ((l ?? 1) XOR 3) >>> 7\n", " 898891895  8192  25728  33554431")]
+  [TestCase("a?? = 40000\nPRINT a??<<1; a?? << 1; a??>>1; a??>>>1\na??<<=1\nPRINT a??\na?? += 1\nPRINT a??\na??+=1\nPRINT a??\n", " 14464  14464  20000  20000\n 14464\n 14465\n 14466")]
+  [TestCase("DIM m AS INTEGER?, e AS INTEGER?, i AS INTEGER, k AS LONG\nm = 5\ni = 3\nk = 70000\nPRINT m ??1<<2\nPRINT e ?? i<<2\n", " 5\n 12")]
+  [TestCase("DIM m AS INTEGER?, e AS INTEGER?, i AS INTEGER, k AS LONG\nm = 5\ni = 3\nk = 70000\nPRINT m??<<2\n", " 0")]
+  public void ANullable_IsShiftedAndCompounded(string program, string expected)
+    => Assert.That(Run(program), Is.EqualTo(expected));
+
+  /// <summary>The ternary (#4198) and the operators within each other.</summary>
+  [TestCase("DIM m AS INTEGER?, e AS INTEGER?, i AS INTEGER, k AS LONG\nm = 5\ni = 3\nk = 70000\nPRINT IF(i = 3, 1, 2) << 4; IF(i = 4, 1, 70000) <<> 4; 1 << IF(i = 3, 4, 5)\n", " 16  1120000  16")]
+  [TestCase("DIM m AS INTEGER?, e AS INTEGER?, i AS INTEGER, k AS LONG\nm = 5\ni = 3\nk = 70000\nPRINT IF(i = 3, i << 2, i >> 1); IF(i << 1 = 6, 1, 0); IF(i IN 1 TO 5, 8, 9)\n", " 12  1  8")]
+  [TestCase("b? = 200\nw?? = 50000\nd??? = 4000000000\nn% = -3\nPRINT IF(n% < 0, b?, w??) <<> 3; IF(n% < 0, w??, n%) >>> 3; IF(n% < 0, d???, n%) >> 3; IF(n% > 0, b?, b?) << 3\n", " 1600  6250  500000000  64")]
+  [TestCase("w?? = 50000\nn% = -3\nPRINT (w?? XOR IF(n% < 0, 1, 2)) <<> 3; (IF(n% < 0, n%, 2) XOR w??) >>> 3\n", " 400008  536864661")]
+  [TestCase("x# = 2.6\nn% = 1\nPRINT IF(n% = 1, x#, n%) << 2; IF(n% = 0, x#, n%) << 2\n", " 12  4")]
+  [TestCase("DIM m AS INTEGER?, e AS INTEGER?, i AS INTEGER, k AS LONG\nm = 5\ni = 3\nk = 70000\nDIM x = IF(i = 3, i << 2, k)\nPRINT x\nDIM y = IF(i = 3, 1, 2) << 3\ny = 1.5\nPRINT y\n", " 12\n 2")]
+  [TestCase("%N = IF(1, 3, 4) << 2\nDIM a%(%N)\nPRINT UBOUND(a%); %N\n", " 12  12")]
+  [TestCase("PRINT A%(3); B&(1)\nFUNCTION A%(BYVAL n%)\n FUNCTION = n%\n FUNCTION += 2\n FUNCTION <<= IF(n% = 3, 2, 1)\nEND FUNCTION\nFUNCTION B&(BYVAL n%) = IF(n% IN {1, 2}, n% << 18, 0)\n", " 20  0")]
+  public void ATernary_IsShiftedAndShifts(string program, string expected)
+    => Assert.That(Run(program), Is.EqualTo(expected));
+
+  /// <summary>The type of a <c>??</c> is asked for while the operands before it wait for their temporaries, which stay.</summary>
+  [TestCase("DIM m AS INTEGER?, e AS INTEGER?, i AS INTEGER, k AS LONG\nm = 5\ni = 3\nk = 70000\nPRINT (F%(i) XOR (m ?? 3)) << 2; i\nFUNCTION F%(x AS INTEGER)\n PRINT \"f\"; x\n x = x + 1\n F% = x\nEND FUNCTION\nFUNCTION G%(BYVAL x AS INTEGER)\n PRINT \"g\"; x\n G% = x\nEND FUNCTION\n", "f 3\n 4  4")]
+  [TestCase("DIM m AS INTEGER?, e AS INTEGER?, i AS INTEGER, k AS LONG\nm = 5\ni = 3\nk = 70000\nPRINT (F%(i + 1) XOR (m ?? 3)) << 2; i\nFUNCTION F%(x AS INTEGER)\n PRINT \"f\"; x\n x = x + 1\n F% = x\nEND FUNCTION\nFUNCTION G%(BYVAL x AS INTEGER)\n PRINT \"g\"; x\n G% = x\nEND FUNCTION\n", "f 4\n 0  3")]
+  [TestCase("DIM m AS INTEGER?, e AS INTEGER?, i AS INTEGER, k AS LONG\nm = 5\ni = 3\nk = 70000\nPRINT (F%(i + 1) XOR (e ?? G%(7))) << G%(2); i\nFUNCTION F%(x AS INTEGER)\n PRINT \"f\"; x\n x = x + 1\n F% = x\nEND FUNCTION\nFUNCTION G%(BYVAL x AS INTEGER)\n PRINT \"g\"; x\n G% = x\nEND FUNCTION\n", "f 4\ng 7\ng 2\n 8  3")]
+  [TestCase("DIM m AS INTEGER?, e AS INTEGER?, i AS INTEGER, k AS LONG\nm = 5\ni = 3\nk = 70000\nPRINT IF(i = 3, F%(i + 1) << G%(1), G%(9))\nPRINT IF(i = 4, F%(i + 1) << G%(1), G%(9))\nFUNCTION F%(x AS INTEGER)\n PRINT \"f\"; x\n x = x + 1\n F% = x\nEND FUNCTION\nFUNCTION G%(BYVAL x AS INTEGER)\n PRINT \"g\"; x\n G% = x\nEND FUNCTION\n", "f 4\ng 1\n 10\ng 9\n 9")]
+  [TestCase("DIM m AS INTEGER?, e AS INTEGER?, i AS INTEGER, k AS LONG\nm = 5\ni = 3\nk = 70000\nPRINT F%(i + 1) + ((z% XOR (m ?? 3)) << 1)\nFUNCTION F%(x AS INTEGER)\n PRINT \"f\"; x\n x = x + 1\n F% = x\nEND FUNCTION\nFUNCTION G%(BYVAL x AS INTEGER)\n PRINT \"g\"; x\n G% = x\nEND FUNCTION\n", "f 4\n 15")]
+  [TestCase("DIM m AS INTEGER?, e AS INTEGER?, i AS INTEGER, k AS LONG\nm = 5\ni = 3\nk = 70000\nPRINT F%(i + 1) + (ABS(m ?? F%(i + 5)) >>> 1)\nFUNCTION F%(x AS INTEGER)\n PRINT \"f\"; x\n x = x + 1\n F% = x\nEND FUNCTION\nFUNCTION G%(BYVAL x AS INTEGER)\n PRINT \"g\"; x\n G% = x\nEND FUNCTION\n", "f 4\n 7")]
+  public void AnOperandBeforeACoalescedOne_KeepsItsTemporary(string program, string expected)
+    => Assert.That(Run(program), Is.EqualTo(expected));
+
+  /// <summary>An element of an <c>IN</c> list is a whole expression, a range between two of them too.</summary>
+  [TestCase("DIM m AS INTEGER?, e AS INTEGER?, i AS INTEGER, k AS LONG\nm = 5\ni = 3\nk = 70000\nIF m IN 1 TO 9 THEN PRINT \"y\" ELSE PRINT \"n\"\nIF m IN {1, 2, 7 TO 9} THEN PRINT \"y\" ELSE PRINT \"n\"\n", "y\nn")]
+  [TestCase("DIM m AS INTEGER?, e AS INTEGER?, i AS INTEGER, k AS LONG\nm = 5\ni = 3\nk = 70000\nIF (e ?? 4) IN 1 TO 9 THEN PRINT \"y\" ELSE PRINT \"n\"\nIF i IN {m, e ?? 3} THEN PRINT \"y\" ELSE PRINT \"n\"\n", "y\ny")]
+  [TestCase("DIM m AS INTEGER?, e AS INTEGER?, i AS INTEGER, k AS LONG\nm = 5\ni = 3\nk = 70000\nIF i IN 1 TO 3 ANDALSO m IN {5} THEN PRINT \"y\" ELSE PRINT \"n\"\nIF i IN 4 TO 9 ORELSE m IN {5} THEN PRINT \"y\" ELSE PRINT \"n\"\nIF i IN 4 TO 9 ANDALSO e IN {5} THEN PRINT \"y\" ELSE PRINT \"n\"\n", "y\ny\nn")]
+  [TestCase("TYPE R\n A AS INTEGER\n B AS LONG\n S AS STRING * 4\nEND TYPE\nDIM r AS R?, z AS R?, q AS R\nq.A = 6\nq.B = 70000\nr = q\nIF r?.A IN 1 TO 9 THEN PRINT \"y\" ELSE PRINT \"n\"\nIF z?.A IN {0} THEN PRINT \"y\" ELSE PRINT \"n\"\n", "y\ny")]
+  [TestCase("DIM m AS INTEGER?, e AS INTEGER?, i AS INTEGER, k AS LONG\nm = 5\ni = 3\nk = 70000\nIF i IN {1 OR 2, 9} THEN PRINT \"y\" ELSE PRINT \"n\"\n", "y")]
+  [TestCase("DIM m AS INTEGER?, e AS INTEGER?, i AS INTEGER, k AS LONG\nm = 5\ni = 3\nk = 70000\nIF -1 IN {i = 3, 9} THEN PRINT \"y\" ELSE PRINT \"n\"\n", "y")]
+  [TestCase("DIM m AS INTEGER?, e AS INTEGER?, i AS INTEGER, k AS LONG\nm = 5\ni = 3\nk = 70000\nIF i IN {NOT 1, 9} THEN PRINT \"y\" ELSE PRINT \"n\"\n", "n")]
+  [TestCase("DIM m AS INTEGER?, e AS INTEGER?, i AS INTEGER, k AS LONG\nm = 5\ni = 3\nk = 70000\nIF i IN {1 TO 2 OR 4} THEN PRINT \"y\" ELSE PRINT \"n\"\n", "y")]
+  [TestCase("DIM m AS INTEGER?, e AS INTEGER?, i AS INTEGER, k AS LONG\nm = 5\ni = 3\nk = 70000\nIF i IN {1 AND 1 TO 2 OR 4, 9} THEN PRINT \"y\" ELSE PRINT \"n\"\n", "y")]
+  [TestCase("DIM m AS INTEGER?, e AS INTEGER?, i AS INTEGER, k AS LONG\nm = 5\ni = 3\nk = 70000\nIF i IN {e ?? 1 TO e ?? 5} THEN PRINT \"y\" ELSE PRINT \"n\"\n", "y")]
+  [TestCase("DIM m AS INTEGER?, e AS INTEGER?, i AS INTEGER, k AS LONG\nm = 5\ni = 3\nk = 70000\nIF i IN {i IN {3}, 9} THEN PRINT \"y\" ELSE PRINT \"n\"\nIF -1 IN {i IN {3}, 9} THEN PRINT \"y\" ELSE PRINT \"n\"\n", "n\ny")]
+  [TestCase("DIM m AS INTEGER?, e AS INTEGER?, i AS INTEGER, k AS LONG\nm = 5\ni = 3\nk = 70000\nIF i IN {i > 2 ANDALSO 1, 3} THEN PRINT \"y\" ELSE PRINT \"n\"\n", "y")]
+  public void AnElementOfIn_IsAnExpression(string program, string expected)
+    => Assert.That(Run(program), Is.EqualTo(expected));
+
+  /// <summary><c>ABS</c> and <c>SGN</c> evaluate an operand with an effect once, in its place.</summary>
+  [TestCase("DIM m AS INTEGER?, e AS INTEGER?, i AS INTEGER, k AS LONG\nm = 5\ni = 3\nk = 70000\nPRINT ABS(F%(i + 5))\nPRINT ABS(F%(i))\nFUNCTION F%(x AS INTEGER)\n PRINT \"f\"; x\n x = x + 1\n F% = x\nEND FUNCTION\nFUNCTION G%(BYVAL x AS INTEGER)\n PRINT \"g\"; x\n G% = x\nEND FUNCTION\n", "f 8\n 9\nf 3\n 4")]
+  [TestCase("DIM m AS INTEGER?, e AS INTEGER?, i AS INTEGER, k AS LONG\nm = 5\ni = 3\nk = 70000\nPRINT ABS(IF(i = 3, F%(i + 5), 2))\nFUNCTION F%(x AS INTEGER)\n PRINT \"f\"; x\n x = x + 1\n F% = x\nEND FUNCTION\nFUNCTION G%(BYVAL x AS INTEGER)\n PRINT \"g\"; x\n G% = x\nEND FUNCTION\n", "f 8\n 9")]
+  [TestCase("DIM m AS INTEGER?, e AS INTEGER?, i AS INTEGER, k AS LONG\nm = 5\ni = 3\nk = 70000\nPRINT F%(i + 1) + (ABS(e ?? F%(i + 5)) >>> 1)\nFUNCTION F%(x AS INTEGER)\n PRINT \"f\"; x\n x = x + 1\n F% = x\nEND FUNCTION\nFUNCTION G%(BYVAL x AS INTEGER)\n PRINT \"g\"; x\n G% = x\nEND FUNCTION\n", "f 4\nf 8\n 9")]
+  [TestCase("DIM m AS INTEGER?, e AS INTEGER?, i AS INTEGER, k AS LONG\nm = 5\ni = 3\nk = 70000\nPRINT SGN(F%(i + 5)); SGN(-F%(i)); SGN(F%(-1))\nFUNCTION F%(x AS INTEGER)\n PRINT \"f\"; x\n x = x + 1\n F% = x\nEND FUNCTION\nFUNCTION G%(BYVAL x AS INTEGER)\n PRINT \"g\"; x\n G% = x\nEND FUNCTION\n", "f 8\n 1 f 3\n-1 f-1\n 0")]
+  [TestCase("DIM m AS INTEGER?, e AS INTEGER?, i AS INTEGER, k AS LONG\nm = 5\ni = 3\nk = 70000\nPRINT G%(1) + ABS(G%(-2)) + G%(3)\nPRINT G%(1) + SGN(G%(-2)) * G%(3)\nFUNCTION F%(x AS INTEGER)\n PRINT \"f\"; x\n x = x + 1\n F% = x\nEND FUNCTION\nFUNCTION G%(BYVAL x AS INTEGER)\n PRINT \"g\"; x\n G% = x\nEND FUNCTION\n", "g 1\ng-2\ng 3\n 6\ng 1\ng-2\ng 3\n-2")]
+  [TestCase("DIM m AS INTEGER?, e AS INTEGER?, i AS INTEGER, k AS LONG\nm = 5\ni = 3\nk = 70000\nDO\n i += 1\nLOOP UNTIL ABS(G%(-i)) > 5\nPRINT i\nDO WHILE ABS(G%(i - 9)) > 1\n i += 1\n IF i = 7 THEN ITERATE DO\nLOOP\nPRINT i\nFUNCTION F%(x AS INTEGER)\n PRINT \"f\"; x\n x = x + 1\n F% = x\nEND FUNCTION\nFUNCTION G%(BYVAL x AS INTEGER)\n PRINT \"g\"; x\n G% = x\nEND FUNCTION\n", "g-4\ng-5\ng-6\n 6\ng-3\ng-2\ng-1\n 8")]
+  [TestCase("DIM m AS INTEGER?, e AS INTEGER?, i AS INTEGER, k AS LONG\nm = 5\ni = 3\nk = 70000\nFOR j% = ABS(G%(-1)) TO ABS(G%(-3)) STEP SGN(G%(4))\n PRINT j%\nNEXT\nSELECT CASE ABS(G%(-3))\nCASE 1, 3\n PRINT \"three\"\nEND SELECT\nFUNCTION F%(x AS INTEGER)\n PRINT \"f\"; x\n x = x + 1\n F% = x\nEND FUNCTION\nFUNCTION G%(BYVAL x AS INTEGER)\n PRINT \"g\"; x\n G% = x\nEND FUNCTION\n", "g-1\ng-3\ng 4\n 1\n 2\n 3\ng-3\nthree")]
+  [TestCase("DIM m AS INTEGER?, e AS INTEGER?, i AS INTEGER, k AS LONG\nm = 5\ni = 3\nk = 70000\nDIM a%(5)\na%(ABS(G%(-2))) = SGN(G%(-7))\nPRINT a%(2)\na%(ABS(G%(-2))) += ABS(G%(-7))\nPRINT a%(2)\nPRINT ABS(ABS(G%(-4)) - G%(9))\nFUNCTION F%(x AS INTEGER)\n PRINT \"f\"; x\n x = x + 1\n F% = x\nEND FUNCTION\nFUNCTION G%(BYVAL x AS INTEGER)\n PRINT \"g\"; x\n G% = x\nEND FUNCTION\n", "g-2\ng-7\n-1\ng-2\ng-2\ng-7\n 6\ng-4\ng 9\n 5")]
+  [TestCase("DIM m AS INTEGER?, e AS INTEGER?, i AS INTEGER, k AS LONG\nm = 5\ni = 3\nk = 70000\nIF i = 4 ANDALSO ABS(G%(-1)) = 1 THEN PRINT \"y\"\nIF ABS(G%(-1)) = 1 ORELSE SGN(G%(-2)) = 1 THEN PRINT \"z\"\nPRINT IF(i = 3, ABS(G%(-6)), SGN(G%(5)))\nFUNCTION F%(x AS INTEGER)\n PRINT \"f\"; x\n x = x + 1\n F% = x\nEND FUNCTION\nFUNCTION G%(BYVAL x AS INTEGER)\n PRINT \"g\"; x\n G% = x\nEND FUNCTION\n", "g-1\nz\ng-6\n 6")]
+  [TestCase("DIM m AS INTEGER?, e AS INTEGER?, i AS INTEGER, k AS LONG\nm = 5\ni = 3\nk = 70000\nPRINT F%(i) + ABS(F%(i)) + F%(i); i\nFUNCTION F%(x AS INTEGER)\n PRINT \"f\"; x\n x = x + 1\n F% = x\nEND FUNCTION\nFUNCTION G%(BYVAL x AS INTEGER)\n PRINT \"g\"; x\n G% = x\nEND FUNCTION\n", "f 3\nf 4\nf 5\n 15  6")]
+  public void AbsAndSgn_EvaluateTheirOperandOnce(string program, string expected)
+    => Assert.That(Run(program), Is.EqualTo(expected));
+
   [TestCase("n% = 1\nn% <<<= 1\n", "'<<<=' was removed in pb36: write '<<=' (it is the same shift)")]
   [TestCase("n% = 1\nn% |= 2\n", "'|=' was removed in pb36: write target = target OR value")]
   [TestCase("a% = 1 : b% = 2\nPRINT a% | b%\n", "'|' was removed in pb36: write OR")]
@@ -88,6 +160,10 @@ public sealed class PowerBasicOperatorTests {
   [TestCase("FUNCTION F%\n  F% = 2\nEND FUNCTION\nDIM a%(2)\na%(1) -= F%\n", "'-=' takes a bare procedure name only on an EVENT, and 'the target' is not one: write F() to use its result, or CODEPTR32(F) for its address")]
   [TestCase("FUNCTION F%\n  F% = 2\nEND FUNCTION\nn% = 1\nn% += (F%)\n", "'+=' takes a bare procedure name only on an EVENT, and 'n%' is not one: write F() to use its result, or CODEPTR32(F) for its address")]
   [TestCase("PRINT \"a\" << 1\n", "type mismatch")]
+  [TestCase("n% = 1\nn% -= NOTHING\n", "NOTHING is only valid assigned to a nullable")]
+  [TestCase("n% = 1\nIF n% IN {} THEN PRINT 1\n", "syntax error")]
+  [TestCase("n% = 1\nIF n% IN {1, 2,} THEN PRINT 1\n", "syntax error")]
+  [TestCase("DIM e AS INTEGER?\nIF 3 IN 1 TO e ?? 2 THEN PRINT 1\n", "'??' needs a nullable on its left")]
   [TestCase("FUNCTION += 1\n", "FUNCTION = stands only in a FUNCTION")]
   public void AWrongOperator_IsRefused(string program, string message) {
     var result = Import(program, "pb36");

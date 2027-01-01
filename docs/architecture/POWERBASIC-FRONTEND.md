@@ -175,7 +175,8 @@ gives 0 or -1 by the sign and is logical for `BYTE`, `WORD` and `DWORD`, and a n
 large unsigned one. Constants are folded, so `DIM a%(1 << 3)` has a constant bound; plain operands stand in
 the result as often as it needs them, any other is an argument of a helper (`PlyShl`, `PlyShr`, `PlySar`,
 `PlyRol`), which keeps it evaluated once and in its place. `x IN lo TO hi` becomes `(x >= lo) AND (x <= hi)` and `x IN {a, lo TO hi}` the
-`OR` of a test per element. An `IN` without braces or `TO` stays `REPLACE`'s.
+`OR` of a test per element, each element a whole expression (`x IN {m ?? 1, a OR b}`); a bound without braces
+ends before `??`, `AND` and `OR`. An `IN` without braces or `TO` stays `REPLACE`'s.
 
 The pb36 ternary `IF(c, a, b)` (#4198, "Ternary IF()") is an expression of the arms' common type - the
 binder's widest of two numbers, `STRING` of two strings, an error when they are mixed - that evaluates
