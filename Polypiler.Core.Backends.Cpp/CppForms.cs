@@ -340,7 +340,9 @@ internal sealed partial class CppForms {
   private void Exchange(CppSwap swap) {
     foreach (var place in new[] { swap.First, swap.Second }) {
       var form = this.Visit(place);
+      // std::swap takes the place itself, not what a move gives of it.
       this._taken.Remove((this._function, place));
+      this._last.Remove((this._function, place));
       switch (place) {
         case IrLocalRef { Local: var local }:
           this.Replace(local);
