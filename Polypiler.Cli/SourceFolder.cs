@@ -22,17 +22,16 @@ public static class SourceFolder {
   /// <param name="folder">The full path of the folder.</param>
   /// <param name="extensions">The extensions of the language, each with its dot; their case does not matter.</param>
   /// <param name="excluded">Globs of what to leave out, see <see cref="Matches"/>.</param>
-  /// <param name="output">The full path of the output directory, whose files are no sources when it lies in the folder.</param>
+  /// <param name="output">The full path of the output directory, whose files are no sources when it lies in the folder; <see langword="null"/> where nothing is written.</param>
   /// <returns>The full paths.</returns>
   /// <exception cref="IOException">A folder cannot be read.</exception>
   /// <exception cref="UnauthorizedAccessException">A folder may not be read.</exception>
-  public static IReadOnlyList<string> Files(string folder, IReadOnlyList<string> extensions, IReadOnlyList<string> excluded, string output) {
+  public static IReadOnlyList<string> Files(string folder, IReadOnlyList<string> extensions, IReadOnlyList<string> excluded, string? output) {
     ArgumentNullException.ThrowIfNull(folder);
     ArgumentNullException.ThrowIfNull(extensions);
     ArgumentNullException.ThrowIfNull(excluded);
-    ArgumentNullException.ThrowIfNull(output);
     var root = RealPath(folder) + Path.DirectorySeparatorChar;
-    var written = Path.TrimEndingDirectorySeparator(Path.GetFullPath(output));
+    var written = output is null ? null : Path.TrimEndingDirectorySeparator(Path.GetFullPath(output));
     var found = new List<string>();
     var pending = new Stack<string>([Path.GetFullPath(folder)]);
     while (pending.TryPop(out var directory))

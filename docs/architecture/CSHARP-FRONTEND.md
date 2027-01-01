@@ -71,7 +71,8 @@ for `Microsoft.NET.Sdk`; `translate` does both, for several files or a folder
 ([docs/cli/translate.md](../cli/translate.md)). `CSharpProject.Read` reads a `.csproj` without MSBuild and
 gives its files and `CSharpImportOptions`; `CSharpImportOptions.Entries` names types and members, and
 `Entries/` blanks out every declaration they do not need before the files are compiled, so that what stays
-keeps its place. An error is at the path, line and column of its own file. The files hold static classes, each in one part or several,
+keeps its place. `CSharpFunctions` lists the members with code and imports any of them alone in the same way,
+for [`polypiler check`](../cli/check.md). An error is at the path, line and column of its own file. The files hold static classes, each in one part or several,
 beside or nested in one another, and supporting types, whose classes may have several parts too, beside or inside them and one another, or types alone. Namespaces and `using` directives are resolved by Roslyn.
 
 The host class is the one the first entry names, else the first static class that is public, with every class around it, or the first

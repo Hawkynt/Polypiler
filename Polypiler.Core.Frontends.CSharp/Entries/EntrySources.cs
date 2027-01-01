@@ -30,16 +30,33 @@ internal static class EntrySources {
   public static Needed Of(IReadOnlyList<CSharpSource> files, CSharpImportOptions options, Func<IReadOnlyList<CSharpSource>, IReadOnlyList<string>, CSharpCompilation> compile) {
     var usings = SourceFiles.Usings(options);
     var compilation = compile(files, usings);
-    var types = compilation.SyntaxTrees.SelectMany(tree => tree.GetRoot().DescendantNodes(node => node is CompilationUnitSyntax or BaseNamespaceDeclarationSyntax or TypeDeclarationSyntax))
-      .Where(node => node is BaseTypeDeclarationSyntax and not ExtensionBlockDeclarationSyntax or DelegateDeclarationSyntax).ToLookup(FullName, StringComparer.Ordinal);
-    var entries = options.Entries.SelectMany(entry => Symbols(entry, types, compilation)).ToList();
-    var reached = Reachability.Of(compilation, entries);
+    return Of(files, new SourceModels(compilation), usings, Entries(compilation, options.Entries), compile);
+  }
+
+  /// <summary>Leaves out what symbols do not need.</summary>
+  /// <param name="files">The files.</param>
+  /// <param name="models">The files and the usings as <paramref name="compile"/> makes them.</param>
+  /// <param name="usings">What every file uses.</param>
+  /// <param name="entries">The symbols, at least one.</param>
+  /// <param name="compile">Makes the compilation of files and usings.</param>
+  public static Needed Of(IReadOnlyList<CSharpSource> files, SourceModels models, IReadOnlyList<string> usings, IReadOnlyList<ISymbol> entries, Func<IReadOnlyList<CSharpSource>, IReadOnlyList<string>, CSharpCompilation> compile) {
+    var reached = Reachability.Of(models, entries);
     var left = new List<CSharpSource>();
     for (var index = 0; index < files.Count; ++index)
-      if (Without(compilation.SyntaxTrees[index], reached) is { } text)
+      if (Without(models, models.Compilation.SyntaxTrees[index], reached) is { } text)
         left.Add(files[index] with { Text = text });
 
     return WithoutUsings(left, usings, (entries[0] as INamedTypeSymbol ?? entries[0].ContainingType).ToDisplayString(), compile);
+  }
+
+  /// <summary>The symbols that entries name.</summary>
+  /// <param name="compilation">The files.</param>
+  /// <param name="entries">The entries.</param>
+  /// <exception cref="ArgumentException">An entry names nothing, or types of several names.</exception>
+  public static IReadOnlyList<ISymbol> Entries(CSharpCompilation compilation, IReadOnlyList<string> entries) {
+    var types = compilation.SyntaxTrees.SelectMany(tree => tree.GetRoot().DescendantNodes(node => node is CompilationUnitSyntax or BaseNamespaceDeclarationSyntax or TypeDeclarationSyntax))
+      .Where(node => node is BaseTypeDeclarationSyntax and not ExtensionBlockDeclarationSyntax or DelegateDeclarationSyntax).ToLookup(FullName, StringComparer.Ordinal);
+    return [.. entries.SelectMany(entry => Symbols(entry, types, compilation))];
   }
 
   /// <summary>The name of a declared type with its namespaces and the types around it, <c>N.Outer.Inner</c>.</summary>
@@ -71,9 +88,9 @@ internal static class EntrySources {
   }
 
   /// <summary>The text of a file with blanks for what is not needed, or <see langword="null"/> where nothing of it is.</summary>
-  private static string? Without(SyntaxTree tree, Reachability reached) {
+  private static string? Without(SourceModels models, SyntaxTree tree, Reachability reached) {
     var root = tree.GetCompilationUnitRoot();
-    var model = reached.Model(tree);
+    var model = models.Of(tree);
     var unneeded = new List<SyntaxNode>(root.AttributeLists);
     var kept = root.Usings.Any(used => used.GlobalKeyword.RawKind != 0);
     Members(root.Members);

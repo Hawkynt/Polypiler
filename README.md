@@ -162,7 +162,7 @@ There is no stable release yet. Dated nightly prereleases carry self-contained `
 
 ## 🚀 Quick start
 
-One public command name is planned: `polypiler`. Today it has four working commands: the `translate` prototype below, [`verify`](#verify-a-generated-directory), [`capabilities`](#see-what-is-supported) and `targets` (the target backends and their dialect profiles as JSON); `polypiler help exit-codes` prints [the exit-code table](docs/cli/exit-codes.md). Every other example in this section establishes the product interface and **will not run until the corresponding features have been implemented and verified.**
+One public command name is planned: `polypiler`. Today it has five working commands: the `translate` prototype below, [`check`](docs/cli/check.md) (which functions of a folder or project translate, and what blocks the others), [`verify`](#verify-a-generated-directory), [`capabilities`](#see-what-is-supported) and `targets` (the target backends and their dialect profiles as JSON); `polypiler help exit-codes` prints [the exit-code table](docs/cli/exit-codes.md). Every other example in this section establishes the product interface and **will not run until the corresponding features have been implemented and verified.**
 
 ### Run the prototype: a small C# algorithm to a JavaScript module
 

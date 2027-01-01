@@ -284,19 +284,26 @@ public sealed partial class TranslateCommand : ICliCommand {
   /// <param name="command">The command to add the symbols to.</param>
   public void Configure(Command command) {
     ArgumentNullException.ThrowIfNull(command);
-    command.Arguments.Add(new Argument<string[]>(Operand) { Description = "the source files, and folders whose files of the source language are read, at any depth", Arity = ArgumentArity.OneOrMore });
+    command.Arguments.Add(Sources());
+    foreach (var option in this.AllOptions())
+      command.Options.Add(Declared(option));
+
+    OptionRules.RequiredUnless(command, command.Options.First(option => option.Name == To), command.Options.First(option => option.Name == DumpIr));
+  }
+
+  /// <summary>The operands, which name what to read.</summary>
+  private static Argument<string[]> Sources() => new(Operand) { Description = "the source files, and folders whose files of the source language are read, at any depth", Arity = ArgumentArity.OneOrMore };
+
+  /// <summary>The languages and the directory, the options of the pipeline and those of every language, each once.</summary>
+  private IEnumerable<OptionSpec> AllOptions() {
     OptionSpec[] required = [
       new(From, Choice(_frontends.Select(frontend => frontend.Name))), new(To, Choice(this._backendsOfThis.Select(backend => backend.Name))), new(Output, "<directory>")
     ];
-    var options = required
+    return required
       .Concat(_pipeline)
       .Concat(_frontends.SelectMany(frontend => frontend.Options))
       .Concat(this._backendsOfThis.SelectMany(backend => backend.Options))
       .DistinctBy(option => option.Name);
-    foreach (var option in options)
-      command.Options.Add(Declared(option));
-
-    OptionRules.RequiredUnless(command, command.Options.First(option => option.Name == To), command.Options.First(option => option.Name == DumpIr));
   }
 
   /// <summary>The option of the command line for an option of the command: a flag, a list or a single value.</summary>
@@ -351,8 +358,38 @@ public sealed partial class TranslateCommand : ICliCommand {
   public int Execute(ParseResult parse, CliContext context) {
     ArgumentNullException.ThrowIfNull(parse);
     ArgumentNullException.ThrowIfNull(context);
+    var operands = Operands(parse);
+    var options = Given(parse);
+    if (!this.Chosen(options, context, out var frontend, out var backend))
+      return (int)ExitCode.UsageError;
+
+    if (Read(operands, frontend, options, context, out var source) is not (int)ExitCode.Success and var unread)
+      return unread;
+
+    var (module, exitCode, caveats) = Imported(source, frontend, options, context, out var needed);
+    if (module is null)
+      return exitCode;
+
+    var file = source.NameOf(module);
+    if (Rewritten(file, module, options, context, backend, ref caveats, out exitCode) is not var (optimized, applications, remarks))
+      return exitCode;
+
+    if (options.TryGetValue(TypeReportOption, out var report) && !WriteTypeReport(report, optimized, frontend.Name, context))
+      return (int)ExitCode.EnvironmentError;
+    if (options.TryGetValue(RemarksOption, out var path) && !WriteReport(path, RemarkReport.Json(remarks), context))
+      return (int)ExitCode.EnvironmentError;
+    if (backend is null)
+      return Dumped(optimized, file, options, context) ? (int)ExitCode.Success : (int)ExitCode.EnvironmentError;
+
+    return Emit(optimized, options, context, backend, new Record(file, needed, frontend.Name, caveats, applications, frontend.ImportBytes is not null, frontend.Recovers) { ProjectFiles = source.ProjectFiles });
+  }
+
+  /// <summary>The operands of a command line.</summary>
+  private static string[] Operands(ParseResult parse) => parse.GetValue((Argument<string[]>)parse.CommandResult.Command.Arguments[0])!;
+
+  /// <summary>The options a command line gives, by their names.</summary>
+  private static Dictionary<string, string> Given(ParseResult parse) {
     var symbol = parse.CommandResult.Command;
-    var operands = parse.GetValue((Argument<string[]>)symbol.Arguments[0])!;
     var options = new Dictionary<string, string>(StringComparer.Ordinal);
     // The options contributed to the command belong to their areas, which read them; the command reads its own.
     foreach (var option in symbol.Options.Where(option => _descriptions.ContainsKey(option.Name)))
@@ -363,58 +400,102 @@ public sealed partial class TranslateCommand : ICliCommand {
           _ => parse.GetValue((Option<string>)option)!
         };
 
-    var frontend = _frontends.FirstOrDefault(candidate => candidate.Name == options[From]);
+    return options;
+  }
+
+  /// <summary>Finds the languages the options name.</summary>
+  /// <returns><see langword="false"/> after the diagnostic that says what is wrong with the options.</returns>
+  private bool Chosen(IReadOnlyDictionary<string, string> options, CliContext context, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Frontend? frontend, out Backend? backend) {
+    backend = null;
+    frontend = _frontends.FirstOrDefault(candidate => candidate.Name == options[From]);
     if (frontend is null)
-      return Refuse(context, $"unknown source language '{options[From]}'; the prototype reads {Listed(_frontends.Select(candidate => candidate.Name))}");
+      return Misused(context, $"unknown source language '{options[From]}'; the prototype reads {Listed(_frontends.Select(candidate => candidate.Name))}");
 
     var backends = this._backendsOfThis;
     // Without --to (only with --dump-ir, which the grammar checks) no backend reads the module.
-    Backend? backend = null;
     if (options.TryGetValue(To, out var target) && (backend = backends.FirstOrDefault(candidate => candidate.Name == target)) is null)
-      return Refuse(context, $"unknown target language '{target}'; the prototype writes {Listed(backends.Select(candidate => candidate.Name))}");
+      return Misused(context, $"unknown target language '{target}'; the prototype writes {Listed(backends.Select(candidate => candidate.Name))}");
 
     // An option that is not required belongs to a source or to a target language, and only to the chosen one.
-    var foreign = options.Keys.FirstOrDefault(option => !_required.Contains(option) && _pipeline.All(pipeline => pipeline.Name != option) && !frontend.Has(option) && backend?.Has(option) != true);
+    var (from, to) = (frontend, backend);
+    var foreign = options.Keys.FirstOrDefault(option => !_required.Contains(option) && _pipeline.All(pipeline => pipeline.Name != option) && !from.Has(option) && to?.Has(option) != true);
     var misuse = foreign is null ? PipelineMisuse(options) ?? frontend.Misuse(options) ?? backend?.Misuse(options)
       : _frontends.Any(candidate => candidate.Has(foreign)) ? $"the option '{foreign}' does not apply to the source language '{frontend.Name}'"
       : backend is null ? $"the option '{foreign}' applies to a target language, and --to names none"
       : $"the option '{foreign}' does not apply to the target language '{backend.Name}'";
-    if (misuse is not null)
-      return Refuse(context, misuse);
+    return misuse is null || Misused(context, misuse);
 
-    CSharpProject? project = null;
-    IReadOnlyList<SourceInput>? inputs;
-    IReadOnlyList<SourceInput> projectFiles = [];
+    static bool Misused(CliContext context, string message) {
+      Refuse(context, message);
+      return false;
+    }
+  }
+
+  /// <summary>What a translation reads.</summary>
+  /// <param name="Project">The project the files are of, or <see langword="null"/>.</param>
+  /// <param name="Inputs">The files, at least one, sorted by name.</param>
+  /// <param name="ProjectFiles">The project files.</param>
+  private sealed record Source(CSharpProject? Project, IReadOnlyList<SourceInput> Inputs, IReadOnlyList<SourceInput> ProjectFiles) {
+
+    /// <summary>What is said about the module: about its file where there is one, and about several together by the name of the module.</summary>
+    public string NameOf(IrModule module) => this.Inputs.Count > 1 ? module.Name : this.Inputs[0].Name;
+
+  }
+
+  /// <summary>Reads what the operands name.</summary>
+  /// <returns>0, or the exit code after the diagnostic that says why there is nothing.</returns>
+  private static int Read(string[] operands, Frontend frontend, IReadOnlyDictionary<string, string> options, CliContext context, out Source source) {
+    source = new(null, [], []);
     if (frontend.ReadsProjects && Array.Exists(operands, IsProject)) {
       if (ProjectMisuse(operands, options) is { } mistake)
         return Refuse(context, mistake);
 
-      (project, inputs, projectFiles, var unread) = ReadProject(operands[0], context);
-      if (project is null)
-        return unread;
-    } else if ((inputs = Inputs(operands, frontend, options, context)) is null) {
-      return (int)ExitCode.EnvironmentError;
+      var (project, files, projectFiles, unread) = ReadProject(operands[0], context);
+      source = new(project, files, projectFiles);
+      return unread;
     }
 
-    var file = inputs[0].Name;
+    if (Inputs(operands, frontend, options, context) is not { } inputs)
+      return (int)ExitCode.EnvironmentError;
+
     if (inputs.Count > 1 && frontend.ImportSet is null && !frontend.ReadsProjects)
-      return Refuse(context, $"the source language '{frontend.Name}' takes one file; '{inputs[1].Name}' is given beside '{file}'");
+      return Refuse(context, $"the source language '{frontend.Name}' takes one file; '{inputs[1].Name}' is given beside '{inputs[0].Name}'");
 
+    source = new(null, inputs, []);
+    return (int)ExitCode.Success;
+  }
+
+  /// <summary>Imports a source.</summary>
+  /// <param name="source">The source.</param>
+  /// <param name="frontend">Its language.</param>
+  /// <param name="options">The options of the command line.</param>
+  /// <param name="context">The context to report to.</param>
+  /// <param name="needed">The files the module was made of.</param>
+  private static (IrModule? Module, int ExitCode, IReadOnlyList<ManifestMessage> Caveats) Imported(Source source, Frontend frontend, IReadOnlyDictionary<string, string> options, CliContext context, out IReadOnlyList<SourceInput> needed) {
     var read = frontend.Decode ?? ReadText;
-    var needed = inputs;
-    var (module, exitCode, caveats) = frontend.ReadsProjects ? ImportCSharp(inputs, project, options, context, out needed)
-      : frontend.ImportSet is not null ? frontend.ImportSet([.. inputs.Select(input => (input.Name, read(input.Bytes)))], options, context)
-      : frontend.ImportBytes is not null ? frontend.ImportBytes(file, inputs[0].Bytes, options, context)
-      : frontend.Import!(file, read(inputs[0].Bytes), options, context);
-    if (module is null)
-      return exitCode;
+    var file = source.Inputs[0].Name;
+    needed = source.Inputs;
+    return frontend.ReadsProjects ? ImportCSharp(source.Inputs, source.Project, options, context, out needed)
+      : frontend.ImportSet is not null ? frontend.ImportSet([.. source.Inputs.Select(input => (input.Name, read(input.Bytes)))], options, context)
+      : frontend.ImportBytes is not null ? frontend.ImportBytes(file, source.Inputs[0].Bytes, options, context)
+      : frontend.Import!(file, read(source.Inputs[0].Bytes), options, context);
+  }
 
-    // What is said about several files together is said about the module.
-    if (inputs.Count > 1)
-      file = module.Name;
-
-    if (UnusedBinding(module, options) is { } unused)
-      return Refuse(context, unused);
+  /// <summary>Runs the shared passes on an imported module.</summary>
+  /// <param name="file">What a note is about.</param>
+  /// <param name="module">The module.</param>
+  /// <param name="options">The options of the command line.</param>
+  /// <param name="context">The context to report to.</param>
+  /// <param name="backend">The target, or <see langword="null"/> for none.</param>
+  /// <param name="caveats">The caveats of the import, and after it those of the target too.</param>
+  /// <param name="exitCode">The exit code when there is no result.</param>
+  /// <returns>The module with what the rules did, or <see langword="null"/> after the diagnostic that says why there is none.</returns>
+  private static (IrModule Module, IReadOnlyList<RuleApplication> Applications, IReadOnlyList<RewriteRemark> Remarks)? Rewritten(string file, IrModule module, IReadOnlyDictionary<string, string> options, CliContext context, Backend? backend, ref IReadOnlyList<ManifestMessage> caveats, out int exitCode) {
+    exitCode = (int)ExitCode.Success;
+    if (UnusedBinding(module, options) is { } unused) {
+      exitCode = Refuse(context, unused);
+      return null;
+    }
 
     // A target without threads writes a monitor as its body, and a volatile field as a plain one (#2362); the neutral IR keeps both.
     if (backend is { KeepsMonitors: false } && IrThreads.Monitors(module) + IrThreads.VolatileMarks(module) > 0) {
@@ -423,18 +504,11 @@ public sealed partial class TranslateCommand : ICliCommand {
       module = IrThreads.Unlocked(module);
     }
 
-    if (!Checked(() => Optimized(file, module, options, context, backend), context, out var optimizedResult))
-      return InternalError;
+    if (Checked(() => Optimized(file, module, options, context, backend), context, out var optimized))
+      return optimized;
 
-    var (optimized, applications, remarks) = optimizedResult;
-    if (options.TryGetValue(TypeReportOption, out var report) && !WriteTypeReport(report, optimized, frontend.Name, context))
-      return (int)ExitCode.EnvironmentError;
-    if (options.TryGetValue(RemarksOption, out var path) && !WriteReport(path, RemarkReport.Json(remarks), context))
-      return (int)ExitCode.EnvironmentError;
-    if (backend is null)
-      return Dumped(optimized, file, options, context) ? (int)ExitCode.Success : (int)ExitCode.EnvironmentError;
-
-    return Emit(optimized, options, context, backend, new Record(file, needed, frontend.Name, caveats, applications, frontend.ImportBytes is not null, frontend.Recovers) { ProjectFiles = projectFiles });
+    exitCode = InternalError;
+    return null;
   }
 
   /// <summary>
@@ -643,7 +717,19 @@ public sealed partial class TranslateCommand : ICliCommand {
   /// Lowers, checks and writes a module; with <c>--explain-opt</c> and the record of a translation,
   /// every change of a target pass is written to the error stream as a note, as the rules are.
   /// </summary>
-  private static int Emit(IrModule module, IReadOnlyDictionary<string, string> options, CliContext context, Backend backend, Record? record = null) {
+  private static int Emit(IrModule module, IReadOnlyDictionary<string, string> options, CliContext context, Backend backend, Record? record = null)
+    => Legalized(module, options, context, backend, record, out var exitCode) is { } legalized ? Written(legalized, options, context, backend) : exitCode;
+
+  /// <summary>A module a backend has checked and can write.</summary>
+  /// <param name="Module">The module.</param>
+  /// <param name="Record">What the manifest records, with the changes of the passes.</param>
+  /// <param name="Rungs">How each function came to be, read before the passes.</param>
+  private sealed record LegalModule(IrModule Module, Record? Record, IReadOnlyDictionary<string, FallbackRung> Rungs);
+
+  /// <summary>Lowers a module for a target and has the backend check it; nothing is written.</summary>
+  /// <returns>The module, or <see langword="null"/> after the diagnostics that say why it cannot be written.</returns>
+  private static LegalModule? Legalized(IrModule module, IReadOnlyDictionary<string, string> options, CliContext context, Backend backend, Record? record, out int exitCode) {
+    exitCode = UnsupportedConstruct;
     // A write the frontend made as written although outside code may pass a frozen Array into it (#3753) is a warning on every backend
     // that does not give the frozen Arrays the module lets out a read-only type: the warning names the gap.
     foreach (var warning in IrFrozenBoundary.Warnings(module, backend.HonoursFrozenBoundary))
@@ -660,7 +746,7 @@ public sealed partial class TranslateCommand : ICliCommand {
       foreach (var refusal in refusals)
         context.Report(refusal);
 
-      return UnsupportedConstruct;
+      return null;
     }
 
     if (!backend.WritesMissingSets)
@@ -683,7 +769,8 @@ public sealed partial class TranslateCommand : ICliCommand {
       module = backend.Lower(module, options);
     } catch (InvalidDataException exception) {
       context.Report(Diagnostic.Create(PrecomputedImplementations.DamagedDescriptor, null, exception.Message));
-      return InternalError;
+      exitCode = InternalError;
+      return null;
     }
 
     // The rungs are read before the passes inline the bound implementations away (#2241).
@@ -695,7 +782,7 @@ public sealed partial class TranslateCommand : ICliCommand {
       foreach (var refusal in unwritten)
         context.Report(refusal);
 
-      return UnsupportedConstruct;
+      return null;
     }
 
     // The helpers legalization bound into the module are optimised with the code that calls them; the
@@ -709,8 +796,10 @@ public sealed partial class TranslateCommand : ICliCommand {
       Roots = context.Layout?.Tests.ToHashSet(StringComparer.Ordinal) ?? [],
       Disabled = disabled,
       Verify = true
-    }) : new OptimizationResult(module, []), context, out var passes))
-      return InternalError;
+    }) : new OptimizationResult(module, []), context, out var passes)) {
+      exitCode = InternalError;
+      return null;
+    }
 
     module = passes.Module;
     ReportStops(passes, context);
@@ -719,7 +808,8 @@ public sealed partial class TranslateCommand : ICliCommand {
       foreach (var problem in problems)
         context.Report(problem);
 
-      return problems.Any(problem => problem.Code == IrVerifier.Code) ? InternalError : UnsupportedConstruct;
+      exitCode = problems.Any(problem => problem.Code == IrVerifier.Code) ? InternalError : UnsupportedConstruct;
+      return null;
     }
 
     if (record is not null) {
@@ -731,6 +821,13 @@ public sealed partial class TranslateCommand : ICliCommand {
       record = record with { Applications = [.. record.Applications, .. passes.Applications] };
     }
 
+    exitCode = (int)ExitCode.Success;
+    return new(module, record, rungs);
+  }
+
+  /// <summary>Writes a legal module into the output directory.</summary>
+  private static int Written(LegalModule legalized, IReadOnlyDictionary<string, string> options, CliContext context, Backend backend) {
+    var (module, record, rungs) = legalized;
     // The files are written below the directory as resolved, and named on standard output as typed.
     var directory = options[Output];
     try {
@@ -774,6 +871,16 @@ public sealed partial class TranslateCommand : ICliCommand {
     return (int)ExitCode.Success;
   }
 
+  /// <summary>C# files with what their project and the command line say about their compilation.</summary>
+  private static (IReadOnlyList<CSharpSource> Sources, CSharpImportOptions Options) CSharpSources(IReadOnlyList<SourceInput> files, CSharpProject? project, IReadOnlyDictionary<string, string> options) {
+    var symbols = project?.Sources.ToDictionary(source => source.Path, source => source.Symbols, StringComparer.Ordinal);
+    return ([.. files.Select(file => new CSharpSource(file.Name, ReadText(file.Bytes)) { Symbols = symbols?[file.Path] ?? [] })], (project?.Options ?? new()) with {
+      ImplicitUsings = options.ContainsKey(ImplicitUsingsOption),
+      Instantiations = options.TryGetValue(Instantiate, out var list) ? Instantiations(list)! : [],
+      Entries = options.TryGetValue(EntryOption, out var entries) ? Names(entries) : []
+    });
+  }
+
   /// <summary>Imports C# files, as their project has them compiled where there is one.</summary>
   /// <param name="files">The files, sorted by name.</param>
   /// <param name="project">The project they are of, or <see langword="null"/>.</param>
@@ -782,14 +889,10 @@ public sealed partial class TranslateCommand : ICliCommand {
   /// <param name="needed">The files the module was made of: all, or with <c>--entry</c> those it needs.</param>
   private static (IrModule? Module, int ExitCode, IReadOnlyList<ManifestMessage> Caveats) ImportCSharp(IReadOnlyList<SourceInput> files, CSharpProject? project, IReadOnlyDictionary<string, string> options, CliContext context, out IReadOnlyList<SourceInput> needed) {
     Polypiler.Core.Frontends.CSharp.ImportResult imported;
-    var symbols = project?.Sources.ToDictionary(source => source.Path, source => source.Symbols, StringComparer.Ordinal);
     needed = files;
     try {
-      imported = CSharpFrontend.Import([.. files.Select(file => new CSharpSource(file.Name, ReadText(file.Bytes)) { Symbols = symbols?[file.Path] ?? [] })], (project?.Options ?? new()) with {
-        ImplicitUsings = options.ContainsKey(ImplicitUsingsOption),
-        Instantiations = options.TryGetValue(Instantiate, out var list) ? Instantiations(list)! : [],
-        Entries = options.TryGetValue(EntryOption, out var entries) ? Names(entries) : []
-      });
+      var (sources, settings) = CSharpSources(files, project, options);
+      imported = CSharpFrontend.Import(sources, settings);
       needed = [.. files.Where(file => imported.Files.Contains(file.Name))];
     } catch (ArgumentException unknown) {
       // An instantiation that names no generic method of the class, or a type that is none, is a mistake of the command line.
