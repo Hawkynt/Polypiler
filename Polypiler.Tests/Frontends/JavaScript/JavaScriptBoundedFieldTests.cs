@@ -1,7 +1,10 @@
 using System.Linq;
 using NUnit.Framework;
+using Polypiler.Backends.Testing;
+using Polypiler.Core.Backends.CSharp;
 using Polypiler.Core.Frontends.JavaScript;
 using Polypiler.Core.IR;
+using Polypiler.Prototype.Testing;
 
 namespace Polypiler.Tests.Frontends.JavaScript;
 
@@ -93,6 +96,15 @@ public sealed class JavaScriptBoundedFieldTests {
     /** @param {Options} p @param {int32[]} t @returns {number} */
     function keyed(p, t) { const half = p.n - p.k; let s = 0; for (let j = 0; j < half; ++j) s += t[j & 3]; return s; }
     export function copied() { const p = new Options(), q = new Options(); copyKeys(p, q); return keyed(p, [3, 5, 7, 9]); }
+    /** @param {int32} which @returns {Params|null} */
+    function pickParams(which) { return which === 0 ? new Params(6, 2) : which === 1 ? new Params(50000, 49996) : null; }
+    /** @param {Params} p @param {int32[]} t @returns {number} */
+    export function wide(p, t) { const half = p.n - p.k; let s = 0; for (let j = 0; j < half; ++j) s += t[j & 3] * j; return s; }
+    export function widened(which) { const p = pickParams(which); return p === null ? -1 : wide(p, [3, 5, 7, 9]); }
+    export function passed(which) { return wide(pickParams(which), [3, 5, 7, 9]); }
+    /** @param {Params} p @param {int32} at @param {int32[]} t @returns {number} */
+    function both(p, at, t) { const half = p.n - p.k; let s = at; for (let j = 0; j < half; ++j) s += t[(at + j) & 3]; return s; }
+    export function mixed(at) { return both(new Params(6, 3), at, [3, 5, 7, 9]); }
     """;
 
   private static readonly System.Lazy<IrModule> _module = new(() => {
@@ -101,16 +113,18 @@ public sealed class JavaScriptBoundedFieldTests {
     return imported.Module!;
   });
 
+  private static readonly System.Lazy<GeneratedCSharp> _compiled = new(() => GeneratedCSharp.Compile(LegalizedCSharp.Emit(_module.Value, CSharpProfile.Default)[0].Content, false));
+
   private static IrFunction? Named(string name) => _module.Value.Functions.SingleOrDefault(function => function.Name == name);
 
   private static int Conversions(IrFunction function) => IrTree.Nodes(function.Body).OfType<IrConvert>().Count(convert => convert is { Type.IsInteger: true, Operand.Type.IsFloat: true });
 
   [Test]
   public void AFunctionOfBoundedFields_GetsAnInt32CopyThatConvertsFewerDoubles() {
-    Assert.That(Named("mul<int32>"), Is.Not.Null);
+    Assert.That(Named("mulBounded"), Is.Not.Null);
     // The counters bounded by nk are int32, so no index converts a double: only the length of the new array still does.
-    Assert.That(Named("mul<int32>")!.Locals.Where(local => local.Name == "j").Select(local => local.Type), Is.All.EqualTo(IrType.I32));
-    Assert.That(Conversions(Named("mul<int32>")!), Is.EqualTo(1));
+    Assert.That(Named("mulBounded")!.Locals.Where(local => local.Name == "j").Select(local => local.Type), Is.All.EqualTo(IrType.I32));
+    Assert.That(Conversions(Named("mulBounded")!), Is.EqualTo(1));
     Assert.That(Conversions(Named("mul")!), Is.EqualTo(5));
     Assert.That(IrTree.Nodes(Named("mulGuarded")!.Body).OfType<IrIsNull>(), Has.Exactly(1).Items);
     Assert.That(IrTree.Nodes(Named("run")!.Body).OfType<IrCall>().Select(call => call.Function), Does.Contain("mulGuarded"));
@@ -120,6 +134,7 @@ public sealed class JavaScriptBoundedFieldTests {
   [Test]
   public void AFieldAMethodWrites_IsNotBounded() {
     Assert.That(Named("moved<int32>"), Is.Null);
+    Assert.That(Named("movedBounded"), Is.Null);
     Assert.That(Named("movedGuarded"), Is.Null);
   }
 
@@ -130,6 +145,7 @@ public sealed class JavaScriptBoundedFieldTests {
   [Test]
   public void AFieldOfAnObjectItsConstructorHandsOn_IsNotBounded() {
     Assert.That(Named("early<int32>"), Is.Null);
+    Assert.That(Named("earlyBounded"), Is.Null);
     Assert.That(Named("earlyGuarded"), Is.Null);
   }
 
@@ -137,6 +153,7 @@ public sealed class JavaScriptBoundedFieldTests {
   [Test]
   public void AFieldAConstructorStoresIntoAnotherObject_IsNotBounded() {
     Assert.That(Named("linked<int32>"), Is.Null);
+    Assert.That(Named("linkedBounded"), Is.Null);
     Assert.That(Named("linkedGuarded"), Is.Null);
     Assert.That(IrInterpreter.Call(_module.Value, "relinked", []), Is.EqualTo(244.0));
   }
@@ -145,9 +162,51 @@ public sealed class JavaScriptBoundedFieldTests {
   [Test]
   public void AFieldAKeyLoopStores_IsNotBounded() {
     Assert.That(Named("keyed<int32>"), Is.Null);
+    Assert.That(Named("keyedBounded"), Is.Null);
     Assert.That(Named("keyedGuarded"), Is.Null);
     Assert.That(IrInterpreter.Call(_module.Value, "copied", []), Is.EqualTo(8.0));
   }
+
+  /// <summary>
+  /// A copy that takes no parameter as another type has the signature of the function: it has a name of its own, as a target with
+  /// overloads would write two functions of one name and one signature.
+  /// </summary>
+  [Test]
+  public void ACopyOfTheSameSignature_HasANameOfItsOwn() {
+    var functions = _module.Value.Functions;
+    Assert.That(functions.Select(function => (IrGenerics.SourceName(function.Name), string.Join(",", function.Parameters.Select(parameter => parameter.Type)))), Is.Unique);
+    Assert.That(Named("mul<int32>"), Is.Null);
+    // One that takes a widened parameter as int32 is the overload it was (#3410).
+    Assert.That(Named("both<int32>"), Is.Not.Null);
+    Assert.That(Named("bothBounded"), Is.Null);
+  }
+
+  /// <summary>
+  /// A caller that may pass null makes the parameter of the copy, which no caller outside reaches, one that may be null, and that of the
+  /// exported function not: the copy takes all the function takes, so it is made, as for cross.js's FpVecByMatrix.
+  /// </summary>
+  [Test]
+  public void AnExportedFunctionAMaybeNullObjectReaches_GetsACopy() {
+    Assert.That(Named("wideBounded"), Is.Not.Null);
+    Assert.That(Named("wideGuarded"), Is.Not.Null);
+  }
+
+  // The copy, the function itself past 2^15 - 1, and null, which the caller tests; as node gives them.
+  [TestCase("widened", 0.0, 46.0)]
+  [TestCase("widened", 1.0, 46.0)]
+  [TestCase("widened", 2.0, -1.0)]
+  [TestCase("passed", 0.0, 46.0)]
+  [TestCase("mixed", 3.0, 20.0)]
+  [TestCase("mixed", 3.5, 20.5)]
+  public void TheGuardedFunction_InCSharp_IsNodes(string function, double argument, double expected) {
+    Assert.That(IrInterpreter.Call(_module.Value, function, [argument]), Is.EqualTo(expected));
+    Assert.That(_compiled.Value.Method(function).Invoke(null, [argument]), Is.EqualTo(expected));
+  }
+
+  /// <summary>Null reaches the function itself, whose first read throws, as JavaScript's does.</summary>
+  [Test]
+  public void TheGuardedFunction_OfNull_Throws()
+    => Assert.That(() => _compiled.Value.Method("passed").Invoke(null, [2.0]), Throws.InnerException.TypeOf<System.NullReferenceException>());
 
   // The copy: small, n at 2^15 - 1, no iteration; the function itself: n at 2^15 and past it.
   [TestCase(0, 91.0)]
@@ -157,6 +216,11 @@ public sealed class JavaScriptBoundedFieldTests {
   [TestCase(4, 959952.0)]
   public void TheGuardedFunction_IsNodes(int which, double expected)
     => Assert.That(IrInterpreter.Call(_module.Value, "run", [(double)which]), Is.EqualTo(expected));
+
+  [TestCase(1, 294885.0)]
+  [TestCase(4, 959952.0)]
+  public void TheGuardedFunction_Compiled_IsNodes(int which, double expected)
+    => Assert.That(_compiled.Value.Method("run").Invoke(null, [(double)which]), Is.EqualTo(expected));
 
   [TestCase(0, 13.0)]
   [TestCase(1, 22.0)]

@@ -145,23 +145,26 @@ public static partial class JavaScriptFrontend {
   }
 
   /// <summary>
-  /// The name of a function's guard, <c>fGuarded</c>, numbered where the file has that text in any case. It is no name of an instance,
-  /// <c>f&lt;…&gt;</c>, which a target with overloads writes as <c>f</c>: the guard has the signature of <c>f</c>.
+  /// The name of a function's guard, <c>fGuarded</c>, or of a copy that only reads fields bounded, <c>fBounded</c>, numbered where the
+  /// file has that text in any case. It is no name of an instance, <c>f&lt;…&gt;</c>, which a target with overloads writes as <c>f</c>:
+  /// both have the signature of <c>f</c>.
   /// </summary>
-  private static string GuardName(string function, string source) {
-    var name = $"{function}Guarded";
+  private static string GuardName(string function, string suffix, string source) {
+    var name = $"{function}{suffix}";
     for (var number = 2; source.Contains(name, StringComparison.OrdinalIgnoreCase); ++number)
-      name = $"{function}Guarded{number}";
+      name = $"{function}{suffix}{number}";
 
     return name;
   }
 
   /// <summary>
   /// Whether the copy's parameters and result mean what the function's do but for the numbers: an <c>Array</c> and a typed array of one
-  /// element type are one type of the IR, and a value that reaches the function as a function value reaches no copy.
+  /// element type are one type of the IR, and a value that reaches the function as a function value reaches no copy. A parameter of the copy may be
+  /// null or undefined where the function's is not: the copy takes all the function does (#3405).
   /// </summary>
   private static bool Alike(FunctionModel original, FunctionModel copy)
-    => original.Parameters.Zip(copy.Parameters).All(pair => Alike(pair.First.Entry, pair.Second.Entry)) && Alike(original.Result, copy.Result);
+    => original.Parameters.Zip(copy.Parameters).All(pair => (pair.Second.Entry.MayBeNull || !pair.First.Entry.MayBeNull)
+      && (pair.Second.Entry.MayBeUndefined || !pair.First.Entry.MayBeUndefined) && Alike(pair.First.Entry.Present, pair.Second.Entry.Present)) && Alike(original.Result, copy.Result);
 
   /// <summary>Whether two types hold the same values, of any number type.</summary>
   private static bool Alike(JsType original, JsType copy)
@@ -171,9 +174,10 @@ public static partial class JavaScriptFrontend {
 
   /// <summary>
   /// The copy and its guard where the copy lowers to less and takes the same parameters but for the widened ones, which it takes as
-  /// int32; <see langword="null"/> where it does not, and then neither is made.
+  /// int32; <see langword="null"/> where it does not, and then neither is made. A copy of no widened parameter has the function's
+  /// signature and is named <paramref name="bounding"/>.
   /// </summary>
-  private static (IrFunction Copy, IrFunction Guard)? Guarded(IrFunction original, IrFunction copy, string name) {
+  private static (IrFunction Copy, IrFunction Guard)? Guarded(IrFunction original, IrFunction copy, string name, string bounding) {
     if (copy.Parameters.Count != original.Parameters.Count || !Returnable(copy.ReturnType, original.ReturnType) || Cost(copy) >= Cost(original))
       return null;
 
@@ -190,6 +194,9 @@ public static partial class JavaScriptFrontend {
       .OfType<IrFieldLoad>().Distinct().ToList();
     if (widened.Count == 0 && bounded.Count == 0)
       return null;
+
+    if (widened.Count == 0)
+      copy = copy with { Name = bounding };
 
     var parameters = original.Parameters.Select(parameter => new IrLocal(parameter.Name, parameter.Type)).ToList();
     var arguments = parameters.Select((parameter, index) => widened.Contains(index)
