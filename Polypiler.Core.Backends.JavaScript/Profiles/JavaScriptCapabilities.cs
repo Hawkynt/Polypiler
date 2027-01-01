@@ -303,6 +303,12 @@ public sealed class JavaScriptCapabilities {
   /// </summary>
   public int WrapByComparisonBits { get; init; } = 32;
 
+  /// <summary>
+  /// The widest integer a comparison is cheaper for than one of a floating-point number computed from it - which the
+  /// optimization O0613 asks; 0 for none. The standard table says 32 bits: V8 computes in doubles. BigInts were not measured.
+  /// </summary>
+  public int FloatThresholdBits { get; init; } = 32;
+
   /// <summary>The entry of a name.</summary>
   /// <exception cref="ArgumentException">The table has no such entry.</exception>
   public JavaScriptCapability this[string name]

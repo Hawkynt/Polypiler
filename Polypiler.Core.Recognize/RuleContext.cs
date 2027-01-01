@@ -43,6 +43,12 @@ public sealed record RuleTarget(bool RemainderFromQuotient) {
   public int WrapByComparisonBits { get; init; }
 
   /// <summary>
+  /// The widest integer a comparison is cheaper for than the conversion to a floating-point number, the operations on it and
+  /// their comparison, which the optimization O0613 asks; 0 for none.
+  /// </summary>
+  public int FloatThresholdBits { get; init; }
+
+  /// <summary>
   /// Whether the target has a native form of an operation, asked with the operation whose operands are
   /// parameters or constants; <see langword="null"/> means every operation is native.
   /// </summary>
