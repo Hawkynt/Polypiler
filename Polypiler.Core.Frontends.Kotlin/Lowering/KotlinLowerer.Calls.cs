@@ -724,6 +724,11 @@ internal sealed partial class KotlinLowerer {
     if (this.JavaXmlCall(receiver, member, call) is { } xml)
       return xml;
 
+    // compareTo of an enum's entries is the library's, final in every enum class.
+    var comparesPrimitives = member.Name == "compareTo" && arguments.Count == 1 && call.Trailing is null;
+    if (comparesPrimitives && receiver.Type.IsEnum)
+      return this.PrimitiveCompared(receiver, arguments[0], member, call);
+
     if (this.InstanceMemberCall(receiver, member, call) is { } methodCall)
       return methodCall;
 
@@ -736,6 +741,9 @@ internal sealed partial class KotlinLowerer {
 
     if (_conversions.TryGetValue(member.Name, out var target) && arguments.Count == 0)
       return this.Conversion(receiver, target, member, member.Name == "toChar");
+
+    if (comparesPrimitives && (type.IsNumeric || type == IrType.Bool))
+      return this.PrimitiveCompared(receiver, arguments[0], member, call);
 
     if (type.IsInteger && !this.IsChar(receiver))
       return this.IntegerMethod(member.Name, receiver, arguments, call);
@@ -929,6 +937,39 @@ internal sealed partial class KotlinLowerer {
     var bits = value.Type == IrType.F64 ? IrType.I64 : IrType.I32;
     return new IrConditional(new IrIntrinsic(IrIntrinsicOp.IsNaN, IrType.Bool, [value]),
       new IrConst(bits, bits == IrType.I64 ? JavaDoubleNaN : JavaFloatNaN), new IrIntrinsic(IrIntrinsicOp.FloatBits, bits, [value]));
+  }
+
+  /// <summary>
+  /// <c>a.compareTo(b)</c> of numbers, characters, truth values and entries of one enum (#4839): -1, 0 or 1 in the type Kotlin's
+  /// operators compare the two in, a NaN above every number and -0.0 below 0.0; of entries the difference of their ordinals. The receiver is read before the argument.
+  /// </summary>
+  private IrExpr PrimitiveCompared(IrExpr receiver, KExpression argument, KMember member, KCall call) {
+    var before = this._pending.Count;
+    var isChar = this.IsChar(receiver);
+    var other = this.Value(this.Expression(argument, receiver.Type.IsEnum ? receiver.Type : null));
+    // A variable the argument may change, or a value whose argument needed statements before it, is held first.
+    if (receiver is not IrConst && (this._pending.Count > before || receiver is IrLocalRef && !this.IsSettled(member.Receiver) && !OnlyReads(argument))) {
+      var held = this.NewLocal("compared", receiver.Type);
+      this._pending.Insert(before, new IrDeclare(held, receiver));
+      receiver = Local(held);
+    }
+
+    if (!receiver.Type.IsNumeric || receiver.Type.IsEnum || isChar) {
+      if (other.Type != receiver.Type || this.IsChar(other) != isChar)
+        throw Refuse(KotlinFrontend.Scalar, argument, $"compareTo of {this.An(receiver)} with {this.An(other)}, which Kotlin does not have");
+
+      return isChar ? new IrCall(this.ValuesCompared(IrType.I32, call), IrType.I32, [Widen(receiver, IrType.I32), Widen(other, IrType.I32)])
+        : new IrCall(this.ValuesCompared(receiver.Type, call), IrType.I32, [receiver, other]);
+    }
+
+    if (!other.Type.IsNumeric || other.Type.IsEnum || this.IsChar(other))
+      throw Refuse(KotlinFrontend.Scalar, argument, $"compareTo of {this.An(receiver)} with {this.An(other)}, which Kotlin does not have");
+
+    var type = receiver.Type.IsFloat || other.Type.IsFloat ? receiver.Type == IrType.F64 || other.Type == IrType.F64 ? IrType.F64 : IrType.F32
+      : receiver.Type.IsSigned != other.Type.IsSigned ? throw Refuse(KotlinFrontend.Scalar, argument, $"compareTo of {this.An(receiver)} with {this.An(other)}, which Kotlin does not have")
+      : receiver.Type.Bits == 64 || other.Type.Bits == 64 ? receiver.Type.IsSigned ? IrType.I64 : IrType.U64
+      : receiver.Type.IsSigned ? IrType.I32 : IrType.U32;
+    return new IrCall(this.ValuesCompared(type, call), IrType.I32, [Widen(receiver, type), Widen(other, type)]);
   }
 
   /// <summary>
