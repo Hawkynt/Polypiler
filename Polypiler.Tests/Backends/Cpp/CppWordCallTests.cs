@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using NUnit.Framework;
 using Polypiler.Cli;
 using Polypiler.Core.Backends.Cpp;
+using Polypiler.Core.Frontends.JavaScript;
 using Polypiler.Core.IR;
 using Polypiler.Core.IR.Interpreter;
 using Polypiler.Core.Optimize;
@@ -164,6 +165,31 @@ public sealed class CppWordCallTests {
   public void AParameterGivenATable_ReadsWordsOfAView(string type, string table)
     => Assert.That(Written($"static uint R({type} a, int n) => Little(a[n], a[n + 1], a[n + 2], a[n + 3]); public static uint F(int n) {{ var t = {table}; return R(t, n) + R(t, n + 1); }}"),
       Does.Contain("r(std::span<const std::uint8_t> a, std::int32_t n)").And.Contain("return ply_load_endian<std::uint32_t, true>(a, n);").And.Contain("constexpr std::array<std::uint8_t, 5> t"));
+
+  /// <summary>A slice that is only read is a view (#4592), also where words are read from it, but in a module that tells the exceptions apart.</summary>
+  [TestCase("Exception", "std::span<const std::uint8_t> p = ")]
+  [TestCase("IndexOutOfRangeException", "std::vector<std::uint8_t> p = ")]
+  [TestCase("ArgumentOutOfRangeException", "std::vector<std::uint8_t> p = ")]
+  public void AWordOfASlice_IsReadInAView(string exception, string declared)
+    => Assert.That(Written($"public static uint F(byte[] d, int i) {{ try {{ var p = d.AsSpan(i, 4).ToArray(); return Little(p[0], p[1], p[2], p[3]); }} catch ({exception}) {{ return 7; }} }}"),
+      Does.Contain(declared).And.Contain("return ply_load_endian<std::uint32_t, true>(p, 0);"));
+
+  [Test]
+  public void AWordOfASliceOfAList_IsReadInAView() {
+    const string source = """
+      function pack(a, b, c, d) { return (((d & 255) << 24) | ((c & 255) << 16) | ((b & 255) << 8) | (a & 255)) >>> 0; }
+      export class K {
+        constructor() { /** @type {uint8[]} */ this.b = []; }
+        /** @param {uint8} v */
+        add(v) { this.b.push(v); }
+        /** @param {int32} i
+         * @returns {uint32} */
+        h(i) { const p = this.b.slice(i, i + 8); return pack(p[0], p[1], p[2], p[3]); }
+      }
+      """;
+    var module = CppEmitter.Legalize(JavaScriptFrontend.Import("k.js", source).Module!, () => PrecomputedImplementations.Module, CppProfile.Cpp20, passes: TargetPassOptions.Default);
+    Assert.That(string.Concat(CppEmitter.Emit(module, CppProfile.Cpp20).Select(file => file.Content)), Does.Contain("std::span<const std::uint8_t> p = ").And.Contain("return ply_load_endian<std::uint32_t, true>(p, 0);"));
+  }
 
   [Test]
   public void BytesThatFillAPartOfTheResult_AreOneLoadConverted() => Assert.Multiple(() => {
