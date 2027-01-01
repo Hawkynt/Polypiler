@@ -540,7 +540,7 @@ public static partial class JavaScriptFrontend {
     var casing = Lowering.Casing.Closure(lowering.CaseMappings);
     lowered.AddRange(casing);
 
-    lowered.AddRange(Classes.Define(classes, inference));
+    lowered.AddRange(Classes.Define(classes, inference, lowering.Helpers));
     // The helpers of JavaScript's semantics table the variants are computed with (#1593).
     lowered.AddRange(Polypiler.Core.Frontends.JavaScript.Semantics.JsHelpers.Closure(lowering.Helpers));
     lowering.CheckNames(diagnostics);
