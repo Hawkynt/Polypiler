@@ -181,6 +181,8 @@ single inheritance,
 interfaces,
 parameters passed `ref`, `out` or `in` as references to scalars, `_next($data, \$pos)` and `$$pos`
 ([storage references](../reference/storage-references.md), #3042), one to an element of a list refused,
+an operand that a later one of the expression writes read before it, `(do { my $_h = $k }) + …`, and no other copied
+([functions and closures](../reference/functions-and-closures.md), #3021),
 virtual/override/base dispatch,
 `is`/`as`/casts and record equality under `--object-model blessed` (blessed hashes),
 `--object-model moose` (`use Moose;` / `use Moose::Role;`,

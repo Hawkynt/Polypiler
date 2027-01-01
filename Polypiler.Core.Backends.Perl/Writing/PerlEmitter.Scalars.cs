@@ -16,7 +16,7 @@ public static partial class PerlEmitter {
         return "0";
 
       var text = this.EmitValue(expression);
-      return this._held.Contains(expression) ? $"(do {{ my $_h = {this.CopyIfStruct(expression.Type, text)} }})" : text;
+      return this._held.Contains(expression) ? this.EmitHeld(expression, text) : text;
     }
 
     private string EmitValue(IrExpr expression)
@@ -26,7 +26,7 @@ public static partial class PerlEmitter {
         IrStrConst str => PerlNaming.StringLiteral(str.Value),
         IrConstRef constRef => "$" + this._constNames[constRef.Constant],
         IrLocalRef localRef => this.LocalName(localRef.Local),
-        IrGlobalRef globalRef => this.ReadGlobal(globalRef),
+        IrGlobalRef globalRef => "$" + this._globalNames[globalRef.Global],
         IrUnary unary => this.EmitUnary(unary),
         IrBinary binary => this.EmitBinary(binary),
         IrConvert convert => this.EmitConvert(convert),

@@ -116,12 +116,12 @@ public sealed class PerlReferenceTests {
     Assert.That(texts[2], Does.Contain("(do { my $_h = (0 >= 0"));
   }
 
-  /// <summary>Test design, boundary: a global a later operand writes is copied once, by the rule for globals (#3938), in a module with references too.</summary>
+  /// <summary>Test design, boundary: a global a later operand writes is copied once (#3938), in a module with references too.</summary>
   [Test]
   public void AGlobalALaterOperandWrites_IsCopiedOnce() {
     var global = new IrGlobal("g", IrType.I32, I(1));
     var text = Emit(Module(Function("F", IrType.I32, [], new IrReturn(Add(new IrGlobalRef(global), Next(new IrGlobalRef(global)))))) with { Globals = [global] });
-    Assert.That(text, Does.Contain("(do { my $_g = $_g_g })").And.Not.Contain("$_h"));
+    Assert.That(text, Does.Contain("(do { my $_h = $_g_g })").And.Not.Contain("$_g = "));
   }
 
   /// <summary>Test design, boundary: a counter passed by reference is stepped by the call; one only read is a range.</summary>
@@ -304,7 +304,7 @@ public sealed class PerlReferenceTests {
   }
 
   /// <summary>The outcome of each call in perl, written as <see cref="PrototypeFixture"/> writes it; a warning fails the test.</summary>
-  private static IReadOnlyList<string> Outcomes(IrModule module, IReadOnlyList<PrototypeCall> calls, string profile) {
+  internal static IReadOnlyList<string> Outcomes(IrModule module, IReadOnlyList<PrototypeCall> calls, string profile) {
     var names = PerlEmitter.FunctionNames(module);
     var package = PerlNaming.Package(module.Name);
     var subs = calls.Select(call => $"sub {{ {package}::{names[call.Method]}({string.Join(", ", call.Arguments)}) }}");

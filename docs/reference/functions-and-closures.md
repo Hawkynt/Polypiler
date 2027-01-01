@@ -35,6 +35,13 @@ Related: [repository README](../../README.md) · [classes](classes.md) · [gener
   The receiver of a method call is tested for `null` before its arguments run, so where one of them is held,
   the receiver is held in front of it, tested.
   Where a view of a new array is held, the array is held in front of it, as a `std::span` does not keep it.
+- **Order in Perl.** perl puts a variable, an element and a field on its stack as an alias, so `$k + f()` adds what
+  `f` left in `$k`. The Perl backend copies an operand that a later one of the same expression, call or list may
+  write, `(do { my $_h = $k }) + f()`, and no other (#3021, #4147, #4496, #4549). A list operation writes the
+  elements of lists, a virtual call what every method of its name writes, and a function that fills an array it
+  made writes none of the caller's; a function value, a sequence and an async value may write everything. perl also
+  evaluates the value of an assignment before its place: the entry of a map and the field of a struct in an array
+  are written through variables where the order counts.
 - **Called in place.** A statement inside an expression that does not run first in its statement, and a function
   expression without parameters called where it is made, are `[&]() -> T { … }()` in C++ (#3241). What only such
   a lambda names stays a plain variable, without a cell. One that only assigns the variable it gives is the

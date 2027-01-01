@@ -60,8 +60,14 @@ public static partial class PerlEmitter {
       }
       var pad = Indent(indent);
       var key = this.FieldKey(store.Field);
-      var target = this.EmitStruct(store.Target);
       var value = this.CopyIfStruct(store.Field.Type, this.EmitExpr(store.Value));
+      // perl runs the value of an assignment before its place: where the value may write something, the element or the object is found first.
+      if (!this.IsNamedStruct(store.Target) && IsInPlace(store.Target) && this._writes.MayWrite(store.Value)) {
+        text.Append(pad).Append("do { my ($_p, $_v) = (").Append(this.EmitReference(store.Target)).Append(", ").Append(value).Append("); $$_p->{").Append(key).Append("} = $_v; };\n");
+        return;
+      }
+
+      var target = this.EmitStruct(store.Target);
       text.Append(pad).Append('(').Append(target).Append(")->{").Append(key).Append("} = ").Append(value).Append(";\n");
     }
 
@@ -201,6 +207,9 @@ public static partial class PerlEmitter {
         IrCollectionOp.MapGet => $"do {{ my ($_m, $_k) = ({args[0]}, {args[1]}); die \"KeyNotFound: missing key\\n\" unless exists $_m->{{$_k}}; $_m->{{$_k}} }}",
         IrCollectionOp.MapTryGet => $"do {{ my ($_m, $_k) = ({args[0]}, {args[1]}); exists $_m->{{$_k}} ? $_m->{{$_k}} : undef }}",
         IrCollectionOp.MapContainsKey => $"(exists(({args[0]})->{{{args[1]}}}) ? 1 : 0)",
+        // perl runs the value of an assignment before its place (#3021).
+        IrCollectionOp.MapPut when collection.Arguments.Any(argument => this._writes.MayWrite(argument))
+          => $"do {{ my ($_m, $_k, $_v) = ({args[0]}, {args[1]}, {args[2]}); $_m->{{$_k}} = $_v; }}",
         IrCollectionOp.MapPut => $"(({args[0]})->{{{args[1]}}} = {args[2]})",
         IrCollectionOp.MapAdd => $"do {{ my ($_m, $_k, $_v) = ({args[0]}, {args[1]}, {args[2]}); die \"ContractViolation: duplicate key\\n\" if exists $_m->{{$_k}}; $_m->{{$_k}} = $_v; }}",
         IrCollectionOp.MapTryAdd => $"do {{ my ($_m, $_k, $_v) = ({args[0]}, {args[1]}, {args[2]}); exists $_m->{{$_k}} ? 0 : do {{ $_m->{{$_k}} = $_v; 1 }} }}",

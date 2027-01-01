@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Polypiler.Core.IR;
@@ -6,59 +7,80 @@ namespace Polypiler.Core.Backends.Perl;
 
 public static partial class PerlEmitter {
 
+  // Perl puts a variable, an element and a field on its stack as an alias, not as its value: `$k + do { $k = 5; $k }` adds 5
+  // twice, and `add($a->[0], swap())` hands `add` what `swap` left in the element. The IR reads an operand before the next one
+  // runs, so an operand one behind it may write is copied first: `(do { my $_h = $k })` (#3938, #3042, #3021).
   private sealed partial class Writer {
 
-    /// <summary>
-    /// The reads of globals whose value has to be copied (#3938). Perl puts a variable of a list on its stack as an alias, so that
-    /// <c>add($g, swap())</c> hands <c>add</c> what <c>swap</c> left in <c>$g</c>; the IR reads an operand before the next one runs.
-    /// </summary>
-    private readonly HashSet<IrGlobalRef> _copiedReads = new(ReferenceEqualityComparer.Instance);
+    /// <summary>The operands whose value is copied, as an operand behind them may write what they name.</summary>
+    private readonly HashSet<IrExpr> _held = new(ReferenceEqualityComparer.Instance);
 
-    /// <summary>Finds the reads of globals that an operand evaluated after them may write.</summary>
-    private void FindCopiedReads(IrModule module) {
-      // A global nothing assigns, steps or passes by reference once it has its first value is the same wherever it is read.
-      var written = module.Functions.SelectMany(function => IrClosures.Within(function.Body).OfType<IrGlobalAssign>().Select(assign => assign.Global.Name)
-        .Concat(IrTree.Nodes(function.Body).Select(node => (node as IrStep)?.Target ?? (node as IrRef)?.Place).OfType<IrGlobalRef>().Select(place => place.Global.Name))).ToHashSet();
-      if (written.Count == 0)
-        return;
+    private PerlWrites _writes = null!;
 
-      var effects = IrEffectQuery.Of(module);
+    /// <summary>Finds the operands that have to be copied, in every function of the module and in the first values of its globals.</summary>
+    private void FindHeldOperands(IrModule module) {
+      this._writes = new(module);
       foreach (var function in module.Functions) {
         foreach (var statement in IrClosures.Within(function.Body))
-          this.CopyReads(IrTree.Expressions(statement), effects, written);
+          this.Hold(statement);
 
-        foreach (var expression in IrTree.Nodes(function.Body))
-          this.CopyReads(IrTree.Operands(expression), effects, written);
+        foreach (var node in IrTree.Nodes(function.Body))
+          this.Hold(node);
+      }
+
+      foreach (var node in module.Globals.Select(global => global.Initializer).OfType<IrExpr>().SelectMany(IrTree.Nodes))
+        this.Hold(node);
+    }
+
+    private void Hold(IrStmt statement) {
+      // A struct a field is written in is a place, which a copy would take the store away from.
+      if (statement is not IrFieldStore { Target.Type.IsObject: false })
+        this.Hold(IrTree.Expressions(statement));
+    }
+
+    private void Hold(IrExpr node) {
+      switch (node) {
+        // The condition of a choice is done before its arms run.
+        case IrConditional or IrCoalesce or IrBinary { Op: IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr }:
+          return;
+        // The object and the function of a call are in a variable of their own before the arguments run.
+        case IrMethodCall { Target: not null } call:
+          this.Hold(call.Arguments);
+          return;
+        case IrInvoke invocation:
+          this.Hold(invocation.Arguments);
+          return;
+        default:
+          this.Hold(IrTree.Operands(node));
+          return;
       }
     }
 
-    private void CopyReads(IReadOnlyList<IrExpr> operands, IrEffectTable effects, IReadOnlySet<string> written) {
+    private void Hold(IReadOnlyList<IrExpr> operands) {
       for (var at = 0; at < operands.Count - 1; ++at)
-        foreach (var read in Aliased(operands[at]).Where(read => written.Contains(read.Global.Name))) {
-          var place = new IrPlace(IrPlaceKind.Global, read.Global.Name);
-          if (operands.Skip(at + 1).Select(effects.Expression).Any(later => later.WritesEverything || later.Writes.Contains(place)))
-            this._copiedReads.Add(read);
-        }
+        foreach (var read in Aliases(operands[at]))
+          if (operands.Skip(at + 1).Any(later => this._writes.MayWrite(later, read)))
+            this._held.Add(read);
     }
 
-    /// <summary>The globals an operand may give as themselves rather than as a new value: one alone, or as the result of a choice or a change of type.</summary>
-    private static IEnumerable<IrGlobalRef> Aliased(IrExpr operand) => operand switch {
-      IrGlobalRef read => [read],
-      IrConditional choice => Aliased(choice.WhenTrue).Concat(Aliased(choice.WhenFalse)),
-      IrCoalesce choice => Aliased(choice.Value).Concat(Aliased(choice.Fallback)),
-      IrConvert conversion => Aliased(conversion.Operand),
-      IrSome some => Aliased(some.Value),
-      IrUnwrap unwrap => Aliased(unwrap.Value),
-      IrCast cast => Aliased(cast.Value),
-      IrAsCast cast => Aliased(cast.Value),
+    /// <summary>The places an operand may leave on the stack as themselves rather than as a new value.</summary>
+    private static IEnumerable<IrExpr> Aliases(IrExpr operand) => operand switch {
+      IrLocalRef or IrGlobalRef or IrRefLoad or IrArrayLoad or IrFieldLoad or IrCollection { Op: IrCollectionOp.ListGet } => [operand],
+      IrConditional choice => Aliases(choice.WhenTrue).Concat(Aliases(choice.WhenFalse)),
+      IrCoalesce choice => Aliases(choice.Value).Concat(Aliases(choice.Fallback)),
+      // An integer that becomes a float, and a float that becomes an integer, is computed.
+      IrConvert conversion => conversion.Type.Integral.IsFloat == conversion.Operand.Type.Integral.IsFloat ? Aliases(conversion.Operand) : [],
+      IrSome some => Aliases(some.Value),
+      IrUnwrap unwrap => Aliases(unwrap.Value),
       _ => []
     };
 
-    /// <summary>A global as it is read: the variable, or a copy of its value where an operand after it may write it.</summary>
-    private string ReadGlobal(IrGlobalRef read) {
-      var name = "$" + this._globalNames[read.Global];
-      return this._copiedReads.Contains(read) ? $"(do {{ my $_g = {name} }})" : name;
-    }
+    /// <summary>
+    /// The text of an operand that is copied. A <c>do</c> block of more than one statement gives a copy already, and the load of
+    /// a struct from a field a hash of its own.
+    /// </summary>
+    private string EmitHeld(IrExpr operand, string text)
+      => text.StartsWith("do {", StringComparison.Ordinal) || text.StartsWith("{ %", StringComparison.Ordinal) ? text : $"(do {{ my $_h = {this.CopyIfStruct(operand.Type, text)} }})";
 
   }
 
