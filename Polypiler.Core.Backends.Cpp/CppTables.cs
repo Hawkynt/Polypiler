@@ -9,7 +9,7 @@ namespace Polypiler.Core.Backends.Cpp;
 /// <summary>
 /// The tables of a module (#3351): the constants, the globals and the variables of a function that hold an
 /// array or a list of numbers, truth values or members of an enum written down in the source, and that are only read -
-/// an element, the length, a search (#4541), a copy from them, a view nobody writes through, which a parameter or a variable may be (<see cref="CppTableViews"/>). C++ keeps such a table as a
+/// an element, a word of its bytes (#4714), the length, a search (#4541), a copy from them, a view nobody writes through, which a parameter or a variable may be (<see cref="CppTableViews"/>). C++ keeps such a table as a
 /// <c>constexpr std::array</c>, which needs no storage of its own when the program runs and whose length the
 /// compiler knows. So does it an array of rows of one length (#4532), whose rows are read the same way, also by
 /// a variable that is a reference to one (<see cref="CppRowReferences"/>). A table with any other use is an array
@@ -228,6 +228,8 @@ internal sealed class CppTables {
         Op: IrCollectionOp.ListCount or IrCollectionOp.ListContains or IrCollectionOp.ListIndexOfEquals or IrCollectionOp.ListIndexOfStrict or IrCollectionOp.ListIncludesSameValueZero
       } looking => looking.Arguments[0],
       IrIntrinsic { Op: IrIntrinsicOp.ArrayCopy } copy => copy.Arguments[0],
+      // A word of its bytes; a list is named in a copy, which the writer leaves out (CppWordCalls).
+      IrIntrinsic { Op: IrIntrinsicOp.LoadLittle or IrIntrinsicOp.LoadBig } load => load.Arguments[0] is IrCollection { Op: IrCollectionOp.ListCopyToArray, Arguments: [var list] } ? list : load.Arguments[0],
       IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Type.Kind: IrTypeKind.ReadOnlySpan or IrTypeKind.ReadOnlyMemory } view => view.Arguments[0],
       _ => LoadedFrom(node)
     };

@@ -154,4 +154,107 @@ public sealed class CppFillTests {
     Assert.That(Source(Filled(New(I(3)), I(0))), Does.Contain("std::array<std::int32_t, 3> x{};"));
   });
 
+  // --- the next statement fills the array (#4710) ----------------------------------------------------
+
+  /// <summary>What two statements become: <c>zeros</c>, <c>filled</c>, or <c>both</c> where they stay.</summary>
+  private static string Joined(IrStmt made, IrStmt fill, IrType? element = null, params IrStmt[] behind) {
+    var module = new IrModule("M", [Function("f", IrType.I32, [_n], [new IrDeclare(_a, new IrIntrinsic(IrIntrinsicOp.ArrayOf, _words, [I(8)])), made, .. behind, fill, new IrReturn(new IrArrayLength(R(element is null ? _x : L("x", IrType.Array(element)))))])]);
+    var after = CppFills.Run(module);
+    Assert.That(IrVerifier.Verify(module).Concat(IrVerifier.Verify(after)), Is.Empty);
+    foreach (var n in new long[] { -1, 0, 1, 3 })
+      Assert.That(Ran(after, n), Is.EqualTo(Ran(module, n)), $"f({n})");
+    if (IrTree.Nodes(after.Functions[0].Body).OfType<IrIntrinsic>().Any(node => node.Op is IrIntrinsicOp.ArrayFill or IrIntrinsicOp.ViewFill)) {
+      Assert.That(after, Is.SameAs(module));
+      return "both";
+    }
+
+    Assert.That(CppFills.Run(after), Is.SameAs(after), "a second run finds nothing");
+    return CppFills.Written(after).Count == 1 ? "filled" : "zeros";
+  }
+
+  private static IrIntrinsic Part(IrExpr start, IrExpr count) => new(IrIntrinsicOp.ViewOf, IrType.Span(IrType.I32), [R(_x), start, count]);
+
+  [TestCase(0L, "zeros")]
+  [TestCase(-1L, "filled")]
+  public void TheNextStatement_FillsAllOfIt(long value, string shape) => Assert.Multiple(() => {
+    var made = new IrDeclare(_x, New(R(_n)));
+    Assert.That(Joined(made, FillOf(R(_x), I(value))), Is.EqualTo(shape), "the array");
+    Assert.That(Joined(made, FillOf(View(_x), I(value))), Is.EqualTo(shape), "a view of it");
+    Assert.That(Joined(made, FillOf(Part(I(0), R(_n)), I(value))), Is.EqualTo(shape), "with the length it was made with");
+    Assert.That(Joined(made, FillOf(Part(I(0), new IrArrayLength(R(_x))), I(value))), Is.EqualTo(shape), "with its length");
+    Assert.That(Joined(new IrDeclare(_x, New(I(2000))), FillOf(Part(I(0), I(2000)), I(value))), Is.EqualTo(shape), "with a constant length");
+  });
+
+  /// <summary>An array of up to 4096 bytes may stand in the frame, which asks for no memory; the zeros it holds are left out all the same.</summary>
+  [TestCase(1, 7L, "both")]
+  [TestCase(1024, 7L, "both")]
+  [TestCase(1025, 7L, "filled")]
+  [TestCase(1024, 0L, "zeros")]
+  public void ASmallArray_IsLeftToTheFrame(int length, long value, string shape) => Assert.That(Joined(new IrDeclare(_x, New(I(length))), FillOf(R(_x), I(value))), Is.EqualTo(shape));
+
+  [Test]
+  public void ASmallArrayInTwoSteps_IsFilledInTheFrame()
+    => Assert.That(Emitted(new IrModule("M", [Function("f", IrType.I32, [_n], new IrDeclare(_x, New(I(4))), FillOf(R(_x), I(7)), new IrReturn(new IrArrayLoad(R(_x), R(_n))))])), Does.Contain("std::array<std::int32_t, 4> x{};\n").And.Contain("std::fill(x.begin(), x.end(), 7);"));
+
+  [Test]
+  public void AnotherFill_StaysBehindTheArray() => Assert.Multiple(() => {
+    var made = new IrDeclare(_x, New(R(_n)));
+    Assert.That(Joined(new IrDeclare(_x, New(I(2000))), FillOf(Part(I(0), I(1999)), I(7))), Is.EqualTo("both"), "a part");
+    Assert.That(Joined(new IrDeclare(_x, New(I(2000))), FillOf(Part(I(1), I(1999)), I(7))), Is.EqualTo("both"), "from 1 on");
+    Assert.That(Joined(made, FillOf(Part(I(0), new IrArrayLength(R(_a))), I(7))), Is.EqualTo("both"), "the length of another array");
+    Assert.That(Joined(made, FillOf(R(_a), I(7))), Is.EqualTo("both"), "another array");
+    Assert.That(Joined(made, FillOf(View(_a), I(7))), Is.EqualTo("both"), "a view of another array");
+    Assert.That(Joined(made, FillOf(R(_x), new IrArrayLength(R(_x)))), Is.EqualTo("both"), "a value that reads the array");
+    Assert.That(Joined(made, FillOf(R(_x), Bin(IrBinaryOp.Divide, I(8), R(_n)))), Is.EqualTo("both"), "a value that may trap");
+    Assert.That(Joined(made, FillOf(R(_x), I(7)), null, new IrAssign(_n, I(2))), Is.EqualTo("both"), "a statement in between");
+    Assert.That(Joined(new IrDeclare(_x, R(_a)), FillOf(R(_x), I(7))), Is.EqualTo("both"), "no new array");
+  });
+
+  [TestCase(0.0, "zeros")]
+  [TestCase(-0.0, "filled")]
+  public void AZeroOfFloatsInTwoSteps_IsToldByItsBits(double value, string shape) {
+    var x = L("x", IrType.Array(IrType.F64));
+    Assert.That(Joined(new IrDeclare(x, new IrNewArray(x.Type, R(_n))), FillOf(R(x), F64(value)), IrType.F64), Is.EqualTo(shape));
+  }
+
+  [Test]
+  public void ArraysOfTexts_AreFilledBehind() {
+    var x = L("x", IrType.Array(IrType.Array(IrType.I32)));
+    Assert.That(CppFills.Run(new IrModule("M", [Function("f", IrType.I32, [_a], new IrDeclare(x, new IrNewArray(x.Type, I(2))), FillOf(R(x), R(_a)), new IrReturn(I(1)))])).Functions, Has.Count.EqualTo(1));
+  }
+
+  /// <summary>Every place a new array is given to, by the source a program has.</summary>
+  private const string Steps = """
+    using System;
+    public sealed class Finder { private int[] _head; private readonly byte[] _seen; public Finder(int n) { _head = new int[n + 4]; Array.Fill(_head, -1); _seen = new byte[8]; _seen.AsSpan().Fill(3); } public int Next(int n) { var s = _head[n] * 10 + _seen[n]; _head = new int[n + 1]; Array.Fill(_head, n); return s * 100 + _head[n] + _head.Length; } }
+    public static class Steps {
+      public static int Declared(int n) { var a = new int[n + 2]; Array.Fill(a, -1); a[n] = 4; var s = 0; foreach (var x in a) s = s * 3 + x; return s; }
+      public static int Given(int n) { var a = new int[1]; var s = a[0]; if (n > 0) { a = new int[n]; Array.Fill(a, n + 1); } return s + a[0] * 10 + a.Length; }
+      public static int Fields(int n) => new Finder(n).Next(n);
+      public static int Truths(int n) { var a = new bool[n + 1]; Array.Fill(a, true); return a[n] ? 1 : 0; }
+      public static int Measured(int n) { var a = new int[n + 2]; Array.Fill(a, a.Length); a[n] = 4; var s = 0; foreach (var x in a) s = s * 3 + x; return s; }
+      public static int Below(int n) { try { var a = new int[n - 2]; Array.Fill(a, 6); return a.Length == 0 ? 0 : a[0]; } catch (OverflowException) { return -5; } }
+    }
+    """;
+
+  [Test]
+  public void EveryPlaceOfAFilledArray_GivesTheValuesOfDotNet([Values] CppStandard standard) => GivesTheValuesOfDotNet(Steps, "steps", """
+    Declared: 11 2 -25 -106
+    Given: 1 21 32 43
+    Fields: -699 -697 -695 -693
+    Truths: 1 1 1 1
+    Measured: 14 42 160 602
+    Below: -5 -5 0 6
+    """, [0, 1, 2, 3], standard);
+
+  [Test]
+  public void TheArraysOfASource_AreFilledOnce() {
+    var text = CppFrameArrayTests.Source(Legalize(ImportCSharp(Steps), CppProfile.Cpp20), CppProfile.Cpp20);
+    Assert.Multiple(() => {
+      Assert.That(text.Split("std::fill("), Has.Length.EqualTo(2), "of the array filled with its length alone");
+      Assert.That(text, Does.Not.Contain("ply_fill("));
+      Assert.That(text.Split("ply_filled_array<").Length, Is.GreaterThan(4));
+    });
+  }
+
 }

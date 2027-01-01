@@ -138,7 +138,7 @@ internal sealed partial class KotlinLowerer {
   private IrExpr ByteArrayArgument(KExpression argument, string member) {
     var bytes = this.Value(this.Expression(argument, IrType.Array(IrType.I8)));
     return bytes.Type == IrType.Array(IrType.I8) ? bytes
-      : throw Refuse(KotlinFrontend.Function, argument, $"{member} of a {Spelled(bytes.Type)}, which is no ByteArray, is outside the imported subset");
+      : throw Refuse(KotlinFrontend.Function, argument, $"{member} of {this.An(bytes)}, which is no ByteArray, is outside the imported subset");
   }
 
   /// <summary>An argument that must be an <c>Int</c>.</summary>
@@ -167,7 +167,7 @@ internal sealed partial class KotlinLowerer {
       case ("order", 1): {
         var order = this.Value(this.Expression(arguments[0], this.ByteOrderType(member)));
         if (!this.IsByteOrder(order.Type))
-          throw Refuse(KotlinFrontend.Function, arguments[0], $"order of a {Spelled(order.Type)}, which is no ByteOrder, is outside the imported subset");
+          throw Refuse(KotlinFrontend.Function, arguments[0], $"order of {this.An(order)}, which is no ByteOrder, is outside the imported subset");
 
         return Done(new IrFieldStore(buffer, this._byteBuffer!.Fields[3], this.OrderLittle(order)));
       }

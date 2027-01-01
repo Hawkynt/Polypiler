@@ -311,8 +311,43 @@ internal sealed partial class CppForms {
   }
 
   private void Walk(IrBlock block) {
-    foreach (var statement in block.Statements)
-      this.Walk(statement);
+    for (var index = 0; index < block.Statements.Count; ++index)
+      if (CppSwaps.At(block.Statements, index) is { } swap) {
+        this.Exchange(swap);
+        index += swap.Length - 1;
+      } else
+        this.Walk(block.Statements[index]);
+  }
+
+  /// <summary>Two places give each other what they hold: neither container has a second name before, while or after they do.</summary>
+  private void Exchange(CppSwap swap) {
+    foreach (var place in new[] { swap.First, swap.Second }) {
+      var form = this.Visit(place);
+      this._taken.Remove((this._function, place));
+      switch (place) {
+        case IrLocalRef { Local: var local }:
+          this.Replace(local);
+          break;
+        case IrGlobalRef { Global: var global }:
+          form?.MarkContainers(CppUse.Replaced);
+          this._places.Replace(global);
+          break;
+        case IrFieldLoad load:
+          form?.MarkContainers(CppUse.Replaced);
+          this._places.Replace(load.Field);
+          break;
+        case IrArrayLoad or IrCollection:
+          form?.MarkContainers(CppUse.Replaced);
+          this.Write(IrTree.Operands(place)[0]);
+          break;
+      }
+    }
+
+    if (this.Visit(swap.First) is not { } first || this.Visit(swap.Second) is not { } second)
+      return;
+
+    first.FlowInto(second);
+    second.FlowInto(first);
   }
 
   private void Walk(IrStmt statement) {

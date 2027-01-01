@@ -86,6 +86,9 @@ public static partial class IrInterpreter {
           frame.Touch(local.Local);
           return new VariableReference(frame.Locals[local.Local]);
         case IrGlobalRef global:
+          if (globals[global.Global] is Unmade unmade)
+            this.Made(global.Global, unmade);
+
           return new GlobalReference(globals, global.Global);
         case IrArrayLoad load:
           var array = NotNull(this.Evaluate(load.Array, frame));

@@ -296,12 +296,15 @@ internal sealed partial class Lowering {
     if (conditional.Condition is not IsPatternExpressionSyntax { Pattern: DeclarationPatternSyntax { Designation: SingleVariableDesignationSyntax name } declaration } pattern)
       return false;
 
-    var target = this.ReferenceOf(model.GetTypeInfo(declaration.Type).Type) ?? throw new UnsupportedException(declaration, "a pattern declaration of a type other than a class or an interface");
+    var isValueTested = this.ValueTested(declaration) is not null;
+    if (this.ReferenceOf(model.GetTypeInfo(declaration.Type).Type) is not { } target)
+      return isValueTested ? false : throw new UnsupportedException(declaration, "a pattern declaration of a type other than a class or an interface");
+
     var symbol = (ILocalSymbol)model.GetDeclaredSymbol(name)!;
     var scope = conditional.Parent!;
     if (scope.DescendantNodes().OfType<IdentifierNameSyntax>().Any(use => use.Identifier.Text == symbol.Name && !conditional.Statement.Contains(use)
         && SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(use).Symbol, symbol)))
-      throw new UnsupportedException(name, "a pattern variable used outside the statement its if guards");
+      return isValueTested ? false : throw new UnsupportedException(name, "a pattern variable used outside the statement its if guards");
 
     var value = this.ObjectValue(pattern.Expression);
     if (value is not IrLocalRef) {

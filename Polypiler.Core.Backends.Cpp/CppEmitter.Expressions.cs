@@ -460,6 +460,13 @@ public static partial class CppEmitter {
       _ => null
     };
 
+    /// <summary>A number read from bytes. A list whose copy it is read from (#4714) is read itself.</summary>
+    private string EmitEndianLoad(IrIntrinsic load) {
+      var bytes = load.Arguments[0] is IrCollection { Op: IrCollectionOp.ListCopyToArray, Arguments: [var list] } ? list : load.Arguments[0];
+      var little = load.Op == IrIntrinsicOp.LoadLittle ? "true" : "false";
+      return $"{this.EndianAccess(load, CppHelpers.LoadEndian, CppHelpers.LoadView)}<{this.CppType(load.Type, inHeader: false)}, {little}>({CppText.Alone(this.EmitHeld(bytes))}, {this.EmitIndex(load.Arguments[1])})";
+    }
+
     private string EmitStructNew(IrStructNew structNew) {
       var st = structNew.Type.StructType!;
       var args = string.Join(", ", structNew.Arguments.Select(this.EmitAlone));
@@ -494,8 +501,11 @@ public static partial class CppEmitter {
 
       if (intrinsic is { Op: IrIntrinsicOp.ViewOf, Type.IsMemory: true })
         return this.EmitMemory(intrinsic);
+      if (intrinsic.Op is IrIntrinsicOp.LoadLittle or IrIntrinsicOp.LoadBig)
+        return this.EmitEndianLoad(intrinsic);
 
-      var args = (intrinsic.Op is IrIntrinsicOp.ViewFill or IrIntrinsicOp.ViewToArray ? intrinsic.Arguments.Select(Whole) : intrinsic.Arguments).Select(argument => CppText.Alone(this.EmitHeld(argument))).ToArray();
+      var read = CppTextParts.ReadBy(intrinsic);
+      var args = (intrinsic.Op is IrIntrinsicOp.ViewFill or IrIntrinsicOp.ViewToArray ? intrinsic.Arguments.Select(Whole) : intrinsic.Arguments).Select(argument => ReferenceEquals(argument, read) ? this.EmitTextView(read!) : CppText.Alone(this.EmitHeld(argument))).ToArray();
       switch (intrinsic.Op) {
         case IrIntrinsicOp.ArrayCopy:
           var copy = this._tables.Holds(this.FunctionName, intrinsic.Arguments[0]) ? CppHelpers.TableCopy : CppHelpers.ArrayCopy;
@@ -506,11 +516,6 @@ public static partial class CppEmitter {
         case IrIntrinsicOp.ArrayClear:
           var cleared = intrinsic.Arguments[0].Type.Element!;
           return this.EmitFill(intrinsic.Arguments[0], args[0], cleared is { IsInteger: true, IsEnum: false } ? FormatIntLiteral(cleared.Integral, 0) : this.DefaultValue(cleared, null));
-        case IrIntrinsicOp.LoadLittle or IrIntrinsicOp.LoadBig: {
-          var little = intrinsic.Op == IrIntrinsicOp.LoadLittle ? "true" : "false";
-          var valCpp = this.CppType(intrinsic.Type, inHeader: false);
-          return $"{this.EndianAccess(intrinsic, CppHelpers.LoadEndian, CppHelpers.LoadView)}<{valCpp}, {little}>({args[0]}, {args[1]})";
-        }
         case IrIntrinsicOp.StoreLittle or IrIntrinsicOp.StoreBig: {
           var little = intrinsic.Op == IrIntrinsicOp.StoreLittle ? "true" : "false";
           var valCpp = this.CppType(intrinsic.Arguments[2].Type, inHeader: false);

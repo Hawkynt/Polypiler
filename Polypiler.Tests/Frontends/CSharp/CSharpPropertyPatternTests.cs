@@ -52,7 +52,6 @@ public sealed class CSharpPropertyPatternTests {
   public void Value_IsEvaluatedOnce(string body) => CSharpSourceAgreement.Require(Source(body));
 
   /// <summary>Test design 5: what stays refused, by name.</summary>
-  [TestCase("var d = Data(n); return d is { Length: 3 } e ? e.Length : 0;", "a type pattern")]
   [TestCase("object? x = Item(n); return x is Node { Value: 3 } ? 1 : 0;", "")]
   [TestCase("var x = Item(n); return x is { Next.Value: 3 } ? 1 : 0;", "a property pattern that names a member of a member")]
   [TestCase("var x = Item(n); return x is { Value: var v } ? v : 0;", "VarPattern")]

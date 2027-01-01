@@ -64,6 +64,11 @@ internal sealed partial class Lowering {
     if (value is IrLocalRef or IrConst or IrNone or IrNull or IrConstRef or IrSome { Value: IrConst or IrLocalRef })
       return (value, value);
 
+    return this.Kept(value);
+  }
+
+  /// <summary>A value assigned to a temporary where it is evaluated first, and what is read from that after it.</summary>
+  private (IrExpr First, IrExpr Again) Kept(IrExpr value) {
     var temporary = this.BoundLocal(value.Type);
     return (new IrBind(temporary, value), new IrLocalRef(temporary));
   }
@@ -123,7 +128,9 @@ internal sealed partial class Lowering {
         return this.ConditionalAccess(access, type);
       case AssignmentExpressionSyntax { RawKind: (int)SyntaxKind.CoalesceAssignmentExpression } assignment:
         return this.CoalesceAssignmentValue(assignment, type);
-      case BinaryExpressionSyntax binary when this.IsLifted(binary.Left, binary.Right):
+      case BinaryExpressionSyntax { RawKind: (int)SyntaxKind.IsExpression, Right: TypeSyntax tested } test when !model.GetConstantValue(tested).HasValue && this.IsOwnType(test.Left, tested):
+        return Not(Absent(this.Read(test.Left)));
+      case BinaryExpressionSyntax { RawKind: not (int)SyntaxKind.IsExpression } binary when this.IsLifted(binary.Left, binary.Right):
         return this.LiftedBinary(binary);
       case PrefixUnaryExpressionSyntax unary when IsNullableValue(model.GetTypeInfo(unary.Operand).ConvertedType)
           && unary.Kind() is SyntaxKind.UnaryMinusExpression or SyntaxKind.UnaryPlusExpression or SyntaxKind.BitwiseNotExpression or SyntaxKind.LogicalNotExpression:
@@ -132,8 +139,10 @@ internal sealed partial class Lowering {
         return Absent(this.Value(pattern.Expression));
       case IsPatternExpressionSyntax { Pattern: UnaryPatternSyntax { Pattern: ConstantPatternSyntax constant } } pattern when IsNull(constant.Expression) && this.IsNullTested(pattern.Expression):
         return Not(Absent(this.Value(pattern.Expression)));
+      case IsPatternExpressionSyntax pattern when Bare(pattern.Expression) is not TupleExpressionSyntax && this.IsPropertyPattern(pattern.Pattern):
+        return this.PropertyTest(pattern.Pattern, this.Read(pattern.Expression));
       case IsPatternExpressionSyntax { Pattern: DeclarationPatternSyntax or RecursivePatternSyntax or TypePatternSyntax } pattern
-          when !IsPropertyPattern(pattern.Pattern) && Bare(pattern.Expression) is not TupleExpressionSyntax && model.GetTypeInfo(pattern.Expression).Type is not { TypeKind: TypeKind.Class or TypeKind.Interface }:
+          when Bare(pattern.Expression) is not TupleExpressionSyntax && model.GetTypeInfo(pattern.Expression).Type is not { TypeKind: TypeKind.Class or TypeKind.Interface }:
         throw new UnsupportedException(pattern, "a type pattern such as 'is int i'");
       default:
         return null;
@@ -155,6 +164,9 @@ internal sealed partial class Lowering {
   /// only then. Of a reference: the reference unless it is <c>null</c>.
   /// </summary>
   private IrExpr Coalesce(BinaryExpressionSyntax coalesce, IrType type) {
+    if (this.LookupOr(coalesce) is { } looked)
+      return looked;
+
     var value = this.Read(coalesce.Left);
     if (value.Type.IsOptional) {
       var fallback = this.Value(coalesce.Right);

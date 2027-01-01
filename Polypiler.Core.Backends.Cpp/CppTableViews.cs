@@ -8,7 +8,7 @@ namespace Polypiler.Core.Backends.Cpp;
 /// <summary>
 /// The parameters and the variables that only look into tables (#4536): each value they are given is a table
 /// (<see cref="CppTables"/>), a row of one, another such place or a choice between those, and each use of them reads an
-/// element or the length, makes a read-only view, or gives them to another such place. They are the largest set with this
+/// element, a word of its bytes or the length, makes a read-only view, or gives them to another such place. They are the largest set with this
 /// property. Such a place is a read-only view, a <c>std::span&lt;const T&gt;</c>, so what it is given stays a constant,
 /// which outlives every view. A variable that is one table of the module and nothing else is no place of its own at all.
 /// </summary>
@@ -45,9 +45,11 @@ internal sealed class CppTableViews {
     this._bodies = module.Functions.ToDictionary(function => function.Name, BodyOf);
     var known = Called(module);
 
+    // A word outside of a view is another exception than one outside of an array.
+    var keepsWords = CppExceptions.TellsRangesApart(module);
     foreach (var body in this._bodies.Values.Where(body => !body.Function.IsAsync && !IrSequences.IsIterator(body.Function))) {
       var parameters = known.Contains(body.Function.Name) ? body.Function.Parameters : [];
-      var unviewed = IrTree.Nodes(body.Function.Body).Select(CopiedOrKept).OfType<IrLocalRef>().Select(reference => reference.Local).ToHashSet();
+      var unviewed = IrTree.Nodes(body.Function.Body).Select(node => CopiedOrKept(node) ?? (keepsWords && node is IrIntrinsic { Op: IrIntrinsicOp.LoadLittle or IrIntrinsicOp.LoadBig } word ? word.Arguments[0] : null)).OfType<IrLocalRef>().Select(reference => reference.Local).ToHashSet();
       this._places.UnionWith(parameters.Concat(body.Declared.Select(declares => declares.Key))
         .Where(local => IsLookedInto(local) && !body.Hidden.Contains(local) && !unviewed.Contains(local)).Select(local => new Place(body.Function.Name, local)));
     }
@@ -203,6 +205,9 @@ internal sealed class CppTableViews {
           return new IrLocalRef(this.Local(local)) { Origins = expression.Origins };
         case IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Arguments: [IrLocalRef { Local: var local }] } when this.IsView(local):
           return new IrLocalRef(this.Local(local)) { Origins = expression.Origins };
+        // The list a word is read from is named in a copy (CppWordCalls), a view itself.
+        case IrIntrinsic { Op: IrIntrinsicOp.LoadLittle or IrIntrinsicOp.LoadBig, Arguments: [IrCollection { Op: IrCollectionOp.ListCopyToArray, Arguments: [IrLocalRef { Local: var local } list] }, var index] } load when this.IsView(local):
+          return load with { Arguments = [this.Value(list), this.Value(index)] };
       }
 
       if (CppWordFacts.Callee(expression) is null)

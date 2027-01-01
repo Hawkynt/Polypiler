@@ -79,20 +79,20 @@ internal sealed partial class KotlinLowerer {
       return comparator;
 
     if (value.Type.Signature is not null && type.Signature is not null)
-      throw Refuse(KotlinFrontend.Function, at, $"a function value of {value.Type} where one of {type} is expected");
+      throw Refuse(KotlinFrontend.Function, at, $"a function value of {this.Spelled(value)} where one of {this.Spelled(type)} is expected");
 
     // A HashMap or HashSet in the JVM's order where a map or set of the order of insertion goes (#2777):
     // a declared Map, MutableMap, Set or MutableSet takes the order in the next lowering (#2796).
     if (value.Type.Order == MapOrder.JavaHash && value.Type.IsCollection && type.IsCollection) {
       this.NoteJavaOrdered(value.Type, type);
-      throw Refuse(KotlinFrontend.Type, at, $"a {Spelled(value.Type)} in the JVM's order of hashes where a {Spelled(type)} is expected is outside the imported subset: declare the parameter, the property or the variable a HashMap or a HashSet");
+      throw Refuse(KotlinFrontend.Type, at, $"{this.An(value)} in the JVM's order of hashes where {this.An(type)} is expected is outside the imported subset: declare the parameter, the property or the variable a HashMap or a HashSet");
     }
 
     // One declared type takes one order: a HashMap at one place and a map of the order of insertion at another (#2796).
     if (type.Order == MapOrder.JavaHash && value.Type.IsCollection && type.IsCollection)
-      throw Refuse(KotlinFrontend.Type, at, $"a {Spelled(value.Type)} in the order of insertion where a {Spelled(type)} in the JVM's order of hashes is expected, as a HashMap or a HashSet reaches it elsewhere, is outside the imported subset");
+      throw Refuse(KotlinFrontend.Type, at, $"{this.An(value)} in the order of insertion where {this.An(type)} in the JVM's order of hashes is expected, as a HashMap or a HashSet reaches it elsewhere, is outside the imported subset");
 
-    throw Refuse(KotlinFrontend.Scalar, at, $"a {value.Type} where a {type} is expected: Kotlin converts numbers only explicitly");
+    throw Refuse(KotlinFrontend.Scalar, at, $"{this.An(value)} where {this.An(type)} is expected: Kotlin converts numbers only explicitly");
   }
 
   /// <summary>The functions of the library that return a new collection, which nothing else holds.</summary>
@@ -129,7 +129,7 @@ internal sealed partial class KotlinLowerer {
       _ => false
     };
     if (!fresh)
-      throw Refuse(KotlinFrontend.Type, at, $"a {Spelled(from)} where a {Spelled(to)} is expected: Kotlin's is the same collection, which a copy is only where nothing else holds it - give the collection its wider type where it is made");
+      throw Refuse(KotlinFrontend.Type, at, $"{this.An(from)} where {this.An(to)} is expected: Kotlin's is the same collection, which a copy is only where nothing else holds it - give the collection its wider type where it is made");
 
     var helper = this.Helper($"upcast {from} {to}", to, [new IrLocal("source", from)], parameters => {
       var copy = new IrLocal("copy", to);
@@ -401,7 +401,7 @@ internal sealed partial class KotlinLowerer {
       case "message" or "cause" when this.ExceptionMember(receiver, member) is { } ofException:
         return ofException;
       default:
-        throw Refuse(KotlinFrontend.Function, member, $"the member '{member.Name}' of a {receiver.Type} is outside the imported subset");
+        throw Refuse(KotlinFrontend.Function, member, $"the member '{member.Name}' of {this.An(receiver)} is outside the imported subset");
     }
   }
 
@@ -418,7 +418,7 @@ internal sealed partial class KotlinLowerer {
         "MIN_VALUE" => new IrConst(type, IrOperators.Wrap(type, (long)IrOperators.Minimum(type))),
         "SIZE_BITS" => new IrConst(IrType.I32, type.Bits),
         "SIZE_BYTES" => new IrConst(IrType.I32, type.Bits / 8),
-        _ => throw Refuse(KotlinFrontend.Function, member, $"the member '{member.Name}' of {type} is outside the imported subset")
+        _ => throw Refuse(KotlinFrontend.Function, member, $"the member '{member.Name}' of {this.Spelled(type)} is outside the imported subset")
       };
     }
 
@@ -438,12 +438,12 @@ internal sealed partial class KotlinLowerer {
         "NEGATIVE_INFINITY" => double.NegativeInfinity,
         "MAX_VALUE" => type == IrType.F32 ? float.MaxValue : double.MaxValue,
         "MIN_VALUE" => type == IrType.F32 ? float.Epsilon : double.Epsilon,
-        _ => throw Refuse(KotlinFrontend.Function, member, $"the member '{member.Name}' of {type} is outside the imported subset")
+        _ => throw Refuse(KotlinFrontend.Function, member, $"the member '{member.Name}' of {this.Spelled(type)} is outside the imported subset")
       };
       return new IrConst(type, type == IrType.F32 ? IrOperators.Bits(type, (float)value) : IrOperators.Bits(type, value));
     }
 
-    throw Refuse(KotlinFrontend.Function, member, $"the member '{member.Name}' of {type} is outside the imported subset");
+    throw Refuse(KotlinFrontend.Function, member, $"the member '{member.Name}' of {this.Spelled(type)} is outside the imported subset");
   }
 
   /// <summary>
@@ -472,11 +472,11 @@ internal sealed partial class KotlinLowerer {
   }
 
   /// <summary>The absolute value as Kotlin's <c>abs</c> gives it: of the smallest signed value the value itself, which the IR's checked <c>Abs</c> would trap on.</summary>
-  private static IrExpr Absolute(IrExpr value, KNode at) => value.Type.IsFloat
+  private IrExpr Absolute(IrExpr value, KNode at) => value.Type.IsFloat
     ? new IrIntrinsic(IrIntrinsicOp.Abs, value.Type, [value])
     : value.Type == IrType.I32 || value.Type == IrType.I64
       ? new IrIntrinsic(IrIntrinsicOp.AbsWrap, value.Type, [value])
-      : throw Refuse(KotlinFrontend.Scalar, at, $"abs of a {value.Type}, which Kotlin does not have");
+      : throw Refuse(KotlinFrontend.Scalar, at, $"abs of {this.An(value)}, which Kotlin does not have");
 
   #endregion
 
@@ -497,7 +497,7 @@ internal sealed partial class KotlinLowerer {
       return this.OperatorUnary(prefix, operand);
 
     if (!operand.Type.IsNumeric || operand.Type.IsInteger && !operand.Type.IsSigned)
-      throw Refuse(KotlinFrontend.Scalar, prefix, $"the operator '{prefix.Operator}' of a {operand.Type}, which Kotlin does not have");
+      throw Refuse(KotlinFrontend.Scalar, prefix, $"the operator '{prefix.Operator}' of {this.An(operand)}, which Kotlin does not have");
 
     // Kotlin's unary operators of Byte and Short give an Int.
     var type = operand.Type.IsFloat ? operand.Type : operand.Type == IrType.I64 ? IrType.I64 : IrType.I32;
@@ -550,7 +550,7 @@ internal sealed partial class KotlinLowerer {
       throw Refuse(KotlinFrontend.Memory, target, "a string cannot be changed: Kotlin's String has no set operator");
 
     if (!place.Type.IsNumeric)
-      throw Refuse(KotlinFrontend.Scalar, target, $"the step of a {place.Type}");
+      throw Refuse(KotlinFrontend.Scalar, target, $"the step of {this.An(place)}");
 
     // A Char of the file is a u16 the global does not mark as a character, so u16 globals keep their refusal.
     // The read of an object's property comes after the object's initializer (#3879).
@@ -687,13 +687,13 @@ internal sealed partial class KotlinLowerer {
 
     if (left.Type.IsEnum || right.Type.IsEnum) {
       if (left.Type != right.Type)
-        throw Refuse(KotlinFrontend.Type, at, $"the comparison of a {left.Type} and a {right.Type}, which are never equal");
+        throw Refuse(KotlinFrontend.Type, at, $"the comparison of {this.An(left)} and {this.An(right)}, which are never equal");
 
       // Entries are equal where they are the same, and compare by their ordinals.
       var operation = op switch { "===" => "==", "!==" => "!=", _ => op };
       return operation is "==" or "!=" or "<" or "<=" or ">" or ">="
         ? new IrBinary(Comparison(operation), Ordinal(left), Ordinal(right))
-        : throw Refuse(KotlinFrontend.Scalar, at, $"the operator '{op}' of a {left.Type} and a {right.Type}, which Kotlin does not have");
+        : throw Refuse(KotlinFrontend.Scalar, at, $"the operator '{op}' of {this.An(left)} and {this.An(right)}, which Kotlin does not have");
     }
 
     if (left.Type.Kind == IrTypeKind.Map && op == "+" && this.ContainerOf(right.Type) is { } pair && this.IsTuple(pair) && !this._entries.Contains(pair) && pair.Fields.Count == 2)
@@ -707,7 +707,7 @@ internal sealed partial class KotlinLowerer {
 
     if (left.Type.IsCollection && op is "==" or "!=" or "===" or "!==") {
       if (left.Type != right.Type)
-        throw Refuse(KotlinFrontend.Type, at, $"the comparison of a {Spelled(left.Type)} and a {Spelled(right.Type)}, which are never equal");
+        throw Refuse(KotlinFrontend.Type, at, $"the comparison of {this.An(left)} and {this.An(right)}, which are never equal");
 
       IrExpr same = op is "==" or "!=" ? new IrCall(this.CollectionEquals(left.Type), IrType.Bool, [left, right]) : new IrReferenceEquals(left, right);
       return op is "==" or "===" ? same : Not(same);
@@ -724,7 +724,7 @@ internal sealed partial class KotlinLowerer {
       }
 
       if (left.Type != right.Type)
-        throw Refuse(KotlinFrontend.Type, at, $"the comparison of a {left.Type} and a {right.Type}, which are never equal");
+        throw Refuse(KotlinFrontend.Type, at, $"the comparison of {this.An(left)} and {this.An(right)}, which are never equal");
 
       // The JVM makes a group anew at each read of a match's groups, which the translation does not (#3865).
       if (op is "===" or "!==" && this.IsGroup(left.Type))
@@ -760,19 +760,19 @@ internal sealed partial class KotlinLowerer {
     switch (op) {
       case "shl" or "shr" or "ushr": {
         if (!(left.Type.IsWideInteger) || right.Type != IrType.I32)
-          throw Refuse(KotlinFrontend.Scalar, at, $"'{op}' of a {left.Type} by a {right.Type}: Kotlin shifts Int, Long, UInt and ULong by an Int");
+          throw Refuse(KotlinFrontend.Scalar, at, $"'{op}' of {this.An(left)} by {this.An(right)}: Kotlin shifts Int, Long, UInt and ULong by an Int");
 
         var shift = op switch {
           "shl" => IrBinaryOp.ShiftLeft,
           "shr" => IrBinaryOp.ShiftRight,
           _ when left.Type.IsSigned => IrBinaryOp.ShiftRightLogical,
-          _ => throw Refuse(KotlinFrontend.Scalar, at, $"'ushr' of a {left.Type}, which Kotlin does not have: shr of an unsigned type is logical")
+          _ => throw Refuse(KotlinFrontend.Scalar, at, $"'ushr' of {this.An(left)}, which Kotlin does not have: shr of an unsigned type is logical")
         };
         return new IrBinary(shift, left, right);
       }
       case "and" or "or" or "xor": {
         if (!left.Type.IsInteger || left.Type != right.Type || left.Type.IsSigned && !left.Type.IsWideInteger)
-          throw Refuse(KotlinFrontend.Scalar, at, $"'{op}' of a {left.Type} and a {right.Type}: Kotlin's bit functions take two values of one of Int, Long, UByte, UShort, UInt and ULong");
+          throw Refuse(KotlinFrontend.Scalar, at, $"'{op}' of {this.An(left)} and {this.An(right)}: Kotlin's bit functions take two values of one of Int, Long, UByte, UShort, UInt and ULong");
 
         var bit = op == "and" ? IrBinaryOp.And : op == "or" ? IrBinaryOp.Or : IrBinaryOp.Xor;
         // UByte and UShort have the bit functions of Kotlin; the IR has them on 32 bits, which change nothing of the low ones.
@@ -781,7 +781,7 @@ internal sealed partial class KotlinLowerer {
     }
 
     var type = Arithmetic(left.Type, right.Type)
-      ?? throw Refuse(KotlinFrontend.Scalar, at, $"the operator '{op}' of a {left.Type} and a {right.Type}, which Kotlin does not have");
+      ?? throw Refuse(KotlinFrontend.Scalar, at, $"the operator '{op}' of {this.An(left)} and {this.An(right)}, which Kotlin does not have");
     var (a, b) = (Widen(left, type), Widen(right, type));
     switch (op) {
       case "+":
@@ -829,7 +829,7 @@ internal sealed partial class KotlinLowerer {
     if (right.Type == IrType.I32 && op is "+" or "-")
       return this.Char(new IrConvert(IrType.U16, new IrBinary(op == "+" ? IrBinaryOp.Add : IrBinaryOp.Subtract, new IrConvert(IrType.I32, left), right)));
 
-    throw Refuse(KotlinFrontend.Scalar, at, $"the operator '{op}' of a Char and a {right.Type}");
+    throw Refuse(KotlinFrontend.Scalar, at, $"the operator '{op}' of a Char and {this.An(right)}");
   }
 
   /// <summary>
@@ -944,7 +944,7 @@ internal sealed partial class KotlinLowerer {
     if (this.DataObjectOf(value.Type) is { } named)
       return new IrCall(this.DataObjectText(named), IrType.String, [value]);
 
-    throw Refuse(KotlinFrontend.Memory, at, $"the text of a {value.Type} is the JVM's, which the imported subset does not write");
+    throw Refuse(KotlinFrontend.Memory, at, $"the text of {this.An(value)} is the JVM's, which the imported subset does not write");
   }
 
   #endregion
@@ -1033,7 +1033,7 @@ internal sealed partial class KotlinLowerer {
       a = new IrSome(a);
 
     if (a.Type != b.Type)
-      throw Refuse(KotlinFrontend.Scalar, at, $"branches of a {a.Type} and a {b.Type}, whose common type the imported subset does not have");
+      throw Refuse(KotlinFrontend.Scalar, at, $"branches of {this.An(a)} and {this.An(b)}, whose common type the imported subset does not have");
 
     return isChar ? (this.Char(a), this.Char(b)) : (a, b);
   }

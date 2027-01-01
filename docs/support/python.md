@@ -433,6 +433,8 @@ iterators as generators,
 restartable where the IR's are,
 LINQ as the fused loops;
 spans and memory as `_PlyView`,
+a span parameter that is only measured and indexed as `bytes`, `bytearray` or a list,
+`for b in d` over a whole span;
 pointers as a region and an offset,
 endian accesses as `int.from_bytes`/`int.to_bytes`/`struct`;
 the number-text conversions of .NET and ECMA-262;

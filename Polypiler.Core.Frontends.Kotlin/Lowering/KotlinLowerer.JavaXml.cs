@@ -223,7 +223,7 @@ internal sealed partial class KotlinLowerer {
       return null;
 
     if (!IsNodeValue(value))
-      throw Refuse(KotlinFrontend.Type, at, $"a test of a {Spelled(value.Type)} for the node type '{name}' is outside the imported subset: it tests nodes");
+      throw Refuse(KotlinFrontend.Type, at, $"a test of {this.An(value)} for the node type '{name}' is outside the imported subset: it tests nodes");
 
     IrExpr result;
     if (value.Type.IsOptional) {
@@ -243,7 +243,7 @@ internal sealed partial class KotlinLowerer {
 
     var value = this.Expression(cast.Value, null);
     if (!IsNodeValue(value))
-      throw Refuse(KotlinFrontend.Type, cast, $"a cast of a {Spelled(value.Type)} to the node type '{name}' is outside the imported subset: it casts nodes");
+      throw Refuse(KotlinFrontend.Type, cast, $"a cast of {this.An(value)} to the node type '{name}' is outside the imported subset: it casts nodes");
 
     var type = IrXml.NodeType;
     var optional = IrType.Optional(type);
@@ -412,7 +412,7 @@ internal sealed partial class KotlinLowerer {
         var other = this.Value(this.Expression(arguments[0], IrXml.NodeType));
         return other.Type == IrXml.NodeType
           ? new IrReferenceEquals(node, other)
-          : throw Refuse(KotlinFrontend.Function, arguments[0], $"isSameNode of a {Spelled(other.Type)}, which is no Node, is outside the imported subset");
+          : throw Refuse(KotlinFrontend.Function, arguments[0], $"isSameNode of {this.An(other)}, which is no Node, is outside the imported subset");
       }
       case (var name, 0) when name.Length > 3 && name.StartsWith("get", StringComparison.Ordinal) && char.IsAsciiLetterUpper(name[3]):
         return this.NodeProperty(node, char.ToLowerInvariant(name[3]) + name[4..], call);
