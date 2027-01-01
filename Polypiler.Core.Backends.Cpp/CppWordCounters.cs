@@ -96,8 +96,8 @@ internal sealed class CppWordCounters {
   /// <param name="counter">The counter.</param>
   /// <param name="start">What the counter is in front of the loop.</param>
   public (long Least, long Most, long Passes)? Of(IrFor loop, IrLocal counter, BigInteger start) {
+    // A narrow counter wraps around, and one without a sign is never below zero.
     if (CppCounters.StepOf(loop.Step.Statements[0]) is not { Amount: { } amount, IsUp: var isUp } || Number(amount) is not (> 0 and <= 64 and var step) || BigInteger.Abs(start) >= Limit
-      // A narrow counter wraps around, and one without a sign is never below zero.
       || !(counter.Type.Kind == IrTypeKind.F64 || counter.Type is { IsInteger: true, Bits: >= 32 } type && (isUp || type.IsSigned))
       || loop.Body.Statements.Prepend(new IrExprStmt(loop.Condition)).Any(statement => CppCounters.Writes(statement, counter)))
       return null;
@@ -111,12 +111,11 @@ internal sealed class CppWordCounters {
     return isUp ? (first, first + steps * step, steps + 1) : (first - steps * step, first, steps + 1);
   }
 
-  /// <summary>Whether a counter is never below what it is in front of its loop: it goes up, does not wrap around, and nothing but the step writes it.</summary>
+  /// <summary>Whether a counter is never below what it is in front of its loop: it goes up, does not wrap around, and nothing but the step writes it. A narrow counter is computed in an int and may wrap around.</summary>
   /// <param name="loop">The loop.</param>
   /// <param name="counter">The counter.</param>
   public static bool Rises(IrFor loop, IrLocal counter) => CppCounters.StepOf(loop.Step.Statements[0]) is { IsUp: true, Amount: { } amount } step && Number(amount) > 0
     && (counter.Type.Kind == IrTypeKind.F64 ? !loop.Body.Statements.Prepend(new IrExprStmt(loop.Condition)).Any(statement => CppCounters.Writes(statement, counter))
-      // A narrow counter is computed in an int.
       : counter.Type.Bits >= 32 && CppCounters.Fits(step, loop.Condition, loop.Body.Statements));
 
   /// <summary>Enters the body of a loop whose counter <see cref="Rises"/> from a number that is not below zero.</summary>
@@ -189,7 +188,7 @@ internal sealed class CppWordCounters {
 
   /// <summary>Whether a value is known not to be below zero, however large it can be.</summary>
   private bool IsNotNegative(IrExpr value) => value switch {
-    { Type: { IsInteger: true, IsEnum: false, IsSigned: false } } or IrArrayLength or IrCollection { Op: IrCollectionOp.ListCount } => true,
+    IrArrayLength or IrCollection { Op: IrCollectionOp.ListCount } or { Type: { IsInteger: true, IsEnum: false, IsSigned: false } } => true,
     IrLocalRef { Local: var local } => this._rising.Contains(local),
     IrConvert { Operand: { Type: var from } operand, Type: var to } => (to.Kind == IrTypeKind.F64 || from.IsInteger && to.IsInteger && (to.Bits > from.Bits || to.Bits == from.Bits && from.IsSigned)) && this.IsNotNegative(operand),
     IrCall { Arguments: [var argument] } call when this._givesBack(call) => this.IsNotNegative(argument),
