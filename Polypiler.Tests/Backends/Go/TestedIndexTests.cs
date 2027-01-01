@@ -1,20 +1,17 @@
-using System.Linq;
 using NUnit.Framework;
-using Polypiler.Core.Backends.Go;
-using Polypiler.Core.IR;
 using Polypiler.Prototype.Testing;
 
 namespace Polypiler.Tests.Backends.Go;
 
 /// <summary>
 /// A clause for <c>IndexOutOfRangeException</c> beside lists, whose indexes out of range panic with the same text (#4456):
-/// taken where a test keeps the index of every list inside, refused where one may be outside.
+/// a list whose index a test keeps inside is indexed as it is, one that may be outside through <c>plyAt</c> (#4753).
 /// </summary>
 [TestFixture]
 public sealed class TestedIndexTests {
 
-  private static string[] Problems(string helper, string members = "")
-    => [.. GoEmitter.Check(PrototypeFixture.Import("S.cs", $"using System; using System.Collections.Generic; public static class S {{ static int _g; static void Touch(List<int> l) {{ l.Clear(); }} {members} static int G(List<int> l, int[] a, int i, long w, uint u) {{ {helper} }} public static int F(List<int> l, int[] a, int i) {{ try {{ return G(l, a, i, i, 3) + a[i]; }} catch (IndexOutOfRangeException) {{ return -1; }} }} }}"), GoProfile.Default).Select(problem => problem.ToString())];
+  private static string Text(string helper, string members = "")
+    => GoIr.Emit(PrototypeFixture.Import("S.cs", $"using System; using System.Collections.Generic; public static class S {{ static int _g; static void Touch(List<int> l) {{ l.Clear(); }} {members} static int G(List<int> l, int[] a, int i, long w, uint u) {{ {helper} }} public static int F(List<int> l, int[] a, int i) {{ try {{ return G(l, a, i, i, 3) + a[i]; }} catch (IndexOutOfRangeException) {{ return -1; }} }} }}"));
 
   private const string Guard = "if (i < 0 || i >= l.Count) throw new IndexOutOfRangeException(); ";
 
@@ -34,7 +31,7 @@ public sealed class TestedIndexTests {
   [TestCase("while (true) { if (i < 0 || i >= l.Count) break; return l[i]; } return 0;", TestName = "Go tested index: inside a loop")]
   [TestCase("if (i < 0 || i >= a.Length) return 0; return a[i];", TestName = "Go tested index: an array")]
   [TestCase("if (i < 0 || i >= a.Length) return 0; a[i] = 4; return 0;", TestName = "Go tested index: a write of an array")]
-  public void AnIndexThatIsTested_IsNoOneOfAList(string helper) => Assert.That(Problems(helper), Is.Empty);
+  public void AnIndexThatIsTested_IsNoOneOfAList(string helper) => Assert.That(Text(helper), Does.Not.Contain("plyAt"));
 
   [TestCase("return l[i];", TestName = "Go tested index: no test")]
   [TestCase("if (i >= l.Count) return 0; return l[i];", TestName = "Go tested index: no lower bound")]
@@ -62,7 +59,7 @@ public sealed class TestedIndexTests {
   [TestCase(Guard + "while (l[i] > 3) { i++; } return 0;", TestName = "Go tested index: asked again by a loop")]
   [TestCase(Guard + "for (var k = 0; k < 3; k++) { _g += l[i]; i++; } return 0;", TestName = "Go tested index: stepped by a loop")]
   [TestCase(Guard + "Func<int> f = () => l[i]; i = 90; return f();", TestName = "Go tested index: read later")]
-  public void AnIndexThatMayBeOutside_IsRefused(string helper)
-    => Assert.That(Problems(helper, "static bool T(List<int> l) { l.Clear(); return false; }"), Is.Not.Empty.And.All.Contain("PLY2160").And.All.Contain("catch of IndexOutOfRangeException where an index"));
+  public void AnIndexThatMayBeOutside_IsAskedFor(string helper)
+    => Assert.That(Text(helper, "static bool T(List<int> l) { l.Clear(); return false; }"), Does.Contain("*plyAt("));
 
 }

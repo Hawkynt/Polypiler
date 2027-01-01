@@ -42,6 +42,16 @@ public static partial class GoEmitter {
     /// <summary>The element of a list at an index: <c>(*l)[i]</c>.</summary>
     private GoIndex Item(GoExpr list, GoExpr index) => this.ElementAt(Items(list), index);
 
+    /// <summary>The element an operation reads or writes: through <c>*plyAt(l, i)</c> where an index outside the list has to be told from one outside an array (#4753).</summary>
+    private GoExpr Item(IrCollection operation, GoExpr list, GoExpr index)
+      => this.IsTold(operation) ? new GoStar(this.At(list, index)) { Type = operation.Arguments[0].Type.Element } : this.Item(list, index);
+
+    /// <summary>The index of an operation as Go takes it; the <c>int</c> of <c>plyAt</c> may have 32 bits, so there it stays the one the IR clamps.</summary>
+    private IrExpr IndexOf(IrCollection operation) => this.IsTold(operation) ? operation.Arguments[1] : this.Unclamped(operation.Arguments[1]);
+
+    /// <summary>The address of the element of a list, which panics outside it.</summary>
+    private GoCall At(GoExpr list, GoExpr index) => new(this.Helper(GoHelpers.At), [list, Position(index)]);
+
     /// <summary>The statement <c>*l = value</c>.</summary>
     private static GoAssign Become(GoExpr list, GoExpr value) => new([Items(list)], "=", [value]);
 
@@ -77,8 +87,8 @@ public static partial class GoEmitter {
         case IrCollectionOp.ListCount:
           return this.Conversion(IrType.I32, Call(Name("len"), Items(this.Expression(operation.Arguments[0]))));
         case IrCollectionOp.ListGet: {
-          var operands = this.ListOperands(operation.Arguments[0], this.Unclamped(operation.Arguments[1]));
-          return this.Item(operands[0], operands[1]);
+          var operands = this.ListOperands(operation.Arguments[0], this.IndexOf(operation));
+          return this.Item(operation, operands[0], operands[1]);
         }
         case IrCollectionOp.ListRemoveLast:
           return this.RemovedLast(operation);
@@ -163,22 +173,38 @@ public static partial class GoEmitter {
           return [Counted(list, count, [Shortened(list, count)])];
         }
         case IrCollectionOp.ListInsert when this.Has(GoCapabilities.Slices): {
+          this.TestInsertion(operation, list, operands);
           var position = IsUntyped(operands[1]) ? operands[1] : Call(Name("int"), operands[1]);
           return [Become(list, Call(Member("slices", "Insert"), Items(list), position, this.AsElement(operands[2], operation.Arguments[2], type.Element!)))];
         }
         case IrCollectionOp.ListInsert: {
+          this.TestInsertion(operation, list, operands);
           var position = this.Settled(operands[1], IrType.I32);
           var tail = Append(new GoComposite(new GoArrayType(null, this.TypeOf(type.Element!)), [operands[2]]), new GoSliceExpr(Items(list), position, null), true);
           return [Become(list, Append(new GoSliceExpr(Items(list), null, position), tail, true))];
         }
         case var _ when operation.Arguments[1] is IrConst { Value: 0 }:
-          return [Become(list, new GoSliceExpr(Items(list), new GoInt(1), null))];
+          return [.. this.TestRemoval(operation, list, operands[1]), Become(list, new GoSliceExpr(Items(list), new GoInt(1), null))];
         default: {
           var position = this.Settled(operands[1], IrType.I32);
           var next = operation.Arguments[1] is IrConst { Value: >= 0 } constant ? new GoInt(constant.Value + 1) : (GoExpr)new GoBinary(position, "+", new GoInt(1));
-          return [Become(list, Append(new GoSliceExpr(Items(list), null, position), new GoSliceExpr(Items(list), next, null), true))];
+          return [.. this.TestRemoval(operation, list, position), Become(list, Append(new GoSliceExpr(Items(list), null, position), new GoSliceExpr(Items(list), next, null), true))];
         }
       }
+    }
+
+    /// <summary>The test of the index of a removal, <c>plyAt(l, i)</c>, where a module tells the lists.</summary>
+    private IEnumerable<GoStmt> TestRemoval(IrCollection removal, GoExpr list, GoExpr index) => this.IsTold(removal) ? [new GoExprStmt(this.At(list, index))] : [];
+
+    /// <summary>The test of the index of an insertion, which may be the length, where a module tells the lists: behind the value and in front of the insertion.</summary>
+    private void TestInsertion(IrCollection insertion, GoExpr list, GoExpr[] operands) {
+      if (!this._tellsLists)
+        return;
+
+      operands[2] = this.Settled(operands[2], insertion.Arguments[2].Type);
+      operands[1] = this.Settled(operands[1], IrType.I32);
+      var isOutside = new GoBinary(Position(operands[1]), ">", Call(Name("len"), Items(list)));
+      this._prelude.Add(new GoIf(null, new GoBinary(new GoBinary(operands[1], "<", new GoInt(0)), "||", isOutside), new GoBlock([new GoExprStmt(Call(Name("panic"), new GoString(GoHelpers.ArgumentOutOfRange)))]), null));
     }
 
     /// <summary><c>if n := len(*l); n > 0 { … }</c>.</summary>
@@ -208,14 +234,18 @@ public static partial class GoEmitter {
       if (value is IrBinary { Left: IrCollection { Op: IrCollectionOp.ListGet, Arguments: [IrLocalRef read, var at] } } binary && list is IrLocalRef written
         && read == written && at == index && index is IrLocalRef or IrConst && Compound(binary) is { } op && !Calls(binary.Right)
         && binary.Op is not (IrBinaryOp.ShiftLeft or IrBinaryOp.ShiftRight or IrBinaryOp.ShiftRightLogical)) {
-        var place = this.Item(this.Expression(list), this.Expression(index));
+        var place = this.Item(operation, this.Expression(list), this.Expression(index));
         return op is "+" or "-" && binary.Right is IrConst { Value: 1 } && !binary.Type.IsFloat
           ? new GoIncDec(place, op == "+")
           : new GoAssign([place], op + "=", [this.Expression(binary.Right)]);
       }
 
-      var operands = this.ListOperands(list, this.Unclamped(index), value);
-      return new GoAssign([this.Item(operands[0], operands[1])], "=", [operands[2]]);
+      var operands = this.ListOperands(list, this.IndexOf(operation), value);
+      // The index is tested behind the value, as far as that can be told.
+      if (this.IsTold(operation) && (this.Calls(value) || this.DoingOf(value).Ends))
+        operands = [.. operands.Select((operand, at) => this.Settled(operand, operation.Arguments[at].Type))];
+
+      return new GoAssign([this.Item(operation, operands[0], operands[1])], "=", [operands[2]]);
     }
 
     /// <summary>
