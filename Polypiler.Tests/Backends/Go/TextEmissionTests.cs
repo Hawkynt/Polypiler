@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using NUnit.Framework;
 using Polypiler.Core.IR;
@@ -69,8 +70,19 @@ public sealed class TextEmissionTests {
   [Test]
   public void WordOfADouble_NeverConvertsOneGoLeavesOpen() {
     var text = Emit(Returning(IrType.I32, [_x], new IrIntrinsic(IrIntrinsicOp.ToInt32, IrType.I32, [R(_x)])));
-    Assert.That(text, Does.Contain("return plyToInt32(x)").And.Contain("math.Mod(x, 4294967296)"));
+    Assert.That(text, Does.Contain("return plyToInt32(x)").And.Contain("\treturn plyToInt32Far(x)\n").And.Contain("func plyToInt32Far(x float64) int32 {").And.Contain("math.Mod(x, 4294967296)"));
     Assert.That(Body(IrType.U32, [_x], new IrIntrinsic(IrIntrinsicOp.ToUint32, IrType.U32, [R(_x)])), Does.Contain("return uint32(plyToInt32(x))"));
+  }
+
+  /// <summary>What the go compiler inlines a call for (#3958): the helper of the numbers outside the range is one of its own, and comes with the other alone.</summary>
+  [TestCase(IrIntrinsicOp.ToInt32)]
+  [TestCase(IrIntrinsicOp.ToUint32)]
+  public void WordOfADouble_LeavesTheNumbersOutsideTheRangeToAnotherHelper(IrIntrinsicOp op) {
+    var type = op == IrIntrinsicOp.ToInt32 ? IrType.I32 : IrType.U32;
+    var text = Emit(Returning(type, [_x], new IrIntrinsic(op, type, [R(_x)])));
+    var helper = text[text.IndexOf("func plyToInt32(", StringComparison.Ordinal)..];
+    Assert.That(helper[..helper.IndexOf("\n}\n", StringComparison.Ordinal)], Does.Not.Contain("math."));
+    Assert.That(Emit(Returning(IrType.F64, [_x], R(_x))), Does.Not.Contain("plyToInt32"));
   }
 
   [Test]
@@ -139,8 +151,13 @@ public sealed class TextEmissionTests {
     Assert.That(net, Does.Contain("return plyFixedDotNet(x, 15)").And.Contain("func plyFixedDotNet(x float64, digits int) string {").And.Not.Contain("Ldexp"));
   }
 
+  // #4560: 15 digits of a Double, 7 of a Single, whose exact value a float64 holds, and the separator as a text.
   [Test]
-  public void TextOfVisualBasic_StaysRefused()
-    => Assert.That(Problems(Returning(IrType.String, [_x], NumberTextOperations.VisualBasic(R(_x), '.'))), Has.One.Contains("PLY2151").And.One.Contains("FormatVisualBasic of f64"));
+  public void TextOfVisualBasic_IsLaidOutByAHelper() {
+    var single = L("y", IrType.F32);
+    Assert.That(Emit(Returning(IrType.String, [_x], NumberTextOperations.VisualBasic(R(_x), '.'))), Does.Contain("return plyFormatVisualBasic(x, 15, \".\")").And.Contain("func plyFormatVisualBasic(x float64, precision int, point string) string {"));
+    Assert.That(Emit(Returning(IrType.String, [single], NumberTextOperations.VisualBasic(R(single), ','))), Does.Contain("return plyFormatVisualBasic(float64(y), 7, \",\")"));
+    Assert.That(Emit(Returning(IrType.String, [_x], new IrIntrinsic(IrIntrinsicOp.FormatDotNet, IrType.String, [R(_x)]))), Does.Not.Contain("plyFormatVisualBasic"));
+  }
 
 }

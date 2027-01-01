@@ -19,7 +19,12 @@ internal sealed class PbRefusal(DiagnosticDescriptor descriptor, PbAt at, string
 internal sealed record PbReporting(DiagnosticDescriptor Unsupported, DiagnosticDescriptor Unresolved);
 
 /// <summary>A value of an expression: the IR that computes it and its PowerBASIC type.</summary>
-internal readonly record struct PbValue(IrExpr Expr, PbType Type);
+internal readonly record struct PbValue(IrExpr Expr, PbType Type) {
+
+  /// <summary>The values an exact integer operation of pb36 can give, which a parent operation widens from (#4166); <see langword="null"/> where they are those of the type.</summary>
+  public (Int128 Low, Int128 High)? Range { get; init; }
+
+}
 
 /// <summary>A variable: a local, a parameter (passed by reference or not) or a global, and its type; of a record, one such variable per field.</summary>
 internal sealed class PbSlot(PbType type, IrLocal? local, IrGlobal? global) {
@@ -113,6 +118,15 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
   /// <summary>Whether the procedures lowered are the frontend's own helpers, which may name the IR's operations (<c>PLY_…</c>).</summary>
   private bool _helper;
 
+  /// <summary>Whether the program is pb36, which computes integer <c>+ - *</c> and negation exactly (#4166).</summary>
+  public bool Pb36 { get; init; }
+
+  /// <summary>Whether integer <c>+ - *</c> and negation are exact here: in a pb36 program, not in a helper, not under <c>$ERROR OVERFLOW ON</c>.</summary>
+  private bool Exact => this.Pb36 && !this._helper && !this.Checks(PbChecks.Overflow);
+
+  /// <summary>Whether a <c>QUAD</c> prints every digit, as pb36 writes it, where PowerBASIC 3.5 prints it as a real.</summary>
+  private bool ExactText => this.Pb36 && !this._helper;
+
   /// <summary>Where the statement being lowered starts, which a refusal without a place of its own is reported at.</summary>
   private PbAt _current = new(file, 1);
 
@@ -175,6 +189,19 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
   /// <summary>The keys of the main program's variables (<c>KEY</c>) and arrays (<c>()KEY</c>) that are globals: those a procedure shares or a <c>DEF FN</c> names.</summary>
   private readonly HashSet<string> _globalKeys = new(StringComparer.Ordinal);
 
+  /// <summary>The names without a suffix or a type among them (<c>name</c>, <c>()name</c>): the variable or array of the main program they reach may take its type from its value, and its key with it.</summary>
+  private readonly HashSet<string> _globalNames = new(StringComparer.OrdinalIgnoreCase);
+
+  /// <summary>The key of a variable or an array of the main program, once its value has given it its type (<c>DIM x = value</c>, <c>DIM a() = { ... }</c>).</summary>
+  private void NoteInferred(Parsing.PbVariable typed) {
+    var key = PbScope.Key(typed.Name, this.TypeOf(typed.Name, typed.Suffix, typed.Type, typed.At));
+    var prefix = typed.IsArray ? "()" : "";
+    if (this._globalNames.Contains(prefix + typed.Name))
+      this._globalKeys.Add(prefix + key);
+    if (!typed.IsArray)
+      this._mainDeclared[typed.Name] = key;
+  }
+
   /// <summary>The lower bound a dimension that gives none takes in each <c>DIM</c>, <c>REDIM</c> and <c>TYPE</c>: the last <c>OPTION BASE</c> before it in the source, else 0.</summary>
   private readonly Dictionary<PbStatement, int> _bases = new(ReferenceEqualityComparer.Instance);
 
@@ -234,6 +261,7 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
         this._mainDeclared.TryAdd(variable.Name, PbScope.Key(variable.Name, this.TypeOf(variable.Name, variable.Suffix, variable.Type, variable.At)));
     this.FindGlobals(main, procedures);
     this.FindAddressed(statements);
+    this.FindAsmNames(statements);
     this._usesFiles = OpensFiles(statements);
     this.ReadChecks(statements);
     this._traps = HandlesErrors(statements) || this._checks != PbChecks.None || statements.SelectMany(statement => statement is PbProcedure procedure ? Walk(procedure.Body) : Walk([statement])).Any(statement => statement is PbExitFar);
@@ -258,7 +286,12 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
 
   /// <summary>The main program's variables and arrays that live in globals: declared <c>SHARED</c>, named by a procedure's <c>SHARED</c>, or named in a <c>DEF FN</c>.</summary>
   private void FindGlobals(List<PbStatement> main, List<PbProcedure> procedures) {
-    void Add(Parsing.PbVariable variable, bool array) => this._globalKeys.Add((array ? "()" : "") + this.MainKey(variable.Name, variable.Suffix, variable.Type, variable.At));
+    void Add(Parsing.PbVariable variable, bool array) {
+      this._globalKeys.Add((array ? "()" : "") + this.MainKey(variable.Name, variable.Suffix, variable.Type, variable.At));
+      if (variable.Type is null && variable.Suffix.Length == 0)
+        this._globalNames.Add((array ? "()" : "") + variable.Name);
+    }
+
     foreach (var dim in Walk(main).OfType<PbDim>()) {
       // COMMON variables live in globals, which a CHAIN to the program keeps
       if (dim.Common)
@@ -281,6 +314,8 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
           var key = this.MainKey(name, named.Suffix, null, named.At);
           this._globalKeys.Add(key);
           this._globalKeys.Add("()" + key);
+          if (named.Suffix.Length == 0)
+            this._globalNames.UnionWith([name, "()" + name]);
         }
       }
     }
@@ -289,10 +324,15 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
   /// <summary>The most elements an array field of a <c>TYPE</c> has: each is a field of its own, which a subscript that is no constant selects among.</summary>
   private const int MaxArrayField = 1024;
 
+  /// <summary>The TYPE whose fields are being declared, which a pointer field may name before it is complete.</summary>
+  private string? _declaring;
+
   private void DeclareRecord(PbTypeDeclaration declaration) {
     if (this._records.ContainsKey(declaration.Name))
       throw this.Unresolved(declaration.At, $"the TYPE '{declaration.Name}' is declared twice");
     var record = new PbRecord(declaration.Name);
+    // its own fields may point at it before it is complete, a list's or a tree's node (#4252)
+    this._declaring = declaration.Name;
     foreach (var variable in declaration.Fields) {
       var type = this.TypeOf(variable.Name, variable.Suffix, variable.Type, variable.At).Stored;
       if (record.Fields.ContainsKey(variable.Name) || record.Arrays.ContainsKey(variable.Name))
@@ -332,14 +372,19 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
 
     if (declaration.IsUnion)
       this.Overlay(record);
+    this._declaring = null;
     this._records[declaration.Name] = record;
   }
 
   /// <summary>The type of a name: its <c>AS</c> clause, else its suffix, else the default of its first letter.</summary>
   private PbType TypeOf(string name, string suffix, PbTypeRef? declared, PbAt at) {
+    if (declared is { IsNullable: true })
+      return PbType.Of(this.NullableRecord(declared with { IsNullable = false }, at));
+
     // a pointer is the DWORD of a segment and an offset; what it points at must be a type
     if (declared is { IsPointer: true }) {
-      _ = this.TypeOf(name, "", declared with { IsPointer = false }, at);
+      if (!string.Equals(declared.Name, this._declaring, StringComparison.OrdinalIgnoreCase))
+        _ = this.TypeOf(name, "", declared with { IsPointer = false }, at);
       return PbType.Dword;
     }
 
@@ -386,6 +431,8 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
   /// </summary>
   private PbSignature Signature(PbProcedure procedure) {
     PbType? returns = procedure.IsFunction ? this.TypeOf(procedure.Name, procedure.Suffix, procedure.Returns, procedure.At).Stored : null;
+    if (returns?.Record is not null)
+      throw this.Unsupported(procedure.At, $"the FUNCTION '{procedure.Name}' that returns a {returns}");
     var written = Written(procedure.Body);
     var parameters = new List<(PbParameter, PbType, bool)>();
     foreach (var parameter in procedure.Parameters) {
@@ -500,28 +547,28 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
     PbBitStatement bit => [bit.Target, bit.Bit],
     PbField field => field.Items.SelectMany(item => new[] { item.Width, item.Target }).Prepend(field.File),
     PbArrayStatement array => new PbExpr?[] { array.Start, array.Count }.Concat(array.Options.SelectMany(option => option.Kind == "TAGARRAY" ? [option.Other] : new[] { option.Value, option.Other })).OfType<PbExpr>(),
-    PbDim dim => dim.Variables.SelectMany(variable => variable.Bounds).SelectMany(bound => bound.Lower is { } lower ? [lower, bound.Upper] : new[] { bound.Upper }).Concat(dim.Segment is { } segment ? [segment] : []),
+    PbDim dim => dim.Variables.SelectMany(variable => variable.Bounds).SelectMany(bound => bound.Lower is { } lower ? [lower, bound.Upper] : new[] { bound.Upper }).Concat(dim.Segment is { } segment ? [segment] : []).Concat(dim.Variables.Select(variable => variable.Initializer).OfType<PbExpr>()),
     PbDefSeg { Segment: { } segment } => [segment],
     _ => []
   };
 
   /// <summary>An expression and every expression inside it.</summary>
-  private static IEnumerable<PbExpr> Descendants(PbExpr expression) {
-    yield return expression;
-    IEnumerable<PbExpr> children = expression switch {
-      PbCall call => [call.Target, .. call.Arguments],
-      PbMember member => [member.Target],
-      PbUnary unary => [unary.Operand],
-      PbBinary binary => [binary.Left, binary.Right],
-      PbParenthesized parenthesized => [parenthesized.Inner],
-      PbAny any => [any.Value],
-      PbDeref deref => deref.Index is { } index ? [deref.Pointer, index] : [deref.Pointer],
-      _ => []
-    };
-    foreach (var child in children)
-      foreach (var descendant in Descendants(child))
-        yield return descendant;
-  }
+  private static IEnumerable<PbExpr> Descendants(PbExpr expression) => Children(expression).SelectMany(Descendants).Prepend(expression);
+
+  /// <summary>The expressions an expression holds directly.</summary>
+  private static IEnumerable<PbExpr> Children(PbExpr expression) => expression switch {
+    PbCall call => [call.Target, .. call.Arguments],
+    PbMember member => [member.Target],
+    PbUnary unary => [unary.Operand],
+    PbBinary binary => [binary.Left, binary.Right],
+    PbTernary ternary => [ternary.Condition, ternary.WhenTrue, ternary.WhenFalse],
+    PbCoalesce coalesce => [coalesce.Nullable, coalesce.Default],
+    PbNullMember member => [member.Nullable],
+    PbParenthesized parenthesized => [parenthesized.Inner],
+    PbAny any => [any.Value],
+    PbDeref deref => deref.Index is { } index ? [deref.Pointer, index] : [deref.Pointer],
+    _ => []
+  };
 
   /// <summary>A name of the module - a function, a global or a type - unique among them, of letters, digits and <c>_</c>.</summary>
   private string ModuleName(string wanted) {

@@ -190,13 +190,7 @@ internal sealed class JvmModuleNames {
       this._declNames[decl] = candidate;
     }
 
-    IEnumerable<IrType> Types(IrFunction function) => function.Parameters.Concat(function.Locals).Select(local => local.Type).Append(function.ReturnType)
-      .Concat(IrTree.Nodes(function.Body).OfType<IrExpr>().Select(expression => expression.Type));
-
-    foreach (var union in module.Globals.Select(global => global.Type).Concat(module.Functions.SelectMany(Types)).Select(type => type.UnionType).OfType<IrUnionType>()) {
-      if (this._unions.ContainsKey(union))
-        continue;
-
+    foreach (var union in IrUnions.Named(module)) {
       var simple = string.Join("Or", union.Members.Select(ReadableName));
       var candidate = this.ModuleInternalName + "$" + simple;
       for (var number = 2; !used.Add(candidate); ++number)
@@ -346,8 +340,11 @@ internal sealed class JvmModuleNames {
   /// <summary>The internal JVM name of the main module class.</summary>
   public string ModuleInternalName { get; }
 
-  /// <summary>The internal JVM name of the module's restartable sequence interface.</summary>
-  public string SequenceInterfaceName => this.ModuleInternalName + "$Seq";
+  /// <summary>The internal JVM name of the interface of the module's sequences of <paramref name="element"/> (#4400).</summary>
+  public string SequenceInterfaceName(IrType element) => this.ModuleInternalName + "$Seq_" + this.TypeKey(element);
+
+  /// <summary>The internal JVM name of the class of the cursors over the module's sequences of <paramref name="element"/>.</summary>
+  public string CursorClassName(IrType element) => this.ModuleInternalName + "$Cursor_" + this.TypeKey(element);
 
   /// <summary>Returns the internal JVM name for a declared struct, class, interface, or library exception class.</summary>
   public string DeclarationInternalName(IrTypeDeclaration decl) {
@@ -412,6 +409,12 @@ internal sealed class JvmModuleNames {
     // An optional reference is the reference itself, null for none (#1756).
     if (type.IsOptional && type.Underlying!.IsOptionalReference)
       return this.ReferenceInternalName(type.Underlying);
+    // So is an optional arbitrary-precision integer, which is no primitive a box holds (#2850).
+    if (type is { IsOptional: true, Underlying.IsBigInt: true })
+      return JvmTypeMapper.BigIntegerClass;
+    // And an optional view a variable or a field keeps, which is a reference to the class of its span (#4110, #4256).
+    if (type is { IsOptional: true, Underlying.IsMemory: true })
+      return this.SpanClassName(type.Underlying.Element!);
     if (type.IsOptional)
       return type.Underlying!.IsStruct ? this.DeclarationInternalName(type.Underlying.Declaration!) : JvmTypeMapper.BoxInfo(type.Underlying).BoxInternalName;
     if (type.IsArray)
@@ -429,7 +432,7 @@ internal sealed class JvmModuleNames {
     if (type.Kind == IrTypeKind.Set)
       return this.LinkedTableName(type) ?? "java/util/LinkedHashSet";
     if (type.IsLazySequence)
-      return this.SequenceInterfaceName;
+      return this.SequenceInterfaceName(type.Element!);
     if (type.IsAsync)
       return "java/util/concurrent/CompletableFuture";
     if (type.IsView || type.IsMemory)

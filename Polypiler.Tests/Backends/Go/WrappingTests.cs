@@ -67,6 +67,17 @@ public sealed class WrappingTests {
     Assert.That(Text(IrType.U16, To(IrType.U16, Bin(IrBinaryOp.And, To(IrType.I64, Bin(IrBinaryOp.ShiftRight, R(W), I(48))), C(IrType.I64, 0xFFFF)))), Is.EqualTo("uint16(w >> 48)"));
   });
 
+  /// <summary>What <c>ToUint32(Xor32(a, b))</c> leaves: the conversion inside is looked at as well as the one around it (#4187).</summary>
+  [Test]
+  public void AConversionInsideOneThatGoes_IsLookedAtToo() => Assert.Multiple(() => {
+    IrExpr Joined(IrExpr left, IrExpr right) => To(IrType.U32, Bin(IrBinaryOp.Xor, To(IrType.I32, left), To(IrType.I32, right)));
+    IrExpr Through(IrExpr value) => To(IrType.U32, To(IrType.I64, value));
+    Assert.That(Text(IrType.U32, Through(Joined(R(A), R(B)))), Is.EqualTo("a ^ b"));
+    Assert.That(Text(IrType.U32, Through(Through(Joined(R(A), R(B))))), Is.EqualTo("a ^ b"), "twice");
+    Assert.That(Text(IrType.U32, Through(Joined(Through(Joined(R(A), R(B))), R(A)))), Is.EqualTo("a ^ b ^ a"), "in an operand");
+    Assert.That(Text(IrType.U32, Through(To(IrType.U32, Bin(IrBinaryOp.ShiftRight, To(IrType.I32, R(A)), I(3))))), Is.EqualTo("uint32(int32(a) >> 3)"), "one that depends on the sign");
+  });
+
   [Test]
   public void AConstant_IsWrappedToTheType() => Assert.Multiple(() => {
     Assert.That(Text(IrType.U32, To(IrType.U32, Bin(IrBinaryOp.Xor, Signed(A), I(-1)))), Is.EqualTo("a ^ 0xFFFFFFFF"));

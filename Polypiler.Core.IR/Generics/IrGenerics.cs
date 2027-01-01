@@ -494,6 +494,7 @@ public static class IrGenerics {
         [.. attempt.Catches.Select(clause => clause with { Local = clause.Local is null ? null : this.Local(clause.Local), Filter = clause.Filter is null ? null : this.Expression(clause.Filter), Body = this.Block(clause.Body) })],
         attempt.Finally is null ? null : this.Block(attempt.Finally)),
       IrUsing scope => scope with { Resource = this.Local(scope.Resource), Initializer = this.Expression(scope.Initializer), Body = this.Block(scope.Body) },
+      IrMonitor monitor => monitor with { Target = this.Expression(monitor.Target), Body = this.Block(monitor.Body) },
       IrYield produced => new IrYield(this.Expression(produced.Value)),
       IrYieldFrom delegated => new IrYieldFrom(this.Expression(delegated.Sequence)),
       IrForEachSequence loop => new IrForEachSequence(this.Local(loop.Element), this.Expression(loop.Sequence), this.Block(loop.Body)),

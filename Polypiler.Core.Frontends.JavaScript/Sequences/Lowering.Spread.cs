@@ -65,6 +65,9 @@ internal sealed partial class Lowering {
     } else if (source.Type.IsArray && (source.Type != type || !alone)) {
       // The widening or the concat that follows makes the new array.
       copy = source;
+    } else if (source.Type.IsArray && type.Element == IrType.Variant) {
+      // No view holds variants, so the elements are copied one by one (#4159).
+      copy = this.Copy(source);
     } else {
       // A typed array that may be null is the view of the memory it holds, which traps where it holds none, as JavaScript throws a
       // TypeError (#3842).

@@ -176,7 +176,7 @@ public sealed class CipherKatCppTests {
     var text = File.ReadAllText(Path.Combine(this._root, KatCpp.Vectors));
     Assert.That(text, Does.Contain("\nnumber 3\nnumber 1.5\nbool 1\nstring x6162e9\nbigint 18446744073709551615\nbigint -9223372036854775808\n"));
     Assert.That(text, Does.Contain("\ntyped 4\nnumber NaN\nnumber -Infinity\nnumber -0\nnumber 0.5\n"));
-    Assert.That(text, Does.Contain("\narray 1\nbytes x09\n").And.Contain("\nnull\n").And.Contain("\nsymbol\n").And.Contain("\nwide-string\n"));
+    Assert.That(text, Does.Contain("\narray 1\nbytes x09\n").And.Contain("\nnull\n").And.Contain("\nsymbol\n").And.Contain("\nwide-string x2013\n"));
     Assert.That(text, Does.Contain("\ninstance x586f7253756d2d30 0\n2\ncall x7365744b6579 1\nnumber 3\nset x7769647468 1\nnumber 1\n"));
     Assert.That(text, Does.Contain("\nx586f7253756d2d37 1\n0\nbytes x0102\nx05\n"));
     Assert.That(File.ReadAllText(Path.Combine(this._root, KatCpp.Driver)), Does.Contain("if (name == \"width\")"));

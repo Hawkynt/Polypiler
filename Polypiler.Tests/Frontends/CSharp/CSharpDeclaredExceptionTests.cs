@@ -11,7 +11,7 @@ using Polypiler.Prototype.Testing;
 namespace Polypiler.Tests.Frontends.CSharp;
 
 /// <summary>
-/// <c>System.IO.InvalidDataException</c> (#2913), which the module declares as a class of its own: what
+/// <c>System.IO.InvalidDataException</c> (#2913) and <c>EndOfStreamException</c> (#3934), which the module declares as classes of its own: what
 /// the imported module computes against the C# compiler's build of the same source, the class and its
 /// constructors, and the refusals by name.
 /// </summary>
@@ -79,6 +79,22 @@ public sealed class CSharpDeclaredExceptionTests {
       """);
     AgreesWithDotNet(source, everyException ? [[0], [1], [2], [3], [4]] : [[0], [1], [4]]);
   }
+
+  /// <summary><c>EndOfStreamException</c> (#3934): its constructors and messages, the clause .NET selects, beside the other declared class.</summary>
+  [TestCase("throw new EndOfStreamException();")]
+  [TestCase("throw new EndOfStreamException(\"cut\");")]
+  [TestCase("throw new EndOfStreamException(\"cut\", new FormatException(\"inner\"));")]
+  [TestCase("if (k == 0) throw new InvalidDataException(\"bad\"); if (k == 1) throw new EndOfStreamException(\"cut\"); throw new FormatException(\"other\");")]
+  [TestCase("return \"none\";")]
+  public void EndOfStream_IsDeclaredToo(string body) => AgreesWithDotNet(Snippet($$"""
+    static string G(int k) { {{body}} }
+    public static string F(int k) {
+      try { return G(k); }
+      catch (InvalidDataException e) { return "data " + e.Message; }
+      catch (EndOfStreamException e) { return e.InnerException == null ? e.Message : e.Message + "/" + e.InnerException.Message; }
+      catch (Exception e) { return e.Message + (e is EndOfStreamException ? 1 : 2); }
+    }
+    """), [0], [1], [2]);
 
   /// <summary>Test design 3: the constructors the source calls, or the one without parameters.</summary>
   [TestCase("try { return 1; } catch (InvalidDataException) { return 2; }", 1, 0)]
@@ -159,7 +175,7 @@ public sealed class CSharpDeclaredExceptionTests {
 
   /// <summary>Test design 7: the classes a host operation throws, the .NET base class, other members and an object initializer.</summary>
   [TestCase("throw new IOException();", "the library exception class IOException")]
-  [TestCase("throw new EndOfStreamException();", "the library exception class EndOfStreamException")]
+  [TestCase("try { } catch (FileNotFoundException) { }", "the library exception class FileNotFoundException")]
   [TestCase("try { } catch (SystemException) { }", "the library exception class SystemException")]
   [TestCase("try { } catch (InvalidDataException e) { var s = e.StackTrace; }", "Exception.StackTrace")]
   [TestCase("throw new InvalidDataException(\"a\") { Source = \"b\" };", "an object initializer")]

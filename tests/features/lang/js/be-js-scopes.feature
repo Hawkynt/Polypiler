@@ -23,6 +23,7 @@ Feature: Shadowed locals keep their meaning in generated JavaScript
       | loop variable shadowed  |
       | suffix taken            |
       | siblings                |
+      | names of a loop taken   |
 
   Scenario: Sibling blocks keep their names
     Given the IR case "siblings"

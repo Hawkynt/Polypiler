@@ -68,7 +68,8 @@ is the length of the span, not that of the array behind it. The stores it keeps 
 
 The Go backend also runs a pass of this number over the Go it writes (`GoWordAppends`, #3453): where a function gives
 the 2, 4 or 8 bytes of a word as a new slice, and a caller does nothing with them but append them to a slice,
-`t := unpack32LE(x)` and `l = append(l, t...)` are `l = binary.LittleEndian.AppendUint32(l, x)`. It is not told the
+`t := unpack32LE(x)` and `l = append(l, t...)` are `l = binary.LittleEndian.AppendUint32(l, x)`. The bytes of several words
+joined to a new list, `return [...unpack32LE(a), ...unpack32LE(b)]`, are such appends to one slice (`GoJoinedWords`, #4347). Neither is told the
 contract of `--compat hardware` ([#3361](https://github.com/Hawkynt/Polypiler/issues/3361)): with it, `--disable-opt O0141` keeps the bytes in Go.
 
 ## How it is proven

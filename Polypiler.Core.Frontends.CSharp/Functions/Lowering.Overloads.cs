@@ -40,9 +40,11 @@ internal sealed partial class Lowering {
           if (method.Symbol.IsGenericMethod || IsForeignDeclaration(method.Syntax) || this.Intrinsics.ContainsKey(method.Symbol.Name))
             throw new UnsupportedException(method.Syntax, $"overloading of the generic, native or intrinsic method {method.Symbol.Name}");
 
-          var types = method.Symbol.Parameters.Select(parameter => this.Map(parameter.Type, method.Syntax)).ToList();
+          // The fields of a cursor are the parameters, so a call would not tell such overloads apart.
+          var isHanded = method.Symbol.Parameters.Any(parameter => this.HandedCursor(parameter) is not null);
+          var types = method.Symbol.Parameters.Select(parameter => this.HandedCursor(parameter) is { } cursor ? IrType.Struct(new(cursor.Type.Name)) : this.Map(parameter.Type, method.Syntax)).ToList();
           // A method of a struct takes the struct first, which the parameters compared here leave out.
-          var alike = this._staticClasses.Contains(method.Symbol.ContainingType) && this.IsPublic(method.Symbol) && spelled.All(other => ToldApart(method.Symbol, types, other.Symbol, other.Types));
+          var alike = !isHanded && this._staticClasses.Contains(method.Symbol.ContainingType) && this.IsPublic(method.Symbol) && spelled.All(other => ToldApart(method.Symbol, types, other.Symbol, other.Types));
           if (alike)
             spelled.Add((method.Symbol, types));
 

@@ -51,7 +51,7 @@ internal sealed partial class Lowering {
   private IrExpr Piece(ExpressionSyntax expression, ITypeSymbol? type, string? format = null) {
     switch (type?.SpecialType) {
       case SpecialType.System_String when format is null:
-        return this.Natural(expression, IrType.String);
+        return this.JoinedText(expression);
       case SpecialType.System_Char when format is null:
         return Text(this.Natural(expression, CharType));
       case SpecialType.System_Boolean:
@@ -103,6 +103,9 @@ internal sealed partial class Lowering {
         var pieces = new List<IrExpr>();
         this.Pieces(binary, pieces);
         return Concatenated(pieces);
+      case SyntaxKind.EqualsExpression or SyntaxKind.NotEqualsExpression when isString && (IsNull(binary.Left) || IsNull(binary.Right)):
+        var absent = new IrIsNull(this.Read(IsNull(binary.Left) ? binary.Right : binary.Left));
+        return binary.IsKind(SyntaxKind.EqualsExpression) ? absent : Not(absent);
       case SyntaxKind.EqualsExpression or SyntaxKind.NotEqualsExpression when isString:
         var equal = Str(IrIntrinsicOp.StrEquals, IrType.Bool, this.Value(binary.Left), this.Value(binary.Right));
         return binary.IsKind(SyntaxKind.EqualsExpression) ? equal : new IrUnary(IrUnaryOp.LogicalNot, equal);
@@ -209,13 +212,15 @@ internal sealed partial class Lowering {
         throw ByCulture(invocation, method);
       // Concat and Join take their strings as separate parameters, a params array or a params span, whichever the compiler chose.
       case ("Concat", true, >= 2) when operands.All(this.IsString):
-        return Str(IrIntrinsicOp.StrConcat, IrType.String, [.. operands.Select(this.Value)]);
+        return Str(IrIntrinsicOp.StrConcat, IrType.String, [.. operands.Select(this.JoinedText)]);
       case ("Join", true, 2) when types[0] == SpecialType.System_String && model.GetTypeInfo(operands[1]).Type is IArrayTypeSymbol { ElementType.SpecialType: SpecialType.System_String }:
-        return Str(IrIntrinsicOp.StrJoin, IrType.String, Operand(0), this.Read(operands[1]));
+        return Str(IrIntrinsicOp.StrJoin, IrType.String, this.JoinedText(operands[0]), this.Read(operands[1]));
       case ("Join", true, >= 2) when types[0] == SpecialType.System_String && operands.Skip(1).All(this.IsString):
-        return Str(IrIntrinsicOp.StrJoin, IrType.String, Operand(0), new IrIntrinsic(IrIntrinsicOp.ArrayOf, IrType.Array(IrType.String), [.. operands.Skip(1).Select(this.Value)]));
+        return Str(IrIntrinsicOp.StrJoin, IrType.String, this.JoinedText(operands[0]), new IrIntrinsic(IrIntrinsicOp.ArrayOf, IrType.Array(IrType.String), [.. operands.Skip(1).Select(this.JoinedText)]));
+      case ("IsNullOrEmpty" or "IsNullOrWhiteSpace", true, 1):
+        return this.IsEmptyText(operands[0], method.Name != "IsNullOrEmpty");
       case ("Substring", false, 1 or 2):
-        return Str(IrIntrinsicOp.StrSubstring, IrType.String, [Receiver(), .. operands.Select(this.Value)]);
+        return this.TextPart([Receiver(), .. operands.Select(this.Value)]);
       case ("IndexOf", false, 1 or 2) when unit && types.Skip(1).All(type => type == SpecialType.System_Int32):
         return Str(IrIntrinsicOp.StrIndexOf, IrType.I32, [Receiver(), .. operands.Select(this.Value)]);
       case ("IndexOf", false, 2 or 3) when comparison && types[0] == SpecialType.System_String && types[1..^1].All(type => type == SpecialType.System_Int32):
@@ -240,6 +245,9 @@ internal sealed partial class Lowering {
       case ("Trim" or "TrimStart" or "TrimEnd", false, 0):
         var trim = method.Name switch { "Trim" => IrIntrinsicOp.StrTrim, "TrimStart" => IrIntrinsicOp.StrTrimStart, _ => IrIntrinsicOp.StrTrimEnd };
         return Str(trim, IrType.String, Receiver(), StringOperations.Set(WhitespaceSet.DotNet));
+      // Trimming both ends evaluates the character twice, which a constant or a variable stands.
+      case ("Trim" or "TrimStart" or "TrimEnd", false, 1) when unit && (method.Name != "Trim" || model.GetConstantValue(operands[0]).HasValue || this.VariableOf(operands[0]) is { IsReference: false }):
+        return this.Trimmed(method.Name, Receiver(), Operand(0));
       case ("PadLeft" or "PadRight", false, 1 or 2):
         var filler = operands.Count == 1 ? new IrStrConst(" ") : Text(Operand(1));
         return Str(method.Name == "PadLeft" ? IrIntrinsicOp.StrPadStart : IrIntrinsicOp.StrPadEnd, IrType.String, Receiver(), Operand(0), filler);
