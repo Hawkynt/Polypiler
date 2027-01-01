@@ -21,7 +21,9 @@ namespace Polypiler.Tests.Acceptance.Cpp;
  Scope(Feature = "C++ keeps an array whose length is a named constant in its frame"), Scope(Feature = "C++ proves ranges with the constants of the module"),
  Scope(Feature = "C++ compares an unsigned length as it is"), Scope(Feature = "C++ constructs an array whose length is never negative"),
  Scope(Feature = "C++ casts a number that fits its integer behind two comparisons"), Scope(Feature = "C++ compares records and numbers as .NET does"),
- Scope(Feature = "C++ tests the type of an object without counting a reference"), Scope(Feature = "C++ passes and returns an array by value beside one that may be missing")]
+ Scope(Feature = "C++ tests the type of an object without counting a reference"), Scope(Feature = "C++ passes and returns an array by value beside one that may be missing"),
+ Scope(Feature = "C++ moves an array that is given away for the last time"),
+ Scope(Feature = "C++ reads and writes a number in a buffer with one access"), Scope(Feature = "C++ ends a section of a switch once")]
 public sealed class CppConstantTableSteps : IDisposable {
 
   private readonly string _folder = Directory.CreateTempSubdirectory("polypiler-cpp-tables-").FullName;
@@ -53,6 +55,9 @@ public sealed class CppConstantTableSteps : IDisposable {
 
   [Then(@"^the C\+\+ does not contain ""(.*)""$")]
   public void DoesNotContain(string text) => Assert.That(File.ReadAllText(this.Source), Does.Not.Contain(text));
+
+  [Then(@"^the C\+\+ has (\d+) ""(.*)""$")]
+  public void Counts(int count, string text) => Assert.That(File.ReadAllText(this.Source).Split(text), Has.Length.EqualTo(count + 1));
 
   [Then(@"^the C\+\+ header contains ""(.*)""$")]
   public void HeaderContains(string text) => Assert.That(File.ReadAllText(Path.ChangeExtension(this.Source, ".hpp")), Does.Contain(text));

@@ -127,6 +127,9 @@ internal sealed class CppCallEffects(IrModule module, IrEffectTable effects, IRe
           break;
         case IrNew or IrMethodCall or IrInvoke:
           break;
+        // Nobody writes through a view that only reads.
+        case IrIntrinsic operation when CppReadViews.OnlyReads(operation):
+          break;
         // A place counts as written where a reference to it is made, whoever writes through it.
         case IrRef reference:
           if (Written(reference.Place) is { } bound)
@@ -161,7 +164,8 @@ internal sealed class CppCallEffects(IrModule module, IrEffectTable effects, IRe
   private static IrPlace Elements(IrExpr container) => new(IrPlaceKind.Elements, container.Type.Element!.ToString());
 
   /// <summary>Whether an operation leaves the elements of the containers there are where they stand.</summary>
-  private static bool IsRead(IrCollectionOp operation) => operation is IrCollectionOp.ListNew or IrCollectionOp.ListCount or IrCollectionOp.ListGet
+  /// <param name="operation">The operation.</param>
+  public static bool IsRead(IrCollectionOp operation) => operation is IrCollectionOp.ListNew or IrCollectionOp.ListCount or IrCollectionOp.ListGet
     or IrCollectionOp.ListContains or IrCollectionOp.ListIndexOfEquals or IrCollectionOp.ListIndexOfStrict or IrCollectionOp.ListIncludesSameValueZero
     or IrCollectionOp.ListCopyToArray or IrCollectionOp.ListFromArray or IrCollectionOp.ListOf
     or IrCollectionOp.MapNew or IrCollectionOp.MapCount or IrCollectionOp.MapGet or IrCollectionOp.MapTryGet or IrCollectionOp.MapContainsKey

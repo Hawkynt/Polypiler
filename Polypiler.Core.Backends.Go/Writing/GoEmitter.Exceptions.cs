@@ -114,7 +114,7 @@ public static partial class GoEmitter {
     private const string ComputedInner = "an inner exception that is computed";
 
     /// <summary>Whether the arguments of a constructor hold an inner exception whose evaluation could be observed: Go keeps none.</summary>
-    private static bool HasComputedInner(IReadOnlyList<IrExpr> arguments) => arguments is [_, not (IrLocalRef or IrNull or IrConst), ..];
+    private static bool HasComputedInner(IReadOnlyList<IrExpr> arguments) => arguments is [_, { Type.IsInteger: false } and not (IrLocalRef or IrNull or IrConst), ..];
 
     /// <summary>Counts the loop or switch a statement is around what is written in it, or takes it away again.</summary>
     private void Within(IrStmt statement, int change) {
@@ -480,7 +480,7 @@ public static partial class GoEmitter {
 
       GoExpr thrown;
       if (exception is IrNew created && IsError(created.Type))
-        thrown = this.ErrorOfClass(created.Type.ClassType!, this.Expression(this.MessageOf(created.Type.ClassType!, created.Arguments)));
+        thrown = this.ErrorOfClass(created);
       else if (this.IsOwnError(exception.Type))
         thrown = this.IsObject(exception) ? this.AsError(exception) : Call(this.Helper(GoHelpers.NotNilError), this.AsError(exception));
       else if (IsError(exception.Type))
@@ -501,13 +501,13 @@ public static partial class GoEmitter {
           if (HasComputedInner(created.Arguments))
             return this.Inexpressible(ComputedInner);
 
-          var message = this.Expression(this.MessageOf(created.Type.ClassType!, created.Arguments));
-          return new GoCall(this._asksForClasses ? Name("error") : Member("errors", "New"), [this.ErrorOfClass(created.Type.ClassType!, message)]) { Type = created.Type };
+          return new GoCall(this._asksForClasses || this.IsFileError(created.Type.ClassType!) ? Name("error") : Member("errors", "New"), [this.ErrorOfClass(created)]) { Type = created.Type };
         case IrTypeTest or IrAsCast or IrCast when AskedFor(expression) is { } asked:
           return this.AskForClass(expression, asked);
         case IrFieldLoad load when IsOfLibraryException(load):
           return ReferenceEquals(load.Field, IrExceptionClass.Message)
             ? new GoCall(new GoSelector(this.Expression(load.Target), ErrorMethod), []) { Type = IrType.String }
+            : IsError(load.Target.Type) && this.IsFileError(load.Target.Type.ClassType!) ? this.IoErrorField(load)
             : this.Inexpressible($"{load.Field.Name} of an exception");
         case IrTypeTest test when IsError(test.Value.Type) && test.Target.ClassType is { } target && test.Value.Type.ClassType!.DerivesFrom(target):
           return IsSome(this.Expression(test.Value));

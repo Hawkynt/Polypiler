@@ -36,6 +36,9 @@ public static partial class JsHelpers {
   /// <summary>The order of two primitives one of which is a BigInt: -1, 0 or 1, and 2 where JavaScript's comparison is undefined.</summary>
   public const string BigCompare = "PlyJsBigCompare";
 
+  /// <summary>The order of a BigInt and the BigInt a string spells (#4394): -1, 0 or 1, and 2 where it spells none.</summary>
+  public const string BigTextOrder = "PlyJsBigTextOrder";
+
   /// <summary>The message of the TypeError of a BigInt beside a value of another kind, node's own.</summary>
   public const string MixedMessage = "Cannot mix BigInt and other types, use explicit conversions";
 
@@ -239,6 +242,16 @@ public static partial class JsHelpers {
       If(Binary(IrBinaryOp.Less, Ref(x), Ref(whole)), Return(I32(-1))),
       If(Binary(IrBinaryOp.Greater, Ref(x), Ref(whole)), Return(I32(1))),
       Return(new IrConditional(Equal(Ref(floor), Ref(y)), I32(0), I32(-1))));
+  }
+
+  /// <summary><see cref="BigTextOrder"/>: the BigInt beside what <see cref="BigOfText"/> makes of the string, unordered where that is undefined.</summary>
+  private static IrFunction BuildBigTextOrder() {
+    var (x, s, read, y) = (Local("x", IrType.BigInt), Local("s", IrType.String), Local("r", IrType.Variant), Local("y", IrType.BigInt));
+    return Function(BigTextOrder, IrType.I32, [x, s],
+      Declare(read, Call(BigOfText, IrType.Variant, Ref(s))),
+      If(Not(HoldsBig(read)), Return(I32(2))),
+      Declare(y, Payload(read, IrVariantTag.BigInt)),
+      Return(new IrConditional(Binary(IrBinaryOp.Less, Ref(x), Ref(y)), I32(-1), new IrConditional(Binary(IrBinaryOp.Greater, Ref(x), Ref(y)), I32(1), I32(0)))));
   }
 
   /// <summary>

@@ -62,6 +62,8 @@ internal sealed record CppLengthTerm(string Text, IReadOnlyList<IrExpr> Reads) {
       IrFieldLoad { Target: IrLocalRef holder, Field: var field } when !hidden.Contains(field.Name) && Variable(holder) is { } of => Read(part, $"{of}.{field.Name}"),
       IrGlobalRef { Global: var global } => Read(part, $"::{global.Name}"),
       IrArrayLength { Array: IrLocalRef or IrFieldLoad or IrGlobalRef } length when TextOf(length.Array) is { } array => $"#{array}",
+      // A view keeps its length until its variable is given another one.
+      IrIntrinsic { Op: IrIntrinsicOp.ViewLength, Arguments: [IrLocalRef view] } when Variable(view) is { } shown => $"#{shown}",
       IrCollection { Op: IrCollectionOp.ListCount, Arguments: [IrLocalRef or IrFieldLoad or IrGlobalRef] } count when TextOf(count.Arguments[0]) is { } list => Read(part, $"#{list}"),
       _ => null
     };

@@ -95,7 +95,7 @@ public sealed class KotlinClassExtensionsTests {
   [TestCase("var length = 9; fun StringBuilder.a() { length = 1 }", "the assignment to 'length' of the receiver of an extension")]
   // The receiver of a lambda inside an extension: what is further out is out of reach, not another's of the name.
   [TestCase("val q = 1000; fun use(t: T, b: T.() -> Int): Int = t.b(); fun R.a(): Int = use(T(1)) { z + q }", "the class 'T' has no property 'q'")]
-  [TestCase("fun T.e(): Int = z; fun use(t: T, b: T.() -> Int): Int = t.b(); fun a(): Int = use(T(1)) { e() }", "the class 'T' has no function 'e'")]
+  [TestCase("fun capacity(): Int = 3; fun StringBuilder.a(): Int = capacity()", "the function 'capacity' of a StringBuilder")]
   [TestCase("fun Int.a(): Int = this; fun Int.a(): Int = 2", "the extension 'Int.a' is declared twice with the same parameters")]
   public void WhatTheReceiverHasBeyondTheSubset_IsRefusedByName(string members, string message)
     => Assert.That(Refusals($"class R(val r: Int)\nclass T(val z: Int)\nclass C {{ {members} }}"), Does.Contain(message));
@@ -103,6 +103,8 @@ public sealed class KotlinClassExtensionsTests {
   // A helper of the class whose name the library has for other arguments, or for another type, is the class's.
   [TestCase("fun get(a: Int, b: Int): Int = a + b; fun String.a(): Int = get(1, 2); fun run() = \"x\".a()", "3")]
   [TestCase("fun uppercase(): Int = 4; fun Int.a(): Int = uppercase(); fun run() = 1.a()", "4")]
+  // An extension of the class on the receiver of a lambda in a member of it (#4410).
+  [TestCase("class T(val z: Int); fun T.e(): Int = z; fun use(t: T, b: T.() -> Int): Int = t.b(); fun run(): Int = use(T(1)) { e() }", "1")]
   public void AHelperOfTheClass_IsReached(string members, string expected)
     => Assert.That(Run($"class C {{ {members} }}\nfun go(): Int = C().run()", "go"), Is.EqualTo(expected));
 

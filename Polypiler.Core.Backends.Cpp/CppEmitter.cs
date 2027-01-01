@@ -41,6 +41,9 @@ public static partial class CppEmitter {
   /// <summary>The runtime key in <c>tooling/toolchains.lock</c>.</summary>
   public const string Runtime = "gcc";
 
+  /// <summary>The part of O0002 the legalization runs first (#4656): tables a function of the module computes from constants when it is loaded (<see cref="CppComputedTables"/>).</summary>
+  public static PassEntry ComputedTables { get; } = new("O0002", "compile-time evaluation", PassStage.Target, PassKind.Optional);
+
   /// <summary>The part of O0005 the legalization runs over every function: conditions that are constants, and what they leave without a use (<see cref="CppDecidedConditions"/>).</summary>
   public static PassEntry DecidedConditions { get; } = new("O0005", "dead-code removal", PassStage.Target, PassKind.Optional);
 
@@ -69,6 +72,9 @@ public static partial class CppEmitter {
   /// <summary>The part of O0001 the legalization runs last (#4469): the clamps of a slice that do nothing (<see cref="CppClamps"/>).</summary>
   public static PassEntry Clamps { get; } = new("O0001", "constant folding", PassStage.Target, PassKind.Optional);
 
+  /// <summary>The part of O0015 the legalization runs last (#4692): numbers in the bytes of a buffer at their offsets (<see cref="CppByteAccess"/>).</summary>
+  public static PassEntry ByteAccess { get; } = new("O0015", "bounds-check elimination", PassStage.Target, PassKind.Optional);
+
   private static bool Runs(PassEntry pass, TargetPassOptions passes) => passes.Level != OptimizationLevel.None && !passes.Disabled.Contains(pass.Id);
 
   /// <summary>
@@ -79,7 +85,7 @@ public static partial class CppEmitter {
   /// <param name="implementations">Supplies the precomputed library module on demand.</param>
   /// <param name="profile">The target C++ profile, or <see langword="null"/> for <see cref="CppProfile.Default"/>.</param>
   /// <param name="floatMode">The floating-point accuracy mode.</param>
-  /// <param name="passes">Whether <see cref="DecidedConditions"/>, <see cref="IntegralFloats"/>, <see cref="OperatorCalls"/>, <see cref="Words"/>, <see cref="Joins"/>, <see cref="ElementCopies"/>, <see cref="Fills"/> and <see cref="Clamps"/> run; they do by default.</param>
+  /// <param name="passes">Whether <see cref="ComputedTables"/>, <see cref="DecidedConditions"/>, <see cref="IntegralFloats"/>, <see cref="OperatorCalls"/>, <see cref="Words"/>, <see cref="Joins"/>, <see cref="ElementCopies"/>, <see cref="Fills"/>, <see cref="Clamps"/> and <see cref="ByteAccess"/> run; they do by default.</param>
   /// <returns>The legalized IR module.</returns>
   public static IrModule Legalize(IrModule module, Func<IrModule> implementations, CppProfile? profile = null, FloatMode floatMode = FloatMode.Accurate, TargetPassOptions? passes = null) {
     // Selection runs first (ADR 0400): until #2195 the chosen part of every alternative.
@@ -88,6 +94,8 @@ public static partial class CppEmitter {
     ArgumentNullException.ThrowIfNull(implementations);
     _ = profile;
     _ = floatMode;
+    if (Runs(ComputedTables, passes ?? TargetPassOptions.Default))
+      module = CppComputedTables.Run(module);
     if (Runs(Words, passes ?? TargetPassOptions.Default) && Runs(OperatorCalls, passes ?? TargetPassOptions.Default))
       module = CppOperatorCalls.RunOfAnySize(module);
     if (Runs(IntegralFloats, passes ?? TargetPassOptions.Default)) {
@@ -98,7 +106,7 @@ public static partial class CppEmitter {
     }
     if (Runs(Words, passes ?? TargetPassOptions.Default))
       module = CppOperatorCalls.WithoutEmptied(module, CppWords.Run(module));
-    module = CppListStores.Settle(CppReturnedChoices.Split(ReferenceLegalization.PlaceForm(module)));
+    module = CppListStores.Settle(CppIndexFills.Run(CppReturnedChoices.Split(ReferenceLegalization.PlaceForm(module))));
     var floats = FloatLegalization.Rewrite(WritesFloat);
     LibraryRewrite integers = static (expression, calls) =>
       expression is IrIntrinsic intrinsic && NeedsIntegerLibrary(intrinsic)
@@ -119,7 +127,12 @@ public static partial class CppEmitter {
     var whole = Runs(IntegralFloats, passes ?? TargetPassOptions.Default) ? CppWholeNumbers.Run(module, counts, ranges: new(module)) : module;
     if (IntegralFloatNarrowing.Run(FloatCounters.Run(whole, passes), IrType.I64, passes) is var narrowed && !ReferenceEquals(narrowed, module))
       module = CppOperatorCalls.WithoutEmptied(module, decides ? CppDecidedConditions.Decide(narrowed) : narrowed);
-    // What none of them bounds the time does.
+    // What none of them bounds the time does, fields as well.
+    if (Runs(IntegralFloats, passes ?? TargetPassOptions.Default)) {
+      module = CppWholeFields.Run(module, out var fields);
+      counts = counts.With(module, fields);
+    }
+
     if (Runs(IntegralFloats, passes ?? TargetPassOptions.Default) && CppWholeNumbers.Run(module, counts, byTime: true) is var timed && !ReferenceEquals(timed, module)) {
       timed = IntegralFloatNarrowing.Run(FloatCounters.Run(timed, passes), IrType.I64, passes);
       module = decides ? CppOperatorCalls.WithoutEmptied(module, CppDecidedConditions.Decide(timed)) : timed;
@@ -144,7 +157,8 @@ public static partial class CppEmitter {
     legalized = Runs(ElementCopies, passes ?? TargetPassOptions.Default) ? CppElementCopies.Run(CppListCopies.Run(legalized)) : legalized;
     legalized = Runs(Joins, passes ?? TargetPassOptions.Default) ? CppJoins.Run(legalized) : legalized;
     // Behind all that knows a slice by its clamps.
-    return Runs(Clamps, passes ?? TargetPassOptions.Default) ? CppClamps.Run(legalized, counts) : legalized;
+    legalized = Runs(Clamps, passes ?? TargetPassOptions.Default) ? CppClamps.Run(legalized, counts) : legalized;
+    return Runs(ByteAccess, passes ?? TargetPassOptions.Default) ? CppByteAccess.Run(legalized) : legalized;
   }
 
   private static bool WritesFloat(IrIntrinsic intrinsic) => intrinsic.Op switch {

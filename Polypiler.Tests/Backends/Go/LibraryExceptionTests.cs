@@ -158,13 +158,13 @@ public sealed class LibraryExceptionTests {
   public void WhatGoCannotTell_IsRefused(string members, string code, string what) => Assert.That(Problems(Import(members)), Has.Some.Contains(code).And.Some.Contains(what));
 
   [Test]
-  public void AnIoError_IsRefused() {
+  public void AnIoError_OfAModuleWithoutFiles_IsItsText() {
     var (type, e) = (IrExceptionClass.IoError, L("e", IrExceptionClass.Reference));
     var thrown = new IrThrow(new IrNew(IrType.Object(type), IrExceptionClass.Constructor(type, 0), []));
-    Assert.Multiple(() => {
-      Assert.That(Problems(new IrModule("M", [Function("f", IrType.Void, [], new IrTry(Block(thrown), [new IrCatch(type, null, null, Block())], null))])), Has.Some.Contains("PLY2160").And.Contains("catch of IoError"));
-      Assert.That(Problems(new IrModule("M", [Function("f", IrType.Bool, [e], new IrReturn(new IrTypeTest(R(e), IrType.Object(type))))])), Has.Some.Contains("PLY2151"));
-    });
+    var text = Emit(new IrModule("M", [
+      Function("f", IrType.Void, [], new IrTry(Block(thrown), [new IrCatch(type, null, null, Block())], null)),
+      Function("g", IrType.Bool, [e], new IrReturn(new IrTypeTest(R(e), IrType.Object(type))))]));
+    Assert.That(text, Does.Contain("panic(plyIoError(\"I/O error occurred.\"))").And.Contain("type plyIoError string").And.Contain("case plyIoError:").And.Contain("return plyIsIoError(e)").And.Not.Contain("plyFileError"));
   }
 
   /// <summary>The methods that make an error of a type are called through the interface, which no declaration names.</summary>

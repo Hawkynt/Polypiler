@@ -412,7 +412,7 @@ public static partial class CSharpEmitter {
     if (problems.Count > 0)
       throw new ArgumentException($"The module '{module.Name}' cannot be emitted: {problems[0].Message}.", nameof(module));
 
-    module = WithoutInstances(module);
+    module = CSharpUnreadLocals.Drop(WithoutInstances(module));
     // The first pass finds out which helpers the class calls; their names are settled before the second one writes it.
     var draft = new Writer(module, profile, table, [], mode);
     draft.Module(@namespace);
@@ -1518,7 +1518,12 @@ public static partial class CSharpEmitter {
       }
 
       // A floating-point variable compared with itself is the test for a NaN, which C# warns about (CS1718) when written so.
-      if (binary is { Op: IrBinaryOp.Equal or IrBinaryOp.NotEqual, Left: IrLocalRef { Type.IsFloat: true } self, Right: IrLocalRef other } && self.Local == other.Local) {
+      // So is the member a variable of a union holds, compared with itself (#4394).
+      if (binary is { Op: IrBinaryOp.Equal or IrBinaryOp.NotEqual, Left: { Type.IsFloat: true } self } && (self, binary.Right) switch {
+        (IrLocalRef one, IrLocalRef other) => one.Local == other.Local,
+        (IrUnionValue { Value: IrLocalRef one } held, IrUnionValue { Value: IrLocalRef other } again) => one.Local == other.Local && held.Member == again.Member,
+        _ => false
+      }) {
         var test = new CsInvocation(CSharpFragments.Expression(self.Type.Representation == IrType.F32 ? "float.IsNaN" : "double.IsNaN"), [this.Text(self)]) { Type = IrType.Bool };
         return binary.Op == IrBinaryOp.NotEqual ? (test, Primary) : (new CsPrefixUnary("!", test) { Type = IrType.Bool }, Unary);
       }

@@ -7,6 +7,7 @@ using System.Text.Json.Nodes;
 using Json.Schema;
 using NUnit.Framework;
 using Polypiler.Core.Optimize;
+using Polypiler.Core.Recognize;
 using Polypiler.Prototype.Testing;
 using Polypiler.Tooling.Spec;
 using Polypiler.Tooling.Spec.Families;
@@ -105,12 +106,15 @@ public sealed class RecognitionSpecFamilyTests {
 
   // The seed: one document per rule of the prototype
 
+  /// <summary>The rules this family specifies: those of its blocks. O0627 and O0633 run in the same pipeline under numbers outside them.</summary>
+  private static IEnumerable<IrRule> Specified => RuleTable.Default.Rules.Where(rule => RecognitionSpecFamily.InBlock(rule.Id));
+
   [Test]
   public void RepositorySpecTree_RecognitionFamilyValidates() {
     var tree = SpecTree.Load(Path.Combine(_repository, "spec"), _repository);
     var validation = new SpecValidator(SpecFamilies.All).Run(tree, "recognition");
     Assert.That(validation.Diagnostics, Is.Empty);
-    Assert.That(validation.Documents, Is.EqualTo(RuleTable.Default.Rules.Count));
+    Assert.That(validation.Documents, Is.EqualTo(Specified.Count()));
   }
 
   /// <summary>Every rule of the prototype pipeline has its document, and every document a rule, whose optimization page says it is implemented.</summary>
@@ -118,7 +122,7 @@ public sealed class RecognitionSpecFamilyTests {
   public void Seed_IsEveryRuleOfThePrototype() {
     var tree = SpecTree.Load(Path.Combine(_repository, "spec"), _repository);
     var seed = tree.Documents.Where(document => document.Family == "recognition").ToList();
-    Assert.That(seed.Select(document => (string)document.Body!["optimization"]!), Is.EquivalentTo(RuleTable.Default.Ids));
+    Assert.That(seed.Select(document => (string)document.Body!["optimization"]!), Is.EquivalentTo(Specified.Select(rule => rule.Id)));
     foreach (var document in seed) {
       var page = File.ReadAllText(Path.Combine(_repository, (string)document.Body!["document"]!));
       var proved = (string)document.Body!["optimization"]! is "O0102" or "O0103" or "O0104" or "O0105" or "O0106" or "O0108" or "O0110" or "O0120" or "O0121" or "O0122" or "O0125" or "O0126";
@@ -135,7 +139,7 @@ public sealed class RecognitionSpecFamilyTests {
   [Test]
   public void Seed_IntroducesWhatTheRuleCreates() {
     var tree = SpecTree.Load(Path.Combine(_repository, "spec"), _repository);
-    foreach (var rule in RuleTable.Default.Rules) {
+    foreach (var rule in Specified) {
       var document = tree.ById["RECOGNITION." + rule.Id];
       var introduced = document.Body!["replacement"]!["introduces"]!.AsArray().Select(node => (string)node!).Where(id => id.StartsWith("INTRINSICS.", StringComparison.Ordinal)).ToList();
       var source = File.ReadAllText(Directory.EnumerateFiles(Path.Combine(_repository, "Polypiler.Core.Recognize", "Rules"), rule.Id + "*.cs").Single());

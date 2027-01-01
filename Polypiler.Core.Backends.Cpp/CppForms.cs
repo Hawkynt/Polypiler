@@ -75,6 +75,9 @@ internal sealed partial class CppForms {
   /// <summary>The forms of the containers whose rows are taken out for good, by the loads that take them (#4055).</summary>
   private readonly Dictionary<(string Function, object Load), CppForm> _taken = new(ByFunctionAndNode.Instance);
 
+  /// <summary>The variables whose container a value gives away for the last time (#4588), by the values.</summary>
+  private readonly Dictionary<(string Function, object Value), IrLocalRef> _last = new(ByFunctionAndNode.Instance);
+
   /// <summary>The variables that are references to rows (#4075), and the rows that are taken out.</summary>
 
   /// <summary>The functions that join views (<see cref="CppJoins"/>) or copy one (<see cref="CppElementCopies"/>).</summary>
@@ -104,8 +107,12 @@ internal sealed partial class CppForms {
   /// <summary>Decides the forms of a module.</summary>
   /// <param name="module">The legalized module.</param>
   /// <param name="tables">The arrays that are constants of the C++ program.</param>
-  public static CppForms Of(IrModule module, CppTables tables) {
+  /// <param name="slices">The variables that are views of elements nothing writes before their last use (<see cref="CppReadSlices"/>).</param>
+  public static CppForms Of(IrModule module, CppTables tables, IReadOnlySet<(string Function, IrLocal Local)>? slices = null) {
     var forms = new CppForms(tables);
+    foreach (var function in slices is { Count: > 0 } ? module.Functions : [])
+      foreach (var declare in IrBodies.Statements(function.Body).OfType<IrDeclare>().Where(declare => slices!.Contains((function.Name, declare.Local))))
+        forms._passing.UnionWith(IrTree.Nodes(declare.Initializer!).OfType<IrIntrinsic>().Where(node => node.Op == IrIntrinsicOp.ViewOf));
     forms.Find(module);
     return forms;
   }
@@ -160,6 +167,11 @@ internal sealed partial class CppForms {
   /// <param name="function">The function the load stands in.</param>
   /// <param name="load">The load.</param>
   public bool IsTaken(string function, IrExpr load) => this._taken.TryGetValue((function, load), out var container) && !HasOtherName(container);
+
+  /// <summary>The variable whose container a value gives away for the last time (<see cref="CppLastUses"/>): the value itself, or what it copies; <see langword="null"/> for any other value.</summary>
+  /// <param name="function">The function the value stands in.</param>
+  /// <param name="value">The value.</param>
+  public IrLocalRef? LastUseOf(string function, IrExpr value) => this._last.GetValueOrDefault((function, value));
 
   /// <summary>Whether a second name of a container may be there, which reaches its rows too.</summary>
   private static bool HasOtherName(CppForm container) => container.IsCopied || container.IsShared;
@@ -286,6 +298,8 @@ internal sealed partial class CppForms {
     this._parameters = [.. function.Parameters];
     foreach (var (load, container) in this._tables.Rows.Taken(function.Name))
       this._taken[(function.Name, load)] = this.Local(container)!;
+    foreach (var (value, source) in CppLastUses.Of(function, this._captured, local => this.RowOf(function.Name, local) is not null || this._tables.Holds(function.Name, local)))
+      this._last[(function.Name, value)] = source;
     var result = this.ResultOf(function);
     this._result = function.IsAsync || IrSequences.IsIterator(function) ? result?.Element : result;
     // The body of an iterator runs when it is enumerated, on what its parameters held at the call; a parameter a closure captures moves into a cell.
@@ -427,7 +441,7 @@ internal sealed partial class CppForms {
       return;
 
     form.FlowInto(place);
-    if (!isLast && IsPlace(value) && !this._taken.ContainsKey((this._function, value)))
+    if (!isLast && IsPlace(value) && !this._taken.ContainsKey((this._function, value)) && !this._last.ContainsKey((this._function, value)))
       form.MarkContainers(CppUse.Copied);
   }
 

@@ -28,6 +28,11 @@ public sealed class CppComparedIndexTests {
 
   private static string F(string body) => $"public static int F(int[] a, int[] b, List<int> l, int n) {{ var s = 0; {body} return s; }}";
 
+  /// <summary>The same with views.</summary>
+  private static string V(string body) => $"public static int F(ReadOnlySpan<int> a, ReadOnlySpan<int> b, int n) {{ var s = 0; {body} return s; }}";
+
+  private const string Table = "private static readonly int[] T = { 3, 1, 4, 1, 5 };";
+
   /// <summary>A loop over an array in a field, with a statement in front of the access.</summary>
   private static string Held(string first) => $"public class Holder {{ public int[] K = new int[3]; public void G() {{ this.K = new int[1]; }} public int H() {{ var s = 0; for (var i = 0; i < this.K.Length; i++) {{ {first} s += this.K[i] * i; }} return s; }} }}";
 
@@ -57,6 +62,16 @@ public sealed class CppComparedIndexTests {
     yield return Row("an array a called function cannot change", $"static int k = 3; static void G() {{ k++; }} {F("for (var i = 0; i < a.Length; i++) { G(); s += a[i] * i; }")}");
     yield return Row("a list that gets longer", F("for (var i = 0; i < l.Count; i++) { if (n > 5) l.Add(n); s += l[i] * i; }"));
     yield return Row("a variable of the loop that is copied", F("for (var i = 0; i < a.Length; i++) { var j = i; s += a[j] * i; }"));
+    yield return Row("a view", V("for (var i = 0; i < a.Length; i++) s += a[i] * i;"));
+    yield return Row("a view that is written", "public static void F(Span<int> a, int n) { for (var i = 0; i < a.Length; i++) a[i] = i * n; }");
+    yield return Row("a view behind a call", V("for (var i = 0; i < a.Length; i++) { s += Math.Max(b.Length, n); s += a[i] * i; }"));
+    yield return Row("two views", V("var m = Math.Min(a.Length, b.Length); for (var i = 0; i < m; i++) s += a[i] * b[i];"));
+    yield return Row("a table", $"{Table} public static int F(int n) {{ var s = 0; for (var i = 0; i < T.Length; i++) s += T[i] * n; return s; }}");
+    yield return Row("a view behind a call of a function value", "public static int F(ReadOnlySpan<int> v, Func<int, int> g) { var s = 0; for (var i = 0; i < v.Length; i++) { s += g(i); s += v[i]; } return s; }");
+    yield return Row("a table a property gives", "private static ReadOnlySpan<int> P => new int[] { 3, 1, 4 }; public static int F(Func<int, int> g) { var s = 0; for (var i = 0; i < P.Length; i++) { s += g(i); s += P[i]; } return s; }");
+    yield return Row("a table a field holds, behind a call of a function value", "private sealed class Box { private readonly int[] _k = new int[] { 3, 1, 4 }; public int Of(Func<int, int> g) { var s = 0; for (var i = 0; i < this._k.Length; i++) { s += g(i); s += this._k[i]; } return s; } } public static int F(Func<int, int> g) { return new Box().Of(g); }");
+    yield return Row("a table behind a call of a function value", $"{Table} public static int F(Func<int, int> g) {{ var s = 0; for (var i = 0; i < T.Length; i++) {{ s += g(i); s += T[i]; }} return s; }}");
+    yield return Row("a table a function is given", $"{Table} private static int Sum(int[] t, int n) {{ var s = 0; for (var i = 0; i < t.Length; i++) s += t[i] * n; return s; }} public static int F(int n) => Sum(T, n) + Sum(T, 3);");
     yield return Row("the loop in a pass", F("for (var i = 0; i < a.Length; i++) for (var j = 0; j < n; j++) s += a[i] * j;"));
     yield return Row("a do loop", F("var i = 0; if (a.Length > 0) do { if (i >= 0 && i < a.Length) s += a[i] * i; } while (++i < n);"));
     yield return Row("the statements of a switch", F("for (var i = 0; i < a.Length; i++) switch (n) { case 1: s += a[i] * i; break; default: s -= a[i]; break; }"));
@@ -88,6 +103,12 @@ public sealed class CppComparedIndexTests {
     yield return Row("one more than the length", F("for (var i = 0; i < a.Length + 1; i++) s += a[i] * i;"));
     yield return Row("the length less a number", F("for (var i = 0; i < a.Length - n; i++) s += a[i] * i;"));
     yield return Row("one less without a sign", F("if ((uint)n < (uint)(a.Length - 1)) s = a[n];"));
+    yield return Row("a view up to the length", V("for (var i = 0; i <= a.Length; i++) s += a[i] * i;"));
+    yield return Row("the length of another view", V("for (var i = 0; i < a.Length; i++) s += b[i] * i;"));
+    yield return Row("a view that is assigned", V("for (var i = 0; i < a.Length; i++) { if (n > 5) a = b; s += a[i] * i; }"));
+    yield return Row("a part of the view", V("var c = a.Slice(1); for (var i = 0; i < a.Length; i++) s += c[i] * i;"));
+    yield return Row("a table up to its length", $"{Table} public static int F(int n) {{ var s = 0; for (var i = 0; i <= T.Length; i++) s += T[i] * n; return s; }}");
+    yield return Row("a static list behind a call of a function value", "private static List<int> _l = new List<int>(); public static int F(Func<int, int> g) { var s = 0; for (var i = 0; i < _l.Count; i++) { s += g(i); s += _l[i]; } return s; }");
     yield return Row("an index that is written", F("for (var i = 0; i < a.Length; i++) { i += n; s += a[i] * i; }"));
     yield return Row("an array that is written", F("for (var i = 0; i < a.Length; i++) { if (n > 5) a = b; s += a[i] * i; }"));
     yield return Row("a variable with the length that is written", F("var m = a.Length; if (n > 5) m = n; for (var i = 0; i < m; i++) s += a[i] * i;"));

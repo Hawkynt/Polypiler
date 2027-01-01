@@ -939,8 +939,24 @@ The input may be a list as well ([#4497](https://github.com/Hawkynt/Polypiler/is
 shared summaries take an operation on a list for a write of every place, `CppCallEffects` for one of its elements alone, and
 looks through what is called. Between `take` and `count + take` nothing may write the count.
 
-A size that may be negative, a count that is stepped, and one a closure writes stay a `double`, as does one a call
+A size that may be negative, a count that is stepped, and one a closure writes are no such count, nor is one a call
 or a function value may write between the two.
+
+A field that is stepped is bounded by time, as a position in a variable is
+([#4599](https://github.com/Hawkynt/Polypiler/issues/4599)). `CppWholeFields` looks at every store in the module: a whole
+number of at most 32 bits, another such field, or one of these with a constant of at most 16 added or subtracted. All
+fields and variables together get no farther from zero than 2^32 + 16 * 2^48, which is below 2^53, so each is a
+`std::int64_t`. Only a field that is stepped and that the module reads as an integer somewhere becomes one.
+
+```cpp
+// before
+return ply_at(this->buffer, ply_float_to_int<std::int32_t, true>(this->buffer_pos++));
+// after
+return ply_at(this->buffer, ply_post_inc(this->buffer_pos));
+```
+
+A field that is halved, given a parameter, a product, a fraction or `-0`, or stepped by 17 stays a `double`, and so does
+one a caller of the module can name, who may give it any number.
 
 A `bigint` made of a whole number is made of the integer ([#4487](https://github.com/Hawkynt/Polypiler/issues/4487)), and a
 number made of at most 32 bits of a wide integer is an integer of 32 bits

@@ -94,13 +94,17 @@ profile has spans and an `ArraySegment<byte>` where it has none, with helpers fo
 streams it reaches are the host's: `HostStreamOpen(path)` opens a file for reading as a
 `stream<u8, rsl>`, `HostStreamCreate(path)` creates or truncates one for writing as a `stream<u8, w>`
 ([ADR 0010](../adr/0010-ir-host-layer.md)). It still refuses a stream of another element type and
-`StreamOver`, which no frontend makes yet, naming the function. Every other backend refuses a function that
-uses a stream, naming it: none has a target form yet (Rust `Read`/`Write`, a callback pair in C, a file
-handle in Perl), which the backends' runtime mapping adds.
+`StreamOver`, which no frontend makes yet, naming the function.
+
+The Go backend writes a byte stream as the interface of `io` its capabilities name, `io.Reader`, `io.Writer`,
+`io.ReadSeeker`, and each operation as a helper (#4594,
+[Go backend](../architecture/GO-BACKEND.md#streams)); it refuses the same two. Every other backend refuses a
+function that uses a stream, naming it: none has a target form yet (Rust `Read`/`Write`, a callback pair in
+C, a file handle in Perl), which the backends' runtime mapping adds.
 
 ## Streams of a C# source
 
-The C# frontend does not use the type: only the C# backend has a form for it, and a codec has to run in
+The C# frontend does not use the type: only the C# and the Go backend have a form for it, and a codec has to run in
 every target. A source that names `Stream`, or does more with a `MemoryStream` than collect output in it
 ([collections](collections.md)), is imported with both as classes of the module (#3950): one array of
 bytes, a length and a position, declared in C# in `Streams/StreamClasses.cs` and lowered like any class of

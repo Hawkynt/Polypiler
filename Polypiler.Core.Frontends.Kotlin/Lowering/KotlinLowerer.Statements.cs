@@ -186,6 +186,7 @@ internal sealed partial class KotlinLowerer {
 
     var value = this.Expression(variable.Initializer, declared);
     var local = this.NewLocal(variable.Name, declared ?? value.Type);
+    this.RememberRegexLocal(local, value, variable.Mutable);
     value = this.Coerce(value, local.Type, variable.Initializer);
     this.Flush(into);
     into.Add(new IrDeclare(local, value));

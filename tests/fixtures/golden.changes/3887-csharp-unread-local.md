@@ -1,0 +1,8 @@
+- tests/fixtures/backend/golden/sequences/Pipelines.cs.csharp.golden: the C# no longer declares a local nothing reads (#3887) (source: GoldenOutputRecorder.Record on this branch)
+- tests/fixtures/perl/golden/translations/bounds.pl.golden: the C# no longer declares a local nothing reads (#3887) (source: PerlTypingGoldenTests.Record on this branch)
+- tests/fixtures/perl/golden/translations/constructs.pl.golden: the C# no longer declares a local nothing reads (#3887) (source: PerlTypingGoldenTests.Record on this branch)
+- tests/fixtures/perl/golden/translations/control.pl.golden: the C# no longer declares a local nothing reads (#3887) (source: PerlTypingGoldenTests.Record on this branch)
+- tests/fixtures/perl/golden/translations/remaining.pl.golden: the C# no longer declares a local nothing reads (#3887) (source: PerlTypingGoldenTests.Record on this branch)
+- tests/fixtures/perl/golden/translations/scalars.pm.golden: the C# no longer declares a local nothing reads (#3887) (source: PerlTypingGoldenTests.Record on this branch)
+- tests/fixtures/vbscript/golden/Builtins.golden: the C# no longer declares a local nothing reads (#3887) (source: VBScriptGoldenTests.Record on this branch)
+- tests/fixtures/visualbasic/classic/golden/CurrencyDate.golden: the C# no longer declares a local nothing reads (#3887) (source: VisualBasicTypingGoldenTests.Record on this branch)

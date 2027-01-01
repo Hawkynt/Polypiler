@@ -168,5 +168,5 @@ public sealed class KotlinScopeReceiversTests {
   public void AReceiverTheSubsetDoesNotKnow_IsRefusedByName(string source, string named)
     => Assert.That(Diagnostics(source), Does.Contain(named).And.Contains(named.EndsWith("of a ", StringComparison.Ordinal) ? Sees : named));
 
-  private const string Sees = "whose lambda sees its receiver as this, is outside the imported subset: a File's, a StringBuilder's and a Properties' are in it";
+  private const string Sees = "whose lambda sees its receiver as this, is outside the imported subset: a File's, a StringBuilder's, a Properties' and a ByteBuffer's are in it";
 }

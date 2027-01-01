@@ -26,8 +26,17 @@ public static partial class CppEmitter {
         return $"std::move({CppText.Alone(this.EmitRead(expression))})";
       }
 
+      if (this.LastUseOf(expression) is { } source) {
+        this._sourceIncludes.Add("<utility>");
+        return $"std::move({this.EmitRead(source)})";
+      }
+
       return this.EmitRead(expression);
     }
+
+    /// <summary>The variable whose container a value, or the copy it is, may take (#4588): it is a value of the same C++ type, and nothing reads it again.</summary>
+    private IrLocalRef? LastUseOf(IrExpr value) => this._forms.LastUseOf(this.FunctionName, value) is { } source
+      && this.FormOf(source) is { IsShared: false, Length: null } && this.HeldTypeOf(source) == this.HeldTypeOf(value) ? source : null;
 
     private string EmitRead(IrExpr expression) {
       return expression switch {
@@ -116,6 +125,9 @@ public static partial class CppEmitter {
     }
 
     private string EmitCall(IrCall call) {
+      if (this._fieldSteps.TryGetValue(call.Function, out var step))
+        return this.EmitFieldStep(step, call.Arguments[0]);
+
       // A constructor of a class made in two steps calls the one of its base class or another one of its own.
       if (this._steps.Contains(call.Function)) {
         var owner = this._classFunctionOwners[call.Function];
@@ -496,16 +508,14 @@ public static partial class CppEmitter {
           var cleared = intrinsic.Arguments[0].Type.Element!;
           return this.EmitFill(intrinsic.Arguments[0], args[0], cleared is { IsInteger: true, IsEnum: false } ? FormatIntLiteral(cleared.Integral, 0) : this.DefaultValue(cleared, null));
         case IrIntrinsicOp.LoadLittle or IrIntrinsicOp.LoadBig: {
-          this.UseHelper(CppHelpers.LoadEndian);
           var little = intrinsic.Op == IrIntrinsicOp.LoadLittle ? "true" : "false";
           var valCpp = this.CppType(intrinsic.Type, inHeader: false);
-          return $"{CppHelpers.LoadEndian}<{valCpp}, {little}>({args[0]}, {args[1]})";
+          return $"{this.EndianAccess(intrinsic, CppHelpers.LoadEndian, CppHelpers.LoadView)}<{valCpp}, {little}>({args[0]}, {args[1]})";
         }
         case IrIntrinsicOp.StoreLittle or IrIntrinsicOp.StoreBig: {
-          this.UseHelper(CppHelpers.StoreEndian);
           var little = intrinsic.Op == IrIntrinsicOp.StoreLittle ? "true" : "false";
           var valCpp = this.CppType(intrinsic.Arguments[2].Type, inHeader: false);
-          return $"{CppHelpers.StoreEndian}<{valCpp}, {little}>({args[0]}, {args[1]}, {args[2]})";
+          return $"{this.EndianAccess(intrinsic, CppHelpers.StoreEndian, CppHelpers.StoreView)}<{valCpp}, {little}>({args[0]}, {args[1]}, {args[2]})";
         }
         case >= IrIntrinsicOp.ViewOf and <= IrIntrinsicOp.Reinterpret:
           return this.EmitViewIntrinsic(intrinsic, args);

@@ -166,7 +166,9 @@ internal sealed class CppCalledWrites {
   /// <param name="made">The variable of an object that is being made, whose own fields are left out.</param>
   private (CppWritten Written, List<Run> Calls) Direct(IReadOnlyList<IrStmt> statements, IrLocal? made) {
     var (written, calls, body) = (new CppWritten(), new List<Run>(), new IrBlock(statements));
-    written.Locals.UnionWith(IrBodies.Writes(body).Keys);
+    // A store into a field of an object leaves the variable that names the object as it is.
+    var given = CppLookingParameters.Given(body).ToHashSet();
+    written.Locals.UnionWith(IrBodies.Writes(body).Keys.Where(local => !local.Type.IsObject || given.Contains(local)));
     foreach (var statement in CppInPlace.Statements(body).Concat(CppInPlace.Closures(body).SelectMany(lambda => CppInPlace.Statements(lambda.Body))))
       switch (statement) {
         case IrAssign { Local: var local }:

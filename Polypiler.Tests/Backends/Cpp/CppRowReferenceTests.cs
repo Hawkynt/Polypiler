@@ -57,7 +57,7 @@ public sealed class CppRowReferenceTests {
     using System.Collections.Generic;
     public static class Pointers {
       public static int Unknown(int i) { var r = new int[3][]; for (var k = 0; k < 3; ++k) r[k] = new int[(i & 3) + 1]; for (var k = 0; k < 3; ++k) { var t = r[k]; for (var j = 0; j < t.Length; ++j) t[j] += k * 7 + j; } return r[2][i] * 100 + r[1][0]; }
-      public static ushort Grows(int i) { var p = new List<ushort>(); p.Add((ushort)i); var q = new List<ushort>(); q.Add(2); var r = new List<List<ushort>>(); r.Add(p); r.Add(q); for (var k = 0; k < 30; ++k) { var t = r[k & 1]; t.Add((ushort)k); t[0]++; } return r[0][15]; }
+      public static ushort Grows(int i) { var p = new List<ushort>(); p.Add((ushort)i); var q = new List<ushort>(); q.Add(2); var r = new List<List<ushort>>(); r.Add(p); r.Add(q); for (var k = 0; k < 30; ++k) { var t = r[k & 1]; t.Add((ushort)k); t[0]++; } return (ushort)(r[0][15] + p[15]); }
     }
     """;
 

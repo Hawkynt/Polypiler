@@ -209,6 +209,9 @@ internal sealed class ClassModel(string name, Node declaration, IrClassType? lib
   /// </summary>
   public bool IsExtension { get; init; }
 
+  /// <summary>Whether the frontend made the declaration, as for the rows of a table of tuples (#2843): the source has no such class, so none is in its temporal dead zone.</summary>
+  public bool IsMade { get; init; }
+
   /// <summary>Whether the file declares no such class: it is synthesized for a record or an extension.</summary>
   public bool IsSynthesized => this.RecordKeys is not null || this.IsExtension;
 

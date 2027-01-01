@@ -221,7 +221,7 @@ public static partial class JsHelpers {
       BuildToPrimitive(), BuildObjectText(), BuildToNumber(), BuildToString(), BuildTruthy(), BuildTypeOf(),
       BuildAdd(), BuildArithmetic(), BuildBits(), BuildNegate(), BuildBitNot(), BuildCompare(),
       BuildStrictEqual(), BuildLooseEqual(), BuildEquality(), BuildInteger(), BuildCollationLength(), BuildCollationNext(), BuildLocaleCompare(),
-      BuildBigArithmetic(), BuildBigBits(), BuildBigNegate(), BuildBigBitNot(), BuildBigText(), BuildBigOfText(), BuildBigOrder(), BuildBigCompare()
+      BuildBigArithmetic(), BuildBigBits(), BuildBigNegate(), BuildBigBitNot(), BuildBigText(), BuildBigOfText(), BuildBigOrder(), BuildBigCompare(), BuildBigTextOrder()
     ];
     return functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
   }

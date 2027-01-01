@@ -66,6 +66,9 @@ internal sealed partial class Lowering {
         return ListOp(IrCollectionOp.ListCount, list, this.Listed(length.Object, list));
       case CallExpression { Callee: MemberExpression { Computed: false, Property: Identifier { Name: var method } } member } call when this.ListOf(member.Object) is { } list:
         return this.ListCall(call, method, member, list);
+      // An array literal is searched where it stands, for a value that is a BigInt or a Number or among elements that are (#4394).
+      case CallExpression { Callee: MemberExpression { Computed: false, Object: ArrayExpression, Property: Identifier { Name: ("indexOf" or "includes") and var search } } searching } sought:
+        return this.UnionSearch(sought, search, searching);
       default:
         return null;
     }
@@ -125,7 +128,8 @@ internal sealed partial class Lowering {
   /// <summary>Whether an element read is at the variable of a loop the length of the list it reads bounds.</summary>
   private bool InRange(MemberExpression member) => member is { Object: Identifier array, Property: Identifier index }
     && this._model.Bindings.GetValueOrDefault(array) is { } arrayBinding && this._model.Bindings.GetValueOrDefault(index) is { } indexBinding
-    && this._inRange.Contains((indexBinding, arrayBinding));
+    && this._inRange.Contains((indexBinding, arrayBinding))
+    || member is { Object: MemberExpression field, Property: Identifier at } && this.FieldListOf(field) is { } list && this._model.Bindings.GetValueOrDefault(at) is { } atBinding && this._inRange.Contains((atBinding, list));
 
   /// <summary>An index of a list as an <c>int32</c>; one outside the list traps.</summary>
   private IrExpr ListIndex(Node node) => Convert(this.Index(node), IrType.I32);
@@ -154,8 +158,9 @@ internal sealed partial class Lowering {
         if (element.IsStruct)
           throw this.Unsupported(call, $"{method} of a list of records, which compares them by identity");
 
-        if (element.IsUnion)
-          throw this.Unsupported(call, $"{method} of a list of BigInts and Numbers");
+        // Elements or a value that are BigInts and Numbers both are compared by their tags (#4394).
+        if (this.UnionSearch(call, method, member) is { } searched)
+          return searched;
 
         // The targets compare what a variant is written as - a pair, a boxed value -, which is not the === of the values (#4185).
         if (element == IrType.Variant)
@@ -395,6 +400,12 @@ internal sealed partial class Lowering {
         // a[i]++ reads and writes one element, in double arithmetic as every ++ of JavaScript; of a list a typed array may be the step
         // may leave the range of its elements.
         this.Unwrapped(stepped.Object, step, JsType.F64);
+        // An element that is a BigInt or a Number steps by a one of its own kind (#4394).
+        if (types.Of(stepped).IsBigOrNumber) {
+          this.StepUnion(step, into, false);
+          return true;
+        }
+
         // A BigInt steps by 1n, which no helper of the table does yet (#4184).
         if (types.Of(stepped).MayBeBig)
           throw this.Unsupported(step, "a ++ or -- of a variant that may hold a BigInt");
