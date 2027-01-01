@@ -52,7 +52,7 @@ public sealed class O0001ConstantFolding : IIrPass {
       var statement = block.Statements[index];
       var folds = 0;
       var mapped = IrPassSupport.Map(statement, expression => {
-        var result = IrShape.Map(expression, node => Fold(node) is { } value ? Count(value) : null);
+        var result = IrShape.Map(expression, node => Settled(node) is { } value ? Count(value) : null);
         return result;
 
         IrExpr Count(IrExpr value) {
@@ -76,6 +76,18 @@ public sealed class O0001ConstantFolding : IIrPass {
     => IrTree.Blocks(mapped).Zip(IrTree.Blocks(statement)).All(pair => ReferenceEquals(pair.First, pair.Second))
       && IrTree.Expressions(mapped).Zip(IrTree.Expressions(statement)).All(pair => ReferenceEquals(pair.First, pair.Second));
 
+  /// <summary>
+  /// What a node folds to once nothing folds its result further: a mask that goes may leave a wrap under a wrap, and a pass that stopped
+  /// there would change its own output when it runs again (#3526). <see langword="null"/> to keep the node.
+  /// </summary>
+  private static IrExpr? Settled(IrExpr node) {
+    var settled = Fold(node);
+    while (settled is not null && Fold(settled) is { } further)
+      settled = further;
+
+    return settled;
+  }
+
   /// <summary>What a node, its operands folded already, folds to.</summary>
   /// <param name="node">The node.</param>
   /// <returns>The folded node, or <see langword="null"/> to keep it.</returns>
@@ -95,6 +107,20 @@ public sealed class O0001ConstantFolding : IIrPass {
       case IrConvert { Contract: IrConversion.Wrap, Operand: IrConvert { Contract: IrConversion.Wrap, Operand: var inner } widened } narrowed
         when inner.Type == narrowed.Type && inner.Type.IsInteger && widened.Type.IsInteger && widened.Type.Bits >= inner.Type.Bits:
         return inner;
+      // A wrap to as many bits or more keeps every bit a narrower wrap after it keeps (#3526): i32(u32(x)) of an i64 x is i32(x).
+      case IrConvert { Contract: IrConversion.Wrap, Operand: IrConvert { Contract: IrConversion.Wrap, Operand: var wide } widened } narrowed
+        when Plain(wide.Type) && Plain(widened.Type) && Plain(narrowed.Type) && widened.Type.Bits >= narrowed.Type.Bits:
+        return narrowed with { Operand = wide };
+      // & | ^ work bit by bit: the wrap of their result to as many bits or fewer is the operator on the operands wrapped
+      // alone, which drops the wraps of operands of that type (#3648): u32(xor_i32(i32(a), i32(b))) of u32 a, b is xor_u32(a, b).
+      // Only to a type the IR has the operator on: a byte or a short has none.
+      case IrConvert { Contract: IrConversion.Wrap, Operand: IrBinary { Op: IrBinaryOp.And or IrBinaryOp.Or or IrBinaryOp.Xor } bitwise } wrapped
+        when Plain(wrapped.Type) && Plain(bitwise.Type) && bitwise.Type.Bits >= wrapped.Type.Bits && IrOperators.Accepts(bitwise.Op, wrapped.Type, wrapped.Type)
+          && Unwrapped(bitwise.Left, wrapped.Type) is { } left && Unwrapped(bitwise.Right, wrapped.Type) is { } right:
+        return new IrBinary(bitwise.Op, left, right);
+      // x == x of an integer read twice, or of its double, is true: the NaN test of an index that is an integer after all (#3526).
+      case IrBinary { Op: IrBinaryOp.Equal } same when NeverNan(same.Left) && same.Left.Type == same.Right.Type && SameRead(same.Left, same.Right):
+        return new IrConst(same.Type, 1);
       case IrConvert { Contract: IrConversion.Wrap, Operand: IrBinary { Op: IrBinaryOp.And } mask } conversion
         when conversion.Type.IsInteger && mask.Type.IsInteger && Keeps(mask, conversion.Type) is { } kept:
         return conversion with { Operand = kept };
@@ -111,6 +137,29 @@ public sealed class O0001ConstantFolding : IIrPass {
 
     return node is IrBinary binary ? Neutral(binary) : null;
   }
+
+  /// <summary>
+  /// An operand of a bitwise operator as a value of the type its result is wrapped to, without a conversion: the value a
+  /// wrap was given, which has that type, or a constant wrapped to it; <see langword="null"/> for any other operand.
+  /// </summary>
+  private static IrExpr? Unwrapped(IrExpr operand, IrType type) => operand switch {
+    IrConvert { Contract: IrConversion.Wrap, Operand: var value } when value.Type == type => value,
+    IrConst { Type.IsInteger: true } constant => IrPassSupport.Evaluate(new IrConvert(type, constant)),
+    _ => null
+  };
+
+  /// <summary>Whether a type is an integer and no enum: an enum converts only from and to its underlying type.</summary>
+  private static bool Plain(IrType type) => type.IsInteger && !type.IsEnum;
+
+  /// <summary>Whether a value is an integer, or an integer converted to a float: never NaN.</summary>
+  private static bool NeverNan(IrExpr value) => value.Type.IsInteger || value is IrConvert { Type.IsFloat: true, Operand.Type.IsInteger: true };
+
+  /// <summary>Whether two expressions read the same variable, through the same conversions that cannot trap: the one value twice, without an effect.</summary>
+  private static bool SameRead(IrExpr left, IrExpr right) => (left, right) switch {
+    (IrLocalRef first, IrLocalRef second) => ReferenceEquals(first.Local, second.Local),
+    (IrConvert first, IrConvert second) => first.Contract != IrConversion.Trap && first.Type == second.Type && first.Contract == second.Contract && SameRead(first.Operand, second.Operand),
+    _ => false
+  };
 
   /// <summary>The joining of two limbs an expression is, through conversions that keep the 64 bits; <see langword="null"/> for any other.</summary>
   private static IrIntrinsic? Joined(IrExpr expression) => expression switch {

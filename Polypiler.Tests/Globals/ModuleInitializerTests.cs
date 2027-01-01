@@ -12,7 +12,7 @@ namespace Polypiler.Tests.Globals;
 
 /// <summary>
 /// What a module does when it is loaded (#1365): the statements at the top level of a JavaScript
-/// module with state become its initializer, which runs once after the globals have their values - the
+/// module, with state or without (#3710), become its initializer, which runs once after the globals have their values - the
 /// registration of the Cipher algorithms - and a global may hold objects and collections of them.
 /// The IR rule, the interpreter, the format, and both backends: a static constructor in C#, a call at
 /// the end of the module in JavaScript.
@@ -126,10 +126,14 @@ public sealed class ModuleInitializerTests {
     Assert.That(IrInterpreter.Instantiate(module).Call("f"), Is.EqualTo(1));
   }
 
+  /// <summary>A module without state runs its statements as well (#3710): what they do needs none.</summary>
   [Test]
-  public void ModuleWithoutState_DoesNotRunItsStatements() {
+  public void ModuleWithoutState_RunsItsStatements() {
     var module = Import("console.log('loaded');\n/** @param {int32} a @returns {int32} */\nexport function f(a) { return a | 0; }");
-    Assert.That((module.Initializer, module.Functions.Single().Name), Is.EqualTo(((string?)null, "f")));
+    Assert.That(module.Initializer, Is.EqualTo("initialize"));
+    var host = new FixedHost([], new System.Collections.Generic.Dictionary<string, string>());
+    Assert.That(IrInterpreter.InstantiateHosted(module, host).Call("f", [3]), Is.EqualTo(3));
+    Assert.That(host.Output, Is.EqualTo("loaded\n"));
   }
 
   [Test]

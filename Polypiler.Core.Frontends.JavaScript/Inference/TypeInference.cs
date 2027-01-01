@@ -1074,12 +1074,17 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       if (node is Identifier { Name: var name } && name == parameter.Name && scope.Bindings.GetValueOrDefault(node) is var bound && (bound is not Variable || bound == parameter))
         return parent switch {
           MemberExpression { Computed: false } named when named.Property == node => true,
+          // A function declared inside may run after the call and read what the arrays hold then (#3131).
+          _ when scope != model => false,
           MemberExpression { Computed: false, Property: Identifier { Name: "length" } } counted when counted.Object == node => true,
           // The new Array of a slice holds the rows themselves, and a write through it reaches them (#3542).
           MemberExpression { Computed: false, Property: Identifier { Name: "slice" } } sliced when sliced.Object == node => false,
           MemberExpression { Computed: true } element when element.Object == node => above is VariableDeclarator { Id: Identifier held } declared && declared.Init == parent
             && scope.Bindings.GetValueOrDefault(held) is Variable local && this.OnlyRead(scope, local)
-            || above is CallExpression handing && this.HandedTo(scope, handing, element) is { } next && this.OnlyReads(next),
+            || above is CallExpression handing && this.HandedTo(scope, handing, element) is { } next && this.OnlyReads(next)
+            // A row read in place, an element or its length, where the function writes no row (#3131).
+            || above is MemberExpression { Computed: true } or MemberExpression { Computed: false, Property: Identifier { Name: "length" } } && ((MemberExpression)above).Object == parent
+              && !WritesRows(model.Candidate.Function, parameter.Name),
           // Handed on whole, the function it is handed to has to read only the arrays as well; whatever else it does with the
           // parameter, OnlyReads tells it is a read.
           CallExpression handing => this.HandedTo(scope, handing, node) is { } next && this.OnlyReadsElements(next),
@@ -1090,6 +1095,19 @@ internal sealed partial class TypeInference(string path, string source, List<Can
     }
 
     return Reads(model.Candidate.Function.Body, null, null, model);
+  }
+
+  /// <summary>Whether a function writes an element or the length of a row of a name: <c>p[i][j] = …</c>, <c>p[i].length = …</c>, a step or a delete of one.</summary>
+  private static bool WritesRows(IFunction function, string name) {
+    static bool Row(Node target, string name) => target is MemberExpression { Object: MemberExpression { Computed: true, Object: Identifier { Name: var read } } } && read == name;
+    bool Writes(Node node) => node switch {
+      AssignmentExpression assigned when Row(assigned.Left, name) => true,
+      UpdateExpression stepped when Row(stepped.Argument, name) => true,
+      UnaryExpression { Operator: Acornima.Operator.Delete, Argument: var deleted } when Row(deleted, name) => true,
+      _ => node.ChildNodes.Any(Writes)
+    };
+
+    return Writes((Node)function.Body);
   }
 
   /// <summary>
