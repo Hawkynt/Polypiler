@@ -40,6 +40,14 @@ public static partial class GoEmitter {
       return name is null ? Name("false") : Call(new GoSelector(Name(name), "MatchString"), subject) with { Type = IrType.Bool };
     }
 
+    /// <summary>The spans of the first match of a pattern the program makes (#4557): <see cref="GoHelpers.RegexExec"/> with what it needs.</summary>
+    private GoCall RegexExec(IrIntrinsic intrinsic) {
+      foreach (var name in new[] { GoHelpers.Regexes, GoHelpers.Regex, GoHelpers.RegexStep, GoHelpers.RegexUndo })
+        this.Helper(name);
+
+      return this.CallHelper(GoHelpers.RegexExec, intrinsic.Type, this.Operands(intrinsic.Arguments));
+    }
+
     /// <summary>
     /// The pattern in the syntax of Go's <c>regexp</c>, which matches code points where ECMA-262 matches
     /// code units. Both find a match in the same texts where no set of the pattern holds a surrogate: then no

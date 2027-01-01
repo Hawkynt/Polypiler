@@ -5,6 +5,7 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using NUnit.Framework;
 using Polypiler.Core.Frontends.CSharp;
+using Polypiler.Prototype.Testing;
 
 namespace Polypiler.Tests.Frontends.CSharp;
 
@@ -25,7 +26,7 @@ public sealed class CSharpWrittenTypeTests {
         static readonly A[] Table = { {{string.Join(", ", Enumerable.Repeat(row, rows))}} };
       }
       """);
-    var compilation = CSharpCompilation.Create("Table", [tree], [MetadataReference.CreateFromFile(typeof(object).Assembly.Location)], new(OutputKind.DynamicallyLinkedLibrary));
+    var compilation = CSharpCompilation.Create("Table", [tree], [RuntimeReferences.Of(typeof(object).Assembly.Location)], new(OutputKind.DynamicallyLinkedLibrary));
     Assert.That(compilation.GetDiagnostics().Where(diagnostic => diagnostic.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error), Is.Empty);
     return (compilation.GetSemanticModel(tree), [.. tree.GetRoot().DescendantNodes().OfType<InitializerExpressionSyntax>().First().Expressions]);
   }

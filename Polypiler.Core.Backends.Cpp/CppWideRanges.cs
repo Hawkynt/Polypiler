@@ -28,16 +28,19 @@ internal static class CppWideRanges {
   public static IrBinary? Low(IrExpr value) => value is IrBinary && Fits(value) ? (IrBinary?)Cut(value) : null;
 
   /// <summary>
-  /// The answer of a comparison of two <c>i64</c> their types decide, <c>b &gt; 255</c> of a byte, or of an integer with
-  /// itself, <c>i == i</c> (#3492): g++ warns of one written; <see langword="null"/> where it depends on the values.
+  /// The answer of a comparison of two integers their types decide, <c>b &gt; 255</c> of a byte, <c>n &lt; 0</c> of a
+  /// <c>u32</c> (#4267), or of an integer with itself, <c>i == i</c> (#3492): g++ warns of one written;
+  /// <see langword="null"/> where it depends on the values.
   /// </summary>
   /// <param name="comparison">The comparison.</param>
   public static bool? Answer(IrBinary comparison) {
     if (comparison.Op is >= IrBinaryOp.Equal and <= IrBinaryOp.GreaterOrEqual && comparison.Left.Type.IsInteger && comparison.Left == comparison.Right && IrPurity.IsPure(comparison.Left))
       return comparison.Op is IrBinaryOp.Equal or IrBinaryOp.LessOrEqual or IrBinaryOp.GreaterOrEqual;
-    if (RangeOf(comparison.Left) is not var (a, b) || RangeOf(comparison.Right) is not var (c, d))
+    if (!comparison.Left.Type.IsInteger || !comparison.Right.Type.IsInteger)
       return null;
 
+    var (a, b) = Known(comparison.Left);
+    var (c, d) = Known(comparison.Right);
     return comparison.Op switch {
       IrBinaryOp.Less => Is(b < c, a >= d),
       IrBinaryOp.LessOrEqual => Is(b <= c, a > d),
@@ -47,6 +50,17 @@ internal static class CppWideRanges {
       IrBinaryOp.NotEqual => Is(b < c || a > d, false),
       _ => null
     };
+  }
+
+  /// <summary>The numbers an integer can be by its type, and by that of the narrower one it was widened from.</summary>
+  private static (Int128 Least, Int128 Most) Known(IrExpr value) {
+    if (RangeOf(value) is { } wide)
+      return wide;
+    if (value is IrConst constant)
+      return (ValueOf(constant), ValueOf(constant));
+
+    var all = Range(value.Type);
+    return value is IrConvert { Operand: { Type.IsInteger: true } operand } && Known(operand) is var known && known.Least >= all.Least && known.Most <= all.Most ? known : all;
   }
 
   private static bool? Is(bool always, bool never) => always ? true : never ? false : null;
@@ -85,7 +99,15 @@ internal static class CppWideRanges {
     return least >= long.MinValue && most <= long.MaxValue ? (least, most) : null;
   }
 
-  private static (long Least, long Most) Range(IrType type) => type.IsSigned ? (-1L << (type.Bits - 1), (1L << (type.Bits - 1)) - 1) : (0, (1L << type.Bits) - 1);
+  /// <summary>The number an integer constant is.</summary>
+  /// <param name="constant">The constant.</param>
+  public static Int128 ValueOf(IrConst constant)
+    => constant.Type.IsSigned ? constant.Value : constant.Type.Bits == 64 ? unchecked((ulong)constant.Value) : unchecked((uint)constant.Value);
+
+  /// <summary>The numbers an integer type holds.</summary>
+  /// <param name="type">The type.</param>
+  public static (Int128 Least, Int128 Most) Range(IrType type)
+    => type.IsSigned ? (-(Int128.One << (type.Bits - 1)), (Int128.One << (type.Bits - 1)) - 1) : (0, (Int128.One << type.Bits) - 1);
 
   private static IrExpr? Cut(IrExpr value) => value switch {
     IrConst { Value: >= 0 and <= uint.MaxValue } constant => new IrConst(IrType.U32, constant.Value),

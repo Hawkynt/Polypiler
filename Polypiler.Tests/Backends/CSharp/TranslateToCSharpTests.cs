@@ -208,7 +208,7 @@ public sealed class TranslateToCSharpTests {
 
   [Test]
   public void Help_NamesBothTargetsAndTheNamespaceOption()
-    => Assert.That(Invoke("translate", "--help").Output, Does.Contain("usage: polypiler translate <file> [options]").And.Contain("  --to <javascript|csharp|python|rust|perl|batch|msil|jvm|cpp|elf|vbscript|visualbasic|go|kotlin|powerbasic> ").And.Contain("  --namespace <name> "));
+    => Assert.That(Invoke("translate", "--help").Output, Does.Contain("usage: polypiler translate <path>... [options]").And.Contain("  --to <javascript|csharp|python|rust|perl|batch|msil|jvm|cpp|elf|vbscript|visualbasic|go|kotlin|powerbasic> ").And.Contain("  --namespace <name> "));
 
   /// <summary>The help names the two options that choose what the C# is written for.</summary>
   [Test]

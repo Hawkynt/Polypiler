@@ -59,6 +59,11 @@ public sealed class PyIntHiddenWriteTests {
     yield return new TestCaseData(F([_a, b], new IrDeclare(_a, Big(Large)), new IrExprStmt(new IrInvoke(IrType.Void, reading, [])), new IrDeclare(b, new IrLocalRef(_a)),
       new IrReturn(new IrLocalRef(b)))).SetName("AReadInALambda");
 
+    // The statements of a block value (#4394): a variable they declare, read outside them by its value, and one they assign that is declared before.
+    yield return new TestCaseData(F([_a, b], new IrDeclare(b, new IrBlockValue(new IrBlock([new IrDeclare(_a, Big(Large))]), new IrBinary(IrBinaryOp.Add, new IrLocalRef(_a), Big(1)))),
+      new IrReturn(new IrLocalRef(b)))).SetName("ADeclarationInABlockValue");
+    yield return new TestCaseData(F([_a, b], new IrDeclare(_a, Big(1)), new IrDeclare(b, new IrBlockValue(new IrBlock([new IrAssign(_a, Big(Large))]), new IrLocalRef(_a))),
+      new IrReturn(new IrBinary(IrBinaryOp.Add, new IrLocalRef(_a), new IrLocalRef(b))))).SetName("AWriteInABlockValue");
   }
 
   [TestCaseSource(nameof(Modules))]

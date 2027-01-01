@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Polypiler.Core.Backends.Go.Passes;
 using Polypiler.Core.Backends.Go.Syntax;
 using Polypiler.Core.IR;
 
@@ -10,9 +11,10 @@ public static partial class GoEmitter {
   // Clauses and type tests for a class of the library (#3212). An error made by errors.New and a panic of Go
   // tell no class, so a module that asks for one throws exceptions of the library as values of an error type
   // of their class, and runs the body of a try with plyCatch, which marks the text of a panic as a trap's.
-  // The traps are told by that text, which is one for an index outside an array and one outside a list, and
-  // of null arrays: what the body may run decides which of them it can be, and where that leaves two
-  // answers the module is refused.
+  // The traps are told by that text, which is one for an index outside an array and one outside a list: what
+  // the body may run decides which of them it can be, and where that leaves two answers the module is refused.
+  // A null array indexed panics with that text too: where the module tells the two apart, what indexes an array
+  // that may be null asks for it first (#4527).
   private sealed partial class Writer {
 
     /// <summary>The class of an index outside a list, which Go gives the text of one outside an array.</summary>
@@ -28,21 +30,25 @@ public static partial class GoEmitter {
       (IrExceptionClass.ArithmeticException, ["invalid operation"]),
       (IrExceptionClass.NullReferenceException, [NullReference, "invalid memory address or nil pointer dereference", "assignment to entry in nil map"]),
       (IrExceptionClass.InvalidCastException, [InvalidCast, "interface conversion"]),
-      (IrExceptionClass.InvalidOperationException, [MissingValue]),
+      (IrExceptionClass.InvalidOperationException, [MissingValue, GoHelpers.CollectionModified, GoHelpers.FileClosed, GoHelpers.StreamEnded]),
       (IrExceptionClass.KeyNotFoundException, ["key not found"]),
       (IrExceptionClass.ArgumentException, ["duplicate key", GoHelpers.UnknownName]),
       (IrExceptionClass.FormatException, [GoHelpers.InvalidFormat]),
-      (IrExceptionClass.ArgumentOutOfRangeException, [GoHelpers.ArgumentOutOfRange])
+      (IrExceptionClass.ArgumentOutOfRangeException, [GoHelpers.ArgumentOutOfRange]),
+      (IrExceptionClass.NotSupportedException, [GoHelpers.UnsupportedOperation])
     ];
 
     /// <summary>Whether the module asks whether an exception is of a class of the library.</summary>
     private bool _asksForClasses;
 
+    /// <summary>Whether it asks for a class a null reference is of and an index outside an array is not, or the other way round: an array that may be <c>null</c> is asked for it before it is indexed.</summary>
+    private bool _tellsNulls;
+
     /// <summary>Whether the module can tell the traps of Go apart: it asks for a class of the library.</summary>
     public bool AsksForClasses => this._asksForClasses;
 
-    /// <summary>The texts of the traps of reading a number and an enum from a text (#3734, #3735), where the module does neither: no panic has them.</summary>
-    private readonly HashSet<string> _unraised = [GoHelpers.InvalidFormat, GoHelpers.UnknownName];
+    /// <summary>The texts of the traps of reading a number and an enum from a text (#3734, #3735) and of a map in the order of the JVM (#4578) and of a file (#4583), where the module has none of them: no panic has them.</summary>
+    private readonly HashSet<string> _unraised = [GoHelpers.InvalidFormat, GoHelpers.UnknownName, GoHelpers.CollectionModified, GoHelpers.UnsupportedOperation, GoHelpers.FileClosed, GoHelpers.StreamEnded];
 
     /// <summary>The classes of the library the module makes objects of.</summary>
     private readonly HashSet<IrClassType> _madeErrors = new(ReferenceEqualityComparer.Instance);
@@ -53,12 +59,15 @@ public static partial class GoEmitter {
     /// <summary>What an index out of range may be of anywhere in the module, once it was asked.</summary>
     private HashSet<IrClassType>? _indexesOfModule;
 
+    /// <summary>The indexes a test keeps inside, by the function.</summary>
+    private readonly Dictionary<string, GoTestedIndexes> _testedIndexes = new(System.StringComparer.Ordinal);
+
     /// <summary>What an index out of range may be of in the body of the <c>try</c> that caught the exception a variable holds.</summary>
     private readonly Dictionary<IrLocal, HashSet<IrClassType>> _indexesOfCaught = new(ReferenceEqualityComparer.Instance);
 
-    /// <summary>Whether a class is one of the library an error can be tested for: not <c>Exception</c>, which every one is, nor <c>IoError</c>, whose panics are errors of package <c>os</c>.</summary>
+    /// <summary>Whether a class is one of the library an error can be tested for: not <c>Exception</c>, which every one is.</summary>
     private static bool IsAskedFor(IrClassType? type)
-      => type is not null && IsLibraryException(type) && !ReferenceEquals(type, IrExceptionClass.Exception) && !ReferenceEquals(type, IrExceptionClass.IoError);
+      => type is not null && IsLibraryException(type) && !ReferenceEquals(type, IrExceptionClass.Exception);
 
     /// <summary>The class of the library a type test, <c>as</c> or cast of an exception of the library asks for; <see langword="null"/> for any other expression, and where every such exception is of the class.</summary>
     private static IrClassType? AskedFor(IrExpr expression) {
@@ -78,9 +87,13 @@ public static partial class GoEmitter {
     /// <summary>Finds out whether the module asks for a class of the library, which it makes objects of and whether it reads numbers or enums.</summary>
     private void FindLibraryClasses(IrModule module) {
       foreach (var function in module.Functions) {
-        this._asksForClasses |= StatementsWithLambdas(function.Body).OfType<IrTry>().Any(attempt => attempt.Catches.Any(clause => IsAskedFor(clause.Class)));
+        foreach (var asked in StatementsWithLambdas(function.Body).OfType<IrTry>().SelectMany(attempt => attempt.Catches).Select(clause => clause.Class).Concat(IrTree.Nodes(function.Body).Select(AskedFor)).OfType<IrClassType>().Where(IsAskedFor)) {
+          this._asksForClasses = true;
+          this._tellsNulls |= GoPointers.Tells(asked);
+        }
+
         foreach (var node in IrTree.Nodes(function.Body)) {
-          this._asksForClasses |= AskedFor(node) is not null;
+          this.FindFiles(node);
           if (node is IrNew created && IsError(created.Type))
             this._madeErrors.Add(created.Type.ClassType!);
 
@@ -90,9 +103,21 @@ public static partial class GoEmitter {
       }
     }
 
-    /// <summary>An exception of the library with a message, as <c>panic</c> takes it: the text itself, or a value of the error type of its class where the module asks for classes.</summary>
-    private GoExpr ErrorOfClass(IrClassType type, GoExpr message)
-      => this._asksForClasses ? new GoCall(this.Helper(GoHelpers.ErrorType(type)), [message]) : message;
+    /// <summary>
+    /// An exception of the library the program makes, as <c>panic</c> takes it: its text, a value of the error type of
+    /// its class where the module asks for classes, or an <c>IoError</c> with its kind where one has a kind (#4583).
+    /// </summary>
+    private GoExpr ErrorOfClass(IrNew created) {
+      var type = created.Type.ClassType!;
+      var message = this.Expression(this.MessageOf(type, created.Arguments));
+      if (this.IsFileError(type))
+        return this.FileErrorOf(message, ReferenceEquals(created.Constructor, IrExceptionClass.IoErrorOfKind) ? created.Arguments[1] : null);
+
+      return this._asksForClasses ? new GoCall(this.Helper(GoHelpers.ErrorType(type)), [message]) : message;
+    }
+
+    /// <summary>Whether an exception of a class is a <c>plyFileError</c>.</summary>
+    private bool IsFileError(IrClassType type) => this._tellsIoErrors && ReferenceEquals(type, IrExceptionClass.IoError);
 
     /// <summary>The helper that runs the body of a <c>try</c>.</summary>
     private GoIdent TryHelper() {
@@ -126,7 +151,8 @@ public static partial class GoEmitter {
       name = this.TakeHelper("plyIs" + type.Name);
       this._classTests[(type, withIndexes)] = name;
       List<GoExpr> types = [
-        .. IrExceptionClass.All.Where(known => this._madeErrors.Contains(known) && known.DerivesFrom(type)).Select(known => this.Helper(GoHelpers.ErrorType(known))),
+        .. IrExceptionClass.All.Where(known => this._madeErrors.Contains(known) && known.DerivesFrom(type) && !this.IsFileError(known)).Select(known => this.Helper(GoHelpers.ErrorType(known))),
+        .. this.IsFileError(type) ? [new GoStar(this.Helper(GoHelpers.FileError))] : (IEnumerable<GoExpr>)[],
         .. this._classes.Where(known => !known.IsAbstract && known.DerivesFrom(type)).Select(known => new GoStar(Name(this._types[known])))
       ];
       string[] texts = [.. _trapTexts.Where(trap => trap.Class.DerivesFrom(type)).SelectMany(trap => trap.Texts).Where(text => !this._unraised.Contains(text)), .. withIndexes ? _indexTexts : []];
@@ -201,23 +227,28 @@ public static partial class GoEmitter {
     private HashSet<IrClassType> IndexesOf(IEnumerable<(string Function, IrBlock Body)> bodies) {
       var classes = new HashSet<IrClassType>(ReferenceEqualityComparer.Instance);
       foreach (var (function, body) in bodies) {
-        void Index(IrExpr indexed) {
+        if (!this._testedIndexes.TryGetValue(function, out var tested))
+          this._testedIndexes[function] = tested = new GoTestedIndexes(this._byName.TryGetValue(function, out var whole) ? whole.Body : body);
+
+        // An array that is indexed itself is checked for null where the module tells the two (IsMissing).
+        void Index(IrExpr indexed, bool isChecked = false) {
           classes.Add(IrExceptionClass.IndexOutOfRangeException);
-          if (indexed.Type.IsArray && this._nulls.MayBeNull(function, indexed))
+          if (!isChecked && indexed.Type.IsArray && this._nulls.MayBeNull(function, indexed))
             classes.Add(IrExceptionClass.NullReferenceException);
         }
 
-        foreach (var store in StatementsWithLambdas(body).OfType<IrStore>())
-          Index(store.Array);
+        foreach (var store in StatementsWithLambdas(body).OfType<IrStore>().Where(store => !tested.IsInside(store)))
+          Index(store.Array, true);
 
-        foreach (var node in IrTree.Nodes(body))
+        foreach (var node in IrTree.Nodes(body).Where(node => !tested.IsInside(node)))
           switch (node) {
             case IrArrayLoad load:
-              Index(load.Array);
+              Index(load.Array, true);
               break;
             case IrIntrinsic { Op: not (IrIntrinsicOp.StrConcat or IrIntrinsicOp.StrLength or IrIntrinsicOp.StrEquals or IrIntrinsicOp.ViewOf or IrIntrinsicOp.ViewLength or IrIntrinsicOp.ParseDotNet or IrIntrinsicOp.EnumParse) } operation:
+              // A word of an array is loaded and stored through the check as well (EndianAccess).
               foreach (var indexed in operation.Arguments.Where(argument => argument.Type.IsArray || argument.Type.IsString || argument.Type.IsView))
-                Index(indexed);
+                Index(indexed, IsEndian(operation.Op));
 
               // A word of a list (GoWordCalls).
               if (operation.Arguments.Any(argument => argument.Type.IsList))

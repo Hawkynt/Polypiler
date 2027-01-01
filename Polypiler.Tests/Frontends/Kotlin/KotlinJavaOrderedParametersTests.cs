@@ -58,7 +58,7 @@ public sealed class KotlinJavaOrderedParametersTests {
     var result = KotlinFrontend.Import("Snippet.kt", Parameter + "\nfun g(a: Int): String = keys(mapOf(\"x\" to a))");
     Assert.Multiple(() => {
       Assert.That(result.Module, Is.Null);
-      Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("in the order of insertion where a Map<str, i32> in the JVM's order of hashes is expected"), string.Join(Environment.NewLine, result.Diagnostics));
+      Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("in the order of insertion where a Map<String, Int> in the JVM's order of hashes is expected"), string.Join(Environment.NewLine, result.Diagnostics));
     });
   }
 

@@ -95,6 +95,8 @@ public static class IrOperators {
       return matched;
     if (RegexRuntime.Accepts(op, result, arguments) is { } executed)
       return executed;
+    if (IrXml.Accepts(op, result, arguments) is { } xml)
+      return xml;
 
     bool Are(params Func<IrType, bool>[] rules) => arguments.Count == rules.Length && !rules.Where((rule, index) => !rule(arguments[index])).Any();
     bool Table(IrType type) => type.IsArray && type.IsStorable;

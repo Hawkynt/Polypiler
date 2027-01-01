@@ -171,6 +171,10 @@ internal sealed partial class Lowering {
   public Diagnostic Impure(Node initializer, string function)
     => this.Unsupported(initializer, $"an initializer that calls {function}, which reads or writes a variable of the module").Diagnostic;
 
+  /// <summary>Refuses an initializer that runs a function that uses a class the module declares after the variable (#3839).</summary>
+  public Diagnostic UsedEarly(Node initializer, string owner, string name)
+    => this.Unsupported(initializer, $"a use of {owner}, a class the module declares after {name}").Diagnostic;
+
 }
 
 /// <summary>A variable of the module that the module's initializer gives its value (#2641).</summary>

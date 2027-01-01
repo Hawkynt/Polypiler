@@ -17,6 +17,7 @@ internal sealed class CppLentPlaces {
   private readonly HashSet<(string Function, IrLocal Local)> _variables = [];
   private readonly HashSet<string> _slots;
   private readonly IrEffectTable _effects;
+  private readonly CppCallEffects _calls;
   private readonly IReadOnlyDictionary<string, IrFunction> _functions;
 
   /// <summary>The types of the fields and the globals of a name, which the effects of a function name them by.</summary>
@@ -28,12 +29,13 @@ internal sealed class CppLentPlaces {
   /// <summary>Asks about the calls of a module.</summary>
   /// <param name="module">The module.</param>
   /// <param name="functions">Its functions by their names.</param>
-  /// <param name="slots">The methods a call may reach another one by, or be reached by from another one.</param>
-  public CppLentPlaces(IrModule module, IReadOnlyDictionary<string, IrFunction> functions, IEnumerable<string> slots) {
+  /// <param name="slots">The pairs of methods where a call of the first may run the second.</param>
+  public CppLentPlaces(IrModule module, IReadOnlyDictionary<string, IrFunction> functions, IReadOnlyList<(string First, string Second)> slots) {
     this._effects = IrEffectQuery.Of(module);
+    this._calls = new(module, this._effects, functions, slots);
     this._functions = functions;
     this._structs = [.. module.Types.OfType<IrStructType>().Select(type => IrType.Struct(type).ToString())];
-    this._slots = [.. slots];
+    this._slots = [.. slots.SelectMany(slot => new[] { slot.First, slot.Second })];
     this._types = module.Types.SelectMany(type => (type as IrStructType)?.Fields ?? (type as IrClassType)?.Fields ?? [])
       .Select(field => (Place: new IrPlace(IrPlaceKind.Field, field.Name), field.Type))
       .Concat(module.Globals.Select(global => (Place: new IrPlace(IrPlaceKind.Global, global.Name), global.Type)))
@@ -59,9 +61,13 @@ internal sealed class CppLentPlaces {
     if (!way.Any(step => step.IsReplaced))
       return false;
 
-    // A call of a virtual slot may run a method below it.
-    var effects = called is null || this._slots.Contains(called) ? IrEffects.Unknown : this._effects.Function(called);
-    return effects.WritesEverything || way.Any(step => effects.Writes.Contains(step.Place) || (step.IsReplaced && effects.Writes.Any(written => this.MayName(written, step.Place, step.Type, called!))));
+    if (called is null)
+      return true;
+
+    // A call of a virtual slot may run a method below it, and the summaries take a list operation for a write of every place.
+    var effects = this._effects.Function(called);
+    var writes = effects.WritesEverything || this._slots.Contains(called) ? this._calls.Writes(called) : effects.Writes;
+    return writes is null || way.Any(step => writes.Contains(step.Place) || (step.IsReplaced && writes.Any(written => this.MayName(written, step.Place, step.Type, called))));
   }
 
   /// <summary>
@@ -99,7 +105,10 @@ internal sealed class CppLentPlaces {
       IrConditional choice => On(choice.WhenTrue).Concat(On(choice.WhenFalse)),
       IrCoalesce choice => On(choice.Value).Concat(On(choice.Fallback)),
       IrUnwrap unwrap => On(unwrap.Value),
+      // A member is read through a reference to the object (#4655), which the place of that object holds.
+      IrCast cast => On(cast.Value),
       IrUnionValue part => On(part.Value),
+      IrVariantValue part => On(part.Value),
       _ => []
     };
   }

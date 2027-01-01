@@ -44,7 +44,7 @@ internal sealed partial class KotlinLowerer {
   private void CheckAnyResult(KFunction function, IrType? result) {
     var expected = function.Name switch { "equals" => IrType.Bool, "hashCode" => IrType.I32, _ => IrType.String };
     if (result is not null && function.Result is not null && result != expected)
-      throw Refuse(KotlinFrontend.Type, function, $"the function '{function.Name}' returns {result}, where Any's returns {expected}");
+      throw Refuse(KotlinFrontend.Type, function, $"the function '{function.Name}' returns {this.Spelled(result)}, where Any's returns {this.Spelled(expected)}");
   }
 
   /// <summary>The member of <c>Any</c> named so that objects of a class type run, their class's own or one it inherits; <see langword="null"/> for none.</summary>
@@ -68,7 +68,7 @@ internal sealed partial class KotlinLowerer {
 
     if (this.AnyMember(wider, "equals") is not { } equals)
       return this.SelectedBelow(wider, "equals")
-        ? throw Refuse(KotlinFrontend.Type, at, $"== of a {wider}, below which a class compares by its own equals, is outside the imported subset")
+        ? throw Refuse(KotlinFrontend.Type, at, $"== of {this.An(wider)}, below which a class compares by its own equals, is outside the imported subset")
         : null;
 
     return this.CalledEquals(equals, this.Coerce(left, wider, at), right, at);
@@ -77,7 +77,7 @@ internal sealed partial class KotlinLowerer {
   /// <summary>A call of a class's own <c>equals</c> on an object with another, which a Boolean result is.</summary>
   private IrExpr CalledEquals(Signature equals, IrExpr receiver, IrExpr other, KNode at) {
     if (equals.Result != IrType.Bool)
-      throw Refuse(KotlinFrontend.Type, at, $"the function 'equals' of '{equals.Owner.Name}' returns {equals.Result}, where Any's returns {IrType.Bool}");
+      throw Refuse(KotlinFrontend.Type, at, $"the function 'equals' of '{equals.Owner.Name}' returns {this.Spelled(equals.Result)}, where Any's returns Boolean");
 
     return this.Invoke(equals, receiver, [this.Coerce(other, equals.Parameters[0], at)], at);
   }
@@ -86,10 +86,10 @@ internal sealed partial class KotlinLowerer {
   private IrExpr? OwnText(IrExpr value, KNode at) {
     if (this.AnyMember(value.Type, "toString") is { } text)
       return text.Result == IrType.String ? this.Invoke(text, value, [], at)
-        : throw Refuse(KotlinFrontend.Type, at, $"the function 'toString' of '{text.Owner.Name}' returns {text.Result}, where Any's returns {IrType.String}");
+        : throw Refuse(KotlinFrontend.Type, at, $"the function 'toString' of '{text.Owner.Name}' returns {this.Spelled(text.Result)}, where Any's returns String");
 
     return this.SelectedBelow(value.Type, "toString")
-      ? throw Refuse(KotlinFrontend.Type, at, $"the text of a {value.Type}, below which a class writes its own toString, is outside the imported subset")
+      ? throw Refuse(KotlinFrontend.Type, at, $"the text of {this.An(value)}, below which a class writes its own toString, is outside the imported subset")
       : null;
   }
 

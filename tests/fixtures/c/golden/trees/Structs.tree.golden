@@ -1,0 +1,360 @@
+(TranslationUnit 2:1
+  (Declaration 2:1
+    (Specifiers 2:1
+      (Struct 2:1 "Forward")
+    )
+  )
+  (Declaration 3:1
+    (Specifiers 3:1
+      (Struct 3:1 "Forward")
+    )
+    (InitDeclarator 3:16
+      (Declarator 3:16
+        (Pointer 3:16)
+        (Name 3:17 "forward_pointer")
+      )
+    )
+  )
+  (Declaration 4:1
+    (Specifiers 4:1
+      (Struct 4:1 "List"
+        (Member 4:15
+          (Specifiers 4:15
+            (TypeSpecifier 4:15 "int")
+          )
+          (Declarator 4:19
+            (Name 4:19 "value")
+          )
+        )
+        (Member 4:26
+          (Specifiers 4:26
+            (Struct 4:26 "List")
+          )
+          (Declarator 4:38
+            (Pointer 4:38)
+            (Name 4:39 "next")
+          )
+        )
+      )
+    )
+  )
+  (Declaration 5:1
+    (Specifiers 5:1
+      (Union 5:1 "Number"
+        (Member 5:16
+          (Specifiers 5:16
+            (TypeSpecifier 5:16 "int")
+          )
+          (Declarator 5:20
+            (Name 5:20 "i")
+          )
+        )
+        (Member 5:23
+          (Specifiers 5:23
+            (TypeSpecifier 5:23 "float")
+          )
+          (Declarator 5:29
+            (Name 5:29 "f")
+          )
+        )
+        (Member 5:32
+          (Specifiers 5:32
+            (TypeSpecifier 5:32 "unsigned")
+            (TypeSpecifier 5:41 "char")
+          )
+          (Declarator 5:46
+            (Name 5:46 "bytes")
+            (Array 5:51
+              (Integer 5:52 "4")
+            )
+          )
+        )
+      )
+    )
+  )
+  (Declaration 6:1
+    (Specifiers 6:1
+      (Enum 6:1 "Color"
+        (Enumerator 6:14 "Red")
+        (Enumerator 6:19 "Green"
+          (Integer 6:27 "5")
+        )
+        (Enumerator 6:30 "Blue")
+      )
+    )
+  )
+  (Declaration 7:1
+    (Specifiers 7:1
+      (Enum 7:1 "Color")
+    )
+    (InitDeclarator 7:12
+      (Declarator 7:12
+        (Name 7:12 "color")
+      )
+      (Identifier 7:20 "Blue")
+    )
+  )
+  (Declaration 8:1
+    (Specifiers 8:1
+      (Enum 8:1
+        (Enumerator 8:8 "Anonymous1")
+        (Enumerator 8:20 "Anonymous2")
+      )
+    )
+    (InitDeclarator 8:33
+      (Declarator 8:33
+        (Name 8:33 "anonymous_enum")
+      )
+    )
+  )
+  (Declaration 9:1
+    (Specifiers 9:1
+      (Struct 9:1 "Bits"
+        (Member 10:3
+          (Specifiers 10:3
+            (TypeSpecifier 10:3 "unsigned")
+          )
+          (BitField 10:12
+            (Declarator 10:12
+              (Name 10:12 "a")
+            )
+            (Integer 10:16 "3")
+          )
+        )
+        (Member 11:3
+          (Specifiers 11:3
+            (TypeSpecifier 11:3 "unsigned")
+          )
+          (BitField 11:12
+            (Declarator 11:12
+              (Name 11:12 "b")
+            )
+            (Integer 11:16 "5")
+          )
+        )
+        (Member 12:3
+          (Specifiers 12:3
+            (TypeSpecifier 12:3 "int")
+          )
+          (BitField 12:7
+            (Integer 12:9 "0")
+          )
+        )
+        (Member 13:3
+          (Specifiers 13:3
+            (TypeSpecifier 13:3 "signed")
+            (TypeSpecifier 13:10 "int")
+          )
+          (BitField 13:14
+            (Declarator 13:14
+              (Name 13:14 "c")
+            )
+            (Integer 13:18 "2")
+          )
+        )
+        (Member 14:3
+          (Specifiers 14:3
+            (TypeSpecifier 14:3 "_Bool")
+          )
+          (BitField 14:9
+            (Declarator 14:9
+              (Name 14:9 "d")
+            )
+            (Integer 14:13 "1")
+          )
+        )
+      )
+    )
+  )
+  (Declaration 16:1
+    (Specifiers 16:1
+      (Struct 16:1 "Outer"
+        (Member 17:3
+          (Specifiers 17:3
+            (Struct 17:3 "Inner"
+              (Member 17:18
+                (Specifiers 17:18
+                  (TypeSpecifier 17:18 "int")
+                )
+                (Declarator 17:22
+                  (Name 17:22 "x")
+                )
+              )
+            )
+          )
+          (Declarator 17:27
+            (Name 17:27 "inner")
+          )
+        )
+        (Member 18:3
+          (Specifiers 18:3
+            (Union 18:3
+              (Member 18:11
+                (Specifiers 18:11
+                  (TypeSpecifier 18:11 "int")
+                )
+                (Declarator 18:15
+                  (Name 18:15 "as_int")
+                )
+              )
+              (Member 18:23
+                (Specifiers 18:23
+                  (TypeSpecifier 18:23 "float")
+                )
+                (Declarator 18:29
+                  (Name 18:29 "as_float")
+                )
+              )
+            )
+          )
+        )
+        (Member 19:3
+          (Specifiers 19:3
+            (Struct 19:3
+              (Member 19:12
+                (Specifiers 19:12
+                  (TypeSpecifier 19:12 "int")
+                )
+                (Declarator 19:16
+                  (Name 19:16 "px")
+                )
+                (Declarator 19:20
+                  (Name 19:20 "py")
+                )
+              )
+            )
+          )
+        )
+        (StaticAssert 20:3
+          (Integer 20:18 "1")
+          (String 20:21 "\"inside a struct\"")
+        )
+        (Member 21:3
+          (Specifiers 21:3
+            (TypeSpecifier 21:3 "int")
+          )
+          (Declarator 21:7
+            (Name 21:7 "count")
+          )
+        )
+        (Member 22:3
+          (Specifiers 22:3
+            (TypeSpecifier 22:3 "int")
+          )
+          (Declarator 22:7
+            (Name 22:7 "data")
+            (Array 22:11)
+          )
+        )
+      )
+    )
+  )
+  (Declaration 24:1
+    (Specifiers 24:1
+      (Struct 24:1 "Inner")
+    )
+    (InitDeclarator 24:14
+      (Declarator 24:14
+        (Name 24:14 "reuse")
+      )
+    )
+  )
+  (Declaration 25:1
+    (Specifiers 25:1
+      (Struct 25:1
+        (Member 25:10
+          (Specifiers 25:10
+            (TypeSpecifier 25:10 "int")
+          )
+          (Declarator 25:14
+            (Name 25:14 "x")
+          )
+        )
+      )
+    )
+    (InitDeclarator 25:19
+      (Declarator 25:19
+        (Name 25:19 "unnamed_object")
+      )
+    )
+  )
+  (Declaration 26:1
+    (Specifiers 26:1
+      (StorageClass 26:1 "typedef")
+      (Union 26:9
+        (Member 26:17
+          (Specifiers 26:17
+            (TypeSpecifier 26:17 "long")
+          )
+          (Declarator 26:22
+            (Name 26:22 "l")
+          )
+        )
+        (Member 26:25
+          (Specifiers 26:25
+            (TypeSpecifier 26:25 "double")
+          )
+          (Declarator 26:32
+            (Name 26:32 "d")
+          )
+        )
+      )
+    )
+    (InitDeclarator 26:37
+      (Declarator 26:37
+        (Name 26:37 "Word")
+      )
+    )
+  )
+  (Declaration 27:1
+    (Specifiers 27:1
+      (TypedefName 27:1 "Word")
+    )
+    (InitDeclarator 27:6
+      (Declarator 27:6
+        (Name 27:6 "word")
+      )
+    )
+  )
+  (Declaration 28:1
+    (Specifiers 28:1
+      (Qualifier 28:1 "const")
+      (Struct 28:7 "List")
+    )
+    (InitDeclarator 28:19
+      (Declarator 28:19
+        (Pointer 28:19
+          (Qualifier 28:20 "const")
+        )
+        (Name 28:26 "list_head")
+      )
+      (Integer 28:38 "0")
+    )
+  )
+  (Declaration 29:1
+    (Specifiers 29:1
+      (TypeSpecifier 29:1 "int")
+    )
+    (InitDeclarator 29:5
+      (Declarator 29:5
+        (Name 29:5 "sizes")
+      )
+      (Binary 29:33 "+"
+        (SizeofType 29:13
+          (TypeName 29:20
+            (Specifiers 29:20
+              (Struct 29:20 "List")
+            )
+          )
+        )
+        (SizeofType 29:35
+          (TypeName 29:42
+            (Specifiers 29:42
+              (Union 29:42 "Number")
+            )
+          )
+        )
+      )
+    )
+  )
+)

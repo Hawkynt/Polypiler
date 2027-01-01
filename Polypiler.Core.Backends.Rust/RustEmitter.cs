@@ -211,9 +211,9 @@ public static partial class RustEmitter {
       return [.. streams.Select(name => InexpressibleDescriptor.At($"'stream' cannot be expressed in Rust profile '{profile.Name}' (in {name})"))];
 
     // A map or a set in the JVM's order (#2777) has no form here; the C# backend keeps it.
-    var javaHashed = IrCollections.JavaHashed(module);
-    if (javaHashed.Count > 0)
-      return [.. javaHashed.Select(name => InexpressibleDescriptor.At($"'a map or a set in the JVM's order' cannot be expressed in Rust profile '{profile.Name}' (in {name})"))];
+    var csharpOnly = IrCollections.CSharpOnlyKeyed(module);
+    if (csharpOnly.Count > 0)
+      return [.. csharpOnly.Select(item => InexpressibleDescriptor.At($"'{item.Construct}' cannot be expressed in Rust profile '{profile.Name}' (in {item.Name})"))];
 
     return Written(module, profile, capabilities ?? RustCapabilities.Default, options ?? RustEmitOptions.Default).Writer.Problems;
   }

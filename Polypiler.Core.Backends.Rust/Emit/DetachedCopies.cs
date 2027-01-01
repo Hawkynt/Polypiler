@@ -23,6 +23,10 @@ internal static class DetachedCopies {
   public static bool IsDetached(IrFunction function, IrStmt statement, IrCollection element) {
     if (element is not { Op: IrCollectionOp.ListGet, Arguments: [IrLocalRef { Local: var holder }, IrConst { Value: var position }] } || !Holds(function, holder))
       return false;
+    // A list another variable, a field or a list holds as well may be read through that one (#2852).
+    if (ArrayOwnership.Statements(function.Body).Any(other => (other is IrDeclare declare && ReferenceEquals(declare.Local, holder) ? declare.Initializer
+        : other is IrAssign assign && ReferenceEquals(assign.Local, holder) ? assign.Value : null) is IrLocalRef or IrFieldLoad or IrGlobalRef or IrConditional or IrCollection { Op: IrCollectionOp.ListGet }))
+      return false;
 
     // Another constant position names another element; any other position may name this one, and so may a change of the list.
     return Unread(function.Body, statement, holder, node => node is IrCollection { Arguments: [IrLocalRef reference, ..] } other && ReferenceEquals(reference.Local, holder)
