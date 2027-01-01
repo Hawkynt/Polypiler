@@ -134,7 +134,7 @@ public sealed class JavaScriptTranslateCommandTests {
   [TestCase("/** @param {symbol} a */ function f(a) { return a; }", new string[0], 3, "PLY1101: parameter 'a' of 'f' has no supported JSDoc type")]
   [TestCase("function f(a) { return a[0]; }", new string[0], 3, "PLY1101: parameter 'a' of 'f' is used as an array and needs a JSDoc type")]
   [TestCase("function f() { return this; }", new string[0], 3, "PLY1102: 'this' is not supported yet")]
-  [TestCase("let t = 3; function f() { return 2n * t; }", new string[0], 3, "PLY1102: '* on bigint and number' is not supported yet")]
+  [TestCase("export function f(t) { return 2n * t; }", new string[0], 3, "PLY1102: '* on bigint and number' is not supported yet")]
   [TestCase("function f(n) { let x = 0; if (n > 1) x = new Uint8Array(n); return x; }", new string[0], 3, "PLY1105: 'x' holds both number and uint8[]")]
   [TestCase("function f(n) { let x; if (n > 1) x = 1; return x; }", new string[0], 3, "PLY1106: 'x' may be read before it is assigned")]
   [TestCase("function f() { }", new[] { "--export", "g" }, 3, "PLY1104: the file has no function 'g' to export")]
@@ -204,8 +204,8 @@ public sealed class JavaScriptTranslateCommandTests {
   [TestCase(new[] { "A.js", "--from", "javascript", "--to", "javascript", "--output", "out", "--export", " , " }, "the option '--export' names no function", TestName = "Misuse: --export without a name")]
   [TestCase(new[] { "A.cs", "--from", "csharp", "--to", "javascript", "--output", "out", "--export", "F" }, "the option '--export' does not apply to the source language 'csharp'", TestName = "Misuse: --export for C#")]
   [TestCase(new[] { "A.cs", "--from", "csharp", "--to", "javascript", "--output", "out", "--explain-types" }, "the option '--explain-types' does not apply to the source language 'csharp'", TestName = "Misuse: --explain-types for C#")]
-  [TestCase(new[] { "A.js", "--explain-types", "B.js", "--from", "javascript", "--to", "javascript", "--output", "out" }, "unexpected argument 'B.js'", TestName = "Misuse: --explain-types takes no value")]
-  [TestCase(new[] { "A.js", "--from", "typescript", "--to", "javascript", "--output", "out" }, "unknown source language 'typescript'; the prototype reads 'csharp', 'javascript', 'python', 'rust', 'perl', 'batch', 'msil', 'jvm', 'elf', 'cpp', 'vbscript', 'visualbasic', 'go', 'powerbasic', 'kotlin' and 'java'", TestName = "Misuse: unknown --from names the sources")]
+  [TestCase(new[] { "A.js", "--explain-types=B.js", "--from", "javascript", "--to", "javascript", "--output", "out" }, "option '--explain-types' does not take a value", TestName = "Misuse: --explain-types takes no value")]
+  [TestCase(new[] { "A.js", "--from", "typescript", "--to", "javascript", "--output", "out" }, "unknown source language 'typescript'; the prototype reads 'csharp', 'javascript', 'python', 'rust', 'perl', 'batch', 'msil', 'jvm', 'elf', 'cpp', 'vbscript', 'visualbasic', 'go', 'powerbasic', 'kotlin', 'java', 'x86-asm' and 'c'", TestName = "Misuse: unknown --from names the sources")]
   [TestCase(new[] { "A.js", "--from", "javascript", "--to", "cobol", "--output", "out" }, "unknown target language 'cobol'; the prototype writes 'javascript', 'csharp', 'python', 'rust', 'perl', 'batch', 'msil', 'jvm', 'cpp', 'elf', 'vbscript', 'visualbasic', 'go', 'kotlin' and 'powerbasic'", TestName = "Misuse: unknown --to names the targets")]
   public void Misuse_IsAUsageError(string[] arguments, string message) {
     var (exitCode, output, error) = Invoke(arguments.Prepend("translate").ToArray());
@@ -227,10 +227,10 @@ public sealed class JavaScriptTranslateCommandTests {
   [Test]
   public void Help_NamesTheLanguagesAndTheExportOption() {
     var help = Invoke("translate", "--help").Output;
-    Assert.That(help, Does.Contain("usage: polypiler translate <file> [options]").And.Contain("small subsets of its languages"));
-    Assert.That(help, Does.Contain("  --from <csharp|javascript|python|rust|perl|batch|msil|jvm|elf|cpp|vbscript|visualbasic|go|powerbasic|kotlin|java> ").And.Contain("  --to <javascript|csharp|python|rust|perl|batch|msil|jvm|cpp|elf|vbscript|visualbasic|go|kotlin|powerbasic> ").And.Contain("  --output <directory> ")
+    Assert.That(help, Does.Contain("usage: polypiler translate <path>... [options]").And.Contain("small subsets of its languages"));
+    Assert.That(help, Does.Contain("  --from <csharp|javascript|python|rust|perl|batch|msil|jvm|elf|cpp|vbscript|visualbasic|go|powerbasic|kotlin|java|x86-asm|c> ").And.Contain("  --to <javascript|csharp|python|rust|perl|batch|msil|jvm|cpp|elf|vbscript|visualbasic|go|kotlin|powerbasic> ").And.Contain("  --output <directory> ")
       .And.Contain("  --export <name>[,<name>...] ").And.Contain("  --disable-opt <O####>[,<O####>...] ").And.Contain("  --explain-types "));
-    Assert.That(Invoke("--help").Output, Does.Contain("  translate     translate a source file").And.Contain("small subsets of its languages"));
+    Assert.That(Invoke("--help").Output, Does.Contain("  translate     translate source files or folders").And.Contain("small subsets of its languages"));
   }
 
 }

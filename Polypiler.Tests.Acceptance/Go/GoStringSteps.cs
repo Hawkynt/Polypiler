@@ -34,6 +34,9 @@ public sealed class GoStringSteps {
   [Given("^the JavaScript functions that cut texts they have tested$")]
   public void TheTestedTexts() => this.Import(GoAsciiTextCases.Script, GoAsciiTextCases.Calls);
 
+  [Given("^the JavaScript functions that test patterns of halves of surrogate pairs$")]
+  public void TheHalves() => this.Import(GoPairPatternCases.Script, GoPairPatternCases.Calls);
+
   private void Import(string script, IReadOnlyList<(PrototypeCall Call, string Value)> cases) {
     var imported = JavaScriptFrontend.Import("strings.js", script);
     Assert.That(imported.Module, Is.Not.Null, string.Join("; ", imported.Diagnostics));

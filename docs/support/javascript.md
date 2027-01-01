@@ -62,6 +62,11 @@ the variable,
 field,
 parameter or result it is read from widens with it,
 and a new copy is converted (#2428).
+A stated `T[]` of numbers nothing in the file decides,
+a parameter of a method only callers outside reach,
+passed where JSDoc states elements that do not hold its own,
+is an Array,
+and the parameter takes the elements of both (#3540).
 An Array written past its length is a list unless the write is proven inside it,
 an array pushed into a list of lists is one of them,
 and a typed array handed to a list a function only reads is copied into it (#2431),
@@ -73,6 +78,8 @@ and a change of its length,
 are refused (#2688);
 a field of Arrays and typed arrays that `Array.isArray` asks of carries the kind of its value beside it,
 so the test gives node's answer (#2792);
+a choice of the two, and a constant of one, store the kind of the side taken
+where nothing before the store can change what the choice tests (#2850);
 the Array a field holds is proven against every value the file stores into the field (#2482).
 An Array of booleans is an array or a list of booleans (#2483);
 fill of a whole Array of BigInts stores element by element as a statement as well (#2485);
@@ -90,7 +97,8 @@ an Array of Arrays whose elements reach a list holds lists,
 through a `for…of`,
 an element read and the function or method that returns it (#2511);
 `Uint8Array.from(a)` and the `from` of every typed array make what `new Uint8Array(a)` makes (#2515);
-an array of narrower numbers a function only reads is copied into the wider array it expects (#2519);
+an array of narrower numbers a function only reads is copied into the wider array it expects (#2519),
+`slice` of it counting as a read (#3542);
 a function of the file that only reads an Array is copied once per element type its calls pass when one is a typed array or stated,
 named after it (`sha512Hash<u8[]>`, #2849);
 a constructor function that gives its instances methods with `this.m = function (…) { … }`,
@@ -138,6 +146,13 @@ and `toString(radix)` of one writes the digits V8 writes;
 `--jsdoc-contracts` checks the stated types instead (#2450).
 A property a subclass declares is read through its base class (#2437),
 as undefined of an object of a class above it where the file makes one (#2931),
+one that unrelated subclasses declare alike as the class the object is, tested in turn (#3556),
+as undefined of an object of none of them where the file makes one;
+where only outside code can make such an object, of a class the file exports,
+and the stores of the field read do not rule it out,
+the read throws the TypeError where node goes on to fail on `undefined` at once,
+a test of its truth counts the object as false,
+and any other is refused by name (#4165),
 an element stored into an Array a field holds widens the field (#2438),
 and `**` of two `BigInt`s is exact,
 a negative exponent the `RangeError` (#2443).
@@ -147,7 +162,8 @@ as does a module the wrapper binds to a name it never reads (#2446).
 the final sigma rule included,
 as functions of the module over the tables the Python frontend's `str.lower` and `upper` share (#2470).
 `replace` and `replaceAll` with a regular expression every match of which is one code unit of a class or a run of them (`/[^A-Z]/g`,
-`/\s+/g`) are a walk over the code units (#2473).
+`/\s+/g`) are a walk over the code units (#2473),
+and so is one anchored at one end, `/=+$/` or `/^perk[-_]?/` (#2854, #3524).
 A string method whose translation reads an operand twice takes one with an effect,
 `s.charAt(i++)` or a call,
 evaluated once (#2477).
@@ -169,8 +185,12 @@ a wrapper that assigns `module.exports` or a CommonJS file is imported with the 
 of which only what it reaches;
 what only probes the environment is folded away,
 and what a module with state does at its top level runs once when it is loaded ([module state](../reference/module-state.md)).
+A store to the `name` or the `length` of a class or a function that nothing reads throws node's `TypeError` where strict code runs it,
+at the top level when the module is loaded,
+and does nothing in a sloppy script (#2822).
 What the Cipher framework writes ([#1365](../corpus/cipher.md)):
 a function a required file declares is a helper whose parameters take what the graph passes;
+what the file does not reach of a required file is left out, of an object inside an exported object as well (`Ops.Inner.f`, #4768);
 a string that may be `null` and an optional number as a field;
 a getter or setter a derived class declares again overrides the base class's,
 and `this.key = …` calls the inherited setter;
@@ -180,7 +200,8 @@ a frozen object of object literals of one shape (`Object.freeze({ HASH: { name: 
 and of an operand with an effect - a call,
 `new`,
 an assignment,
-a step - the operand is evaluated once (#3033);
+a step - the operand is evaluated once (#3033),
+as is one that may throw, a property of what may be null or undefined, alone or behind an effect, whose TypeError is the typeof's (#4205);
 `Object.keys(o)` of an object of a known shape,
 and a loop over it,
 are its keys,
@@ -192,6 +213,7 @@ and for a key from outside a dispatch over the object's fields that reads `undef
 their common type or the variant - the fields of one kind where only `===` and `!==` with values of that kind use the read,
 `const size = set[field]; if (size === length)` - and refuses a key of the prototype (#2955);
 an object literal that reaches a place objects of a class reach is an object of a class made for its shape,
+as is one with a string value (#4162),
 which runs no constructor and which `instanceof` of the class does not take,
 and keys copied from it into a `new C` make that `new` one of a class with them as fields ([records](../reference/records.md#records-where-objects-of-a-class-are-kept-1388));
 JSDoc's `T[]` of numbers is an `Array`,
@@ -232,12 +254,22 @@ Functions:
 declarations,
 helpers of the wrapping IIFE,
 properties of object literals,
-also nested;
+also nested,
+where `[]` for an array the JSDoc of a nested declaration states holds its elements if nothing else decides them (#2916);
 numeric and table constants of the enclosing scope;
 `let`,
 `var` and written `const` arrays at the top level of a module as [module state](../reference/module-state.md) that its functions share,
-typed like locals from every value that reaches them (an exported variable,
-a statement at the top level of a module with state and an initializer that reads a later variable or calls a function with state are refused);
+typed like locals from every value that reaches them (a statement at the top level of a module with state and an initializer that reads a later variable or calls a function with state are refused);
+an exported variable,
+read or not,
+and a value a CommonJS or UMD module hands out through `module.exports`,
+`exports.X` or its factory's result as a public member of the C#, JavaScript, Python, Perl and Rust translation (C++, Go and Kotlin keep it private, #4098),
+a value computed in the export as a constant where the export stands;
+an exported Array of numbers that is not frozen and that the module writes holds doubles,
+since an importer may store any number;
+a handed-out value no member holds,
+or a copy of a variable the module changes later,
+is the warning PLY1108 (#3783);
 typed arrays,
 array literals,
 `new Array(n)`;
@@ -245,7 +277,9 @@ array literals,
 `while`,
 `do`,
 `for`,
-`switch` with fall-through between sections,
+`switch` with fall-through between sections and labels that are literals,
+members of a frozen object of a class, folded to their integers, or any other number,
+compared by `===` in source order and evaluated only until one matches (#4129),
 `break` and `continue` with and without labels,
 `break` out of a labelled block;
 exact `Math` functions,
@@ -272,9 +306,12 @@ which reads in the host's byte order);
 a view goes where JSDoc states a typed array (#2839),
 and one that may be null is an optional memory,
 which the Rust backend refuses (#2848);
+a view a variable holds that a field keeps is that memory where the view is made,
+also through the constructor of a class the module exports (#2851);
 a `const` table of rows that mix strings with other values,
 read at constant positions,
-is rows of a class (#2847).
+is rows of a class (#2847),
+and `table.map(t => t[k])` of such a table of constants is the array of that position's constants (#4160).
 The backend writes a [pointer](../reference/pointers.md) of a C# source as a region and a byte offset - two variables,
 `[region, offset]` where it is passed - whose every load and store is checked,
 a reinterpreting read through a little-endian `DataView` or,
@@ -318,7 +355,8 @@ a list or a typed array),
 `codePointAt`,
 `switch` on a string and `for…of` by code point,
 as `JavaScriptStringApi` lists them,
-and `/pattern/flags.test(s)` of a regular-expression literal with the matches of ECMAScript in C# and JavaScript ([regular expressions](../reference/string-operations.md#regular-expressions));
+and `/pattern/flags.test(s)` of a regular-expression literal with the matches of ECMAScript in C# and JavaScript,
+the flag `u` and `\p{L}` among them (#3768) ([regular expressions](../reference/string-operations.md#regular-expressions));
 `localeCompare`,
 case mapping and other regular expressions are refused by name.
 [Numbers to text and back](../reference/number-text.md) by ECMA-262's rules:
@@ -366,11 +404,16 @@ ES5 chains of `Object.create(A.prototype)` with `A.call(this, …)` and `A.proto
 `instanceof` with a class of the file;
 a method a subclass overrides is virtual,
 its overrides share one inferred signature,
+a getter that gives another type than the one it replaces is a property of its own, which a read through its class finds,
+while a read through a class above whose object may be of it is refused (#4158),
 and a variable reached by several classes has their nearest common base.
 A function the file does not export that its calls pass arrays or values of two kinds is copied per kind ([generics](../reference/generics.md#javascript-frontend));
 an exported one keeps one type per parameter (`PLY1105`).
+`delete o.k` as a statement leaves `undefined` and a mark that the key is gone,
+which a copy of the keys honours,
+and refuses the reads that would see it otherwise (#3834).
 A property added outside the constructor,
-`delete`,
+`delete` as a value,
 a computed member name,
 prototype mutation,
 `Object.setPrototypeOf`,
@@ -384,12 +427,16 @@ a method taken from its object,
 `catch`,
 `finally`,
 `throw`,
-classes that extend `Error` with `super(m)` and `super(m, { cause })`,
+classes that extend `Error`,
+`RangeError` or `TypeError` with `super(m)` and `super(m, { cause })`,
 `new Error(…)`,
 `new RangeError(…)` and `new TypeError(…)` (#2499;
 one made without a message has the empty one),
 `e.message`,
-`e.cause` and `instanceof` a class of the file,
+`e.cause`,
+the name of a caught error as node has it (`TypeError`, `RangeError`, `SyntaxError`, `Error`), in `e.name` and in its text,
+refused in a file that may throw node's `ReferenceError` or `QuotaExceededError` (#4717),
+and `instanceof` a class of the file,
 `Error`,
 `RangeError` or `TypeError`;
 a thrown value that is no `Error` only where nothing observes it (`PLY1107`),
@@ -515,7 +562,8 @@ private to the module in every format,
 a 64-bit one as a `BigInt` or the pair of its halves;
 a class as an ES2015 `class` (a constructor function with prototype methods and `Object.defineProperty` accessors in ES5),
 its fields as ES2022 class fields and `#private` names (assignments in the constructor and `_`-prefixed properties before,
-which the header states),
+which the header states; a private member that code outside its class uses is `_`-prefixed at every level, #4718;
+such a property is `_name$Class` where a base or derived class has one of that name, #4741),
 static fields as `static` fields (assignments after the class before),
 several constructors chosen by the number of arguments,
 a record's equality as a null-safe `$equals_T` helper,
@@ -718,7 +766,12 @@ and a call through the base class stays where no object of the hiding class can 
 refused at the call where one can (#2371);
 `++` and `--` of a local JSDoc states an integer are `x += 1` and `x -= 1`,
 checked (#2394);
-the counter of a `for` loop whose test bounds it by an int32 and that only the update writes is an `int32` (#2398);
+the counter of a `for` loop whose test bounds it by an int32 and that only the update writes is an `int32` (#2398),
+stepped by `++`,
+`--` or by `+=` and `-=` of a positive integer literal (#3196),
+and so is one stepped by one up to the length of an array wherever the array lives,
+an array variable of the module as much as a constant table,
+whatever the body does to the array (#3844);
 test vectors written as object literals of different keys are objects of the classes made for their own keys (#2406);
 an array that grows after it passed through a setter,
 a field,
@@ -735,7 +788,10 @@ under `if`,
 which throws node's TypeError for an array that is null (#3019),
 and what the branch left out does reaches nothing in the inference,
 as the `else` of a `Feed` that pushes its stated `uint8[]` itself where it is no Array (#2650);
-a `let` or `const` of an inner block hides the variable outside it (#2374);
+a `let` or `const` of an inner block hides the variable outside it (#2374),
+and the counter of a `for (var …)` is read after its loop in the block around it (#3685);
+a chain `a = b = null` gives each place the null of its type,
+and the value of a store of `null` is `null` where a place or a test takes it (#3711);
 a field declared without a value reads `undefined`,
 and a class of its own without a constructor gets the empty one (#2375),
 as does a field that code the constructor runs reads before the constructor assigns it (#3432);
@@ -757,7 +813,9 @@ a cache that starts null,
 is an object of a class made for its keys (#2793);
 a top-level `new Array(n)` the top level fills is a variable of the module,
 and `a.fill(v)` as a statement stores into its elements (#2500);
-a property a file adds to objects of a class outside the constructor is a field that starts `undefined` (#2378);
+a property a file adds to objects of a class outside the constructor is a field that starts `undefined`,
+which a copy of the keys of a literal takes too (#2378,
+#3832);
 `Array.isArray` of a field of a required file's class that only `null` reaches is a test of `null` (#2379);
 a file a UMD wrapper requires as a statement of its own is linked before the module,
 with what it does when loaded (#2380),
@@ -793,11 +851,16 @@ for C#,
 Python and Perl (#2676);
 a call of a small helper that returns one bitwise expression of its parameters keeps the range of its arguments (#2608);
 a file a wrapper requires into the global object inside a probing `if` is linked under the name of the property (#2610);
+a call `G.m(…)` of a global neither the file nor node defines, which the file reaches in a function before anything with an effect, throws node's `G is not defined` there, not when the file loads (#4161);
 a function of the file that writes an element of an array parameter gets a copy per element type its calls pass,
 and `!a`,
 `a == null`,
 a typed array made of `a` and `Array.from(a)` only read it (#2611);
 a file a function of the factory binds with `const M = require('…')` is linked under that name (#2615),
+a function that destructures a required file,
+`const { x } = M;`,
+takes its declarations as the top level does,
+where nothing writes them once it is loaded (#3773),
 and `C.prototype.m.call(o, …)` runs C's method on an object of C where no class it may be of replaces the method (#2616);
 an undeclared method parameter of which a method no Number has is called takes what the calls pass (#2617);
 so does one a method only stores into fields or passes on,
@@ -805,13 +868,21 @@ so does one a method only stores into fields or passes on,
 `super(algorithm)`,
 unless the calls pass a number or nothing,
 which leaves the double;
-a method a class below the object's class declares is called through a cast to that class,
-which traps where JavaScript throws its TypeError (#2619);
+a method a class below the object's class declares is called of the object as one of that class (#2619),
+and of one of it or none where the file may hold another,
+whose call throws the TypeError JavaScript throws,
+after its arguments (#4165),
+and `super.m(…)` of a method no class above has throws that TypeError after its arguments (#3691);
 an object of a class above the one JSDoc states for a parameter of a function or a method is passed as it is,
 and the parameter,
 with that of every override of the method,
 holds the class above,
 so the cast comes only at a member the class below alone has (#2824, #2753);
+a setter takes such an object too,
+and an Array of them,
+or of rows of them,
+is passed where JSDoc states one of the class below,
+while an Array of the class below that another place holds is refused by name where the parameter takes the class above (#4156);
 a branch that throws assigns nothing a later read needs (#2621);
 a parameter stated `int64` or `uint64` that its function tests with `Number.isInteger` is a Number (#2623);
 a stated `uint64[]` widens to the BigInts past 64 bits an argument holds (#2628).
@@ -828,7 +899,8 @@ A list passed where JSDoc states `string[]` or another Array that nothing shapes
 `reverse()` of an Array whose length never changes or of a typed array swaps it in place (#2639).
 A top-level variable a function reads whose initializer is not static - an Array of objects made with `new`,
 the length of an array - is assigned by the module's initializer in source order (#2641),
-and so is one that calls a function reading or writing variables declared before it (#2652),
+and so is one that calls a function reading or writing variables declared before it (#2652)
+or makes an object whose constructor reads them (#3839),
 and an array computed of a length known in advance,
 `T.slice(1, 3)` of a `const T`,
 which is copied into the array the global starts with (#2660).
@@ -836,6 +908,9 @@ A `const` that names a number,
 truth value or string constant declared before it,
 `const FOLD = N`,
 is a constant of the same value (#2663).
+A `const` that names a `const` array of the module declared before it,
+`const GF256_BYTE_MUL = GF256_MUL`,
+is that array: a write through either name is seen through the other (#3810).
 `concat` joins an argument JSDoc states as `T[]` that no call decides as an Array (#2665).
 A computed `const` that only the initializers of variables of the module read,
 `const GF = build(); const EXP = GF[0]`,
@@ -864,8 +939,11 @@ an Array made empty and filled at indices no counter steps,
 as a table filled through a permutation,
 leaves holes and is a list of optional numbers whose holes read undefined,
 and any other Array throws a RangeError 'store past the end leaves a hole' (#2732);
+a store past the end of an Array of arrays built by index grows it with holes that read undefined (#3952),
+and a callback method that skips holes, as `forEach` and `map` do, is refused for an Array that may have them;
 an element read outside a list of objects is null and a store past its end grows it with null references,
 where the module never tells null from undefined at the value (#3372);
+a read at the variable of the loop its length bounds needs no test of the index, also of a list a field holds (#3597);
 a destructuring swap of a literal of lists is typed by the lists (#2758);
 a module `const` that `new` makes of a class the file declares before it is a variable of the module its initializer makes when the module loads (#2752);
 a module constant a call computes when the module loads,
@@ -885,7 +963,38 @@ a BigInt JSDoc states is a hint the calls decide,
 so a helper of `a ^ b` called with Numbers computes on Numbers,
 and one called with Numbers and BigInts gets a copy per kind (#2677);
 an operator between a `BigInt` and a Number literal throws the `TypeError` node throws,
-never converting either (#2755);
+never converting either (#2755),
+as does one between two operands whose values decide the kinds (#4387),
+and a `BigInt` compares with a Number proven an integer by their values;
+a place a `BigInt`,
+or a `BigInt` or a Number,
+and a value of another kind reach is a variant that holds the `BigInt` beside the other kinds,
+whose arithmetic and bitwise operators compute two BigInts exactly and throw the `TypeError` beside any other kind,
+and whose comparisons,
+equalities,
+truth,
+text and `typeof` take either by the mathematical values,
+a string as StringToBigInt reads it,
+while a place only BigInts and Numbers reach stays their union (#4184);
+a variant's `length`,
+index and string methods are its string's,
+with `undefined` for the members of another kind and the `TypeError` of a method of one or of a member of `undefined` or `null`,
+and `toString` is the text of any kind;
+an Array a string and a Number reach holds variants,
+a literal of both kinds and a table's row too,
+read as `undefined` past the end,
+at a fraction and at a NaN,
+and one made of a length or grown by its length holds `undefined` until something is stored there,
+`indexOf` and `includes` of one,
+and `++` of an element but as a statement on a list stay refused by name (#4185);
+an Array of strings a helper stores Numbers into,
+as `OpCodes.ClearArray` clears the wheels of `classical/jefferson-wheel.js`,
+holds variants in the helper,
+in its callers and in every variable,
+field and result that holds it,
+so a read gives the string before the clear and the Number after it,
+while such an Array stays refused by name where JSDoc states `string[]`,
+in an object literal and for `join` and the value of `pop` (#4159);
 a typed array made of a literal with spread elements joins the parts and converts each element,
 one made of an array that is `null` or `undefined` is empty,
 and a parameter handed only to a function that reads it is one its function only reads (#2756);
@@ -896,7 +1005,8 @@ and a parameter JSDoc states as `uint8[]` is a view where a view reaches it,
 while a parameter of an override JSDoc states nothing for takes what it states on the method it overrides (#2757);
 a branch that a `typeof` test of a value of known type never takes says nothing of the types (#2875);
 so does one the truth of an array and `typeof` of its `length` rule out,
-by the types the callers pass (#2912);
+by the types the callers pass (#2912),
+a `null` passed for a parameter JSDoc states as a typed array among them (#4004);
 behind `for (;;)` and `while (true)` what every `break` assigned is assigned (#2915);
 `x === null || x === undefined` is the loose test of both absent values (#2876);
 `Object.freeze` of an object of a class that nothing writes afterwards is the object,
@@ -904,4 +1014,36 @@ and an optional parameter JSDoc states as a class is that class or `undefined` (
 a `BigInt` that may be `null` or `undefined` is an optional `BigInt`,
 read where a test of `null` or an early `if (x === null) return` proves it present,
 and beside a present `BigInt` one that may be absent traps where node throws its TypeError,
-while two that may both be absent are refused (#2850).
+while two that may both be absent are refused (#2850);
+an Array of BigInts a helper clears with the Number 0,
+as `OpCodes.ClearArray` clears the state of `hash/whirlpool.js`,
+holds BigInts and Numbers both,
+a [closed union](../reference/unions.md):
+an operator takes the member of its other operand's kind and throws node's `TypeError` where the element holds the other one,
+`typeof`,
+`String`,
+`Number`,
+`===` and a test of truth ask the tag (#3015),
+and so do `==` and the comparisons with a Number,
+a `BigInt`,
+a string,
+a truth value or another such value,
+by the mathematical values,
+`++` and `--`,
+which add a one of the kind they find,
+`indexOf` and `includes`,
+and an operator on two such values,
+which computes where both are of one kind and throws node's `TypeError` where they are not;
+a field of a class and a `?:` of a `BigInt` and a Number hold both as well (#4394);
+`toString` of a number or a `BigInt` that may be absent traps where node throws its TypeError (#2996);
+a field of `this` that `if (!this.f) throw`,
+`if (this.f === null) return`,
+an `||` of such tests,
+`if (this.f && …)` or `?:` proves present reads present behind the test,
+while neither the test nor anything between may write it,
+directly or through a function,
+constructor,
+field initializer,
+getter,
+setter,
+generator or callback it may run (#2995).

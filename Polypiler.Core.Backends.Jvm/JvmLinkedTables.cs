@@ -69,7 +69,8 @@ internal static class JvmLinkedTables {
   private static Changes OfBlock(IrBlock block, ILookup<object?, IrMethod> overrides) {
     var types = new HashSet<IrType>();
     var reached = new HashSet<string>(StringComparer.Ordinal);
-    var runsUnknown = Statements(block).Any(statement => statement is IrForEachSequence or IrYieldFrom or IrUsing);
+    // Where an iterator function yields, its consumer runs (#4400).
+    var runsUnknown = Statements(block).Any(statement => statement is IrForEachSequence or IrYield or IrYieldFrom or IrUsing);
     foreach (var node in IrTree.Nodes(block))
       switch (node) {
         case IrCollection operation when IrCollections.Mutates(operation.Op):

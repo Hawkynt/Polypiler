@@ -7,14 +7,16 @@ Feature: Storage references
 
   @EndToEnd
   Scenario Outline: A C# method that takes its parameters by reference runs as the C# compiler built it
-    Given the prototype fixture "references/StorageReferences"
+    Given the prototype fixture "references/<fixture>"
     When it is translated to <target>
     Then every call has the outcome of the compiled fixture
 
     Examples:
-      | target     |
-      | csharp     |
-      | javascript |
+      | fixture           | target     |
+      | StorageReferences | csharp     |
+      | StorageReferences | javascript |
+      | SpanElements      | csharp     |
+      | SpanElements      | javascript |
 
   @EndToEnd
   Scenario Outline: A perl foreach writes the elements of its array

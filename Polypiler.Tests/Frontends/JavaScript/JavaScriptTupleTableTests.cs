@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Linq;
 using NUnit.Framework;
 using Polypiler.Backends.Testing;
@@ -69,18 +70,32 @@ public sealed class JavaScriptTupleTableTests {
   public void ATableOfOneRow_ReadsAsNodeDoes(int k, string node) => AssertResult("one", k, node);
 
   /// <summary>
-  /// Error paths and boundary: a position that is no constant, one at the length, a store into a row, a row handed on and a table that is
-  /// no const stay Arrays, of elements of two kinds, and are refused.
+  /// Boundary and equivalence classes: a position that is no constant, one at the length, a store into a row and a table that is no const
+  /// stay Arrays, whose rows of elements of two kinds hold variants (#4185), and read what node reads for k of 0, 1 and 2.
   /// </summary>
-  [TestCase("const t = [['a', k]]; return t[0][k];")]
-  [TestCase("const t = [['a', k]]; return t[0][2];")]
-  [TestCase("const t = [['a', k]]; t[0][1] = 2; return t[0][0];")]
-  [TestCase("const t = [['a', k]]; return String(t[0]);")]
-  [TestCase("let t = [['a', k]]; return t[0][0];")]
-  [TestCase("const t = [['a', k]]; for (const r of t) { r[1] = 3; } return t[0][0];")]
-  public void ATableReadOtherwise_StaysAnArray(string body) {
+  [TestCase("const t = [['a', k]]; return t[0][k];", "a|1|undefined")]
+  [TestCase("const t = [['a', k]]; return t[0][2];", "undefined|undefined|undefined")]
+  [TestCase("const t = [['a', k]]; t[0][1] = 2; return t[0][0];", "a|a|a")]
+  [TestCase("let t = [['a', k]]; return t[0][0];", "a|a|a")]
+  [TestCase("const t = [['a', k]]; for (const r of t) { r[1] = 3; } return t[0][0];", "a|a|a")]
+  public void ATableReadOtherwise_StaysAnArray(string body, string node) {
     var result = JavaScriptFrontend.Import("e.mjs", $"/** @param {{int32}} k @returns {{string}} */ export function e(k) {{ {body} }}");
-    Assert.That(result.Module?.Types.OfType<IrClassType>().Select(type => type.Name) ?? [], Does.Not.Contain("TRow"));
+    Assert.That(result.Diagnostics, Is.Empty, () => string.Join("; ", result.Diagnostics));
+    Assert.That(result.Module!.Types.OfType<IrClassType>().Select(type => type.Name), Does.Not.Contain("TRow"));
+    Assert.That(string.Join("|", new[] { 0, 1, 2 }.Select(k => Shown(IrInterpreter.Call(result.Module!, "e", [k])))), Is.EqualTo(node));
+  }
+
+  /// <summary>A value as String shows it, a variant by what it holds.</summary>
+  private static string Shown(object? value) => value switch {
+    IrVariant { Tag: IrVariantTag.Undefined } or null => "undefined",
+    IrVariant held => Convert.ToString(held.Value, CultureInfo.InvariantCulture)!,
+    _ => Convert.ToString(value, CultureInfo.InvariantCulture)!
+  };
+
+  /// <summary>Error path: a row handed on to String is an Array of elements of two kinds, refused as before.</summary>
+  [Test]
+  public void ATableRowHandedOn_IsRefused() {
+    var result = JavaScriptFrontend.Import("e.mjs", "/** @param {int32} k @returns {string} */ export function e(k) { const t = [['a', k]]; return String(t[0]); }");
     Assert.That(result.Module, Is.Null);
   }
 

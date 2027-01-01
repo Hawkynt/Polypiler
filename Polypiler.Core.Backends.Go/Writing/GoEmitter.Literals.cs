@@ -116,12 +116,12 @@ public static partial class GoEmitter {
       }
     }
 
-    /// <summary>The store into a field of a new object a statement is, with the class that has the field, which is none of the source for the message of an exception; <see langword="null"/> for any other statement and a value that names the object.</summary>
+    /// <summary>The store into a field of a new object a statement is, with the class that has the field, which is none of the source for the message and the inner exception of an exception; <see langword="null"/> for any other statement and a value that names the object.</summary>
     private (IrClassType Class, IrField? Field, string Name, GoExpr Value)? StoreOf(IrClassType type, string receiver, GoStmt statement) {
       if (statement is not GoAssign { Op: "=", Left: [GoSelector { Target: GoIdent target, Name: var name }], Right: [var value] } || target.Name != receiver || GoSyntaxRewriter.Names(value).Contains(receiver))
         return null;
 
-      var owner = type.Lineage.First(candidate => this._messages.GetValueOrDefault(candidate) == name || candidate.Fields.Any(field => this._fields.GetValueOrDefault(field) == name));
+      var owner = type.Lineage.First(candidate => this._messages.GetValueOrDefault(candidate) == name || this._inners.GetValueOrDefault(candidate) == name || candidate.Fields.Any(field => this._fields.GetValueOrDefault(field) == name));
       return (owner, owner.Fields.FirstOrDefault(field => this._fields.GetValueOrDefault(field) == name), name, value);
     }
 

@@ -57,6 +57,9 @@ internal sealed class Variable(string name, Node declaration, bool isParameter) 
   /// </summary>
   public int Shadow { get; init; }
 
+  /// <summary>Whether the variable is one a <c>for (var …)</c> header declares that is used outside the loops of its name (#3685).</summary>
+  public bool Outlives { get; set; }
+
   /// <summary>The spelling of the type a <c>@type</c> tag states before the declaration of a local, or <see langword="null"/> (#1416).</summary>
   public string? Spelling { get; set; }
 
@@ -217,6 +220,12 @@ internal sealed class Variable(string name, Node declaration, bool isParameter) 
   /// <summary>Why a variable of the module cannot be imported, whoever uses it, or <see langword="null"/>.</summary>
   public string? Problem { get; set; }
 
+  /// <summary>
+  /// Whether the module exports the variable (#3783) - where it declares it, by name, or as a name of what a CommonJS or UMD module hands
+  /// out - so that it is a member of the translation, read or not.
+  /// </summary>
+  public bool IsExported { get; set; }
+
   /// <summary>The global in the IR, once the variable of the module is lowered.</summary>
   public IrGlobal? Global { get; set; }
 
@@ -246,6 +255,9 @@ internal enum FlowKind {
   /// <summary>The node is an assignment to an element of the array a field holds, the field <see cref="Flow.Source"/> reads (#2438).</summary>
   FieldElement,
 
+  /// <summary>The node steps an element of the array a field holds, the field <see cref="Flow.Source"/> reads (#4394).</summary>
+  FieldStepElement,
+
   /// <summary>The node is a <c>return</c>.</summary>
   Return,
 
@@ -260,6 +272,9 @@ internal enum FlowKind {
 
   /// <summary>The node steps a field of an object.</summary>
   FieldStep,
+
+  /// <summary>The node is <c>delete o.k</c>: the field of the key may hold undefined and lack the key from then on (#3834).</summary>
+  Delete,
 
   /// <summary>The node is an argument of a call of a method on an object, whose class decides the method.</summary>
   MethodArgument,
@@ -368,20 +383,40 @@ internal sealed class FunctionModel(Candidate candidate) {
   /// <summary>The declarations that the scoping rules refuse, each with what it is.</summary>
   public Dictionary<Node, string> Refused { get; } = [];
 
+  /// <summary>The names the var declarations of the body declare (#3685).</summary>
+  public VarNames Vars { get; set; } = VarNames.None;
+
+  /// <summary>
+  /// Whether a var of the function, or of one around it, declares a name (#3685). Where the scope has no such variable, the
+  /// name still is that of the var, whose value is not followed there, and none of the module.
+  /// </summary>
+  public bool IsVar(string name) => this.Vars.Declares(name) || this.Candidate.Parent?.IsVar(name) == true;
+
+  /// <summary>The names of var declarations that declare a variable again, which are assignments to it or nothing (#3685).</summary>
+  public HashSet<Identifier> Redeclared { get; } = [];
+
   /// <summary>How values reach the variables, the result and the parameters of called functions.</summary>
   public List<Flow> Flows { get; } = [];
 
-  /// <summary>The branch each <c>if</c> of a specialisation takes that a test of its own parameter decides (#2744): the other never runs.</summary>
-  public Dictionary<IfStatement, bool> Taken { get; } = new(ReferenceEqualityComparer.Instance);
+  /// <summary>The branch each <c>if</c> and each <c>?:</c> of a specialisation takes that a test of its own parameter decides (#2744, #4759): the other never runs.</summary>
+  public Dictionary<Node, bool> Taken { get; } = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>The <c>if</c> statements of <see cref="Taken"/> whose branch leaves the block, so that what stands behind them in it never runs (#4759).</summary>
+  public HashSet<Statement> Closing { get; } = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>The branch of a <c>?:</c> that always runs, as a test of the parameter of a specialisation decides it; <see langword="null"/> for any other node.</summary>
+  public Expression? Chosen(Node node)
+    => node is ConditionalExpression choice && this.Taken.TryGetValue(choice, out var decided) ? decided ? choice.Consequent : choice.Alternate : null;
 
   /// <summary>The variables that stand alone as the test of an <c>if</c>, a <c>while</c>, a <c>do</c> or a <c>for</c>: only whether they are zero is read there.</summary>
   public HashSet<Identifier> Tests { get; } = [];
 
   /// <summary>
   /// The counters of the <c>for</c> loops of the body, by their update (#2398): <c>for (let i = s; i &lt; b; i++)</c>
-  /// and the forms that count down, whose variable nothing but the update writes.
+  /// and the forms that count down, whose variable nothing but the update writes, and <c>i += c</c> or <c>i -= c</c> by a
+  /// positive integer literal (#3196).
   /// </summary>
-  public Dictionary<UpdateExpression, LoopCounter> Counters { get; } = [];
+  public Dictionary<Expression, LoopCounter> Counters { get; } = [];
 
   /// <summary>
   /// The element reads of the array destructuring declarations of the body (#2524), by the name each declares:
@@ -401,7 +436,10 @@ internal sealed class FunctionModel(Candidate candidate) {
   /// <summary>The names of functions of the file the body uses as values, by the identifier or the member expression of an object of functions.</summary>
   public Dictionary<Node, Candidate> FunctionValues { get; } = [];
 
-  /// <summary>The type JSDoc states for the result, or <see langword="null"/>.</summary>
+  /// <summary>The assignments of <c>null</c> another assignment takes its value from, <c>b = null</c> of <c>a = b = null</c>: their value is <c>null</c>, whatever the place holds (#3711).</summary>
+  public HashSet<Node> NullLinks { get; } = [];
+
+  /// <summary>The type JSDoc states for the result, one for all methods of a slot, or <see langword="null"/>.</summary>
   public IrType? DeclaredResult { get; set; }
 
   /// <summary>
@@ -413,6 +451,12 @@ internal sealed class FunctionModel(Candidate candidate) {
 
   /// <summary>The type of every value the function returns; undefined when it returns none.</summary>
   public JsType Result { get; set; } = JsType.Unknown;
+
+  /// <summary>
+  /// The type of what the function's own <c>return</c>s give, without what the overrides of its slot join into <see cref="Result"/>:
+  /// a getter that gives another type than the one it replaces leaves the slot by it (#4158).
+  /// </summary>
+  public JsType Returned { get; set; } = JsType.Unknown;
 
   /// <summary>
   /// Whether the function returns an Array no element had reached, which a caller stored into a place its elements are stored
@@ -450,10 +494,12 @@ internal sealed class FunctionModel(Candidate candidate) {
 
 /// <summary>
 /// The counter of a <c>for</c> loop (#2398): the variable its declaration starts at <paramref name="Start"/>,
-/// its test bounds by <paramref name="Bound"/> before every pass and its update alone steps by one.
+/// its test bounds by <paramref name="Bound"/> before every pass and its update alone steps by <paramref name="By"/>.
 /// </summary>
 /// <param name="Start">The value the declaration gives the counter.</param>
 /// <param name="Bound">The other operand of the test.</param>
 /// <param name="Up">Whether the update increments; the test is then <c>&lt;</c> or <c>&lt;=</c>, otherwise <c>&gt;</c> or <c>&gt;=</c>.</param>
 /// <param name="Inclusive">Whether the test admits the bound itself: <c>&lt;=</c> or <c>&gt;=</c>.</param>
-internal sealed record LoopCounter(Expression Start, Expression Bound, bool Up, bool Inclusive);
+/// <param name="Variable">The counter.</param>
+/// <param name="By">The amount of a step: 1 for <c>++</c> and <c>--</c>, the literal of <c>+=</c> or <c>-=</c> (#3196).</param>
+internal sealed record LoopCounter(Expression Start, Expression Bound, bool Up, bool Inclusive, Variable Variable, long By);

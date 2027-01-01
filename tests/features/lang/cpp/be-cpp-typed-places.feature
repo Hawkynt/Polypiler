@@ -12,7 +12,7 @@ Feature: C++ names the type of a value once
       | text                                                              |
       | constexpr std::array<std::uint8_t, 3> ply_c_box = {1u, 2u, 255u}; |
       | constexpr std::array<std::int8_t, 3> ply_c_low = {-128, 0, 127};  |
-      | std::vector<std::uint8_t> a = {1u, 2u, static_cast                |
+      | std::array<std::uint8_t, 3> a = {1u, 2u, static_cast              |
 
   Scenario: A constant whose place takes its type from the value keeps the cast
     Given the C# class with narrow constants

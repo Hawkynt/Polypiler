@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using NUnit.Framework;
+using Polypiler.Backends.Testing;
 using Polypiler.Core.Backends.CSharp;
 using Polypiler.Core.Frontends.Kotlin;
 using Polypiler.Core.IR;
@@ -36,15 +37,19 @@ public sealed class KotlinModuleInitTests {
   public void Properties_AreInitializedInSourceOrder(string source, int a, string expected)
     => Assert.That(Run(source, a), Is.EqualTo(expected));
 
-  // The module names its initializer; a class whose static field it assigns runs it first in C#.
+  // The module names its initializer for the properties of the file; a companion's are its class's own
+  // initializer, run on the class's first use (#3879). A class whose static field the module's assigns runs it first in C#.
   [Test]
-  public void TheInitializer_IsTheModulesAndRunsBeforeAClassIsUsed() {
-    var module = Import("data class L(val a: Long) {\n  companion object {\n    val OFF = L(-1)\n  }\n}\nval K = 3\nfun f(a: Int): Long = L.OFF.a + K");
-    var csharp = CSharpEmitter.Emit(module, CSharpProfile.Default).Single().Content;
+  public void TheInitializer_IsTheModulesAndACompanionsIsItsClasss() {
+    const string Source = "data class L(val a: Long) {\n  companion object {\n    val OFF = L(-1)\n  }\n}\nval K = L(3)\nfun f(a: Int): Long = L.OFF.a + K.a + a";
+    var module = Import(Source);
+    var csharp = LegalizedCSharp.Emit(module, CSharpProfile.Default).Single().Content;
     Assert.Multiple(() => {
       Assert.That(module.Initializer, Is.EqualTo("kotlin_initialize"));
       Assert.That(module.Functions.Single(function => function.Name == module.Initializer).IsPublic, Is.False);
-      Assert.That(csharp, Does.Contain("static L() {").And.Contain("RunClassConstructor(typeof(Snippet).TypeHandle)"));
+      Assert.That(module.Functions.Select(function => function.Name), Has.Member("L.kotlin_initialize"));
+      Assert.That(csharp, Does.Contain("static Snippet() {"));
+      Assert.That(Run(Source, 1), Is.EqualTo("3"));
     });
   }
 
@@ -52,6 +57,32 @@ public sealed class KotlinModuleInitTests {
   [Test]
   public void StaticProperties_NeedNoInitializer()
     => Assert.That(Import("val K = 3\nvar n = K * 2\nfun f(a: Int): Int = n + a").Initializer, Is.Null);
+
+  // An initializer that calls a function which reads or writes a global (#4661), directly or through others, with what
+  // kotlinc 2.4.21 prints: the function sees the properties below it before they have a value, a plain val too.
+  [TestCase("object K {\n  val a: Int\n  init { a = 42 }\n}\nfun g(): Int = K.a\nval t = g()\nfun f(a: Int): Int = t", "42")]
+  [TestCase("val t = g()\nobject K {\n  val a: Int\n  init { a = 42 }\n}\nfun g(): Int = K.a\nfun f(a: Int): Int = t", "42")]
+  [TestCase("object K {\n  val a: Int\n  init { a = 42 }\n}\nfun g(): Int = K.a\nfun h(): Int = g() + 1\nval t = h()\nfun f(a: Int): Int = t", "43")]
+  [TestCase("var n = 5\nfun g(): Int = n\nval t = g()\nfun f(a: Int): Int = t", "5")]
+  [TestCase("val t = g()\nvar n = 5\nval k = 8\nval p = q()\nfun q(): Int = 3\nfun g(): Int = n * 100 + k * 10 + p\nfun f(a: Int): String = \"$t $n $k $p\"", "0 5 8 3")]
+  [TestCase("val t = g()\nconst val K = 8\nfun g(): Int = K\nfun f(a: Int): Int = t", "8")]
+  [TestCase("var n = 5\nfun g(): Int { n += 1; return n }\nval t = g()\nval u = g()\nval v = t + u\nfun f(a: Int): String = \"$n $t $u $v\"", "7 6 7 13")]
+  [TestCase("var n = 5\nfun g(): Int = n\nval t = intArrayOf(g(), 2)\nfun f(a: Int): Int = t[0]", "5")]
+  [TestCase("var n = 5\nfun g(): Int = n\nobject O {\n  val x = g()\n  var y = 3\n  val z = x + y\n}\nclass C { companion object { val q = g() * 2 } }\nfun f(a: Int): String = \"${O.x} ${O.z} ${C.q}\"", "5 8 10")]
+  public void AnInitializerThatCallsAReaderOfAGlobal_RunsInItsPlace(string source, string expected)
+    => Assert.That(Run(source, 0), Is.EqualTo(expected));
+
+  // A function that names no global leaves its property static, also beside one that has to wait.
+  [TestCase("fun p(): Int = 41 + 1\nval t = p()\nfun f(a: Int): Int = t", null)]
+  [TestCase("var n = 5\nfun g(): Int = n\nval s = g()\nfun p(): Int = 41 + 1\nval t = p()\nfun f(a: Int): Int = t", "kotlin_initialize")]
+  public void APropertyOfAPureCall_StaysStatic(string source, string? initializer) {
+    var module = Import(source);
+    Assert.Multiple(() => {
+      Assert.That(module.Initializer, Is.EqualTo(initializer));
+      Assert.That(module.Globals.Single(global => global.Name == "t").Initializer, Is.InstanceOf<IrCall>());
+      Assert.That(Run(source, 0), Is.EqualTo("42"));
+    });
+  }
 
   [TestCase("val x = y + 1\nval y = 2", "PLY1630")]
   [TestCase("fun n(): Int = 3\nval t = IntArray(n()) { it }", "PLY1630")]

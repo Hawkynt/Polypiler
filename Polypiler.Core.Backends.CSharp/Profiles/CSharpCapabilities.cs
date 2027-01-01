@@ -471,6 +471,7 @@ public sealed class CSharpCapabilities {
     CSharpCapability.OfApi(CSharpHostRows.Clock, CSharpProfile.Net20),
     CSharpCapability.OfApi(CSharpHostRows.RuntimeInformation, CSharpProfile.NetStandard20),
     CSharpCapability.OfApi(CSharpHostRows.TimeZoneInfo, CSharpProfile.Net35),
+    CSharpCapability.OfApi(CSharpHostRows.Digests, CSharpProfile.Net48),
 
     // The defects of the runtime. RyuJIT's shift-xor rotation was measured on .NET 8.0.31 and 10.0.12, x64, in
     // every tier; the runtimes of the older profiles were not, and the form written around it costs what the
@@ -599,7 +600,10 @@ public sealed class CSharpCapabilities {
 
     // The first match of a pattern made at run time, of #1895: a helper over Regex, which every framework has.
     CSharpCapability.OfOperation("Regex.Match(String, Int32) of a canonical pattern", null, IrIntrinsicOp.RegexExec, [IrTypeKind.String, IrTypeKind.String, IrTypeKind.I32], null,
-      new CSharpForm(null, Template: "{h}({0}, {1}, {2})"), CSharpRegexHelpers.Exec)
+      new CSharpForm(null, Template: "{h}({0}, {1}, {2})"), CSharpRegexHelpers.Exec),
+
+    // The XML of #2746: a nested class over System.Xml.
+    .. CSharpXmlRows.All
   ]) { RemainderFromQuotient = true };
 
   /// <summary>The name of the row of the arbitrary-precision integer.</summary>

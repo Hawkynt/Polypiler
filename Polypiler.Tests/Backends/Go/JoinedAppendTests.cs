@@ -52,7 +52,7 @@ public sealed class JoinedAppendTests {
     var h = L("l", Buffer);
     var g = L("v", IrType.U8);
     var text = Emit(new IrModule("M", [
-      Function("f", IrType.Void, [D, P, X], body), Function("g", IrType.U8, [g], new IrReturn(R(g))), Function("h", IrType.Void, [h], Add(h, Byte(1))),
+      Function("f", IrType.Void, [D, P, X], body), Function("g", IrType.U8, [g], new IrReturn(R(g))), Function("h", IrType.Void, [h], Add(h, Byte(1)), new IrGlobalAssign(Log, R(h))),
       Function("k", IrType.U8, [h], Add(h, Byte(1)), new IrReturn(Byte(3)))
     ]) { Globals = [Log] });
     var start = text.IndexOf("func F(", StringComparison.Ordinal);
