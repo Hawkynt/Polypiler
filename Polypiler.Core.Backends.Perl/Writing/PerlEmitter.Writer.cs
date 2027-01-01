@@ -92,7 +92,6 @@ public static partial class PerlEmitter {
       this.AssignEnums(module);
       this.AssignConstantsAndGlobals(module);
       this.FindCopiedReads(module);
-      this._readsInnerException = module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).Concat(module.Globals.Select(global => global.Initializer).OfType<IrExpr>().SelectMany(IrTree.Nodes)).Any(node => node is IrFieldLoad { Field: var field } && field == IrExceptionClass.InnerException);
 
       var testFunctions = module.Functions.Where(f => this._options.TestFunctions.Contains(f.Name)).ToList();
       var codeFunctions = module.Functions.Where(f =>

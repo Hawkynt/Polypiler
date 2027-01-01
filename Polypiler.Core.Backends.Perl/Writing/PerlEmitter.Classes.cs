@@ -31,6 +31,7 @@ public static partial class PerlEmitter {
       this._ctorNames.Clear();
       this._classFunctionOwners.Clear();
       this._interfaceFunctionNames.Clear();
+      this._readsInnerException = module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).Concat(module.Globals.Select(global => global.Initializer).OfType<IrExpr>().SelectMany(IrTree.Nodes)).Any(node => node is IrFieldLoad { Field: var field } && field == IrExceptionClass.InnerException);
 
       foreach (var iface in module.Types.OfType<IrInterfaceType>()) {
         this._interfacePackages[iface] = $"{package}::{PerlNaming.Package(iface.Name)}";
