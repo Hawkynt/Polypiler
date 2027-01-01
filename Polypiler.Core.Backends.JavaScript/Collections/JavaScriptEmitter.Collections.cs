@@ -119,7 +119,7 @@ public static partial class JavaScriptEmitter {
       if (loop.Collection is IrLocalRef reference) {
         list = this.Variable(reference.Local);
       } else {
-        var temporary = this.Declare(new IrLocal("list", loop.Collection.Type));
+        var temporary = this.DeclareOwn("list", loop.Collection.Type);
         target.Add(new JsVariableDeclaration(this.Let, [new JsDeclarator(temporary, this.Text(loop.Collection))]));
         list = Id(temporary);
       }
@@ -133,13 +133,13 @@ public static partial class JavaScriptEmitter {
         return;
       }
 
-      var index = this.Declare(new IrLocal("index", IrType.I32));
+      var index = this.DeclareOwn("index", IrType.I32);
       var checks = loop.Mode == EnumerationMode.Checked && this.Versioned;
       var declarators = new List<JsDeclarator> { new(index, Number("0")) };
       var body = new List<JsStatement>();
       JsExpression? test = Infix(Id(index), "<", new JsMember(list, "length"));
       if (checks) {
-        var version = this.Declare(new IrLocal("version", IrType.I32));
+        var version = this.DeclareOwn("version", IrType.I32);
         declarators.Add(new JsDeclarator(version, Infix(new JsMember(list, "$v"), "|", Number("0"))));
         body.Add(new JsExpressionStatement(this.Helper("$lvcheck", [list, Id(version)])));
         body.Add(new JsIf(Infix(Id(index), ">=", new JsMember(list, "length")), new JsBreak(), null));

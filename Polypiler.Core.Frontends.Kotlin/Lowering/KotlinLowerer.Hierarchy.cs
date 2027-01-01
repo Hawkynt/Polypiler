@@ -68,6 +68,9 @@ internal sealed partial class KotlinLowerer {
     if (supertype.Delegated)
       throw Refuse(KotlinFrontend.Type, supertype, $"the delegation of '{name}' with by is outside the imported subset");
 
+    if (this.ComparatorSupertype(container, supertype))
+      return;
+
     if (this.TypeNamed(name) is null && supertype.Type.Arguments.Count == 0 && _exceptions.TryGetValue(ExceptionName(name), out var library)) {
       this.LibrarySupertype(container, supertype, library);
       return;
@@ -131,11 +134,15 @@ internal sealed partial class KotlinLowerer {
   /// <summary>The overloads of a method a class or an interface has, its own and those it inherits and does not override; <see langword="null"/> where it has none.</summary>
   private List<Signature>? MethodsOf(Container container, string name) {
     List<Signature>? found = null;
-    foreach (var super in container.Supers)
+    foreach (var super in container.Supers) {
+      if (this._typingFields)
+        this.MethodsEarly(super, name);
+
       if (super.Methods.TryGetValue(name, out var overloads))
         foreach (var overload in overloads)
           if (found is null || !found.Any(other => other.Parameters.SequenceEqual(overload.Parameters)))
             (found ??= []).Add(overload);
+    }
 
     return found;
   }

@@ -124,17 +124,17 @@ public sealed class CppReadSliceTests {
   public void ASliceThatIsOnlyRead_IsAView([Values] CppStandard standard) {
     var views = Views(Viewed, standard, out var source);
     Assert.Multiple(() => {
-      Assert.That(views, Is.EquivalentTo(new[] { "part", "shown", "global", "lent", "middle", "tail", "some", "once", "early", "outer", "whole2", "each", "before", "xored", "held", "beside", "whole", "listed", "word", "short3" }));
+      Assert.That(views, Is.EquivalentTo(new[] { "part", "shown", "global", "lent", "middle", "tail", "some", "once", "early", "outer", "inner", "whole2", "each", "before", "xored", "held", "beside", "whole", "listed", "word", "short3" }));
       // Nothing makes a list of a part any longer.
       Assert.That(source, Does.Not.Contain("std::vector<std::int32_t> slice("));
       Assert.That(source, Does.Contain(" slice_views("));
     });
   }
 
-  /// <summary>The one view there is, <c>later</c>, is a span of the source itself.</summary>
+  /// <summary>The views there are: <c>c9</c> is passed to a function that only reads it (<see cref="CppReadParameterTests"/>), <c>later</c> is a span of the source itself.</summary>
   [Test, Category("Slow")]
   public void ASliceWhoseElementsMayChange_IsACopy([Values] CppStandard standard)
-    => Assert.That(Views(Copied, standard, out _), Is.EqualTo(new[] { "later" }));
+    => Assert.That(Views(Copied, standard, out _), Is.EqualTo(new[] { "c9", "later" }));
 
   /// <summary>What stands between a slice and its last use.</summary>
   public enum Between {

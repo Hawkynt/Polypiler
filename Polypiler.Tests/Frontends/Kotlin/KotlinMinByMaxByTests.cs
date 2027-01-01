@@ -94,7 +94,7 @@ public sealed class KotlinMinByMaxByTests {
       + $"  return \"${{listOf(-z, z).{call}}} ${{listOf(z, -z).{call}}} ${{listOf(1.0, z / z, 2.0).{call}}}\"\n}}\n", 0), Is.EqualTo(expected));
 
   // minOfWith, firstNotNullOf and a map receiver stay outside the subset, each refused by name.
-  [TestCase("fun f(): Int? = listOf(1, 2).minOfWith(null) { it }", "the member 'minOfWith'")]
+  [TestCase("fun f(): Int? = listOf(1, 2).minOfWith(null) { it }", "minOfWith with a Comparator is outside the imported subset")]
   [TestCase("fun f(): Int? = listOf(1, 2).firstNotNullOf { it }", "the member 'firstNotNullOf'")]
   [TestCase("fun f(): Int? = mapOf(1 to 2).minOfOrNull { it.value }", "the member 'minOfOrNull' of a Map")]
   public void OtherMembers_AreRefusedByName(string source, string message)
