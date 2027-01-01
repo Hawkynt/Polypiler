@@ -82,16 +82,16 @@ public sealed class KotlinClassExtensionsTests {
   }
 
   // A function or a property of the library that the subset lacks is refused, not taken for the class's of the name.
-  [TestCase("fun plus(o: Int): Int = 50; fun Int.a(): Int = plus(3)", "the function 'plus' of a i32")]
-  [TestCase("fun get(i: Int): Char = 'Z'; fun String.a(): Char = get(0)", "the function 'get' of a str")]
-  [TestCase("fun get(i: Int): Char = 'Z'; fun String?.a(): Char = if (this == null) 'n' else get(0)", "the function 'get' of a str")]
-  [TestCase("fun isTitleCase(): Boolean = true; fun Char.a(): Boolean = isTitleCase()", "the function 'isTitleCase' of a u16")]
-  [TestCase("fun not(): Int = 1; fun Boolean.a(): Int = not()", "the function 'not' of a bool")]
-  [TestCase("fun asIterable(): Int = 1; fun IntArray.a(): Int = asIterable()", "the function 'asIterable' of a i32[]")]
-  [TestCase("fun parallelStream(): Int = 1; fun List<Int>.a(): Int = asReversed(); fun asReversed(): Int = 1", "the function 'asReversed' of a List<i32>")]
-  [TestCase("fun toProperties(): Int = 1; fun Map<String, String>.a(): Int = toProperties()", "the function 'toProperties' of a Map<str, str>")]
+  [TestCase("fun plus(o: Int): Int = 50; fun Int.a(): Int = plus(3)", "the function 'plus' of an Int")]
+  [TestCase("fun get(i: Int): Char = 'Z'; fun String.a(): Char = get(0)", "the function 'get' of a String")]
+  [TestCase("fun get(i: Int): Char = 'Z'; fun String?.a(): Char = if (this == null) 'n' else get(0)", "the function 'get' of a String")]
+  [TestCase("fun isTitleCase(): Boolean = true; fun Char.a(): Boolean = isTitleCase()", "the function 'isTitleCase' of a Char")]
+  [TestCase("fun not(): Int = 1; fun Boolean.a(): Int = not()", "the function 'not' of a Boolean")]
+  [TestCase("fun asIterable(): Int = 1; fun IntArray.a(): Int = asIterable()", "the function 'asIterable' of an IntArray")]
+  [TestCase("fun parallelStream(): Int = 1; fun List<Int>.a(): Int = asReversed(); fun asReversed(): Int = 1", "the function 'asReversed' of a List<Int>")]
+  [TestCase("fun toProperties(): Int = 1; fun Map<String, String>.a(): Int = toProperties()", "the function 'toProperties' of a Map<String, String>")]
   [TestCase("fun runCatching(a: Int): Int = a; fun R.a(): Int = runCatching(1)", "the function 'runCatching' of a R")]
-  [TestCase("val category = 1; fun Char.a(): Int = category", "the member 'category' of a u16")]
+  [TestCase("val category = 1; fun Char.a(): Int = category", "the member 'category' of a Char")]
   [TestCase("var length = 9; fun StringBuilder.a() { length = 1 }", "the assignment to 'length' of the receiver of an extension")]
   // The receiver of a lambda inside an extension: what is further out is out of reach, not another's of the name.
   [TestCase("val q = 1000; fun use(t: T, b: T.() -> Int): Int = t.b(); fun R.a(): Int = use(T(1)) { z + q }", "the class 'T' has no property 'q'")]

@@ -61,11 +61,20 @@ public static partial class CppEmitter {
     /// <summary>The elements whose index something ahead of them shows to be inside.</summary>
     private CppKnownIndices _known = null!;
 
+    /// <summary>The parts of texts that start below the length.</summary>
+    private CppTextParts _parts = null!;
+
     /// <summary>The arrays that are constants of the C++ program.</summary>
     private CppTables _tables = null!;
 
     /// <summary>The constants of the classes that stand for fields, by these fields (#4563).</summary>
     private IReadOnlyDictionary<IrField, CppFieldTables.Constant> _fieldTables = null!;
+
+    /// <summary>The parameters that show what they are given while their function runs, by their numbers.</summary>
+    private IReadOnlySet<(string Function, int Index)> _shown = null!;
+
+    /// <summary>The variables that are views of slices.</summary>
+    private IReadOnlySet<(string Function, IrLocal Local)> _slices = null!;
 
     /// <summary>The arrays in the frames of their functions.</summary>
     private CppFrameArrays _frames = null!;
@@ -85,11 +94,12 @@ public static partial class CppEmitter {
       this._steps = CppTwoSteps.Of(module, module.Types.OfType<IrClassType>().Where(IsUserClass));
       module = CppFieldTables.Run(CppCauses.Drop(module), given => CppTableCopies.Run(CppFrameCopies.Run(given, this._steps)), out this._fieldTables);
       module = CppReadSlices.Run(CppReadViews.Narrow(module), out var slices);
-      module = CppOperandOrder.Keep(module, this._steps, out this._order);
+      (this._shown, this._slices) = (slices.Parameters, slices.Variables);
+      module = CppOperandOrder.Keep(module, this._steps, this._shown, out this._order);
       module = CppViewOwners.Hold(module, (function, construct) => {
         this._currentFunction = function;
         this.ReportUnsupportedConstruct(construct);
-      });
+      }, slices.Variables);
       this._module = module;
       this._joins = [.. CppJoins.Written(module), .. CppElementCopies.Written(module), .. CppFills.Written(module)];
       this._readsOrigins = CppJoins.ReadsOrigins(module);
@@ -125,6 +135,7 @@ public static partial class CppEmitter {
       this._fieldSteps = CppFieldSteps.Of(module);
       this._proven = new(module);
       this._known = CppListStores.Known(module);
+      this._parts = new(module);
       this.AssignTypesAndMembers(module);
       this.AssignFunctions(module);
       this.AssignConstantsAndGlobals(module);

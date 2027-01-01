@@ -241,6 +241,9 @@ internal sealed partial class KotlinLowerer {
     if (ProgressionElementNamed(type.Name) is { } progression && type.Arguments.Count == 0)
       return this.ProgressionType(type, progression);
 
+    if (this.ComparatorTypeNamed(type) is { } comparator)
+      return comparator;
+
     if (this.RegexTypeNamed(type, type) is { } regex)
       return regex;
 
@@ -252,6 +255,9 @@ internal sealed partial class KotlinLowerer {
 
     if (this.JavaNioTypeNamed(type) is { } nio)
       return nio;
+
+    if (this.JavaSecurityTypeNamed(type) is { } security)
+      return security;
 
     if (this.JavaPropertiesTypeNamed(type) is { } properties)
       return properties;

@@ -87,7 +87,7 @@ public sealed class KotlinLambdaNullableResultTests {
   /// <summary>map of a lambda ending in a call of a nullable result: kotlinc's [null], a list of nullable elements, which the subset refuses by name and no longer unwraps.</summary>
   [Test]
   public void AListOfTheNullableResults_IsRefusedByName()
-    => Assert.That(string.Join("\n", KotlinFrontend.Import("Snippet.kt", Imports + Map).Diagnostics), Does.Contain("a List<str?> of nullable elements is outside the imported subset"));
+    => Assert.That(string.Join("\n", KotlinFrontend.Import("Snippet.kt", Imports + Map).Diagnostics), Does.Contain("a List<String?> of nullable elements is outside the imported subset"));
 
   [Test]
   public void InCSharp_TheResultOfTheLambda_StaysNullable() {

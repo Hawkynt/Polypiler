@@ -56,7 +56,7 @@ internal sealed class CppFrameCopies : CppCopies {
 
   /// <summary>The module as the writer has it, which holds operands and views of its own first, and the forms of its places.</summary>
   private static (IrModule Written, CppForms Forms) Forms(IrModule module, IReadOnlySet<string> steps) {
-    var written = CppViewOwners.Hold(CppOperandOrder.Keep(CppReadViews.Narrow(module), steps, out _), (_, _) => { });
+    var written = CppViewOwners.Hold(CppOperandOrder.Keep(CppReadViews.Narrow(module), steps, CppReadPlaces.None.Parameters, out _), (_, _) => { });
     var tables = new CppTables(written);
     var forms = CppForms.Of(written, tables);
     _ = new CppFrameArrays(written, tables, forms);

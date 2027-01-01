@@ -3,6 +3,7 @@ using System.Linq;
 using Acornima;
 using Acornima.Ast;
 using Polypiler.Core.Frontends.JavaScript.Inference;
+using Polypiler.Core.Frontends.JavaScript.Semantics;
 using Polypiler.Core.IR;
 
 namespace Polypiler.Core.Frontends.JavaScript;
@@ -170,6 +171,10 @@ internal sealed partial class Lowering {
       case NewExpression creation when types.Names.ClassNamed(creation.Callee) is { IsLibrary: true } library:
         // A RangeError and a TypeError are the exceptions of the library they stand for (#2499), with the message and cause given.
         var arguments = this.ErrorArguments(creation, creation.Arguments);
+        // The throw that stands for the call of a global nothing defines is node's ReferenceError.
+        if (UndefinedGlobals.IsThrown(creation))
+          this.NoCounterpart($"the ReferenceError '{((StringLiteral)creation.Arguments[0]).Value}'");
+
         return new IrNew(IrType.Object(library.Ir), IrExceptionClass.Constructor(library.Ir, arguments.Count), arguments);
       case BinaryExpression { Operator: Operator.InstanceOf, Right: Identifier { Name: var name } } test
           when ErrorLibrary.Others.Contains(name) && !this._model.Bindings.ContainsKey(test.Right):
