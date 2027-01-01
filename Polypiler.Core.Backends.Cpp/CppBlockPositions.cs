@@ -216,10 +216,10 @@ internal sealed class CppBlockPositions : CppMapper {
     protected override IrExpr Value(IrExpr expression) {
       // s < 0 ? i32(max(i64(n) + i64(s), 0)) : min(s, n)
       if (expression is not IrConditional {
-            Condition: IrBinary { Op: IrBinaryOp.Less, Left: IrLocalRef { Local: var tested }, Right: IrConst { Value: 0 } } below,
-            WhenTrue: IrConvert { Operand: IrIntrinsic { Op: IrIntrinsicOp.Max, Type.Kind: IrTypeKind.I64, Arguments: [IrBinary { Op: IrBinaryOp.Add, Left: var length, Right: IrConvert { Operand: IrLocalRef { Local: var added } } } sum, var zero] } most } cut,
-            WhenFalse: IrIntrinsic { Op: IrIntrinsicOp.Min, Arguments: [IrLocalRef { Local: var clamped }, var end] } least
-          } choice || tested != added || tested != clamped || !far.TryGetValue(tested, out var bound))
+        Condition: IrBinary { Op: IrBinaryOp.Less, Left: IrLocalRef { Local: var tested }, Right: IrConst { Value: 0 } } below,
+        WhenTrue: IrConvert { Operand: IrIntrinsic { Op: IrIntrinsicOp.Max, Type.Kind: IrTypeKind.I64, Arguments: [IrBinary { Op: IrBinaryOp.Add, Left: var length, Right: IrConvert { Operand: IrLocalRef { Local: var added } } } sum, var zero] } most } cut,
+        WhenFalse: IrIntrinsic { Op: IrIntrinsicOp.Min, Arguments: [IrLocalRef { Local: var clamped }, var end] } least
+      } choice || tested != added || tested != clamped || !far.TryGetValue(tested, out var bound))
         return this.Inside(expression);
 
       var read = new IrLocalRef(bound);
