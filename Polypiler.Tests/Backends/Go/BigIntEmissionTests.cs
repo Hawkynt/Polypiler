@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Numerics;
 using NUnit.Framework;
 using Polypiler.Core.IR;
@@ -65,6 +66,48 @@ public sealed class BigIntEmissionTests {
     Assert.That(Emit(Returning(IrType.BigInt, [_a, _n], Bin(IrBinaryOp.ShiftRight, R(_a), R(_n)))), Does.Contain("return plyBigRsh(a, n)").And.Contain("func plyBigRsh(x *big.Int, n int32) *big.Int {"));
   }
 
+  // The low bits of a word that is shifted (#4307).
+  [TestCase(IrBinaryOp.ShiftLeft, "plyShl64", "<<", ">>")]
+  [TestCase(IrBinaryOp.ShiftRight, "plyShr64", ">>", "<<")]
+  public void ShiftOfAWord_ReadForItsLowBits_IsOneOfUint64(IrBinaryOp op, string helper, string sign, string opposite) {
+    var word = L("x", IrType.U64);
+    IrConvert Low(IrType type, IrExpr shifted, IrExpr count) => new(type, Bin(op, new IrConvert(IrType.BigInt, shifted), count));
+    var text = Emit(Returning(IrType.U64, [word, _n], Low(IrType.U64, R(word), R(_n))));
+    Assert.That(text, Does.Contain($"return {helper}(x, n)").And.Contain($"func {helper}(x uint64, n int32) uint64 {{").And.Contain($"return x {opposite} uint32(-n)").And.Contain($"return x {sign} uint32(n)").And.Not.Contain("big."));
+    Assert.That(Body(IrType.U8, [word, _n], Low(IrType.U8, R(word), R(_n))), Does.Contain($"return uint8({helper}(x, n))"));
+    Assert.That(Body(IrType.U64, [L("b", IrType.U8), _n], Low(IrType.U64, R(L("b", IrType.U8)), R(_n))), Does.Contain($"return {helper}(uint64(b), n)"));
+    Assert.That(Body(IrType.U64, [_n], new IrConvert(IrType.U64, Bin(op, Big(1), R(_n)))), Does.Contain($"return {helper}(1, n)"));
+  }
+
+  /// <summary>A count that is never negative needs no test: Go gives 0 from 64 on. One that is checked is what it was handed.</summary>
+  [TestCase(IrBinaryOp.ShiftLeft, "<<", "plyShl64")]
+  [TestCase(IrBinaryOp.ShiftRight, ">>", "plyShr64")]
+  public void ShiftOfAWord_ByACountNeverNegative_IsGosOwn(IrBinaryOp op, string sign, string helper) {
+    var (word, wide, unsigned) = (L("x", IrType.U64), L("w", IrType.I64), L("u", IrType.U64));
+    string Text(IrExpr shifted, IrExpr count, params IrLocal[] parameters)
+      => string.Join("\n", Legalized(Returning(IrType.U64, parameters, new IrConvert(IrType.U64, Bin(op, shifted, count)))).Select(file => file.Content));
+
+    var big = new IrConvert(IrType.BigInt, R(word));
+    Assert.That(Text(big, Bin(IrBinaryOp.And, R(_n), I(127)), word, _n), Does.Contain($"return x {sign} (n & 127)").And.Not.Contain(helper));
+    Assert.That(Text(Big(5), Bin(IrBinaryOp.And, R(_n), I(127)), _n), Does.Contain($"return uint64(5) {sign} (n & 127)").And.Not.Contain(helper));
+    Assert.That(Text(big, new IrConvert(IrType.I32, R(unsigned), IrConversion.Trap), word, unsigned), Does.Contain($"return x {sign} plyConvUint64ToInt32(u)"));
+    Assert.That(Text(big, new IrConvert(IrType.I32, R(wide), IrConversion.Trap), word, wide), Does.Contain($"return {helper}(x, plyConvInt64ToInt32(w))"));
+    Assert.That(Text(big, new IrConvert(IrType.I32, R(unsigned)), word, unsigned), Does.Contain($"return {helper}(x, int32(u))"), "one that wraps may be negative");
+    Assert.That(Text(big, Bin(IrBinaryOp.Subtract, Bin(IrBinaryOp.And, R(_n), I(127)), I(1)), word, _n), Does.Contain($"return {helper}(x, "), "-1");
+  }
+
+  [Test]
+  public void ShiftOfAnyOtherNumber_OrReadWhole_StaysOneOfAnySize() {
+    var (word, signed) = (L("x", IrType.U64), L("x", IrType.I64));
+    foreach (var (op, helper) in new[] { (IrBinaryOp.ShiftLeft, "plyBigLsh"), (IrBinaryOp.ShiftRight, "plyBigRsh") }) {
+      Assert.That(Body(IrType.BigInt, [word, _n], Bin(op, new IrConvert(IrType.BigInt, R(word)), R(_n))), Does.Contain($"return {helper}(new(big.Int).SetUint64(x), n)"));
+      Assert.That(Body(IrType.U64, [signed, _n], new IrConvert(IrType.U64, Bin(op, new IrConvert(IrType.BigInt, R(signed)), R(_n)))), Does.Contain($"plyBigLow({helper}(big.NewInt(x), n))"));
+      Assert.That(Body(IrType.U64, [_n], new IrConvert(IrType.U64, Bin(op, Big(-1), R(_n)))), Does.Contain($"plyBigLow({helper}(plyBigMinus1, n))"));
+      Assert.That(Body(IrType.U64, [_n], new IrConvert(IrType.U64, Bin(op, Big(BigInteger.One << 64), R(_n)))), Does.Contain($"plyBigLow({helper}(plyBigBit64, n))"));
+      Assert.That(Emit(Returning(IrType.U64, [word, _n], new IrConvert(IrType.U64, Bin(op, new IrConvert(IrType.BigInt, R(word)), R(_n)), IrConversion.Trap))), Does.Contain($"plyBigToUint64({helper}("));
+    }
+  }
+
   [TestCase("0", "plyBig0 = big.NewInt(0)")]
   [TestCase("255", "plyBig255 = big.NewInt(255)")]
   [TestCase("-1", "plyBigMinus1 = big.NewInt(-1)")]
@@ -122,6 +165,18 @@ public sealed class BigIntEmissionTests {
     Assert.That(Body(IrType.BigInt, [_x], new IrConvert(IrType.BigInt, R(_x), IrConversion.Trap)), Does.Contain("return plyBigFromFloat64(x)"));
     var single = L("x", IrType.F32);
     Assert.That(Body(IrType.BigInt, [single], new IrConvert(IrType.BigInt, R(single), IrConversion.Trap)), Does.Contain("return plyBigFromFloat64(float64(x))"));
+  }
+
+  /// <summary>The low bits of a double need no integer of any size (#4329), and one of 63 bits needs no <c>big.Float</c>.</summary>
+  [Test]
+  public void LowBits_OfADouble_AreRead_WithoutAnInteger() {
+    IrConvert Low(IrType type, IrLocal number) => new(type, new IrConvert(IrType.BigInt, R(number), IrConversion.Trap));
+    var text = Emit(Returning(IrType.U64, [_x], Low(IrType.U64, _x)));
+    Assert.That(text, Does.Contain("return plyFloatLow64(x)").And.Contain("func plyFloatLow64(x float64) uint64 {").And.Contain("return uint64(int64(x))").And.Not.Contain("big."));
+    Assert.That(Body(IrType.U8, [_x], Low(IrType.U8, _x)), Does.Contain("return uint8(plyFloatLow64(x))"));
+    var single = L("x", IrType.F32);
+    Assert.That(Body(IrType.U64, [single], Low(IrType.U64, single)), Does.Contain("return plyFloatLow64(float64(x))"));
+    Assert.That(Emit(Returning(IrType.BigInt, [_x], new IrConvert(IrType.BigInt, R(_x), IrConversion.Trap))), Does.Contain("return big.NewInt(int64(x))").And.Contain("big.NewFloat(x).Int(nil)"));
   }
 
   [Test]

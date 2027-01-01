@@ -7,6 +7,8 @@ using Polypiler.Cli;
 using Polypiler.Core;
 using Polypiler.Core.Backends.CSharp;
 using Polypiler.Core.Backends.JavaScript;
+using Polypiler.Core.Backends.Kotlin;
+using Polypiler.Core.Backends.Msil;
 using Polypiler.Core.Backends.Perl;
 using Polypiler.Core.Backends.PowerBasic;
 using Polypiler.Core.Backends.Python;
@@ -26,8 +28,9 @@ namespace Polypiler.Tests.Frontends.JavaScript;
 /// <c>performance.now</c> is the monotonic clock in milliseconds and <c>Date.now</c> the wall clock in
 /// whole milliseconds since 1970 (ECMA-262 21.3.2.27 and 21.4.3.1, W3C High Resolution Time). C# and
 /// JavaScript write them, Python as <c>random.random()</c>, <c>time.perf_counter_ns()</c> and <c>time.time_ns()</c>
-/// (#2585), Rust with helpers of its standard library (#2584); a backend without the host refuses them
-/// by a diagnostic.
+/// (#2585), Rust with helpers of its standard library (#2584), Perl as <c>rand()</c> and through
+/// <c>Time::HiRes</c> (#2586), PowerBASIC with <c>RND</c>, <c>TIMER</c> and <c>DATE$</c> (#2587); a backend
+/// without the host refuses them by a diagnostic.
 /// </summary>
 [TestFixture]
 public sealed class JavaScriptRandomAndClockTests {
@@ -309,14 +312,104 @@ public sealed class JavaScriptRandomAndClockTests {
     return output;
   }
 
+  private static string Perl(PerlProfile profile) {
+    var module = PerlEmitter.Legalize(Imported(), () => PrecomputedImplementations.Module, profile);
+    Assert.That(PerlEmitter.Check(module, profile), Is.Empty, profile.Name);
+    return PerlEmitter.Emit(module, profile).Single(file => file.Path.EndsWith(".pm", System.StringComparison.Ordinal)).Content;
+  }
+
+  /// <summary>#2586: Perl draws with rand and reads the clocks of Time::HiRes, in nanoseconds, from Perl 5.8 on.</summary>
+  [TestCase("perl/5.8")]
+  [TestCase("perl/5")]
+  public void Perl_DrawsWithRand_AndReadsTheClocksOfTimeHiRes(string name) {
+    var text = Perl(PerlProfile.Parse(name));
+    Assert.That(text, Does.Contain("Time::HiRes::clock_gettime(Time::HiRes::CLOCK_MONOTONIC())").And.Contain("Time::HiRes::gettimeofday()"));
+    Assert.That(text.Split("rand()").Length - 1, Is.EqualTo(4), "draw, both of same, waste");
+    Assert.That(PerlProfile.Parse(name).HasHighResolutionTime, Is.True);
+  }
+
+  /// <summary>Error path: Perl 5.6, which has no Time::HiRes in its core, refuses the clocks by name and still draws.</summary>
+  [Test]
+  public void Perl56_RefusesTheClocksByName_AndStillDraws() {
+    var module = PerlEmitter.Legalize(Imported(), () => PrecomputedImplementations.Module, PerlProfile.Perl56);
+    var problems = PerlEmitter.Check(module, PerlProfile.Perl56);
+    Assert.That(problems.Select(problem => problem.Code), Has.None.EqualTo("PLY0001"));
+    Assert.That(problems.Select(problem => problem.Message), Has.Some.Contains("MonotonicClock").And.Some.Contains("WallClock").And.None.Contains("Random"));
+    Assert.That(PerlEmitter.Check(PerlEmitter.Legalize(DrawOnly(), () => PrecomputedImplementations.Module, PerlProfile.Perl56), PerlProfile.Perl56), Is.Empty);
+  }
+
+  /// <summary>The program perl runs: a thousand draws in [0, 1), two readings of the monotonic clock in order, the wall clock within a second.</summary>
+  [Test, Category("EndToEnd")]
+  public void Perl_TheProgram_DrawsAndReadsAsJavaScriptDoes() {
+    var module = PerlEmitter.Legalize(Imported(), () => PrecomputedImplementations.Module, PerlProfile.Default);
+    var files = PerlEmitter.Emit(module, PerlProfile.Default);
+    var directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "ply-pl-random-" + System.Guid.NewGuid().ToString("N"));
+    try {
+      foreach (var file in files) {
+        var path = System.IO.Path.Combine(directory, file.Path);
+        System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
+        System.IO.File.WriteAllText(path, file.Content);
+      }
+
+      var pm = files.Single(file => file.Path.EndsWith(".pm", System.StringComparison.Ordinal)).Path;
+      var package = System.IO.Path.GetFileNameWithoutExtension(pm);
+      var folder = System.IO.Path.GetDirectoryName(pm)!.Replace('\\', '/');
+      var script = $$"""
+        use strict; use warnings; use lib '{{folder}}'; use {{package}}; require Time::HiRes;
+        my @draws = map { {{package}}::draw() } 1 .. 1000;
+        my %seen = map { $_ => 1 } @draws;
+        print join(' ', (grep { $_ < 0 || $_ >= 1 } @draws) ? 0 : 1, keys(%seen) > 1 ? 1 : 0, {{package}}::elapsed() >= 0 ? 1 : 0, {{package}}::now() >= 0 ? 1 : 0), "\n";
+        print join(' ', abs({{package}}::wall() - Time::HiRes::time() * 1000) < 1000 ? 1 : 0, {{package}}::waste(), {{package}}::same() ? 1 : 0), "\n";
+        """;
+      var start = new ProcessStartInfo(Polypiler.Tests.Backends.Perl.PerlTool.Executable, ["-e", script]) { WorkingDirectory = directory, RedirectStandardOutput = true, RedirectStandardError = true };
+      using var process = Process.Start(start)!;
+      var error = process.StandardError.ReadToEndAsync();
+      var output = process.StandardOutput.ReadToEnd();
+      process.WaitForExit();
+      Assert.That(process.ExitCode, Is.Zero, error.Result + "\n" + string.Join("\n", files.Select(file => file.Content)));
+      Assert.That(output.ReplaceLineEndings("\n"), Is.EqualTo("1 1 1 1\n1 1 0\n"));
+    } finally {
+      if (System.IO.Directory.Exists(directory))
+        System.IO.Directory.Delete(directory, true);
+    }
+  }
+
+  private static string PowerBasic(PowerBasicProfile profile) {
+    var module = PowerBasicEmitter.Legalize(Imported(), () => PrecomputedImplementations.Module, profile);
+    Assert.That(PowerBasicEmitter.Check(module, profile), Is.Empty, profile.Name);
+    return PowerBasicEmitter.Emit(module, profile, TargetPassOptions.Default).Files.Single().Content;
+  }
+
+  /// <summary>#2587: every PowerBASIC profile draws with RND, seeded once from TIMER, and reads both clocks from TIMER and DATE$.</summary>
+  [TestCase("powerbasic/pb35")]
+  [TestCase("powerbasic/pb36")]
+  public void PowerBasic_DrawsWithRnd_AndReadsTheClocksOfDos(string name) {
+    var text = PowerBasic(PowerBasicProfile.Parse(name)).ReplaceLineEndings("\n");
+    Assert.That(text, Does.Contain("FUNCTION PlyRandom#()\n  STATIC seeded AS INTEGER\n  IF seeded = 0 THEN\n    RANDOMIZE TIMER\n"));
+    Assert.That(text, Does.Contain("FUNCTION PlyMonotonic&&()\n  STATIC last AS EXT, days AS EXT\n").And.Contain("FUNCTION PlyWallClock&&()").And.Contain("d = DATE$"));
+    Assert.That(text.Split("PlyRandom#").Length - 1, Is.EqualTo(7), "declare, header, return, draw, both of same, waste");
+  }
+
+  /// <summary>The helpers read back into the tree they were printed from: STATIC and RANDOMIZE are statements of the reader.</summary>
+  [Test]
+  public void PowerBasic_TheHostHelpers_RoundTrip() {
+    var text = PowerBasic(PowerBasicProfile.Default).ReplaceLineEndings("\n");
+    var start = text.IndexOf("\nFUNCTION PlyRandom#()", System.StringComparison.Ordinal) + 1;
+    var end = text.IndexOf("END FUNCTION", start, System.StringComparison.Ordinal) + "END FUNCTION".Length;
+    var procedure = Polypiler.Core.Backends.PowerBasic.Syntax.PbSyntaxReader.Procedures(text[start..end]).Single();
+    Assert.That(procedure.Body[0], Is.TypeOf<Polypiler.Core.Backends.PowerBasic.Syntax.PbLocal>().With.Property("IsStatic").True);
+    Assert.That(((Polypiler.Core.Backends.PowerBasic.Syntax.PbIf)procedure.Body[1]).Branches[0].Body[0], Is.TypeOf<Polypiler.Core.Backends.PowerBasic.Syntax.PbRandomize>());
+    Assert.That(Polypiler.Core.Backends.PowerBasic.Printing.PbPrinter.Print(procedure).ReplaceLineEndings("\n"), Is.EqualTo(text[start..end] + "\n"));
+  }
+
   private static IrModule DrawOnly() => Imported("export function draw() { return Math.random(); }");
 
   /// <summary>Error path: a backend without the host refuses the draw by a diagnostic, never by an internal error.</summary>
   [Test]
   public void OtherBackends_RefuseTheDrawByADiagnostic() {
     var refusals = new Dictionary<string, IReadOnlyList<Diagnostic>> {
-      ["perl"] = PerlEmitter.Check(DrawOnly()),
-      ["powerbasic"] = PowerBasicEmitter.Check(DrawOnly(), PowerBasicProfile.Default)
+      ["kotlin"] = KotlinEmitter.Check(DrawOnly(), KotlinProfile.Default),
+      ["msil"] = MsilEmitter.Check(DrawOnly())
     };
     foreach (var (backend, problems) in refusals) {
       Assert.That(problems, Is.Not.Empty, backend);

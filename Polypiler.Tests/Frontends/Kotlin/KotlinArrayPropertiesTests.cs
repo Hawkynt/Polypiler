@@ -34,11 +34,9 @@ public sealed class KotlinArrayPropertiesTests {
   public void ArrayProperties_AreTypedFromTheirConstruction(string source, int a, string expected)
     => Assert.That(Run(source, a), Is.EqualTo(expected));
 
-  // Another initializer that calls a method of the class needs the method's result before the fields.
+  // Another initializer that calls a method of the class, declared after the fields, is typed by the method's result (#3368); kotlinc gave 7.
   [Test]
-  public void AnInitializerCallingAMethod_StaysRefused() {
-    var result = KotlinFrontend.Import("Snippet.kt", "class H {\n  private val v = weightOf(2)\n  private fun weightOf(c: Int): Double = c * 1.5\n}");
-    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Code), Does.Contain("PLY1630"));
-  }
+  public void AnInitializerCallingAMethod_IsTypedByItsResult()
+    => Assert.That(Run("class H {\n  private val v = weightOf(2)\n  private fun weightOf(c: Int): Int = c * 3\n  fun get(): Int = v\n}\nfun f(a: Int): Int = H().get() + a", 1), Is.EqualTo("7"));
 
 }

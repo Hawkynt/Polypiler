@@ -58,6 +58,7 @@ public static partial class IrVerifier {
     var members = Members(module, types, functions, diagnostics);
     var signatures = Hierarchy(types, functions, diagnostics);
     var foreign = Foreign(module, names, types, diagnostics);
+    FrozenBoundary(module, functions, diagnostics);
     // The initializer runs once at load: it takes nothing, gives nothing and nothing outside calls it.
     if (module.Initializer is { } initializer
         && !(functions.TryGetValue(initializer, out var start) && start is { IsPublic: false, Parameters.Count: 0, IsAsync: false } && start.ReturnType.Representation == IrType.Void))
@@ -298,6 +299,9 @@ public static partial class IrVerifier {
         case IrUsing scope:
           this.Using(scope);
           break;
+        case IrMonitor monitor:
+          this.Monitor(monitor);
+          break;
         case IrRefStore store:
           this.RefStore(store);
           break;
@@ -340,19 +344,6 @@ public static partial class IrVerifier {
 
       this.Require(defaults <= 1, "a switch with more than one default section");
     }
-
-    /// <summary>
-    /// Whether a statement of the body of a block value leaves it other than by its end: a return, a
-    /// yield, or a break or continue of no loop or switch of the body. A lambda in it is no part of it.
-    /// </summary>
-    private static bool Leaves(IrStmt statement, bool inLoop, bool inBreakable) => statement switch {
-      IrReturn or IrYield or IrYieldBreak or IrYieldFrom => true,
-      IrBreak => !inBreakable,
-      IrContinue => !inLoop,
-      IrWhile or IrDoWhile or IrFor or IrForEachCollection or IrForEachSequence => IrTree.Blocks(statement).Any(block => block.Statements.Any(inner => Leaves(inner, true, true))),
-      IrSwitch => IrTree.Blocks(statement).Any(block => block.Statements.Any(inner => Leaves(inner, inLoop, true))),
-      _ => IrTree.Blocks(statement).Any(block => block.Statements.Any(inner => Leaves(inner, inLoop, inBreakable)))
-    };
 
     private void InScope(IrLocal local)
       => this.Require(this._visible.Contains(local), $"'{local.Name}' is used outside the scope that declares it");
@@ -447,6 +438,9 @@ public static partial class IrVerifier {
           this.Require(creation.Type.IsArray && creation.Type.IsStorable, $"an array is created of the type {creation.Type}");
           this.Require(creation.Length.Type.IsWord, $"an array length has the type {creation.Length.Type}");
           this.Require(creation.Type.Element?.IsString != true, "an array of strings is created without its elements, which no string could be");
+          // A new element of a union is its first member holding that member's zero (#3015), which a number, a truth value and a BigInt have.
+          if (creation.Type.Element?.UnionType is { } union && IrUnions.Zero(creation.Type.Element) is null)
+            this.Require(false, $"a new array of {creation.Type.Element}, whose first member {union.Members[0]} has no zero");
           this.Defaulted(creation.Type.Element);
           break;
         case IrStructNew creation:
@@ -578,7 +572,7 @@ public static partial class IrVerifier {
           this.Require(!step.Trap || !step.Type.IsFloat, $"a trapping step of the type {step.Type}");
           break;
         case IrBlockValue block:
-          this.Require(!block.Body.Statements.Any(statement => Leaves(statement, false, false)), "a block value whose body leaves it other than by its end");
+          this.Require(!block.Body.Statements.Any(IrBlockValue.Leaves), "a block value whose body leaves it other than by its end");
           var declared = new List<IrLocal>();
           foreach (var statement in block.Body.Statements)
             this.Statement(statement, declared);
@@ -651,6 +645,9 @@ public static partial class IrVerifier {
       var from = conversion.Operand.Type;
       if (from.IsBigInt || conversion.Type.IsBigInt)
         return IrBigInts.Converts(from, conversion.Type, conversion.Contract);
+
+      if (from.Representation == IrType.Bool)
+        return conversion.Type is { IsInteger: true, IsEnum: false } && conversion.Contract == IrConversion.Wrap;
 
       if (!from.IsNumeric || !conversion.Type.IsNumeric)
         return false;

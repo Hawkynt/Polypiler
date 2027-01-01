@@ -79,8 +79,8 @@ public sealed class CppProvenRangeTests {
     yield return Row("cut to a byte", To(IrType.U8, Add(R(_m), I(1))), "static_cast<std::uint8_t>(m + 1)");
     yield return Row("compared", Bin(IrBinaryOp.Less, Add(R(_m), I(1)), R(_n)), "(m + 1) < n");
     yield return Row("a choice", Add(new IrConditional(R(_t), R(_m), I(3)), I(1)), "(t ? m : 3) + 1");
-    yield return Row("a remainder", Add(Bin(IrBinaryOp.Remainder, R(_k), I(8)), I(int.MaxValue - 7)), "ply_rem<std::int32_t>(k, 8) + 2147483640");
-    yield return Row("a remainder of what may be below zero", Add(Bin(IrBinaryOp.Remainder, R(_n), I(8)), I(1)), "static_cast<std::int32_t>(static_cast<std::uint32_t>(ply_rem<std::int32_t>(n, 8)) + 1u)");
+    yield return Row("a remainder", Add(Bin(IrBinaryOp.Remainder, R(_k), I(8)), I(int.MaxValue - 7)), "(k % 8) + 2147483640");
+    yield return Row("a remainder of what may be below zero", Add(Bin(IrBinaryOp.Remainder, R(_n), I(8)), I(1)), "(n % 8) + 1");
     yield return Row("a mask on the right", Add(Bin(IrBinaryOp.And, R(_n), R(_m)), I(1)), "(n & m) + 1");
     yield return Row("a mask on the left", Add(Bin(IrBinaryOp.And, R(_m), R(_n)), I(1)), "(m & n) + 1");
     yield return Row("a mask of two bounded values", Add(Bin(IrBinaryOp.And, R(_k), R(_m)), I(int.MaxValue - 15)), "(k & m) + 2147483632");

@@ -46,6 +46,9 @@ internal static partial class GoHelpers {
   /// <summary>The name of the helper of a new array of strings that may be <c>null</c>, each the empty string: they share one, which no pointer writes (#3123).</summary>
   public const string EmptyTexts = "plyEmptyTexts";
 
+  /// <summary>The name of the helper of a new array whose elements all hold one value, which a new array of a union holds (#3015); it is generic, as every Go of the profiles is.</summary>
+  public const string Filled = "plyFilled";
+
   /// <summary>The name of the helper of the byte at which a number of UTF-16 code units ends, which panics inside a surrogate pair and behind the string (#2994).</summary>
   public const string Utf16Offset = "plyUTF16Offset";
 
@@ -63,6 +66,9 @@ internal static partial class GoHelpers {
 
   /// <summary>The name of the helper of the order of two strings by their UTF-16 code units.</summary>
   public const string CompareText = "plyCompareText";
+
+  /// <summary>The name of the helper of a string whose characters are the UTF-16 code units of another, each half of a surrogate pair moved out of the way, for a pattern of code units (#4689).</summary>
+  public const string SplitPairs = "plySplitPairs";
 
   private static readonly Dictionary<string, string> _text = new(StringComparer.Ordinal) {
     [EqualText] = """
@@ -83,6 +89,15 @@ internal static partial class GoHelpers {
       	return a
       }
       """,
+    [Filled] = """
+      func plyFilled[T any](n int32, value T) []T {
+      	a := make([]T, n)
+      	for i := range a {
+      		a[i] = value
+      	}
+      	return a
+      }
+      """,
     [Utf16Length] = """
       func plyUTF16Len(s string) int32 {
       	var n int32
@@ -93,6 +108,30 @@ internal static partial class GoHelpers {
       		}
       	}
       	return n
+      }
+      """,
+    // A character of four bytes starts with 0xF0 or more. Each is split, so nothing else of the result is at
+    // U+10D800 to U+10DFFF, where the halves go.
+    [SplitPairs] = """
+      // plySplitPairs gives s with each character above U+FFFF as the two halves of its surrogate pair, a
+      // half as the character 0x100000 above it.
+      func plySplitPairs(s string) string {
+      	for i := 0; i < len(s); i++ {
+      		if s[i] < 0xF0 {
+      			continue
+      		}
+      		units := make([]rune, 0, len(s))
+      		for _, r := range s {
+      			if r > 0xFFFF {
+      				high, low := utf16.EncodeRune(r)
+      				units = append(units, high+0x100000, low+0x100000)
+      			} else {
+      				units = append(units, r)
+      			}
+      		}
+      		return string(units)
+      	}
+      	return s
       }
       """,
     [CodeUnitAt] = """

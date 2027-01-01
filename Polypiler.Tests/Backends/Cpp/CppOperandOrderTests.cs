@@ -189,7 +189,7 @@ public sealed class CppOperandOrderTests {
   /// <summary>Test design 3: a function that writes a list it did not make has an effect.</summary>
   [TestCase("return First(Kept(1), Kept(2));", "held_1 = kept(1);")]
   [TestCase("var cells = new int[2]; return Weigh(Put(cells, 3), Put(cells, 4));", "held_1 = put(cells, 3);")]
-  [TestCase("return Two(new Derived(new Counter()), new Derived(new Counter()));", "held_1 = std::make_shared<Derived>(")]
+  [TestCase("return Two(new Derived(new Counter()), new Derived(new Counter()));", "auto held_1 = Derived(")]
   public void AWriteOfWhatTheFunctionDidNotMake_IsAnEffect(string body, string held) => Assert.That(Written(body), Does.Contain(held));
 
   /// <summary>Test design 6: where an operand is not always evaluated, the variables are those of a lambda in its place.</summary>
@@ -208,7 +208,7 @@ public sealed class CppOperandOrderTests {
   /// <summary>Test design 13: the array of a view is held where nothing else keeps it, as a std::span of a temporary dangles.</summary>
   [Test]
   public void AViewOfANewArray_IsHeldWithTheArray()
-    => Assert.That(Written("return Seen(Counted().AsSpan(1), Next());"), Does.Match(@"std::vector<std::int32_t> held_1 = counted\(\);\n  std::span<const std::int32_t> held_2 = .*\(held_1, 1\)"));
+    => Assert.That(Written("return Seen(Counted().AsSpan(1), Next());"), Does.Match(@"std::array<std::int32_t, 3> held_1 = counted\(\);\n  std::span<const std::int32_t> held_2 = .*\(held_1, 1\)"));
 
   /// <summary>Test design 10: braces, whose elements C++ evaluates in order, only where the order matters.</summary>
   [Test]

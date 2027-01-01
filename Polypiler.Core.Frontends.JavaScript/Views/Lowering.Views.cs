@@ -249,6 +249,7 @@ internal sealed partial class Lowering {
     var held = this.Once(given, steps);
     var view = this.Once(AsView(held), steps);
     var length = new IrIntrinsic(IrIntrinsicOp.ViewLength, IrType.I32, [view]);
+    this.NoCounterpart("the QuotaExceededError of crypto.getRandomValues");
     var quota = new IrThrow(new IrNew(IrExceptionClass.Reference, IrExceptionClass.Constructor(IrExceptionClass.Exception, 1),
       [new IrStrConst("QuotaExceededError: getRandomValues fills at most 65536 bytes")]));
     steps.Add(new IrIf(new IrBinary(IrBinaryOp.Greater, length, new IrConst(IrType.I32, 65536L)), new IrBlock([quota]), null));

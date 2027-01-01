@@ -32,6 +32,24 @@ public static partial class CSharpEmitter {
       return new CsField(modifiers, new CsType(this.TypeName(global.Type)), name, value);
     }
 
+    /// <summary>
+    /// A global of the module as it is declared: one the source exports is public (#3783). Callers outside read it and never write it, as an
+    /// importer of a JavaScript binding cannot: one the module writes after its initializer is a property with a private setter where the
+    /// language initialises one (C# 6), and a public field before.
+    /// </summary>
+    private CsMember Exported(IrGlobal global) {
+      var field = this.Global(global);
+      if (!global.IsPublic)
+        return field;
+
+      if (global.Mutability == IrGlobalMutability.Mutable && !global.Type.IsArray && this.Has(CSharpFeature.GetOnlyAutoProperty))
+        return new CsProperty(["public", "static"], field.FieldType, field.Name, [new CsAccessor("get", null, null), new CsAccessor("private set", null, null)], null) {
+          Initializer = field.Initializer
+        };
+
+      return field with { Modifiers = ["public", .. field.Modifiers.Skip(1)] };
+    }
+
     /// <summary>A global of the module as an expression of its type.</summary>
     private CsExpression GlobalName(IrGlobal global) {
       // A static field of a class is a member of that class, as is the instance of a class with one.

@@ -235,11 +235,84 @@ public static class IrCollections {
     ];
   }
 
-  /// <summary>Whether a key type has the Java hash <see cref="MapOrder.JavaHash"/> orders by: a string, a truth value, a signed integer; no enum, which the JVM hashes by identity.</summary>
+  /// <summary>
+  /// Whether a type is a map or a set keyed by value, or holds one (#2817): its keys, or the elements of the set, are objects of a
+  /// class with a value equality (<see cref="IrClassType.Equality"/>) or of a type above one, which the map compares them by, as
+  /// Kotlin's data classes, pairs and triples are compared by <c>equals</c>.
+  /// </summary>
+  private static bool IsValueKeyed(IrType type, IReadOnlyList<IrType> valued) => type.IsCollection && !type.IsList && valued.Any(value => value.IsAssignableTo(type.Key ?? type.Element))
+    || (type.Element is { } element && IsValueKeyed(element, valued)) || (type.Key is { } key && IsValueKeyed(key, valued)) || (type.Underlying is { } underlying && IsValueKeyed(underlying, valued))
+    || (type.Signature is { } signature && signature.Parameters.Append(signature.Result).Any(part => IsValueKeyed(part, valued)));
+
+  /// <summary>
+  /// The functions, classes and globals of a module that use a map or a set keyed by value (#2817): its keys are objects of a class
+  /// with a value equality (<see cref="IrClassType.Equality"/>), or of a base class or an interface of one. A target compares such
+  /// keys by the class's own equality, as C#'s <c>Dictionary</c> calls <c>Equals</c> and <c>GetHashCode</c>, or refuses them, as every
+  /// backend but C# does: a parameter, a local, the result or a node of a function, a field of a class, a global.
+  /// </summary>
+  /// <param name="module">The module.</param>
+  /// <returns>Their names, empty when the module has none.</returns>
+  public static IReadOnlyList<string> ValueKeyed(IrModule module) {
+    System.ArgumentNullException.ThrowIfNull(module);
+    IReadOnlyList<IrType> valued = [.. module.Types.OfType<IrClassType>().Where(type => type.Equality is not null).Select(IrType.Object)];
+    return valued.Count == 0 ? [] : [
+      .. module.Functions.Where(function => function.Parameters.Concat(function.Locals).Select(local => local.Type).Append(function.ReturnType).Any(type => IsValueKeyed(type, valued))
+        || IrTree.Nodes(function.Body).Any(node => IsValueKeyed(node.Type, valued))).Select(function => function.Name),
+      .. module.Types.OfType<IrClassType>().Where(type => type.Fields.Any(field => IsValueKeyed(field.Type, valued))).Select(type => type.Name),
+      .. module.Globals.Where(global => IsValueKeyed(global.Type, valued)).Select(global => global.Name)
+    ];
+  }
+
+  /// <summary>
+  /// The names of the functions, classes and globals of a module that use a map or a set no backend but C# writes: one in the JVM's
+  /// order (<see cref="JavaHashed"/>) or one keyed by value (<see cref="ValueKeyed"/>), each with what it uses.
+  /// </summary>
+  /// <param name="module">The module.</param>
+  /// <returns>The name and the construct, empty when the module has none.</returns>
+  public static IReadOnlyList<(string Name, string Construct)> CSharpOnlyKeyed(IrModule module)
+    => [.. JavaHashed(module).Select(name => (name, "a map or a set in the JVM's order")), .. ValueKeyed(module).Select(name => (name, "a map or a set keyed by value"))];
+
+  /// <summary>
+  /// Whether a key type has the Java hash <see cref="MapOrder.JavaHash"/> orders by: a string, a truth value, a signed integer; no
+  /// enum, which the JVM hashes by identity. An object of a class with a value equality and no hash of its own (#2817) has the
+  /// hash of Kotlin's data classes, pairs and triples, <c>31 * h + hash(field)</c> over its <see cref="IrClassType.EqualityFields"/>
+  /// from 0, where each field is of a type with a Java hash (<see cref="HasJavaFieldHash(IrType)"/>); a class whose value is not given yet (<see cref="IrClassType.HasValue"/>),
+  /// as while a frontend lowers the bodies, is taken to have one, which the module's verification checks.
+  /// </summary>
   /// <param name="key">The key type.</param>
   /// <returns><see langword="true"/> for the key types of the order.</returns>
-  public static bool HasJavaHash(IrType key) => key.IsString || !key.IsEnum && (key.Representation == IrType.Bool
-    || key.Representation is { Kind: IrTypeKind.I8 or IrTypeKind.I16 or IrTypeKind.I32 or IrTypeKind.I64 });
+  public static bool HasJavaHash(IrType key) => HasJavaHash(key, []);
+
+  /// <param name="key">The key type.</param>
+  /// <param name="within">The classes whose fields are being checked, around this one: a class that holds itself has no hash.</param>
+  private static bool HasJavaHash(IrType key, HashSet<IrClassType> within) {
+    if (key.IsString || !key.IsEnum && (key.Representation == IrType.Bool || key.Representation is { Kind: IrTypeKind.I8 or IrTypeKind.I16 or IrTypeKind.I32 or IrTypeKind.I64 }))
+      return true;
+
+    if (key is not { IsObject: true, IsOptional: false } || key.ClassType is not { } type || !within.Add(type))
+      return false;
+
+    try {
+      return !type.HasValue || type is { Equality: not null, Hash: null, EqualityFields.Count: > 0 } && type.EqualityFields.All(field => HasJavaFieldHash(field.Type, within));
+    } finally {
+      within.Remove(type);
+    }
+  }
+
+  /// <summary>
+  /// Whether a field of a key's value equality has a Java hash: any key type of <see cref="HasJavaHash(IrType)"/>, and besides
+  /// those a floating-point number - <c>Double.hashCode</c> folds <c>doubleToLongBits</c>, <c>Float.hashCode</c> is
+  /// <c>floatToIntBits</c>, both of the canonical NaN - a character, its code, and an optional value of any of them, 0 when it is
+  /// absent (#2817). They are fields only: as keys themselves the IR compares floating-point numbers with <c>-0</c> equal to
+  /// <c>+0</c>, as Java does not, and has no optional keys.
+  /// </summary>
+  /// <param name="field">The type of the field.</param>
+  /// <returns><see langword="true"/> for the field types whose Java hash the IR has.</returns>
+  public static bool HasJavaFieldHash(IrType field) => HasJavaFieldHash(field, []);
+
+  private static bool HasJavaFieldHash(IrType field, HashSet<IrClassType> within)
+    => field.IsOptional ? HasJavaFieldHash(field.Underlying!, within)
+      : !field.IsEnum && field.Representation is { Kind: IrTypeKind.F32 or IrTypeKind.F64 or IrTypeKind.U16 } || HasJavaHash(field, within);
 
   /// <summary>
   /// The type of a value that may be absent, as <see cref="IrCollectionOp.ListRemoveLast"/> and

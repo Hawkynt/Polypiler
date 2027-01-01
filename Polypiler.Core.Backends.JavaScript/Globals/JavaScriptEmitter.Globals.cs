@@ -41,18 +41,35 @@ public static partial class JavaScriptEmitter {
         var name = this._globals[global];
         this._construct = $"the global '{global.Name}'";
         this.Describe(global.Type);
-        var keyword = global.Type.IsArray && !replaced.Contains(global.Name) && this.Native("const") ? "const" : this.Let;
-        var value = global.Initializer is { } initializer ? this.Value(initializer)
+        // An array no statement replaces (#3938), a read-only global never assigned again (#3783): a const where the profile has one.
+        var keyword = (global.Type.IsArray && !replaced.Contains(global.Name) || global.Mutability != IrGlobalMutability.Mutable) && this.Native("const") ? "const" : this.Let;
+        // An exported Array the source lists stays a plain Array, as the source made it, where the module only reads and writes its elements (#3783).
+        var value = global.Initializer is IrIntrinsic { Op: IrIntrinsicOp.ArrayOf } listed && global.IsPublic && OnlyElements(module, global) ? new JsArray([.. listed.Arguments.Select(this.Value)])
+          : global.Initializer is { } initializer ? this.Value(initializer)
           : global.Type.IsObject ? this.Value(new IrNull(global.Type))
           // An optional starts as the first missing value of its type (#2029).
           : global.Type.IsOptional ? this.Value(new IrNone(global.Type))
           : this.Constant(global.Type, 0).Node;
-        declarations.Add(new JsVariableDeclaration(keyword, [new JsDeclarator(name, value)]) {
+        JsStatement declaration = new JsVariableDeclaration(keyword, [new JsDeclarator(name, value)]);
+        declarations.Add(this.Exporting(global.IsPublic, global.Name, name, declaration, global.Mutability == IrGlobalMutability.Mutable && !global.Type.IsArray) with {
           Leading = declarations.Count == 0 ? JsTrivia.Blank : JsTrivia.None
         });
       }
 
       return declarations;
+    }
+
+    /// <summary>
+    /// Whether the module names an array global only to read, write or measure its elements (#3783), which a plain Array does as a typed array
+    /// does: no copy, fill or call that a typed array's own methods would serve.
+    /// </summary>
+    private static bool OnlyElements(IrModule module, IrGlobal global) {
+      bool Named(IrExpr expression) => expression is IrGlobalRef reference && reference.Global.Name == global.Name;
+      var bodies = module.Functions.Select(function => function.Body).ToList();
+      var nodes = bodies.SelectMany(IrTree.Nodes).Concat(module.Globals.Select(other => other.Initializer).OfType<IrExpr>().SelectMany(IrTree.Nodes)).ToList();
+      var elements = nodes.Count(node => node is IrArrayLoad load && Named(load.Array) || node is IrArrayLength length && Named(length.Array))
+        + bodies.SelectMany(IrBodies.Statements).OfType<IrStore>().Count(store => Named(store.Array));
+      return nodes.Count(Named) == elements;
     }
 
     /// <summary>A global of the module as an expression of its type.</summary>

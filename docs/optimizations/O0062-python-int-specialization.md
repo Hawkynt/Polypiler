@@ -99,8 +99,10 @@ where either
   and quotients of such, and what a counted loop gathers, eight times `value = value << 8 | next`; or
 - every read needs their low 64 bits alone, the closure of the mask form, also through another such place.
 
-A shift to the right needs the whole number, so its operand is a word or stays `PlyBigInt`. The round of
-SHA-512 as Cipher writes it, before and after:
+A shift to the right by at most `k` needs `k` bits more than its result ([#4477](https://github.com/Hawkynt/Polypiler/issues/4477)): `(x >> 8n) & 0xFFFFFFFFn` reads
+40 bits of `x`, a word is enough; `(x >> 33n) & 0xFFFFFFFFn` reads 65, `x` stays `PlyBigInt`, as it does where the
+count is not bounded. A constant, a mask, the counter of a loop and the constants every call gives a parameter bound
+a count, and so does a remainder by a constant ([#4487](https://github.com/Hawkynt/Polypiler/issues/4487)): `(i % 8) * 8` is at most 56. The round of SHA-512 as Cipher writes it, before and after:
 
 ```cpp
 PlyBigInt s1 = xor_n(xor_n(rot_r64n(e, 14), rot_r64n(e, 18)), rot_r64n(e, 41));
@@ -112,17 +114,146 @@ std::uint64_t s1 = (rot_r64n(e, 14) ^ rot_r64n(e, 18)) ^ rot_r64n(e, 41);
 std::uint64_t temp2 = s0 + maj;
 ```
 
-`x >> n | x << 64 - n` in `rot_r64n` is `std::rotr(x, n)`. Fields, globals, lists, methods and exported
-functions keep `PlyBigInt`. `--opt none` and `--disable-opt O0062` switch it off.
+`x >> n | x << 64 - n` in `rot_r64n` is `std::rotr(x, n)`. `--opt none` and `--disable-opt O0062` switch it off.
+
+A variable is judged in parts ([#4478](https://github.com/Hawkynt/Polypiler/issues/4478)): writes that reach a common read, through branches and loops, are one part
+(the webs of Chaitin, SIGPLAN 1982). The parts that are words become one variable, the others keep the name:
+
+```cpp
+PlyBigInt x = PlyBigInt(static_cast<std::int64_t>(n)) * ply_big_value;
+std::uint32_t high = static_cast<std::uint32_t>((x >> 64).low() & 4294967295ULL);
+std::uint64_t x_2 = static_cast<std::uint64_t>((x.low() ^ 4660ULL) & 18446744073709551615ULL);
+x_2 = static_cast<std::uint64_t>((x_2 ^ (x_2 >> 29)) & 18446744073709551615ULL);
+```
+
+A variable stays whole where a closure, a `try` or a `switch` names it, where a wide value comes around the loop to
+its first read, and where each read of the word would only make a `PlyBigInt` of it again.
+
+The same rules hold for more places than variables
+([#3748](https://github.com/Hawkynt/Polypiler/issues/3748)):
+
+- **a field** that is private or internal in the source, or whose name begins with an underscore, as JavaScript
+  marks what others leave alone. Its class is no record and has no property for it. Fields of one name are one place;
+- **a global** that is no static field of a class;
+- **a method** that is private, internal or named with an underscore, and neither virtual nor an implementation of
+  an interface nor used as a value: its parameters and its result.
+
+The state of a 64-bit generator, and the step it makes, before and after:
+
+```cpp
+PlyBigInt state{};
+PlyBigInt next();
+
+this->state = PlyBigInt(static_cast<std::uint64_t>((this->state.low() + 11400714819323198485ULL) & ply_c_m));
+return mix(this->state);
+```
+
+```cpp
+std::uint64_t state{};
+std::uint64_t next();
+
+this->state = static_cast<std::uint64_t>((this->state + 11400714819323198485ULL) & ply_c_m);
+return mix_words(this->state);
+```
+
+An exported function keeps its signature. Where the module itself calls it, the calls go to a private copy
+`<name>Words` whose parameters or result are words; so do those of a public method that is not virtual and does not
+use its object. A copy is made only where one of its parameters or its result is a word. A shift by a count is known where a counted loop bounds it: `state | b << i * 8` with a byte `b`
+and `i` below 8 is a word, with `i` below 9 it is none.
+
+An array or a list of words is a `std::vector<std::uint64_t>` also where it goes to another function, into such a
+field or into a global ([#4006](https://github.com/Hawkynt/Polypiler/issues/4006)). All places between which the
+module carries a reference are one group: a number that is no word, stored through one of them, keeps
+`PlyBigInt` for all. The state of SipHash, before and after:
+
+```cpp
+void round(std::vector<PlyBigInt>& v);
+
+ply_at(v, 1) = ply_at(v, 1) ^ ply_at(v, 0);
+```
+
+```cpp
+void round(std::vector<std::uint64_t>& v);
+
+ply_at(v, 1) = ply_at(v, 1) ^ ply_at(v, 0);
+```
+
+A helper every call shares, as `slice` and `fill` of JavaScript are, has a copy for the calls that give it words
+where another one does not. A named constant, an element of a table of constants and `And32(x, 255)` are known to
+be as wide as their values.
+
+An exported function has its copies by the call as well ([#4750](https://github.com/Hawkynt/Polypiler/issues/4750)): a call that
+gives words gets one of words, whatever another exported function passes on from outside. Copies that hold the same
+places as words are one. The round of Kalyna, whose `SetKey_22` takes a key of any numbers, before and after:
+
+```cpp
+std::vector<PlyBigInt> t1 = add_key(msg, std::vector<PlyBigInt>{rw[0], rw[1]});
+t1 = g128(t1, std::vector<PlyBigInt>{ply_at(rw, r), ply_at(rw, r + 1)});
+```
+
+```cpp
+std::array<std::uint64_t, 2> t1 = add_key_words4(msg, std::vector<std::uint64_t>{rw[0], rw[1]});
+t1 = g128_words2(t1, std::vector<std::uint64_t>{ply_at(rw, r), ply_at(rw, r + 1)});
+```
+
+A function of more than 2000 nodes has no copy. Where the copies of a module would pass 40000 nodes together, and for
+methods, a function of at most 200 nodes has one copy for all its calls.
+
+It does not fire where something else can reach the array: a closure, a reference, a loop over the collection, a
+search in it, or a caller of the module. Fields, methods and functions such a caller may name keep their types.
 
 The Go backend does the same with `uint64` and `*big.Int` (`GoBigWords`,
 [#3924](https://github.com/Hawkynt/Polypiler/issues/3924)), and further through lists, parameters that are arrays,
 and methods no other type can see or override; all arrays that may be one object change together. The module calls a
-copy of a public function, `rotR64nWords`, whose own signature stays. A rotation is `bits.RotateLeft64(x, -n)`:
+copy of a public function, `rotR64nWords`, whose own signature stays. Unexported fields and globals are words too
+([#3936](https://github.com/Hawkynt/Polypiler/issues/3936)): the state of a generator is `s0, s1, s2, s3 uint64`.
+An exported method has a copy as well ([#3979](https://github.com/Hawkynt/Polypiler/issues/3979)), unless something else
+than its name may select it, and the public one of the two is a call of the copy
+([#3980](https://github.com/Hawkynt/Polypiler/issues/3980)):
+
+```go
+func (c *City) Mix(v *big.Int) *big.Int {
+	return new(big.Int).SetUint64(c.mixWords(plyBigLow(v)))
+}
+```
+
+It keeps a body of its own where the copy would give another result for a number beyond 64 bits.
+
+A read needs as many low bits as reach its result ([#3944](https://github.com/Hawkynt/Polypiler/issues/3944)): `n` bits of `x >> k` are `n + k` of `x`, and `x & m` needs
+no more of `x` than `m` has. A variable that is assigned again in its own block has a type for each value
+([#3945](https://github.com/Hawkynt/Polypiler/issues/3945)), and the counter of a loop bounds the counts of its shifts
+([#3946](https://github.com/Hawkynt/Polypiler/issues/3946)). It does not fire where the bits needed pass 64, where a
+count may be negative or 64, or where a lambda or a reference sees the variable.
+
+A rotation is `bits.RotateLeft64(x, -n)`:
 
 ```go
 s1 := bits.RotateLeft64(e, -14) ^ bits.RotateLeft64(e, -18) ^ bits.RotateLeft64(e, -41)
 ```
+
+A shift of a word by a count that may be negative, or 64 and more, is no shift of the pass. Where only the low bits
+of the result are read, the writer still needs no `*big.Int` ([#4307](https://github.com/Hawkynt/Polypiler/issues/4307)):
+`(x >> BigInt(n)) & 0xFFn` is `plyShr64(x, n) & 255`, and `x >> n & 255` where `n` is never negative.
+
+What a counted loop gathers may have a name in Go's pass, or come from a function of one operator
+([#4330](https://github.com/Hawkynt/Polypiler/issues/4330)): a variable that is declared with its value and never
+written again has the interval of that value.
+
+```js
+for (let i = 0; i < 8; i++) { const next = And32(b[i], 0xFF); v = (v << 8n) | BigInt(next); }
+```
+
+```go
+for i := int32(0); i < 8; i++ {
+	next := b[i] & 255
+	v = v<<8 | uint64(next)
+}
+```
+
+A `number` that becomes a `BigInt` on the way to a word or a count goes there at once
+([#4329](https://github.com/Hawkynt/Polypiler/issues/4329), `GoNumberConversions`): `x << BigInt(n)` is
+`plyBigLsh(x, plyFloatToInt32Checked(n))`, `BigInt(n) & 0xFFn` is `plyFloatLow64(n) & 255`. Read whole, as in
+`x + BigInt(n)`, it stays a `*big.Int`.
 
 ## When it must not fire
 

@@ -530,7 +530,8 @@ a read or write of a closed file traps `FileClosed`, one its mode does not allow
 `UnsupportedOperation`. The host opens, reads and writes bytes (`IIrHostFile`); the interpreter
 decodes, encodes and translates the text (`IrFileText`), so every host reads the same text. A
 `FixedHost` holds its files in memory: the directory `.`, the directories added to it, and paths
-that may be denied. `tests/fixtures/ir/host/files.json` is the oracle's input: CPython's outcome of
+that may be denied. `/` and the folders above its working directory exist and list the way to it, but
+nothing can be made directly in them, as for a Linux user without rights there (#3801). `tests/fixtures/ir/host/files.json` is the oracle's input: CPython's outcome of
 every step, on a host of each line separator, is sealed beside it, and the interpreter, C# and node
 must give it. C# has the row `host files` in every profile and nests the classes `HostFile` and
 `IoError`; JavaScript has `fs` on the `node` host through `process.getBuiltinModule`; every other
@@ -689,7 +690,7 @@ passes or its backend needs that target's dump or output diff ([pipeline](PIPELI
   time is written, so a function's lines stay as they are when an unrelated function changes.
 - **Nodes** - a statement is a line, the blocks it holds indented by two spaces below it (`if`, `else`,
   `while`, `do`, `for` ... `step`, `switch` with its `case` lines, `try`, `catch`, `finally`, `using`,
-  `foreach`); an expression is its kind, its attributes in brackets and its operands in parentheses:
+  `monitor`, `foreach`); an expression is its kind, its attributes in brackets and its operands in parentheses:
   `Binary[Add i32](%i, Const[i32 1])`. A lambda and a block value write their statements on the lines
   below, closed by `}`.
 - **Types and constants** - types as the IR spells them (`union<i32, str>`, `list<u8>`, `i32?`); an
@@ -764,6 +765,25 @@ never from a declared list. The tree IR has no opcode table, so the mapping live
 | an async function, `IrAwait`, `IrAsync` | `async-await` |
 
 The body of a lambda is walked like the body of its function.
+
+## Monitors and volatile fields
+
+`IrMonitor(Target, Body)` (`Polypiler.Core.IR/Threads`, #2362) is Kotlin's `@Synchronized`, C#'s `lock` and Java's
+`synchronized`: it evaluates the target, an object, enters its monitor, runs the body and leaves the monitor on every way
+out of the body, an exception included. A monitor is re-entrant. `IrField.IsVolatile` and `IrGlobal.IsVolatile` mark a
+field or global whose every load acquires and every store releases (Kotlin's `@Volatile`).
+
+The IR runs on one thread. The verifier requires an object as the target and checks the body as any block; the
+interpreter traps on a `null` target (`NullReference`, as C# and the JVM throw) and otherwise runs the body; it ignores
+the volatile mark. The effect summaries treat a monitor as the worst statement, so nothing moves across it, and
+an access of a volatile field or global as a volatile access of its place ([ADR 0012](../adr/0012-ir-effect-model.md)): a
+read and a write that no pass drops, repeats or forwards. The binary
+module format writes the monitor under its own tag, a volatile field as a bit beside its visibility and a volatile global
+as a byte before its type; a plain field or global keeps the bytes it always had.
+
+A backend states whether it writes threads. C# does (`lock`, `volatile`, `Volatile.Read`/`Write`); for every other target
+`translate` rewrites each monitor as the evaluation of its target followed by its body (`IrThreads.Unlocked`), leaves the
+volatile marks unread and writes the note `single-threaded`, which the manifest of the translation lists as a caveat.
 
 ## Pass contract and invariants
 

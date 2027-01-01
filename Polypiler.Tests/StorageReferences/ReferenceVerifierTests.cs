@@ -74,6 +74,9 @@ public sealed class ReferenceVerifierTests {
     Refused(WithMain([_a, o], new IrDeclare(_a, I32(0)), new IrDeclare(o, Ref(_a))), "the local 'o' is declared out, which only a parameter is");
     Refused(WithMain([r], new IrDeclare(r, Ref(I32(1)))), "the reference local 'r' is bound to a IrConst, which is no place");
     Refused(WithMain([r], new IrDeclare(r, new IrRef(new IrArrayLoad(new IrConstRef(new IrModuleConst("T", IrType.Array(IrType.I32), [1])), I32(0))))), "which is no place");
+    var view = new IrLocal("v", IrType.ReadOnlySpan(IrType.I32));
+    Refused(WithMain([view, r], new IrDeclare(view, new IrIntrinsic(IrIntrinsicOp.ViewOf, view.Type, [new IrNewArray(IrType.Array(IrType.I32), I32(1))])),
+      new IrDeclare(r, Ref(new IrArrayLoad(new IrLocalRef(view), I32(0))))), "the reference local 'r' is bound to a IrArrayLoad, which is no place");
   }
 
   /// <summary>Test design: error, a place of another type and a read-only field bound to be written; a read-only one bound <c>in</c> verifies.</summary>

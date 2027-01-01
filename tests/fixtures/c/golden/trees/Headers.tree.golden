@@ -1,0 +1,341 @@
+(TranslationUnit 11:1
+  (Declaration 11:1
+    (Specifiers 11:1
+      (Struct 11:1 "Packed"
+        (Member 11:17
+          (Specifiers 11:17
+            (TypeSpecifier 11:17 "char")
+          )
+          (Declarator 11:22
+            (Name 11:22 "c")
+          )
+        )
+        (Member 11:25
+          (Specifiers 11:25
+            (TypeSpecifier 11:25 "int")
+          )
+          (Declarator 11:29
+            (Name 11:29 "i")
+          )
+        )
+      )
+    )
+  )
+  (FunctionDefinition 13:1
+    (Specifiers 13:1
+      (TypedefName 13:1 "uint32_t")
+    )
+    (Declarator 13:10
+      (Name 13:10 "checksum")
+      (Function 13:18
+        (Parameter 13:19
+          (Specifiers 13:19
+            (Qualifier 13:19 "const")
+            (TypedefName 13:25 "uint8_t")
+          )
+          (Declarator 13:33
+            (Pointer 13:33)
+            (Name 13:34 "data")
+          )
+        )
+        (Parameter 13:40
+          (Specifiers 13:40
+            (TypedefName 13:40 "size_t")
+          )
+          (Declarator 13:47
+            (Name 13:47 "length")
+          )
+        )
+      )
+    )
+    (Compound 13:55
+      (Declaration 14:3
+        (Specifiers 14:3
+          (TypedefName 14:3 "uint32_t")
+        )
+        (InitDeclarator 14:12
+          (Declarator 14:12
+            (Name 14:12 "sum")
+          )
+          (Integer 14:18 "0")
+        )
+      )
+      (For 15:3
+        (Declaration 15:8
+          (Specifiers 15:8
+            (TypedefName 15:8 "size_t")
+          )
+          (InitDeclarator 15:15
+            (Declarator 15:15
+              (Name 15:15 "i")
+            )
+            (Integer 15:19 "0")
+          )
+        )
+        (Binary 15:24 "<"
+          (Identifier 15:22 "i")
+          (Identifier 15:26 "length")
+        )
+        (Postfix 15:35 "++"
+          (Identifier 15:34 "i")
+        )
+        (ExpressionStatement 16:5
+          (Assignment 16:9 "+="
+            (Identifier 16:5 "sum")
+            (Index 16:16
+              (Identifier 16:12 "data")
+              (Identifier 16:17 "i")
+            )
+          )
+        )
+      )
+      (Return 17:3
+        (Identifier 17:10 "sum")
+      )
+    )
+  )
+  (Declaration 19:1
+    (Specifiers 19:1
+      (StorageClass 19:1 "static")
+      (TypeSpecifier 19:8 "_Bool")
+    )
+    (InitDeclarator 19:13
+      (Declarator 19:13
+        (Name 19:13 "ready")
+      )
+      (Integer 19:21 "true")
+    )
+  )
+  (FunctionDefinition 20:1
+    (Specifiers 20:1
+      (TypeSpecifier 20:1 "int")
+    )
+    (Declarator 20:5
+      (Name 20:5 "sum_all")
+      (Function 20:12
+        (Parameter 20:13
+          (Specifiers 20:13
+            (TypeSpecifier 20:13 "int")
+          )
+          (Declarator 20:17
+            (Name 20:17 "count")
+          )
+        )
+        (Ellipsis 20:24)
+      )
+    )
+    (Compound 20:29
+      (Declaration 21:3
+        (Specifiers 21:3
+          (TypedefName 21:3 "va_list")
+        )
+        (InitDeclarator 21:11
+          (Declarator 21:11
+            (Name 21:11 "args")
+          )
+        )
+      )
+      (ExpressionStatement 22:3
+        (Call 22:11
+          (Identifier 22:3 "va_start")
+          (Identifier 22:12 "args")
+          (Identifier 22:18 "count")
+        )
+      )
+      (Declaration 23:3
+        (Specifiers 23:3
+          (TypeSpecifier 23:3 "int")
+        )
+        (InitDeclarator 23:7
+          (Declarator 23:7
+            (Name 23:7 "total")
+          )
+          (Integer 23:15 "0")
+        )
+      )
+      (For 24:3
+        (Declaration 24:8
+          (Specifiers 24:8
+            (TypeSpecifier 24:8 "int")
+          )
+          (InitDeclarator 24:12
+            (Declarator 24:12
+              (Name 24:12 "i")
+            )
+            (Integer 24:16 "0")
+          )
+        )
+        (Binary 24:21 "<"
+          (Identifier 24:19 "i")
+          (Identifier 24:23 "count")
+        )
+        (Postfix 24:31 "++"
+          (Identifier 24:30 "i")
+        )
+        (ExpressionStatement 25:5
+          (Assignment 25:11 "+="
+            (Identifier 25:5 "total")
+            (VaArg 25:14
+              (Identifier 25:21 "args")
+              (TypeName 25:27
+                (Specifiers 25:27
+                  (TypeSpecifier 25:27 "int")
+                )
+              )
+            )
+          )
+        )
+      )
+      (ExpressionStatement 26:3
+        (Call 26:9
+          (Identifier 26:3 "va_end")
+          (Identifier 26:10 "args")
+        )
+      )
+      (Return 27:3
+        (Identifier 27:10 "total")
+      )
+    )
+  )
+  (Declaration 29:1
+    (Specifiers 29:1
+      (TypedefName 29:1 "size_t")
+    )
+    (InitDeclarator 29:8
+      (Declarator 29:8
+        (Name 29:8 "where")
+      )
+      (Offsetof 29:16
+        (TypeName 29:25
+          (Specifiers 29:25
+            (Struct 29:25 "Packed")
+          )
+        )
+        (MemberDesignator 29:40 "i")
+      )
+    )
+  )
+  (StaticAssert 30:1
+    (Binary 30:32 "=="
+      (SizeofType 30:15
+        (TypeName 30:22
+          (Specifiers 30:22
+            (TypedefName 30:22 "uint16_t")
+          )
+        )
+      )
+      (Integer 30:35 "2")
+    )
+    (String 30:38 "\"two bytes\"")
+  )
+  (FunctionDefinition 31:1
+    (Specifiers 31:1
+      (TypeSpecifier 31:1 "int")
+    )
+    (Declarator 31:5
+      (Name 31:5 "print")
+      (Function 31:10
+        (Parameter 31:11
+          (Specifiers 31:11
+            (TypedefName 31:11 "FILE")
+          )
+          (Declarator 31:16
+            (Pointer 31:16)
+            (Name 31:17 "out")
+          )
+        )
+      )
+    )
+    (Compound 31:22
+      (Declaration 32:3
+        (Specifiers 32:3
+          (TypedefName 32:3 "ptrdiff_t")
+        )
+        (InitDeclarator 32:13
+          (Declarator 32:13
+            (Name 32:13 "gap")
+          )
+          (Integer 32:19 "0")
+        )
+      )
+      (Declaration 33:3
+        (Specifiers 33:3
+          (TypedefName 33:3 "int64_t")
+        )
+        (InitDeclarator 33:11
+          (Declarator 33:11
+            (Name 33:11 "big")
+          )
+          (Identifier 33:17 "INT64_MAX")
+        )
+      )
+      (Declaration 34:3
+        (Specifiers 34:3
+          (TypeSpecifier 34:3 "char")
+        )
+        (InitDeclarator 34:8
+          (Declarator 34:8
+            (Pointer 34:8)
+            (Name 34:9 "copy")
+          )
+          (Call 34:22
+            (Identifier 34:16 "malloc")
+            (Integer 34:23 "4")
+          )
+        )
+      )
+      (If 35:3
+        (Binary 35:20 "||"
+          (Binary 35:12 "=="
+            (Identifier 35:7 "copy")
+            (Identifier 35:15 "NULL")
+          )
+          (Unary 35:23 "!"
+            (Identifier 35:24 "ready")
+          )
+        )
+        (Return 36:5
+          (Identifier 36:12 "EOF")
+        )
+      )
+      (ExpressionStatement 37:3
+        (Call 37:9
+          (Identifier 37:3 "memset")
+          (Identifier 37:10 "copy")
+          (Integer 37:16 "0")
+          (Integer 37:19 "4")
+        )
+      )
+      (ExpressionStatement 38:3
+        (Call 38:7
+          (Identifier 38:3 "free")
+          (Identifier 38:8 "copy")
+        )
+      )
+      (Return 39:3
+        (Call 39:17
+          (Identifier 39:10 "fprintf")
+          (Identifier 39:18 "out")
+          (String 39:23 "\"%d %lld\\n\"")
+          (Cast 39:36
+            (TypeName 39:37
+              (Specifiers 39:37
+                (TypeSpecifier 39:37 "int")
+              )
+            )
+            (Identifier 39:41 "gap")
+          )
+          (Cast 39:46
+            (TypeName 39:47
+              (Specifiers 39:47
+                (TypeSpecifier 39:47 "long")
+                (TypeSpecifier 39:52 "long")
+              )
+            )
+            (Identifier 39:57 "big")
+          )
+        )
+      )
+    )
+  )
+)

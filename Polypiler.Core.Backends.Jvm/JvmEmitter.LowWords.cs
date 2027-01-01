@@ -47,7 +47,7 @@ public static partial class JvmEmitter {
         IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply or IrBinaryOp.And or IrBinaryOp.Or or IrBinaryOp.Xor } binary
           => this.LowWordOf(binary),
         IrBinary { Op: IrBinaryOp.Divide or IrBinaryOp.Remainder } quotient
-          when this.IsInt(quotient.Left) && this.IsInt(quotient.Right) && this.NeverOverflows(IrType.I32, quotient.Left, quotient.Right) => this.LowWordOf(quotient),
+          when this.IsInt(quotient.Left) && this.IsInt(quotient.Right) && this.NeverOverflows(IrType.I32, quotient.Left, quotient.Right) => this.LowQuotient(quotient),
         // Above bit 31 of an int stand copies of its sign, or zeros of a number that has none.
         IrBinary { Op: IrBinaryOp.ShiftRight or IrBinaryOp.ShiftRightLogical, Right: IrConst { Value: var count } } shift
           when this.IsInt(shift.Left) && (shift.Op == IrBinaryOp.ShiftRight || this._bounds.IsNeverNegative(shift.Left))
@@ -67,6 +67,14 @@ public static partial class JvmEmitter {
         return binary.Op == IrBinaryOp.And && right.Value is IrConst { Value: -1 }
           ? left
           : new(new IrBinary(binary.Op, left.Value, right.Value), left.Cuts + right.Cuts);
+      }
+
+      private LowWord LowQuotient(IrBinary quotient) {
+        var low = this.LowWordOf(quotient);
+        if (low.Value is IrBinary narrow)
+          this._dividends.Replace(quotient, narrow);
+
+        return low;
       }
 
       /// <summary>Whether an <c>int</c> holds every value of an integer.</summary>

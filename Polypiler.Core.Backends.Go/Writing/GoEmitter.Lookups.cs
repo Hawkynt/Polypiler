@@ -171,7 +171,7 @@ public static partial class GoEmitter {
     };
 
     /// <summary>Whether a block leaves a map as it is, and the places its map and its key are read from.</summary>
-    private bool Keeps(IrBlock block, KeyTest test, IrLocal? held) => !IrTree.Nodes(block).Any(node => node is IrLambda) && !this.MayChange(block, test.Map.Type, true)
+    private bool Keeps(IrBlock block, KeyTest test, IrLocal? held) => !IrTree.Nodes(block).Any(node => node is IrLambda) && !this.MayChange(block, test.Map.Type, true, false)
       && this.IsLeft(test.Map, block) && this.IsLeft(test.Key, block) && !(held is not null && Writes(block, held));
 
     /// <summary>Whether a block gives no variable, field or global a place is read through another value.</summary>
