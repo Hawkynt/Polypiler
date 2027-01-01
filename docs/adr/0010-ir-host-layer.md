@@ -230,7 +230,7 @@ character above 255: `UnicodeEncodeError`, `die`, a panic, a panic, `IllegalArgu
 `EncoderFallbackException`. Of these only Go reads standard input, as a text file of `latin-1`; the
 others refuse it as before. A C++ string holds a byte for each character already, so its streams are
 written as they were; where the strings of the module are UTF-16 (#4078), a helper writes their
-bytes and throws `std::range_error` above 255. The backends that write no standard stream
+bytes and throws `std::runtime_error` above 255. The backends that write no standard stream
 (PowerBASIC, Kotlin, VBScript, Batch, MSIL and ELF) refuse them.
 
 ## Evidence

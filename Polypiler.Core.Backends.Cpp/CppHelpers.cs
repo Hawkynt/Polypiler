@@ -1540,7 +1540,7 @@ internal static partial class CppHelpers {
         out.reserve(text.size());
         for (const char16_t unit : text) {
           if (unit > 0xFF)
-            throw std::range_error("codec can't encode a character above 255");
+            throw std::runtime_error("codec can't encode a character above 255");
           out.push_back(static_cast<char>(unit));
         }
         return out;

@@ -85,9 +85,23 @@ public sealed class CppHostTests {
       #include <stdexcept>
       int main() {
         host::say(0x89);
-        try { host::say(0x100); } catch (const std::range_error& error) { std::cout << error.what(); }
+        try { host::say(0x100); } catch (const std::runtime_error& error) { std::cout << error.what(); }
       }
       """).Trim(), Is.EqualTo("\u00C9codec can't encode a character above 255"));
+  }
+
+  /// <summary>The error of a character above 255 is the <c>IoError</c> of the files, which a clause for another class in front of it leaves (#3977).</summary>
+  [Test, Category("Slow")]
+  public void ByteStreams_OfWideTexts_ThrowAnIoErrorTheModuleCatches() {
+    var target = CppProfile.Default;
+    var unit = L("unit", IrType.U16);
+    var written = new IrBlock([new IrExprStmt(IrHost.Of(IrHostOp.WriteOutput, new IrIntrinsic(IrIntrinsicOp.StrFromCodeUnit, IrType.String, [R(unit)]))), new IrReturn(I(0))]);
+    var module = new IrModule("Host", [Function("say", IrType.I32, [unit], new IrTry(written, [
+      new IrCatch(IrExceptionClass.ArgumentException, null, null, new IrBlock([new IrReturn(I(1))])),
+      new IrCatch(IrExceptionClass.IoError, null, null, new IrBlock([new IrReturn(I(2))]))
+    ], null))]) { StandardStreams = IrTextEncoding.Latin1 };
+    var program = "#include \"host.hpp\"\n#include <iostream>\nint main() { const auto fine = host::say(0x41); const auto wide = host::say(0x100); std::cout << fine << wide; }\n";
+    Assert.That(CompileAndRun(Legalize(module, target), target, program).Trim(), Is.EqualTo("A02"));
   }
 
   /// <summary>A constant that is only written is UTF-8 in a narrow string (#4078), but a byte stream refuses its units above 255 (#3977).</summary>
