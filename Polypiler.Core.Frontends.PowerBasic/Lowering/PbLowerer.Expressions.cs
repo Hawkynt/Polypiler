@@ -663,17 +663,22 @@ internal sealed partial class PbLowerer {
   /// other assignment.
   /// </summary>
   private PbCallStatement? ConstructorOf(PbAssign assign) {
-    var (name, arguments) = assign.Value switch {
-      PbCall { Target: PbName { Suffix: "" } called } call => (called.Name, call.Arguments),
-      _ => (null, (IReadOnlyList<PbExpr>)[])
-    };
-    if (name is null || this.RecordPlace(assign.Target)?.Type.Record is not { } record || !record.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+    if (this.ConstructedBy(assign.Value) is not { } record || this.OperandType(assign.Target)?.Record != record)
       return null;
-    var constructor = record.Name + "." + record.Name;
-    return this.ProcedureOf(constructor) is { IsFunction: false, Source.Member: not null }
-      ? new(constructor, "", [assign.Target, .. arguments], assign.At)
+    return this.HasConstructor(record)
+      ? new(ConstructorName(record), "", [assign.Target, .. ((PbCall)assign.Value).Arguments], assign.At)
       : throw this.Unresolved(assign.At, $"TYPE {record.Name} has no constructor (a member SUB {record.Name})");
   }
+
+  /// <summary>The <c>TYPE</c> a value <c>Type(args)</c> constructs, <see langword="null"/> for any other value: an array or a procedure of that name is what it names.</summary>
+  private PbRecord? ConstructedBy(PbExpr value)
+    => this.Pb36 && value is PbCall { Target: PbName { Suffix: "" } called } && this.ProcedureOf(called.Name) is null && this.ArrayOf(called.Name, "") is null
+      ? this._records.GetValueOrDefault(called.Name)
+      : null;
+
+  private static string ConstructorName(PbRecord record) => record.Name + "." + record.Name;
+
+  private bool HasConstructor(PbRecord record) => this.ProcedureOf(ConstructorName(record)) is { IsFunction: false, Source.Member: not null };
 
   /// <summary>
   /// What <c>FIELD</c> stands for inside a pb36 property accessor (#4178): the hidden field of <c>THIS</c> that keeps

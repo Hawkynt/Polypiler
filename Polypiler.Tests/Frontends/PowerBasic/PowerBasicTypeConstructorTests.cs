@@ -48,6 +48,12 @@ public sealed class PowerBasicTypeConstructorTests {
   [TestCase("TYPE Res\n  Handle AS LONG\n  SUB Res(BYVAL h AS LONG)\n    THIS.Handle = h\n  END SUB\n  SUB Dispose()\n    PRINT \"disposed\"; THIS.Handle\n  END SUB\nEND TYPE\nUSING r = Res(7)\nPRINT \"main\"; r.Handle\n", "main 7\ndisposed 7")]
   [TestCase("TYPE Res\n  Handle AS LONG\n  SUB Res(BYVAL h AS LONG)\n    THIS.Handle = h\n  END SUB\n  SUB Dispose()\n    PRINT \"disposed\"; THIS.Handle\n  END SUB\nEND TYPE\nSUB Work()\n  USING r = Res(5)\n  PRINT \"before\"\n  ERROR 9\nEND SUB\nON ERROR GOTO h\nWork\nPRINT \"back\"\nEND\nh:\nPRINT \"err\"; ERR\nRESUME NEXT\n", "before\ndisposed 5\nerr 9\nback")]
   [TestCase("TYPE Res\n  Handle AS LONG\n  SUB Res(BYVAL h AS LONG)\n    THIS.Handle = h\n  END SUB\n  SUB Dispose()\n    PRINT \"disposed\"; THIS.Handle\n  END SUB\nEND TYPE\nSUB Work()\n  PRINT \"start\"\n  USING r = Res(8)\nEND SUB\nWork\nPRINT \"main\"\n", "start\ndisposed 8\nmain")]
+  [TestCase("TYPE Res\n  Handle AS LONG\n  SUB Res(BYVAL h AS LONG)\n    THIS.Handle = h\n  END SUB\nEND TYPE\nSUB Work()\n  DIM r = Res(42)\n  DIM s = Res(43)\n  PRINT r.Handle; s.Handle\nEND SUB\nWork\nDIM a = Res(1)\nDIM b = Res(2)\nPRINT a.Handle; b.Handle\n", " 42  43\n 1  2")]
+  [TestCase("TYPE Res\n  Handle AS LONG\n  SUB Res(BYVAL h AS LONG)\n    THIS.Handle = h\n  END SUB\nEND TYPE\nDIM r AS Res = Res(5)\nPRINT r.Handle\n", " 5")]
+  [TestCase("TYPE P\n  x AS LONG\n  SUB P(n AS LONG)\n    THIS.x = n\n    n = n + 1\n  END SUB\nEND TYPE\nSUB S(k AS LONG)\n  DIM q = P(k)\n  PRINT q.x;\nEND SUB\nDIM m AS LONG\nm = 7\nS m\nPRINT m\n", " 7  8")]
+  [TestCase("TYPE Res\n  Handle AS LONG\n  SUB Res(BYVAL h AS LONG)\n    THIS.Handle = h\n  END SUB\nEND TYPE\nDIM a = Res(1), b = Res(2)\nPRINT a.Handle; b.Handle\n", " 1  2")]
+  [TestCase("TYPE Z\n  n AS INTEGER\n  SUB Z()\n    THIS.n = 5\n  END SUB\nEND TYPE\nDIM a = Z()\nPRINT a.n\n", " 5")]
+  [TestCase("TYPE P\n  x AS LONG\n  PROPERTY Size AS LONG\n  SUB P(BYVAL n AS LONG)\n    THIS.Size = n * 2\n  END SUB\n  SUB Dispose()\n    PRINT THIS.Size\n  END SUB\nEND TYPE\nSUB W()\n  USING q = P(4)\n  q.Size = q.Size + 1\nEND SUB\nW\n", " 9")]
   public void AConstructorOrUsing_Runs(string program, string expected)
     => Assert.That(Run(program), Is.EqualTo(expected));
 
@@ -62,6 +68,10 @@ public sealed class PowerBasicTypeConstructorTests {
   [TestCase("TYPE Point\n  x AS LONG\n  y AS LONG\nEND TYPE\nDIM p AS Point\np = Point(3, 4)\n", "TYPE Point has no constructor (a member SUB Point)")]
   [TestCase("TYPE Point\n  x AS LONG\n  SUB Point(BYVAL px AS LONG)\n    THIS.x = px\n  END SUB\nEND TYPE\nDIM p AS Point\np = Point(3, 4)\n", "Point.Point")]
   [TestCase("TYPE Point\n  x AS LONG\n  SUB Point(BYVAL px AS LONG)\n    THIS.x = px\n  END SUB\nEND TYPE\nDIM p AS Point\nDIM n AS LONG\nn = Point(3)\n", "")]
+  [TestCase("TYPE P\n  x AS LONG\nEND TYPE\nDIM q = P(3)\n", "TYPE P has no constructor (a member SUB P): write DIM q AS P")]
+  [TestCase("TYPE Res\n  Handle AS LONG\n  SUB Res(BYVAL h AS LONG)\n    THIS.Handle = h\n  END SUB\nEND TYPE\nDIM a = Res(1, 2)\n", "'Res.Res' takes 1 argument(s), not 2")]
+  [TestCase("TYPE Res\n  Handle AS LONG\n  SUB Res(BYVAL h AS LONG)\n    THIS.Handle = h\n  END SUB\nEND TYPE\nDIM a = Res(3)\nDIM a = Res(4)\n", "the variable 'a' is already declared")]
+  [TestCase("TYPE Res\n  Handle AS LONG\n  SUB Res(BYVAL h AS LONG)\n    THIS.Handle = h\n  END SUB\nEND TYPE\nDIM n AS LONG = Res(3)\n", "Res")]
   public void AWrongConstructorOrUsing_IsRefused(string program, string message)
     => AssertRefused(program, "pb36", message);
 
