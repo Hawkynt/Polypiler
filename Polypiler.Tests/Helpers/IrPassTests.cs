@@ -477,6 +477,28 @@ public sealed class IrPassTests {
   }
 
   /// <summary>
+  /// What a fold leaves is folded in the same run, so a second run changes nothing (#3526): a chain of three wraps, a wrap of a value of its
+  /// own type, and the mask under <c>(byte)((int)(x >>> n) &amp; 255)</c>, which goes and leaves a wrap under a narrower wrap.
+  /// </summary>
+  [Test]
+  public void Folding_SettlesInOneRun() {
+    var word = new IrConvert(IrType.U32, X);
+    var chain = new IrConvert(IrType.U8, new IrConvert(IrType.U32, new IrConvert(IrType.I64, word)));
+    var back = new IrConvert(IrType.I32, new IrConvert(IrType.U32, new IrConvert(IrType.I64, X)));
+    var masked = new IrConvert(IrType.U8, Op(IrBinaryOp.And, new IrConvert(IrType.I32, new IrBinary(IrBinaryOp.ShiftRightLogical, word, Int(3))), Int(255)));
+    foreach (var (expression, folded) in new (IrExpr, IrExpr)[] {
+      (chain, new IrConvert(IrType.U8, X)), (back, X), (masked, new IrConvert(IrType.U8, new IrBinary(IrBinaryOp.ShiftRightLogical, word, Int(3))))
+    }) {
+      var before = Module(Block(new IrReturn(expression.Type == IrType.I32 ? expression : new IrConvert(IrType.I32, expression))), Block(new IrReturn(P)));
+      var (once, applied) = Run(new O0001ConstantFolding(), before);
+      Assert.That(applied, Is.Not.Empty);
+      Assert.That(IrTree.Nodes(once.Functions[0].Body), Has.Some.EqualTo(folded));
+      Assert.That(Run(new O0001ConstantFolding(), once).Applied, Is.Empty);
+      SameOutcomes(before, once, 0, 1, -1, 255, 256, 2047, 2048, int.MinValue, int.MaxValue);
+    }
+  }
+
+  /// <summary>
   /// The wrap of &amp;, | and ^ goes through to the operands and drops their own wraps (#3648): u32(xor_i32(i32(a), i32(b)))
   /// of two u32 is xor_u32(a, b), a constant operand is wrapped; shifts, arithmetic, another width and enums stay.
   /// </summary>

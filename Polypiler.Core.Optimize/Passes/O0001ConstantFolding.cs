@@ -52,7 +52,7 @@ public sealed class O0001ConstantFolding : IIrPass {
       var statement = block.Statements[index];
       var folds = 0;
       var mapped = IrPassSupport.Map(statement, expression => {
-        var result = IrShape.Map(expression, node => Fold(node) is { } value ? Count(value) : null);
+        var result = IrShape.Map(expression, node => Settled(node) is { } value ? Count(value) : null);
         return result;
 
         IrExpr Count(IrExpr value) {
@@ -75,6 +75,18 @@ public sealed class O0001ConstantFolding : IIrPass {
   private static bool Same(IrStmt mapped, IrStmt statement)
     => IrTree.Blocks(mapped).Zip(IrTree.Blocks(statement)).All(pair => ReferenceEquals(pair.First, pair.Second))
       && IrTree.Expressions(mapped).Zip(IrTree.Expressions(statement)).All(pair => ReferenceEquals(pair.First, pair.Second));
+
+  /// <summary>
+  /// What a node folds to once nothing folds its result further: a mask that goes may leave a wrap under a wrap, and a pass that stopped
+  /// there would change its own output when it runs again (#3526). <see langword="null"/> to keep the node.
+  /// </summary>
+  private static IrExpr? Settled(IrExpr node) {
+    var settled = Fold(node);
+    while (settled is not null && Fold(settled) is { } further)
+      settled = further;
+
+    return settled;
+  }
 
   /// <summary>What a node, its operands folded already, folds to.</summary>
   /// <param name="node">The node.</param>
