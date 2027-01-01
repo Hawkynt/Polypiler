@@ -266,7 +266,7 @@ Feature: C++ computes the 64-bit words of BigInt in std::uint64_t
       | cpp/cpp20 |
       | cpp/cpp23 |
 
-  Scenario: A ninth byte keeps the number
+  Scenario: A ninth byte a loop shifts out of the number keeps it
     Given the word module "export function f(n) { const x = BigInt(n | 0) * 0x9E3779B97F4A7C15F39Cn; const v = [x, x * x - 5n]; let r = 0; for (let i = 0; i < v.length; ++i) { let w = v[i]; for (let j = 0; j < 9; ++j) { r = (r * 31 + Number(w & 0xFFn)) | 0; w = w >> 8n; } } return r; }"
     When the word module is translated to C++ with "--profile cpp/cpp20"
     Then the word C++ contains "for (PlyBigInt w : v)"
