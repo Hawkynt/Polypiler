@@ -33,16 +33,15 @@ internal sealed class CppTables {
       if (global.Initializer is { } initializer)
         uses.Add(IrTree.Nodes(initializer));
 
+    uses.AddReplaced(Replaced(module));
     var references = module.Functions.Select(function => this.AddFunction(function, uses)).ToList();
     foreach (var constant in module.Constants)
       if (constant.Type.IsArray && IsNumber(constant.Type.Element!) && uses.OnlyRead(constant))
         this._ofModule[constant] = [constant.Values.Count];
     // A static field is declared in the header, whose types stay as they are.
     var fields = module.Types.OfType<IrClassType>().SelectMany(type => type.StaticFields).ToHashSet<object>(ReferenceEqualityComparer.Instance);
-    // A global a statement replaces (#3938, #4017) holds another array afterwards: no table, whatever reads it.
-    var replaced = IrReplacedGlobals.Of(module);
     foreach (var global in module.Globals)
-      if (!fields.Contains(global) && !replaced.Contains(global.Name) && Lengths(global.Initializer) is { } lengths && uses.OnlyRead(global))
+      if (!fields.Contains(global) && Lengths(global.Initializer) is { } lengths && uses.OnlyRead(global))
         this._ofModule[global] = lengths;
 
     foreach (var (function, local, row) in references.SelectMany(found => found))
@@ -156,6 +155,13 @@ internal sealed class CppTables {
     return references;
   }
 
+  /// <summary>The globals of a module a statement gives another array (#3938) or list.</summary>
+  /// <param name="module">The module.</param>
+  internal static IReadOnlyList<IrGlobal> Replaced(IrModule module) {
+    var names = IrReplacedGlobals.AllAssignments(module).Where(assign => assign.Global.Type is { IsArray: true } or { IsList: true }).Select(assign => assign.Global.Name).ToHashSet(StringComparer.Ordinal);
+    return [.. module.Globals.Where(global => names.Contains(global.Name))];
+  }
+
   /// <summary>The statements of a block and of the blocks in it, those of a lambda aside.</summary>
   internal static IEnumerable<IrStmt> Statements(IrBlock block)
     => block.Statements.SelectMany(statement => statement is IrBlock inner ? Statements(inner) : IrTree.Blocks(statement).SelectMany(Statements).Prepend(statement));
@@ -198,6 +204,15 @@ internal sealed class CppTables {
         if (node is IrRef passed)
           this.Count(LoadedFrom(passed.Place), 0, -1);
       }
+    }
+
+    /// <summary>
+    /// Counts each global a statement replaces (<see cref="Replaced"/>) as named without a read: it holds another array afterwards, so it
+    /// is no table, and a variable given it before keeps the old one (#4017).
+    /// </summary>
+    public void AddReplaced(IEnumerable<IrGlobal> replaced) {
+      foreach (var global in replaced)
+        this.Add(global, 1, 0);
     }
 
     /// <summary>Counts a variable that is a reference to a row, and only read, as a read of it.</summary>
