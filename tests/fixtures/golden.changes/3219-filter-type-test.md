@@ -1,0 +1,2 @@
+- tests/fixtures/backend/golden/exceptions/Filters.cs.csharp.golden: recorded with GoldenOutputRecorder for the new prototype fixture exceptions/Filters of #3219 (source: the emitters at the head of this branch, checked by the C# compiler and .NET in the acceptance tests)
+- tests/fixtures/backend/golden/exceptions/Filters.cs.javascript.golden: recorded with GoldenOutputRecorder for the new prototype fixture exceptions/Filters of #3219 (source: the emitters at the head of this branch, checked by node and .NET in the acceptance tests)
