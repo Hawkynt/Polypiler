@@ -72,7 +72,7 @@ public static partial class JvmEmitter {
 
       /// <summary>The smaller of what holds in the whole method and in front of the statement.</summary>
       private ulong? LargestDividend(IrBinary remainder)
-        => (this._bounds.Of(remainder.Left), this._dividends.Of(remainder)) is ({ } everywhere, { } here) ? Math.Min(everywhere, here) : this._bounds.Of(remainder.Left) ?? this._dividends.Of(remainder);
+        => (this._bounds.Of(remainder.Left), this._dividends.Of(remainder)) is (ulong everywhere, ulong here) ? Math.Min(everywhere, here) : this._bounds.Of(remainder.Left) ?? this._dividends.Of(remainder);
 
     }
 
