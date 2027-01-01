@@ -130,10 +130,10 @@ public static partial class KatCpp {
     var cases = new StringBuilder();
     foreach (var name in _called.Concat(names).Distinct(StringComparer.Ordinal)) {
       var member = Member(name);
-      cases.Append(CultureInfo.InvariantCulture, $"  if (name == {Literal(name)})\n    return function(Named<{member}, {Member("set_" + name)}, {Member("get_" + name)}, {member}, {Second(name)}>{{}});\n");
+      cases.Append(CultureInfo.InvariantCulture, $"  if (name == {Literal(name)})\n    return function(Named<{member}, {Member("set_" + name)}, {Member("get_" + name)}, {member}, {Member($"set_{name}_number")}, {Second(name)}>{{}});\n");
     }
 
-    source.Append("\ntemplate <class F>\nvoid with_members(std::string_view name, F&& function) {\n").Append(cases).Append("  function(Named<NoMember, NoMember, NoMember, NoMember, NoMember>{});\n}\n\n");
+    source.Append("\ntemplate <class F>\nvoid with_members(std::string_view name, F&& function) {\n").Append(cases).Append("  function(Named<NoMember, NoMember, NoMember, NoMember, NoMember, NoMember>{});\n}\n\n");
     source.Append("template <class F>\nvoid with_globals(F&& function) {\n").Append(string.Concat(variables.Select(variable => $"  function({variable});\n"))).Append("}\n\n");
     source.Append("using Classes = List<").AppendJoin(", ", classes).Append(">;\n\n");
     source.Append("template <class S>\nObject object_from(const std::shared_ptr<S>& pointer) {\n  return object_among(pointer, Classes{});\n}\n\n");

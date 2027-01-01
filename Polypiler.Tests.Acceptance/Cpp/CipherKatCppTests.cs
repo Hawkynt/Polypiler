@@ -171,6 +171,23 @@ public sealed class CipherKatCppTests {
     Assert.That((result.Stage, result.Failures), Is.EqualTo((KatStage.Ran, failure is null ? new List<string>() : [failure])), result.Reason);
   }
 
+  /// <summary>A Number goes to the method a setter of a BigInt has for it, any other kind where it went, down to the refusal (#4913).</summary>
+  [TestCase("number", "17", "ef", null)]
+  [TestCase("bigint", "\"17\"", "ee", null)]
+  [TestCase("bool", "true", "ff", "XorSum-0 #2: a recorded value of the kind 'bool' cannot be given as int32_t")]
+  [RequiresToolchain("gcc")]
+  public void Property_WithAMethodForANumber_IsSetThroughItByANumberAlone(string kind, string value, string expected, string? failure) {
+    var goldens = Path.Combine(this._work, "goldens", "checksum");
+    Directory.CreateDirectory(goldens);
+    var golden = File.ReadAllText(Path.Combine(Mini, "goldens", "checksum", "xorsum.kat.json"));
+    var step = $"{{\"set\":\"width\",\"value\":{{\"t\":\"{kind}\",\"v\":{value}}}}}";
+    const string called = """{"call":"setKey","args":[{"t":"number","v":16}]}""";
+    Assert.That(golden, Does.Contain(called).And.Contain("\"v\":\"ef\""));
+    File.WriteAllText(Path.Combine(goldens, "xorsum.kat.json"), golden.Replace(called, step, StringComparison.Ordinal).Replace("\"v\":\"ef\"", $"\"v\":\"{expected}\"", StringComparison.Ordinal));
+    var result = this.Check(Path.GetDirectoryName(goldens)!, Replacing("xorsum.hpp", "  void set_key(std::int32_t key);\n", "  void set_key(std::int32_t key);\n  void set_width(std::int32_t bits) { this->width = bits; }\n  void set_width_number(double bits) { this->key = static_cast<std::int32_t>(bits) - 1; }\n"));
+    Assert.That((result.Stage, result.Failures), Is.EqualTo((KatStage.Ran, failure is null ? new List<string>() : [failure])), result.Reason);
+  }
+
   private const string RegistryType = "std::vector<std::shared_ptr<Algorithm>>";
 
   /// <summary>The registry of a translation that shares its lists stands behind a pointer (#3206).</summary>
