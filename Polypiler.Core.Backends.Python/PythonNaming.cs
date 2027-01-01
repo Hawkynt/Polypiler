@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using Polypiler.Core.IR;
 
 namespace Polypiler.Core.Backends.Python;
 
@@ -102,12 +103,26 @@ public static class PythonNaming {
   /// <summary>The Python name of a constant of the module: UPPER_SNAKE_CASE behind a leading underscore.</summary>
   /// <param name="name">The name in the IR.</param>
   /// <returns>The name.</returns>
-  public static string Constant(string name) => "_" + Usable(Snake(name).Trim('_').ToUpperInvariant() is { Length: > 0 } upper ? upper : "CONSTANT");
+  public static string Constant(string name, bool isPublic = false) => (isPublic ? "" : "_") + Usable(Snake(name).Trim('_').ToUpperInvariant() is { Length: > 0 } upper ? upper : "CONSTANT");
 
   /// <summary>The Python name of a global of the module: snake_case behind a leading underscore.</summary>
   /// <param name="name">The name in the IR.</param>
   /// <returns>The name.</returns>
   public static string Global(string name) => "_" + Usable(Snake(name).Trim('_') is { Length: > 0 } snake ? snake : "state");
+
+  /// <summary>
+  /// The Python name of a global of the module: one the source exports has no leading underscore (#3783), in capitals where nothing writes it
+  /// after its initializer or it holds an array, as a constant of a module is written, and in snake_case where the module changes it.
+  /// </summary>
+  /// <param name="global">The global in the IR.</param>
+  /// <returns>The name.</returns>
+  public static string Global(IrGlobal global) {
+    ArgumentNullException.ThrowIfNull(global);
+    if (!global.IsPublic)
+      return Global(global.Name);
+
+    return global.Mutability != IrGlobalMutability.Mutable || global.Type.IsArray ? Constant(global.Name, true) : Usable(Snake(global.Name).Trim('_') is { Length: > 0 } snake ? snake : "state");
+  }
 
   /// <summary>The Python name of a parameter or local: snake_case, made usable.</summary>
   /// <param name="name">The name in the IR.</param>

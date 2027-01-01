@@ -106,7 +106,7 @@ public sealed class RecognitionSpecFamilyTests {
 
   // The seed: one document per rule of the prototype
 
-  /// <summary>The rules this family specifies: those of its blocks. O0627, O0632 and O0633 run in the same pipeline under numbers outside them.</summary>
+  /// <summary>The rules this family specifies: those of its blocks. O0613, O0615, O0625, O0627, O0628, O0632 and O0633 run in the same pipeline under numbers outside them.</summary>
   private static IEnumerable<IrRule> Specified => RuleTable.Default.Rules.Where(rule => RecognitionSpecFamily.InBlock(rule.Id));
 
   [Test]

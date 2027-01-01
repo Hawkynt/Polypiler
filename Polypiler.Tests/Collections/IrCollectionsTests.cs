@@ -75,8 +75,8 @@ public sealed class IrCollectionsTests {
   }
 
   /// <summary>
-  /// A list holds optional numbers (#2676) - of every width, and of both missing values - but no optional of anything else, and
-  /// neither a map nor a set holds one.
+  /// A list holds optional numbers (#2676) - of every width, and of both missing values - but no optional of anything else. A
+  /// map has none as a value; a set has one of a key that is no floating-point number, with null for its absence (#4345).
   /// </summary>
   [TestCase("u8", true), TestCase("i32", true), TestCase("f64", true), TestCase("u8 both", true), TestCase("bool", false), TestCase("str", false)]
   public void ListOfOptionals_HoldsNumbersOnly(string underlying, bool holds) {
@@ -90,7 +90,7 @@ public sealed class IrCollectionsTests {
     };
     Assert.That(IrType.List(type).IsStorable, Is.EqualTo(holds));
     Assert.That(IrType.Map(IrType.I32, type, MapOrder.Insertion).IsStorable, Is.False);
-    Assert.That(IrType.Set(type, MapOrder.Insertion).IsStorable, Is.False);
+    Assert.That(IrType.Set(type, MapOrder.Insertion).IsStorable, Is.EqualTo(underlying is not ("f64" or "u8 both")));
   }
 
   [Test]

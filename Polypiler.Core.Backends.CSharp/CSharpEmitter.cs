@@ -759,7 +759,7 @@ public static partial class CSharpEmitter {
         .Concat(type.Properties.Select(property => property.Name)).Contains(this.ClassName)) ? "global::" + this._class : this._class;
       this.NestTypes();
       // The nested classes of the collections give way to every name of the module and its helpers.
-      this._nested = Names([CSharpCollectionClasses.KeyedSlotsName, CSharpCollectionClasses.JavaSlotsName, CSharpCollectionClasses.FloatKeysName, CSharpCollectionClasses.SingleKeysName, CSharpCollectionClasses.AssertionExceptionName, CSharpCollectionClasses.UninitializedName, CSharpCollectionClasses.VariantDateName, CSharpCollectionClasses.VariantBoxName, CSharpHostFiles.HostFileName, CSharpHostFiles.IoErrorName, CSharpHostFiles.HostStreamsName, CSharpHostFiles.HostClockName, CSharpHostFiles.HostRandomName, CSharpHostFiles.HostSecureRandomName, CSharpXml.TreeName, CSharpHostFiles.HostDigestName],
+      this._nested = Names([CSharpCollectionClasses.KeyedSlotsName, CSharpCollectionClasses.JavaSlotsName, CSharpCollectionClasses.NullableKeysName, CSharpCollectionClasses.FloatKeysName, CSharpCollectionClasses.SingleKeysName, CSharpCollectionClasses.AssertionExceptionName, CSharpCollectionClasses.UninitializedName, CSharpCollectionClasses.VariantDateName, CSharpCollectionClasses.VariantBoxName, CSharpHostFiles.HostFileName, CSharpHostFiles.IoErrorName, CSharpHostFiles.HostStreamsName, CSharpHostFiles.HostClockName, CSharpHostFiles.HostRandomName, CSharpHostFiles.HostSecureRandomName, CSharpXml.TreeName, CSharpHostFiles.HostDigestName],
         [.. this._taken, .. this._typeNames.Values, .. this._nestedNames.Values.Select(name => name.TrimStart('@'))]);
     }
 
@@ -840,7 +840,7 @@ public static partial class CSharpEmitter {
       // The regular expressions come before the variables of the module, whose initializers may test them: static fields start in the order they stand.
       members.AddRange(this.RegexFields());
       foreach (var global in this._module.Globals.Where(global => !this.IsOwned(global)))
-        members.Add(this.Global(global));
+        members.Add(this.Exported(global));
 
       // The classes are written first: the names of their variables are settled before those of the static class.
       var classes = this.Classes();

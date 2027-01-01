@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection.Metadata;
+using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Polypiler.Core.IR;
@@ -275,9 +276,10 @@ public static class CSharpFrontend {
 
   /// <summary>The files as the compiler reads them, with the usings of all of them in a file behind them, and the parts of .NET they may name.</summary>
   internal static CSharpCompilation Compilation(IReadOnlyList<CSharpSource> files, IReadOnlyList<string> usings, CSharpImportOptions options, LanguageVersion language) {
-    var trees = (usings.Count == 0 ? files : [.. files, SourceFiles.Global(usings)])
-      .AsParallel().AsOrdered().Select(file => CSharpSyntaxTree.ParseText(file.Text, new CSharpParseOptions(language, preprocessorSymbols: file.Symbols), file.Path))
-      .ToList();
+    var parsed = usings.Count == 0 ? files : [.. files, SourceFiles.Global(usings)];
+    var trees = new SyntaxTree[parsed.Count];
+    // A loop its caller works in too: a parallel query would only wait, and many imports at once then hold every thread of the pool.
+    Parallel.For(0, trees.Length, index => trees[index] = CSharpSyntaxTree.ParseText(parsed[index].Text, new CSharpParseOptions(language, preprocessorSymbols: parsed[index].Symbols), parsed[index].Path));
     var needsHttp = usings.Any(used => used.Contains("System.Net.Http", StringComparison.Ordinal));
     var needsLinq = needsHttp || usings.Concat(files.Select(file => file.Text)).Any(text => text.Contains("Linq", StringComparison.Ordinal));
     var needsConsole = files.Any(file => file.Text.Contains("Console", StringComparison.Ordinal));

@@ -114,6 +114,7 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY0171](PLY0171.md) | error | 4 (InvalidSource) | `'<operation>' transfers <type> elements through a stream of <type>` | #378 |
 | [PLY0172](PLY0172.md) | error | 70 (InternalError) | `'<operation>' mixes strings of <encoding> and <encoding>; transcode first` | IR-STRING |
 | [PLY0173](PLY0173.md) | error | 70 (InternalError) | `string constant is not well-formed <encoding> at code unit <index>` | IR-STRING |
+| [PLY0174](PLY0174.md) | error | 3 (UnsupportedConstruct) | `the replaced array global <name> cannot be written by the <backend> backend yet` | #3938 |
 
 ## PLY0200–PLY0299 · types
 
@@ -230,6 +231,7 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY1105](PLY1105.md) | error | 3 (UnsupportedConstruct) | `<reason>` | PROTOTYPE |
 | [PLY1106](PLY1106.md) | error | 3 (UnsupportedConstruct) | `<reason>` | PROTOTYPE |
 | [PLY1107](PLY1107.md) | error | 3 (UnsupportedConstruct) | `a thrown value that is not an Error reaches <place>, which observes it` | #1323 |
+| [PLY1108](PLY1108.md) | warning | — (3 with --strict) | `export '<key>' is not part of the translation` | #3783 |
 | [PLY1109](PLY1109.md) | warning | — (3 with --strict) | `<write> of '<array>', into which outside code may pass a frozen Array: the frozen case is not enforced on this target` | #3753 |
 | [PLY1152](PLY1152.md) | error | 3 (UnsupportedConstruct) | `'<operation>' cannot be expressed in JavaScript profile '<profile>'` | PROTOTYPE |
 | [PLY1191](PLY1191.md) | error | 6 (TargetBuildFailure) | `node rejected the input: <file>:<line>: SyntaxError: <text>` | #234 |

@@ -21,7 +21,7 @@ public static partial class PerlEmitter {
         IrStrConst str => PerlNaming.StringLiteral(str.Value),
         IrConstRef constRef => "$" + this._constNames[constRef.Constant],
         IrLocalRef localRef => this.LocalName(localRef.Local),
-        IrGlobalRef globalRef => "$" + this._globalNames[globalRef.Global],
+        IrGlobalRef globalRef => this.ReadGlobal(globalRef),
         IrUnary unary => this.EmitUnary(unary),
         IrBinary binary => this.EmitBinary(binary),
         IrConvert convert => this.EmitConvert(convert),
@@ -144,6 +144,9 @@ public static partial class PerlEmitter {
       if (this.TryEmitWrapped(binary) is { } wrapped)
         return wrapped;
 
+      if (this.IsOneIntegerTwice(binary))
+        return "1";
+
       if (TryComparisonOperator(binary.Op, out var cmp))
         return $"(({this.EmitComparison(binary, cmp)}) ? 1 : 0)";
 
@@ -178,6 +181,17 @@ public static partial class PerlEmitter {
         return BindBinary(left, right, this.EmitIntegerBinary(binary, type, "$_l", "$_r"));
       return this.EmitIntegerBinary(binary, type, left, right);
     }
+
+    /// <summary>
+    /// Whether an equality compares an integer with itself (#3526): the NaN test of a computed index, <c>(int)(t + 1) == t + 1</c>, whose
+    /// two sides are the same Perl where the range analysis leaves the wrap out. A side that may trap still runs.
+    /// </summary>
+    private bool IsOneIntegerTwice(IrBinary binary)
+      => binary.Op == IrBinaryOp.Equal && HoldsInteger(binary.Left) && HoldsInteger(binary.Right)
+        && IrPurity.IsPure(binary.Left) && IrPurity.IsPure(binary.Right) && this.EmitExpr(binary.Left) == this.EmitExpr(binary.Right);
+
+    /// <summary>Whether a value is an integer, or a double made from one: never NaN.</summary>
+    private static bool HoldsInteger(IrExpr value) => value.Type.IsInteger || value is IrConvert { Type.IsFloat: true, Operand.Type.IsInteger: true };
 
     /// <summary>
     /// Whether an expression holds an operator that <c>use integer</c> would change: one on floats or
@@ -305,12 +319,14 @@ public static partial class PerlEmitter {
 
     private bool ArithmeticFits(IrBinary binary) {
       var type = binary.Type.Integral;
-      if (type.IsLong || this._ranges is null)
+      // perl adds, subtracts and multiplies exactly up to 2^53 whether its operands are integers or doubles, so an i64 within that
+      // needs no use integer either (#3526); an unsigned 64-bit integer does, perl's IV being signed.
+      if (type.Representation == IrType.U64 || this._ranges is null)
         return false;
 
-      var target = ValueRange.Of(type);
-      var left = this.RangeAt(binary.Left, target);
-      var right = this.RangeAt(binary.Right, target);
+      var target = type.IsLong ? new ValueRange(-(Int128)ExactIntegers, (Int128)ExactIntegers) : ValueRange.Of(type);
+      var left = this.RangeAt(binary.Left, ValueRange.Of(type));
+      var right = this.RangeAt(binary.Right, ValueRange.Of(type));
       if (left.IsEmpty || right.IsEmpty)
         return false;
 
@@ -345,7 +361,8 @@ public static partial class PerlEmitter {
       var body = this._integerFunction
         ? (isDiv ? "($_l / $_r)" : "($_l % $_r)")
         : $"do {{ use integer; $_l {(isDiv ? "/" : "%")} $_r }}";
-      if (type.IsSigned)
+      // Only -1 divides the least value out of the type: a constant divisor other than -1 needs no test (#3526).
+      if (type.IsSigned && !(long.TryParse(right, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var divisor) && divisor != -1))
         body = $"($_l == {Minimum(type)} && $_r == -1 ? die(\"Overflow: quotient outside {type}\\n\") : {body})";
       return BindBinary(left, right, body);
     }
@@ -426,6 +443,11 @@ public static partial class PerlEmitter {
       if (target == IrType.F64)
         return source.IsLong && this.FloatBound(convert) > ExactIntegers ? ToDouble(operand) : $"({operand} + 0.0)";
 
+      // A double the narrowing made of an integer is that integer (#3526): its conversion compares integers, without int(...). An f32
+      // holds only 24 bits, so it may have rounded the integer.
+      if (source == IrType.F64 && convert.Operand is IrConvert { Operand: { Type.IsInteger: true } integral } && this.TryEmitIntegerConversion(convert, integral) is { } exact)
+        return exact;
+
       if (source.IsFloat) {
         var upper = target.IsSigned
           ? (target.IsLong ? "9223372036854775808.0" : (1UL << (target.Bits - 1)).ToString(CultureInfo.InvariantCulture) + ".0")
@@ -447,7 +469,8 @@ public static partial class PerlEmitter {
         return $"do {{ no integer; my $_v = int({operand}); $_v != $_v ? {nanVal} : $_v < {Minimum(target)} ? {lowVal} : $_v >= {upper} ? {highVal} : {norm} }}";
       }
 
-      if (ValueRange.Of(target).Covers(ValueRange.Of(source)))
+      // A value the range analysis bounds within the target needs no wrap and cannot trap (#3526).
+      if (ValueRange.Of(target).Covers(this.RangeAt(convert.Operand, ValueRange.Of(source))))
         return operand;
 
       if (convert.Contract == IrConversion.Wrap) {
@@ -459,6 +482,28 @@ public static partial class PerlEmitter {
       }
 
       return $"do {{ my $_v = {operand}; $_v < {Minimum(target)} || $_v > {Maximum(target)} ? die(\"Overflow: conversion outside {target}\\n\") : $_v }}";
+    }
+
+    /// <summary>
+    /// The conversion of a double that holds an integer, bounded within 2^53, to an integer type of 32 bits or fewer, computed on the integer: that integer
+    /// where the range analysis bounds it inside the target, else wrapped, saturated or trapped as the contract says.
+    /// </summary>
+    private string? TryEmitIntegerConversion(IrConvert convert, IrExpr integral) {
+      var target = convert.Type.Integral;
+      // The double holds the integer exactly only up to 2^53, and an unsigned 64-bit integer compares as perl's unsigned.
+      var held = this.RangeAt(integral, ValueRange.Of(integral.Type.Integral));
+      if (target.IsLong || integral.Type.Integral.Representation == IrType.U64 || held.Min < -(Int128)ExactIntegers || held.Max > (Int128)ExactIntegers)
+        return null;
+
+      var value = this.EmitExpr(integral);
+      if (ValueRange.Of(target).Covers(held))
+        return value;
+
+      return convert.Contract switch {
+        IrConversion.Wrap => Wrap(target, value),
+        IrConversion.Saturate => $"do {{ my $_v = {value}; $_v < {Minimum(target)} ? {Minimum(target)} : $_v > {Maximum(target)} ? {Maximum(target)} : $_v }}",
+        _ => $"do {{ my $_v = {value}; $_v < {Minimum(target)} || $_v > {Maximum(target)} ? die(\"Overflow: conversion outside {target}\\n\") : $_v }}"
+      };
     }
 
     private string EmitStep(IrStep step) {

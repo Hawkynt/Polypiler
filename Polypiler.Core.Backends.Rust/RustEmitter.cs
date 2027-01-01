@@ -320,6 +320,8 @@ public static partial class RustEmitter {
     module = Polypiler.Core.Backends.Rust.Emit.FieldListLoops.Run(module);
     // A variable given its own value, through a constant condition too, is no store (#2897).
     module = Polypiler.Core.Backends.Rust.Emit.SelfAssignments.Run(module);
+    // A field's array a method gives back, written by the caller, is written as the field itself (#4119).
+    module = Polypiler.Core.Backends.Rust.Emit.ReturnedFields.Run(module);
     // A loop of known passes that swaps two arrays each pass, two passes a round without the swap (#3904).
     module = Polypiler.Core.Backends.Rust.Emit.PingPongLoops.Run(module);
     // O0030 before the floats are legalized: integral float arithmetic as i64 and i32.
@@ -328,7 +330,9 @@ public static partial class RustEmitter {
     // An optional of an array, a string, an object or a function value is the Option the reference
     // that may be null already is (#1756); a list's stays an optional of the shared list.
     // An optional of several missing values is its struct of the missing value and the value (#2029).
-    module = IrOptionalReferences.ToNullable(IrMissingSets.ToStructs(module), held => !held.IsList);
+    // A module with an optional key (#4345) is refused as it is.
+    if (IrCollections.OptionalKeyed(module).Count == 0)
+      module = IrOptionalReferences.ToNullable(IrMissingSets.ToStructs(module), held => !held.IsList);
     var floats = FloatLegalization.Rewrite(intrinsic => Writes(intrinsic, profile, table));
     LibraryRewrite helpers = (expression, calls) => expression is IrIntrinsic intrinsic && !Writes(intrinsic, profile, table) ? Library(intrinsic, calls) : null;
     var lowered = LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.Lambda)), implementations, (expression, calls) => floats(expression, calls) ?? helpers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));

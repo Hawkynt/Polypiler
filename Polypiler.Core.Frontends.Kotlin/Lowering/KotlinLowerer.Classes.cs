@@ -1275,8 +1275,9 @@ internal sealed partial class KotlinLowerer {
       // The constructor of the base class first, with the arguments the supertype gives it.
       var supertype = container.Supertypes.First(supertype => supertype.Arguments is not null);
       var constructor = @base.Constructor ?? throw Refuse(KotlinFrontend.Type, supertype, $"the class '{@base.Name}' has no constructor to call");
-      var call = new KCall(new KName(@base.Name) { At = supertype.At }, supertype.Arguments!, null) { At = supertype.At };
-      var arguments = this.Arguments(constructor, call, null, strict: true)!.Value.Values;
+      var call = this.WithOuterOfBase(@base, new KCall(new KName(@base.Name) { At = supertype.At }, supertype.Arguments!, null) { At = supertype.At });
+      var arguments = (this.Arguments(constructor, call, null, strict: true)
+        ?? throw Refuse(KotlinFrontend.Type, supertype, $"the arguments for the constructor of '{@base.Name}' do not fit it")).Values;
       this.Flush(body);
       body.Add(new IrExprStmt(new IrCall(constructor.Creator!.Function, IrType.Void, [new IrLocalRef(self), .. arguments])));
     } else if (container.LibraryBase is { } library) {
@@ -1326,14 +1327,17 @@ internal sealed partial class KotlinLowerer {
   /// <summary>The instance of a class the body of an extension of a class reaches through its dispatch receiver (#4301); <see langword="null"/> elsewhere.</summary>
   private IrExpr? DispatchOf(Container container) => this._dispatch is { } dispatch ? this.Through(dispatch, container, around: true) : null;
 
-  /// <summary>The instance of a class that a receiver is, or with <paramref name="around"/> an instance around it.</summary>
-  private IrExpr? Through(IrLocal self, Container container, bool around) {
+  /// <summary>
+  /// The instance of a class that a receiver is, or with <paramref name="around"/> an instance around it. With <paramref name="labeled"/>
+  /// an instance of a class derived from it is passed over, as a label names the class whose body it is (#4742).
+  /// </summary>
+  private IrExpr? Through(IrLocal self, Container container, bool around, bool labeled = false) {
     if (self.Type.EnumType is { } enumeration)
       return ReferenceEquals(enumeration, container.Enum) ? new IrLocalRef(self) : null;
 
     IrExpr instance = new IrLocalRef(self);
     for (var own = this.ContainerOf(self.Type); own is not null; own = own.Outer) {
-      if (own.Supers.Contains(container))
+      if (labeled ? ReferenceEquals(own, container) : own.Supers.Contains(container))
         return instance;
 
       if (!around || this.OuterOf(own, instance) is not { } outer)
@@ -1365,7 +1369,7 @@ internal sealed partial class KotlinLowerer {
       // The object itself in its init blocks and initializers, whose statics have no instance (#3879).
       case KName { Name: "this" } when this._this is null && this._builders.Count == 0 && this._initOwner is { } initialized && ReferenceEquals(this._container, initialized):
         return initialized;
-      case KName { Name: var name } when this.Scope.Find(name) is null && !this.IsValueName(name):
+      case KName { Name: var name } when this.Scope.Find(name) is null && !this.IsValueName(name) && this.PropertyOfReceiver(expression, name) is null:
         foreach (var container in this.Containers) {
           if (NestedOf(container, name) is { } nested)
             return nested;

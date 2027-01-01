@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -13,8 +14,9 @@ namespace Polypiler.Core.Frontends.Kotlin.Lowering;
 /// <c>mkdirs()</c>, <c>name</c>, <c>append(x)</c>, <c>length</c>, <c>setProperty(k, v)</c>, <c>size</c>, <c>putInt(x)</c>, <c>int</c> - and <c>this</c>, <c>this@run</c>, <c>this@apply</c>,
 /// <c>this@with</c> name the receiver before a property or a function of the file or a class around it; a variable
 /// or a local function still hides it, and an inner receiver that has the member takes it before an outer one.
-/// <c>apply</c> gives the receiver, <c>run</c> and <c>with</c> the lambda's result. A receiver of any other type
-/// stays refused by name, since the subset would not know which of its members a name in the lambda is.
+/// <c>apply</c> gives the receiver, <c>run</c> and <c>with</c> the lambda's result. A receiver of a class of the program, a
+/// text, a number, a collection or a <c>MessageDigest</c> is one of any type (#3145, <see cref="HasProperty"/>); one of a type
+/// whose members the subset does not know is refused by name.
 /// </summary>
 internal sealed partial class KotlinLowerer {
 
@@ -157,6 +159,7 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>The functions of a receiver a name in its lambda may call without <c>this.</c>.</summary>
   private HashSet<string> MembersOf(Builder builder) => builder.Kind switch {
+    Builder.Any => this.NamesOf(builder.Collection!).Functions,
     IrTypeKind.String => _textBuilderMembers,
     IrTypeKind.Object => this.IsPropertiesReceiver(builder) ? _propertiesReceiverMembers : this.IsBufferReceiver(builder) ? _bufferReceiverMembers : _fileReceiverMembers,
     _ => _builderMembers
@@ -258,6 +261,7 @@ internal sealed partial class KotlinLowerer {
   /// <summary>Whether an unqualified name in a receiver's lambda may be of something but the receiver: a variable, a property around it, or a receiver further out.</summary>
   private bool NamesAnother(KName name) => this.Scope.Find(name.Name) is not null || this.PropertyName(name) is not null
     || this._builders.Any(builder => builder.Kind switch {
+      Builder.Any => this.NamesOf(builder.Collection!).Properties,
       IrTypeKind.String => _textReceiverProperties,
       IrTypeKind.Object when this.IsFileReceiver(builder) => _fileReceiverProperties,
       IrTypeKind.Object when this.IsBufferReceiver(builder) => _bufferReceiverProperties,
@@ -297,18 +301,22 @@ internal sealed partial class KotlinLowerer {
 
     var given = this.Expression(receiver, null);
     var value = this.Value(given);
-    var kind = this.IsStringBuilder(value.Type) ? IrTypeKind.String
-      : this.IsJavaFile(value.Type) || this.IsJavaProperties(value.Type) || this.IsByteBuffer(value.Type) ? IrTypeKind.Object
-      : throw Refuse(KotlinFrontend.Function, at, $"{name} of {this.An(value)}, whose lambda sees its receiver as this, is outside the imported subset: a File's, a StringBuilder's, a Properties' and a ByteBuffer's are in it");
+    var kind = this.ReceiverKind(value.Type);
+    var held = this.NewLocal("receiver", value.Type);
+    if (this.IsChar(value))
+      this._charLocals.Add(held);
 
-    var (functions, properties) = kind == IrTypeKind.String ? (_textBuilderMembers, _textReceiverProperties)
+    if (kind == Builder.Any && !this.KnowsReceiver(held))
+      throw Refuse(KotlinFrontend.Function, at, $"{name} of {this.An(value)}, whose lambda sees its receiver as this, is outside the imported subset: the members of its type are not known");
+
+    var (functions, properties) = kind == Builder.Any ? this.NamesOf(held) : kind == IrTypeKind.String ? (_textBuilderMembers, _textReceiverProperties)
       : this.IsJavaProperties(value.Type) ? (_propertiesReceiverMembers, _propertiesReceiverProperties)
       : this.IsByteBuffer(value.Type) ? (_bufferReceiverMembers, _bufferReceiverProperties)
       : (_fileReceiverMembers, _fileReceiverProperties);
-    if (given.Type.IsOptional && !this.ProvesReceiver(receiver, lambda, functions, properties))
+    // The receiver of ?.run holds a value: the lambda runs only where it does.
+    if (given.Type.IsOptional && !(receiver is KName { Name: var tested } && tested.StartsWith(SafeName, StringComparison.Ordinal)) && !this.ProvesReceiver(receiver, lambda, functions, properties))
       throw Refuse(KotlinFrontend.Function, at, $"{name} of a receiver that may be null is outside the imported subset: test it first, or call ?.{(name == "with" ? "run" : name)}");
 
-    var held = this.NewLocal("receiver", value.Type);
     this._pending.Add(new IrDeclare(held, value));
     var statements = new List<IrStmt>();
     var saved = this._pending.ToList();
@@ -336,7 +344,7 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>A property of the innermost file among the receivers, as an unqualified name in its lambda; <see langword="null"/> for any other name.</summary>
   private IrExpr? FileReceiverProperty(KName name) {
-    if (!_fileReceiverProperties.Contains(name.Name) || this._builders.LastOrDefault(this.IsFileReceiver) is not { } file)
+    if (!_fileReceiverProperties.Contains(name.Name) || this.Receivers.LastOrDefault(this.IsFileReceiver) is not { } file)
       return null;
 
     return this.JavaFileProperty(new IrLocalRef(this.LocalOf(file)!), new KMember(new KName("this") { At = name.At }, name.Name, false) { At = name.At });
@@ -344,7 +352,7 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>A property of the innermost buffer among the receivers, as an unqualified name in its lambda (#4409); <see langword="null"/> for any other name.</summary>
   private IrExpr? BufferReceiverProperty(KName name) {
-    if (this._builders.LastOrDefault(this.IsBufferReceiver) is not { } buffer)
+    if (this.Receivers.LastOrDefault(this.IsBufferReceiver) is not { } buffer)
       return null;
 
     if (_lackingBufferProperties.Contains(name.Name))

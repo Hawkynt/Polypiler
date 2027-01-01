@@ -78,6 +78,9 @@ internal sealed partial class KotlinLowerer {
     var captures = new List<(string Name, IrLocal Local)>();
     var holdsOuter = false;
     foreach (var read in used.Where(read => !Inherited(read))) {
+      if (this._builders.Count > 0 && this.Scope.Find(read) is null && this.ReadsReceiver(read))
+        throw Refuse(KotlinFrontend.Type, value, $"an object expression that reads '{read}' of the receiver around it is outside the imported subset");
+
       if (this.Scope.Find(read) is { } variable && !this.IsConstructorProperty(read, variable.Local)) {
         if (variable.Mutable)
           throw Refuse(KotlinFrontend.Type, value, $"an object expression that reads the var '{read}', which Kotlin shares with its function, is outside the imported subset");
@@ -92,6 +95,14 @@ internal sealed partial class KotlinLowerer {
       }
     }
 
+    // The constructor of an inner class as the base class takes the instance around it (#4742).
+    if (container.Base is { } @base && this.IsInner(@base)) {
+      if (outerThis is null || this._extending || this.ContainerOf(outerThis.Type) is not { Enum: null } around || !ReferenceEquals(around, owner))
+        throw Refuse(KotlinFrontend.Type, value, $"an object expression that derives from the inner class '{@base.Name}' where no instance around it is the class's own is outside the imported subset");
+
+      holdsOuter = true;
+    }
+
     var parameters = captures.Select(capture => {
       var reference = new KTypeRef("captured", [], false) { At = value.At };
       this._preset[reference] = capture.Local.Type;
@@ -100,7 +111,7 @@ internal sealed partial class KotlinLowerer {
     if (holdsOuter) {
       var reference = new KTypeRef("captured", [], false) { At = value.At };
       this._preset[reference] = outerThis!.Type;
-      parameters.Insert(0, new KClassParameter(this._outerName!, "val", reference, null) { At = value.At, Modifiers = ["private"] });
+      parameters.Insert(0, new KClassParameter(this.OuterNameBeside(container.Base), "val", reference, null) { At = value.At, Modifiers = ["private"] });
     }
 
     container.Class = type with { Constructor = parameters };

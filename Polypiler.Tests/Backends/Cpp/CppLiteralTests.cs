@@ -54,7 +54,7 @@ public sealed class CppLiteralTests {
     var source = Emitted(JavaScriptFrontend.Import("m.js", "class P { constructor() { this.name = 'n'; } /** @param {string} s */ of(s) { return s.length + this.name.length; } } export function f() { const p = new P(); p.name = 'm'; return p.of('o'); }").Module!);
     Assert.Multiple(() => {
       Assert.That(source, Does.Contain("  this->name = \"n\";\n"));
-      Assert.That(source, Does.Contain("->name = \"m\";\n"));
+      Assert.That(source, Does.Contain(".name = \"m\";\n"));
       Assert.That(source, Does.Contain("(\"o\")"));
       Assert.That(source, Does.Not.Contain("std::string(\""));
     });

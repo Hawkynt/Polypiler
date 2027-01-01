@@ -61,6 +61,7 @@ internal sealed class CppProvenRanges : CppRangeWalk {
     IrArrayLoad load => load.Index,
     IrCollection { Op: IrCollectionOp.ListGet or IrCollectionOp.ListSet } element => element.Arguments[1],
     IrNewArray made => made.Length,
+    IrBinary test => CppDecidedSizes.TestOf(test)?.Index,
     IrCall { Function: var name } call when filled.Contains(name) => call.Arguments[0],
     IrIntrinsic { Op: IrIntrinsicOp.StackAlloc, Arguments: [var length] } => length,
     IrIntrinsic { Op: IrIntrinsicOp.StrSubstring } part => CppTextParts.CounterOf(part),
