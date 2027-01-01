@@ -177,7 +177,7 @@ public sealed class CppHeldReceiverTests {
   /// <summary>Test design 6: no copy is made that nobody could see.</summary>
   [TestCase("ply_nonnull(this->tree)->look()")]
   [TestCase("ply_nonnull(this->fixed)->drop(")]
-  [TestCase("own->drop(")]
+  [TestCase("own.drop(")]
   [TestCase("this->look()")]
   [TestCase("->count)()")]
   public void AnObject_IsCalledThroughItsPlaceWhereNothingReplacesIt(string call)
