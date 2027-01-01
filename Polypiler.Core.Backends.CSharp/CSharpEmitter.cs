@@ -412,7 +412,7 @@ public static partial class CSharpEmitter {
     if (problems.Count > 0)
       throw new ArgumentException($"The module '{module.Name}' cannot be emitted: {problems[0].Message}.", nameof(module));
 
-    module = CSharpUnreadLocals.Drop(WithoutInstances(module));
+    module = CSharpUnreadLocals.Drop(IrInstances.WithoutLeading(module, IrInstances.Creations(module).Count));
     // The first pass finds out which helpers the class calls; their names are settled before the second one writes it.
     var draft = new Writer(module, profile, table, [], mode);
     draft.Module(@namespace);

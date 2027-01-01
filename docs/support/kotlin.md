@@ -92,6 +92,7 @@ properties whose initializers read the statics of the companion or the outer obj
 objects with supertypes and data objects of sealed hierarchies (#2580),
 read by untyped properties of a class too, with their own properties, each made before the objects whose initializers name it (#4337),
 in C# a sealed class with a private constructor and its one `Instance` (#2598),
+each made on its first use in every target, with what the constructors of its superclasses print (#3967),
 `AutoCloseable` as a supertype and `use { }`,
 which closes on every way out of its block (#2588),
 the static bit functions of `Integer` and `Long` and `System.arraycopy` (#2589),

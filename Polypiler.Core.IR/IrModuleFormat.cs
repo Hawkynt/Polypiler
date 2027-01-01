@@ -79,6 +79,9 @@ public static partial class IrModuleFormat {
   /// <summary>The byte that opens the table of the frozen boundary (<see cref="IrModule.FrozenBoundary"/>, #3753), last, of a module that marks anything.</summary>
   private const byte FrozenTable = 0xF5;
 
+  /// <summary>The byte at the end of a module whose functions make the instances of its classes (<see cref="IrModule.InstancesByFunctions"/>).</summary>
+  private const byte InstancesMark = 0xF4;
+
   /// <summary>The kinds of origin, as the byte before each origin says.</summary>
   private enum OriginKind : byte {
     Span, Address, Synthetic
@@ -354,6 +357,8 @@ public static partial class IrModuleFormat {
       this.Overlays(module);
       this.PackedRecords(module);
       this.FrozenBoundary(module);
+      if (module.InstancesByFunctions)
+        writer.Write(InstancesMark);
     }
 
     /// <summary>The origins of a node, after <see cref="Located"/>.</summary>
@@ -1428,7 +1433,20 @@ public static partial class IrModuleFormat {
         Aliasing = this.Overlays()
       };
       this.PackedRecords();
-      return module with { FrozenBoundary = this.FrozenBoundary() };
+      return module with { FrozenBoundary = this.FrozenBoundary(), InstancesByFunctions = this.InstancesByFunctions() };
+    }
+
+    /// <summary>Whether the bytes go on with the mark of a module whose functions make its instances; any other byte is left for the check of the end.</summary>
+    private bool InstancesByFunctions() {
+      var stream = reader.BaseStream;
+      if (stream.Position == stream.Length)
+        return false;
+
+      if (reader.ReadByte() == InstancesMark)
+        return true;
+
+      --stream.Position;
+      return false;
     }
 
     /// <summary>The language of the semantics table, when the bytes go on with one; any other byte is left for the check of the end.</summary>

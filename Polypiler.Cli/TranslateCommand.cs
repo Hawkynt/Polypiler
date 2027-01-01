@@ -514,6 +514,10 @@ public sealed partial class TranslateCommand : ICliCommand {
   private static (IrModule Module, IReadOnlyList<RuleApplication> Applications, IReadOnlyList<RewriteRemark> Remarks) Optimized(string file, IrModule module, IReadOnlyDictionary<string, string> options, CliContext context, Backend? backend) {
     var disabled = options.TryGetValue(DisableOpt, out var list) ? list.Split(',').ToHashSet() : [];
     // The specialization of the arbitrary-precision integer is required: it runs at every level, --opt none too.
+    // Before the rules, which take a read of a global for one that does nothing.
+    if (backend is { MakesInstancesOnFirstUse: false })
+      module = IrInstances.ByFunctions(module);
+
     var specialized = Registry.Runs(PyIntSpecialization.Id, LevelOf(options)!.Value, disabled) ? PyIntSpecialization.Run(module) : new OptimizationResult(module, []);
     // So is the de-dynamicization (ADR 0300), for a module whose variants a semantics table types.
     if (specialized.Module.DynamicSemantics is { } language && _semantics.TryGetValue(language, out var table))
@@ -656,6 +660,10 @@ public sealed partial class TranslateCommand : ICliCommand {
     // (ADR 0013 decision 4); only a parameter passed by reference needs a form of the target's own.
     if (IrReferences.Of(module).Count > 0 && IrVerifier.Verify(module).Count == 0)
       module = Core.Legalize.ReferenceLegalization.PlaceForm(module);
+
+    // A module that came here without the rules, as an emission outside a command line does.
+    if (!backend.MakesInstancesOnFirstUse)
+      module = IrInstances.ByFunctions(module);
 
     try {
       module = backend.Lower(module, options);
@@ -1235,7 +1243,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     "javascript",
     NativeAccuracy.Node,
     options => JavaScriptProfileOf(options).Profile!.ToString(),
-    new RuleTarget(capabilities.RemainderFromQuotient) { DivisibilityByProduct = capabilities.DivisibilityByProduct, RangeByOneComparison = capabilities.RangeByOneComparison },
+    new RuleTarget(capabilities.RemainderFromQuotient) { DivisibilityByProduct = capabilities.DivisibilityByProduct, RangeByOneComparison = capabilities.RangeByOneComparison, TruthValues = capabilities.TruthValueBits > 0 ? new(capabilities.TruthValueBits, true, true) : null },
     [new(Profile, "<name>"), new(Module, Choice(JavaScriptProfile.ModuleNames)), new(Global, "<name>"), new(TypedArrays, null), new(JsHost, Choice(JavaScriptProfile.HostNames)), new(Float, FloatChoice), new(Bind, "<library=module-or-global>")],
     options => FloatMisuse(options) ?? JavaScriptProfileOf(options).Error ?? BindMisuse(options),
     (module, options) => JavaScriptEmitter.Legalize(module, implementations, JavaScriptProfileOf(options).Profile!, FloatModeOf(options), capabilities),
@@ -1269,7 +1277,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     (module, options) => CSharpEmitter.Legalize(module, implementations, CSharpProfileOf(options), FloatModeOf(options), capabilities, PassesOf(options)),
     (module, options) => CSharpEmitter.Check(module, CSharpProfileOf(options), capabilities),
     (module, options, passes, _) => CSharpEmitter.Emit(module, CSharpProfileOf(options), FloatModeOf(options), options.GetValueOrDefault(Namespace), capabilities, passes),
-    [.. CSharpProfile.All.Select(profile => profile.Name)]) { WritesUnions = true, WritesMissingSets = true, KeepsMonitors = true };
+    [.. CSharpProfile.All.Select(profile => profile.Name)]) { WritesUnions = true, WritesMissingSets = true, KeepsMonitors = true, MakesInstancesOnFirstUse = true };
 
   private static Backend Batch(Func<IrModule> implementations) => new("batch", "cmd", options => options.GetValueOrDefault(Profile, BatchEmitter.Profile), RuleTarget.Neutral,
     [new(Profile, "<cmd|dos622>")],
@@ -1322,7 +1330,7 @@ public sealed partial class TranslateCommand : ICliCommand {
   private static Backend Cpp(Func<IrModule> implementations) => new("cpp",
     CppEmitter.Runtime,
     options => CppProfileOf(options).Profile!.ToString(),
-    RuleTarget.Neutral,
+    RuleTarget.Neutral with { TruthValues = new(64, false, true) },
     [new(Profile, Choice(CppProfile.Names)), new(Namespace, "<name>"), new(Float, FloatChoice)],
     options => FloatMisuse(options) ?? CppProfileOf(options).Error,
     (module, options) => CppEmitter.Legalize(module, implementations, CppProfileOf(options).Profile!, FloatModeOf(options), PassesOf(options)),
@@ -1724,6 +1732,9 @@ public sealed partial class TranslateCommand : ICliCommand {
 
     /// <summary>Whether the backend writes a monitor and the volatile mark of a field (#2362): C# as <c>lock</c> and <c>volatile</c>; every other target runs the code on one thread.</summary>
     public bool KeepsMonitors { get; init; }
+
+    /// <summary>Whether the target makes the one instance of a class where it is first read (<see cref="IrInstances"/>), as C#'s static constructors do; functions of the module do it for every other.</summary>
+    public bool MakesInstancesOnFirstUse { get; init; }
 
     /// <summary>Whether the backend that writes such an optional needs no struct for it: the language tells the missing values apart itself, as JavaScript does.</summary>
     public bool HoldsMissingSets { get; init; }
