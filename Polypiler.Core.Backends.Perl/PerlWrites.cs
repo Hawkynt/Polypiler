@@ -120,13 +120,10 @@ internal sealed class PerlWrites {
         case IrGlobalAssign assign:
           written.Add(new(IrPlaceKind.Global, assign.Global.Name));
           break;
-        // The text of an object, like the next element of a sequence and the end of a resource, is code of the program.
-        case IrWriteLine { Value.Type: { IsNumeric: false, IsString: false } type } when type != IrType.Bool:
-          written.Add(_anything);
-          break;
         case IrWriteLine:
           written.UnionWith(IrHostEffects.ConsoleOutput.Writes);
           break;
+        // The next element of a sequence and the end of a resource are code of the program.
         case IrForEachSequence or IrYieldFrom or IrUsing or IrMonitor:
           written.Add(_anything);
           break;

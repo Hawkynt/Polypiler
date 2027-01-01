@@ -76,6 +76,7 @@ public sealed class PerlOperandOrderTests {
       public static int EntryByCalls(int k) { _g = k; var d = new Dictionary<int, int>(); d[Step()] = Step(); return d[k + 1]; }
       public static int StructElement(int k) { var p = new Pair[4]; p[k++].X = k; p[k].Y = Step() - _g + k++; return p[1].X * 100 + p[2].Y * 10 + k; }
       public static int StructVariable(int k) { Pair p = new Pair(); p.X = k; p.Y = Two(p.X, k++); p.X = p.Y + k; return p.X; }
+      public static int StructOfAClosure(int k) { Pair p = new Pair(); p.X = k; System.Func<int> f = () => { p.X = 9; return 2; }; return Two(p.X, f()) * 10 + p.X; }
       public static int Nested(int k) { return Two(Two(k, k++), Two(k, k++)) + k; }
       public static long Wide(long k) { return k * 3 + (k = 4) + k; }
       public static double Real(double k) { return k - (k = 0.5) * k; }
@@ -86,7 +87,7 @@ public sealed class PerlOperandOrderTests {
 
   private static readonly Lazy<GeneratedCSharp> _compiled = new(() => GeneratedCSharp.CompileSource(Source));
 
-  private static readonly string[] _functions = ["Sum", "Handed", "ListElement", "Virtual", "Interface", "EntryKey", "EntryByCalls", "StructElement", "StructVariable", "Nested"];
+  private static readonly string[] _functions = ["Sum", "Handed", "ListElement", "Virtual", "Interface", "EntryKey", "EntryByCalls", "StructElement", "StructVariable", "StructOfAClosure", "Nested"];
 
   /// <summary>Test design, happy path and equivalence: every kind of operand, before every kind of write, in each profile.</summary>
   [TestCase("perl/5"), TestCase("perl/5.8"), TestCase("perl/5.6")]
@@ -122,6 +123,7 @@ public sealed class PerlOperandOrderTests {
   [TestCase("static int[] _a = { 1, 2 }; static int Peek(List<int> l) { return l[0] + _a[1]; } public static int F(List<int> l, int k) { return l[k] * 2 + Peek(l); }", TestName = "a call that reads a list and a table")]
   [TestCase("static int Fill(int n) { var b = new int[2]; b[0] = n; return b[0]; } static int Two(int x, int y) { return x - y; } public static int F(int[] a, int k) { return Two(a[k], Fill(k)); }", TestName = "a call that writes an array it made")]
   [TestCase("static int Set(byte[] b) { b[0] = 1; return 2; } static int Two(int x, int y) { return x - y; } public static int F(int[] a, byte[] b, int k) { return Two(a[k], Set(b)); }", TestName = "a call that writes elements of another type")]
+  [TestCase("static readonly int[] _t = { 1, 2 }; static int Set(int[] a) { a[0] = 1; return 2; } static int Two(int x, int y) { return x - y; } public static int F(int[] a, int k) { return Two(_t[k], Set(a)); }", TestName = "an element of a constant table")]
   [TestCase("static int Two(int x, int y) { return x - y; } public static int F(int k) { return Two(k++, k); }", TestName = "the write comes first")]
   [TestCase("class C { public int N; public int Get(int x) { return N + x; } } static int Two(int x, int y) { return x - y; } public static int F(int[] a, int k) { var c = new C(); return Two(a[k], c.Get(1)); }", TestName = "a method that only reads")]
   public void AnOperandNothingWrites_IsNotCopied(string members) => Assert.That(Emitted(members), Does.Not.Contain("$_h"));
@@ -145,7 +147,19 @@ public sealed class PerlOperandOrderTests {
     });
   }
 
-  /// <summary>Test design, error path: a line that runs the text of an object, and a write through a place the analysis does not name, may write everything.</summary>
+  /// <summary>Test design, equivalence: what an optional variable holds, behind a default and where it was tested, is an alias too; the values are the interpreter's.</summary>
+  [Test]
+  public void AnOptionalALaterOperandWrites_IsCopied() {
+    var (held, k) = (L("o", IrType.Optional(IrType.I32)), L("k", IrType.I32));
+    var write = new IrUnwrap(new IrBind(held, new IrSome(I(5))));
+    IrFunction Of(string name, IrExpr read) => Function(name, IrType.I32, [k], new IrDeclare(held, new IrSome(R(k))), new IrReturn(Bin(IrBinaryOp.Add, read, write)));
+    var module = new IrModule("M", [Of("Chosen", new IrCoalesce(R(held), I(3))), Of("Tested", new IrUnwrap(R(held)) { IsTested = true })]);
+    PrototypeCall[] calls = [new("Chosen", [1]), new("Tested", [1])];
+    Assert.That(Emit(module), Does.Contain("(do { my $_h = $o })"));
+    Assert.That(PerlReferenceTests.Outcomes(module, calls, "perl/5"), Is.EqualTo(calls.Select(call => $"{call}: {PrototypeFixture.InterpretedOutcome(module, call)}")));
+  }
+
+  /// <summary>Test design, error path: a function that walks a sequence, whose next element any code may make, may write everything.</summary>
   [Test]
   public void AFunctionThatMayWriteEverything_HasItsOperandsCopied() {
     var (element, sequence, numbers) = (L("e", IrType.I32), L("s", IrType.Sequence(IrType.I32, true)), L("a", IrType.Array(IrType.I32)));
