@@ -48,7 +48,7 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>The members of a builder's receiver a name in its lambda may call without <c>this.</c>.</summary>
   private static readonly HashSet<string> _builderMembers = new(System.StringComparer.Ordinal) {
-    "add", "addAll", "put", "putAll", "remove", "removeAt", "contains", "containsKey", "get", "set", "isEmpty", "isNotEmpty", "clear", "indexOf",
+    "add", "addAll", "put", "putIfAbsent", "putAll", "remove", "removeAt", "contains", "containsKey", "get", "set", "isEmpty", "isNotEmpty", "clear", "indexOf",
     "first", "last", "firstOrNull", "lastOrNull", "getOrNull", "getOrDefault", "getValue"
   };
 
@@ -190,7 +190,7 @@ internal sealed partial class KotlinLowerer {
       case ("addAll", 1) when !map && Probed(call.Arguments[0]) is { IsCollection: true, Element: { } element } source && !source.IsMap():
         builder.Found = (element, null);
         throw new BuilderFound();
-      case ("put", 2) when map:
+      case ("put" or "putIfAbsent", 2) when map:
         builder.Found = (Probed(call.Arguments[0]), Probed(call.Arguments[1]));
         throw new BuilderFound();
       case ("putAll", 1) when map && Probed(call.Arguments[0]) is { Key: { } key, Element: { } value } source && source.IsMap():

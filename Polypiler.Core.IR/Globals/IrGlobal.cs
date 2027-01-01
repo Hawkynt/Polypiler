@@ -5,8 +5,8 @@ namespace Polypiler.Core.IR;
 /// its value from one call to the next. Both languages share the smallest semantics of it: the
 /// globals of a module instance are initialised once, in the order of <see cref="IrModule.Globals"/>,
 /// before any function of the instance runs; every function sees and changes the same value; there
-/// is one thread. A global of an array type holds one array for the whole life of the instance: its
-/// elements may change, the array itself is never replaced.
+/// is one thread. A global of an array type holds a reference to an array, whose elements may change
+/// and which an <see cref="IrGlobalAssign"/> replaces with another (<see cref="IrReplacedGlobals"/>).
 /// <para>
 /// The initializer is static: constants, operators on them and on globals declared earlier, a new
 /// array of such a length, an array of listed values, and calls of functions of the module that are

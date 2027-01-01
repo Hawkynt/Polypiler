@@ -165,7 +165,7 @@ public sealed class CppSharedArraySteps : IDisposable {
   [Then("^the program g\\+\\+ builds of it finds (\\d+) algorithms and the check sum (\\d+) of 1, 2 and 4$")]
   public void FindsTheAlgorithms(string count, string sum)
     => Assert.That(this.Run("""
-      const auto& algorithms = *xorsum::ply_g_algorithms;
+      const auto& algorithms = xorsum::ply_g_algorithms;
         const auto instance = algorithms.at(0)->create_instance(false);
         instance->feed({1, 2, 4});
         std::cout << algorithms.size() << ' ' << instance->result().at(0);

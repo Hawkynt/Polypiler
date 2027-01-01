@@ -350,7 +350,7 @@ public sealed class JavaScriptInferenceTests {
   public void EnclosingConstants_AreModuleConstants() {
     const string constants = "const MASK = 0xFF; const LOW = -5; const HALF = 0.5; const BIG = 0xFFFFFFFFFFFFFFFFn; const SMALL = -7n; const WORDS = new Uint32Array([1, 4294967297, -1]); "
       + "const LIST = [1, 2, 3]; const RATIOS = [0.5, 2]; const SINGLES = new Float32Array([0.1, -2]); const LONGS = new BigInt64Array([1n, -2n]); const UNUSED = 9; ";
-    var module = Imported(constants + "const O = { LIST: 1 }; O.LIST = 2; export function f(a) { return (a & MASK) + LOW + HALF + WORDS[1] + WORDS.length + LIST[a & 1] + RATIOS[0] + SINGLES[0]; }"
+    var module = Imported(constants + "class B { constructor() { this.LIST = 1; } } const O = new B(); O.LIST = 2; export function f(a) { return (a & MASK) + LOW + HALF + WORDS[1] + WORDS.length + LIST[a & 1] + RATIOS[0] + SINGLES[0]; }"
       + " export function g() { return BigInt.asUintN(64, BIG + SMALL + LONGS[1]); }").Module!;
     Assert.That(module.Constants.Select(constant => $"{constant.Name}: {constant.Type} = {string.Join(",", constant.Values)}"), Is.EqualTo(new[] {
       "MASK: i32 = 255",
@@ -374,9 +374,8 @@ public sealed class JavaScriptInferenceTests {
   }
 
   /// <summary>
-  /// A known narrowing of #3783, until #3925: the program above with its table exported. The table is module state then, so the top level
-  /// runs as the module's initializer, which refuses the store into the object O by name; without the export the module has no state and
-  /// translates, as before #3783.
+  /// A known narrowing, until #3925: the program above with a plain object in O and its table exported. The top level runs as the module's
+  /// initializer, with state (#3783) or without (#3710), which refuses the store into the object O by name.
   /// </summary>
   [Test]
   public void EnclosingConstants_OfAModuleWithState_RefuseATopLevelObjectStore() {
@@ -386,7 +385,7 @@ public sealed class JavaScriptInferenceTests {
       + " export function g() { return BigInt.asUintN(64, BIG + SMALL + LONGS[1]); }";
     var result = JavaScriptFrontend.Import("snippet.mjs", source);
     Assert.That((result.Module, result.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Message, diagnostic.Line, diagnostic.Column))),
-      Is.EqualTo(((IrModule?)null, new[] { (JavaScriptFrontend.Unsupported, "'O.LIST' is not supported yet", 1, 344) })));
+      Is.EqualTo(((IrModule?)null, new[] { (JavaScriptFrontend.Unsupported, "'an object literal written after it is built (O.LIST)' is not supported yet", 1, 344) })));
   }
 
   /// <summary>What is no number and no table of numbers is no constant: its name is unknown to the functions; an operation is a computed variable of the module (#1410).</summary>
@@ -426,12 +425,14 @@ public sealed class JavaScriptInferenceTests {
   [TestCase("")]
   [TestCase("const first = C[0], size = C.length;")]
   [TestCase("function g(i) { return C[i | 0] + C.length; } g(1);")]
-  [TestCase("const O = { C: 1 }; O.C = 2; O.C++;")]
-  [TestCase("console.log(C[0].toString(), C.length.toString());")]
+  [TestCase("class B { constructor() { this.C = 1; } } const O = new B(); O.C = 2; O.C++;")]
+  [TestCase("console.log(String(C[0]), String(C.length));")]
   public void TableTheFileOnlyReads_IsAConstant(string use) {
     const string table = "const C = new Uint8Array([1, 2]); ";
     var module = Imported(table + use + " function f() { return C[0] + C.length; }", ["f"]).Module!;
-    Assert.That((module.Constants.Single().Name, IrInterpreter.Call(module, "f", [])), Is.EqualTo(("C", 3.0)));
+    // What the file does as it loads runs, so a console write needs a host (#3710).
+    var host = new FixedHost([], new Dictionary<string, string>());
+    Assert.That((module.Constants.Single().Name, IrInterpreter.InstantiateHosted(module, host).Call("f", [])), Is.EqualTo(("C", 3.0)));
   }
 
   /// <summary>A constant whose name carries a <c>$</c> is none: the IR builds its own names with it.</summary>

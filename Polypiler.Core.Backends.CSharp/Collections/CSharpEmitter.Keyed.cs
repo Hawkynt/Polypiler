@@ -81,8 +81,8 @@ public static partial class CSharpEmitter {
     /// what it walks, which .NET's enumerator refuses.
     /// </summary>
     private bool Slotted(IrType type) {
-      // The JVM's order stands in slots of its own (#2777).
-      if (type.Order == MapOrder.JavaHash)
+      // The JVM's order stands in slots of its own (#2777), and a Dictionary takes no null as a key (#4345).
+      if (type.Order == MapOrder.JavaHash || (type.Key ?? type.Element!).IsOptional)
         return true;
 
       this._slotted ??= this.Slotting();
@@ -110,6 +110,11 @@ public static partial class CSharpEmitter {
     /// <summary>Whether the profile has an API of the table.</summary>
     private bool HasApi(string name) => this._table.Rows.First(row => row.Name == name).IsIn(this._profile);
 
+    /// <summary>Whether a map or a set of the module has an optional key (#4345), so that the slots index their keys by the class that takes a null.</summary>
+    private bool TakesNullKeys => this._takesNullKeys ??= IrCollections.OptionalKeyed(this._module).Count > 0;
+
+    private bool? _takesNullKeys;
+
     /// <summary>The names of the nested classes of the collections in this class, by their own names.</summary>
     private Dictionary<string, string> _nested = [];
 
@@ -120,6 +125,8 @@ public static partial class CSharpEmitter {
       // So do the standard streams of a byte per character (#3977), on a character above 255.
       if (name == CSharpHostFiles.HostFileName || name == CSharpHostFiles.HostStreamsName && this._module.StandardStreams == IrTextEncoding.Latin1)
         this._classes.Add(CSharpHostFiles.IoErrorName);
+      if (name is CSharpCollectionClasses.KeyedSlotsName or CSharpCollectionClasses.JavaSlotsName && this.TakesNullKeys)
+        this._classes.Add(CSharpCollectionClasses.NullableKeysName);
       var spelled = this._nested[name];
       return this._inClass ? $"{this._outer}.{spelled}" : spelled;
     }
@@ -161,6 +168,7 @@ public static partial class CSharpEmitter {
       if (operation.Op is IrCollectionOp.MapNew or IrCollectionOp.SetNew && type.Order == MapOrder.JavaHash) {
         // The initial capacity, and the Java hash of the keys: String's, an int's, a long's, a boolean's, an object's GetHashCode (#2817).
         var key = type.Key ?? type.Element!;
+        key = key.Underlying ?? key;
         var kind = key.IsString ? 0 : key.IsObject ? 4 : key.Representation == IrType.I64 ? 2 : key.Representation == IrType.Bool ? 3 : 1;
         return (new CsObjectCreation(new CsType(this.TypeName(type)), [this.Stored(arguments[0]), new CsIntegerLiteral(kind)]), Primary);
       }
@@ -267,8 +275,9 @@ public static partial class CSharpEmitter {
 
     /// <summary>The nested classes the module uses, as members of the static class.</summary>
     private IEnumerable<CsMember> CollectionClasses() => this._classes.Select(name => CSharpFragments.Member(this.Renamed(name switch {
-      CSharpCollectionClasses.KeyedSlotsName => CSharpCollectionClasses.KeyedSlots,
-      CSharpCollectionClasses.JavaSlotsName => CSharpCollectionClasses.JavaSlots,
+      CSharpCollectionClasses.KeyedSlotsName => CSharpCollectionClasses.Slots(CSharpCollectionClasses.KeyedSlots, this.TakesNullKeys),
+      CSharpCollectionClasses.JavaSlotsName => CSharpCollectionClasses.Slots(CSharpCollectionClasses.JavaSlots, this.TakesNullKeys),
+      CSharpCollectionClasses.NullableKeysName => CSharpCollectionClasses.NullableKeys,
       CSharpCollectionClasses.FloatKeysName => CSharpCollectionClasses.FloatKeys,
       CSharpCollectionClasses.AssertionExceptionName => CSharpCollectionClasses.AssertionException,
       CSharpCollectionClasses.UninitializedName => CSharpCollectionClasses.Uninitialized,
