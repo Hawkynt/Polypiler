@@ -142,6 +142,15 @@ public sealed class HostEmissionTests {
     Assert.That(Statement(operation, operands), Does.Contain($"\n\t{expected}\n"), "its value dropped");
   }
 
+  /// <summary>Standard input of a byte per character (#3977) is read by a helper of its own, and that of UTF-8 by the one it always had.</summary>
+  [TestCase(IrTextEncoding.Utf8, "plyInput()")]
+  [TestCase(IrTextEncoding.Latin1, "plyInputBytes()")]
+  [TestCase(IrTextEncoding.Ascii, "plyInput()")]
+  public void StandardInput_IsReadInTheEncodingOfTheStreams(IrTextEncoding streams, string expected) {
+    var module = new IrModule("M", [Function("f", IrType.Void, [], new IrExprStmt(IrHost.Of(IrHostOp.Input)), new IrReturn(null))]) { StandardStreams = streams };
+    Assert.That(Emit(module), Does.Contain($"\n\t{expected}\n"));
+  }
+
   [TestCase(IrHostOp.Remove, "plyRemove(s)")]
   [TestCase(IrHostOp.MakeDirectory, "plyMakeDirectory(s)")]
   [TestCase(IrHostOp.RemoveDirectory, "plyRemoveDirectory(s)")]

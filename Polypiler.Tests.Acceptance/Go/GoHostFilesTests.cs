@@ -48,10 +48,15 @@ public sealed class GoHostFilesTests {
       new IrExprStmt(IrHost.Of(IrHostOp.Close, R(file))), new IrExprStmt(IrHost.Of(IrHostOp.Close, R(file))));
   }
 
-  [Test]
-  public void StandardInput_IsReadAsTheInterpreterReadsIt() {
+  /// <summary>
+  /// In UTF-8, and a byte per character where the module asks for it (#3977): the harness gives and reads UTF-8, so that each byte
+  /// of a character above ASCII has to be read as a character of its own and written as the same byte.
+  /// </summary>
+  [TestCase(IrTextEncoding.Utf8)]
+  [TestCase(IrTextEncoding.Latin1)]
+  public void StandardInput_IsReadAsTheInterpreterReadsIt(IrTextEncoding streams) {
     string[] inputs = ["a\nb\nc\n", "a\r\nb\rc", "a", "", "\n\nx", "\u00e4\u20ac\n\ud83d\ude00", "a\r", "\r\r\n"];
-    var given = Run("go1.27", [.. inputs.Select(_ => Lines())], null, inputs).Select(run => run.Output);
+    var given = Run("go1.27", [.. inputs.Select(_ => Lines() with { StandardStreams = streams })], null, inputs).Select(run => run.Output);
     Assert.That(given, Is.EqualTo(inputs.Select(input => {
       var host = new FixedHost([], new Dictionary<string, string>()) { StandardInput = input };
       IrInterpreter.InstantiateHosted(Lines(), host).Call("Run", []);
