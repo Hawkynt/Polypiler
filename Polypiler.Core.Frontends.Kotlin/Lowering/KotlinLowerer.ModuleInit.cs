@@ -26,10 +26,25 @@ internal sealed partial class KotlinLowerer {
   /// Whether a value has to be computed by the module's initializer rather than by a static initializer of its global:
   /// one the IR takes for no static initializer, such as <c>pow</c> or <c>exp</c> (#4226), is too, and one of an object
   /// that may throw (#3968), which has to throw at the first use of the object and not where the module is loaded; an array is made at the start as ever.
+  /// So is one of an object that reads what may have changed by then (#4732).
   /// </summary>
   private bool NeedsInitializer(IrExpr value)
-    => this._pending.Count > 0 || this._initOwner is { } owner && this._mayFail.Contains(owner) && !value.Type.IsArray && !IrPurity.IsPure(value) || !IrVerifier.IsStaticInitializer(value) || IrTree.Nodes(value).Any(node => node is IrNew or IrMethodCall or IrFieldLoad or IrInvoke
+    => this._pending.Count > 0 || this.ReadsWhatMayChange(value) || this._initOwner is { } owner && this._mayFail.Contains(owner) && !value.Type.IsArray && !IrPurity.IsPure(value) || !IrVerifier.IsStaticInitializer(value) || IrTree.Nodes(value).Any(node => node is IrNew or IrMethodCall or IrFieldLoad or IrInvoke
       || node is IrGlobalRef { Global: var global } && this._initialized.Contains(global));
+
+  /// <summary>
+  /// Whether the value of a property of an object reads what may be another value at the first use of the object than where the
+  /// module is loaded (#4732): a <c>var</c> outside of the object, or the elements of an array or a collection there. Its own
+  /// statics nothing has written yet, unless statements of the object run before the property.
+  /// </summary>
+  private bool ReadsWhatMayChange(IrExpr value) {
+    if (this._initOwner is not { } owner)
+      return false;
+
+    return IrTree.Nodes(value).OfType<IrGlobalRef>().Any(read => (this.FollowsStatements || !owner.StaticFields.Contains(read.Global))
+      // The array itself as the value is the one array of its global, whatever it holds.
+      && (read.Global.Mutability == IrGlobalMutability.Mutable || (read.Type.IsArray || read.Type.IsCollection) && !ReferenceEquals(read, value)));
+  }
 
   /// <summary>
   /// The properties the initializer of the module or of their object assigns in source order (#4661): each whose own initializer

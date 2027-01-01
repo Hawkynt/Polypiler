@@ -24,8 +24,9 @@ internal static partial class ModuleState {
     Program program, IReadOnlyList<Variable> globals, IReadOnlyList<FunctionModel> models, FunctionModel initializers, Lowering lowering, List<Diagnostic> diagnostics,
     IEnumerable<Variable> owned, IReadOnlyCollection<Node> declarations) {
     var used = models.SelectMany(model => model.Bindings.Values).OfType<Variable>().Where(variable => variable.IsGlobal).ToHashSet();
-    // A static field is a member of its class, whoever uses it.
+    // A static field is a member of its class, whoever uses it; an exported variable is a member of the translation, read or not (#3783).
     used.UnionWith(owned);
+    used.UnionWith(globals.Where(global => global.IsExported));
     // An initializer reads only variables declared before it, so one pass from the last to the first finds them all.
     for (var index = globals.Count - 1; index >= 0; --index)
       if (used.Contains(globals[index]) && globals[index].Initializer is { } initializer)
@@ -206,8 +207,40 @@ internal static partial class ModuleState {
 
   /// <summary>Whether a statement at the top level only declares: a function, a variable, an import or an export, or the directive <c>"use strict"</c>.</summary>
   private static bool IsDeclaration(Statement statement)
-    => statement is FunctionDeclaration or VariableDeclaration or ImportDeclaration or ExportNamedDeclaration or ExportDefaultDeclaration { Declaration: FunctionDeclaration }
+    => statement is FunctionDeclaration or VariableDeclaration or ImportDeclaration or ExportNamedDeclaration or ExportDefaultDeclaration { Declaration: FunctionDeclaration or Identifier }
       or Directive or EmptyStatement;
+
+  /// <summary>
+  /// Takes the export from each variable whose value the file hands out as a copy - a member of <c>module.exports</c>, the value of
+  /// <c>export default</c> - and that a function gives another value later (#3783): an importer keeps the value of the export, a member of
+  /// the translation would show the later one.
+  /// </summary>
+  public static void KeepCopies(IEnumerable<Variable> globals, IReadOnlyCollection<string> copied, IEnumerable<FunctionModel> functions) {
+    var handed = globals.Where(global => global.IsExported && copied.Contains(global.Name)).ToHashSet();
+    if (handed.Count == 0)
+      return;
+
+    foreach (var model in functions)
+      foreach (var target in Targets((Node)model.Candidate.Function, true))
+        if (model.Bindings.GetValueOrDefault(target) is Variable variable && handed.Contains(variable))
+          variable.IsExported = false;
+  }
+
+  /// <summary>Whether a node gives a variable of the module a value as the module loads: outside every function it holds.</summary>
+  public static bool Assigns(Node node, string name) => Targets(node, false).Any(target => target.Name == name);
+
+  /// <summary>The names a node assigns: by <c>=</c> and the compound operators, <c>++</c>, <c>--</c>, a pattern or the head of a loop.</summary>
+  private static IEnumerable<Identifier> Targets(Node node, bool functions) {
+    var target = node switch {
+      AssignmentExpression assignment => assignment.Left,
+      UpdateExpression update => update.Argument,
+      ForInStatement loop => loop.Left,
+      ForOfStatement loop => loop.Left,
+      _ => null
+    };
+    var own = target is null or MemberExpression or VariableDeclaration ? [] : Identifiers(target);
+    return own.Concat(node.ChildNodes.Where(child => functions || child is not IFunction).SelectMany(child => Targets(child, functions)));
+  }
 
   /// <summary>Every identifier within a node.</summary>
   private static IEnumerable<Identifier> Identifiers(Node node)

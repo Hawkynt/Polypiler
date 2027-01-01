@@ -215,11 +215,11 @@ public sealed class JavaScriptUnusedDeclarations : ITargetPass<JsProgram, JavaSc
     _ => null
   };
 
-  /// <summary>How often each name stands as an identifier in a node and below it.</summary>
+  /// <summary>How often each name stands as an identifier in a node and below it, and as what an export by name hands out (#3783).</summary>
   private static Dictionary<string, int> Names(JsNode node) {
     var counts = new Dictionary<string, int>(StringComparer.Ordinal);
     foreach (var item in JavaScriptSyntaxRewriter.DescendantsAndSelf(node))
-      if (item is JsIdentifier { Name: var name })
+      if (((item as JsIdentifier)?.Name ?? (item as JsExportName)?.Name) is { } name)
         counts[name] = counts.GetValueOrDefault(name) + 1;
 
     return counts;

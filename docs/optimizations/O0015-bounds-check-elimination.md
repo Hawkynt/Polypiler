@@ -6,7 +6,8 @@
 The C++ backend has a part of it of its own ([#4128](https://github.com/Hawkynt/Polypiler/issues/4128),
 [#4522](https://github.com/Hawkynt/Polypiler/issues/4522),
 [#4589](https://github.com/Hawkynt/Polypiler/issues/4589),
-[#4692](https://github.com/Hawkynt/Polypiler/issues/4692)), described in [C++](#c).
+[#4692](https://github.com/Hawkynt/Polypiler/issues/4692),
+[#4763](https://github.com/Hawkynt/Polypiler/issues/4763)), described in [C++](#c).
 
 ## What it does
 
@@ -76,6 +77,20 @@ ReadUInt32LittleEndian(data[pos..])     ply_load_endian<std::uint32_t, true>(ply
 The check that is left finds every offset the other one does, with the same exception. A part with a length counts where that is the
 length of the number, `data[8..12]`: a longer one may not fit where the number does. A write keeps its part where the value may trap or
 write, as the part is checked before the value is computed. `--disable-opt O0015` switches this part off.
+
+A test of an index against the length is a constant where the same facts answer it ([#4763](https://github.com/Hawkynt/Polypiler/issues/4763)).
+JavaScript ignores a write behind the end of a typed array, so its frontend tests the index of each:
+
+```
+result = new Uint8Array(16)             std::uint8_t t4 = v;                                                   before
+result[15] = v                          if (result.size() > 15u) { result[15] = t4; }
+                                        result[15] = v;                                                        after
+```
+
+The index has to be from 0 on and below the length where the test stands. So the test stays for `result[16]`, for a counter that may
+reach 16, for an array that one path replaces by a shorter one, and for an array somebody else made. The variable `t4` of the frontend goes
+where nothing else reads it; it stays where its value reads an element, unless the length the array was made with is the proof, as C++ leaves
+open which side of an assignment is looked up first. `--disable-opt O0015` switches this part off.
 
 ## When it applies
 
