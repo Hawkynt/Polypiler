@@ -50,6 +50,7 @@ each of these with a named constant of the module as with its number,
 operations on bits in the type that needs fewer of them,
 and no parentheses around a condition,
 an argument or a value that stands alone, #3431;
+the negation of a comparison as the opposite one, `n <= 0` for `!(n > 0)`, save for an order of floats, which a NaN has none of, #4879;
 a step used as a value is `x++` or,
 for a signed integer of 32 or 64 bits,
 `ply_post_inc(x)`, #3359,

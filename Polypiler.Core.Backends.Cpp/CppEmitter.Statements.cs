@@ -278,7 +278,7 @@ public static partial class CppEmitter {
       text.Append(pad);
       while (true) {
         var isElseAlone = current is { Then.Statements: [], Else.Statements: not ([] or [IrIf]) };
-        text.Append("if (").Append(isElseAlone ? CppText.Condition(CppText.Not(this.EmitExpr(current.Condition))) : this.EmitCondition(current.Condition)).Append(") {\n");
+        text.Append("if (").Append(isElseAlone ? CppText.Condition(this.EmitNot(current.Condition)) : this.EmitCondition(current.Condition)).Append(") {\n");
         this.EmitBlockStatements(isElseAlone ? current.Else! : current.Then, text, indent + 1);
         text.Append(pad).Append('}');
         if (isElseAlone || current.Else is not { Statements: [_, ..] } otherwise)

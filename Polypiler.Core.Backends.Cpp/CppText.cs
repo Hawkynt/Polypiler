@@ -13,6 +13,9 @@ internal static class CppText {
   private const string IsNull = " == nullptr";
   private const string IsNotNull = " != nullptr";
 
+  /// <summary>The comparisons, each beside the opposite one.</summary>
+  private static readonly string[] Comparisons = [" == ", " != ", " < ", " >= ", " > ", " <= "];
+
   /// <summary>An expression in a place with an end of its own: without the pair around all of it.</summary>
   /// <param name="text">The expression.</param>
   /// <returns>The text, with its pair where that holds a comma operator.</returns>
@@ -50,6 +53,46 @@ internal static class CppText {
       return "!" + Operand(text);
 
     return Turned(text, IsNull, IsNotNull) ?? Turned(text, IsNotNull, IsNull) ?? "!" + text;
+  }
+
+  /// <summary>
+  /// A comparison as the one that is true where it is false (#4879): <c>(a &gt;= b)</c> for <c>(a &lt; b)</c>. Each operator
+  /// of a text stands in a pair of its own, so a pair with one operator at its outermost level is that operator of two values.
+  /// </summary>
+  /// <param name="text">The comparison, whose sides are ordered: a NaN is neither below nor above.</param>
+  /// <returns>The other comparison, or <see langword="null"/> where the text is no single one.</returns>
+  public static string? Opposite(string text) {
+    if (!IsWrapped(text))
+      return null;
+
+    string? turned = null;
+    var (brackets, angles) = (0, 0);
+    for (var at = 1; at < text.Length - 1; at = Next(text, at))
+      switch (text[at]) {
+        case '(' or '[' or '{':
+          ++brackets;
+          break;
+        case ')' or ']' or '}':
+          --brackets;
+          break;
+        case '<' when brackets == 0:
+          ++angles;
+          break;
+        case '>' when brackets == 0 && text[at - 1] != '-':
+          --angles;
+          break;
+        case ' ' when brackets == 0 && angles == 0:
+          // A second space begins another operator, or ends what is none.
+          if (turned is not null || Array.FindIndex(Comparisons, comparison => string.CompareOrdinal(text, at, comparison, 0, comparison.Length) == 0) is not (>= 0 and var found))
+            return null;
+
+          var behind = at + Comparisons[found].Length;
+          turned = text[..at] + Comparisons[found ^ 1] + text[behind..];
+          at = behind - 1;
+          break;
+      }
+
+    return turned;
   }
 
   /// <summary>A test of one value for <c>null</c> as the other one, or nothing where the text is no such test.</summary>

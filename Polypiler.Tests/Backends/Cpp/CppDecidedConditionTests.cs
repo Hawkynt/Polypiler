@@ -361,10 +361,10 @@ public sealed class CppDecidedConditionTests {
       Assert.That(Written(R(_t), Block(Set(1)), Block()), Is.EqualTo("  if (t) {\n    x = 1;\n  }"));
       Assert.That(Written(R(_t), Block(), Block(Set(1))), Is.EqualTo("  if (!t) {\n    x = 1;\n  }"));
       Assert.That(Written(Not(R(_t)), Block(), Block(Set(1))), Is.EqualTo("  if (t) {\n    x = 1;\n  }"));
-      Assert.That(Written(above, Block(), Block(Set(1), Set(2))), Is.EqualTo("  if (!(x > 0)) {\n    x = 1;\n    x = 2;\n  }"));
+      Assert.That(Written(above, Block(), Block(Set(1), Set(2))), Is.EqualTo("  if (x <= 0) {\n    x = 1;\n    x = 2;\n  }"));
       Assert.That(Written(_call, Block(), Block()), Is.EqualTo("  if (g(x)) {\n  }"));
       Assert.That(Written(R(_t), Block(), Block(new IrIf(above, Block(Set(1)), Block(Set(2))))), Is.EqualTo("  if (t) {\n  } else if (x > 0) {\n    x = 1;\n  } else {\n    x = 2;\n  }"));
-      Assert.That(Written(R(_t), Block(Set(1)), Block(new IrIf(above, Block(), Block(Set(2))))), Is.EqualTo("  if (t) {\n    x = 1;\n  } else if (!(x > 0)) {\n    x = 2;\n  }"));
+      Assert.That(Written(R(_t), Block(Set(1)), Block(new IrIf(above, Block(), Block(Set(2))))), Is.EqualTo("  if (t) {\n    x = 1;\n  } else if (x <= 0) {\n    x = 2;\n  }"));
     });
   }
 
