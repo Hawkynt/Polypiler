@@ -184,7 +184,13 @@ a UMD factory,
 a wrapper that assigns `module.exports` or a CommonJS file is imported with the files it requires (`require` relative to it),
 of which only what it reaches;
 what only probes the environment is folded away,
-and what a module with state does at its top level runs once when it is loaded ([module state](../reference/module-state.md)).
+and what a module does at its top level,
+with state or without,
+runs once when it is loaded,
+but for a call of a name it declares nowhere,
+`Register(f)`,
+which is the host's and which the import names as `js-host-call` (#3710)
+([module state](../reference/module-state.md)).
 A store to the `name` or the `length` of a class or a function that nothing reads throws node's `TypeError` where strict code runs it,
 at the top level when the module is loaded,
 and does nothing in a sloppy script (#2822).
@@ -259,7 +265,7 @@ where `[]` for an array the JSDoc of a nested declaration states holds its eleme
 numeric and table constants of the enclosing scope;
 `let`,
 `var` and written `const` arrays at the top level of a module as [module state](../reference/module-state.md) that its functions share,
-typed like locals from every value that reaches them (a statement at the top level of a module with state and an initializer that reads a later variable or calls a function with state are refused);
+typed like locals from every value that reaches them (a statement at the top level of a module and an initializer that reads a later variable or calls a function with state are refused);
 an exported variable,
 read or not,
 and a value a CommonJS or UMD module hands out through `module.exports`,
@@ -840,7 +846,7 @@ an Array another place may hold that reaches a list,
 or an array of wider numbers,
 is copied there,
 which the import names as `js-array-copy` (#2571, #2569);
-a function invoked on the spot at the top level of a module with state runs in the module's initializer,
+a function invoked on the spot at the top level of a module runs in the module's initializer,
 in source order (#2572);
 a `require` of a computed specifier links the files the module's strings may name (#2573);
 a new array of 64-bit `BigInt`s where JSDoc states `BigInt[]` is widened (#2575);
