@@ -296,6 +296,8 @@ which reads in the host's byte order);
 a view goes where JSDoc states a typed array (#2839),
 and one that may be null is an optional memory,
 which the Rust backend refuses (#2848);
+a view a variable holds that a field keeps is that memory where the view is made,
+also through the constructor of a class the module exports (#2851);
 views in an array literal passed where JSDoc states an array of typed arrays the function only reads,
 in place or by handing the rows on,
 are copies,
@@ -555,7 +557,8 @@ private to the module in every format,
 a 64-bit one as a `BigInt` or the pair of its halves;
 a class as an ES2015 `class` (a constructor function with prototype methods and `Object.defineProperty` accessors in ES5),
 its fields as ES2022 class fields and `#private` names (assignments in the constructor and `_`-prefixed properties before,
-which the header states; a private member that code outside its class uses is `_`-prefixed at every level, #4718),
+which the header states; a private member that code outside its class uses is `_`-prefixed at every level, #4718;
+such a property is `_name$Class` where a base or derived class has one of that name, #4741),
 static fields as `static` fields (assignments after the class before),
 several constructors chosen by the number of arguments,
 a record's equality as a null-safe `$equals_T` helper,
@@ -759,7 +762,9 @@ refused at the call where one can (#2371);
 `++` and `--` of a local JSDoc states an integer are `x += 1` and `x -= 1`,
 checked (#2394);
 the counter of a `for` loop whose test bounds it by an int32 and that only the update writes is an `int32` (#2398),
-and so is one stepped by `++` up to the length of an array wherever the array lives,
+stepped by `++`,
+`--` or by `+=` and `-=` of a positive integer literal (#3196),
+and so is one stepped by one up to the length of an array wherever the array lives,
 an array variable of the module as much as a constant table,
 whatever the body does to the array (#3844);
 test vectors written as object literals of different keys are objects of the classes made for their own keys (#2406);

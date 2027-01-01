@@ -107,6 +107,9 @@ internal sealed partial class Lowering {
         return this.Logical(logical);
       case BinaryExpression binary:
         return this.Binary(binary.Operator, binary.Left, binary.Right, coercion, binary).Expr;
+      // The branch a specialisation's test of its own parameter rules out is not lowered, nor the test (#4759).
+      case ConditionalExpression when this._model.Chosen(node) is { } chosen:
+        return this.Expression(chosen, coercion);
       case ConditionalExpression choice:
         return this.Conditional(choice);
       case MemberExpression member:

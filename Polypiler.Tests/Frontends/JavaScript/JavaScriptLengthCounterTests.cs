@@ -57,7 +57,8 @@ public sealed class JavaScriptLengthCounterTests {
 
   /// <summary>
   /// Boundaries and equivalence classes of the issue: a parameter the calls type, a typed array a field holds and a start of
-  /// -1 or of 2^31 - 1 count with an int32; a start of 2^31, an inclusive bound and a step written with += are typed as before (#3844).
+  /// -1 or of 2^31 - 1 count with an int32, and so does a step written += 1 (#3196); a start of 2^31, an inclusive bound and a step
+  /// of two, which could leave the 32 bits past the longest array, stay doubles (#3844).
   /// The interpreter computes what node does.
   /// </summary>
   [TestCase("function g(a) { let s = 0; for (let i = 0; i < a.length; ++i) s += a[i]; return s; } export function f() { return g([1, 2]); }", "g", true, 3.0)]
@@ -65,7 +66,7 @@ public sealed class JavaScriptLengthCounterTests {
   [TestCase("let N = [1, 2]; export function f() { let s = 0; for (let i = 2147483647; i < N.length; ++i) s += 1; return s; }", "f", true, 0.0)]
   [TestCase("let N = [1, 2]; export function f() { let s = 0; for (let i = 2147483648; i < N.length; ++i) s += 1; return s; }", "f", false, 0.0)]
   [TestCase("let N = [1, 2]; export function f() { let s = 0; for (let i = -1; i < N.length; ++i) s += i; return s; }", "f", true, 0.0)]
-  [TestCase("let N = [1, 2]; export function f() { let s = 0; for (let i = 0; i < N.length; i += 1) s += N[i]; return s; }", "f", false, 3.0)]
+  [TestCase("let N = [1, 2]; export function f() { let s = 0; for (let i = 0; i < N.length; i += 1) s += N[i]; return s; }", "f", true, 3.0)]
   [TestCase("let N = [1, 2]; export function f() { let s = 0; for (let i = 0; i <= N.length; ++i) s += i; return s; }", "f", false, 3.0)]
   [TestCase("let N = [1, 2, 3]; export function f() { let s = 0; for (let i = 0; i < N.length; i += 2) s += N[i]; return s; }", "f", false, 4.0)]
   public void TheBoundariesOfACounter_AreTypedAsTheRangeProves(string source, string counted, bool isInteger, double expected) {

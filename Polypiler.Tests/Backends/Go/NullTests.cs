@@ -85,6 +85,26 @@ public sealed class NullTests {
   [TestCase("var e = n == 1 ? d : null; return e.Length;", 1)]
   public void AnArrayNothingProves_IsChecked(string body, int checks) => Assert.That(Body(body).Split($"len({Check}(").Length - 1, Is.EqualTo(checks));
 
+  /// <summary>A text nobody uses may be null (#4690): its effect is that of the pointer, which nothing reads through.</summary>
+  [Test]
+  public void TextNobodyUses_IsNotReadThroughItsPointer()
+    => Assert.That(CSharp("public static class S { static string M(int n) => n == 0 ? null : \"m\"; public static int F(int n) { M(n); return n; } }"), Does.Contain("\n\tm(n)\n").And.Not.Contain("*m(n)"));
+
+  [Test]
+  public void TextNobodyUses_OfAFieldAndAnArm() {
+    var text = JavaScript("""
+      class A {
+        /** @param {string} name */
+        constructor(name) { this.name = null; if (name !== "") this.name = name; }
+        /** @returns {string} */
+        read() { return this.name; }
+      }
+      /** @param {number} n @returns {number} */
+      export function f(n) { const a = new A("x"); n > 1 ? a.read() : a.name; return n; }
+      """);
+    Assert.That(text, Does.Contain("\t\ta.Read()\n\t} else {\n\t\t_ = a.Name\n\t}\n").And.Not.Contain("*a."));
+  }
+
   [Test]
   public void AnArrayTheModuleNeitherGivesNorTestsForNull_IsTakenForOne()
     => Assert.That(Body("return d.Length;"), Does.Contain("return int32(len(d))"));

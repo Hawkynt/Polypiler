@@ -174,6 +174,12 @@ A view escapes when it is stored into a field of a class: the field is a memory,
 stored view is read from, and every view that reaches the same place. A view that stays in its function is
 a span. A view kept in a field has to be made of a typed array or of a memory where it is stored - a
 conditional between two views is refused with `PLY1102`.
+A variable that holds a view and passes it to a constructor, a method or a function that keeps the
+parameter in a field is that memory from where the view is made (#2851), so a write through the field is
+seen by the array. A constructor or a function the module exports takes the memory of what it is given, a
+typed array as the memory of all of it. A second name of the view (`const t = s`), a view of a view, and
+a parameter an exported constructor hands on to `super` or to a local first are still refused with
+`PLY1102`, and the Rust backend, which has no memory type, refuses the field with `PLY1550`.
 A typed array and a view of the same elements that reach one place - a parameter, a variable, the arms of
 a conditional - make it a view, and the typed array goes in as the view of all of it (#2757): a write
 through the parameter is seen by the array, as it is in node, and no copy is made. A parameter JSDoc

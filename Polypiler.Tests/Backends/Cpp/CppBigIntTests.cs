@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using System.Numerics;
 using System.Text.RegularExpressions;
@@ -119,6 +120,40 @@ public sealed class CppBigIntTests {
     Assert.That(Source(IrType.U64, [_a], new IrConvert(IrType.U64, R(_a))), Does.Contain("return a.low();"));
     Assert.That(Source(IrType.U8, [_a], new IrConvert(IrType.U8, R(_a))), Does.Contain("return static_cast<std::uint8_t>(a.low());"));
     Assert.That(Source(IrType.I32, [_a], new IrConvert(IrType.I32, R(_a), IrConversion.Trap)), Does.Contain("return a.fit<std::int32_t>();"));
+  }
+
+  /// <summary>What is an integer of any size only between two conversions is none (#4751).</summary>
+  [TestCase("u64", "u64", IrConversion.Trap, "return v;")]
+  [TestCase("i64", "i64", IrConversion.Wrap, "return v;")]
+  [TestCase("i64", "u64", IrConversion.Wrap, "return static_cast<std::uint64_t>(v);")]
+  [TestCase("i64", "i32", IrConversion.Trap, "return ply_checked_conv<std::int32_t>(v);")]
+  [TestCase("u64", "u8", IrConversion.Wrap, "return static_cast<std::uint8_t>(v);")]
+  [TestCase("f64", "i32", IrConversion.Trap, "return ply_float_to_int<std::int32_t, true>(v);")]
+  [TestCase("f64", "u64", IrConversion.Trap, "return ply_float_to_int<std::uint64_t, true>(v);")]
+  [TestCase("f64", "u64", IrConversion.Wrap, "return PlyBigInt::of_double(v).low();")]
+  public void AConversionThroughABigInt_IsADirectOne(string from, string to, IrConversion contract, string expected) {
+    var v = L("v", Typed(from));
+    Assert.That(Source(Typed(to), [v], new IrConvert(Typed(to), new IrConvert(IrType.BigInt, R(v), from == "f64" ? IrConversion.Trap : IrConversion.Wrap), contract)), Does.Contain(expected));
+  }
+
+  private static IrType Typed(string name) => name switch { "u8" => IrType.U8, "i32" => IrType.I32, "u32" => IrType.U32, "i64" => IrType.I64, "u64" => IrType.U64, _ => IrType.F64 };
+
+  /// <summary>A float that traps on its way to an integer does so for the same numbers, whether or not it is a <c>bigint</c> in between.</summary>
+  [Test]
+  public void AFloatThatTraps_DoesSoForTheSameNumbers(
+    [Values("i32", "u32", "i64", "u64")] string to,
+    [Values(0.0, -0.0, -0.5, -1.0, 0.5, 2147483647.0, 2147483647.5, 2147483648.0, -2147483648.5, -2147483649.0, 4294967295.5, 4294967296.0, 9223372036854774784.0, 9223372036854775808.0, -9223372036854775808.0, -9223372036854777856.0, 18446744073709549568.0, 18446744073709551616.0, 1e300, double.NaN, double.PositiveInfinity)] double number) {
+    string Result(Func<IrExpr, IrExpr> between) {
+      var v = L("v", IrType.F64);
+      var module = new IrModule("M", [new("f", true, Typed(to), [v], [], new([new IrReturn(new IrConvert(Typed(to), between(R(v)), IrConversion.Trap))]))]);
+      try {
+        return IrInterpreter.Call(module, "f", [number])!.ToString()!;
+      } catch (IrTrapException) {
+        return "trap";
+      }
+    }
+
+    Assert.That(Result(value => value), Is.EqualTo(Result(value => new IrConvert(IrType.BigInt, value, IrConversion.Trap))));
   }
 
   /// <summary>The low bits of <c>big(w) >> count</c> in a type (#4459).</summary>

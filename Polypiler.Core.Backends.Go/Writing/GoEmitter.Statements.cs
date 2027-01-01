@@ -648,7 +648,7 @@ public static partial class GoEmitter {
           return this.Initialized(call, library);
         case IrCall or IrMethodCall or IrInvoke or IrThrowExpression or IrCursor { Op: IrCursorOp.MoveNext }:
         case IrIntrinsic change when ChangesElements(change) || IsStreamCall(change):
-          return [new GoExprStmt(this.Expression(expression))];
+          return [new GoExprStmt(this.Unread(expression))];
         case IrConst or IrStrConst or IrConstRef or IrLocalRef or IrGlobalRef or IrRefLoad:
           return [];
         case IrConditional choice:
@@ -661,7 +661,7 @@ public static partial class GoEmitter {
           return change;
       }
 
-      var value = this.Expression(expression);
+      var value = this.Unread(expression);
       if (expression is IrNew && value is GoCall && !IsError(expression.Type))
         return [new GoExprStmt(value)];
 
@@ -670,6 +670,9 @@ public static partial class GoEmitter {
 
       return IsUntyped(value) || value is GoIdent ? [] : [new GoAssign([Name("_")], "=", [value])];
     }
+
+    /// <summary>A value nothing uses: a string that may be <c>null</c> as the pointer it is, since reading through it would panic (#4690).</summary>
+    private GoExpr Unread(IrExpr value) => this.Expression(this.IsPointer(value) ? this.Nullable(value) : value);
 
     /// <summary>
     /// An <c>if</c>, with <c>else if</c> for an else branch that is one more <c>if</c> whose condition

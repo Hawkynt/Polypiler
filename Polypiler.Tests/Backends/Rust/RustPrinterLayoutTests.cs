@@ -654,4 +654,49 @@ public sealed class RustPrinterLayoutTests {
     var text = choice ? Body(new RsLet("t50", false, "f64", new RsCast(call, "f64"))) : Body(new RsExpressionStatement(call));
     Assert.That(text, Does.Contain(expected), text);
   }
+
+  private static RsExpression Whole(RsExpression target) => new RsReference(false, new RsIndex(target, new RsRange(null, null, false)));
+
+  private static RsExpression Text(int length) => Whole(new RsCall(P("ply_utf16"), [L("\"" + new string('x', length) + "\"")]));
+
+  private static RsExpression Pieces(int length, bool joined) {
+    var array = new RsArray([Whole(P("where0")), Text(length)]);
+    return joined ? new RsReference(false, new RsMethodCall(array, "concat", [])) : new RsReference(false, array);
+  }
+
+  private static RsExpression Made(RsExpression argument) => new RsCall(P("TestCaseObject::new"), [P("aaaa"), P("bbbb"), argument, new RsReference(false, P("uri"))]);
+
+  private static string Broken(int length, string pad, bool below) => (below ? "\n" + pad : "") + $"TestCaseObject::new(\n{pad}    aaaa,\n{pad}    bbbb,\n{pad}    &[\n{pad}        &where0[..],\n"
+    + (below ? $"{pad}        &ply_utf16(\n{pad}            \"{new string('x', length)}\",\n{pad}        )[..],\n" : length <= 69 ? $"{pad}        &ply_utf16(\"{new string('x', length)}\")[..],\n" : $"{pad}        &ply_utf16(\"{new string('x', length)}\")\n{pad}            [..],\n")
+    + $"{pad}    ]\n{pad}    .concat(),\n{pad}    &uri,\n{pad});\n";
+
+  /// <summary>
+  /// A let whose value holds, in the root of a chain, an element <c>&amp;x(..)[..]</c> one or two columns too wide (#4191,
+  /// asymmetric/hawk.js; rustfmt 1.99.0): rustfmt writes <c>[..]</c> without measuring it, the chain's line passes the width,
+  /// the chain fails, and choose_rhs puts the value below <c>=</c>, where the call of the element breaks. One column narrower
+  /// the element fits its line; wider, its index goes on the next line, and the value stays on the let's line.
+  /// </summary>
+  [TestCase(69, "signing", "Rc<dyn TestCase>", false, TestName = "AnElementThatFitsItsLine_StaysOnTheLetsLine")]
+  [TestCase(70, "signing", "Rc<dyn TestCase>", true, TestName = "AnElementOneColumnTooWide_PutsTheValueBelow")]
+  [TestCase(71, "signing", "Rc<dyn TestCase>", true, TestName = "AnElementTwoColumnsTooWide_PutsTheValueBelow")]
+  [TestCase(72, "signing", "Rc<dyn TestCase>", false, TestName = "AnElementThreeColumnsTooWide_TakesItsIndexOnTheNextLine")]
+  [TestCase(70, "signing", null, true, TestName = "AnElementOneColumnTooWide_OfALetWithoutAType_PutsTheValueBelow")]
+  public void ALetOfAChainWhoseRootIsTooWide_IsLaidOutAsRustfmtDoes(int length, string name, string? type, bool below) {
+    var text = Body(new RsLet(name, false, type, Made(Pieces(length, true))));
+    var expected = $"    let {name}{(type is null ? "" : ": " + type)} =" + (below ? "" : " ") + Broken(length, below ? "        " : "    ", below);
+    Assert.That(text, Does.Contain(expected), text);
+  }
+
+  /// <summary>
+  /// The same element where no chain measures it (#4191; rustfmt 1.99.0): an argument of a call, directly or in an array, keeps
+  /// <c>[..]</c> on its line one or two columns too wide, and the let keeps its value on its line.
+  /// </summary>
+  [TestCase(74, false, TestName = "AnElementTooWideAsAnArgument_StaysOnItsLine")]
+  [TestCase(70, true, TestName = "AnElementTooWideInAnArrayThatIsNoChain_StaysOnItsLine")]
+  public void AnElementTooWideWhereNoChainMeasuresIt_StaysOnItsLine(int length, bool array) {
+    var element = array ? $"        &[\n            &where0[..],\n            &ply_utf16(\"{new string('x', length)}\")[..],\n        ],\n"
+      : $"        &ply_utf16(\"{new string('x', length)}\")[..],\n";
+    var text = Body(new RsLet("direct", false, "Rc<dyn TestCase>", Made(array ? Pieces(length, false) : Text(length))));
+    Assert.That(text, Does.Contain($"    let direct: Rc<dyn TestCase> = TestCaseObject::new(\n        aaaa,\n        bbbb,\n{element}        &uri,\n    );\n"), text);
+  }
 }
