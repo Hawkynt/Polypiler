@@ -466,6 +466,9 @@ public static partial class JavaScriptEmitter {
       if (this._underscored)
         header.Add("Private members are '_'-prefixed properties at this level.");
 
+      if (this._opened)
+        header.Add("A private member that code outside its class uses is a '_'-prefixed property.");
+
       header.AddRange(ImplementationSources.Notices(module.Implementations.Select(pair => pair.Implementation).Concat(module.Inlined)));
 
       var strict = new JsExpressionStatement(new JsString("use strict"));
