@@ -346,6 +346,8 @@ interface is one of Go, whose value is the object itself or `nil` (#3628). See
 [Go backend](../architecture/GO-BACKEND.md#lowering).
 
 **C++.** A constructor of the source is a C++ constructor, and `new Tree(…)` is `std::make_shared<Tree>(…)`.
+An object only its function and private functions it is passed to use is a variable, `Tree tree(…)` and `Tree& tree`
+(#4749, [O0340](../optimizations/O0340-stack-promotion.md)).
 A C++ constructor runs before a `std::shared_ptr` owns the object and before the object is one of its
 derived class. Where a constructor hands its object on, itself or through a method it calls, or calls a
 method a derived class overrides, every class of its hierarchy is made in two steps (#3281):

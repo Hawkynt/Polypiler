@@ -31,6 +31,17 @@ Ret.u32 %sum
 Ret.u32 %sum
 ```
 
+The C++ backend does this for objects when it writes a module ([#4749](https://github.com/Hawkynt/Polypiler/issues/4749)), as it does for arrays ([#4038](https://github.com/Hawkynt/Polypiler/issues/4038)):
+
+```cpp
+// before
+std::shared_ptr<BitReader> reader = std::make_shared<BitReader>(data, 4);
+std::uint32_t tag = read_tag(reader);   // static std::uint32_t read_tag(const std::shared_ptr<BitReader>& reader)
+// after
+BitReader reader(data, 4);
+std::uint32_t tag = read_tag(reader);   // static std::uint32_t read_tag(BitReader& reader)
+```
+
 ## When it applies
 
 (1) `EscapeOf(site)` is `NoEscape` or `ArgEscape` ([#82](https://github.com/Hawkynt/Polypiler/issues/82)): the address is not returned, not stored into memory that outlives the activation, and passed only to callees whose summary does not capture it ([#87](https://github.com/Hawkynt/Polypiler/issues/87)); `GlobalEscape` and `Unknown` block. (2) The count is a literal `n` and `n × size`, added to the bytes already promoted in the function, does not exceed `MaxFrameBytes`. (3) The `Alloc` executes at most once per activation: its block is in no natural loop. (4) The function is not part of a call-graph cycle — a frame of a recursive function is multiplied by the recursion depth — unless `n × size` is no more than the handle takes that the array replaces in the frame: 24 bytes in C++, a `std::vector` ([#4425](https://github.com/Hawkynt/Polypiler/issues/4425)). (5) the allocation cannot fail observably — its count is a literal within the profile's allocation limit, or the profile declares allocation failure unobservable (the rule of [#500](https://github.com/Hawkynt/Polypiler/issues/500)): a failing heap allocation traps `OutOfMemory`, a failing frame traps `StackOverflow`, and a handler can tell them apart ([#115](https://github.com/Hawkynt/Polypiler/issues/115)). (6) [#348](https://github.com/Hawkynt/Polypiler/issues/348) does not report the handle `Shared` or `Moved` at any point: a handle whose ownership is transferred would be released by someone else. (7) Lifetime, alignment (`align=a`) and `[zero]` attributes carry over unchanged ([#121](https://github.com/Hawkynt/Polypiler/issues/121)); the region's extent and therefore every bounds trap stay the same. (8) `ICostModel.IsAvailable("alloc.stack")` is true and [#155](https://github.com/Hawkynt/Polypiler/issues/155) prefers the frame (`Cost.Allocations` 1 → 0).
@@ -45,6 +56,8 @@ Ret.u32 %sum
 - A buffer allocated in a loop body and never released: on the heap that is a leak of `trip × n` bytes, in the frame it is a stack overflow after a few thousand iterations.
 - A recursive descent parser promoting 64 bytes per level: recursion depth 1 000 needs 64 000 bytes of stack on a target that has 4 096.
 - `Alloc[heap] 16` under a handler for `OutOfMemory` on a target where the heap can be exhausted: the promoted version raises `StackOverflow` instead, which the handler does not catch.
+- An object of a class with a method that ends in `return this;`: the caller needs a pointer that owns the object.
+- An object a closure captures, or that is passed to a function others may call: both take a `std::shared_ptr`.
 - A buffer passed to `Call @keep(%t)` whose summary is missing: the callee may store the pointer.
 
 ## Targets and cost gate
