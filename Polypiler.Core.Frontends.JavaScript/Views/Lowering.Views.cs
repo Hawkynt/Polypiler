@@ -68,6 +68,12 @@ internal sealed partial class Lowering {
         if (arguments.Count is not (1 or 2))
           throw this.Unsupported(call, $"set with {arguments.Count} arguments");
 
+        // A method of null throws before its arguments run, so a view that may be null is unwrapped in front of them (#4792).
+        var steps = new List<IrStmt>();
+        view = AsView(this.HeldBefore(source, arguments, steps));
+        if (held.Type.IsOptional)
+          view = this.Once(view, steps);
+
         // An Array whose elements are of the typed array's element type gives them as they are (ECMA-262 §23.2.3.26.1), a list
         // through a copy of them (#2653).
         var copied = Spanned(this.Expression(arguments[0]));
@@ -75,11 +81,6 @@ internal sealed partial class Lowering {
           copied = ListOp(IrCollectionOp.ListCopyToArray, listed, copied);
         if (copied.Type.Element != element || !(copied.Type.IsSequence || copied.Type.IsMemory))
           throw this.Unsupported(arguments[0], $"set of {types.Of(arguments[0]).Describe()} into {receiver.Describe()}");
-
-        // The copy reads its source first, but a method of null throws before its arguments run: such a view is unwrapped in front.
-        var steps = new List<IrStmt>();
-        if (held.Type.IsOptional)
-          view = this.Once(view, steps);
 
         IrExpr target = arguments.Count == 1 ? view : new IrIntrinsic(IrIntrinsicOp.Slice, view.Type, [view, Word(this.Position(arguments[1]))]);
         var written = new IrIntrinsic(IrIntrinsicOp.ViewCopy, IrType.Void, [AsView(copied), target]);

@@ -200,6 +200,39 @@ public sealed class JavaScriptOptionalViewOperationTests {
     Assert.That(() => CSharp(function, 2), Throws.InstanceOf<TargetInvocationException>().With.InnerException.Message.Contains("the argument ran"));
   }
 
+  /// <summary>
+  /// Boundary: a variable of the module that an argument of <c>set</c> replaces (#3938) is written where it pointed before the argument ran,
+  /// and one that is null throws before the argument runs: node gives 942, and a TypeError with <c>ran</c> still 0.
+  /// </summary>
+  [Test]
+  public void AViewOfTheModuleAnArgumentReplaces_IsTheOneBeforeTheArguments() {
+    const string Replacing = """
+      const A = new Uint8Array([1, 2, 3, 4]);
+      /** @type {Uint8Array} */
+      let M = null;
+      let ran = 0;
+      /** @param {int32} k */
+      function open(k) { M = null; if (k > 0) M = A.subarray(1); }
+      /** @returns {uint8} */
+      function swap() { ran = 1; M = A.subarray(2); return 9; }
+      /** @param {int32} k @returns {int32} */
+      export function swapped(k) {
+        open(k);
+        M.set(new Uint8Array([swap()]), 1);
+        return A[2] * 100 + A[3] * 10 + M.length;
+      }
+      /** @returns {int32} */
+      export function hasRun() { return ran; }
+      """;
+    var module = JavaScriptFrontend.Import("m.mjs", Replacing).Module!;
+    Assert.That(IrVerifier.Verify(module), Is.Empty);
+    var compiled = GeneratedCSharp.Compile(LegalizedCSharp.Emit(module, CSharpProfile.Default)[0].Content, false);
+    Assert.That(() => compiled.Method("swapped").Invoke(null, [0]), Throws.InstanceOf<TargetInvocationException>().With.InnerException.InstanceOf<InvalidOperationException>());
+    Assert.That(Convert.ToDouble(compiled.Method("hasRun").Invoke(null, [])), Is.Zero);
+    Assert.That(Convert.ToDouble(compiled.Method("swapped").Invoke(null, [1])), Is.EqualTo(942));
+    Assert.That(Convert.ToDouble(compiled.Method("hasRun").Invoke(null, [])), Is.EqualTo(1));
+  }
+
   /// <summary>Happy path in the targets themselves: CPython, perl and JavaScript compute what node computes of the source.</summary>
   [Test, Category("EndToEnd")]
   public void TheTargets_ComputeWhatNodeComputes() {

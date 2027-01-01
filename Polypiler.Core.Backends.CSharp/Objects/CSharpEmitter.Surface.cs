@@ -302,15 +302,22 @@ public static partial class CSharpEmitter {
 
     /// <summary>
     /// The modifiers of a global after its visibility: a constant <c>const</c>, a read-only one or an
-    /// array <c>static readonly</c>, a volatile one <c>static volatile</c> where C# takes the modifier
-    /// (#2362), any other <c>static</c>.
+    /// array no statement replaces <c>static readonly</c>, a volatile one <c>static volatile</c> where C#
+    /// takes the modifier (#2362), any other <c>static</c>.
     /// </summary>
-    private static IReadOnlyList<string> Storage(IrGlobal global) => global.Mutability switch {
+    private IReadOnlyList<string> Storage(IrGlobal global) => global.Mutability switch {
       IrGlobalMutability.Constant => ["const"],
       IrGlobalMutability.ReadOnly => ["static", "readonly"],
       _ when global.IsVolatile => WithVolatile(["static"], true, global.Type),
-      _ => global.Type.IsArray ? ["static", "readonly"] : ["static"]
+      // An array global holds one array unless a statement replaces it (#3938): that one is a field like any written global.
+      _ => global.Type.IsArray && !this.IsReplaced(global) ? ["static", "readonly"] : ["static"]
     };
+
+    /// <summary>The array globals of the module a statement replaces (#3938), once asked for.</summary>
+    private IReadOnlySet<string>? _replaced;
+
+    /// <summary>Whether a statement gives an array global another array (#3938).</summary>
+    private bool IsReplaced(IrGlobal global) => (this._replaced ??= IrReplacedGlobals.Of(this._module)).Contains(global.Name);
 
     #endregion
 
