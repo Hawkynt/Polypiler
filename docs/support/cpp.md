@@ -255,6 +255,7 @@ an element of any array, list, view or table at an index that a condition, an ac
 shows to be inside as `(*a)[i]` below `i < a->size()` (#4522, #4589),
 a test of an index that one of these answers is left out, `result[15] = t;` for `if (result.size() > 15u) { result[15] = t; }` (O0015, #4763),
 a unit of a text at such an index as `static_cast<std::uint8_t>(text[i])`, or `text[i]` of a `std::u16string`, without the test of `charCodeAt` (O0015, #4863),
+an element at an index that counts down from the length without one as well, `a[i]` in `for (std::int32_t i = …a.size() - 1; i >= 0; --i)` (O0015, #4878),
 any other one with its test (#4128),
 at an index of 64 bits with that one test alone as `ply_at(b, offset + 1LL)` (#4510),
 [parameters passed by reference](../reference/storage-references.md) `ref`,

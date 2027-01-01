@@ -41,3 +41,25 @@ Feature: C++ tests no index against a length that is known
     When it is translated to C++ for "cpp/cpp20" and compiled with g++
     Then the C++ contains ": 1000"
     And the program prints "1098" for 3
+
+  Scenario Outline: A loop that counts down from the last element tests no index
+    Given the C# class body "static int Mix(byte[] a) { var sum = 1; for (var i = a.Length - 1; i >= 0; --i) sum = sum * 3 + (i < a.Length ? a[i] : 1000); return sum; } public static int F(int n) { var a = new byte[n]; for (var i = 0; i < a.Length; ++i) a[i] = (byte)(i + 1); return Mix(a); }"
+    When it is translated to C++ for "<profile>" and compiled with g++
+    Then the C++ contains "a[i]"
+    And the C++ does not contain "1000"
+    And the program prints "1" for 0
+    And the program prints "4" for 1
+    And the program prints "61" for 3
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: A loop that counts down from behind the last element keeps its test
+    Given the C# class body "static int Mix(byte[] a) { var sum = 1; for (var i = a.Length; i >= 0; --i) sum = sum * 3 + (i < a.Length ? a[i] : 1000); return sum; } public static int F(int n) { var a = new byte[n]; for (var i = 0; i < a.Length; ++i) a[i] = (byte)(i + 1); return Mix(a); }"
+    When it is translated to C++ for "cpp/cpp20" and compiled with g++
+    Then the C++ contains ": 1000"
+    And the program prints "1003" for 0
+    And the program prints "3010" for 1

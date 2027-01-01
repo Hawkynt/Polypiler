@@ -8,7 +8,8 @@ The C++ backend has a part of it of its own ([#4128](https://github.com/Hawkynt/
 [#4589](https://github.com/Hawkynt/Polypiler/issues/4589),
 [#4692](https://github.com/Hawkynt/Polypiler/issues/4692),
 [#4763](https://github.com/Hawkynt/Polypiler/issues/4763),
-[#4863](https://github.com/Hawkynt/Polypiler/issues/4863)), described in [C++](#c).
+[#4863](https://github.com/Hawkynt/Polypiler/issues/4863),
+[#4878](https://github.com/Hawkynt/Polypiler/issues/4878)), described in [C++](#c).
 
 ## What it does
 
@@ -103,6 +104,18 @@ for (let i = 0; i < s.length; i++)      bytes.push_back(static_cast<std::uint8_t
 
 A text never changes, so what is known of it lasts until its variable, field or global is given another one. `i >= 0` is answered by the range
 of `i` alone. A unit at an index nothing shows to be inside is `ply_str_at(s, i)`, which throws.
+
+An index that counts down stays below the length it started below ([#4878](https://github.com/Hawkynt/Polypiler/issues/4878)):
+
+```
+for (let i = a.length - 1; i >= 0; i--) sum += a[i];      sum += (i < …a.size()) ? a[i] : 0;      before
+                                                          sum += a[i];                            after
+```
+
+Every write to `i` in the loop has to take a constant from it, and the ranges have to show that none of them wraps: one step below the least
+number is the largest one. The loop may not give the array's variable another value, nor shorten the list. A loop from `a.length` whose step
+stands in front of the access is the same, as is `a[i - 1]` behind a condition `i > 0`; one from `n` keeps its test, and so does
+`while (i--)`, whose step is part of the condition.
 
 ## When it applies
 

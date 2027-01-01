@@ -93,7 +93,7 @@ internal sealed partial class CppListStores {
   private (bool IsInside, bool IsBelow, int Least) KnownOf(Place place, IrExpr index, State state) {
     var number = this.NumberOf(index, state);
     return (number is not null && (state.Tested.Contains((place, number)) || (number is IrConst { Value: >= 0 } && state.IsInside(place, number))),
-      number is not null && (state.IsInside(place, number) || (state.Made.TryGetValue(place, out var made) && this.TermOf(index, state) is { } term && state.Below.Contains((term, made)))),
+      number is not null && (state.IsInside(place, number) || this.IsLess(place, index, state) || (state.Made.TryGetValue(place, out var made) && this.TermOf(index, state) is { } term && state.Below.Contains((term, made)))),
       state.Least.GetValueOrDefault(place));
   }
 
