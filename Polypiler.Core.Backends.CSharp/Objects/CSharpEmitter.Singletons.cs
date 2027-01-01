@@ -8,24 +8,10 @@ namespace Polypiler.Core.Backends.CSharp;
 /// <summary>
 /// Classes with one instance (<see cref="IrClassType.Instance"/>, #2598): a sealed class whose only
 /// constructor is private and whose instance is its own <c>static readonly</c> field <c>Instance</c>,
-/// as visible as the class. C# makes the field when the class is first used, so it holds the instance
-/// before anything reads it, as the module's initializer makes it first in the IR; the initializer
-/// no longer makes it.
+/// as visible as the class. C# makes the field when the class is first used, as the IR makes the
+/// instance (<see cref="IrInstances"/>), so the module's initializer no longer names it.
 /// </summary>
 public static partial class CSharpEmitter {
-
-  /// <summary>The module without the statements of its initializer that make the instances of its classes, which the classes make themselves; an initializer left empty is dropped.</summary>
-  private static IrModule WithoutInstances(IrModule module) {
-    var instances = module.Types.OfType<IrClassType>().Select(type => type.Instance).OfType<IrGlobal>().ToHashSet();
-    if (instances.Count == 0 || module.Functions.FirstOrDefault(function => function.Name == module.Initializer) is not { } initializer)
-      return module;
-
-    var rest = initializer.Body.Statements.SkipWhile(statement => statement is IrGlobalAssign assignment && instances.Contains(assignment.Global)).ToList();
-    if (rest.Count == 0)
-      return module with { Functions = [.. module.Functions.Where(function => function != initializer)], Initializer = null };
-
-    return module with { Functions = [.. module.Functions.Select(function => function == initializer ? function with { Body = new IrBlock(rest) } : function)] };
-  }
 
   private sealed partial class Writer {
 

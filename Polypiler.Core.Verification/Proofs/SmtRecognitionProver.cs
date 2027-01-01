@@ -150,6 +150,7 @@ public sealed class SmtRecognitionProver : IRecognitionProver {
         IrConst constant => "0x" + ((ulong)constant.Value & Mask(constant.Type.Bits)).ToString("X", CultureInfo.InvariantCulture),
         IrLocalRef reference when context.Definition(reference.Local) is { } definition => this.Value(definition),
         IrConvert { Contract: IrConversion.Wrap, Operand.Type.IsInteger: true } convert => this.Convert(convert),
+        IrConvert { Contract: IrConversion.Wrap, Operand.Type.Kind: IrTypeKind.Bool, Type.IsInteger: true } truth => this.Emit("Select", truth, this.Value(truth.Operand), "1", "0"),
         IrUnary { Op: IrUnaryOp.Negate or IrUnaryOp.BitNot } unary => this.Emit(unary.Op == IrUnaryOp.Negate ? "Neg" : "Not", unary, this.Value(unary.Operand)),
         IrUnary { Op: IrUnaryOp.LogicalNot, Operand.Type.Kind: IrTypeKind.Bool } not => this.Emit("Not", not, this.Value(not.Operand)),
         IrBinary binary when Operator(binary) is { } op => this.Binary(binary, op),

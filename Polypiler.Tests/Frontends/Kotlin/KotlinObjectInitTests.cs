@@ -1,9 +1,13 @@
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using NUnit.Framework;
 using Polypiler.Backends.Testing;
+using Polypiler.Cli;
 using Polypiler.Core.Backends.CSharp;
 using Polypiler.Core.Frontends.Kotlin;
 using Polypiler.Core.IR;
@@ -40,6 +44,44 @@ public sealed class KotlinObjectInitTests {
     }
 
     return output.ToString();
+  }
+
+  // An object whose superclass prints where it is constructed (#3967), as kotlinc 2.4.21 on JDK 27 prints it: after the line
+  // before its first use, and never where nothing uses it.
+  private const string Derived = "abstract class B(val k: Int) {\n  init { println(\"B \" + k) }\n  abstract fun v(): Int\n}\n"
+    + "fun k(): Int {\n  println(\"k\")\n  return 3\n}\nobject O : B(k()) {\n  init { println(\"O\") }\n  override fun v(): Int = k + P.v()\n}\n"
+    + "object P : B(5) {\n  override fun v(): Int = k\n}\nobject U : B(9) {\n  override fun v(): Int = 0\n}\n"
+    + "fun f() {\n  println(\"main\")\n  val o: B = O\n  println(\"made\")\n  println(o.v())\n  println(O.v())\n}";
+
+  private const string DerivedPrints = "main~k~B 3~O~made~B 5~8~8~";
+
+  [Test]
+  public void AnObjectWithASuperclass_IsMadeOnItsFirstUse() {
+    var lines = new List<string>();
+    IrInterpreter.Instantiate(Import(Derived), lines.Add).Call("f");
+    Assert.Multiple(() => {
+      Assert.That(string.Concat(lines.Select(line => line + "~")), Is.EqualTo(DerivedPrints), "the interpreter");
+      Assert.That(Printed(Derived), Is.EqualTo(DerivedPrints), "C#");
+    });
+  }
+
+  [Test, Category("EndToEnd")]
+  public void OnNode_AnObjectWithASuperclass_IsMadeOnItsFirstUse() {
+    var directory = Directory.CreateTempSubdirectory("polypiler-instances-").FullName;
+    try {
+      using var error = new StringWriter(CultureInfo.InvariantCulture);
+      var written = TranslateCommand.Emit(Import(Derived), new Dictionary<string, string> { ["--to"] = "javascript", ["--output"] = directory }, TextWriter.Null, error);
+      Assert.That(written, Is.Zero, error.ToString());
+      var runner = Path.Combine(directory, "run.mjs");
+      File.WriteAllText(runner, $"const m = await import({JsonSerializer.Serialize(new Uri(Directory.GetFiles(directory, "*.mjs")[0]).AbsoluteUri)});\nm.f();\n");
+      using var node = Process.Start(new ProcessStartInfo("node", [runner]) { RedirectStandardOutput = true, RedirectStandardError = true })!;
+      var problems = node.StandardError.ReadToEndAsync();
+      var output = node.StandardOutput.ReadToEnd();
+      node.WaitForExit();
+      Assert.That(output.ReplaceLineEndings("~"), Is.EqualTo(DerivedPrints), problems.Result);
+    } finally {
+      Directory.Delete(directory, true);
+    }
   }
 
   private const string Objects = "object E {\n  val a = N.b.also { println(\"E.a \" + it) } + 1\n}\n\nobject N {\n  val b = 41.also { println(\"N.b \" + it) }\n}\n\n"

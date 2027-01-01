@@ -247,7 +247,8 @@ public enum IrConversion {
 /// <summary>
 /// A conversion between numeric types. Between integers it wraps or traps; from floating point to
 /// an integer it saturates or traps; to floating point it rounds to nearest even, has no value it
-/// cannot convert and carries <see cref="IrConversion.Wrap"/>.
+/// cannot convert and carries <see cref="IrConversion.Wrap"/>. A truth value becomes the integer 1 or 0,
+/// with the same contract.
 /// </summary>
 /// <param name="Type">The target type.</param>
 /// <param name="Operand">The value converted.</param>
@@ -1640,5 +1641,12 @@ public sealed record IrModule(string Name, IReadOnlyList<IrFunction> Functions, 
 
   /// <summary>The frozen Arrays the module lets out and the writes that are safe only while they are read-only there (#3753).</summary>
   public IrFrozenBoundary FrozenBoundary { get; init; } = IrFrozenBoundary.None;
+
+  /// <summary>
+  /// Whether functions of the module make the one instance of a class where it is first read
+  /// (<see cref="IrInstances.ByFunctions"/>), so that <see cref="IrClassType.Instance"/> is a global like
+  /// any other and the initializer runs as it stands; <see langword="false"/> as every frontend makes a module.
+  /// </summary>
+  public bool InstancesByFunctions { get; init; }
 
 }
