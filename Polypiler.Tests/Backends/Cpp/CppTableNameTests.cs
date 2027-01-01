@@ -118,6 +118,67 @@ public sealed class CppTableNameTests {
     Assert.That(output, Is.EqualTo(string.Concat(Enumerable.Range(0, 4).Select(i => FormattableString.Invariant($"{Eval(module, "f", i)} ")))));
   }
 
+  /// <summary>Test design 1: a list made from an array of names is the table that array is.</summary>
+  [Test]
+  public void AListMadeFromNames_IsAConstant() {
+    var module = Legalize(ImportCSharp("using System.Collections.Generic; public static class C { private static int[] _a = { 1, 2 }, _b = { 3, 4 }; private static List<int[]> _t = new List<int[]>(new[] { _a, _b }); public static int F(int n) => _t[n][1] * 10 + _a[n]; }"), CppProfile.Cpp20);
+    var source = Source(module, CppProfile.Cpp20);
+    Assert.That(source, Does.Contain("constexpr std::array<std::array<std::int32_t, 2>, 2> ply_g_t = {{{1, 2}, {3, 4}}};"));
+    Assert.That(Eval(CppComputedTables.Run(module), "F", 1), Is.EqualTo(Eval(module, "F", 1)));
+  }
+
+  private const string Script = """
+    const A = [1, 2, 3, 4]; const B = [5, 6, 7, 8]; const BOXES = [A, B];
+    const C = [9, 8, 7, 6]; const SECOND = C; const SUM = SECOND[1] + SECOND[2];
+    const D = [4, 3, 2, 1]; const E = [2, 4, 6, 8]; const G = [3, 5, 7, 9]; const H = G;
+    const K = [6, 1, 6, 2]; const L = [8, 3, 8, 4];
+    let last = 0;
+    let lists = [H, D];
+    class Mixer {
+      constructor() { this.n = 1; }
+      /** @param {number[]} t @param {int32} i @returns {number} */
+      mix(t, i) { return t[i & 3] + this.n; }
+      /** @param {int32} i @returns {number} */
+      run(i) { return this.mix(E, i); }
+    }
+    /** @param {number[]} t @param {int32} i @returns {number} */
+    function at(t, i) { return t[i & 3] * 3; }
+    /** @param {int32} i @returns {number} */
+    function own(i) { const made = [K, L]; return at(made[i & 1], i) + made[1][i & 3]; }
+    /** @param {int32} i @returns {number} */
+    export function f(i) { last = i; if (i > 2) lists = [D, D]; const m = new Mixer(); return (m.run(i) + at(SECOND, i) + at(BOXES[1], i) + BOXES[i & 1][i & 3] + own(i)) * 100 + SUM + last + lists[0][1]; }
+
+    """;
+
+  /// <summary>Test design 1, 2 and 4: names and lists of a script beside a number computed by a second name, a variable a function assigns and a list that is given another value.</summary>
+  [Test, Category("Slow")]
+  public void NamesOfAScript_AreConstants([Values] CppStandard standard) {
+    var profile = AllProfiles.Single(candidate => candidate.Standard == standard);
+    var result = JavaScriptFrontend.Import("m.js", Script);
+    Assert.That(result.Diagnostics, Is.Empty);
+    var module = Legalize(result.Module!, profile);
+    var source = Source(module, profile);
+    Assert.Multiple(() => {
+      Assert.That(source, Does.Match(@"constexpr std::array<std::array<[\w:]+, 4>, 2> ply_g_boxes = \{\{\{1"));
+      Assert.That(source, Does.Not.Contain("ply_g_second"));
+    });
+    var output = CompileAndRun(module, profile, "#include \"m.hpp\"\n#include <iostream>\nint main() { for (int i = 0; i < 5; ++i) std::cout << m::f(i) << ' '; }\n");
+    Assert.That(output, Is.EqualTo(string.Concat(Enumerable.Range(0, 5).Select(i => FormattableString.Invariant($"{Eval(module, "f", i)} ")))));
+  }
+
+  /// <summary>Test design 1 and 2: the module with one name for each table is a valid one that computes the same.</summary>
+  [Test]
+  public void NamesOfAScript_AreJoined() {
+    var module = JavaScriptFrontend.Import("m.js", Script).Module!;
+    var computed = CppComputedTables.Run(module);
+    Assert.Multiple(() => {
+      Assert.That(IrVerifier.Verify(computed), Is.Empty);
+      Assert.That(computed.Globals.Select(global => global.Name), Has.None.EqualTo("SECOND").And.None.EqualTo("A").And.None.EqualTo("B"));
+      foreach (var i in Enumerable.Range(0, 5))
+        Assert.That(Eval(computed, "f", i), Is.EqualTo(Eval(module, "f", i)), $"f({i})");
+    });
+  }
+
   /// <summary>Test design 5: the module writes into the field, which is the array of the variable then.</summary>
   [Test]
   public void ATableAStaticFieldIsWrittenThrough_IsNone() {

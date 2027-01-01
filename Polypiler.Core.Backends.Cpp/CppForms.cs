@@ -430,7 +430,8 @@ internal sealed partial class CppForms {
       this.Bind(place, this.Local(declare.Local), true);
     else if (this.RowOf(this._function, declare.Local) is { } row)
       Unite(this.Visit(row), this.Local(declare.Local));
-    else if (declare.Initializer is { } initial)
+    // A constant has the numbers of the tables its first value names (#4807), not the tables themselves.
+    else if (!this._tables.Holds(this._function, declare.Local) && declare.Initializer is { } initial)
       this.Give(initial, this.Local(declare.Local));
   }
 
