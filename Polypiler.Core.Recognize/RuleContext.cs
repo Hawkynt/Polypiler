@@ -49,6 +49,12 @@ public sealed record RuleTarget(bool RemainderFromQuotient) {
   public int FloatThresholdBits { get; init; }
 
   /// <summary>
+  /// Whether the target has the exact math functions in single precision, as cheap as those in double precision without the two
+  /// conversions around them, which the optimization O0615 asks.
+  /// </summary>
+  public bool NarrowMathCalls { get; init; }
+
+  /// <summary>
   /// Whether the target has a native form of an operation, asked with the operation whose operands are
   /// parameters or constants; <see langword="null"/> means every operation is native.
   /// </summary>

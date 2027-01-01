@@ -501,6 +501,8 @@ public static partial class CppEmitter {
 
       if (intrinsic.Op == IrIntrinsicOp.StrConcat)
         return this.EmitConcatenation(intrinsic.Arguments);
+      if (intrinsic is { Op: IrIntrinsicOp.StrFromCodeUnits, Arguments.Count: 1 })
+        return this.EmitText(intrinsic);
 
       if (this.BitFunction(intrinsic.Op) is { } function)
         return this.EmitBitCall(function, intrinsic, intrinsic.Arguments.Count > 1 ? $", {this.EmitAlone(intrinsic.Arguments[1])}" : "");
@@ -777,9 +779,6 @@ public static partial class CppEmitter {
         case IrIntrinsicOp.StrFromCodeUnit:
           this._sourceIncludes.Add("<string>");
           return this.TextOfUnit(args[0]);
-        case IrIntrinsicOp.StrFromCodeUnits when args.Length == 1:
-          this.UseHelper(CppHelpers.StrOfCodeUnits);
-          return $"{CppHelpers.StrOfCodeUnits}({args[0]})";
         case IrIntrinsicOp.StrFromCodeUnits:
           this.UseHelper(CppHelpers.StrFromCodeUnits);
           return $"{CppHelpers.StrFromCodeUnits}({args[0]}, {args[1]}, {args[2]})";

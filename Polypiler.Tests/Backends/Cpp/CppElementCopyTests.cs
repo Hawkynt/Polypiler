@@ -23,6 +23,7 @@ public sealed class CppElementCopyTests {
   private static readonly IrType _numbers = IrType.List(IrType.F64);
   private static readonly IrLocal _n = L("n", IrType.I32);
   private static readonly IrLocal _x = L("x", _list);
+  private static readonly IrLocal _s = L("s", _list);
   private static readonly IrLocal _t = L("t", _bytes);
   private static readonly IrLocal _r = L("r", _doubles);
   private static readonly IrLocal _i = L("i", IrType.I32);
@@ -153,7 +154,7 @@ public sealed class CppElementCopyTests {
       Assert.That(Of(L("a", _bytes), Copied(R(_x))), Is.EqualTo("1 1"), "a copy of a list");
       Assert.That(Of(L("a", _list), R(_x)), Is.EqualTo("1 1"), "a list");
       Assert.That(Of(L("a", _bytes), new IrNull(_bytes)), Is.EqualTo("1 1"), "null traps as before");
-      Assert.That(Shape(Module(IrType.F64, [Return(new IrArrayLoad(new IrCall("widen", _doubles, [Bytes(4)]), I(0)))], Widening(L("a", _bytes), _r, isPublic: true))), Is.EqualTo("1 0 same"), "a public one");
+      Assert.That(Shape(Module(IrType.F64, [Return(new IrArrayLoad(new IrCall("widen", _doubles, [Bytes(4)]), I(0)))], Widening(L("a", _bytes), _r, isPublic: true))), Is.EqualTo("1 0"), "a public one stays called");
     });
   }
 
@@ -216,19 +217,16 @@ public sealed class CppElementCopyTests {
   }
 
   private static IEnumerable<TestCaseData> Others() {
-    var (other, count) = (L("o", _doubles), L("m", IrType.I32));
+    var other = L("o", _doubles);
     static TestCaseData Of(string name, IrStmt[] loop, params IrStmt[] rest) => new TestCaseData(loop, rest).SetArgDisplayNames(name);
     yield return Of("a copy that is longer", Loop(_t, _r, length: Bin(IrBinaryOp.Add, Length(_t), I(1))));
     yield return Of("a loop that ends earlier", Loop(_t, _r, end: I(2)));
     yield return Of("a loop that starts later", Loop(_t, _r, start: I(1)));
     yield return Of("every second element", Loop(_t, _r, step: Next(_i, 2)));
-    yield return Of("a loop that counts something else", [new IrDeclare(count, I(0)), .. Loop(_t, _r)]);
     yield return Of("one element for all", Loop(_t, _r, new IrConvert(IrType.F64, Element(_t, I(0)))));
     yield return Of("all into one", Loop(_t, _r, index: I(0)));
     yield return Of("a sum", Loop(_t, _r, Bin(IrBinaryOp.Add, new IrConvert(IrType.F64, Element(_t, R(_i))), F64(1))));
     yield return Of("into another array", [new IrDeclare(other, new IrNewArray(_doubles, I(9))), .. Loop(_t, _r, target: other)]);
-    yield return Of("a copy that is read again", Loop(_t, _r), new IrStore(R(_r), I(0), new IrConvert(IrType.F64, Element(_t, I(1)))));
-    yield return Of("a copy that is replaced", Loop(_t, _r), new IrAssign(_t, Bytes(1)));
     yield return Of("a counter that is read again", Loop(_t, _r), new IrStore(R(_r), I(0), new IrConvert(IrType.F64, R(_i))));
     yield return Of("a loop with an end only", [.. Loop(_t, _r).Take(2), new IrWhile(Bin(IrBinaryOp.Less, R(_i), Length(_t)), new([Next(_i)]))]);
     yield return Of("no loop", [.. Loop(_t, _r).Take(2), new IrExprStmt(R(_i))]);
@@ -240,8 +238,173 @@ public sealed class CppElementCopyTests {
     Assert.That(CppElementCopies.Run(module), Is.SameAs(module));
   }
 
+  /// <summary>The loop reads the variable then, and the copy it was made as stays (#4765).</summary>
   [Test]
-  public void AnArrayThatIsNoCopy_StaysALoop() => Assert.That(Shape(Module(IrType.F64, Body(Bytes(3, 4), Return(Sum(_r))))), Is.EqualTo("5 0 same"), "its length is known, so that the other is a std::array");
+  public void ACopySomethingElseNames_StaysAndIsRead() {
+    string Of(IrStmt[] before, params IrStmt[] rest) => Shape(Module(IrType.F64, [new IrDeclare(_t, Copied(R(_x))), .. before, .. Loop(_t, _r), .. rest, Return(Sum(_r))]));
+    Assert.Multiple(() => {
+      Assert.That(Of([new IrDeclare(L("m", IrType.I32), I(0))]), Is.EqualTo("4 1"), "a statement between the two");
+      Assert.That(Of([], new IrStore(R(_r), I(0), new IrConvert(IrType.F64, Element(_t, I(1))))), Is.EqualTo("4 1"), "read again");
+      Assert.That(Of([], new IrAssign(_t, Bytes(1))), Is.EqualTo("4 1"), "replaced");
+      Assert.That(Shape(Module(IrType.F64, Body(Bytes(3, 4), Return(Sum(_r))))), Is.EqualTo("3 1"), "an array of a known length");
+    });
+  }
+
+  /// <summary>A module whose function makes a copy of a variable that is read behind it as well (#4765).</summary>
+  private static IrModule Plain(IrLocal source, IrExpr given, IrLocal copy, IrStmt[] loop, params IrStmt[] rest)
+    => Module(IrType.F64, [new IrDeclare(source, given), .. loop, .. rest.Length > 0 ? rest : [ReadBoth(source, copy)]]);
+
+  private static IrStmt ReadBoth(IrLocal source, IrLocal copy) {
+    IrExpr first = new IrArrayLoad(R(copy), I(0));
+    return Return(Bin(IrBinaryOp.Add, first.Type == IrType.F64 ? first : new IrConvert(IrType.F64, first), new IrConvert(IrType.F64, Length(source))));
+  }
+
+  private static IrExpr Viewed(IrType view, IrExpr array) => new IrIntrinsic(IrIntrinsicOp.ViewOf, view, [array]);
+
+  private static IEnumerable<TestCaseData> Sources() {
+    static TestCaseData Of(string name, IrType type, IrExpr given) => new TestCaseData(type, given).SetArgDisplayNames(name);
+    yield return Of("an array", _bytes, Copied(R(_x)));
+    yield return Of("a list", _list, R(_x));
+    yield return Of("a read-only view", IrType.ReadOnlySpan(IrType.U8), Viewed(IrType.ReadOnlySpan(IrType.U8), Copied(R(_x))));
+    yield return Of("a view", IrType.Span(IrType.U8), Viewed(IrType.Span(IrType.U8), Copied(R(_x))));
+    yield return Of("one element", _list, Listed(7));
+    yield return Of("no element", _list, new IrCollection(IrCollectionOp.ListNew, _list, []));
+    yield return Of("null", _list, new IrNull(_list));
+  }
+
+  [TestCaseSource(nameof(Sources))]
+  public void ALoopOverAVariable_IsOneCopy(IrType type, IrExpr given) {
+    var (source, same) = (L("s", type), L("c", _bytes));
+    Assert.Multiple(() => {
+      foreach (var isFor in new[] { false, true }) {
+        Assert.That(Shape(Plain(source, given, _r, Loop(source, _r, isFor: isFor))), Is.EqualTo("3 1"), "converted");
+        Assert.That(Shape(Plain(source, given, same, Loop(source, same, Element(source, R(_i)), isFor: isFor))), Is.EqualTo("3 0"), "as they are");
+      }
+    });
+  }
+
+  [Test]
+  public void TheCopyOfAVariable_IsTakenByTheNextStatement() {
+    var (source, next) = (L("s", _list), L("c", _doubles));
+    Assert.Multiple(() => {
+      Assert.That(Shape(Plain(source, R(_x), _r, Loop(source, _r), new IrDeclare(next, R(_r)), ReadBoth(source, next))), Is.EqualTo("3 1"), "declared");
+      Assert.That(Shape(Plain(source, R(_x), _r, Loop(source, _r), new IrDeclare(next, R(_r)), new IrStore(R(_r), I(0), F64(9)), ReadBoth(source, next))), Is.EqualTo("5 1"), "two names of one array");
+      Assert.That(Shape(Plain(source, R(_x), _r, Loop(source, _r), new IrStore(R(_r), I(0), F64(9)), ReadBoth(source, _r))), Is.EqualTo("4 1"), "written");
+    });
+  }
+
+  private static IEnumerable<TestCaseData> OtherPlain() {
+    var source = _s;
+    static TestCaseData Of(string name, params IrStmt[] loop) => new TestCaseData((object)loop).SetArgDisplayNames(name);
+    yield return Of("a loop that starts later", Loop(source, _r, start: I(1)));
+    yield return Of("every second element", Loop(source, _r, step: Next(_i, 2)));
+    yield return Of("a loop that ends earlier", Loop(source, _r, end: I(2)));
+    yield return Of("a copy that is longer", Loop(source, _r, length: Bin(IrBinaryOp.Add, Length(source), I(1))));
+    yield return Of("a conversion that traps", Loop(source, _r, new IrConvert(IrType.F64, new IrConvert(IrType.I8, Element(source, R(_i)), IrConversion.Trap))));
+    yield return Of("a sum", Loop(source, _r, Bin(IrBinaryOp.Add, new IrConvert(IrType.F64, Element(source, R(_i))), F64(1))));
+    yield return Of("a counter that is read again", [.. Loop(source, _r), new IrStore(R(_r), I(0), new IrConvert(IrType.F64, R(_i)))]);
+  }
+
+  [TestCaseSource(nameof(OtherPlain))]
+  public void AnotherLoopOverAVariable_StaysOne(IrStmt[] loop) {
+    var module = Plain(_s, R(_x), _r, loop);
+    Assert.That(After(module), Is.SameAs(module));
+  }
+
+  private static readonly IrLocal _m = L("m", IrType.I32);
+  private static readonly IrLocal _u = L("u", IrType.Array(IrType.U16));
+
+  private static IrExpr Text(IrExpr units) => new IrIntrinsic(IrIntrinsicOp.StrFromCodeUnits, IrType.String, [units]);
+
+  /// <summary>A loop to the length a variable in front of it holds (#4774).</summary>
+  private static IrStmt[] Named(IrLocal source, IrLocal copy, IrExpr? value = null, bool isFor = false) => [new IrDeclare(_m, Length(source)), .. Loop(source, copy, value, R(_m), R(_m), isFor: isFor)];
+
+  [TestCaseSource(nameof(Sources))]
+  public void ALoopToALengthInAVariable_IsOneCopy(IrType type, IrExpr given) {
+    var (source, same) = (L("s", type), L("c", _bytes));
+    Assert.Multiple(() => {
+      foreach (var isFor in new[] { false, true }) {
+        Assert.That(Shape(Plain(source, given, _r, Named(source, _r, isFor: isFor))), Is.EqualTo("3 1"), "converted");
+        Assert.That(Shape(Plain(source, given, same, Named(source, same, Element(source, R(_i)), isFor))), Is.EqualTo("3 0"), "as they are");
+      }
+    });
+  }
+
+  [Test]
+  public void TheLengthInAVariable_StaysWhereItIsReadAgain() {
+    IrStmt[] Of(IrExpr? length, IrExpr? end) => [new IrDeclare(_m, Length(_s)), .. Loop(_s, _r, length: length, end: end)];
+    Assert.Multiple(() => {
+      Assert.That(Shape(Plain(_s, R(_x), _r, Named(_s, _r), Return(new IrConvert(IrType.F64, R(_m))))), Is.EqualTo("4 1"), "behind the loop");
+      Assert.That(Shape(Plain(_s, R(_x), _r, Named(_s, _r), new IrAssign(_m, I(7)), Return(new IrConvert(IrType.F64, R(_m))))), Is.EqualTo("5 1"), "written behind the loop");
+      Assert.That(Shape(Plain(_s, R(_x), _r, Of(R(_m), null))), Is.EqualTo("3 1"), "the array alone");
+      Assert.That(Shape(Plain(_s, R(_x), _r, Of(null, R(_m)))), Is.EqualTo("3 1"), "the end alone");
+      Assert.That(Shape(Plain(_s, R(_x), _r, Of(null, null))), Is.EqualTo("3 1"), "a variable nothing reads");
+    });
+  }
+
+  private static IEnumerable<TestCaseData> OtherLengths() {
+    static TestCaseData Of(string name, IrStmt[] loop) => new TestCaseData((object)loop).SetArgDisplayNames(name);
+    var loop = Loop(_s, _r, length: R(_m), end: R(_m));
+    yield return Of("of another list", [new IrDeclare(_m, Length(_x)), .. loop]);
+    yield return Of("a number", [new IrDeclare(_m, I(2)), .. loop]);
+    yield return Of("the list grows behind it", [new IrDeclare(_m, Length(_s)), new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [R(_s), C(IrType.U8, 5)])), .. loop]);
+    yield return Of("no value", [new IrDeclare(_m, null), new IrAssign(_m, Length(_s)), .. loop]);
+  }
+
+  [TestCaseSource(nameof(OtherLengths))]
+  public void ALoopToAnotherLength_StaysOne(IrStmt[] loop) {
+    var module = Plain(_s, Listed(3, 4, 5), _r, loop);
+    Assert.That(After(module), Is.SameAs(module));
+  }
+
+  [Test]
+  public void ATextOfUnits_TakesTheCopy() {
+    string Of(IrStmt[] loop, params IrStmt[] rest) => Shape(Module(IrType.String, [.. loop, .. rest]));
+    Assert.Multiple(() => {
+      Assert.That(Of(Named(_x, _u), Return(Text(R(_u)))), Is.EqualTo("1 1"), "alone");
+      Assert.That(Of(Named(_x, _u), new IrStore(R(_u), I(0), C(IrType.U16, 65)), Return(Text(R(_u)))), Is.EqualTo("3 1"), "a unit is written");
+      Assert.That(Of(Named(_x, _u), Return(new IrIntrinsic(IrIntrinsicOp.StrFromCodeUnits, IrType.String, [R(_u), I(0), I(2)]))), Is.EqualTo("2 1"), "a part of it");
+    });
+  }
+
+  [Test]
+  public void ATextOfUnits_IsTheConstructorOfARange() {
+    string Of(params IrStmt[] statements) => CppEmitter.Emit(CppEmitter.Legalize(Module(IrType.String, statements), () => throw new System.InvalidOperationException())).Single(file => file.Path.EndsWith(".cpp", System.StringComparison.Ordinal)).Content;
+    IrExpr units = new IrIntrinsic(IrIntrinsicOp.ArrayOf, _u.Type, [C(IrType.U16, 65), new IrConvert(IrType.U16, R(_n))]);
+    Assert.Multiple(() => {
+      Assert.That(Of([.. Named(_x, _u), Return(Text(R(_u)))]), Does.Contain("string(x.begin(), x.end());").And.Not.Contain("for (").And.Not.Contain("ply_str_of_units").And.Not.Contain("m = "), "of bytes");
+      Assert.That(Of([new IrDeclare(_u, units), new IrStore(R(_u), I(0), new IrArrayLoad(R(_u), I(1))), Return(Text(R(_u)))]), Does.Contain("string(u.begin(), u.end());").And.Not.Contain("ply_str_of_units"), "of a variable");
+      Assert.That(Of([Return(Text(units))]), Does.Contain("return ply_str_of_units(std::vector<std::uint16_t>{"), "without a name");
+    });
+  }
+
+  /// <summary>The IR has views of numbers only; a list of anything is copied.</summary>
+  [Test]
+  public void TruthsOfAList_AreCopied_AndThoseOfAnArrayAreNot() {
+    string Of(IrType type, IrExpr given) {
+      var (source, copy) = (L("s", type), L("c", IrType.Array(IrType.Bool)));
+      return Shape(Module(IrType.Bool, [new IrDeclare(source, given), .. Loop(source, copy, Element(source, R(_i))), Return(new IrConditional(Bin(IrBinaryOp.Equal, Length(source), I(1)), new IrArrayLoad(R(copy), I(0)), new IrConst(IrType.Bool, 0)))]));
+    }
+
+    var made = new IrCollection(IrCollectionOp.ListOf, IrType.List(IrType.Bool), [new IrConst(IrType.Bool, 1)]);
+    Assert.Multiple(() => {
+      Assert.That(Of(made.Type, made), Is.EqualTo("3 0"), "a list");
+      Assert.That(Of(IrType.Array(IrType.Bool), Copied(made)), Is.EqualTo("5 0 same"), "an array");
+    });
+  }
+
+  [Test]
+  public void AFunctionThatIsACopy_StaysWhatItsCallersRead() {
+    string Of(bool isPublic) {
+      var after = After(Module(IrType.F64, [Return(F64(1))], Widening(L("a", _list), _r, isPublic)));
+      return $"{after.Functions.Single(function => function.Name == "widen").Body.Statements.Count}";
+    }
+
+    Assert.Multiple(() => {
+      Assert.That(Of(true), Is.EqualTo("1"), "an exported one");
+      Assert.That(Of(false), Is.EqualTo("4"), "a private one");
+    });
+  }
 
   [Test]
   public void TheCopies_AreAnOptionOfTheLegalization() {
@@ -263,6 +426,17 @@ public sealed class CppElementCopyTests {
     Assert.That(Source(IrType.F64, Body(Copied(new IrCall("made", _list, [R(_n)])), Return(Sum(_r)))), Does.Contain("r = ply_to_vector<std::int32_t>(made(n));"), "a call");
     Assert.That(Source(IrType.F64, Body(Copied(R(_x)), Return(Sum(_r)))), Does.Not.Contain("copy0"), "the function");
   });
+
+  [Test]
+  public void ALoopOverAVariable_IsWrittenAsACopy() {
+    var (source, same) = (L("s", _list), L("c", _bytes));
+    string Of(IrLocal copy, IrExpr? value) => CppEmitter.Emit(CppEmitter.Legalize(Plain(source, new IrCall("made", _list, [R(_n)]), copy, Loop(source, copy, value)), () => throw new System.InvalidOperationException()))
+      .Single(file => file.Path.EndsWith(".cpp", System.StringComparison.Ordinal)).Content;
+    Assert.Multiple(() => {
+      Assert.That(Of(_r, null), Does.Contain("std::vector<std::int32_t>(s.begin(), s.end())").And.Not.Contain("for ("), "converted");
+      Assert.That(Of(same, Element(source, R(_i))), Does.Contain("std::vector<std::uint8_t> c = std::vector<std::uint8_t>(s);").And.Not.Contain("for ("), "as they are");
+    });
+  }
 
   /// <summary>Two lists put together, the second one given by a call, each part a copy.</summary>
   private static string Joined(string second) {

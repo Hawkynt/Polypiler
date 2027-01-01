@@ -41,6 +41,12 @@ public sealed record IrGlobal(string Name, IrType Type, IrExpr? Initializer) {
   /// </summary>
   public IrVisibility Visibility { get; init; } = IrVisibility.Public;
 
+  /// <summary>
+  /// Whether code outside the module may read the global of the module, as the source exports it (#3783): a target writes it as a member
+  /// its language exports, any other global stays the module's own. A static field of a class goes by <see cref="Visibility"/>.
+  /// </summary>
+  public bool IsPublic { get; init; }
+
 }
 
 /// <summary>Whether a global is written after its initializer (<see cref="IrGlobal.Mutability"/>).</summary>

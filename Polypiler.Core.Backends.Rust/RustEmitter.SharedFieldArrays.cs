@@ -29,12 +29,15 @@ public static partial class RustEmitter {
     private WrittenFields _ownWrites = new([], []);
     private WrittenFields _allWrites = new([], []);
 
+    /// <summary>The fields each function loads, itself or through what it calls.</summary>
+    private Dictionary<string, HashSet<IrField>> _allLoads = [];
+
     /// <summary>The fields whose elements functions write: of an object somebody else may hold, and of the one a constructor is making.</summary>
     private sealed record WrittenFields(Dictionary<string, HashSet<IrField>> Held, Dictionary<string, HashSet<IrField>> Made);
 
     /// <summary>
-    /// Refuses an array two fields keep, <c>p.k2 = p.k1;</c> or <c>p.k1 = a; p.k2 = a;</c>, that is written through one of them, or
-    /// through the variable, while both hold it (#4716): .NET and JavaScript have one array there, the crate a vector per field,
+    /// Refuses an array two fields keep, <c>p.k2 = p.k1;</c> or <c>p.k1 = a; p.k2 = a;</c>, or a field and a variable (#4730), that is
+    /// written through one of them, or through the variable, while both hold it (#4716): .NET and JavaScript have one array there, the crate a vector per field,
     /// so the write would not reach the other. Two fields nobody writes from then on hold copies that stay alike.
     /// </summary>
     private void RefuseWrittenArraysOfTwoFields(IrModule module) {
@@ -42,7 +45,7 @@ public static partial class RustEmitter {
       this.FindFieldWrites(module);
       foreach (var function in module.Functions.Where(function => !this._generalized.ContainsKey(function.Name) && !this._unwritten.Contains(function.Name))) {
         var keepings = this.Keepings(function);
-        if (!keepings.Any(keeping => this.PartsFromAnother(function, keeping, keepings)))
+        if (!keepings.Any(keeping => this.PartsFromAnother(function, keeping, keepings) || this.PartsFromItsVariable(function, keeping)))
           continue;
 
         this._construct = $"the function '{function.Name}'";
@@ -72,6 +75,72 @@ public static partial class RustEmitter {
         && !statements.Skip(before + 1).Take(here - before).Any(statement => statement is IrAssign { Local: var assigned } && names.Contains(assigned))
         && this.WrittenWhileShared(function, keeping.Statement, place, new(other.Field, other.Target), names));
     }
+
+    /// <summary>
+    /// Whether a field given the array of a variable, <c>p.k1 = a;</c>, parts from the variable: one of the two is written while both
+    /// name the array, and the other, whose vector the write does not reach, is read after that (#4730). A variable read as the
+    /// field from there on (<see cref="GivenToFields"/>) names no array of its own any more and parts from nothing.
+    /// </summary>
+    private bool PartsFromItsVariable(IrFunction function, Keeping keeping) {
+      if (keeping is not { Statement: IrFieldStore, Target: { } target, Value: IrLocalRef { Local: var local } } || !this.IsFieldRead(keeping.Field))
+        return false;
+
+      var place = new FieldPlace(keeping.Field, target);
+      var names = OtherNames(function, local);
+      names.Add(local);
+      // Whether both name one array still, whether the field misses a write, and whether the variable does.
+      var (shared, fieldStale, variableStale) = (true, false, false);
+      // A way out of a loop or the function taken while the field misses a write leads past a store behind it.
+      var leftStale = false;
+      foreach (var (statements, repeats) in Continuation(function.Body, keeping.Statement) ?? [])
+        foreach (var statement in statements) {
+          var compound = statement is IrBlock || IrTree.Blocks(statement).Count > 0;
+          var again = statement is IrFieldStore store && new FieldPlace(store.Field, store.Target) == place ? store : null;
+          var readsField = this.ReadsPlace(function, statement, place);
+          var readsVariable = again is null && IrTree.Nodes(new IrBlock([statement])).Any(node => node is IrLocalRef { Local: var named } && names.Contains(named));
+          if (shared) {
+            var (writesVariable, writesField) = this.SidesWritten(function, statement, place, names);
+            if (fieldStale && readsField || variableStale && readsVariable || compound && (writesVariable && readsField || writesField && readsVariable))
+              return true;
+            fieldStale |= writesVariable;
+            variableStale |= writesField;
+          } else if (fieldStale && readsField || variableStale && readsVariable)
+            return true;
+
+          leftStale |= fieldStale && ArrayOwnership.Statements(new IrBlock([statement])).Any(inner => inner is IrReturn or IrThrow or IrBreak or IrContinue);
+          if (again is not null)
+            (shared, fieldStale, variableStale) = Arrays(again.Value).All(value => value is IrLocalRef { Local: var kept } && ReferenceEquals(kept, local)) ? (true, leftStale, false) : (false, leftStale, variableStale);
+          else if (statement is IrAssign { Local: var assigned } && ReferenceEquals(assigned, local))
+            (shared, variableStale) = (false, false);
+          if (statement is IrReturn or IrThrow or IrBreak or IrContinue) {
+            if (statement is IrReturn && !repeats)
+              return fieldStale && this.Outlives(function, target);
+            break;
+          }
+        }
+
+      return fieldStale && this.Outlives(function, target);
+    }
+
+    /// <summary>Whether somebody may read an object of a function after the function ends.</summary>
+    private bool Outlives(IrFunction function, IrExpr target) => !(this.IsMadeHere(function, target) && this.StaysInside(function, target));
+
+    /// <summary>Whether a statement writes the array of a variable, and whether it writes that of a field, itself or through what it calls.</summary>
+    private (bool Variable, bool Field) SidesWritten(IrFunction function, IrStmt statement, FieldPlace place, HashSet<IrLocal> names) {
+      var written = IrClosures.Within(statement).SelectMany(inner => this.Written(function, inner)).ToList();
+      return (written.Any(array => array is IrLocalRef { Local: var local } && names.Contains(local)),
+        written.Any(array => this.FieldOf(function, array) is { } load && new FieldPlace(load.Field, load.Target) == place)
+          || this.Called(function, statement).Any(callee => this.WritesPlace(this._allWrites, callee, function, place)));
+    }
+
+    /// <summary>Whether a statement, or a function it calls, loads the field of a place.</summary>
+    private bool ReadsPlace(IrFunction function, IrStmt statement, FieldPlace place)
+      => IrTree.Nodes(new IrBlock([statement])).Any(node => node is IrFieldLoad load && new FieldPlace(load.Field, load.Target) == place)
+        || this.Called(function, statement).Any(callee => this._allLoads.TryGetValue(callee, out var loads) && loads.Contains(place.Field));
+
+    /// <summary>The functions of the module a statement may call.</summary>
+    private IEnumerable<string> Called(IrFunction function, IrStmt statement)
+      => IrClosures.Within(statement).SelectMany(IrTree.Expressions).SelectMany(IrTree.Nodes).SelectMany(node => this.Callees(function, node)).Select(callee => callee.Name);
 
     /// <summary>
     /// Whether the array two places share from a statement on is written before one of them is given another: by what follows the
@@ -261,16 +330,19 @@ public static partial class RustEmitter {
     private void FindFieldWrites(IrModule module) {
       this._ownWrites = new(new(StringComparer.Ordinal), new(StringComparer.Ordinal));
       var callees = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+      var ownLoads = new Dictionary<string, HashSet<IrField>>(StringComparer.Ordinal);
       foreach (var function in module.Functions) {
         var statements = IrClosures.Within(function.Body).ToList();
         var loads = statements.SelectMany(statement => this.Written(function, statement)).Select(array => this.FieldOf(function, array)).OfType<IrFieldLoad>()
           .ToLookup(load => this._making.Contains(function.Name) && IsSelf(function, load.Target), load => load.Field);
         this._ownWrites.Held[function.Name] = [.. loads[false]];
         this._ownWrites.Made[function.Name] = [.. loads[true]];
+        ownLoads[function.Name] = [.. IrTree.Nodes(function.Body).OfType<IrFieldLoad>().Select(load => load.Field)];
         callees[function.Name] = [.. statements.SelectMany(IrTree.Expressions).SelectMany(IrTree.Nodes).SelectMany(node => this.Callees(function, node)).Select(callee => callee.Name)];
       }
 
       this._allWrites = new(Closed(this._ownWrites.Held), Closed(this._ownWrites.Made));
+      this._allLoads = Closed(ownLoads);
 
       Dictionary<string, HashSet<IrField>> Closed(Dictionary<string, HashSet<IrField>> own) {
         var all = own.ToDictionary(pair => pair.Key, pair => pair.Value.ToHashSet(), StringComparer.Ordinal);

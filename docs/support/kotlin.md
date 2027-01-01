@@ -19,6 +19,7 @@ named arguments and trailing commas, #2346),
 `const val` (also read above its line, #2702),
 properties of an object declared further down read by an initializer (#3862),
 objects and companions initialized on their first use, with `init` blocks (#3879),
+their properties reading the variables and elements outside of them at that moment (#4732),
 an exception that leaves such an initializer as the `cause` of an `ExceptionInInitializerError` and every later use as a
 `NoClassDefFoundError`, in a program that catches exceptions (#3968), `e.cause` and `e::class.simpleName` of an exception,
 one whose initializers are all pure eager: the module's initializer gives its values and it keeps
@@ -277,6 +278,7 @@ nested classes, enum classes and objects imported by their full name and used by
 in the file of the import and before what the top of the files declares (#4320),
 inner classes holding the instance around them,
 with `this@Outer` (#2725),
+an inner class of the same class or of one further out as their base class (#4742),
 the String members of case,
 numbers,
 trimming and splitting - `lowercase` and `uppercase` by Unicode's full case mapping,
