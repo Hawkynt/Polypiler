@@ -42,10 +42,10 @@ Feature: C++ converts elements from where they are
     Then the storing C++ contains "c = slice0_view("
     And "f" of the storing C++ gives 3090 for 0 and 3590 for 5
 
-  Scenario Outline: A loop that only converts the elements of a parameter is the constructor of a range
-    Given the storing module "/** @param {uint8[]} b */ function sum(b) { const w = new Uint32Array(b.length); for (let i = 0; i < b.length; i++) w[i] = b[i]; let t = b.length; for (let r = 0; r < 2; r++) for (let i = 0; i < w.length; i++) { w[i] = (w[i] << 7) ^ r; t = (t + w[i]) >>> 0; } return t; } export function f(n) { const b = []; for (let i = 0; i < 3; i++) b.push((n + i) & 255); return sum(b) + b.length; }"
+  Scenario Outline: The words of a typed array that is read again are the constructor of a range
+    Given the storing module "/** @param {Uint8Array} b */ function sum(b) { const w = new Uint32Array(b); let t = b.length; for (let r = 0; r < 2; r++) for (let i = 0; i < w.length; i++) { w[i] = (w[i] << 7) ^ r; t = (t + w[i]) >>> 0; } return t; } export function f(n) { const b = new Uint8Array(3); for (let i = 0; i < 3; i++) b[i] = (n + i) & 255; return sum(b) + b.length; }"
     When the storing module is translated to C++ with "<profile>" and compiled with g++
-    Then the storing C++ contains "b.end())"
+    Then the storing C++ contains "std::vector<std::uint32_t>(b.begin(), b.end())"
     And "f" of the storing C++ gives 49545 for 0 and 297225 for 5
 
     Examples:
