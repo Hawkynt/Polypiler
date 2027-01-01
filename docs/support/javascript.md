@@ -190,6 +190,7 @@ at the top level when the module is loaded,
 and does nothing in a sloppy script (#2822).
 What the Cipher framework writes ([#1365](../corpus/cipher.md)):
 a function a required file declares is a helper whose parameters take what the graph passes;
+what the file does not reach of a required file is left out, of an object inside an exported object as well (`Ops.Inner.f`, #4768);
 a string that may be `null` and an optional number as a field;
 a getter or setter a derived class declares again overrides the base class's,
 and `this.key = …` calls the inherited setter;
