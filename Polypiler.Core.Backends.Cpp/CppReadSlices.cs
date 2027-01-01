@@ -31,6 +31,9 @@ internal sealed class CppReadSlices {
   private readonly CppTables _tables;
   private readonly CppForms _forms;
 
+  /// <summary>Whether a word outside of a view is another exception to the module than one outside of an array (#4714).</summary>
+  private readonly bool _keepsWords;
+
   /// <summary>What the statements of a function write, <see langword="null"/> where it may be anything.</summary>
   private readonly Dictionary<string, List<IrExpr>?> _written = new(StringComparer.Ordinal);
 
@@ -69,7 +72,8 @@ internal sealed class CppReadSlices {
     this._functions = module.Functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
     this._tables = new(module);
     this._forms = CppForms.Of(module, this._tables);
-    this._parameters = new(module, this._writes, slices, (function, parameter) => this._forms.Of(function.Name, parameter) is not { MayBeNull: false } || this.IsRow(function.Name, new IrLocalRef(parameter)) || this.MayWrite(function, [.. function.Body.Statements], new IrLocalRef(parameter), true), this.IsResized);
+    this._keepsWords = CppExceptions.TellsRangesApart(module);
+    this._parameters = new(module, this._writes, slices, (function, parameter) => this.KeepsWords(function.Body, parameter) || this._forms.Of(function.Name, parameter) is not { MayBeNull: false } || this.IsRow(function.Name, new IrLocalRef(parameter)) || this.MayWrite(function, [.. function.Body.Statements], new IrLocalRef(parameter), true), this.IsResized);
   }
 
   /// <summary>The module with its slices that are only read as views.</summary>
@@ -130,6 +134,8 @@ internal sealed class CppReadSlices {
   /// <summary>The variable as a view of the elements it held.</summary>
   private static IrLocal View(IrLocal local) => local with { Type = IrType.ReadOnlySpan(local.Type.Element!) };
 
+  private static bool IsWord(IrExpr node) => node is IrIntrinsic { Op: IrIntrinsicOp.LoadLittle or IrIntrinsicOp.LoadBig };
+
   private static bool Names(IrExpr node, IrLocal local) => node is IrLocalRef { Local: var named } && named == local;
 
   /// <summary>What a node reads an element or the length of, or copies; <see langword="null"/> for any other node.</summary>
@@ -166,7 +172,7 @@ internal sealed class CppReadSlices {
           var last = behind.FindLastIndex(statement => IrTree.Nodes(new IrBlock([statement])).Any(node => Names(node, local)));
           // Behind the last use nothing reads the view, whatever becomes of the elements.
           var until = behind.GetRange(0, last + 1);
-          if (last >= 0 && OnlyRead(new(until), local, this.Reads) && this.Stays(source, until, captured) && !this.IsRow(function.Name, source) && !this.MayWrite(function, until, source))
+          if (last >= 0 && OnlyRead(new(until), local, this.Reads) && !this.KeepsWords(new(until), local) && this.Stays(source, until, captured) && !this.IsRow(function.Name, source) && !this.MayWrite(function, until, source))
             this._sources[(function.Name, local)] = this._views.Add((function.Name, local)) ? source : throw new InvalidOperationException();
         }
 
@@ -185,6 +191,10 @@ internal sealed class CppReadSlices {
       return this.SourceOf(function.Name, value) is { } source && !this.IsRow(function.Name, source) && this.Stays(source, statements, captured) && !this.MayWrite(function, statements, source);
     }
   }
+
+  /// <summary>Whether a variable has to stay an array or a list for the words that are read from it: one outside of a view is another exception to the module.</summary>
+  private bool KeepsWords(IrBlock block, IrLocal local) => this._keepsWords && IrTree.Nodes(block).Any(node => IsWord(node)
+    && Names(((IrIntrinsic)node).Arguments[0] is IrCollection { Op: IrCollectionOp.ListCopyToArray, Arguments: [var list] } ? list : ((IrIntrinsic)node).Arguments[0], local));
 
   /// <summary>Whether statements give the place of a container no other one.</summary>
   private bool Stays(IrExpr source, List<IrStmt> statements, IEnumerable<IrLocal> captured)
@@ -425,6 +435,9 @@ internal sealed class CppReadSlices {
       : base.Statement(statement);
 
     protected override IrExpr Value(IrExpr expression) {
+      // The list a word is read from is named in a copy (CppWordCalls), a view itself.
+      if (IsWord(expression) && expression is IrIntrinsic { Arguments: [IrCollection { Op: IrCollectionOp.ListCopyToArray, Arguments: [IrLocalRef { Local: var held } list] }, var index] } load && this.IsView(held))
+        return load with { Arguments = [new IrLocalRef(this.Local(held)) { Origins = list.Origins }, this.Value(index)] };
       if (ReadBy(expression) is IrLocalRef { Local: var local } name && this.IsView(local))
         return this.Read(expression, new IrLocalRef(this.Local(local)) { Origins = name.Origins }) with { Origins = expression.Origins };
       // A slice of a view that is more than read is a list of its elements.

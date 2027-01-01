@@ -23,7 +23,8 @@ namespace Polypiler.Tests.Acceptance.Cpp;
  Scope(Feature = "C++ casts a number that fits its integer behind two comparisons"), Scope(Feature = "C++ compares records and numbers as .NET does"),
  Scope(Feature = "C++ tests the type of an object without counting a reference"), Scope(Feature = "C++ passes and returns an array by value beside one that may be missing"),
  Scope(Feature = "C++ moves an array that is given away for the last time"),
- Scope(Feature = "C++ reads and writes a number in a buffer with one access"), Scope(Feature = "C++ ends a section of a switch once")]
+ Scope(Feature = "C++ reads and writes a number in a buffer with one access"), Scope(Feature = "C++ ends a section of a switch once"),
+ Scope(Feature = "C++ reads a word a function makes of consecutive bytes with one load")]
 public sealed class CppConstantTableSteps : IDisposable {
 
   private readonly string _folder = Directory.CreateTempSubdirectory("polypiler-cpp-tables-").FullName;
