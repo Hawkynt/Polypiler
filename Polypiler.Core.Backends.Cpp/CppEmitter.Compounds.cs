@@ -43,6 +43,9 @@ public static partial class CppEmitter {
       };
       var given = type.IsFloat ? this.EmitAlone(operand)
         : symbol is "<<" or ">>" ? CppText.Alone(this.EmitShiftCount(operand, Math.Max(type.Bits, 32)))
+        // A truth value is the int 0 or 1 beside the operator; a signed sum that may overflow needs it unsigned.
+        : operand is IrConvert { Operand: { Type.Representation: var kind } truth } && kind == IrType.Bool
+          ? fits || !type.IsSigned ? this.EmitAlone(truth) : this.EmitCast(type.Bits == 64 ? IrType.U64 : IrType.U32, truth)
         // Without the conversions around it an operand of 64 bits is an int only where every partial result is one.
         : fits && (operand.Type.Bits < 64 || this._proven.IsNarrow(value)) ? CppText.Alone(this.EmitInt(operand))
         : this.EmitChange(type, op, operand);

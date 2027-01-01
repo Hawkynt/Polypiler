@@ -489,6 +489,9 @@ public static partial class JavaScriptEmitter {
       if (from.IsBigInt || to.IsBigInt)
         return this.ConvertBig(conversion);
 
+      if (from.Representation == IrType.Bool)
+        return to.IsLong ? this.Unlegalized("conversion of a truth value") : (Invoke("Number", this.Text(conversion.Operand)), true);
+
       if (to.IsFloat)
         return this.ToFloat(conversion);
 

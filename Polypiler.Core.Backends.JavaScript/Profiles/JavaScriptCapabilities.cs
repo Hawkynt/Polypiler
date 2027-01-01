@@ -283,6 +283,12 @@ public sealed class JavaScriptCapabilities {
   /// </summary>
   public bool RangeByOneComparison { get; init; } = true;
 
+  /// <summary>
+  /// The widest integer <c>Number(c)</c> of a truth value is cheaper in than a choice between two numbers - which the optimization
+  /// O0632 asks; 0 for none. The standard table says 32 bits: V8 keeps the branch of <c>c ? 1 : 0</c>. A <c>BigInt</c> adds no truth value.
+  /// </summary>
+  public int TruthValueBits { get; init; } = 32;
+
   /// <summary>The entry of a name.</summary>
   /// <exception cref="ArgumentException">The table has no such entry.</exception>
   public JavaScriptCapability this[string name]

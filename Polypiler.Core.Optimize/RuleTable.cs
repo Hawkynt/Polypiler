@@ -35,6 +35,7 @@ public sealed class RuleTable {
     new O0140EndianLoad(),
     new O0141EndianStore(),
     new O0627DivisibilityByInverse(),
+    new O0632TruthValueAsNumber(),
     new O0633RangeTest()
   ]);
 

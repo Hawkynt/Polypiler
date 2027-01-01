@@ -647,6 +647,9 @@ public static partial class IrVerifier {
       if (from.IsBigInt || conversion.Type.IsBigInt)
         return IrBigInts.Converts(from, conversion.Type, conversion.Contract);
 
+      if (from.Representation == IrType.Bool)
+        return conversion.Type is { IsInteger: true, IsEnum: false } && conversion.Contract == IrConversion.Wrap;
+
       if (!from.IsNumeric || !conversion.Type.IsNumeric)
         return false;
 
