@@ -114,7 +114,7 @@ internal sealed partial class Lowering(TypeInference types) {
         throw new Refusal(problem);
 
       foreach (var variable in model.Parameters.Concat(model.Locals))
-        this.CheckType(variable.Type, variable.Name, variable.Evidence ?? variable.Declaration, true, model.Parameters.Contains(variable));
+        this.CheckType(variable.Type, variable.Name, variable.Evidence ?? variable.Declaration, true, model.Parameters.Contains(variable) && !TypeInference.HoldsStoredKinds(variable));
 
       this.CheckType(model.Result, model.Candidate.Name, model.ResultEvidence ?? model.Candidate.Anchor);
       // A parameter has the type it is called with. Where the body assigns it something else, the body
@@ -206,7 +206,7 @@ internal sealed partial class Lowering(TypeInference types) {
 
     // An Array the program stores values of two kinds into - new Array(n), then a string and a number (#1406) - unless a
     // variant holds both, whose members and methods the elements then have (#4185). A parameter's Array is its caller's,
-    // whose elements the stores of the callee do not reach, so it stays refused.
+    // whose elements the stores of the callee do not reach, so it stays refused, unless they were made variants there too (#4159).
     if (variable && type is { Kind: JsKind.Array, Element: { Kind: JsKind.Conflict, IsBigOrNumber: false } } && (!type.Element.IsDynamic || parameter))
       throw this.Refuse(evidence, JavaScriptFrontend.MixedKindsDescriptor, $"the elements of '{name}' hold both {type.Element.Kinds.First} and {type.Element.Kinds.Second}");
 
