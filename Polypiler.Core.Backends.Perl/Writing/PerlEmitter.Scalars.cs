@@ -26,7 +26,7 @@ public static partial class PerlEmitter {
         IrStrConst str => PerlNaming.StringLiteral(str.Value),
         IrConstRef constRef => "$" + this._constNames[constRef.Constant],
         IrLocalRef localRef => this.LocalName(localRef.Local),
-        IrGlobalRef globalRef => "$" + this._globalNames[globalRef.Global],
+        IrGlobalRef globalRef => this.ReadGlobal(globalRef),
         IrUnary unary => this.EmitUnary(unary),
         IrBinary binary => this.EmitBinary(binary),
         IrConvert convert => this.EmitConvert(convert),

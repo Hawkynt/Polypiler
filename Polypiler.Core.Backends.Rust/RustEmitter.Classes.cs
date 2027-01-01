@@ -643,6 +643,7 @@ public static partial class RustEmitter {
       foreach (var global in module.Globals) {
         this._construct = $"the global '{global.Name}'";
         if (this.IsThreadLocal(global)) {
+          this.CheckFirstValue(global);
           yield return this.ThreadLocalGlobal(global);
           continue;
         }

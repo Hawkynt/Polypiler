@@ -100,7 +100,8 @@ public static partial class PerlEmitter {
 
     /// <summary>
     /// Finds the operands that have to be copied: perl puts a variable on its stack as an alias, so <c>$x + f(\$x)</c> adds
-    /// what <c>f</c> left in <c>$x</c>; the IR reads an operand before the next one runs. A module without references has none.
+    /// what <c>f</c> left in <c>$x</c>; the IR reads an operand before the next one runs. A module without references has none but the
+    /// globals <see cref="FindCopiedReads"/> has found already.
     /// </summary>
     private void FindHeldOperands(IrModule module) {
       if (IrReferences.Of(module).Count == 0)
@@ -121,7 +122,7 @@ public static partial class PerlEmitter {
     private void Hold(IReadOnlyList<IrExpr> operands, IrEffectTable effects) {
       for (var at = 0; at < operands.Count - 1; ++at)
         foreach (var read in Aliases(operands[at]))
-          if (operands.Skip(at + 1).Any(later => Writes(later, read, effects)))
+          if (!(read is IrGlobalRef global && this._copiedReads.Contains(global)) && operands.Skip(at + 1).Any(later => Writes(later, read, effects)))
             this._held.Add(read);
     }
 

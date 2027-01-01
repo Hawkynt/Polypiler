@@ -116,6 +116,14 @@ public sealed class PerlReferenceTests {
     Assert.That(texts[2], Does.Contain("(do { my $_h = (0 >= 0"));
   }
 
+  /// <summary>Test design, boundary: a global a later operand writes is copied once, by the rule for globals (#3938), in a module with references too.</summary>
+  [Test]
+  public void AGlobalALaterOperandWrites_IsCopiedOnce() {
+    var global = new IrGlobal("g", IrType.I32, I(1));
+    var text = Emit(Module(Function("F", IrType.I32, [], new IrReturn(Add(new IrGlobalRef(global), Next(new IrGlobalRef(global)))))) with { Globals = [global] });
+    Assert.That(text, Does.Contain("(do { my $_g = $_g_g })").And.Not.Contain("$_h"));
+  }
+
   /// <summary>Test design, boundary: a counter passed by reference is stepped by the call; one only read is a range.</summary>
   [Test]
   public void ALoopWhoseCounterIsPassed_IsNoRange() {
