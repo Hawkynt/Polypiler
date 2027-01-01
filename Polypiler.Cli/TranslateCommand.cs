@@ -515,6 +515,12 @@ public sealed partial class TranslateCommand : ICliCommand {
   private static readonly HashSet<string> _valueTables = ["csharp", "javascript", "python"];
 
   /// <summary>
+  /// The targets whose lists are made with the room a loop fills (O0648). C++ and Go make the room themselves, in front of
+  /// the loop and from their own trees; the lists of the others take none, or have not been looked at.
+  /// </summary>
+  private static readonly HashSet<string> _listCapacities = ["csharp", "msil", "rust", "visualbasic"];
+
+  /// <summary>
   /// Runs the pass pipeline on an imported module with the options of the command line; with
   /// <c>--explain-opt</c> every rule application is written to the error stream as a note.
   /// </summary>
@@ -533,7 +539,7 @@ public sealed partial class TranslateCommand : ICliCommand {
       Level = LevelOf(options)!.Value,
       Disabled = disabled,
       // Without a backend the rules see the neutral target, which no target's capabilities narrow.
-      Target = backend is null ? RuleTarget.Neutral : backend.Target with { Native = CapabilityQuery(backend, options).Native, ValueTables = _valueTables.Contains(backend.Name) },
+      Target = backend is null ? RuleTarget.Neutral : backend.Target with { Native = CapabilityQuery(backend, options).Native, ValueTables = _valueTables.Contains(backend.Name), ListCapacities = _listCapacities.Contains(backend.Name) },
       Contract = ContractOf(options),
       Prover = new Polypiler.Core.Verification.Proofs.SmtRecognitionProver(),
       // A function a rule changed is checked again (#157); a module the frontend left invalid is the backend's to refuse, not a rule's fault.
