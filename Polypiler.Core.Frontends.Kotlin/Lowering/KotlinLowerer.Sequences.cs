@@ -64,7 +64,7 @@ internal sealed partial class KotlinLowerer {
     var produced = this.InferResult(next, seed is null ? [] : [seed.Type.IsOptional ? seed.Type.Underlying! : seed.Type], "generateSequence");
     var element = seed?.Type.Underlying ?? seed?.Type ?? produced.Underlying ?? produced;
     if (element == IrType.Void || produced != element && produced != IrType.Optional(element))
-      throw Refuse(KotlinFrontend.Function, next, $"generateSequence of a {seed?.Type ?? produced} whose next element is a {produced}");
+      throw Refuse(KotlinFrontend.Function, next, $"generateSequence of {this.An(seed?.Type ?? produced)} whose next element is a {produced}");
 
     var nullable = seed is { Type.IsOptional: true } || produced.IsOptional || seed is null;
     var cursorType = nullable ? IrType.Optional(element) : element;

@@ -150,7 +150,7 @@ internal sealed partial class KotlinLowerer {
     }
 
     if (!sequence.Type.IsArray && !sequence.Type.IsString)
-      throw Refuse(KotlinFrontend.Control, loop.Range, $"a for loop over a {sequence.Type} is outside the imported subset");
+      throw Refuse(KotlinFrontend.Control, loop.Range, $"a for loop over {this.An(sequence)} is outside the imported subset");
 
     var source = this.Once(sequence, sequence.Type.IsString ? "text" : "array");
     this.Flush(into);
@@ -195,7 +195,7 @@ internal sealed partial class KotlinLowerer {
 
       var receiver = this.Expression(indexed.Receiver, null);
       if (!receiver.Type.IsArray && !receiver.Type.IsString && !receiver.Type.IsList)
-        throw Refuse(KotlinFrontend.Control, loop.Range, $"a for loop over withIndex() of a {receiver.Type} is outside the imported subset");
+        throw Refuse(KotlinFrontend.Control, loop.Range, $"a for loop over withIndex() of {this.An(receiver)} is outside the imported subset");
 
       // withIndex() iterates the object it was called on, whatever the body assigns to the name.
       var source = this.Copy(this.Value(receiver), "indexed");
@@ -272,7 +272,7 @@ internal sealed partial class KotlinLowerer {
     var first = this.Expression(range.First, null);
     var end = this.Expression(range.End, null);
     var type = this.IsChar(first) && this.IsChar(end) ? IrType.U16 : Arithmetic(first.Type, end.Type)
-      ?? throw Refuse(KotlinFrontend.Control, range.At, $"a range from a {first.Type} to a {end.Type} is outside the imported subset");
+      ?? throw Refuse(KotlinFrontend.Control, range.At, $"a range from {this.An(first)} to {this.An(end)} is outside the imported subset");
     if (type.IsFloat)
       throw Refuse(KotlinFrontend.Control, range.At, "a for loop over a range of floating-point numbers is outside the imported subset: Kotlin has no such progression");
 

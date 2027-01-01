@@ -139,7 +139,9 @@ internal sealed partial class CppForms {
       || (depth < MaxDepth && arguments.All(this.IsQuiet) && this._functions.TryGetValue(called, out var function) && !IsDeferred(function)
         && arguments.Index().Any(argument => argument.Item is IrLocalRef { Local: var passed } && passed == parameter && this.IsMeasuredFirst(function, function.Parameters[argument.Index + first], depth + 1)));
 
+  /// <summary>What the length of is read; a view of the whole reads it as well.</summary>
   private static IrExpr? LengthOf(IrExpr value) => value switch {
+    IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Arguments: [var viewed] } when CppForm.IsContainer(viewed.Type) => viewed,
     IrArrayLength length => length.Array,
     IrCollection { Op: IrCollectionOp.ListCount, Arguments: [var list] } => list,
     _ => null
@@ -148,6 +150,7 @@ internal sealed partial class CppForms {
   /// <summary>Whether evaluating an expression has no effect and throws nothing but the null reference a length does.</summary>
   private bool IsQuiet(IrExpr value) => IrTree.Nodes(value).All(node => node switch {
     _ when LengthOf(node) is { } measured => measured is IrLocalRef,
+    IrIntrinsic { Op: IrIntrinsicOp.ViewLength, Arguments: [IrLocalRef] } => true,
     IrFieldLoad { Target: IrLocalRef { Local: var target } } => this._selves.Contains(target),
     IrGlobalRef or IrStrConst or IrNull or IrCollection { Op: IrCollectionOp.ListNew, Arguments: [] } => true,
     _ => IrPurity.IsTrapFreeNode(node)

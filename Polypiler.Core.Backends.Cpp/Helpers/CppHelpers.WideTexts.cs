@@ -8,7 +8,7 @@ internal static partial class CppHelpers {
 
   /// <summary>The helpers that take or give strings of the module; those that write or read numbers keep to <c>std::string</c>.</summary>
   private static readonly HashSet<string> _textHelpers = new(StringComparer.Ordinal) {
-    StrCodeUnitAt, StrFromCodeUnits, StrOfCodeUnits, StrToCodeUnits, StrRepeat, StrSubstring, StrCompare, StrIndexOf, StrLastIndexOf,
+    StrCodeUnitAt, StrFromCodeUnits, StrOfCodeUnits, StrToCodeUnits, StrRepeat, StrSubstring, StrView, StrCompare, StrIndexOf, StrLastIndexOf,
     StrStartsWith, StrEndsWith, StrReplaceAll, StrReplaceFirst, StrSplit, StrJoin, StrTrim, StrPad, AllUnits, AnyUnit, RegexTest, GenericCompare
   };
 
