@@ -2,6 +2,7 @@ using System.Linq;
 using NUnit.Framework;
 using Polypiler.Core.Backends.Cpp;
 using Polypiler.Core.IR;
+using Polypiler.Core.IR.Interpreter;
 using static Polypiler.Tests.Backends.Cpp.CppTestHarness;
 
 namespace Polypiler.Tests.Backends.Cpp;
@@ -108,10 +109,52 @@ public sealed partial class CppWordNumberTests {
     var writer = IrLambda.Of([], IrType.I32, [], Block(new IrGlobalAssign(list, List(IrCollectionOp.ListOf, _list, F64(0.5), F64(7))), new IrReturn(I(2))));
     Assert.That(Globals(Tabled([list], [new IrDeclare(_i, new IrInvoke(IrType.I32, writer, [])), new IrReturn(Xor(R(_i), Word(Entry(list, I(0)))))])), Is.EqualTo("L:list<f64>"), "a closure writes it");
 
+    var inner = IrLambda.Of([], IrType.I32, [], Block(new IrReturn(new IrInvoke(IrType.I32, lambda, []))));
+    Assert.That(Globals(Tabled([_table], [new IrDeclare(_i, new IrInvoke(IrType.I32, inner, [])), new IrReturn(Xor(R(_i), Word(Entry(_table, I(0)))))])), Is.EqualTo("T:f64[]"), "a closure in a closure reads it");
+    var late = IrLambda.Of([], IrType.I32, [], Block(new IrReturn(new IrBlockValue(Block(new IrGlobalAssign(list, List(IrCollectionOp.ListOf, _list, F64(0.5), F64(7)))), I(2)))));
+    Assert.That(Globals(Tabled([list], [new IrDeclare(_i, new IrInvoke(IrType.I32, late, [])), new IrReturn(Xor(R(_i), Word(Entry(list, I(0)))))])), Is.EqualTo("L:list<f64>"), "a block in a closure writes it");
+
     var place = new IrLocal("p", IrType.F64) { Mode = IrLocalMode.Ref };
     var set = Own("set", IrType.Void, [place], new IrRefStore(place, F64(0.5)));
     Assert.That(Globals(Tabled([_table], [new IrExprStmt(Call("set", IrType.Void, new IrRef(Entry(_table, I(1))))), Mixed(_table)], set)), Is.EqualTo("T:f64[]"), "by reference");
   });
+
+  [Test]
+  public void TheFirstValueOfAnotherVariable_GivesIntegersToWhatItCalls() {
+    // The variable holds one integer and stays; the array that is made for the call does not.
+    var mix = Own("mix", IrType.I32, [_a], new IrReturn(Xor(Word(At(_a, I(0))), Word(At(_a, I(1))))));
+    var number = new IrGlobal("N", IrType.I32, Call("mix", IrType.I32, ArrayOf(F64(12), F64(10))));
+    var module = Tabled([number], [new IrReturn(new IrGlobalRef(number))], mix);
+    Assert.That(Globals(module), Is.EqualTo("N:i32"));
+    Assert.That(Shapes(module), Is.EqualTo("mix(i32[]):i32"));
+  }
+
+  [Test]
+  public void AListWithoutAFirstValue_HoldsIntegers() {
+    var list = new IrGlobal("L", _list, null);
+    var set = Own("set", IrType.Void, [], new IrGlobalAssign(list, List(IrCollectionOp.ListOf, _list, F64(6), F64(9))));
+    Assert.That(Globals(Tabled([list], [new IrExprStmt(Call("set", IrType.Void)), Mixed(list)], set)), Is.EqualTo("L:list<i32>"));
+  }
+
+  [Test]
+  public void AClosureThatNamesAnotherVariable_LeavesTheTableAlone() {
+    var number = new IrGlobal("N", IrType.F64, F64(7));
+    var lambda = IrLambda.Of([], IrType.I32, [], Block(new IrReturn(Word(new IrGlobalRef(number)))));
+    Assert.That(Globals(Tabled([number, _table], [new IrDeclare(_i, new IrInvoke(IrType.I32, lambda, [])), new IrReturn(Xor(R(_i), Word(Entry(_table, I(0)))))])), Is.EqualTo("N:f64, T:i32[]"));
+  }
+
+  /// <summary>Nothing but the variable of the module has a number that is followed.</summary>
+  [Test]
+  public void AModuleWithoutAnyOtherNumber_IsLookedAt() {
+    var get = new IrFunction("get", true, IrType.I32, [_i], [], Block(new IrReturn(Word(Entry(_table, R(_i))))));
+    var module = new IrModule("M", [get]) { Globals = [_table] };
+    var lowered = CppWordNumbers.Run(module);
+    Assert.That(IrVerifier.Verify(lowered), Is.Empty);
+    Assert.That(lowered.Globals.Single().Type, Is.EqualTo(IrType.Array(IrType.I32)));
+    Assert.That(IrInterpreter.Run(lowered, "get", [IrValue.Of(IrType.I32, 1)]).Value, Is.EqualTo(IrInterpreter.Run(module, "get", [IrValue.Of(IrType.I32, 1)]).Value));
+    var plain = new IrModule("M", [get with { Body = Block(new IrReturn(R(_i))) }]);
+    Assert.That(CppWordNumbers.Run(plain), Is.SameAs(plain));
+  }
 
   /// <summary>A variable of the module that holds one number, and one of integers, are none of these.</summary>
   [Test]

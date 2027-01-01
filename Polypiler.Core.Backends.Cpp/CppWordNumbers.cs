@@ -330,7 +330,7 @@ internal static partial class CppWordNumbers {
       return CppWordClasses.Run(this._module with { Globals = globals, Functions = this.Copies.Called(globals, [.. this._module.Functions.SelectMany(function => new[] { this._originals[function.Name], this._copies.GetValueOrDefault(function.Name) }).Where(body => body is not null && written.ContainsKey(body)).Select(body => written[body!])]) }, this._retyped);
     }
 
-    private static IrExpr? Value(IrFunction first) => first.Body.Statements is [IrGlobalAssign assignment] ? assignment.Value : null;
+    private static IrExpr? Value(IrFunction first) => first.Body.Statements.OfType<IrGlobalAssign>().SingleOrDefault()?.Value;
 
     /// <summary>Counts the loops around the calls of every body.</summary>
     private void Deepen() {
