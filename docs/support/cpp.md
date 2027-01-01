@@ -60,7 +60,9 @@ without a call that takes the object, #4598,
 and an assignment `(t = v)`, #3505;
 a call of a function value as `ply_nonnull_fn(f)(a, b)`,
 its operands held in variables only where their order counts, #3580;
-`x ?? c` as `x.value_or(c)` or `x.has_value() ? *x : f()`, #3581;
+`x ?? c` as `x.value_or(c)` or `x.has_value() ? *x : f()`, #3581,
+a constant for a missing text, `x == null ? "null" : x`, as `x.value_or("null")`, #4906;
+a field that is tested and read in one expression without a copy of it, `a->name.has_value() && !a->name->empty()`, #4907;
 an operation of a place on itself as `ply_at(x, a) ^= t`,
 `n += 7u` or,
 for a text,

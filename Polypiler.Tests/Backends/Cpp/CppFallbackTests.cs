@@ -48,6 +48,18 @@ public sealed class CppFallbackTests {
   [TestCase("return k.has_value() ? *k : [&]() -> std::int32_t { throw", TestName = "a fallback that throws")]
   public void AFallback_IsWrittenByItsKind(string expected) => Assert.That(Emitted(ImportCSharp(Program)), Does.Contain(expected));
 
+  /// <summary>A choice between a text and a constant for the missing one is the fallback it says (#4906); any other choice stays.</summary>
+  [TestCase("s == null ? \"null\" : s", "return s.value_or(\"null\");", TestName = "missing first")]
+  [TestCase("s != null ? s : \"\"", "return s.value_or(\"\");", TestName = "the text first")]
+  [TestCase("s == null ? \"null\" : t", "!s.has_value() ? ", TestName = "another text")]
+  [TestCase("s == null ? t : s", "!s.has_value() ? ", TestName = "a fallback that is no constant")]
+  [TestCase("s != null ? \"set\" : s", "s.has_value() ? ", TestName = "the constant where the text is there")]
+  [TestCase("G(t) == null ? \"null\" : G(t)", "g(t).has_value() ? ", TestName = "two calls")]
+  public void AChoiceOfAConstantForAMissingText_IsAFallback(string value, string expected) {
+    var text = Emitted(ImportCSharp("public static class C { static string G(string t) => t == \"a\" ? null : t; public static string H(int n) => F(G(n > 1 ? \"a\" : \"b\"), G(\"c\")); static string F(string s, string t) { if (t == \"x\") t = G(t); return " + value + "; } }"));
+    Assert.That(text, expected.Contains("value_or", StringComparison.Ordinal) ? Does.Contain(expected) : Does.Contain(expected).And.Not.Contain("s.value_or("));
+  }
+
   /// <summary>A field is read twice only where that tests nothing, and so is a global.</summary>
   [Test]
   public void AField_IsReadTwiceOnlyInAnObjectThatIsThere() {

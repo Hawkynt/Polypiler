@@ -148,6 +148,12 @@ public static partial class CppEmitter {
 
     private string EmitConditional(IrConditional choice) {
       var form = this.FormOf(choice);
+      // x is null ? "null" : x names x once, as x ?? "null" does.
+      if (form is not { IsOptionalText: true })
+        foreach (var (fallback, place, whenTrue) in new[] { (choice.WhenTrue, choice.WhenFalse, false), (choice.WhenFalse, choice.WhenTrue, true) })
+          if (fallback is IrStrConst text && this._forms.IsShownPresent(this.FunctionName, choice, whenTrue))
+            return CppText.Member(this.EmitExpr(place), $"value_or({this.EmitLiteral(text)})");
+
       string Branch(IrExpr branch, bool whenTrue) {
         if (!this._forms.IsShownPresent(this.FunctionName, choice, whenTrue))
           return CppForm.IsText(branch.Type) ? this.EmitTyped(branch, branch.Type, form) : this.EmitExpr(branch);
