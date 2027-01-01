@@ -40,7 +40,7 @@ public sealed class CppPutTests {
   [Test]
   public void AWriteThatMayAppend_IsOneCall([Values] CppStandard standard) {
     var source = Source(standard, Function("f", IrType.Void, [_list, _i, _n], Put(R(_list), R(_i), R(_n))));
-    Assert.That(source, Does.Contain(") {\n  ply_put(list, i, n);\n}\n").And.Contain("inline void ply_put(").And.Contain("#include <utility>\n"));
+    Assert.That(source, Does.Contain(") {\n  ply_put(list, i, n);\n}\n").And.Contain("\ninline void ply_put(").And.Contain("\n[[gnu::noinline]] void ply_put_end(").And.Contain("#include <utility>\n"));
     Assert.That(source.IndexOf("ply_throw_index() {", StringComparison.Ordinal), Is.LessThan(source.IndexOf("void ply_put_end(", StringComparison.Ordinal)), "the helper calls the other one");
   }
 

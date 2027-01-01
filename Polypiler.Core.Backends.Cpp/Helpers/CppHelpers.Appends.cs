@@ -12,10 +12,11 @@ internal static partial class CppHelpers {
 
   public const string Put = "ply_put";
 
-  // What is rare stands in a function of its own, so that g++ inlines the rest: with the append in it, it does not.
+  // What is rare stands in a function of its own, so that g++ inlines the rest: with the append in it, it does not. Where the index
+  // is a constant it would put the append back; a compiler that does not know the attribute ignores it.
   private static HelperSpec PutSpec => new("""
     template <typename C>
-    void ply_put_end(C& list, std::int32_t index, typename C::value_type value) {
+    [[gnu::noinline]] void ply_put_end(C& list, std::int32_t index, typename C::value_type value) {
       if (index < 0 || static_cast<std::size_t>(index) != list.size())
         ply_throw_index();
       list.push_back(std::move(value));
