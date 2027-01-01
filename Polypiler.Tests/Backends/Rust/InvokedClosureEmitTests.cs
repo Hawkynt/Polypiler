@@ -17,9 +17,14 @@ public sealed class InvokedClosureEmitTests {
 
   [Test]
   public void AStringAClosureGives_IsItsOwn() {
-    var text = Emitted("/** @param {string} s @returns {string} */\nexport function take(s) { let r = ''; let k = 0; for (let i = 0; i < 3; i++) { if (k < s.length) r += s.charAt(k++); } return r + k; }");
+    // Under a choice the closure stays; the string it gives is a vector of its own, the choice's value borrowed as a whole.
+    var text = Emitted("/** @param {string} s @returns {string} */\nexport function take(s) { let r = ''; let k = 0; for (let i = 0; i < 3; i++) { if (k < s.length) r += i > 0 ? s.charAt(k++) : s.charAt(k++) + '-'; } return r + k; }");
     Assert.That(text, Does.Contain("move || {"), text);
-    Assert.That(text, Does.Not.Contain("&(if"), text);
+    Assert.That(text, Does.Contain("vec![t3[t4 as usize]]"), text);
+    // After the string it is appended to, a temporary holds that string: no closure is made, and k needs no shared cell (#4303).
+    var spilled = Emitted("/** @param {string} s @returns {string} */\nexport function take(s) { let r = ''; let k = 0; for (let i = 0; i < 3; i++) { if (k < s.length) r += s.charAt(k++); } return r + k; }");
+    Assert.That(spilled, Does.Not.Contain("move || {"), spilled);
+    Assert.That(spilled, Does.Contain("let mut k: f64 = 0.0;"), spilled);
   }
 
   [Test]
@@ -31,13 +36,13 @@ public sealed class InvokedClosureEmitTests {
 
   [Test]
   public void ANumberItReadsThatIsAssigned_SharesItsCell() {
-    var text = Emitted("/** @param {string} s @returns {int32} */\nexport function g(s) { let k = 0; let n = 0; while (k < s.length) n = (n * 3 + s.charCodeAt(k++)) | 0; return n + k; }");
+    var text = Emitted("/** @param {string} s @returns {int32} */\nexport function g(s) { let k = 0; let n = 0; while (k < s.length) n = (k > 0 ? n * 3 + s.charCodeAt(k++) : s.charCodeAt(k++)) | 0; return n + k; }");
     Assert.That(text, Does.Contain("k.set(old + 1.0);"), text);
   }
 
   [Test]
   public void AStringItAssigns_IsRefused() {
-    var module = JavaScriptFrontend.Import("taken.mjs", "/** @param {string} s @returns {int32} */\nexport function f(s) { let k = 0; let n = 0; n += (s = s + 'ab').charCodeAt(k++); s = s + 'c'; return n + s.length + k; }").Module!;
+    var module = JavaScriptFrontend.Import("taken.mjs", "/** @param {string} s @returns {int32} */\nexport function f(s) { let k = 0; let n = 0; n += k > 5 ? 0 : (s = s + 'ab').charCodeAt(k++); s = s + 'c'; return n + s.length + k; }").Module!;
     Assert.That(RustCrates.Check(module).Select(problem => problem.Message), Has.Some.Contain("'a captured variable of the type str that is assigned'"));
   }
 

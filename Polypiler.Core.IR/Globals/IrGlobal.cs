@@ -24,6 +24,9 @@ namespace Polypiler.Core.IR;
 /// </param>
 public sealed record IrGlobal(string Name, IrType Type, IrExpr? Initializer) {
 
+  /// <summary>Whether every load of the global acquires and every store releases (#2362), as <see cref="IrField.IsVolatile"/>.</summary>
+  public bool IsVolatile { get; init; }
+
   /// <summary>
   /// Whether the source writes the global after its initializer (#2601): a variable, a value it never
   /// writes again, or a constant of the language whose initializer is a number, a truth value or a
@@ -37,6 +40,12 @@ public sealed record IrGlobal(string Name, IrType Type, IrExpr? Initializer) {
   /// #2601): everybody, the assembly, or the class alone. A global of the module itself is the module's own.
   /// </summary>
   public IrVisibility Visibility { get; init; } = IrVisibility.Public;
+
+  /// <summary>
+  /// Whether code outside the module may read the global of the module, as the source exports it (#3783): a target writes it as a member
+  /// its language exports, any other global stays the module's own. A static field of a class goes by <see cref="Visibility"/>.
+  /// </summary>
+  public bool IsPublic { get; init; }
 
 }
 

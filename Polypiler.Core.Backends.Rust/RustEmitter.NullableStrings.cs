@@ -27,6 +27,7 @@ public static partial class RustEmitter {
     private RsExpression? NullableStringPlace(IrExpr text) => text switch {
       IrLocalRef reference => new RsPath(this._locals[reference.Local]) { Type = text.Type },
       IrFieldLoad { Target.Type.IsObject: true } load when !this.IsPlain(load.Target.Type) => new RsMethodCall(this.FieldCell(load.Target, load.Field), "borrow", []) { Type = text.Type },
+      IrArrayLoad load => this.Expression(load),
       _ => null
     };
 

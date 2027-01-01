@@ -18,6 +18,8 @@ public sealed class TargetsCommand : ICliCommand {
 
   private const string RunBatchOption = "--run-batch";
 
+  private const string SourcesOption = "--sources";
+
   private static readonly JsonSerializerOptions _json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
   /// <inheritdoc/>
@@ -33,6 +35,7 @@ public sealed class TargetsCommand : ICliCommand {
       Description = "JSON file describing a batch of translate invocations to run in this process",
       HelpName = "file"
     });
+    command.Options.Add(new Option<bool>(SourcesOption) { Description = "list the names of the source languages instead" });
   }
 
   /// <inheritdoc/>
@@ -40,6 +43,11 @@ public sealed class TargetsCommand : ICliCommand {
     ArgumentNullException.ThrowIfNull(parse);
     ArgumentNullException.ThrowIfNull(context);
     var option = (Option<string>)parse.CommandResult.Command.Options.First(o => o.Name == RunBatchOption);
+    if (parse.GetValue((Option<bool>)parse.CommandResult.Command.Options.First(o => o.Name == SourcesOption))) {
+      context.Output.WriteLine(JsonSerializer.Serialize(TranslateCommand.SupportedSources(), _json));
+      return (int)ExitCode.Success;
+    }
+
     if (parse.GetResult(option) is not { Implicit: false }) {
       var targets = TranslateCommand.SupportedTargets()
         .Select(entry => new TargetEntry(entry.Backend, entry.Profiles, TranslateCommand.UsesExternalLinker(entry.Backend)))

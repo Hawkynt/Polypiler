@@ -27,8 +27,11 @@ Related: [repository README](../../README.md) · [classes](classes.md) · [gener
   not commute with a later one into a variable of its own (#3262): in front of the statement
   (`std::int32_t held_1 = next(); return weigh(held_1, next());`), or in a lambda called in place where the
   operand is evaluated conditionally or again. An array or a collection is not copied for it, only the index
-  and the object it is read by are held; one whose variable a later operand gives another array is held itself. Two operands that both may trap and have no effect stay as they are,
-  so which of the two traps is raised is up to the compiler.
+  and the object it is read by are held; one whose variable a later operand gives another array is held itself. So is
+  one read from a field, a global or an element that a later operand gives another one, or from a list that grows
+  there; a virtual call, a function value and a list operation replace what the code they may run replaces (#3998).
+  Two operands that both may trap and have no effect stay as they are, so which of the two traps is raised is up to
+  the compiler.
   The receiver of a method call is tested for `null` before its arguments run, so where one of them is held,
   the receiver is held in front of it, tested.
   Where a view of a new array is held, the array is held in front of it, as a `std::span` does not keep it.
@@ -105,6 +108,7 @@ binds to (`PLY1000`); `Delegate`, `DynamicInvoke` and events are refused by thei
 | a function of the file named as a value | `IrFunctionRef` | supported |
 | `f(x)`, `fs[0]()`, `compose(f, g)(x)` | `IrInvoke` | supported |
 | `for (let …)`, `for (const …)` whose variables a closure captures / `for (var …)` | `IrFor` with `PerIteration` / one variable | supported |
+| `/** @param {P[]} points */ function scale(points) { … }` inside a function, called with `[]` | an empty array or list of `P`: the JSDoc decides the elements where no call and no store does (#2916); every other parameter takes what the calls pass, whatever the JSDoc says | supported |
 | a nested function hiding a variable of the function around it; `this` in an arrow inside a method | the scoping of JavaScript | supported |
 | `@param {function(byte[], int):T} f` with `@template T`, `function(int)`, `function():void` | the function type the calls through the values passed give it (#1408) | supported |
 | a field holding a function value, `this._f = f; this._f(x)` - a field hides a method of its key | a field of a function type, `IrInvoke` of `IrFieldLoad` | supported |
@@ -123,7 +127,8 @@ binds to (`PLY1000`); `Delegate`, `DynamicInvoke` and events are refused by thei
 The type of a function value is the set of functions it may be (`FunctionShape`): two places one
 value reaches share it, the arguments of a call through it reach the parameters of every member, and
 the members are inferred jointly - one signature, a parameter of a nested function a double unless
-the program proves an integer (#1137).
+the program proves an integer (#1137). Every call of a nested function is known, so its JSDoc is no
+contract: it says only what an array holds whose elements nothing else decides (#2916).
 
 A JSDoc function type says that a parameter is a function (#1408), as the Cipher framework's
 `BlockAbsorber` states `@param {function(byte[]):void} processBlock`, keeps it in a field and calls it
@@ -219,6 +224,13 @@ no delegate type for is refused by name (`PLY2656`), as is a lambda of statement
   or a parameter of the function until the block ends (#2374); the import gives it a local of its own,
   renamed in the target. `var` declared twice, or a name declared twice in one block, stays refused
   ("a second declaration of x").
+- A counter a `for (var …)` header declares is one variable of the function, so the block around the
+  loop reads and writes it after the loop, where it holds what the loop left (#3685): the import declares
+  it in front of the loop. A later `for (var …)` or `var` of the name in that block, or in a block inside
+  it, assigns to the same variable; loops whose counter nothing outside them uses keep one each. A read
+  behind a loop of an inner block, which may not have run, or in a function nested after the loop stays
+  refused, also where the module has a variable or a constant of the name: the `var` hides it everywhere
+  in the function.
 - A lambda of a C# 8 or later source may hide a variable of the function around it; the C# backend
   renames the inner one where a C# 7.3 target would refuse the shadowing.
 - In ES5 the environments of the loops of a lambda body are variables of the function the lambda

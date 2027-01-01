@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Acornima.Ast;
@@ -9,8 +10,8 @@ namespace Polypiler.Core.Frontends.JavaScript;
 /// <summary>
 /// The int32 copies of functions whose JSDoc int32 parameters the calls widen to doubles (#3410, part of #778). A JSDoc type is a hint:
 /// where a call of the file passes a whole double outside the int32, or any double, the parameter is a double and the whole body
-/// computes in doubles. Such a function gets one copy, <c>f&lt;int32&gt;</c>, whose widened parameters take the int32 JSDoc states, as a
-/// function no call widens does, and a guard, <c>f&lt;guarded&gt;</c>, that calls the copy where every widened argument is an integer the int32
+/// computes in doubles. Such a function gets one copy, <c>f&lt;int32&gt;</c>, whose stated int32 parameters stay int32 and whose others
+/// take what the calls pass, and a guard, <c>fGuarded</c>, that calls the copy where every widened argument is an integer the int32
 /// holds and not -0, and the function itself otherwise. Every call of the module calls the guard; the function keeps its body and its
 /// signature for a caller from outside. The value decides which runs, so JSDoc only says which copy is worth making. A copy is kept
 /// only where it lowers to less - fewer conversions of doubles to integers, fewer powers of a double exponent - and never copied
@@ -117,7 +118,7 @@ public static partial class JavaScriptFrontend {
     var copies = new Dictionary<Candidate, Candidate>();
     foreach (var original in candidates.Where(candidate => guarded.ContainsKey(candidate.Function) && candidate is { Class: null, IsNested: false }).ToList()) {
       var copy = new Candidate($"{original.Name}<int32>", original.Anchor, original.Function) {
-        Documentation = original.Documentation, Problem = original.Problem, Bounded = guarded[original.Function]
+        Documentation = original.Documentation, Problem = original.Problem, BoundKey = original.BoundKey, Bounded = guarded[original.Function]
       };
       candidates.Insert(candidates.IndexOf(original) + 1, copy);
       copies[copy] = original;
@@ -125,6 +126,31 @@ public static partial class JavaScriptFrontend {
 
     return copies;
   }
+
+  /// <summary>
+  /// The name of a function's guard, <c>fGuarded</c>, numbered where the file has that text in any case. It is no name of an instance,
+  /// <c>f&lt;…&gt;</c>, which a target with overloads writes as <c>f</c>: the guard has the signature of <c>f</c>.
+  /// </summary>
+  private static string GuardName(string function, string source) {
+    var name = $"{function}Guarded";
+    for (var number = 2; source.Contains(name, StringComparison.OrdinalIgnoreCase); ++number)
+      name = $"{function}Guarded{number}";
+
+    return name;
+  }
+
+  /// <summary>
+  /// Whether the copy's parameters and result mean what the function's do but for the numbers: an <c>Array</c> and a typed array of one
+  /// element type are one type of the IR, and a value that reaches the function as a function value reaches no copy.
+  /// </summary>
+  private static bool Alike(FunctionModel original, FunctionModel copy)
+    => original.Parameters.Zip(copy.Parameters).All(pair => Alike(pair.First.Entry, pair.Second.Entry)) && Alike(original.Result, copy.Result);
+
+  /// <summary>Whether two types hold the same values, of any number type.</summary>
+  private static bool Alike(JsType original, JsType copy)
+    => original.Kind == copy.Kind && original.MayBeNull == copy.MayBeNull && original.MayBeUndefined == copy.MayBeUndefined
+      && original.IsPlain == copy.IsPlain && original.IsStated == copy.IsStated && original.IsGrowable == copy.IsGrowable && original.IsView == copy.IsView
+      && (original.Element is null || copy.Element is null ? original.Element == copy.Element : Alike(original.Element, copy.Element));
 
   /// <summary>
   /// The copy and its guard where the copy lowers to less and takes the same parameters but for the widened ones, which it takes as
@@ -167,7 +193,7 @@ public static partial class JavaScriptFrontend {
   }
 
   /// <summary>Every call of a function of the module that has a guard calls the guard instead, but the guard's own call (#3410).</summary>
-  private static List<IrFunction> ThroughGuards(List<IrFunction> functions, Dictionary<string, string> guards)
+  private static IReadOnlyList<IrFunction> ThroughGuards(IReadOnlyList<IrFunction> functions, Dictionary<string, string> guards)
     => guards.Count == 0 ? functions : [.. functions.Select(function => guards.ContainsValue(function.Name) ? function
       : IrGenerics.Redirect(function, guards))];
 

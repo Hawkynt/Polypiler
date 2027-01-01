@@ -28,7 +28,10 @@ internal enum CppUse {
   Lent = 16,
 
   /// <summary>A field, a global, an element or a variable a closure captures is given another container after it was made.</summary>
-  Replaced = 32
+  Replaced = 32,
+
+  /// <summary>The argument of the call that passes it is written in place, by whomever (#4585).</summary>
+  Changed = 64
 
 }
 
@@ -47,8 +50,10 @@ internal sealed class CppForm {
   private readonly bool _isString;
   private CppForm? _united;
   private CppUse _uses;
+  private int? _length;
 
   private CppForm(IrType type) {
+    this.Type = type;
     this._isContainer = IsContainer(type);
     this._isString = IsText(type);
     this._parts = [.. Parts(type).Select(Of)];
@@ -56,6 +61,9 @@ internal sealed class CppForm {
     if (type.IsOptional && this._parts[0] is { _isContainer: true } held)
       held.Mark(CppUse.Identity);
   }
+
+  /// <summary>The type the form was made for.</summary>
+  public IrType Type { get; }
 
   /// <summary>Whether values of a type are containers, which C++ holds by value and the IR by reference.</summary>
   public static bool IsContainer(IrType type) => type.Kind is IrTypeKind.Array or IrTypeKind.List or IrTypeKind.Map or IrTypeKind.Set;
@@ -88,6 +96,19 @@ internal sealed class CppForm {
     }
   }
 
+  /// <summary>The form that stands for all forms united with this one.</summary>
+  public CppForm Whole => this.Root;
+
+  /// <summary>
+  /// The number of elements of a container that is a <c>std::array</c> in the frame of a function (<see cref="CppFrameArrays"/>);
+  /// <see langword="null"/> for any other one.
+  /// </summary>
+  public int? Length => this.Root._length;
+
+  /// <summary>Makes a container a <c>std::array</c>.</summary>
+  /// <param name="length">The number of its elements.</param>
+  public void Fix(int length) => this.Root._length = length;
+
   /// <summary>The form of the elements, of what an optional holds, or of the result of a function value.</summary>
   public CppForm? Element => this.Part(0);
 
@@ -101,14 +122,26 @@ internal sealed class CppForm {
   public bool MayBeNull => this.Has(CppUse.Null);
 
   /// <summary>Whether a container is held by a <c>std::shared_ptr</c>.</summary>
-  public bool IsShared => this.Root is { _isContainer: true } form && (form.Has(CppUse.Null) || form.Has(CppUse.Identity)
-    || (form.Has(CppUse.Copied) && form.Has(CppUse.Written)) || (form.Has(CppUse.Lent) && form.Has(CppUse.Replaced)));
+  public bool IsShared => this.Root is { _isContainer: true } form && AreShared([form]);
+
+  /// <summary>Whether containers would be held by a <c>std::shared_ptr</c> if they had one form.</summary>
+  /// <param name="forms">The forms of the containers.</param>
+  public static bool AreShared(IEnumerable<CppForm> forms) {
+    var uses = forms.Aggregate(CppUse.None, (all, form) => all | form.Root._uses);
+    return (uses & (CppUse.Null | CppUse.Identity)) != 0 || uses.HasFlag(CppUse.Copied | CppUse.Written) || uses.HasFlag(CppUse.Lent | CppUse.Replaced);
+  }
 
   /// <summary>Whether a string is held by a <c>std::optional</c>.</summary>
   public bool IsOptionalText => this.Root._isString && this.MayBeNull;
 
   /// <summary>Whether a container is written in place, or a view of its storage is taken.</summary>
   public bool IsWritten => this.Has(CppUse.Written);
+
+  /// <summary>Whether the container a parameter names is written in place somewhere else.</summary>
+  public bool IsChanged => this.Has(CppUse.Changed);
+
+  /// <summary>Whether a second name of a container exists while the first one is still used.</summary>
+  public bool IsCopied => this.Has(CppUse.Copied);
 
   private bool Has(CppUse use) => (this.Root._uses & use) != 0;
 
@@ -153,6 +186,13 @@ internal sealed class CppForm {
     right._united = left;
     left._uses |= right._uses;
     left._flows.AddRange(right._flows);
+    UniteParts(left, right);
+  }
+
+  /// <summary>Makes the parts of two forms one, and leaves the forms themselves apart.</summary>
+  public void UniteParts(CppForm other) => UniteParts(this.Root, other.Root);
+
+  private static void UniteParts(CppForm left, CppForm right) {
     for (var index = 0; index < left._parts.Length && index < right._parts.Length; ++index)
       if (left._parts[index] is { } part && right._parts[index] is { } same)
         part.Unite(same);
@@ -172,6 +212,9 @@ internal sealed class CppForm {
 
     return changed;
   }
+
+  /// <summary>The forms a string flows into.</summary>
+  public IEnumerable<CppForm> Targets => this.Root._flows.Select(place => place.Root);
 
   /// <summary>The form and those of its parts.</summary>
   public IEnumerable<CppForm> All => this.Root._parts.OfType<CppForm>().SelectMany(part => part.All).Prepend(this.Root);

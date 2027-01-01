@@ -12,7 +12,8 @@ namespace Polypiler.Core.Verification.Gates;
 /// evidence file exists below the directory above the gate directory and has the recorded SHA-256, its
 /// kind is the one its state takes, a manifest is valid and at least in the state the gate state
 /// needs, and every state name is known. A record that fails any check is rejected whole with
-/// <c>PLY0058</c>, and its pair reads <see cref="GateState.Planned"/>. Loading never changes a file.
+/// <c>PLY0058</c>, and its pair reads <see cref="GateState.Planned"/>. The record of a corpus run also
+/// holds the entries that were refused (#4575). Loading never changes a file.
 /// </summary>
 public sealed class GateStore {
 
@@ -22,10 +23,13 @@ public sealed class GateStore {
 
   private readonly IReadOnlyDictionary<PairKey, IReadOnlyList<Manifest>> _manifests;
 
-  private GateStore(IReadOnlyDictionary<PairKey, IReadOnlyList<FixtureGate>> records, IReadOnlyDictionary<PairKey, string> commits, IReadOnlyDictionary<PairKey, IReadOnlyList<Manifest>> manifests) {
+  private readonly IReadOnlyDictionary<PairKey, IReadOnlyList<RefusedEntry>> _refused;
+
+  private GateStore(IReadOnlyDictionary<PairKey, IReadOnlyList<FixtureGate>> records, IReadOnlyDictionary<PairKey, string> commits, IReadOnlyDictionary<PairKey, IReadOnlyList<Manifest>> manifests, IReadOnlyDictionary<PairKey, IReadOnlyList<RefusedEntry>> refused) {
     this._records = records;
     this._commits = commits;
     this._manifests = manifests;
+    this._refused = refused;
     this.Pairs = [.. records.Keys.OrderBy(pair => pair.FileName, StringComparer.Ordinal)];
   }
 
@@ -43,14 +47,15 @@ public sealed class GateStore {
     var records = new Dictionary<PairKey, IReadOnlyList<FixtureGate>>();
     var commits = new Dictionary<PairKey, string>();
     var manifests = new Dictionary<PairKey, IReadOnlyList<Manifest>>();
+    var refusals = new Dictionary<PairKey, IReadOnlyList<RefusedEntry>>();
     if (!Directory.Exists(directory))
-      return new(records, commits, manifests);
+      return new(records, commits, manifests, refusals);
 
     var root = Path.GetDirectoryName(Path.GetFullPath(directory))!;
     foreach (var file in Directory.GetFiles(directory, "*" + PairKey.Extension).Order(StringComparer.Ordinal)) {
       var problems = new List<string>();
       var read = new List<Manifest>();
-      var fixtures = Check(file, root, problems, read, out var pair, out var commit);
+      var fixtures = Check(file, root, problems, read, out var pair, out var commit, out var refused);
       foreach (var problem in problems)
         sink.Report(GateDiagnostics.Invalid.At(string.Format(CultureInfo.InvariantCulture, GateDiagnostics.Invalid.MessageFormat, file, problem), file));
 
@@ -58,18 +63,32 @@ public sealed class GateStore {
         records[pair!] = fixtures!;
         commits[pair!] = commit!;
         manifests[pair!] = read;
+        if (refused is not null)
+          refusals[pair!] = refused;
       }
     }
 
-    return new(records, commits, manifests);
+    return new(records, commits, manifests, refusals);
   }
 
-  /// <summary>The state of a pair: the lowest of its fixtures; <see cref="GateState.Planned"/> without a valid record or without fixtures.</summary>
+  /// <summary>
+  /// The state of a pair: the lowest of its fixtures, or the highest where the record is of a corpus run
+  /// (<see cref="GateStates.Highest"/>); <see cref="GateState.Planned"/> without a valid record or without fixtures.
+  /// </summary>
   /// <param name="pair">The pair.</param>
   /// <returns>The state.</returns>
   public GateState StateOf(PairKey pair) {
     ArgumentNullException.ThrowIfNull(pair);
-    return GateStates.Lowest(this.FixturesOf(pair).Select(fixture => fixture.State));
+    var states = this.FixturesOf(pair).Select(fixture => fixture.State);
+    return this.RefusedOf(pair) is null ? GateStates.Lowest(states) : GateStates.Highest(states);
+  }
+
+  /// <summary>The entries of a pair's corpus run that were refused.</summary>
+  /// <param name="pair">The pair.</param>
+  /// <returns>The entries; <see langword="null"/> without a valid record and for one that is of no corpus run.</returns>
+  public IReadOnlyList<RefusedEntry>? RefusedOf(PairKey pair) {
+    ArgumentNullException.ThrowIfNull(pair);
+    return this._refused.GetValueOrDefault(pair);
   }
 
   /// <summary>The fixtures of a pair's valid record.</summary>
@@ -107,8 +126,9 @@ public sealed class GateStore {
   }
 
   /// <summary>Reads and checks one record; every problem is added to the list.</summary>
-  private static IReadOnlyList<FixtureGate>? Check(string file, string root, List<string> problems, List<Manifest> manifests, out PairKey? pair, out string? commit) {
+  private static IReadOnlyList<FixtureGate>? Check(string file, string root, List<string> problems, List<Manifest> manifests, out PairKey? pair, out string? commit, out IReadOnlyList<RefusedEntry>? refused) {
     commit = null;
+    refused = null;
     if (!PairKey.TryParseFileName(Path.GetFileName(file), out pair)) {
       problems.Add("the file name is not <from>--<to>--<source-profile>--<target-profile>.json");
       return null;
@@ -120,6 +140,7 @@ public sealed class GateStore {
       return null;
 
     commit = record.Commit;
+    refused = record.Refused;
     if (record.Pair != pair)
       problems.Add($"the record is of {record.Pair}, the file name of {pair}");
 
@@ -148,6 +169,13 @@ public sealed class GateStore {
       }
 
       fixtures.Add(new(group.Key, evidence));
+    }
+
+    foreach (var group in (record.Refused ?? []).GroupBy(entry => entry.FixtureId, StringComparer.Ordinal)) {
+      if (group.Count() > 1)
+        problems.Add($"entry '{group.Key}' is refused {group.Count()} times");
+      if (fixtures.Any(fixture => fixture.FixtureId == group.Key))
+        problems.Add($"entry '{group.Key}' is refused and has evidence");
     }
 
     return fixtures;

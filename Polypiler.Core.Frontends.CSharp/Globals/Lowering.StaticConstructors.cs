@@ -18,7 +18,7 @@ internal sealed partial class Lowering {
 
   private readonly List<(string Path, BoundModel Model, ConstructorDeclarationSyntax Syntax, IMethodSymbol Symbol)> _staticConstructors = [];
 
-  /// <summary>The static fields that a static constructor assigns, or passes by reference: none is a constant.</summary>
+  /// <summary>The static fields and properties that a static constructor assigns, or passes by reference: none is a constant.</summary>
   private readonly HashSet<ISymbol> _givenByConstructors = new(SymbolEqualityComparer.Default);
 
   /// <summary>The first values static constructors give the array and string fields without an initializer.</summary>
@@ -37,7 +37,7 @@ internal sealed partial class Lowering {
 
         this._staticConstructors.Add((file, semantics, constructor, symbol));
         this._givenByConstructors.UnionWith(constructor.DescendantNodes().OfType<IdentifierNameSyntax>().Where(IsGiven)
-          .Select(name => semantics.GetSymbolInfo(name).Symbol).OfType<IFieldSymbol>().Where(field => field.IsStatic));
+          .Select(name => semantics.GetSymbolInfo(name).Symbol).OfType<ISymbol>().Where(given => given is { IsStatic: true } and (IFieldSymbol or IPropertySymbol)));
         foreach (var assignment in FirstAssignments(constructor))
           if (semantics.GetSymbolInfo(assignment.Left).Symbol is IFieldSymbol { IsStatic: true } field && LacksInitializer(field)
               && SymbolEqualityComparer.Default.Equals(field.ContainingType, symbol.ContainingType) && StandsAlone(semantics, assignment.Right))

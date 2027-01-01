@@ -26,8 +26,8 @@ PRINT r.Tag; LEN(r.Tag); SIZEOF(r.Tag); LEN(r); r.Num
 Show z
 PRINT z
 OPEN "AZ.DAT" FOR BINARY AS #1
-PUT #1, 1, r
-GET #1, 1, q
+PUT #1, 0, r
+GET #1, 0, q
 PRINT q.Tag; LEN(q.Tag); q.Num
 SEEK #1, 1
 GET$ #1, 9, t$
@@ -41,7 +41,7 @@ PRINT z
 DIM w AS Four
 OPEN "AZ.DAT" FOR BINARY AS #1
 PUT$ #1, "WXYZ"
-GET #1, 1, w
+GET #1, 0, w
 CLOSE #1
 KILL "AZ.DAT"
 PRINT w.Tag; LEN(w.Tag)

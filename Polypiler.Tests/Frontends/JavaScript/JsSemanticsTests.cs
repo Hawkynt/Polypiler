@@ -134,7 +134,7 @@ public sealed class JsSemanticsTests {
       new IrFunction("Sample", false, IrType.Variant, [which], [], new IrBlock([.. made])),
       .. JsHelpers.All.Values.OrderBy(function => function.Name, StringComparer.Ordinal),
       .. drivers
-    ]) { Types = [UnionCases.Box] };
+    ], JsHelpers.Constants(JsHelpers.All.Keys)) { Types = [UnionCases.Box] };
   });
 
   /// <summary>Node's recording: the outcome by operator and the labels of the operands.</summary>
@@ -171,6 +171,7 @@ public sealed class JsSemanticsTests {
       string text => "s:" + text,
       IrVariant { Tag: IrVariantTag.F64, Value: double number } => Bits(number),
       IrVariant { Tag: IrVariantTag.String, Value: string text } => "s:" + text,
+      IrVariant { Tag: IrVariantTag.BigInt, Value: BigInteger big } => "i:" + big.ToString(CultureInfo.InvariantCulture),
       _ => "unexpected " + value
     };
   }
@@ -272,7 +273,7 @@ public sealed class JsSemanticsTests {
   [Test]
   public void Closure_TakesEveryHelperCalled_AndIgnoresOtherNames() {
     Assert.That(JsHelpers.Closure([JsHelpers.Add]).Select(function => function.Name),
-      Is.EqualTo(new[] { JsHelpers.Add, JsHelpers.ObjectText, JsHelpers.ToNumber, JsHelpers.ToPrimitive, JsHelpers.ToString }.Order(StringComparer.Ordinal)));
+      Is.EqualTo(new[] { JsHelpers.Add, JsHelpers.BigText, JsHelpers.ObjectText, JsHelpers.ToNumber, JsHelpers.ToPrimitive, JsHelpers.ToString }.Order(StringComparer.Ordinal)));
     Assert.That(JsHelpers.Closure([JsHelpers.TypeOf]).Select(function => function.Name), Is.EqualTo(new[] { JsHelpers.TypeOf }));
     Assert.That(JsHelpers.Closure(["Main", "PlyVarArith"]), Is.Empty);
     Assert.That(JsHelpers.Closure([JsHelpers.Equality, JsHelpers.Equality]).Select(function => function.Name), Does.Contain(JsHelpers.LooseEqual).And.Contain(JsHelpers.StrictEqual));
@@ -382,7 +383,8 @@ public sealed class JsSemanticsTests {
     Assert.That(Table.Result(DynamicOperation.Add, E(IrType.Bool), undefined), Is.EqualTo(number), "no string and no object");
     Assert.That(Table.Result(DynamicOperation.Add, number, text), Is.EqualTo(text), "a string on the right");
     Assert.That(Table.Result(DynamicOperation.Add, array, number), Is.EqualTo(text), "an array on the left, whose primitive is its text");
-    Assert.That(Table.Result(DynamicOperation.Add, DynamicType.Variant, number).ToString(), Is.EqualTo(DynamicType.Union(Table.Joins, number, text).ToString()), "anything");
+    Assert.That(Table.Result(DynamicOperation.Add, DynamicType.Variant, number), Is.EqualTo(DynamicType.Variant), "anything, which may be a BigInt");
+    Assert.That(Table.Result(DynamicOperation.Add, E(IrType.BigInt), E(IrType.BigInt)), Is.EqualTo(DynamicType.Variant), "two BigInts, whose sum has no element of the table");
     Assert.That(Table.Result(DynamicOperation.Add, function, number).ToString(), Is.EqualTo(DynamicType.Union(Table.Joins, number, text).ToString()), "a function");
     Assert.That(Table.Result(DynamicOperation.Add, DynamicType.Optional(text, DynamicMissing.Null), number).ToString(), Is.EqualTo(DynamicType.Union(Table.Joins, number, text).ToString()), "a string or null");
     Assert.That(Table.Result(DynamicOperation.Add, DynamicType.Nominal(UnionCases.Box), number), Is.EqualTo(text), "an instance");
@@ -391,7 +393,7 @@ public sealed class JsSemanticsTests {
     Assert.That(Table.Result(DynamicOperation.TypeOf, DynamicType.Variant, DynamicType.Nothing), Is.EqualTo(text));
     Assert.That(Table.Result(DynamicOperation.Index, array, number), Is.EqualTo(DynamicType.Variant), "what the table does not state");
     Assert.That(Table.Result(DynamicOperation.Add, DynamicType.Union(Table.Joins, number, E(IrType.Bool)), number), Is.EqualTo(number), "a union of primitives");
-    Assert.That(Table.Result(DynamicOperation.Add, DynamicType.Optional(DynamicType.Nothing, DynamicMissing.Empty), number).ToString(), Is.EqualTo(DynamicType.Union(Table.Joins, number, text).ToString()), "Empty, no value of JavaScript's");
+    Assert.That(Table.Result(DynamicOperation.Add, DynamicType.Optional(DynamicType.Nothing, DynamicMissing.Empty), number), Is.EqualTo(DynamicType.Variant), "Empty, no value of JavaScript's, so any, a BigInt among them");
     Assert.That(Table.Language, Is.EqualTo("javascript"));
     Assert.That(Table.Joins.Join(IrType.I32, IrType.F32), Is.EqualTo(IrType.F64), "one Number");
     Assert.That(Table.Joins.Join(IrType.I32, IrType.String), Is.Null);
@@ -401,18 +403,19 @@ public sealed class JsSemanticsTests {
   }
 
   [Test]
-  public void Trap_IsATypeError_WhereAFunctionOrABigIntIsConverted() {
+  public void Trap_IsATypeError_WhereAFunctionOrABigIntIsConvertedToANumber() {
     var number = E(IrType.F64);
     var function = E(IrVariants.PayloadType(IrVariantTag.Function)!, IrVariantTag.Function);
     var big = E(IrType.BigInt);
     Assert.That(Table.Trap(DynamicOperation.Add, number, number), Is.EqualTo(DynamicTrap.None));
     Assert.That(Table.Trap(DynamicOperation.Add, number, function), Is.EqualTo(JsSemantics.TypeError));
-    Assert.That(Table.Trap(DynamicOperation.Less, big, number), Is.EqualTo(JsSemantics.TypeError));
+    Assert.That(Table.Trap(DynamicOperation.Multiply, big, number), Is.EqualTo(JsSemantics.TypeError), "a BigInt beside a Number");
+    Assert.That(Table.Trap(DynamicOperation.Less, big, number), Is.EqualTo(DynamicTrap.None), "a BigInt is ordered against a Number");
     Assert.That(Table.Trap(DynamicOperation.Equal, DynamicType.Variant, number), Is.EqualTo(JsSemantics.TypeError), "anything may be a function");
     Assert.That(Table.Trap(DynamicOperation.StrictEqual, function, big), Is.EqualTo(DynamicTrap.None), "=== converts nothing");
     Assert.That(Table.Trap(DynamicOperation.TypeOf, big, DynamicType.Nothing), Is.EqualTo(DynamicTrap.None));
     Assert.That(Table.Trap(DynamicOperation.Truthiness, function, DynamicType.Nothing), Is.EqualTo(DynamicTrap.None), "a function is true");
-    Assert.That(Table.Trap(DynamicOperation.Truthiness, big, DynamicType.Nothing), Is.EqualTo(JsSemantics.TypeError));
+    Assert.That(Table.Trap(DynamicOperation.Truthiness, big, DynamicType.Nothing), Is.EqualTo(DynamicTrap.None), "a BigInt is true unless 0n");
     Assert.That(Table.Trap(DynamicOperation.Call, function, DynamicType.Nothing), Is.EqualTo(JsSemantics.TypeError), "what the table does not state");
     Assert.That(JsSemantics.TypeError.MayFail, Is.True);
     Assert.That(() => Table.Trap(DynamicOperation.Add, null!, number), Throws.ArgumentNullException);

@@ -561,4 +561,23 @@ public sealed class ArtefactVerifierTests {
     });
   }
 
+  /// <summary>Every input that is there is held against its hash (#4569); one that is not there says nothing, nor does one an output replaced.</summary>
+  [Test]
+  public void AnInputThatChanged_StopsTheRun() {
+    var unchanged = this._workspace.Write("src/A.cs", "class A;");
+    this._workspace.Write("src/B.cs", "class Changed;");
+    var output = this._workspace.Manifest.Outputs[0].Path;
+    var hash = ManifestWriter.Sha256(File.ReadAllBytes(unchanged));
+    this._workspace.Manifest = this._workspace.Manifest with { Inputs = [new("../src/A.cs", hash, null), new("../src/B.cs", hash, null), new("../src/Gone.cs", hash, null), new(output, hash, null)] };
+
+    this.Verify();
+    Assert.That(this.Codes, Is.EqualTo(new[] { "PLY0054" }));
+    Assert.That(this.Messages, Does.Contain("the input '../src/B.cs' has the SHA-256"));
+    this.AssertNothingRan();
+
+    File.Copy(unchanged, Path.Combine(this._workspace.Root, "src", "B.cs"), true);
+    this._diagnostics = new DiagnosticBag();
+    Assert.That(this.Verify().Reached, Is.EqualTo(ManifestState.Verified));
+  }
+
 }

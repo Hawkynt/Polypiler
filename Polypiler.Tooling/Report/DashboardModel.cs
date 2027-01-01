@@ -2,16 +2,22 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
+using Polypiler.Core.Verification.Capabilities;
 using Polypiler.Core.Verification.Manifests;
 
 namespace Polypiler.Tooling.Report;
 
 /// <summary>One cell of the dashboard: a pair on one CI leg.</summary>
-/// <param name="State">The pair state the leg's gate records prove, or <see cref="StatePalette.NotRun"/> when the leg has no record of the pair.</param>
+/// <param name="State">The pair state the leg's gate records prove - of a corpus run the highest its entries reached -, or <see cref="StatePalette.NotRun"/> when the leg has no record of the pair.</param>
 /// <param name="Fixtures">The fixtures of the leg's record of the pair; 0 when it did not run the pair.</param>
 /// <param name="RunUrl">The leg's workflow run.</param>
 /// <param name="Toolchains">The toolchains the manifests among the pair's evidence name, with their versions, sorted by key.</param>
-public sealed record DashboardCell(string State, int Fixtures, string RunUrl, IReadOnlyList<KeyValuePair<string, string>> Toolchains);
+public sealed record DashboardCell(string State, int Fixtures, string RunUrl, IReadOnlyList<KeyValuePair<string, string>> Toolchains) {
+
+  /// <summary>How the entries fared where the record is of a corpus run (#4575); <see langword="null"/> otherwise.</summary>
+  public CapabilityCorpus? Corpus { get; init; }
+
+}
 
 /// <summary>One row of the dashboard: a pair of a source and a target profile with its cell per leg.</summary>
 /// <param name="From">The source language.</param>
@@ -58,14 +64,25 @@ public sealed record DashboardModel(string Commit, IReadOnlyList<RunDescription>
         ["sourceProfile"] = pair.SourceProfile,
         ["targetProfile"] = pair.TargetProfile,
         ["summary"] = pair.Summary,
-        ["cells"] = new JsonObject(pair.Cells.Select(cell => KeyValuePair.Create(cell.Key, (JsonNode?)new JsonObject {
-          ["state"] = cell.Value.State,
-          ["fixtures"] = cell.Value.Fixtures,
-          ["runUrl"] = cell.Value.RunUrl
-        })))
+        ["cells"] = new JsonObject(pair.Cells.Select(cell => KeyValuePair.Create(cell.Key, (JsonNode?)Json(cell.Value))))
       })])
     };
     return CanonicalJson.Serialize(root) + "\n";
+  }
+
+  private static JsonObject Json(DashboardCell cell) {
+    var json = new JsonObject {
+      ["state"] = cell.State,
+      ["fixtures"] = cell.Fixtures,
+      ["runUrl"] = cell.RunUrl
+    };
+    if (cell.Corpus is { } corpus)
+      json["corpus"] = new JsonObject {
+        ["entries"] = corpus.Entries,
+        ["passed"] = corpus.Passed,
+        ["refused"] = corpus.Refused
+      };
+    return json;
   }
 
   private static JsonObject Map(IEnumerable<KeyValuePair<string, string>> entries)

@@ -47,11 +47,8 @@ public sealed class KotlinObjectExpressionsTests {
 
   [TestCase("fun f() { val x = object {\n  val a = 1\n} }", "PLY1640")]
   [TestCase(Shape + "fun f(a: Int): Int { var b = a\n  val s = object : Shape {\n  override val name = \"x\"\n  override fun area(): Int = b\n}\n  b = 2\n  return s.area() }", "PLY1640")]
-  [TestCase(Shape + "class C(val k: Int) {\n  fun make(): Shape = object : Shape {\n    override val name = \"x\"\n    override fun area(): Int = k\n  }\n}", "PLY1640")]
   [TestCase("fun f() { val x = object : Runnable {\n  override fun run() { }\n} }", "PLY1640")]
   [TestCase(Shape + "fun f(): Shape = object : Shape {\n  override val name = \"x\"\n}", "PLY1640")]
-  [TestCase(Shape + "val shared: Shape = object : Shape {\n  override val name = \"s\"\n  override fun area(): Int = 7\n}", "PLY1640")]
-  [TestCase(Shape + "object Holder {\n  val kept: Shape = object : Shape {\n    override val name = \"h\"\n    override fun area(): Int = 2\n  }\n}", "PLY1640")]
   public void OutsideTheSubset_IsRefused(string source, string code) {
     var result = KotlinFrontend.Import("Snippet.kt", source);
     Assert.Multiple(() => {

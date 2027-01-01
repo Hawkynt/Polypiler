@@ -71,7 +71,13 @@ public static partial class GoEmitter {
     private GoStar Through(IrLocal reference) => new(Name(this.LocalName(reference)));
 
     /// <summary>A struct a field is read or written of: Go follows a pointer to one by itself, <c>p.X</c>.</summary>
-    private GoExpr Struct(IrExpr target) => target is IrRefLoad { Type.IsStruct: true } load ? Name(this.LocalName(load.Reference)) : this.Expression(target);
+    private GoExpr Struct(IrExpr target) {
+      if (target is IrRefLoad { Type.IsStruct: true } load)
+        return Name(this.LocalName(load.Reference));
+
+      var value = this.Expression(target);
+      return target is IrUnwrap && value is GoStar held ? held.Operand : value;
+    }
 
     /// <summary>A write through a reference: <c>*x = v</c>, <c>*x += y</c>, <c>*x++</c>.</summary>
     private IEnumerable<GoStmt> StoreThrough(IrRefStore store) {
@@ -83,7 +89,7 @@ public static partial class GoEmitter {
 
       var target = this.Through(reference);
       return this.As(store.Value, this.PlaceType(reference)) switch {
-        IrConditional choice => this.AssignChoice(target, choice),
+        IrConditional choice => this.AssignChoice(target, choice, this.PlaceType(reference)),
         IrBinary binary when Reads(binary.Left) && Compound(binary) is { } op && this.WritesNothing(binary.Right) => [this.Updated(target, binary, op)],
         var value => [new GoAssign([target], "=", [this.Expression(value)])]
       };

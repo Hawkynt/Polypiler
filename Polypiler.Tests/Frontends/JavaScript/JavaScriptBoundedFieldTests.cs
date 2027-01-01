@@ -82,15 +82,15 @@ public sealed class JavaScriptBoundedFieldTests {
     Assert.That(Named("mul<int32>")!.Locals.Where(local => local.Name == "j").Select(local => local.Type), Is.All.EqualTo(IrType.I32));
     Assert.That(Conversions(Named("mul<int32>")!), Is.EqualTo(1));
     Assert.That(Conversions(Named("mul")!), Is.EqualTo(5));
-    Assert.That(IrTree.Nodes(Named("mul<guarded>")!.Body).OfType<IrIsNull>(), Has.Exactly(1).Items);
-    Assert.That(IrTree.Nodes(Named("run")!.Body).OfType<IrCall>().Select(call => call.Function), Does.Contain("mul<guarded>"));
+    Assert.That(IrTree.Nodes(Named("mulGuarded")!.Body).OfType<IrIsNull>(), Has.Exactly(1).Items);
+    Assert.That(IrTree.Nodes(Named("run")!.Body).OfType<IrCall>().Select(call => call.Function), Does.Contain("mulGuarded"));
   }
 
   /// <summary>A field a method writes may change while the copy runs: no copy.</summary>
   [Test]
   public void AFieldAMethodWrites_IsNotBounded() {
     Assert.That(Named("moved<int32>"), Is.Null);
-    Assert.That(Named("moved<guarded>"), Is.Null);
+    Assert.That(Named("movedGuarded"), Is.Null);
   }
 
   /// <summary>
@@ -100,7 +100,7 @@ public sealed class JavaScriptBoundedFieldTests {
   [Test]
   public void AFieldOfAnObjectItsConstructorHandsOn_IsNotBounded() {
     Assert.That(Named("early<int32>"), Is.Null);
-    Assert.That(Named("early<guarded>"), Is.Null);
+    Assert.That(Named("earlyGuarded"), Is.Null);
   }
 
   // The copy: small, n at 2^15 - 1, no iteration; the function itself: n at 2^15 and past it.

@@ -43,6 +43,16 @@ public sealed class GoSyntaxTests {
     Assert.That(GoPrinter.Print(new GoCall(new GoFuncType([], []), [N("f")])), Is.EqualTo("(func())(f)"));
   }
 
+  [TestCase("0666", "438")]
+  [TestCase("0o17", "15")]
+  [TestCase("0b101", "5")]
+  [TestCase("0", "0")]
+  [TestCase("10", "10")]
+  public void ANumber_IsReadInItsBase(string text, string expected) {
+    var read = GoSyntaxReader.ReadDeclarations($"func f() int {{\n\treturn {text}\n}}").Single();
+    Assert.That(GoSyntaxRewriter.DescendantsAndSelf(read).OfType<GoInt>().Single().Value.ToString(System.Globalization.CultureInfo.InvariantCulture), Is.EqualTo(expected));
+  }
+
   [TestCase("*", 5), TestCase("&^", 5), TestCase("<<", 5), TestCase("|", 4), TestCase("^", 4), TestCase(">=", 3), TestCase("&&", 2), TestCase("||", 1)]
   public void Precedence_IsGos(string op, int expected) => Assert.That(GoPrinter.Precedence(op), Is.EqualTo(expected));
 
@@ -75,6 +85,25 @@ public sealed class GoSyntaxTests {
   [TestCase("struct {\n\tpkg.Base\n}")]
   public void EmbeddedStructs_AreReadBack(string text)
     => Assert.That(GoPrinter.Print(GoSyntaxReader.ReadExpression(text + "{}")), Is.EqualTo(text + "{}"));
+
+  // #4440: go reads the brace behind a type name in a clause as the block.
+  [TestCase("if t == (T{X: 1}) {\n}")]
+  [TestCase("if !(T{X: 1}).Ok || (p.T{}) == t {\n}")]
+  [TestCase("if t := (T{X: 1}); t.Ok {\n}")]
+  [TestCase("if t == (Pair[int32, string]{}) {\n}")]
+  [TestCase("for t := (T{X: 1}); t != (T{}); t = (T{X: 2}) {\n}")]
+  [TestCase("for range (T{X: 1}).All {\n}")]
+  [TestCase("switch t := (T{X: 1}); t {\ncase T{X: 2}:\n}")]
+  [TestCase("if f(T{X: 1}) && a[T{}] && (t == T{} || b) {\n}", TestName = "Go clause: a literal between brackets")]
+  [TestCase("for _, x := range []T{T{X: 1}, {}} {\n}", TestName = "Go clause: a literal of a type written out")]
+  [TestCase("if m == map[T]int32{T{}: 1} || s == struct{}{} {\n}", TestName = "Go clause: a map and a struct type")]
+  [TestCase("if func() bool {\n\tt := T{X: 1}\n\tif t == (T{}) {\n\t}\n\treturn t.Ok\n}() == (T{}) {\n}", TestName = "Go clause: the body of a function in it")]
+  public void ALiteralInAClause_HasParenthesesWhereGoNeedsThem(string statement) {
+    var text = "package p\n\nfunc f() {\n\t" + statement.Replace("\n", "\n\t", StringComparison.Ordinal) + "\n\tt := T{X: 1}\n}\n";
+    var tree = GoSyntaxReader.ReadFile(text);
+    Assert.That(GoPrinter.Print(tree), Is.EqualTo(text));
+    Assert.That(GoSyntaxRewriter.Shape(GoSyntaxReader.ReadFile(GoPrinter.Print(tree))), Is.EqualTo(GoSyntaxRewriter.Shape(tree)));
+  }
 
   [Test]
   public void Statements_PrintAlone() {
