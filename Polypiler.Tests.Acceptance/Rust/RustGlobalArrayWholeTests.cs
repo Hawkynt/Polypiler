@@ -104,9 +104,44 @@ public sealed class RustGlobalArrayWholeTests {
     export function field(size, i) { return new Field(size).at(i) * 1000 + EARLY * 100 + LATE; }
     """;
 
-  /// <summary>What node gives for the two shapes of #4830.</summary>
+  // A list of two variables' arrays whose row is taken off and read, accepted since the variables of two functions are told apart (#4830).
+  private const string Popped = """
+    /** @param {uint32[]} x @param {uint32[]} y @returns {uint32[]} */
+    function xor64(x, y) {
+      /** @type {uint32[]} */
+      const w = [(x[0] ^ y[0]) >>> 0, (x[1] ^ y[1]) >>> 0];
+      return w;
+    }
+    /** @param {int32} k @returns {uint32[][][]} */
+    function keysOf(k) {
+      /** @type {uint32[][][]} */
+      const keys = new Array(4);
+      /** @type {uint32[]} */
+      let left = [k, 1];
+      /** @type {uint32[]} */
+      let right = [2, k];
+      for (let r = 0; r < 4; r++) {
+        left = xor64(right, left);
+        const t = left; left = right; right = t;
+        /** @type {uint32[][]} */
+        const pair = [left, right];
+        keys[r] = pair;
+      }
+      return keys;
+    }
+    /** @param {int32} k @returns {int32} */
+    export function run(k) {
+      const keys = keysOf(k);
+      let s = 0;
+      for (let r = 0; r < 4; r++) { const last = keys[r].pop(); s = s * 3 + last[0] + keys[r][0][1]; }
+      return s;
+    }
+    """;
+
+  /// <summary>What node gives for the shapes of #4830.</summary>
   [TestCase(Mayo, "label", new[] { 2, 3, 5 }, new[] { "327", "227", "-1" }, TestName = "ATableAFunctionReturns_RunsAsNodeDoes")]
   [TestCase(Rainbow, "field", new[] { 4, 2, 8, 7 }, new[] { "7121", "43121" }, TestName = "TablesAFunctionFillsAtTheStart_RunAsNodeDoes")]
+  [TestCase(Popped, "run", new[] { 3, 8 }, new[] { "166", "666" }, TestName = "ARowTakenOffAListOfVariables_RunsAsNodeDoes")]
   public async Task TablesCompleteOnceTheModuleHasLoaded(string source, string function, int[] arguments, string[] node) {
     var module = JavaScriptFrontend.Import("globals.mjs", source).Module!;
     var calls = arguments.Chunk(arguments.Length / node.Length).Select(chunk => new PrototypeCall(function, [.. chunk.Cast<object>()])).ToArray();
