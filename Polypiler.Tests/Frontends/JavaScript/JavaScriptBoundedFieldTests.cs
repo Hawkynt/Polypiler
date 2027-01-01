@@ -218,6 +218,32 @@ public sealed class JavaScriptBoundedFieldTests {
     Assert.That(Named("wideGuarded"), Is.Not.Null);
   }
 
+  /// <summary>The bounded copy and the guard of a copy by kind are instances, <c>readBounded&lt;1&gt;</c>, a name every target writes (#3410).</summary>
+  [TestCase(4.0, 291723.0)]
+  [TestCase(40000.0, 4024209291.0)]
+  public void TheBoundedCopyOfACopyByKind_HasANameEveryTargetWrites(double n, double expected) {
+    var imported = JavaScriptFrontend.Import("kinds.mjs", """
+      class P {
+        /** @param {int32} n */
+        constructor(n) {
+          /** @type {int32} */
+          this.n = n;
+        }
+      }
+      /** @param {P} p @param {uint8[]} t @returns {number} */
+      function read(p, t) { const half = p.n - 1; let s = 0; for (let j = 0; j < half; ++j) s += t[j & 1]; return s; }
+      export function run(n) {
+        const p = n > 10 ? new P(40000) : new P(4), u = new Uint8Array([5, 7, 9]);
+        return read(p, u.subarray(1)) + 100 * read(p, u) + 10000 * read(p, [9, 11]);
+      }
+      """);
+    Assert.That(imported.Diagnostics, Is.Empty);
+    Assert.That(imported.Module!.Functions.Select(function => function.Name), Does.Contain("readBounded<1>").And.Contain("readGuarded<1>"));
+    Assert.That(GeneratedJavaScript.Problems(LegalizedJavaScript.Emit(imported.Module!, JavaScriptProfile.Default).Single().Content, JavaScriptProfile.Default), Is.Empty);
+    Assert.That(IrInterpreter.Call(imported.Module!, "run", [n]), Is.EqualTo(expected));
+    Assert.That(GeneratedCSharp.Compile(LegalizedCSharp.Emit(imported.Module!, CSharpProfile.Default)[0].Content, false).Method("run").Invoke(null, [n]), Is.EqualTo(expected));
+  }
+
   // The copy, the function itself past 2^15 - 1, and null, which the caller tests; as node gives them.
   [TestCase("widened", 0.0, 46.0)]
   [TestCase("widened", 1.0, 46.0)]

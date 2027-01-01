@@ -128,6 +128,56 @@ public sealed class JavaScriptGuardedCopyTests {
     Assert.That(text, Does.Contain("return pick$int32(t, ").And.Contain("return pick(t, at, bits)"));
   }
 
+  /// <summary>
+  /// A copy of a function by what its calls pass, <c>f&lt;1&gt;</c>, has a guard of its own, <c>fGuarded&lt;1&gt;</c>: a name of an instance
+  /// every target writes, where <c>f&lt;1&gt;Guarded</c> was no identifier of JavaScript (cross.js's Unpack). The copies of a Uint8Array and
+  /// of an Array have one signature and one body: they are one function, with one int32 copy and one guard. Values as node gives them.
+  /// </summary>
+  [Test]
+  public void TheGuardOfACopyByKind_HasANameEveryTargetWrites() {
+    var module = Ran("""
+      /** @param {uint8[]} t @param {int32} at @param {int32} bits @returns {number} */
+      function f(t, at, bits) { return t[at & 1] + t[bits & 1] * ((at * bits) % 8) + 1 / at; }
+      export function run(x) { const u = new Uint8Array([5, 7, 9]); return f(u.subarray(1), x, x / 2) + f(u, x, x / 2) + f([9, 11], x, x / 2); }
+      """, (6.0, 75.5), (2.5, 106.57499999999999), (-0.0, double.NegativeInfinity));
+    Assert.That(module.Functions.Select(function => function.Name), Is.EquivalentTo(new[] {
+      "f<span<u8>,f64,f64>", "f<1><int32>", "fGuarded<1>", "f<u8[],f64,f64>", "f<3><int32>", "fGuarded<3>", "run"
+    }));
+    foreach (var level in new[] { "es5", "es2022" }) {
+      var profile = JavaScriptProfile.Parse(level, "cjs");
+      var text = LegalizedJavaScript.Emit(module, profile).Single().Content;
+      Assert.That(GeneratedJavaScript.Problems(text, profile), Is.Empty, text);
+      foreach (var number in new[] { 1, 3 })
+        Assert.That(text.Split($"function fGuarded${number}("), Has.Length.EqualTo(2), text);
+    }
+  }
+
+  /// <summary>An int32 copy whose calls pass arrays of two kinds is not lowered: the function stays alone, and no type of the copy is told.</summary>
+  [Test]
+  public void ACopyNothingLowers_IsNotExplained() {
+    const string source = """
+      /** @param {uint8[]} t @param {int32} at @param {int32} bits @returns {number} */
+      export function f(t, at, bits) { let s = 0; for (let i = 0; i < 2; ++i) s += t[i] * ((at * bits) % 8); return s + 1 / at; }
+      export function run(x) { const u = new Uint8Array([5, 7, 9]); return f(u, x, x / 2) + f(u.subarray(1), x, x / 2) + f([9, 11], x, 3); }
+      """;
+    var module = Ran(source, (6.0, 96.5), (2.5, 238.7), (-0.0, double.NegativeInfinity));
+    Assert.That(module.Functions.Select(function => function.Name), Does.Not.Contain("f<int32>").And.Not.Contain("fGuarded"));
+    Assert.That(JavaScriptFrontend.Import("kinds.mjs", source).Explanations.Select(explanation => explanation.Function).Distinct(), Is.EquivalentTo(new[] { "f", "run" }));
+  }
+
+  /// <summary>The module of a source whose <c>run</c> gives the values stated, interpreted and compiled.</summary>
+  private static IrModule Ran(string source, params (double Argument, double Expected)[] runs) {
+    var imported = JavaScriptFrontend.Import("kinds.mjs", source);
+    Assert.That(imported.Diagnostics, Is.Empty);
+    var compiled = Compiled(imported.Module!);
+    foreach (var (argument, expected) in runs) {
+      Assert.That(IrInterpreter.Call(imported.Module!, "run", [argument]), Is.EqualTo(expected));
+      Assert.That(compiled.Method("run").Invoke(null, [argument]), Is.EqualTo(expected));
+    }
+
+    return imported.Module!;
+  }
+
   // The copy (int32 and its edges, a product past 2^53 whose remainder is that of the rounded double) and the original (past the int32
   // on either side, NaN, a fraction, -0).
   [TestCase(3.0, 5.0, 62.333333333333336)]

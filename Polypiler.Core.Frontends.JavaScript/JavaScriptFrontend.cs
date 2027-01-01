@@ -518,13 +518,13 @@ public static partial class JavaScriptFrontend {
 
     // An int32 copy that lowers to less is called by a guard, which the calls of the module call; any other is dropped (#3410).
     var guardFunctions = new Dictionary<Candidate, IrFunction>();
-    var guardNames = new Dictionary<string, string>();
+    var guardNames = new Dictionary<string, (string Copy, string Guard)>();
     foreach (var (copy, original) in guardedCopies)
       if (functions.TryGetValue(copy, out var copied) && functions.TryGetValue(original, out var function))
         if (Alike(inference.ModelOf(original), inference.ModelOf(copy)) && Guarded(function, copied, GuardName(original.Name, "Guarded", source), GuardName(original.Name, "Bounded", source)) is var (kept, guard)) {
           functions[copy] = kept;
           guardFunctions[original] = guard;
-          guardNames[function.Name] = guard.Name;
+          guardNames[function.Name] = (kept.Name, guard.Name);
         } else {
           functions.Remove(copy);
         }
@@ -614,8 +614,8 @@ public static partial class JavaScriptFrontend {
       return Refused(diagnostics);
 
     // The calls go through the guards, and the copies are named after their types, last: the checks above find their calls in the module as lowered.
-    module = module with { Functions = ThroughGuards(module.Functions, guardNames) };
-    module = Named(module, redirects.Values.Select(copy => copy.Name));
+    module = module with { Functions = ThroughGuards(module.Functions, guardNames.ToDictionary(entry => entry.Key, entry => entry.Value.Guard)) };
+    module = Named(module, redirects.Values.Select(copy => copy.Name), guardNames);
     // The frozen Arrays the module lets out, and the writes made on the promise that a target types them read-only (#3753). A place the
     // IR has no counterpart of breaks that promise: its writes are refused here.
     var boundary = FrozenBoundary(module, inference, functions, shapes, classes, state, constants);
@@ -654,7 +654,8 @@ public static partial class JavaScriptFrontend {
     if (lowering.Helpers.Contains(Polypiler.Core.Frontends.JavaScript.Semantics.JsHelpers.LocaleCompare))
       caveats.Add(_localeCompare);
 
-    var ordered = models.Where(model => !model.Candidate.IsNested).OrderBy(model => model.Candidate.Anchor.Start).ToList();
+    // An int32 copy the module has not, as nothing lowers it or it lowers to no less, has no types to tell (#3410).
+    var ordered = models.Where(model => !model.Candidate.IsNested && (!guardedCopies.ContainsKey(model.Candidate) || functions.ContainsKey(model.Candidate))).OrderBy(model => model.Candidate.Anchor.Start).ToList();
     var integers = Signatures(ordered, parameter => parameter.IsIntegerByUse && parameter.Parameter!.Type.IsWord);
     if (integers.Length > 0)
       caveats.Add(new ImportCaveat(

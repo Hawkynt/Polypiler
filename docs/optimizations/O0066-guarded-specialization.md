@@ -18,6 +18,8 @@ integers, `ToInt32`/`ToUint32` of doubles or powers of a double exponent; it com
 (`i * bits` of two int32 is a whole double up to 2^62), it is dropped where another parameter or the
 result would mean something else (an `Array` for a typed array), it is never copied again, and its calls go
 through the guards of the functions they call.
+A copy of a function by the kinds its calls pass, `f<1>`, has an int32 copy and a guard of its own,
+`fGuarded<1>`; copies that come out as one function share one of each.
 
 The copy also reads the int32 fields of an object parameter as integers of [0, 2^15 - 1] where the
 function only reads them, the parameter is never assigned, nothing in the file stores, steps or deletes
