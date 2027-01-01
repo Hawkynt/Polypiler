@@ -56,14 +56,16 @@ public static partial class JavaScriptFrontend {
 
   /// <summary>
   /// The name of a function's guard, <c>fGuarded</c>, numbered where the file has that text in any case. It is no name of an instance,
-  /// <c>f&lt;…&gt;</c>, which a target with overloads writes as <c>f</c>: the guard has the signature of <c>f</c>.
+  /// <c>f&lt;…&gt;</c>, which a target with overloads writes as <c>f</c>: the guard has the signature of <c>f</c>. That of a copy by kind,
+  /// <c>f&lt;1&gt;</c>, is the instance <c>fGuarded&lt;1&gt;</c>, which every target has a name for.
   /// </summary>
   private static string GuardName(string function, string source) {
-    var name = $"{function}Guarded";
+    var own = IrGenerics.SourceName(function);
+    var name = $"{own}Guarded";
     for (var number = 2; source.Contains(name, StringComparison.OrdinalIgnoreCase); ++number)
-      name = $"{function}Guarded{number}";
+      name = $"{own}Guarded{number}";
 
-    return name;
+    return name + function[own.Length..];
   }
 
   /// <summary>
