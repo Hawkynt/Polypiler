@@ -16,7 +16,7 @@ namespace Polypiler.Tests.Backends.Go;
 public sealed class LoopChangeTests {
 
   private static string[] Problems(string members)
-    => [.. GoEmitter.Check(PrototypeFixture.Import("S.cs", $"using System; using System.Collections.Generic; public class N {{ public int V; }} public static class S {{ {members} }}"), GoProfile.Default).Select(problem => problem.ToString())];
+    => [.. GoEmitter.Check(PrototypeFixture.Import("S.cs", $"using System; using System.Collections.Generic; using System.Linq; public class N {{ public int V; }} public static class S {{ {members} }}"), GoProfile.Default).Select(problem => problem.ToString())];
 
   private static string[] InLoop(string body) => Problems($"private static void Grow(List<int> l) {{ l.Add(1); }} private static bool More(List<int> l) {{ l.Add(1); return true; }} public static int F(List<int> l, int n) {{ var s = 0; foreach (var x in l) {{ {body} }} return s + l.Count; }}");
 
@@ -67,6 +67,18 @@ public sealed class LoopChangeTests {
   [TestCase("public static List<int> F(List<int> l, List<int> r) { foreach (var x in l) r.Add(x); return r; }", TestName = "Go own collection: a parameter")]
   [TestCase("public static Dictionary<int, int> F() { var r = new Dictionary<int, int>(); r[1] = 1; foreach (var p in r) r[p.Value + 1] = p.Key; return r; }", TestName = "Go own collection: the map looped over")]
   public void AChangeThatMayBeOfTheCollection_IsRefused(string members) => Assert.That(Problems(members), Has.Some.Contains("PLY2160"));
+
+  // #4899: nothing but the loop holds the collection its head makes.
+  [TestCase("public static List<int> F(List<int> l) { foreach (var x in new List<int>(l)) l.Add(x); return l; }", TestName = "Go copy in the head: of a list")]
+  [TestCase("public static List<int> F(List<int> l) { foreach (var x in l.ToList()) { l.RemoveAt(0); l.Insert(0, x); } return l; }", TestName = "Go copy in the head: by ToList")]
+  [TestCase("private static List<int> M(List<int> l) { var r = new List<int>(l); r.Add(1); return r; } public static List<int> F(List<int> l) { foreach (var x in M(l)) l.Add(x); return l; }", TestName = "Go copy in the head: by a function that makes one")]
+  [TestCase("private static List<int> _k = new List<int>(); private static void Grow() { _k.Add(1); } public static int F() { foreach (var x in new List<int>(_k)) Grow(); return _k.Count; }", TestName = "Go copy in the head: the source changed by a call")]
+  [TestCase("public static Dictionary<int, int> F(Dictionary<int, int> d) { foreach (var k in new List<int>(d.Keys)) d[k + 1] = k; return d; }", TestName = "Go copy in the head: of the keys of a map")]
+  public void ALoopOverACopyItsHeadMakes_MayChangeTheSource(string members) => Assert.That(Problems(members), Is.Empty);
+
+  [TestCase("private static List<int> M(List<int> l) => l; public static List<int> F(List<int> l) { foreach (var x in M(l)) l.Add(x); return l; }", TestName = "Go copy in the head: a function that returns what it is given")]
+  [TestCase("private static List<int> _k = new List<int>(); private static List<int> M(List<int> l) { _k = new List<int>(l); return _k; } public static int F(List<int> l) { foreach (var x in M(l)) _k.Add(x); return _k.Count; }", TestName = "Go copy in the head: a function that keeps the copy")]
+  public void ALoopOverWhatOthersHold_IsRefused(string members) => Assert.That(Problems(members), Has.Some.Contains("PLY2160"));
 
   // #4465: a variable that only ever gets collections made on the spot holds none a parameter or another such variable does.
   private const string Cut = "if (part.Count == k) { all.Add(part); part = new List<int>(); } part.Add(x);";

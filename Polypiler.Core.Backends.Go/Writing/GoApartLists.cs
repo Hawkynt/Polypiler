@@ -53,6 +53,10 @@ internal sealed class GoApartLists {
   /// <param name="function">The name of the function.</param>
   public IReadOnlyList<IrExpr>? Calls(string function) => this._known.Contains(function) ? [.. this._calls[function].Select(call => call.Node)] : null;
 
+  /// <summary>Whether a loop goes over a collection its own expression makes (#4899): nothing but the loop holds it, so nothing in the body changes it.</summary>
+  /// <param name="loop">The loop.</param>
+  public bool GoesOverItsOwn(IrForEachCollection loop) => GoPrivateLists.IsMade(loop.Collection, this._makers);
+
   /// <summary>The changes in the body of a loop, by its own statements, of collections it does not go over.</summary>
   /// <param name="loop">A loop of the module.</param>
   public HashSet<IrExpr> Beside(IrForEachCollection loop) {

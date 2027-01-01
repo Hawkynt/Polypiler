@@ -804,6 +804,9 @@ for _, x := range *l {
 }
 ```
 
+Nothing but the loop holds a collection its own head makes (#4899), `new List<int>(l)`, `l.ToList()` or a call that
+returns a new one. What the body does to the source is no change of it, and the loop is `range` over the copy.
+
 A search compares two elements as the [equality by value](#equality-by-value) does two fields (#3646): records
 by `plyEqualStep(x, v)`, arrays by their identity, optional numbers by what they point to, and a NaN is found:
 
