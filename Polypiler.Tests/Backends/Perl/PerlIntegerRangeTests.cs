@@ -43,6 +43,7 @@ public sealed class PerlIntegerRangeTests {
       Function("unbounded", IrType.Bool, [i], new IrReturn(IndexTest(R(i)))),
       Function("nan", IrType.Bool, [d], new IrReturn(Bin(IrBinaryOp.Equal, R(d), R(d)))),
       Function("at", IrType.I32, [array, i], new IrReturn(new IrArrayLoad(R(array), R(i)))),
+      Bitwise("xoru", IrBinaryOp.Xor), Bitwise("andu", IrBinaryOp.And), Bitwise("oru", IrBinaryOp.Or),
     ]);
   }
 
@@ -50,6 +51,13 @@ public sealed class PerlIntegerRangeTests {
   private static IrBinary IndexTest(IrExpr t) {
     var next = Bin(IrBinaryOp.Add, new IrConvert(IrType.I64, t), C(IrType.I64, 1));
     return new IrBinary(IrBinaryOp.Equal, new IrConvert(IrType.F64, new IrConvert(IrType.I32, next)), new IrConvert(IrType.F64, next));
+  }
+
+  /// <summary>u32(op_i32(i32(p), i32(q))) of two u32, as <c>(p ^ q) &gt;&gt;&gt; 0</c> imports: the wraps O0001 drops (#3648).</summary>
+  private static IrFunction Bitwise(string name, IrBinaryOp op) {
+    var p = L("p", IrType.U32);
+    var q = L("q", IrType.U32);
+    return Function(name, IrType.U32, [p, q], new IrReturn(new IrConvert(IrType.U32, Bin(op, new IrConvert(IrType.I32, R(p)), new IrConvert(IrType.I32, R(q))))));
   }
 
   /// <summary>The body of one emitted sub, from its <c>sub</c> line to the next.</summary>
@@ -79,6 +87,8 @@ public sealed class PerlIntegerRangeTests {
       Assert.That(Sub(source, "clampu"), Does.Not.Contain("int("), "a double of an integer saturates as the integer");
       Assert.That(Sub(source, "clampd"), Does.Not.Contain("int("), "below int32 as well");
       Assert.That(Sub(source, "clamp"), Does.Contain("int("), "a long beyond 2^53 is not exact as a double");
+      foreach (var bitwise in new[] { "xoru", "andu", "oru" })
+        Assert.That(Sub(source, bitwise), Does.Not.Contain("0x80000000").And.Not.Contain("0xFFFFFFFF"), $"{bitwise}: the operator on the words (#3648)");
     });
   }
 
@@ -142,6 +152,54 @@ public sealed class PerlIntegerRangeTests {
       is(Ranges::at([1, 2, 3], 0), 1, 'first element');
       dies(sub { Ranges::at([1, 2, 3], 3) }, 'one past the end');
       dies(sub { Ranges::at([1, 2, 3], -1) }, 'one before the start');
+      is(Ranges::xoru(0, 0), 0, "xoru 0 0");
+      is(Ranges::xoru(0, 2147483647), 2147483647, "xoru 0 2147483647");
+      is(Ranges::xoru(0, 2147483648), 2147483648, "xoru 0 2147483648");
+      is(Ranges::xoru(0, 4294967295), 4294967295, "xoru 0 4294967295");
+      is(Ranges::xoru(2147483647, 0), 2147483647, "xoru 2147483647 0");
+      is(Ranges::xoru(2147483647, 2147483647), 0, "xoru 2147483647 2147483647");
+      is(Ranges::xoru(2147483647, 2147483648), 4294967295, "xoru 2147483647 2147483648");
+      is(Ranges::xoru(2147483647, 4294967295), 2147483648, "xoru 2147483647 4294967295");
+      is(Ranges::xoru(2147483648, 0), 2147483648, "xoru 2147483648 0");
+      is(Ranges::xoru(2147483648, 2147483647), 4294967295, "xoru 2147483648 2147483647");
+      is(Ranges::xoru(2147483648, 2147483648), 0, "xoru 2147483648 2147483648");
+      is(Ranges::xoru(2147483648, 4294967295), 2147483647, "xoru 2147483648 4294967295");
+      is(Ranges::xoru(4294967295, 0), 4294967295, "xoru 4294967295 0");
+      is(Ranges::xoru(4294967295, 2147483647), 2147483648, "xoru 4294967295 2147483647");
+      is(Ranges::xoru(4294967295, 2147483648), 2147483647, "xoru 4294967295 2147483648");
+      is(Ranges::xoru(4294967295, 4294967295), 0, "xoru 4294967295 4294967295");
+      is(Ranges::andu(0, 0), 0, "andu 0 0");
+      is(Ranges::andu(0, 2147483647), 0, "andu 0 2147483647");
+      is(Ranges::andu(0, 2147483648), 0, "andu 0 2147483648");
+      is(Ranges::andu(0, 4294967295), 0, "andu 0 4294967295");
+      is(Ranges::andu(2147483647, 0), 0, "andu 2147483647 0");
+      is(Ranges::andu(2147483647, 2147483647), 2147483647, "andu 2147483647 2147483647");
+      is(Ranges::andu(2147483647, 2147483648), 0, "andu 2147483647 2147483648");
+      is(Ranges::andu(2147483647, 4294967295), 2147483647, "andu 2147483647 4294967295");
+      is(Ranges::andu(2147483648, 0), 0, "andu 2147483648 0");
+      is(Ranges::andu(2147483648, 2147483647), 0, "andu 2147483648 2147483647");
+      is(Ranges::andu(2147483648, 2147483648), 2147483648, "andu 2147483648 2147483648");
+      is(Ranges::andu(2147483648, 4294967295), 2147483648, "andu 2147483648 4294967295");
+      is(Ranges::andu(4294967295, 0), 0, "andu 4294967295 0");
+      is(Ranges::andu(4294967295, 2147483647), 2147483647, "andu 4294967295 2147483647");
+      is(Ranges::andu(4294967295, 2147483648), 2147483648, "andu 4294967295 2147483648");
+      is(Ranges::andu(4294967295, 4294967295), 4294967295, "andu 4294967295 4294967295");
+      is(Ranges::oru(0, 0), 0, "oru 0 0");
+      is(Ranges::oru(0, 2147483647), 2147483647, "oru 0 2147483647");
+      is(Ranges::oru(0, 2147483648), 2147483648, "oru 0 2147483648");
+      is(Ranges::oru(0, 4294967295), 4294967295, "oru 0 4294967295");
+      is(Ranges::oru(2147483647, 0), 2147483647, "oru 2147483647 0");
+      is(Ranges::oru(2147483647, 2147483647), 2147483647, "oru 2147483647 2147483647");
+      is(Ranges::oru(2147483647, 2147483648), 4294967295, "oru 2147483647 2147483648");
+      is(Ranges::oru(2147483647, 4294967295), 4294967295, "oru 2147483647 4294967295");
+      is(Ranges::oru(2147483648, 0), 2147483648, "oru 2147483648 0");
+      is(Ranges::oru(2147483648, 2147483647), 4294967295, "oru 2147483648 2147483647");
+      is(Ranges::oru(2147483648, 2147483648), 2147483648, "oru 2147483648 2147483648");
+      is(Ranges::oru(2147483648, 4294967295), 4294967295, "oru 2147483648 4294967295");
+      is(Ranges::oru(4294967295, 0), 4294967295, "oru 4294967295 0");
+      is(Ranges::oru(4294967295, 2147483647), 4294967295, "oru 4294967295 2147483647");
+      is(Ranges::oru(4294967295, 2147483648), 4294967295, "oru 4294967295 2147483648");
+      is(Ranges::oru(4294967295, 4294967295), 4294967295, "oru 4294967295 4294967295");
       """);
   }
 
