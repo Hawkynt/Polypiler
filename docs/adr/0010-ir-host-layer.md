@@ -127,7 +127,8 @@ the host reach each language's own exceptions?
      They need no host: the interpreter hashes with .NET's `IncrementalHash`, and so does C# from
      .NET Framework 4.8 and .NET Standard 2.0 on (the row `IncrementalHash`); net2.0, net3.5 and net4.6
      refuse each: "host operation '<name>' cannot be expressed in profile '<profile>': it has no
-     digest". Every other backend refuses a module that hashes, naming each function that does.
+     digest". Go writes them as the `hash.Hash` of its library on every profile (#4865). Every other
+     backend refuses a module that hashes, naming each function that does.
 
    The verifier checks their operand types. The interpreter runs them against an `IIrHost` the caller
    supplies. The tests give it a fixed host: fixed arguments, environment, platform and clock, and an
