@@ -1431,9 +1431,11 @@ internal sealed partial class Lowering {
       return new IrIntrinsic(IrIntrinsicOp.ViewToArray, type, [view]);
 
     // So is each view of an array literal passed for arrays of those elements that the function only reads, and their arrays (#2839).
-    // Rows that are lists, where a plain Array reaches them as well, take each typed array and view as the list of its elements (#3131).
+    // Rows that are lists, where a plain Array reaches them as well, take each typed array and view as the list of its elements (#3131);
+    // a literal with a row that may be null is copied below, which keeps the null (#3827).
     if (type is { IsArray: true } or { IsList: true } && type.Element is { IsArray: true } or { IsList: true } && type.Element.Element is { } parts && argument is ArrayExpression ofViews
         && ofViews.Elements.All(item => item is not null and not SpreadElement) && types.OnlyReadsElements(parameter)
+        && (type.Element.IsArray || ofViews.Elements.All(item => !types.Of(item!).IsAbsent))
         && ofViews.Elements.Where(item => types.Of(item!) is { IsView: true } || type.Element.IsList && types.Of(item!) is { Kind: JsKind.Array, IsPlain: false }).ToList() is { Count: > 0 } copies
         && this.RowsStay(ofViews, copies!, call)) {
       var inner = type.Element;
