@@ -169,14 +169,65 @@ that reads its first parameter (the `undefined` element), one of more than two p
 function and a result the place does not hold are refused by name. With a mapping function over an
 array, of any other array-like object or of anything but an array it is refused ('Array.from with 2
 arguments', 'Array.from of number'). `Object.freeze(a)` of an Array is `a`, and as a statement
-nothing: a later write to the frozen Array is made, where JavaScript ignores it or throws a `TypeError`,
-which the `js-frozen` caveat states. `Object.freeze(o)` of an object of a class of the file is `o`, as a
+nothing; what a later write to the frozen Array does is below. `Object.freeze(o)` of an object of a class of the file is `o`, as a
 value and as a statement, where nothing writes a field of it once it is frozen (#2879): no field of the
 class, its bases or its derived classes is stored or stepped outside a constructor, no constructor stores
 through anything but `this`, and a freeze of `this` has no store behind it and no derived class. This is
 no deviation, so no caveat. Of a typed array (JavaScript throws unless it is empty), of an object that may
 be written once frozen, where JavaScript throws a `TypeError`, or with another number of arguments it is
 refused ('Object.freeze of uint8[]', 'Object.freeze of P').
+
+A write to an Array that `Object.freeze` may have frozen (#3477) - a store of an element or of `length`, a
+step, a `delete`, `push`, `pop`, `shift`, `unshift`, `splice`, `fill`, `sort`, `reverse`, `copyWithin` -
+is decided by which Arrays a place may hold. Inside a function, places a value goes between are joined
+in both directions, their elements with them (Steensgaard's unification, POPL 1996). Across a call, an
+element and the file's edge, a value flows one way and joins nothing (Andersen's inclusion, 1994): an
+argument into its parameter, an element into the elements of its Array, a result into the value of its
+call, what goes where the file does not follow (a function it does not know, a function value, a thrown
+value) into one place that every read of such a place takes from. A yielded value is an element of
+what the generator gives, `a.push.apply(a, b)` a push onto `a`, `Base.call(this, …)`, `C.prototype.m.call(o, …)`
+and `super` calls of the member they run, and `o[key]` the field the key names: the one of a copy by key, the
+same one on both sides of `a[key] = b[key]`, else any field of the object. The elements of an Array flow on
+through a function that only hands it on. A freeze reaches every class its
+Array flows into, and back into every class that flows into the one it stands in, except a freeze of
+an Array the file has just made (a literal, a new Array, the fresh result of a helper that builds one
+on each call, or fills and returns what such a helper built, a constant of one), which no argument can be. So an internal buffer handed to the same
+helper as a frozen table stays writable. Where a frozen Array may leave the file (a variable it
+exports, the result of a function or a member outside code may call, a field of a class outside code
+may hold an object of: one the file exports or hands on as a value, one whose methods hand on `this`, one
+an object of which flows to the outside, and the classes those derive from), it flows into what outside code holds and from there into the parameters of
+those functions. Where none may leave, a caller from outside passes none. In the target language that
+caller only gets a frozen Array through what the module exports (#3753). So the module marks every field,
+global, constant and function result a frozen Array may leave by (`IrModule.FrozenBoundary`, the note
+`js-frozen-boundary`), and analyses once more without those routes. A write that may meet a frozen Array
+only through them is lowered as written, as main lowered it, and listed. A backend that gives every
+marked value a read-only type at the boundary (`HonoursFrozenBoundary`) makes the write; every other
+backend makes it too and warns, `PLY1109` "a store into an element of 's', into which outside code may
+pass a frozen Array: the frozen case is not enforced on this target", naming the Array written. A frozen
+Array the translation itself passes there - `t(Object.freeze([0, 0]))` in the same files - is no
+boundary write: JavaScript throws there in strict code, so the write stays refused by name. A marked
+place the IR cannot type refuses all the writes listed. A
+variable leaves only by an export of its own top-level declaration, or as what a script exports - a
+property of `module.exports` or `exports`, one the global object or the wrapper's root is given, the
+result of its UMD factory - and what reaches a place the file does not follow leaves with it. What a
+script declares at its top level and does not export stays in the translation, as the locals of an UMD
+factory stay in node. An export computed with `Object.freeze` of anything but an object literal is refused
+by name. A write to an
+Array the expression itself makes, as `Object.freeze(bytes(hex).reverse())` does, comes before every freeze of it. A write to a
+local that an earlier statement of its block has just assigned a new Array, with nothing between that
+names it, writes that Array. Where no Array a write may reach is
+ever frozen, or where the write reads a fresh local of its own before the only freezes of it, in a block
+no loop repeats, the write is made as before. Where the variable it reads holds a frozen Array on every
+path - a `const` whose declaration freezes it, or one an earlier statement `Object.freeze(v)` of an
+enclosing block freezes - the write evaluates its operands in order and throws node's `TypeError` with
+node's message: `Cannot assign to read only property 'i' of object '[object Array]'` for an element that
+exists or for `length`, `Cannot add property i, object is not extensible` past the end and for `push` and
+`unshift`, `Cannot delete property 'i' of [object Array]` for the last element `pop` or `shift` removes.
+A `splice`, `fill`, `sort`, `reverse` or `copyWithin`, whose throw depends on the length and the range, a
+`delete`, a logical assignment, and a store outside strict code, which JavaScript ignores, are refused by
+name ('splice of a frozen Array', 'a store into an element of a frozen Array outside strict code'). Where
+the Array is only possibly frozen - on one path, through an alias, in another function, in a loop - the
+write is refused by name ('push of an Array that may be frozen').
 
 A place that an Array and a typed array of one array type of the IR reach (#2344) - a getter that returns
 `Array.from(this._key)` over one that returns the `Uint8Array` itself - holds the Array: reads and stores
@@ -244,6 +295,19 @@ which the Array JavaScript fills keeps and the translation traps on with 'intege
 **`js-nan-store`**. A value of no proven range - `x / 3`, three hexadecimal digits for a byte, a text
 no guard proves - stays a double, which the stated place refuses with `PLY1102` ('float64 list where
 uint8 list is expected').
+
+A parameter JSDoc states `T[]` of numbers that nothing in the file decides - of a method only callers outside reach, as
+ml-kem's `ntt(poly)` that nothing calls - passed where JSDoc states elements that do not hold its own, `OpCodes.CopyArray(poly)` of `uint8[]`,
+is an Array: its stated elements are the hint, and the parameter holds the elements of both, as it does for a decided Array
+of wider numbers (#2428, #3540). So an exported function still takes what its JSDoc states. An argument whose elements the
+stated ones hold changes nothing.
+
+A function that only reads a parameter - its elements, its length, a test for null, a copy by `new Uint8Array(a)`,
+`Array.from(a)` or `a.slice(…)` (ECMA-262 §23.1.3.28, #3542) - takes an Array of narrower numbers where it reads one of
+wider numbers as a copy, each element converted (#2519): nobody writes the copy, so nobody sees it is one. A slice of an
+Array of rows holds the rows themselves, so views passed as such rows are refused there (PLY1102), never copied.
+The slice of a typed array is a typed array (§23.2.3.27), which wraps what is stored and does not grow: a method that slices
+its parameter takes no typed array as a list or as an Array of wider numbers (PLY1102).
 
 `sort()` of a typed array without a comparator orders by number, as TypedArraySortCompare (ECMA-262
 23.2.4.7) does: -0 before +0 and every NaN after every number, by the same stable sort with that

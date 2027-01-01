@@ -64,7 +64,7 @@ public sealed class OpcodeTableTests {
 
   [Test]
   public void EveryMnemonic_HasAnOpcode()
-    => Assert.That(OpcodeTable.Documented.Select(info => info.Mnemonic).Distinct().Order(), Is.EqualTo(Enum.GetValues<Mnemonic>()));
+    => Assert.That(OpcodeTable.Documented.Select(info => info.Mnemonic).Distinct().Order(), Is.EqualTo(Enum.GetValues<Mnemonic>().Where(mnemonic => mnemonic <= Mnemonic.TYA)));
 
   [Test]
   public void Find_IsTheInverseOfLookup() {

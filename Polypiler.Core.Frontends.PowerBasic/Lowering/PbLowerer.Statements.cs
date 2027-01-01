@@ -279,6 +279,9 @@ internal sealed partial class PbLowerer {
         break;
       case PbUnsupported unsupported:
         throw this.Unsupported(at, unsupported.Construct);
+      case PbAsm asm:
+        this.Asm(asm, into);
+        break;
       case PbRaise or PbErrClear or PbExitFar:
         this.ErrorStatement(statement, into);
         break;
@@ -841,6 +844,12 @@ internal sealed partial class PbLowerer {
   /// <summary><c>DIM</c> of a dynamic array allocates it; <c>REDIM</c> allocates it anew, <c>PRESERVE</c> keeping the elements that fit.</summary>
   private void Dim(PbDim dim, List<IrStmt> into) {
     foreach (var variable in dim.Variables) {
+      if (variable.Initializer is { } initializer) {
+        // pb36's DIM x [AS type] = value (#4143): the scope has declared the variable, here it takes its value
+        this.Lower(new PbAssign(new PbName(variable.Name, variable.Suffix, variable.At), initializer, variable.At), into);
+        continue;
+      }
+
       if (dim.Kind == PbDeclareKind.Shared || !(variable.IsArray || dim.Kind == PbDeclareKind.ReDim) || variable.Bounds.Count == 0)
         continue;
       var array = (variable.Type is null ? this.ArrayOf(variable.Name, variable.Suffix) : this._scope.Arrays.GetValueOrDefault(PbScope.Key(variable.Name, this.TypeOf(variable.Name, variable.Suffix, variable.Type, variable.At)))) ?? throw this.Unresolved(variable.At, $"the array '{variable.Name}' is not declared");
