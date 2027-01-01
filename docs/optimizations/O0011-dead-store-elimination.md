@@ -83,6 +83,22 @@ between the two, where the value reads the array, as in `Array.Fill(a, a.Length)
 A variable with an array of a known length of up to 4096 bytes keeps both statements, unless the value is zero: such an array may stand in
 the frame of its function, `std::array<std::int32_t, 4> a{}; std::fill(a.begin(), a.end(), 7);`, which asks for no memory.
 
+A loop that writes one value to every element is such a fill as well (`CppFilledLoops`, [#4847](https://github.com/Hawkynt/Polypiler/issues/4847)). Every
+Cipher file with `createArray(length, value)` had one:
+
+```cpp
+std::vector<std::uint8_t> arr = ply_new_array<std::uint8_t>(length);
+for (std::int64_t i = 0LL; i < length; ++i) {
+  ply_at(arr, i) = 0u;
+}
+```
+
+Only the first line is left, and for another value than zero it is `ply_filled_array<std::uint8_t>(length, value)`. The loop has to
+stand right behind the new array, count by one from zero on, and end at the number the array was made with or at its length. A parameter
+that is zero in every call of a private function counts as zero. It does not fire where the counter is used behind the loop, where the
+value is computed in each pass, where the length is a float that may have a fraction, as `new Array(2.5)` throws but a loop up to 2.5
+has three passes, or for an array of `true`, which the IR has no fill of.
+
 ## Interactions with other passes
 
 runs in phase `optimize` after [#503](https://github.com/Hawkynt/Polypiler/issues/503), [#160](https://github.com/Hawkynt/Polypiler/issues/160) and alias analysis; enables [#156](https://github.com/Hawkynt/Polypiler/issues/156) (the stored values) and [#500](https://github.com/Hawkynt/Polypiler/issues/500).
