@@ -104,6 +104,9 @@ public sealed class RangeAnalysis : TreeDataflow<ValueRange>, IFactProvider<Valu
 
   /// <summary>The state where <c>variable op value</c> holds: the variable's range narrowed by the value's.</summary>
   private FactState<ValueRange> Bound(IrExpr variable, IrBinaryOp op, IrExpr value, FactState<ValueRange> state, IrStmt branch) {
+    if (variable is IrConvert test)
+      return this.BoundUnsigned(test, op, value, state, branch);
+
     if (variable is not IrLocalRef reference)
       return state;
 
@@ -121,6 +124,31 @@ public sealed class RangeAnalysis : TreeDataflow<ValueRange>, IFactProvider<Valu
 
     var because = state.Because(reference.Local).Concat(IrTree.Nodes(value).OfType<IrLocalRef>().SelectMany(other => state.Because(other.Local))).Append(branch);
     return state.With(reference.Local, RangeDomain.Instance.Meet(this.Evaluate(variable, state), allowed), because);
+  }
+
+  /// <summary>
+  /// The bound of a signed variable whose distance from a constant, read as an unsigned number, is at most another: the test
+  /// of two bounds with one comparison, <c>(uint)(x - 5) &lt;= 4</c> for <c>x &gt;= 5 &amp;&amp; x &lt;= 9</c>.
+  /// </summary>
+  private FactState<ValueRange> BoundUnsigned(IrConvert test, IrBinaryOp op, IrExpr value, FactState<ValueRange> state, IrStmt branch) {
+    var (type, inner) = (test.Type, test.Operand);
+    if (op is not (IrBinaryOp.Less or IrBinaryOp.LessOrEqual) || !type.IsInteger || type.IsSigned || !inner.Type.IsInteger || !inner.Type.IsSigned || inner.Type.Bits != type.Bits)
+      return state;
+
+    var (local, least) = inner switch {
+      IrLocalRef reference => (reference.Local, (Int128)0),
+      IrBinary { Op: IrBinaryOp.Subtract, Left: IrLocalRef reference, Right: IrConst offset } => (reference.Local, offset.Value),
+      IrBinary { Op: IrBinaryOp.Add, Left: IrLocalRef reference, Right: IrConst offset } => (reference.Local, -(Int128)offset.Value),
+      _ => (null, (Int128)0)
+    };
+    var bound = this.Evaluate(value, state);
+    if (local is null || bound.IsEmpty)
+      return state;
+
+    var allowed = new ValueRange(least, least + (op == IrBinaryOp.Less ? bound.Max - 1 : bound.Max));
+    return !ValueRange.Of(inner.Type).Covers(allowed) ? state
+      : state.With(local, RangeDomain.Instance.Meet(this.Evaluate(new IrLocalRef(local), state), allowed),
+        state.Because(local).Concat(IrTree.Nodes(value).OfType<IrLocalRef>().SelectMany(other => state.Because(other.Local))).Append(branch));
   }
 
   private ValueRange Arithmetic(IrBinary binary, ValueRange left, ValueRange right) {
