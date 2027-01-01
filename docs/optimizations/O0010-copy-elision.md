@@ -231,6 +231,25 @@ return ply_join<std::uint8_t>(slice0_view(a, n, 2147483647), slice0_view(a, 0, n
 
 It is copied where another part writes the elements, `[...a.slice(0, 2), ...change(a)]`.
 
+A field that is tested and read in one expression is read where it is (`CppFieldNames`,
+[#4907](https://github.com/Hawkynt/Polypiler/issues/4907)). A frontend reads the field of `!a.name` or `a.next?.size` once, into a
+variable of its own, which C++ makes a copy of the text or of the shared pointer:
+
+```cpp
+// before
+std::optional<std::string> t0 = std::nullopt;
+if (!((t0 = ply_nonnull(a)->name).has_value() && !t0->empty())) {
+// after
+if (!(ply_nonnull(a)->name.has_value() && !a->name->empty())) {
+```
+
+It does not fire where the assignment does not run ahead of every read, where anything in the expression calls, steps or writes, for a
+field of a field, a `volatile` field, or a variable of the source or of a closure:
+
+```js
+return a.next?.cut(a) + a.next.size; // the call may write a.next: the first read keeps its variable
+```
+
 ## Interactions with other passes
 
 runs in phase `optimize` after [#160](https://github.com/Hawkynt/Polypiler/issues/160) and alias analysis; enables [#500](https://github.com/Hawkynt/Polypiler/issues/500), [#504](https://github.com/Hawkynt/Polypiler/issues/504) and [#507](https://github.com/Hawkynt/Polypiler/issues/507).

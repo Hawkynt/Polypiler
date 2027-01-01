@@ -79,3 +79,21 @@ Feature: C++ converts elements from where they are
     Then the storing C++ contains "string(u.begin(), u.end())"
     And the storing C++ has 0 "a.end())"
     And "f" of the storing C++ gives 3002 for 0 and 3007 for 5
+
+  Scenario Outline: A field that is tested and read in one condition is not copied
+    Given the storing module "class A { constructor(name) { /** @type {string|null} */ this.name = name; } } /** @param {A} a */ function size(a) { if (!a.name) return -1; return a.name.length; } export function f(n) { return size(new A(n > 2 ? 'abc' : n > 1 ? '' : null)); }"
+    When the storing module is translated to C++ with "<profile>" and compiled with g++
+    Then the storing C++ contains "->name.has_value() && !a->name->empty()"
+    And the storing C++ has 0 "t0 = "
+    And "f" of the storing C++ gives -1 for 0 and 3 for 5
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: A field a call writes in front of its second read is read again
+    Given the storing module "class A { constructor(size) { /** @type {number|null} */ this.size = size; } } let calls = 0; /** @param {A} a */ function drop(a) { a.size = null; calls++; return 0; } /** @param {A} a */ function read(a) { return (a.size ?? drop(a)) + (a.size ?? 7); } export function f(n) { calls = 0; return read(new A(n > 2 ? n : null)) * 10 + calls; }"
+    When the storing module is translated to C++ with "cpp/cpp20" and compiled with g++
+    Then "f" of the storing C++ gives 71 for 0 and 100 for 5
