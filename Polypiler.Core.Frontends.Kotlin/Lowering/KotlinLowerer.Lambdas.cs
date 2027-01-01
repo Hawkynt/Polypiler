@@ -427,6 +427,7 @@ internal sealed partial class KotlinLowerer {
   private IrLocal? Inline(KLambda lambda, string name, IReadOnlyList<IrExpr> arguments, IrType result, List<IrStmt> into) {
     var label = lambda.Label ?? name;
     var frame = new LambdaFrame(label, result, inline: true);
+    var declared = into.Count;
     if (result != IrType.Void) {
       frame.Target = this.NewLocal("value", result);
       into.Add(new IrDeclare(frame.Target, null));
@@ -471,6 +472,10 @@ internal sealed partial class KotlinLowerer {
 
           return new IrWhile(new IrConst(IrType.Bool, 1), new IrBlock(body));
         });
+        // A return out of a loop inside goes by a flag, past which C# does not see that the result is assigned (#4547).
+        if (frame is { Target: { } held, Exit.BreakFlag: not null })
+          into[declared] = new IrDeclare(held, Placeholder(result));
+
         return 0;
       });
     } finally {
@@ -479,6 +484,14 @@ internal sealed partial class KotlinLowerer {
 
     return frame.Target;
   }
+
+  /// <summary>A value of a type no path reads, for a declaration a compiler would take for unassigned; none of a function type, which has no such value.</summary>
+  private static IrExpr? Placeholder(IrType type)
+    => type.IsOptional ? new IrNone(type)
+      : type.IsString ? new IrStrConst("")
+      : type.IsInteger || type.IsFloat || type == IrType.Bool || type.IsEnum ? new IrConst(type, 0)
+      : type.IsCollection ? new IrCollection(type.IsList ? IrCollectionOp.ListNew : type.Kind == IrTypeKind.Set ? IrCollectionOp.SetNew : IrCollectionOp.MapNew, type, [])
+      : type.Signature is null ? new IrNull(type) : null;
 
   /// <summary>
   /// A loop of the library over a list, a set, an array, a string or a range: <paramref name="body"/>
