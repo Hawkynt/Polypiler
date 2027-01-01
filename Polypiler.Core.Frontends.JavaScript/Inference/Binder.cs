@@ -98,6 +98,9 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
     },
     // The parameter itself as a test: an array or an object that cannot be null is always true.
     Identifier tested when this.Alternative(tested) is { Kind: JsKind.Array or JsKind.Record or JsKind.Object or JsKind.Map or JsKind.Set, IsAbsent: false } => true,
+    // A string, a number and the like are neither an Array nor a view; whether an array is one of the two its type does not say.
+    CallExpression { Callee: MemberExpression { Computed: false, Object: Identifier { Name: "Array" or "ArrayBuffer" } holder, Property: Identifier { Name: "isArray" or "isView" } }, Arguments: [Identifier tested] }
+      when !this._scope.ContainsKey(holder.Name) && this.Alternative(tested) is { Kind: JsKind.String or JsKind.Number or JsKind.Boolean or JsKind.BigInt } => false,
     BinaryExpression { Operator: Operator.StrictEquality or Operator.Equality or Operator.StrictInequality or Operator.Inequality } compared
       when (this.TypeOf(compared.Left, compared.Right) ?? this.TypeOf(compared.Right, compared.Left)) is { } equal
       => compared.Operator is Operator.StrictEquality or Operator.Equality ? equal : !equal,
@@ -292,9 +295,7 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
     foreach (var parameter in model.Parameters.Where(parameter => parameter.Prologue is not null))
       parameter.Uses.Clear();
 
-    foreach (var statement in rest)
-      this.Statement(statement);
-
+    this.Statements(rest);
     this.Bind(functions);
   }
 
@@ -361,12 +362,31 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
     this._declared = [];
     var list = statements.ToList();
     var functions = this.Hoist(list);
-    foreach (var statement in list)
-      this.Statement(statement);
-
+    this.Statements(list);
     this.Bind(functions);
     this.Leave(outer);
   }
+
+  /// <summary>Reads the statements of a block in their order, up to one behind which nothing runs.</summary>
+  private void Statements(List<Statement> statements) {
+    for (var index = 0; index < statements.Count; ++index) {
+      this.Statement(statements[index]);
+      if (!this.Closes(statements[index], statements.Skip(index + 1)))
+        continue;
+
+      model.Closing.Add(statements[index]);
+      return;
+    }
+  }
+
+  /// <summary>
+  /// Whether what stands behind a statement of a block never runs (#4759): an <c>if</c> that the alternative of a specialisation
+  /// decides, whose branch always leaves. A function or a <c>var</c> declared behind it is seen in front of it too, so such a rest is kept.
+  /// </summary>
+  private bool Closes(Statement statement, IEnumerable<Statement> rest)
+    => statement is IfStatement conditional && model.Taken.TryGetValue(conditional, out var decided)
+      && (decided ? conditional.Consequent : conditional.Alternate) is { } branch && Lowering.Ends(branch)
+      && !rest.Any(behind => Lowering.Contains(behind, node => node is FunctionDeclaration or VariableDeclaration { Kind: VariableDeclarationKind.Var }));
 
   private void Leave(List<string> outer) {
     // The block that a loop's var outlived ends, and with it every name it has of one (#3685).
@@ -724,6 +744,18 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
         break;
       case UnaryExpression { Operator: Operator.BitwiseNot } complement:
         this.Expression(complement.Argument, Coercion.Int32, complement);
+        break;
+      case ConditionalExpression choice:
+        this.Expression(choice.Test);
+        // As with an if, the branch the alternative of a specialisation rules out never runs (#4759).
+        var runs = this.Taken(choice.Test);
+        if (runs is { } decided)
+          model.Taken[choice] = decided;
+        if (runs != false)
+          this.Expression(choice.Consequent);
+        if (runs != true)
+          this.Expression(choice.Alternate);
+
         break;
       case LogicalExpression { Operator: Operator.NullishCoalescing, Left: Identifier coalesced } logical:
         this.Expression(coalesced);

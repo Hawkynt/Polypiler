@@ -392,8 +392,15 @@ internal sealed class FunctionModel(Candidate candidate) {
   /// <summary>How values reach the variables, the result and the parameters of called functions.</summary>
   public List<Flow> Flows { get; } = [];
 
-  /// <summary>The branch each <c>if</c> of a specialisation takes that a test of its own parameter decides (#2744): the other never runs.</summary>
-  public Dictionary<IfStatement, bool> Taken { get; } = new(ReferenceEqualityComparer.Instance);
+  /// <summary>The branch each <c>if</c> and each <c>?:</c> of a specialisation takes that a test of its own parameter decides (#2744, #4759): the other never runs.</summary>
+  public Dictionary<Node, bool> Taken { get; } = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>The <c>if</c> statements of <see cref="Taken"/> whose branch leaves the block, so that what stands behind them in it never runs (#4759).</summary>
+  public HashSet<Statement> Closing { get; } = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>The branch of a <c>?:</c> that always runs, as a test of the parameter of a specialisation decides it; <see langword="null"/> for any other node.</summary>
+  public Expression? Chosen(Node node)
+    => node is ConditionalExpression choice && this.Taken.TryGetValue(choice, out var decided) ? decided ? choice.Consequent : choice.Alternate : null;
 
   /// <summary>The variables that stand alone as the test of an <c>if</c>, a <c>while</c>, a <c>do</c> or a <c>for</c>: only whether they are zero is read there.</summary>
   public HashSet<Identifier> Tests { get; } = [];

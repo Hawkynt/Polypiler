@@ -278,6 +278,10 @@ internal sealed partial class Lowering(TypeInference types) {
           guarded.Add(present);
         }
 
+        // Nor does what follows the branch a specialisation takes, where that one leaves (#4759).
+        if (this._model.Closing.Contains(statement))
+          break;
+
         // What follows a call of no value is never run (#1389).
         if (this._diverged) {
           this._diverged = false;
@@ -525,6 +529,8 @@ internal sealed partial class Lowering(TypeInference types) {
   /// branch, as if it were spelt with <c>if</c> and <c>else</c>; no value of either arm is made.
   /// </summary>
   private IrStmt Choice(ConditionalExpression choice) {
+    if (this._model.Chosen(choice) is { } chosen)
+      return this.Dropped(chosen);
     if (this.FeatureBranch(choice.Test, has => this.Dropped(has ? choice.Consequent : choice.Alternate)) is { } feature)
       return feature;
 
@@ -566,7 +572,7 @@ internal sealed partial class Lowering(TypeInference types) {
   };
 
   /// <summary>Whether a branch never runs to its end: it leaves by a jump, or every path returns or throws.</summary>
-  private static bool Ends(Statement branch) => Leaves(branch) || !Completes.MayComplete([branch]);
+  internal static bool Ends(Statement branch) => Leaves(branch) || !Completes.MayComplete([branch]);
 
   /// <summary>Whether a node or anything inside it, other than a function, matches.</summary>
   internal static bool Contains(Node node, Func<Node, bool> matches)
