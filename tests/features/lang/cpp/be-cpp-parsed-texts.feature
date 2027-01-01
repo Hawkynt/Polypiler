@@ -6,7 +6,7 @@ Feature: C++ reads the part of a text it only parses where it is
   Scenario Outline: A part of a text that is only parsed is read where it is
     Given the storing module "function part(s, n) { return parseInt(s.substr(1, n), 10) | 0; } export function f(n) { return part('12345', n | 0); }"
     When the storing module is translated to C++ with "<profile>" and compiled with g++
-    Then the storing C++ contains "ply_parse_int_ecma(ply_str_view(s, "
+    Then the storing C++ contains "ply_parse_int32(ply_str_view(s, "
     And the storing C++ has 0 "ply_str_sub"
     And "f" of the storing C++ gives 234 for 3 and 2345 for 9
 
