@@ -875,9 +875,9 @@ behind them, unless two of one type are in scope together by then. A variable a 
 
 ```cpp
 // rijndael.js, the key schedule: a loop from nk follows, before
-for (double i_3 = 0.0; i_3 < nk; ++i_3) {
-  double offset_2 = i_3 * 4.0;
-  std::uint32_t t6 = pack32_be(static_cast<std::uint32_t>(ply_at(key_copy, ply_float_to_int<std::int32_t, true>(offset_2))), …);
+for (double i = 0.0; i < nk; ++i) {
+  double offset = i * 4.0;
+  std::uint32_t t6 = pack32_be(static_cast<std::uint32_t>(ply_at(key_copy, ply_float_to_int<std::int32_t, true>(offset))), …);
 // after
 for (std::int64_t i = 0LL; static_cast<double>(i) < nk; ply_pre_inc(i)) {
   std::int64_t offset = static_cast<std::int64_t>(static_cast<std::uint64_t>(i) * 4ULL);
@@ -954,10 +954,10 @@ static std::int32_t byte(std::int32_t value) {
 ```cpp
 // groestl.js, the mixing of a column, before
 for (double col = 0.0; col < this->cols; ++col) {
-  … ply_at(column, ply_float_to_int<std::int32_t, true>(std::fmod(static_cast<double>(row_2) + static_cast<double>(k), static_cast<double>(ply_c_rows))))
+  … ply_at(column, ply_float_to_int<std::int32_t, true>(std::fmod(static_cast<double>(row) + static_cast<double>(k), static_cast<double>(ply_c_rows))))
 // after
 for (std::int64_t col = 0LL; static_cast<double>(col) < this->cols; ply_pre_inc(col)) {
-  … column[(row_2 + k) % ply_c_rows]
+  … column[(row + k) % ply_c_rows]
 ```
 
 A field that counts what a block holds is an `i32` as well ([#4468](https://github.com/Hawkynt/Polypiler/issues/4468)):
@@ -1024,10 +1024,10 @@ conversions is none: `PlyBigInt(b0).fit<std::uint64_t>()` of a `std::uint64_t` i
 ```cpp
 // kalyna.js, the bytes of a round key, before
 std::array<double, 16> odd_bytes{};
-word |= PlyBigInt::of_double(ply_js_integer(odd_bytes[(i_4 * 8) + j_2])).low() << (j_2 * 8);
+word |= PlyBigInt::of_double(ply_js_integer(odd_bytes[(i * 8) + j])).low() << (j * 8);
 // after
 std::array<std::int32_t, 16> odd_bytes{};
-word |= static_cast<std::uint64_t>(odd_bytes[(i_4 * 8) + j_2]) << (j_2 * 8);
+word |= static_cast<std::uint64_t>(odd_bytes[(i * 8) + j]) << (j * 8);
 ```
 
 `Number(x & 0x1FFFFFFFFn)` has 33 bits and stays a `double`.
