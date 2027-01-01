@@ -85,6 +85,26 @@ Feature: C++ computes whole numbers with integers
       | cpp/cpp20 |
       | cpp/cpp23 |
 
+  Scenario Outline: A position the loop bounds by a sum is an integer in the function it is passed to
+    Given the whole-number module "class C { constructor() { this.least = 2; this.most = 9; } /** @param {uint8[]} b */ _word(b, at) { return (b[at] | (b[at + 1] << 8) | (b[at + 2] << 16) | (b[at + 3] << 24)) >>> 0; } /** @param {uint8[]} b */ run(b) { let pos = 0, h = 0; const n = b.length; const seen = new Int32Array(16); while (pos + 3 < n) { const w = this._word(b, pos); const c = seen[w & 15]; seen[w & 15] = pos; h = (h ^ w ^ c) >>> 0; let m = this.least; while (pos + m < n && b[c + m] === b[pos + m] && m < this.most) ++m; const end = pos + m; ++pos; while (pos < end && pos + 3 < n) { seen[this._word(b, pos) & 15] = pos; ++pos; } pos = end; } return h; } } /** @param {int32} n */ export function f(n) { const b = new Uint8Array(n); for (let i = 0; i < n; i++) b[i] = i >> 1; return new C().run(b) % 65537; }"
+    When the whole-number module is translated to C++ with "--profile <profile>"
+    Then the whole-number C++ contains "std::int64_t at"
+    And the whole-number C++ does not contain "double at"
+    And the whole-number C++ does not contain "ply_float_to_int"
+    And "f" of the whole-number C++ gives <first> for <n> and <second> for <m>
+
+    Examples:
+      | profile   | n | first | m  | second |
+      | cpp/cpp17 | 0 | 0     | 20 | 2819   |
+      | cpp/cpp20 | 3 | 0     | 4  | 65280  |
+      | cpp/cpp23 | 4 | 65280 | 20 | 2819   |
+
+  Scenario: A position one call passes halved stays a double in that function
+    Given the whole-number module "class C { constructor() { this.least = 2; this.most = 9; } /** @param {uint8[]} b */ _word(b, at) { return (b[at] | (b[at + 1] << 8) | (b[at + 2] << 16) | (b[at + 3] << 24)) >>> 0; } /** @param {uint8[]} b */ run(b) { let pos = 0, h = 0; const n = b.length; const seen = new Int32Array(16); while (pos + 3 < n) { const w = this._word(b, pos / 2); const c = seen[w & 15]; seen[w & 15] = pos; h = (h ^ w ^ c) >>> 0; let m = this.least; while (pos + m < n && b[c + m] === b[pos + m] && m < this.most) ++m; const end = pos + m; ++pos; while (pos < end && pos + 3 < n) { seen[this._word(b, pos) & 15] = pos; ++pos; } pos = end; } return h; } } /** @param {int32} n */ export function f(n) { const b = new Uint8Array(n); for (let i = 0; i < n; i++) b[i] = i >> 1; return new C().run(b) % 65537; }"
+    When the whole-number module is translated to C++ with "--profile cpp/cpp20"
+    Then the whole-number C++ contains "double at"
+    And "f" of the whole-number C++ gives 65280 for 4 and 65294 for 20
+
   Scenario: A parameter one caller gives a fraction stays a double for that caller
     Given the whole-number module "function at(b, off) { return b[off] | 0; } /** @param {int32} n */ export function f(n) { const b = new Uint8Array([10, 20, 30, 40, 50, 60]); let t = at(b, n / 2) * 100; for (let i = 0; i < 3; i++) t += at(b, i * 2); return t; }"
     When the whole-number module is translated to C++ with "--profile cpp/cpp20"

@@ -841,6 +841,23 @@ most 2^48 times, three days at one a nanosecond. Go takes twice as many; with 2^
 ciphers, stays below 2^53, one of 32 does not. All loops around a statement share that time. The variable has 64 bits, and
 is an integer only where something reads it as one.
 
+That run reads the 64-bit variables the passes in front of it have made as well ([#4887](https://github.com/Hawkynt/Polypiler/issues/4887)):
+the position of a compressor is an integer in its loop already, and the function it is passed to takes one too. Its interval is found as that of a
+`double` is, every partial result inside ±2^53, so that nothing wraps. Where none is found, a variable `FloatCounters` made is
+still any whole number inside ±2^53 (`CppExactLocals`); of an integer of any other origin nothing is known. A condition bounds a
+variable a constant is added to or taken from, too: `pos + 3 < n` is `pos < n - 3`, but not in 32 bits, where the sum may wrap.
+
+```cpp
+// snappy.js, before
+std::uint32_t h = this->hash4(input, static_cast<double>(pos));
+std::uint32_t SnappyInstance::hash4(const std::vector<std::uint8_t>& input, double pos) {
+  std::uint32_t val = pack32_le(static_cast<std::uint32_t>(ply_at(input, ply_float_to_int<std::int32_t, true>(pos))), …);
+// after
+std::uint32_t h = this->hash4(input, pos);
+std::uint32_t SnappyInstance::hash4(const std::vector<std::uint8_t>& input, std::int64_t pos) {
+  std::uint32_t val = ply_load_endian<std::uint32_t, true>(input, pos);
+```
+
 A remainder of whole numbers is one of integers where it is converted to an integer or compared
 ([#4316](https://github.com/Hawkynt/Polypiler/issues/4316), by the rules of `GoIntegerRemainders`), as neither sees the
 sign of a `-0`. A divisor that may be 0 makes a NaN: as an index that throws, and `ply_rem` throws as well, though

@@ -35,10 +35,11 @@ internal static partial class CppWholeNumbers {
   /// <param name="counts">The fields that count what a block holds; <see langword="null"/> for none.</param>
   /// <param name="byTime">Whether a loop nothing bounds ends as well: after <see cref="MostPasses"/>. What a bound gives is narrower, so that is for what is left.</param>
   /// <param name="ranges">What the integers floats are made of can be where they stand; <see langword="null"/> where their types say it.</param>
+  /// <param name="exact">The <c>i64</c> variables that are whole numbers a double holds; <see langword="null"/> for none.</param>
   /// <returns>The module rebuilt, or itself where it has none.</returns>
-  public static IrModule Run(IrModule module, CppFillCounts? counts = null, bool byTime = false, CppWholeTrees? ranges = null) {
+  public static IrModule Run(IrModule module, CppFillCounts? counts = null, bool byTime = false, CppWholeTrees? ranges = null, CppExactLocals? exact = null) {
     ArgumentNullException.ThrowIfNull(module);
-    return new Calls(module, counts ?? CppFillCounts.None, byTime ? MostPasses : null, ranges).Lowered();
+    return new Calls(module, counts ?? CppFillCounts.None, byTime ? MostPasses : null, ranges, exact ?? CppExactLocals.None).Lowered();
   }
 
   /// <summary>Whether an expression makes an integer of any size of a float, <c>BigInt(i * 8)</c>.</summary>
@@ -120,6 +121,12 @@ internal static partial class CppWholeNumbers {
 
   private static readonly IrConst _one = new(IrType.F64, BitConverter.DoubleToInt64Bits(1));
 
+  /// <summary>What a step of a variable of a type adds or takes away.</summary>
+  private static IrConst One(IrType type) => type.Kind == IrTypeKind.F64 ? _one : new(type, 1);
+
+  /// <summary>Every whole number below the bound.</summary>
+  private static readonly Interval _exact = new(1 - (Int128)Limit, (Int128)Limit - 1);
+
   /// <summary>A loop nothing is known of.</summary>
   private static readonly Loop _unknown = new([]);
 
@@ -162,11 +169,12 @@ internal static partial class CppWholeNumbers {
   /// <param name="counts">The fields that count what a block holds.</param>
   /// <param name="tests">The functions that give a number back and throw where it has a fraction, as <c>BigInt</c> of a number asks for.</param>
   /// <param name="ranges">What the integers floats are made of can be; <see langword="null"/> where their types say it.</param>
+  /// <param name="exact">Its <c>i64</c> variables that are whole numbers a double holds.</param>
   /// <param name="most">The most times a statement runs where nothing says how often; <see langword="null"/> where that leaves its variables floats.</param>
-  private sealed class Counters(IrFunction function, IReadOnlyList<IrLocal> parameters, IrLocal? receiver, IReadOnlyDictionary<string, double> constants, Func<Counters, Site, Interval?> results, CppFillCounts counts, long? most, IReadOnlySet<string> tests, CppWholeTrees? ranges) {
+  private sealed class Counters(IrFunction function, IReadOnlyList<IrLocal> parameters, IrLocal? receiver, IReadOnlyDictionary<string, double> constants, Func<Counters, Site, Interval?> results, CppFillCounts counts, long? most, IReadOnlySet<string> tests, CppWholeTrees? ranges, IReadOnlySet<IrLocal> exact) {
 
-    /// <summary>The values written to each <c>f64</c> variable of the function.</summary>
-    private readonly Dictionary<IrLocal, List<Write>> _writes = function.Locals.Where(local => local is { Type.Kind: IrTypeKind.F64, IsReference: false }).Concat(parameters).Distinct().ToDictionary(local => local, _ => new List<Write>());
+    /// <summary>The values written to each <c>f64</c> variable of the function; where the time bounds them, to each <c>i64</c> as well, which a pass in front may have made of one.</summary>
+    private readonly Dictionary<IrLocal, List<Write>> _writes = function.Locals.Where(local => local is { Type.Kind: IrTypeKind.F64, IsReference: false } || (most is not null && local is { Type.Kind: IrTypeKind.I64, IsReference: false } && !function.Parameters.Contains(local))).Concat(parameters).Distinct().ToDictionary(local => local, _ => new List<Write>());
 
     /// <summary>What the calls pass for the parameters; none for one that is given up.</summary>
     public Dictionary<IrLocal, Interval> Given { get; } = parameters.ToDictionary(parameter => parameter, _ => Interval.None);
@@ -223,6 +231,9 @@ internal static partial class CppWholeNumbers {
     /// <summary>The variables whose interval comes from how often their steps run.</summary>
     private readonly HashSet<IrLocal> _positions = [];
 
+    /// <summary>The variables of which nothing else is known than that a double holds them.</summary>
+    private readonly HashSet<IrLocal> _known = [];
+
     /// <summary>The trees of floats converted to an integer.</summary>
     private readonly List<Write> _converted = [];
 
@@ -275,7 +286,7 @@ internal static partial class CppWholeNumbers {
         Read(tree);
 
       while (pending.TryDequeue(out var local)) {
-        if (this._retyped.ContainsKey(local) || !this._intervals.TryGetValue(local, out var interval))
+        if (this._retyped.ContainsKey(local) || local.Type.IsInteger || !this._intervals.TryGetValue(local, out var interval))
           continue;
 
         this._retyped[local] = this.Named(local.Name, Held(interval));
@@ -299,7 +310,7 @@ internal static partial class CppWholeNumbers {
     /// <summary>The function with the variables chosen made integers, and the calls that pass integers calling what takes them.</summary>
     /// <param name="callees">The function a call goes to; <see langword="null"/> for a call that stays.</param>
     public IrFunction Lowered(Func<Site, Callee?> callees) {
-      if (this._retyped.Count == 0 && this.Result is null && !this._isCounting && !this._isAnySize && !this._converted.Any(tree => this.IsConstant(tree.Value)) && this.Sites.All(site => callees(site) is null))
+      if (this._retyped.Count == 0 && this.Result is null && !this._isCounting && !this._isAnySize && !this._converted.Any(tree => this.IsConstant(tree.Value) || (this.Counts(tree.Value) && this.Of(tree.Value, tree.Guards) is not null)) && this.Sites.All(site => callees(site) is null))
         return function;
 
       this._callees = callees;
@@ -377,9 +388,10 @@ internal static partial class CppWholeNumbers {
     public void Settle() {
       this._signed = this.Signs.Seen(this.IsSigned);
       this._positions.Clear();
+      this._known.Clear();
       var open = this._writes.Keys.Where(local => !this._pinned.Contains(local) && (this.Given.ContainsKey(local) || !parameters.Contains(local))).ToHashSet();
       while (open.Count > 0) {
-        this._intervals = open.ToDictionary(local => local, this.First);
+        this._intervals = open.Concat(this._known).ToDictionary(local => local, this.First);
         var leaving = new HashSet<IrLocal>();
         for (var round = 0; leaving.Count == 0; ++round) {
           var growing = new HashSet<IrLocal>();
@@ -409,15 +421,17 @@ internal static partial class CppWholeNumbers {
         // What no condition bounds may still be bounded by how often its steps run.
         var positions = leaving.Where(local => !this._positions.Contains(local) && this._writes[local].Any(this._strides.ContainsKey)).ToList();
         this._positions.UnionWith(positions);
-        if (positions.Count == 0)
+        if (positions.Count == 0) {
           open.ExceptWith(leaving);
+          this._known.UnionWith(leaving.Where(exact.Contains));
+        }
       }
 
-      this._intervals = [];
+      this._intervals = this._known.ToDictionary(local => local, this.First);
     }
 
-    /// <summary>What a variable holds before anything is written to it: what the calls pass for a parameter.</summary>
-    private Interval First(IrLocal local) => this.Given.TryGetValue(local, out var given) ? given : Interval.None;
+    /// <summary>What a variable holds before anything is written to it: what the calls pass for a parameter. Of one that is known to be exact alone it is all there is to say.</summary>
+    private Interval First(IrLocal local) => this._known.Contains(local) ? _exact : this.Given.TryGetValue(local, out var given) ? given : Interval.None;
 
     /// <summary>
     /// The interval of a value written. A step that grows its variable is taken to go on up to what its guards let
@@ -507,22 +521,27 @@ internal static partial class CppWholeNumbers {
 
     /// <summary>The interval of a tree of whole numbers, every partial result included; <see langword="null"/> for any other expression.</summary>
     private Interval? Of(IrExpr expression, IReadOnlyList<Guard> guards) => expression switch {
+      // Inside ±2^53 no partial result wraps, so the integers compute what the floats would.
+      { Type.Kind: IrTypeKind.I64 } when most is null => null,
+      IrConst { Type.Kind: IrTypeKind.I64 } constant => Interval.Exact(constant.Value, constant.Value),
       { Type.Kind: IrTypeKind.F64 } when Number(expression, constants) is { } value => Math.Abs(value) < Limit && Math.Truncate(value) == value ? new((Int128)value, (Int128)value) : null,
       IrConst { Type: { IsInteger: true, Bits: <= 32 } } constant => new(constant.Value, constant.Value),
-      IrLocalRef { Type.Kind: IrTypeKind.F64 } reference => this._intervals.TryGetValue(reference.Local, out var interval) ? this.Guarded(reference.Local, interval, guards) : null,
+      IrLocalRef { Type.Kind: IrTypeKind.F64 or IrTypeKind.I64 } reference => this._intervals.TryGetValue(reference.Local, out var interval) ? this.Guarded(reference.Local, interval, guards) : null,
       // The value from before a step or behind it, both among those the variable holds.
-      IrStep { Type.Kind: IrTypeKind.F64, Target: IrLocalRef stepped } => this._intervals.TryGetValue(stepped.Local, out var held) ? this.Guarded(stepped.Local, held, guards) : null,
-      IrBind { Type.Kind: IrTypeKind.F64 } bind => this._intervals.ContainsKey(bind.Local) ? this.Of(bind.Value, guards) : null,
-      IrConvert { Type.Kind: IrTypeKind.F64, Operand: IrFieldLoad load } when counts.IsWhole(load.Field) => new(-CppWholeFields.Farthest, CppWholeFields.Farthest),
-      IrConvert { Type.Kind: IrTypeKind.F64, Operand: { Type: { IsInteger: true, Bits: <= 32 } } operand } => this.Ranged(expression, this.Whole(operand, guards)),
-      IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract, Type.Kind: IrTypeKind.F64 } sum
+      IrStep { Type.Kind: IrTypeKind.F64 or IrTypeKind.I64, Target: IrLocalRef stepped } => this._intervals.TryGetValue(stepped.Local, out var held) ? this.Guarded(stepped.Local, held, guards) : null,
+      IrBind { Type.Kind: IrTypeKind.F64 or IrTypeKind.I64 } bind => this._intervals.ContainsKey(bind.Local) ? this.Of(bind.Value, guards) : null,
+      IrFieldLoad { Type.Kind: IrTypeKind.I64 } load when counts.IsWhole(load.Field) => new(-CppWholeFields.Farthest, CppWholeFields.Farthest),
+      // A whole number is itself in either type.
+      IrConvert { Type.Kind: IrTypeKind.F64 or IrTypeKind.I64, Operand: { Type.Kind: IrTypeKind.F64 or IrTypeKind.I64 } operand } => this.Of(operand, guards),
+      IrConvert { Type.Kind: IrTypeKind.F64 or IrTypeKind.I64, Operand: { Type: { IsInteger: true, Bits: <= 32 } } operand } => this.Ranged(expression, this.Whole(operand, guards)),
+      IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract, Type.Kind: IrTypeKind.F64 or IrTypeKind.I64 } sum
         => this.Of(sum.Left, guards) is { } left && this.Of(sum.Right, guards) is { } right ? this.Summed(sum, left, right, guards) : null,
-      IrIntrinsic { Op: IrIntrinsicOp.Min or IrIntrinsicOp.Max, Type.Kind: IrTypeKind.F64, Arguments: [var first, var second] } nearer
+      IrIntrinsic { Op: IrIntrinsicOp.Min or IrIntrinsicOp.Max, Type.Kind: IrTypeKind.F64 or IrTypeKind.I64, Arguments: [var first, var second] } nearer
         => this.Of(first, guards) is { } one && this.Of(second, guards) is { } two ? Interval.Nearer(nearer.Op, one, two) : null,
-      IrBinary { Op: IrBinaryOp.Multiply or IrBinaryOp.Remainder, Type.Kind: IrTypeKind.F64 } binary
+      IrBinary { Op: IrBinaryOp.Multiply or IrBinaryOp.Remainder, Type.Kind: IrTypeKind.F64 or IrTypeKind.I64 } binary
         => this.Of(binary.Left, guards) is { } left && this.Of(binary.Right, guards) is { } right ? Interval.Of(binary.Op, left, right) : null,
-      IrConditional { Type.Kind: IrTypeKind.F64 } choice when this.Taken(choice, guards) is { } taken => this.Of(taken, guards),
-      IrConditional { Type.Kind: IrTypeKind.F64 } choice
+      IrConditional { Type.Kind: IrTypeKind.F64 or IrTypeKind.I64 } choice when this.Taken(choice, guards) is { } taken => this.Of(taken, guards),
+      IrConditional { Type.Kind: IrTypeKind.F64 or IrTypeKind.I64 } choice
         => this.Of(choice.WhenTrue, this.Behind(choice.Condition, guards, choice.WhenTrue)) is { } chosen && this.Of(choice.WhenFalse, this.Unless(choice, guards)) is { } other ? chosen.With(other) : null,
       // Below 2^53 a double rounds no quotient up to the next whole number.
       _ when Quotient(expression) is { } quotient
@@ -648,7 +667,7 @@ internal static partial class CppWholeNumbers {
         return this.NegativeZero(first, guards) || this.NegativeZero(second, guards);
       if (expression is IrConditional choice)
         return this.Taken(choice, guards) is { } taken ? this.NegativeZero(taken, guards) : this.NegativeZero(choice.WhenTrue, this.Behind(choice.Condition, guards, choice.WhenTrue)) || this.NegativeZero(choice.WhenFalse, this.Unless(choice, guards));
-      if (expression is not IrBinary binary)
+      if (expression is not IrBinary { Type.Kind: IrTypeKind.F64 } binary)
         return false;
       if (this.NegativeZero(binary.Left, guards) || this.NegativeZero(binary.Right, guards))
         return true;
@@ -689,8 +708,19 @@ internal static partial class CppWholeNumbers {
         guards.Add(new(left.Local, binary.Op, binary.Right));
       if (binary.Right is IrLocalRef right && of(right.Local))
         guards.Add(new(right.Local, other, binary.Left));
+      if (Apart(binary.Left, binary.Right) is var (sum, rest) && of(sum))
+        guards.Add(new(sum, binary.Op, rest));
+      if (Apart(binary.Right, binary.Left) is var (added, least) && of(added))
+        guards.Add(new(added, other, least));
       return guards;
     }
+
+    /// <summary>
+    /// The variable a side of a comparison adds a constant to, and what that leaves of the other side: <c>p + 3 &lt; n</c> is
+    /// <c>p &lt; n - 3</c>. In 32 bits the sum may wrap, and with a constant no double holds.
+    /// </summary>
+    private static (IrLocal Local, IrExpr Bound)? Apart(IrExpr side, IrExpr other) => side is IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract, Type.Kind: IrTypeKind.F64 or IrTypeKind.I64, Left: IrLocalRef { Local: var local }, Right: var by } sum && Constant(by) is { } constant && Interval.Exact(constant, constant) is not null
+      ? (local, new IrBinary(sum.Op == IrBinaryOp.Add ? IrBinaryOp.Subtract : IrBinaryOp.Add, other, by)) : null;
 
     /// <summary>What holds where a condition does and none of the code behind it writes the variable; the test of an index says it of the variable it writes the index to.</summary>
     private IReadOnlyList<Guard> Behind(IrExpr condition, IReadOnlyList<Guard> guards, params IrExpr[] behind) {
@@ -876,7 +906,7 @@ internal static partial class CppWholeNumbers {
 
       var written = Written(statements).Concat(step is null ? [] : Written(IrBodies.Statements(step))).Concat(Written(condition)).ToList();
       var courses = new List<Course>();
-      foreach (var guard in this.Holding(condition, local => local.Type is { IsInteger: true, Bits: <= 32 } or { Kind: IrTypeKind.F64 }))
+      foreach (var guard in this.Holding(condition, local => local.Type is { IsInteger: true, Bits: <= 32 } or { Kind: IrTypeKind.F64 } || this._writes.ContainsKey(local)))
         foreach (var statement in (step ?? body).Statements)
           if (written.Count(local => local == guard.Local) == 1 && Stepped(statement) is var (local, by, down) && local == guard.Local && Constant(by) is { } amount) {
             var towards = guard.Op is IrBinaryOp.Less or IrBinaryOp.LessOrEqual ? down ? -amount : amount : down ? amount : -amount;
@@ -898,7 +928,7 @@ internal static partial class CppWholeNumbers {
     private static (IrLocal Local, IrExpr By, bool Down)? Stepped(IrStmt statement) => statement switch {
       IrAssign { Value: IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract, Left: IrLocalRef left } value } assignment when left.Local == assignment.Local && value.Type == assignment.Local.Type => (assignment.Local, value.Right, value.Op == IrBinaryOp.Subtract),
       IrAssign { Value: IrBinary { Op: IrBinaryOp.Add, Right: IrLocalRef right } value } assignment when right.Local == assignment.Local && value.Type == assignment.Local.Type => (assignment.Local, value.Left, false),
-      IrExprStmt { Expression: IrStep { Target: IrLocalRef target } step } => (target.Local, target.Type.Kind == IrTypeKind.F64 ? _one : new IrConst(target.Type, 1), !step.Increment),
+      IrExprStmt { Expression: IrStep { Target: IrLocalRef target } step } => (target.Local, One(target.Type), !step.Increment),
       _ => null
     };
 
@@ -947,7 +977,7 @@ internal static partial class CppWholeNumbers {
         case IrAssign assignment:
           return new IrAssign(this._retyped.GetValueOrDefault(assignment.Local, assignment.Local), this.Value(assignment.Local, assignment.Value, guards, Stepped(statement)));
         case IrExprStmt { Expression: IrStep { Target: IrLocalRef { Local: var stepped } } step } when this._writes.ContainsKey(stepped):
-          var next = this.Value(stepped, new IrBinary(step.Increment ? IrBinaryOp.Add : IrBinaryOp.Subtract, step.Target, _one), guards, Stepped(statement));
+          var next = this.Value(stepped, new IrBinary(step.Increment ? IrBinaryOp.Add : IrBinaryOp.Subtract, step.Target, One(step.Type)), guards, Stepped(statement));
           return this._retyped.TryGetValue(stepped, out var counter) ? new IrAssign(counter, next) : statement;
         case IrExprStmt { Expression: IrStep { Target: IrLocalRef { Type.IsInteger: true } } }:
           return statement;
@@ -1046,7 +1076,7 @@ internal static partial class CppWholeNumbers {
           return new IrConvert(IrType.F64, held);
         case IrStep { Target: IrLocalRef { Local: var stepped } } step when this._writes.ContainsKey(stepped):
           // What holds in the whole statement is one more than what holds in front of the last step.
-          this.Writes(stepped, new IrBinary(step.Increment ? IrBinaryOp.Add : IrBinaryOp.Subtract, step.Target, _one), [.. guards.Select(guard => guard.Local == stepped ? Moved(guard, step.Increment ? 0 : -1, step.Increment ? -1 : 0) : guard)], (stepped, _one, !step.Increment));
+          this.Writes(stepped, new IrBinary(step.Increment ? IrBinaryOp.Add : IrBinaryOp.Subtract, step.Target, One(step.Type)), [.. guards.Select(guard => guard.Local == stepped ? Moved(guard, step.Increment ? 0 : -1, step.Increment ? -1 : 0) : guard)], (stepped, _one, !step.Increment));
           return this._retyped.TryGetValue(stepped, out var whole) ? new IrConvert(IrType.F64, On(step, whole)) : expression;
         case IrStep { Target: IrLocalRef stepped }:
           this._pinned.Add(stepped.Local);
@@ -1134,9 +1164,10 @@ internal static partial class CppWholeNumbers {
     private bool IsWhole(IrExpr tree, IReadOnlyList<Guard> guards)
       => this._callees is not null && this.Of(tree, guards) is not null && this.Leaves(tree).All(this._retyped.ContainsKey) && this.Made(tree).All(call => Site.Of(call, guards) is { } site && this._callees(site) is { Result: not null });
 
-    /// <summary>Whether a tree of floats reads a count itself.</summary>
-    private bool Counts(IrExpr tree) => this._isCounting && tree switch {
+    /// <summary>Whether a tree of floats reads a count itself, or a variable that is an integer already.</summary>
+    private bool Counts(IrExpr tree) => tree switch {
       IrConvert { Type.Kind: IrTypeKind.F64, Operand: IrFieldLoad load } => counts.Most(load.Field) is not null || counts.IsWhole(load.Field),
+      IrConvert { Type.Kind: IrTypeKind.F64, Operand: { Type.Kind: IrTypeKind.I64 } and (IrLocalRef or IrStep) } => most is not null,
       IrBinary { Type.Kind: IrTypeKind.F64 } or IrConditional { Type.Kind: IrTypeKind.F64 } or IrIntrinsic { Type.Kind: IrTypeKind.F64 } => IrTree.Operands(tree).Any(this.Counts),
       _ => false
     };

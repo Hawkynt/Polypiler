@@ -134,7 +134,9 @@ public static partial class CppEmitter {
     if (Runs(IntegralFloats, passes ?? TargetPassOptions.Default))
       (module, counts) = CppFillCounts.Run(module);
     var whole = Runs(IntegralFloats, passes ?? TargetPassOptions.Default) ? CppWholeNumbers.Run(module, counts, ranges: new(module)) : module;
-    if (IntegralFloatNarrowing.Run(FloatCounters.Run(whole, passes), IrType.I64, passes) is var narrowed && !ReferenceEquals(narrowed, module))
+    var counted = FloatCounters.Run(whole, passes);
+    var exact = CppExactLocals.Of(whole, counted);
+    if (IntegralFloatNarrowing.Run(counted, IrType.I64, passes) is var narrowed && !ReferenceEquals(narrowed, module))
       module = CppOperatorCalls.WithoutEmptied(module, decides ? CppDecidedConditions.Decide(narrowed) : narrowed);
     // What none of them bounds the time does, fields as well.
     if (Runs(IntegralFloats, passes ?? TargetPassOptions.Default)) {
@@ -142,7 +144,7 @@ public static partial class CppEmitter {
       counts = counts.With(module, fields);
     }
 
-    if (Runs(IntegralFloats, passes ?? TargetPassOptions.Default) && CppWholeNumbers.Run(module, counts, byTime: true) is var timed && !ReferenceEquals(timed, module)) {
+    if (Runs(IntegralFloats, passes ?? TargetPassOptions.Default) && CppWholeNumbers.Run(module, counts, byTime: true, exact: exact) is var timed && !ReferenceEquals(timed, module)) {
       timed = IntegralFloatNarrowing.Run(FloatCounters.Run(timed, passes), IrType.I64, passes);
       module = decides ? CppOperatorCalls.WithoutEmptied(module, CppDecidedConditions.Decide(timed)) : timed;
     }
