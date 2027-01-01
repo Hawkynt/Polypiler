@@ -97,6 +97,11 @@ public sealed class KotlinComparatorsTests {
   [TestCase("\"${g().sortedWith(Down())} $log\"", "[3, 2, 1] g;down;")]
   [TestCase("\"${listOf<Int?>(3, null, 1).minWithOrNull(compareBy { it })} ${listOf<Int?>(3, null, 1).maxWithOrNull(compareBy { it })} ${listOf<Int?>().maxWithOrNull(compareBy { it })}\"", "null 3 null")]
   [TestCase("down(null) + down(g())", "null[3, 2, 1]")]
+  // An object expression that is a Comparator: an argument, one that reads a variable of its function, a variable reversed and called, a property that reads the class around it.
+  [TestCase("listOf(3, 1, 2).sortedWith(object : Comparator<Int> { override fun compare(a: Int, b: Int): Int = a - b }).toString()", "[1, 2, 3]")]
+  [TestCase("signed(-1).toString()\nfun signed(sign: Int): Int? = listOf(1, 3, 2).maxWithOrNull(object : Comparator<Int> { override fun compare(a: Int, b: Int) = sign * (a - b) })", "1")]
+  [TestCase("twice()\nfun twice(): String { val c = object : Comparator<String> { override fun compare(a: String, b: String): Int = b.length - a.length }; return \"${listOf(\"a\", \"ccc\", \"bb\").sortedWith(c)} ${listOf(\"a\", \"ccc\", \"bb\").sortedWith(c.reversed())} ${c.compare(\"a\", \"ccc\")}\" }", "[ccc, bb, a] [a, bb, ccc] 2")]
+  [TestCase("listOf(19, 21, 5).sortedWith(Keyed().order).toString()\nclass Keyed { val order = object : Comparator<Int> { override fun compare(a: Int, b: Int) = key(a) - key(b) }; fun key(n: Int): Int = n % 10 }", "[21, 5, 19]")]
   public void TheComparator_OrdersAsKotlinDoes(string body, string expected)
     => Assert.That(Run(body), Is.EqualTo(expected));
 
