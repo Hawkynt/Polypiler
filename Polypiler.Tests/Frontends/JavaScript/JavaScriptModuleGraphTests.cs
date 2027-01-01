@@ -488,11 +488,17 @@ public sealed class JavaScriptModuleGraphTests {
   public void ExportThatIsNoName_IsRefusedWhereAModuleTakesSomethingOfIt_AndNotInTheEntry() {
     var refusal = Refusal("main.js", ("main.js", "const B = require('./bad');\nfunction f() { return B.x; }\nmodule.exports = { f };"), ("bad.js", Factory("", "", "  return 1;")));
     Assert.That((refusal.File, refusal.Message), Is.EqualTo((At("bad.js"), "'an export that is no name of the module' is not supported yet")));
+    // A value computed in the export is a constant of that module (#3783); a module of nothing but that one is still refused where it is taken.
     var taken = Refusal("main.js", ("main.js", "const B = require('./bad');\nconst { x } = B;\nmodule.exports = { x };"), ("bad.js", "module.exports = { x: 1 };"));
-    Assert.That((taken.File, taken.Message), Is.EqualTo((At("bad.js"), "'an export that is no name of the module' is not supported yet")));
-    var entry = Imported("main.js",
+    Assert.That((taken.File, taken.Message), Is.EqualTo((At("bad.js"), "'a file without a function' is not supported yet")));
+    // The entry's object of data and its function value, which the translation has no member for, are warned about by name (#3783).
+    var entry = Import("main.js",
       ("main.js", "/** @param {int32} a @returns {int32} */\nfunction f(a) { return a | 0; }\nmodule.exports = { f, PARAMETERS: { a: 1 }, g: function () { return 2; } };"));
-    Assert.That(entry.Functions.Select(function => function.Name), Has.Member("f"));
+    Assert.That(entry.Module!.Functions.Select(function => function.Name), Has.Member("f"));
+    Assert.That(entry.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Severity, diagnostic.Message, diagnostic.Line, diagnostic.Column)), Is.EqualTo(new[] {
+      (JavaScriptFrontend.DroppedExport, DiagnosticSeverity.Warning, "export 'PARAMETERS' is not part of the translation", 3, 23),
+      (JavaScriptFrontend.DroppedExport, DiagnosticSeverity.Warning, "export 'g' is not part of the translation", 3, 45)
+    }));
   }
 
   [Test]

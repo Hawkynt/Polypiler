@@ -348,7 +348,7 @@ public sealed class JavaScriptInferenceTests {
   /// </summary>
   [Test]
   public void EnclosingConstants_AreModuleConstants() {
-    const string constants = "const MASK = 0xFF; const LOW = -5; const HALF = 0.5; const BIG = 0xFFFFFFFFFFFFFFFFn; const SMALL = -7n; export const WORDS = new Uint32Array([1, 4294967297, -1]); "
+    const string constants = "const MASK = 0xFF; const LOW = -5; const HALF = 0.5; const BIG = 0xFFFFFFFFFFFFFFFFn; const SMALL = -7n; const WORDS = new Uint32Array([1, 4294967297, -1]); "
       + "const LIST = [1, 2, 3]; const RATIOS = [0.5, 2]; const SINGLES = new Float32Array([0.1, -2]); const LONGS = new BigInt64Array([1n, -2n]); const UNUSED = 9; ";
     var module = Imported(constants + "class B { constructor() { this.LIST = 1; } } const O = new B(); O.LIST = 2; export function f(a) { return (a & MASK) + LOW + HALF + WORDS[1] + WORDS.length + LIST[a & 1] + RATIOS[0] + SINGLES[0]; }"
       + " export function g() { return BigInt.asUintN(64, BIG + SMALL + LONGS[1]); }").Module!;
@@ -373,6 +373,21 @@ public sealed class JavaScriptInferenceTests {
     Assert.That((IrInterpreter.Call(wrapped, "f", [4]), IrInterpreter.Call(wrapped, "g", [0.5])), Is.EqualTo((7.0, 0.5)));
   }
 
+  /// <summary>
+  /// A known narrowing, until #3925: the program above with a plain object in O and its table exported. The top level runs as the module's
+  /// initializer, with state (#3783) or without (#3710), which refuses the store into the object O by name.
+  /// </summary>
+  [Test]
+  public void EnclosingConstants_OfAModuleWithState_RefuseATopLevelObjectStore() {
+    const string source = "const MASK = 0xFF; const LOW = -5; const HALF = 0.5; const BIG = 0xFFFFFFFFFFFFFFFFn; const SMALL = -7n; export const WORDS = new Uint32Array([1, 4294967297, -1]); "
+      + "const LIST = [1, 2, 3]; const RATIOS = [0.5, 2]; const SINGLES = new Float32Array([0.1, -2]); const LONGS = new BigInt64Array([1n, -2n]); const UNUSED = 9; "
+      + "const O = { LIST: 1 }; O.LIST = 2; export function f(a) { return (a & MASK) + LOW + HALF + WORDS[1] + WORDS.length + LIST[a & 1] + RATIOS[0] + SINGLES[0]; }"
+      + " export function g() { return BigInt.asUintN(64, BIG + SMALL + LONGS[1]); }";
+    var result = JavaScriptFrontend.Import("snippet.mjs", source);
+    Assert.That((result.Module, result.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Message, diagnostic.Line, diagnostic.Column))),
+      Is.EqualTo(((IrModule?)null, new[] { (JavaScriptFrontend.Unsupported, "'an object literal written after it is built (O.LIST)' is not supported yet", 1, 344) })));
+  }
+
   /// <summary>What is no number and no table of numbers is no constant: its name is unknown to the functions; an operation is a computed variable of the module (#1410).</summary>
   [TestCase("const C = null;")]
   [TestCase("const C = new WeakMap();")]
@@ -385,8 +400,8 @@ public sealed class JavaScriptInferenceTests {
   /// <summary>
   /// A table is a constant only while the file does nothing with it but read an element or the
   /// length: stored into, handed on or given another name, it need not be the list its declaration
-  /// shows. It is then an array variable of the module (#1316): a function that reads it is imported,
-  /// unless the module exports it; a function invoked on the spot that changes it runs as the module loads (#2572).
+  /// shows. It is then an array variable of the module (#1316): a function that reads it is imported, and an exported one is a
+  /// public member (#3783); a function invoked on the spot that changes it runs as the module loads (#2572).
   /// </summary>
   [TestCase("C[0] = 5;", "")]
   [TestCase("function g(i) { C[i]++; }", "")]
@@ -396,7 +411,7 @@ public sealed class JavaScriptInferenceTests {
   [TestCase("C[0]();", "a call of C[0]")]
   [TestCase("C.length = 1;", "C.length")]
   [TestCase("function g(x) { x[0] = 1; } g(C);", "")]
-  [TestCase("export { C };", "the exported variable C")]
+  [TestCase("export { C };", "")]
   [TestCase("function g() { const C = 1; return C; }", "")]
   public void TableTheFileDoesMoreWithThanRead_IsNoConstant(string use, string refused) {
     const string table = "const C = new Uint8Array([1, 2]); ";

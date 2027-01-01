@@ -120,8 +120,18 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
   private readonly List<Candidate> _candidates = [];
   private readonly List<ModuleConstant> _constants = [];
   private readonly HashSet<string> _escaped = [];
+  private readonly HashSet<string> _exported = new(System.StringComparer.Ordinal);
   private readonly List<Variable> _globals = [];
   private readonly List<EnumObject> _enums = [];
+
+  /// <summary>
+  /// The names a CommonJS or UMD module hands out as the values of <c>module.exports</c> or its factory's result (#3783), which the link
+  /// found; empty for any other file.
+  /// </summary>
+  public IReadOnlyCollection<string> Exports { get; init; } = [];
+
+  /// <summary>Every name the file exports, of an ES module or handed out by a CommonJS or UMD module, once <see cref="Collect"/> ran (#3783).</summary>
+  public IReadOnlyCollection<string> ExportedNames => this._exported;
 
   /// <summary>
   /// The enum objects of the scope that encloses the functions, in source order, and the objects of
@@ -183,6 +193,9 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
   public List<Candidate> Collect(Program program) {
     this.Escapes(program, null, null);
     this._errorNameObserved = ErrorNameObserved(program);
+    // An exported table is no constant: an importer may store into it, as into any array it is given (#3783).
+    this._exported.UnionWith(Exported(program).Concat(this.Exports));
+    this._escaped.UnionWith(this._exported);
     this._classNames.UnionWith(ClassNames(program));
     this.ReadInFunctions(program, null, false);
     this.ReadByState(program);
@@ -212,13 +225,14 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
       }
     }
 
-    // A variable exported by name is exported as well as one exported where it is declared.
-    var exported = program.Body.OfType<ExportNamedDeclaration>().Where(export => export.Declaration is null && export.Source is null)
-      .SelectMany(export => export.Specifiers).Select(specifier => specifier.Local)
-      .Concat(program.Body.OfType<ExportDefaultDeclaration>().Select(export => export.Declaration))
-      .OfType<Identifier>().Select(identifier => identifier.Name).ToHashSet();
+    // A variable exported by name is exported as well as one exported where it is declared (#3783).
+    var exported = this._exported;
+    // One the module gives no value as it loads is undefined to an importer until a function assigns it, which no member of its type is.
     foreach (var global in this._globals.Where(global => exported.Contains(global.Name)))
-      global.Problem = $"the exported variable {global.Name}";
+      global.IsExported = !(global.IsUninitialized && !program.Body.Any(statement => ModuleState.Assigns(statement, global.Name))) && !Outdated(program, global.Name);
+    for (var index = 0; index < this._constants.Count; ++index)
+      if (exported.Contains(this._constants[index].Name))
+        this._constants[index] = this._constants[index] with { Constant = this._constants[index].Constant with { IsPublic = true } };
 
     this.Prototypes(program);
     for (var index = 0; index < this._enums.Count; ++index)
@@ -452,7 +466,7 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
   /// <summary>
   /// Takes the variables a declaration at the top level of the file declares: those of a <c>let</c> or
   /// a <c>var</c>, and those of a <c>const</c> that holds an array, a computed value or an object a function reads. An exported one is taken as well,
-  /// so that a function that uses it is refused for it rather than for an unknown name.
+  /// read or not: it is a member of the translation (#3783).
   /// </summary>
   private void Global(Statement statement) {
     var exported = statement is ExportNamedDeclaration;
@@ -474,7 +488,7 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
 
       // A const a function reads that new makes - a parameter set of a class of the file - is state the module makes when it loads (#2752).
       if (constant && !IsArray(declarator.Init) && !this.IsComputed(name, declarator)
-          && !(declarator.Init is NewExpression { Callee: Identifier { Name: var made } } && this._classNames.Contains(made) && this._readInFunctions.Contains(name)))
+          && !(declarator.Init is NewExpression { Callee: Identifier { Name: var made } } && this._classNames.Contains(made) && (this._readInFunctions.Contains(name) || this._exported.Contains(name))))
         continue;
 
       // An object a var or let of the top level makes with new, which no function names, is a local of the module's initializer,
@@ -487,11 +501,41 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
         IsConstant = constant,
         IsUninitialized = declarator.Init is null,
         Initializer = declarator.Init,
-        Problem = exported ? $"the exported variable {name}" : null,
+        IsExported = exported,
         Spelling = declaration.Declarations.Count == 1 ? JsDoc.TypeSpelling(this.Documentation(statement)) : null
       });
     }
   }
+
+  /// <summary>
+  /// The names an ES module exports, where it declares them or by name, of variables and values (#3783): <c>export const T = …</c>,
+  /// <c>export { T }</c>, <c>export default T</c>.
+  /// </summary>
+  private static IEnumerable<string> Exported(Program program)
+    => Bound(program).Concat(Defaults(program).Select(export => ((Identifier)export.Declaration).Name));
+
+  /// <summary>The names whose bindings an ES module exports, live: an importer reads what the module holds then.</summary>
+  private static IEnumerable<string> Bound(Program program)
+    => program.Body.OfType<ExportNamedDeclaration>().Where(export => export.Declaration is null && export.Source is null)
+      .SelectMany(export => export.Specifiers).Select(specifier => specifier.Local).OfType<Identifier>().Select(identifier => identifier.Name)
+      .Concat(program.Body.OfType<ExportNamedDeclaration>().Select(export => export.Declaration).OfType<VariableDeclaration>()
+        .SelectMany(declaration => declaration.Declarations).Select(declarator => declarator.Id).OfType<Identifier>().Select(identifier => identifier.Name));
+
+  /// <summary>
+  /// The names whose value the file hands out as it is at the export (#3783): those a CommonJS or UMD module hands out and those of
+  /// <c>export default x</c>, unless the module exports the binding itself as well.
+  /// </summary>
+  public IReadOnlyCollection<string> CopiedNames(Program program)
+    => [.. this.Exports, .. Defaults(program).Select(export => ((Identifier)export.Declaration).Name).Except(Bound(program))];
+
+  /// <summary>The exports <c>export default x</c> of a name.</summary>
+  private static IEnumerable<ExportDefaultDeclaration> Defaults(Program program)
+    => program.Body.OfType<ExportDefaultDeclaration>().Where(export => export.Declaration is Identifier);
+
+  /// <summary>Whether the module gives a variable another value after <c>export default</c> handed out the one it had.</summary>
+  private static bool Outdated(Program program, string name)
+    => !Bound(program).Contains(name) && Defaults(program).FirstOrDefault(export => ((Identifier)export.Declaration).Name == name) is { } export
+      && program.Body.Any(statement => statement.Start > export.Start && ModuleState.Assigns(statement, name));
 
   private readonly Dictionary<string, ModuleAlias> _aliases = new(System.StringComparer.Ordinal);
 
@@ -597,7 +641,8 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
       && declarator.Init is not CallExpression { Callee: Identifier { Name: "require" } }
       && ConstantOf(name, declarator.Init) is null
       && EnumObject.Of(name, declarator, declarator.Init, false) is null
-      && this._readInFunctions.Contains(name);
+      // An exported one is state of the module whoever reads it (#3783).
+      && (this._readInFunctions.Contains(name) || this._exported.Contains(name));
 
   /// <summary>Whether an initializer is an array: a list, a new typed array, or a new <c>Array</c> the top level fills (#2500).</summary>
   private static bool IsArray(Node? value)
