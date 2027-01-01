@@ -557,7 +557,7 @@ internal sealed partial class KotlinLowerer {
   private IrExpr Default(Signature signature, int index, IrExpr?[] values, IrExpr? receiver, IrLocal? dispatch = null) {
     var (container, self, scope, extending, extended, around) = (this._container, this._this, this._scope, this._extending, this._extended, this._dispatch);
     var before = this._pending.Count;
-    this._dispatch = signature.Dispatch is null ? null : dispatch ?? this.Bound(this.ThisOf(signature.Dispatch)!, "dispatch");
+    this._dispatch = signature.Dispatch is null ? null : dispatch ?? this.Bound(this.Dispatching(signature.Dispatch)!, "dispatch");
     this._container = signature.Owner;
     // A constant is the receiver as it is: 5.f(), whose default reads it (#4301).
     this._this = receiver is IrLocalRef or IrConst or IrConstRef or IrStrConst ? this.Bound(receiver, "receiver") : null;
@@ -654,19 +654,21 @@ internal sealed partial class KotlinLowerer {
     if (this.IsStringFormat(member))
       return this.StringFormat(call);
 
-    if (this.GeneratedSequence(member, call) is { } sequence)
+    // A method of the receiver's class or an extension of the program comes before the library's function of its name (#4493).
+    var declared = this.CallsDeclared(member, call);
+    if (!declared && this.GeneratedSequence(member, call) is { } sequence)
       return sequence;
 
-    if (this.ResultLambdaCall(member, call, expected) is { } folded)
+    if (!declared && this.ResultLambdaCall(member, call, expected) is { } folded)
       return folded;
 
-    if (this.HigherOrder(member, call, expected) is { } inlined)
+    if (!declared && this.HigherOrder(member, call, expected) is { } inlined)
       return inlined;
 
     if (member.Safe)
       return this.Safe(member.Receiver, receiver => call with { Callee = member with { Receiver = receiver, Safe = false } }, expected);
 
-    if (this.ComparedElements(member, call) is { } compared)
+    if (!declared && this.ComparedElements(member, call) is { } compared)
       return compared;
 
     var arguments = call.Arguments;
