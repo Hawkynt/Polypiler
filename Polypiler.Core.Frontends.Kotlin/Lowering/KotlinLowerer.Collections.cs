@@ -1043,6 +1043,96 @@ internal sealed partial class KotlinLowerer {
     return new IrCall(name, result, [left, operand]);
   }
 
+  /// <summary>
+  /// <c>xs - x</c> and <c>xs - ys</c> of a list or a set (#4782): a new list, or a new set in the order of insertion,
+  /// of the receiver's elements in its order without the first one equal to the element on the right, or without every
+  /// one the collection on the right holds. A list or a set on the right is its elements, as for <see cref="CollectionPlus"/>.
+  /// </summary>
+  private IrExpr CollectionMinus(IrExpr left, IrExpr right, KNode at) {
+    var (type, element) = (left.Type, left.Type.Element!);
+    var result = type.IsList ? IrType.List(element) : IrType.Set(element, MapOrder.Insertion);
+    var many = right.Type.IsList || right.Type.Kind == IrTypeKind.Set;
+    if (right.Type.IsArray || many && right.Type.Element != element)
+      throw Refuse(KotlinFrontend.Type, at, $"the operator '-' of {this.An(type)} and {this.An(right)} is outside the imported subset: it takes an element, or a list or a set of the same elements");
+
+    var operand = many ? right : this.Coerce(right, element, at);
+    var name = this.Helper($"minus {type} {operand.Type}", result, [new IrLocal("left", type), new IrLocal("right", operand.Type)], parameters => {
+      var (source, removed) = (Local(parameters[0]), Local(parameters[1]));
+      var rest = new IrLocal("rest", result);
+      if (!many) {
+        // The element: dropped from a copy, a list's first one that is equal.
+        var found = new IrLocal("found", IrType.I32);
+        return [
+          new IrDeclare(rest, this.Copy(source, result)),
+          .. type.IsList
+            ? (IrStmt[])[
+              new IrDeclare(found, this.IndexOf(source, removed)),
+              new IrIf(new IrBinary(IrBinaryOp.GreaterOrEqual, Local(found), Integer(0)),
+                new IrBlock([new IrExprStmt(new IrCollection(IrCollectionOp.ListRemoveAt, IrType.Void, [Local(rest), Local(found)]))]), null)
+            ]
+            : [new IrExprStmt(new IrCollection(IrCollectionOp.SetRemove, IrType.Bool, [Local(rest), removed]))],
+          new IrReturn(Local(rest))
+        ];
+      }
+
+      var item = new IrLocal("item", element);
+      var add = new IrCollection(type.IsList ? IrCollectionOp.ListAdd : IrCollectionOp.SetAdd, type.IsList ? IrType.Void : IrType.Bool, [Local(rest), Local(item)]);
+      return [
+        new IrDeclare(rest, new IrCollection(type.IsList ? IrCollectionOp.ListNew : IrCollectionOp.SetNew, result, [])),
+        new IrForEachCollection(source, EnumerationMode.Checked, item, null,
+          new IrBlock([new IrIf(Not(this.CollectionContains(removed, Local(item), at)), new IrBlock([new IrExprStmt(add)]), null)])),
+        new IrReturn(Local(rest))
+      ];
+    });
+    return new IrCall(name, result, [left, operand]);
+  }
+
+  /// <summary>
+  /// <c>c.ifEmpty { d }</c> of a list, a set or a map (#4782): the collection itself where it holds anything, else the
+  /// lambda's value, run only then: a collection of the same type, or null, which makes the result nullable.
+  /// </summary>
+  private IrExpr CollectionIfEmpty(IrExpr receiver, KLambda lambda, KCall call) {
+    var type = receiver.Type;
+    var source = this.Once(receiver, "source");
+    var saved = this._pending.ToList();
+    this._pending.Clear();
+    var result = this.NewLocal("filled", this.DefaultOf(type, lambda, call));
+    var otherwise = new List<IrStmt>();
+    var produced = this.Inline(lambda, "ifEmpty", [], result.Type, otherwise)!;
+    // A default that throws or leaves gives no value to assign.
+    if (Leaves(otherwise))
+      otherwise.RemoveAll(statement => statement is IrDeclare declared && declared.Local == produced);
+    else
+      otherwise.Add(new IrAssign(result, Local(produced)));
+
+    this.Restore(saved, [
+      new IrDeclare(result, AsNullable(source, result.Type)),
+      new IrIf(new IrBinary(IrBinaryOp.Equal, Count(source), Integer(0)), new IrBlock(otherwise), null)
+    ]);
+    return Local(result);
+  }
+
+  /// <summary>The type of a collection or the default <c>ifEmpty</c> gives for it: the collection's, nullable where the default may be null.</summary>
+  private IrType DefaultOf(IrType type, KLambda lambda, KNode at) {
+    if (IsNullLambda(lambda))
+      return this.Nullable(type, at);
+
+    IrType given;
+    try {
+      given = this.InferResult(lambda, [], "ifEmpty", nullable: true);
+    } catch (KotlinRefusal) {
+      // A default that needs its expected type, emptyList(), is of the collection's; any other refusal the lowering for the value reports.
+      return type;
+    }
+
+    // A lambda that throws or leaves has no value.
+    if (given == type || given == IrType.Void)
+      return type;
+
+    return given.IsOptional && given.Underlying == type ? given
+      : throw Refuse(KotlinFrontend.Memory, lambda, $"ifEmpty with a lambda of {this.An(given)} for {this.An(type)} is outside the imported subset");
+  }
+
   /// <summary>The <c>toXArray()</c> of a collection (#3424), by the element of the array they make.</summary>
   private static readonly Dictionary<string, IrType> _toArrays = new(StringComparer.Ordinal) {
     ["toByteArray"] = IrType.I8,
@@ -1279,7 +1369,7 @@ internal sealed partial class KotlinLowerer {
     var produced = this.Inline(fallback, "getOrElse", reads ? [index] : [], type, otherwise)!;
     var result = this.NewLocal("element", type);
     // A default that throws or leaves gives no value to assign.
-    if (Terminates(otherwise) || otherwise[^1] is IrBreak or IrContinue)
+    if (Leaves(otherwise))
       otherwise.RemoveAll(statement => statement is IrDeclare declared && declared.Local == produced);
     else
       otherwise.Add(new IrAssign(result, Local(produced)));
@@ -1339,6 +1429,8 @@ internal sealed partial class KotlinLowerer {
         return this.CollectionContains(receiver, this.Expression(arguments[0], key), arguments[0]);
       case ("toString", 0):
         return this.CollectionText(receiver, call);
+      case ("ifEmpty", 0) when call.Trailing is { } fallback:
+        return this.CollectionIfEmpty(receiver, fallback, call);
       case ("clear", 0):
         return Op(type.Kind switch { IrTypeKind.List => IrCollectionOp.ListClear, IrTypeKind.Set => IrCollectionOp.SetClear, _ => IrCollectionOp.MapClear }, IrType.Void);
       case ("toList" or "toMutableList", 0) when !type.IsMap():
