@@ -145,13 +145,7 @@ internal sealed class KotlinPresence(KNode root, Func<string, bool> declares, Fu
 
   private static IReadOnlyList<KStatement>? StatementsOf(KNode node) => node switch { KBlock block => block.Statements, KLambda lambda => lambda.Body, _ => null };
 
-  private static int IndexOf(IReadOnlyList<KStatement> statements, KNode child) {
-    for (var index = 0; index < statements.Count; ++index)
-      if (ReferenceEquals(statements[index], child))
-        return index;
-
-    return 0;
-  }
+  private static int IndexOf(IReadOnlyList<KStatement> statements, KNode child) => statements.TakeWhile(statement => !ReferenceEquals(statement, child)).Count();
 
   /// <summary>Whether a statement declares a variable of a name, which the statements after it see.</summary>
   private static bool Declares(KStatement statement, string name) => statement switch {
@@ -170,7 +164,6 @@ internal sealed class KotlinPresence(KNode root, Func<string, bool> declares, Fu
     KCatch clause => clause.Name == name,
     KWhen { Subject: KWhenVariable subject } => subject.Name == name && !ReferenceEquals(subject, child),
     KFunction function => function.Parameters.Any(parameter => parameter.Name == name),
-    KAccessor accessor => accessor.Parameter == name,
     KClass type => child is not KFunction && (type.Constructor ?? []).Any(parameter => parameter.Binding is null && parameter.Name == name),
     _ => false
   };
@@ -428,10 +421,6 @@ internal sealed class KotlinPresence(KNode root, Func<string, bool> declares, Fu
 
     /// <summary>What is known where an expression is true and where it is false; the same of one that is no condition.</summary>
     private (Fact Holds, Fact Fails) Test(KExpression condition, Fact fact) {
-      // The read itself is no condition that proves anything of it.
-      if (ReferenceEquals(condition, read))
-        this._seen = Join(this._seen, fact);
-
       switch (condition) {
         case KBoolean constant:
           return constant.Value ? (fact, Fact.Unreached) : (Fact.Unreached, fact);
@@ -479,9 +468,6 @@ internal sealed class KotlinPresence(KNode root, Func<string, bool> declares, Fu
           return this.Proven(cast, this.Visit(cast, fact));
         case KCall call:
           return this.Called(call, fact);
-        case KName or KMember:
-          fact = this.InTurn(Parts(condition), fact);
-          return (fact, fact);
         default:
           fact = condition is KBinary or KIs or KPostfix or KAs or KPrefix ? this.InTurn(Parts(condition), fact) : this.Visit(condition, fact);
           return (fact, fact);

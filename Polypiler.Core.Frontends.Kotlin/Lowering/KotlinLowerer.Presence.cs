@@ -56,11 +56,10 @@ internal sealed partial class KotlinLowerer {
       return false;
 
     try {
-      return this.Containers.All(container => this.MethodsOf(container, name) is null)
-        && this.Containers.Where(container => container.Functions.ContainsKey(name)).SelectMany(container => container.Functions[name]).ToList() is { Count: > 0 } functions
-        && functions.TrueForAll(function => !function.Result.IsOptional);
+      var functions = this.Containers.SelectMany(container => (this.MethodsOf(container, name) ?? []).Concat(container.Functions.GetValueOrDefault(name) ?? [])).ToList();
+      return functions.Count > 0 && functions.TrueForAll(function => !function.Result.IsOptional);
     } catch (KotlinRefusal) {
-      // A result that cannot be inferred yet: a function that needs its own.
+      // A result that is being inferred: that of an overload of the function asked for.
       return false;
     }
   }
