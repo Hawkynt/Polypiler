@@ -1,6 +1,7 @@
 using System.Linq;
 using NUnit.Framework;
 using Polypiler.Core.Backends.CSharp;
+using Polypiler.Core.Backends.JavaScript;
 using Polypiler.Core.Frontends.JavaScript;
 using Polypiler.Core.IR;
 using Polypiler.Prototype.Testing;
@@ -112,6 +113,19 @@ public sealed class JavaScriptGuardedCopyTests {
     Assert.That(IrTree.Nodes(_script.Value.Functions.Single(function => function.Name == "run").Body).OfType<IrCall>().Select(call => call.Function), Is.EquivalentTo(new[] { "pickGuarded" }));
     Assert.That(IrInterpreter.Call(_script.Value, "run", [2147483647.0, 2147483647.0]), Is.EqualTo(13.000000000465661));
     Assert.That(IrInterpreter.Call(_script.Value, "pick", [new[] { 5, 7, 11, 13 }, -0.0, 3.0]), Is.EqualTo(double.NegativeInfinity));
+  }
+
+  /// <summary>JavaScript has no types to tell the copy from the function: each is declared once, under a name of its own, and the guard calls both.</summary>
+  [TestCase("es5", "cjs")]
+  [TestCase("es2022", "esm")]
+  public void InJavaScript_TheCopyHasANameOfItsOwn(string level, string modules) {
+    var profile = JavaScriptProfile.Parse(level, modules);
+    var text = LegalizedJavaScript.Emit(_module.Value, profile).Single().Content;
+    Assert.That(GeneratedJavaScript.Problems(text, profile), Is.Empty, text);
+    foreach (var name in new[] { "pick", "pick$int32", "pickGuarded", "down", "down$int32", "downGuarded" })
+      Assert.That(text.Split($"function {name}(").Length, Is.EqualTo(2), $"{name}\n{text}");
+
+    Assert.That(text, Does.Contain("return pick$int32(t, ").And.Contain("return pick(t, at, bits)"));
   }
 
   // The copy (int32 and its edges, a product past 2^53 whose remainder is that of the rounded double) and the original (past the int32
