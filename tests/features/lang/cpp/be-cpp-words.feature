@@ -193,7 +193,7 @@ Feature: C++ computes the 64-bit words of BigInt in std::uint64_t
   Scenario: An offset in a loop is an int where every value fits
     Given the word module "export function f(n) { const b = new Array(64); for (let i = 0; i < 64; i++) b[i] = (n + i) & 255; let r = 0; for (let i = 0; i < 8; i++) { const at = i * 8; r = (r * 31 + b[at + 3]) | 0; } return r; }"
     When the word module is translated to C++ with "--profile cpp/cpp20"
-    Then the word C++ contains "std::int32_t at = i_2 * 8;"
+    Then the word C++ contains "std::int32_t at = i * 8;"
     And "f" of the word C++ gives 1040974368 for 1 and 16146720 for -1
 
   Scenario: An offset beyond the last int stays wide

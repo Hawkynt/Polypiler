@@ -192,8 +192,8 @@ public sealed class CppTableTests {
       }
       """), CppProfile.Cpp20);
     Assert.Multiple(() => {
-      Assert.That(source, Does.Contain("constexpr std::array<std::array<std::int32_t, 3>, 2> t_2 = ").And.Contain("constexpr std::array<std::array<std::int32_t, 2>, 3> t_2 = "));
-      Assert.That(source, Does.Contain("ply_at(t_2[1], 2)").And.Contain("t_2[1][1]"));
+      Assert.That(source, Does.Contain("constexpr std::array<std::array<std::int32_t, 3>, 2> t = ").And.Contain("constexpr std::array<std::array<std::int32_t, 2>, 3> t = "));
+      Assert.That(source, Does.Contain("ply_at(t[1], 2)").And.Contain("t[1][1]"));
     });
   }
 

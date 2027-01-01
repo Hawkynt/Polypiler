@@ -1124,18 +1124,7 @@ public static partial class CppEmitter {
       this._asyncElementType = null;
       this._seqVecName = null;
 
-      var taken = new HashSet<string>(this._locals.Values, StringComparer.Ordinal);
-      foreach (var p in lambda.Parameters) {
-        var name = CppNaming.Free(CppNaming.Identifier(p.Name, "p"), taken.Contains);
-        taken.Add(name);
-        this._locals[p] = name;
-      }
-      foreach (var local in lambda.Locals) {
-        var name = CppNaming.Free(CppNaming.Identifier(local.Name, "v"), taken.Contains);
-        taken.Add(name);
-        this._locals[local] = name;
-      }
-
+      var taken = this.NameLocals(lambda.Parameters, lambda.Locals, lambda.Body);
       this._variableNames = [.. savedNames, .. taken];
       var captures = new List<string>();
       var hasThis = false;

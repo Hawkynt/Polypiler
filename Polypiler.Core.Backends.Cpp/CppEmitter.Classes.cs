@@ -270,19 +270,7 @@ public static partial class CppEmitter {
       this._seqVecName = null;
       this._tempCounter = 0;
 
-      var taken = new HashSet<string>(StringComparer.Ordinal);
-      for (var i = 1; i < fn.Parameters.Count; ++i) {
-        var p = fn.Parameters[i];
-        var pname = CppNaming.Free(CppNaming.Identifier(p.Name, "p"), taken.Contains);
-        taken.Add(pname);
-        this._locals[p] = pname;
-      }
-      foreach (var local in fn.Locals) {
-        var lname = CppNaming.Free(CppNaming.Identifier(local.Name, "v"), taken.Contains);
-        taken.Add(lname);
-        this._locals[local] = lname;
-      }
-
+      var taken = this.NameLocals(fn.Parameters.Skip(1), fn.Locals, fn.Body);
       this._variableNames = taken;
       var startIndex = 0;
       var isTwoSteps = this._twoSteps.TryGetValue(cls, out var steps);
@@ -350,19 +338,7 @@ public static partial class CppEmitter {
       this._tempCounter = 0;
 
       var skip = method.IsStatic ? 0 : 1;
-      var taken = new HashSet<string>(StringComparer.Ordinal);
-      for (var i = skip; i < fn.Parameters.Count; ++i) {
-        var p = fn.Parameters[i];
-        var pname = CppNaming.Free(CppNaming.Identifier(p.Name, "p"), taken.Contains);
-        taken.Add(pname);
-        this._locals[p] = pname;
-      }
-      foreach (var local in fn.Locals) {
-        var lname = CppNaming.Free(CppNaming.Identifier(local.Name, "v"), taken.Contains);
-        taken.Add(lname);
-        this._locals[local] = lname;
-      }
-
+      var taken = this.NameLocals(fn.Parameters.Skip(skip), fn.Locals, fn.Body);
       this._variableNames = taken;
       var modes = this._forms.Modes(fn);
       var usedLocals = CollectReferencedLocals(fn.Body);

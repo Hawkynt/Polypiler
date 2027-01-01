@@ -308,7 +308,7 @@ Feature: C++ computes whole numbers with integers
     Given the whole-number module "const A = [3, 1, 4, 1, 5, 9, 2, 6]; export function f(n) { const h = (n & 7) / 2; let t = 0; for (let i = h; i < 6; i++) t = (t * 3 + i * 2) | 0; for (let i = 0; i < h; i++) t = (t * 7 + A[i]) | 0; return t; }"
     When the whole-number module is translated to C++ with "--profile <profile>"
     Then the whole-number C++ contains "for (double i = h; i < 6.0; ++i) {"
-    And the whole-number C++ contains "for (std::int64_t i_2 = 0LL; static_cast<double>(i_2) < h; "
+    And the whole-number C++ contains "for (std::int64_t i = 0LL; static_cast<double>(i) < h; "
     And "f" of the whole-number C++ gives 358 for 0 and 81106 for 5
     And "f" of the whole-number C++ gives 243608 for 7 and 30342 for -2
 
@@ -324,3 +324,25 @@ Feature: C++ computes whole numbers with integers
     Then the whole-number C++ does not contain "std::int64_t i"
     And "f" of the whole-number C++ gives 1119526 for 0 and 29838 for 5
     And "f" of the whole-number C++ gives 2613 for 7 and 2276 for -2
+
+  Scenario Outline: Variables that are never in scope together share a name
+    Given the whole-number module "export function f(n) { let s = n | 0; for (let i = 0; i < 3; i++) { const t = s ^ i; s = (s + t) | 0; } for (let i = 0.5; i < 3; i++) { const t = i * 2; s = (s * 3 + t) | 0; } return s; }"
+    When the whole-number module is translated to C++ with "--profile <profile>"
+    Then the whole-number C++ contains "for (double i = 0.5; i < 3.0; ++i) {"
+    And the whole-number C++ does not contain "i_2"
+    And the whole-number C++ does not contain "t_2"
+    And "f" of the whole-number C++ gives 131 for 0 and 1211 for 5
+    And "f" of the whole-number C++ gives 1643 for 7 and -301 for -2
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: A variable in the scope of one of its name has a number
+    Given the whole-number module "export function f(n) { let s = 0; for (let i = 0; i < 3; i++) { for (let i = 0.5; i < n; i++) s = (s * 3 + i * 2) | 0; s = (s + i) | 0; } return s; }"
+    When the whole-number module is translated to C++ with "--profile cpp/cpp20"
+    Then the whole-number C++ contains "for (double i_2 = 0.5; "
+    And "f" of the whole-number C++ gives 3 for 0 and 14052686 for 5
+    And "f" of the whole-number C++ gives 1836924700 for 7 and 3 for -2

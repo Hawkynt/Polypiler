@@ -572,18 +572,7 @@ public static partial class CppEmitter {
       this._seqVecName = null;
       this._tempCounter = 0;
 
-      var taken = new HashSet<string>(StringComparer.Ordinal);
-      foreach (var p in fn.Parameters) {
-        var name = CppNaming.Free(CppNaming.Identifier(p.Name, "p"), taken.Contains);
-        taken.Add(name);
-        this._locals[p] = name;
-      }
-      foreach (var local in fn.Locals) {
-        var name = CppNaming.Free(CppNaming.Identifier(local.Name, "v"), taken.Contains);
-        taken.Add(name);
-        this._locals[local] = name;
-      }
-
+      var taken = this.NameLocals(fn.Parameters, fn.Locals, fn.Body);
       this._variableNames = taken;
       var modes = this._forms.Modes(fn);
       var ret = this.CppType(fn.ReturnType, inHeader: false, this._forms.ResultOf(fn));
@@ -897,6 +886,18 @@ public static partial class CppEmitter {
       => prefix + (++this._tempCounter).ToString(CultureInfo.InvariantCulture);
 
     private string LocalName(IrLocal local) => this._locals[local];
+
+    /// <summary>Gives the parameters and the variables of a function or a lambda their names (<see cref="CppLocalNames"/>).</summary>
+    /// <returns>Every name given, those around a lambda among them.</returns>
+    private HashSet<string> NameLocals(IEnumerable<IrLocal> parameters, IEnumerable<IrLocal> locals, IrBlock body) {
+      var around = this._locals.Values.ToHashSet(StringComparer.Ordinal);
+      foreach (var (local, name) in CppLocalNames.Of(parameters, locals, body, around)) {
+        around.Add(name);
+        this._locals[local] = name;
+      }
+
+      return around;
+    }
 
     private string LocalAccess(IrLocal local)
       => this._capturedLocals.Contains(local) ? $"(*{this._locals[local]})" : this._locals[local];
