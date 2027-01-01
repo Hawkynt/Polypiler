@@ -288,7 +288,8 @@ End If
   with `PLY2650`, as VBScript would read the later array.
 - The statements stay a closure where one of their locals has the name and type of a local of the function,
   or where an operation changes the array they give.
-- Statements that await are refused with `PLY0102`.
+- Statements that await run in front of their statement, the operands before them in variables. Where they may not
+  run, in a branch of `?:`, `&&` or `||` or in a loop's condition, they are refused with `PLY0102`.
 
 ## Arrays passed to a function
 

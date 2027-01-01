@@ -68,6 +68,9 @@ internal sealed partial class KotlinLowerer {
     if (supertype.Delegated)
       throw Refuse(KotlinFrontend.Type, supertype, $"the delegation of '{name}' with by is outside the imported subset");
 
+    if (this.ComparatorSupertype(container, supertype))
+      return;
+
     if (this.TypeNamed(name) is null && supertype.Type.Arguments.Count == 0 && _exceptions.TryGetValue(ExceptionName(name), out var library)) {
       this.LibrarySupertype(container, supertype, library);
       return;
@@ -131,11 +134,15 @@ internal sealed partial class KotlinLowerer {
   /// <summary>The overloads of a method a class or an interface has, its own and those it inherits and does not override; <see langword="null"/> where it has none.</summary>
   private List<Signature>? MethodsOf(Container container, string name) {
     List<Signature>? found = null;
-    foreach (var super in container.Supers)
+    foreach (var super in container.Supers) {
+      if (this._typingFields)
+        this.MethodsEarly(super, name);
+
       if (super.Methods.TryGetValue(name, out var overloads))
         foreach (var overload in overloads)
           if (found is null || !found.Any(other => other.Parameters.SequenceEqual(overload.Parameters)))
             (found ??= []).Add(overload);
+    }
 
     return found;
   }
@@ -194,6 +201,7 @@ internal sealed partial class KotlinLowerer {
       container.IrMethods.Add(getter);
       container.IrProperties.Add(new IrProperty(property.Name, valueType) { Getter = getter });
       container.Members[property.Name] = new InstanceProperty(property.Name, valueType, null, getter, false, false, false, container);
+      this.MarkCharGetter(getter, property.Type);
       var declaration = new KFunction(property.Name, [], property.Type, property.Getter?.Body, property.Getter?.Expression) { At = property.At };
       this._bodies.Add(new Signature(property.Name, irName, [], [], valueType, true, declaration with { Body = null, Expression = null }) {
         Owner = container, Kind = Callable.Getter, Method = getter
@@ -332,7 +340,7 @@ internal sealed partial class KotlinLowerer {
   /// <summary>The class or interface a type test or a cast names.</summary>
   private IrType TestedType(KTypeRef type) {
     var tested = this.TypeOf(type with { Nullable = false });
-    return tested.IsObject ? tested : throw Refuse(KotlinFrontend.Type, type, $"a type test or a cast to {tested} is outside the imported subset: it tests classes and interfaces");
+    return tested.IsObject ? tested : throw Refuse(KotlinFrontend.Type, type, $"a type test or a cast to {this.An(tested)} is outside the imported subset: it tests classes and interfaces");
   }
 
   /// <summary><c>x is T</c> and <c>x !is T</c>: false for <c>null</c>, unless the type is nullable.</summary>
@@ -343,7 +351,7 @@ internal sealed partial class KotlinLowerer {
       var held = this.Once(value, "tested");
       test = new IrConditional(new IrIsNone(held), new IrConst(IrType.Bool, type.Nullable ? 1 : 0), new IrTypeTest(new IrUnwrap(held), target));
     } else {
-      test = value.Type.IsObject ? new IrTypeTest(value, target) : throw Refuse(KotlinFrontend.Type, at, $"a type test of a {value.Type} is outside the imported subset");
+      test = value.Type.IsObject ? new IrTypeTest(value, target) : throw Refuse(KotlinFrontend.Type, at, $"a type test of {this.An(value)} is outside the imported subset");
     }
 
     return negated ? new IrUnary(IrUnaryOp.LogicalNot, test) : test;
@@ -351,13 +359,23 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>
   /// <c>x as T</c>, which throws <c>ClassCastException</c> where <c>x</c> is no <c>T</c>; <c>x as? T</c>,
-  /// which is <c>null</c> there; <c>x as T?</c>, which keeps <c>null</c>.
+  /// which is <c>null</c> there; <c>x as T?</c>, which keeps <c>null</c>. <c>null as T?</c> and
+  /// <c>null as? T</c> are a null of <c>T?</c> wherever the cast stands; <c>null as T</c> of a
+  /// non-nullable <c>T</c> throws a <c>NullPointerException</c> on the JVM and is refused.
   /// </summary>
   private IrExpr Cast(KAs cast) {
+    // The cast of null names no class to test, so it needs no object type and stands where any expression does.
+    if (cast.Value is KNull) {
+      if (!cast.Type.Nullable && !cast.Safe)
+        throw Refuse(KotlinFrontend.Type, cast, $"null as {cast.Type.Name}, which throws a NullPointerException on the JVM, is outside the imported subset");
+
+      return new IrNone(Nullable(this.TypeOf(cast.Type), cast));
+    }
+
     var target = this.TestedType(cast.Type);
     var value = this.Expression(cast.Value, null);
     if (!value.Type.IsObject && !(value.Type.IsOptional && value.Type.Underlying!.IsObject))
-      throw Refuse(KotlinFrontend.Type, cast, $"a cast of a {value.Type} is outside the imported subset");
+      throw Refuse(KotlinFrontend.Type, cast, $"a cast of {this.An(value)} is outside the imported subset");
 
     if (!cast.Safe && !cast.Type.Nullable)
       return new IrCast(target, this.Value(value));

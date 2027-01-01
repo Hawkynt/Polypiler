@@ -31,6 +31,7 @@ public sealed class JavaScriptValuesOnlyModuleTests {
   [TestCase("m.js", "\"use strict\"; const T = Object.freeze([1, 2, 3]); const N = 5; module.exports = { T, N };", "N,T")]
   [TestCase("m.mjs", "export const T = [1, 2, 3]; export const N = 5;", "N,T")]
   [TestCase("m.js", Umd, "B,S")]
+  [TestCase("m.mjs", "export const T = Object.freeze([1, 2]);", "T")]
   [TestCase("m.js", "\"use strict\"; const N = 5; module.exports = { N };", "N")]
   [TestCase("m.mjs", "export const N = 5;", "N")]
   [TestCase("m.js", "\"use strict\"; exports.K = [7, 8];", "K")]

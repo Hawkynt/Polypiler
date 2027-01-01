@@ -57,7 +57,10 @@ public sealed class CppListStoreTests {
 
   private static string Text(params IrStmt[] body) => BodyOf(new("M", [F(body)]));
 
-  private static void Settled(string text) => Assert.That(text, Does.Not.Contain("push_back(").And.Contain("ply_at(x, i) = 9"));
+  private static void Settled(string text) => Assert.That(text, Does.Not.Contain("push_back(").And.Contain("x[i] = 9").And.Not.Contain("ply_at(x, i) = 9"));
+
+  /// <summary>The write needs no append, but its index may be below zero.</summary>
+  private static void Below(string text) => Assert.That(text, Does.Not.Contain("push_back(").And.Contain("ply_at(x, i) = 9"));
 
   private static void Tested(string text) => Assert.That(text, Does.Contain("push_back(").And.Contain(Test));
 
@@ -82,9 +85,9 @@ public sealed class CppListStoreTests {
     var bound = Text(Read(R(X), R(N)), new IrDeclare(T, new IrBind(K, Num(3))), Write(R(X), R(N), R(T)));
     var assigned = Text(new IrDeclare(T, value), Write(R(X), R(I), R(T)), new IrAssign(T, Num(1)));
     Assert.Multiple(() => {
-      Assert.That(again, Does.Contain("ply_at(x, i) = t;\n").And.Not.Contain("push_back("));
-      Assert.That(bound, Does.Contain("ply_at(x, n) = t;\n").And.Not.Contain("push_back("));
-      Assert.That(assigned, Does.Contain("ply_at(x, i) = t;\n").And.Not.Contain("push_back("));
+      Assert.That(again, Does.Contain("x[i] = t;\n").And.Not.Contain("push_back("));
+      Assert.That(bound, Does.Contain("x[n] = t;\n").And.Not.Contain("push_back("));
+      Assert.That(assigned, Does.Contain("x[i] = t;\n").And.Not.Contain("push_back("));
     });
   }
 
@@ -103,13 +106,13 @@ public sealed class CppListStoreTests {
     IrStmt Unless(IrExpr condition) => new IrIf(condition, Block(new IrReturn(Num(0))), null);
     var positive = Bin(IrBinaryOp.Greater, R(N), Num(0));
     Assert.Multiple(() => {
-      Settled(Text(If(Bin(IrBinaryOp.Less, index, count))));
-      Settled(Text(If(Bin(IrBinaryOp.Greater, count, index))));
-      Settled(Text(If(new IrUnary(IrUnaryOp.LogicalNot, Bin(IrBinaryOp.LessOrEqual, count, index)))));
-      Settled(Text(If(Bin(IrBinaryOp.LogicalAnd, Bin(IrBinaryOp.Less, index, count), positive))));
-      Settled(Text(Unless(Bin(IrBinaryOp.GreaterOrEqual, index, count)), Write()));
-      Settled(Text(Unless(Bin(IrBinaryOp.LogicalOr, positive, Bin(IrBinaryOp.GreaterOrEqual, index, count))), Write()));
-      Settled(Text(new IrWhile(Bin(IrBinaryOp.Less, index, count), Block(Write(), new IrAssign(I, Bin(IrBinaryOp.Add, R(I), Num(1)))))));
+      Below(Text(If(Bin(IrBinaryOp.Less, index, count))));
+      Below(Text(If(Bin(IrBinaryOp.Greater, count, index))));
+      Below(Text(If(new IrUnary(IrUnaryOp.LogicalNot, Bin(IrBinaryOp.LessOrEqual, count, index)))));
+      Below(Text(If(Bin(IrBinaryOp.LogicalAnd, Bin(IrBinaryOp.Less, index, count), positive))));
+      Below(Text(Unless(Bin(IrBinaryOp.GreaterOrEqual, index, count)), Write()));
+      Below(Text(Unless(Bin(IrBinaryOp.LogicalOr, positive, Bin(IrBinaryOp.GreaterOrEqual, index, count))), Write()));
+      Below(Text(new IrWhile(Bin(IrBinaryOp.Less, index, count), Block(Write(), new IrAssign(I, Bin(IrBinaryOp.Add, R(I), Num(1)))))));
       Tested(Text(If(Bin(IrBinaryOp.LessOrEqual, index, count))));
       Tested(Text(If(Bin(IrBinaryOp.GreaterOrEqual, count, index))));
       Tested(Text(If(Bin(IrBinaryOp.Equal, count, index))));
@@ -130,8 +133,8 @@ public sealed class CppListStoreTests {
     IrExpr Low(IrExpr index) => Bin(IrBinaryOp.And, index, Num(3));
     var deep = Enumerable.Range(0, 8).Aggregate((IrExpr)R(I), (index, _) => Bin(IrBinaryOp.Add, index, Num(1)));
     Assert.Multiple(() => {
-      Assert.That(Text(Read(R(X), Low(R(I))), new IrDeclare(T, Low(R(I))), Write(R(X), R(T), Num(9))), Does.Contain("ply_at(x, i & 3) = 9").And.Not.Contain("push_back("));
-      Assert.That(Text(Read(R(X), Low(R(I))), new IrAssign(N, Low(R(I))), Write(R(X), R(N), Num(9))), Does.Contain("ply_at(x, n) = 9").And.Not.Contain("push_back("));
+      Assert.That(Text(Read(R(X), Low(R(I))), new IrDeclare(T, Low(R(I))), Write(R(X), R(T), Num(9))), Does.Contain("x[i & 3] = 9").And.Not.Contain("push_back("));
+      Assert.That(Text(Read(R(X), Low(R(I))), new IrAssign(N, Low(R(I))), Write(R(X), R(N), Num(9))), Does.Contain("x[n] = 9").And.Not.Contain("push_back("));
       Tested(Text(Read(R(X), Low(R(I))), Write(R(X), Low(R(N)), Num(9))));
       Tested(Text(Read(R(X), deep), Write(R(X), deep, Num(9))));
       Tested(Text(Read(R(X), Get(R(X), Num(0))), Write(R(X), Get(R(X), Num(0)), Num(9))));
@@ -188,7 +191,7 @@ public sealed class CppListStoreTests {
     string Global(params IrStmt[] body) => BodyOf(new("M", [F(body), replaces]) { Globals = [global] });
     var write = Write(held, R(I), Num(9));
     Assert.Multiple(() => {
-      Assert.That(Global(Read(held, R(I)), write), Does.Contain("ply_at(ply_g_g, i) = 9").And.Not.Contain("push_back("));
+      Assert.That(Global(Read(held, R(I)), write), Does.Contain("ply_g_g[i] = 9").And.Not.Contain("push_back("));
       Tested(Global(Read(held, R(I)), new IrGlobalAssign(global, R(X)), write));
       Tested(Global(Read(held, R(I)), new IrExprStmt(new IrCall("replaces", IrType.Void, [])), write));
     });
@@ -207,7 +210,7 @@ public sealed class CppListStoreTests {
     string Field(params IrStmt[] body) => BodyOf(new("M", [Function("f", IrType.I32, [b, X, I, K, N], [.. body, new IrReturn(R(K))]), stores]) { Types = [box] });
     IrStmt[] write = [new IrDeclare(t, held), Write(R(t), R(I), Num(9))];
     Assert.Multiple(() => {
-      Assert.That(Field([Read(held, R(I)), .. write]), Does.Contain("ply_at(*b.words, i) = 9").And.Not.Contain("push_back("));
+      Assert.That(Field([Read(held, R(I)), .. write]), Does.Contain("(*b.words)[i] = 9").And.Not.Contain("push_back("));
       Assert.That(Field([Read(held, R(I)), new IrFieldStore(R(b), other, made), .. write]), Does.Not.Contain("push_back("));
       Tested(Field([Read(held, R(I)), new IrFieldStore(R(b), field, made), .. write]));
       Tested(Field([Read(held, R(I)), new IrExprStmt(new IrCall("stores", IrType.Void, [R(b)])), .. write]));
@@ -253,7 +256,7 @@ public sealed class CppListStoreTests {
       Settled(Text(new IrAssign(K, new IrBlockValue(Block(Read(R(X), R(I)), Write()), R(K)))));
       Tested(Optional(new IrCoalesce(R(maybe), Get(R(X), R(I)))));
       Settled(Optional(Bin(IrBinaryOp.Add, Get(R(X), R(I)), new IrCoalesce(R(maybe), Num(1)))));
-      Assert.That(Text(new IrDeclare(closure, lambda), new IrAssign(K, new IrInvoke(IrType.I32, R(closure), []))), Does.Contain("ply_at(y, 0) = 9").And.Not.Contain("push_back("));
+      Assert.That(Text(new IrDeclare(closure, lambda), new IrAssign(K, new IrInvoke(IrType.I32, R(closure), []))), Does.Contain("y[0] = 9").And.Not.Contain("push_back("));
       Tested(Text(Read(R(X), R(I)), new IrWriteLine(new IrStrConst("k")), Write()));
     });
   }
@@ -302,7 +305,7 @@ public sealed class CppListStoreTests {
     var fill = new IrWhile(Bin(IrBinaryOp.Less, Count(R(X)), R(I)), Block(Do(IrCollectionOp.ListAdd, R(X), Num(0))));
     var text = Text(Read(R(X), R(I)), fill, write! with { Else = Block(past) });
     Assert.Multiple(() => {
-      Assert.That(text, Is.EqualTo("k = ply_at(x, i);\nply_at(x, i) = 9;\nreturn k;"));
+      Assert.That(text, Is.EqualTo("k = ply_at(x, i);\nx[i] = 9;\nreturn k;"));
       Assert.That(Text(fill, write with { Else = Block(past) }), Does.Contain("while ").And.Contain(Test));
       Assert.That(Text(set, new IrIf(Bin(IrBinaryOp.Equal, R(I), Count(R(X))), Block(new IrReturn(Num(5))), null)), Is.EqualTo("ply_at(x, i) = 9;\nreturn k;"));
       Assert.That(Text(set, write with { Else = Block(new IrDeclare(T, R(N)), new IrAssign(K, R(T))) }), Does.Not.Contain("push_back(").And.Contain("k = t"));

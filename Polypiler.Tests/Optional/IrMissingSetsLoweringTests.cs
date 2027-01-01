@@ -206,22 +206,21 @@ public sealed class IrMissingSetsLoweringTests {
   }
 
   /// <summary>
-  /// A backend that writes neither form is given the set as a variant (#2029, step 2c): VBScript writes
-  /// it; Go, which writes no variant, refuses the variant by name, exit code 3, and writes nothing.
+  /// A backend that writes neither form is given the set as a variant (#2029, step 2c): VBScript and Go write
+  /// it.
   /// </summary>
-  [TestCase("vbscript", 0, "")]
-  [TestCase("javascript", 0, "")]
-  [TestCase("go", 3, "polypiler: error PLY2150: type 'variant' has no Go representation")]
-  public void ABackendWithoutTheSet_IsGivenAVariant(string backend, int exit, string error) {
+  [TestCase("vbscript")]
+  [TestCase("javascript")]
+  [TestCase("go")]
+  public void ABackendWithoutTheSet_IsGivenAVariant(string backend) {
     var directory = Path.Combine(Path.GetTempPath(), "polypiler-" + Guid.NewGuid().ToString("N"));
     try {
       using var output = new StringWriter();
       using var errors = new StringWriter();
       var options = new Dictionary<string, string> { ["--to"] = backend, ["--output"] = directory };
-      Assert.That(TranslateCommand.Emit(Visual(), options, output, errors), Is.EqualTo(exit), errors.ToString());
-      Assert.That(errors.ToString(), exit == 0 ? Is.Empty : Does.Contain(error));
-      Assert.That(errors.ToString(), Does.Not.Contain("PLY0103"));
-      Assert.That(Directory.Exists(directory), Is.EqualTo(exit == 0));
+      Assert.That(TranslateCommand.Emit(Visual(), options, output, errors), Is.Zero, errors.ToString());
+      Assert.That(errors.ToString(), Is.Empty);
+      Assert.That(Directory.Exists(directory), Is.True);
     } finally {
       if (Directory.Exists(directory))
         Directory.Delete(directory, true);

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.ExceptionServices;
 
 namespace Polypiler.Core.IR;
 
@@ -114,9 +115,7 @@ public static partial class IrInterpreter {
     var globals = new Dictionary<IrGlobal, object>(ReferenceEqualityComparer.Instance);
     var machine = new Machine(program, globals, standardOutput) { Host = host };
     foreach (var global in module.Globals)
-      globals[global] = global.Initializer is { } initializer ? machine.Initial(initializer)
-        : global.Type.IsObject || global.Type.IsCollection ? NullReference.Value
-        : Constant(global.Type, 0);
+      globals[global] = Initial(program, machine, global);
 
     // The statements of the module run once, when it is loaded, after its globals have their values.
     if (module.Initializer is { } start)
@@ -125,7 +124,34 @@ public static partial class IrInterpreter {
     return new IrModuleInstance(module, (function, arguments) => Call(program, globals, module, function, arguments, standardOutput: standardOutput, host: host));
   }
 
+  /// <summary>The value a global has when the module is loaded: the one its initializer computes, the mark of an instance not made yet, or the default of its type.</summary>
+  private static object Initial(Program program, Machine machine, IrGlobal global)
+    => program.Instances.ContainsKey(global) ? Unmade.Value
+      : global.Initializer is { } initializer ? machine.Initial(initializer)
+      : global.Type.IsObject || global.Type.IsCollection ? NullReference.Value
+      : Constant(global.Type, 0);
+
+  /// <summary>What the global of the one instance of a class holds before the instance is made, or once its constructor threw (<see cref="IrInstances"/>).</summary>
+  /// <param name="Failure">What the constructor threw, which every later read throws again; <see langword="null"/> before it ran.</param>
+  private sealed record Unmade(ExceptionDispatchInfo? Failure) {
+
+    public static Unmade Value { get; } = new((ExceptionDispatchInfo?)null);
+
+  }
+
   private sealed partial class Machine {
+
+    /// <summary>Makes the instance of a class where its global is first read; the constructor itself still finds none.</summary>
+    private object Made(IrGlobal global, Unmade unmade) {
+      unmade.Failure?.Throw();
+      globals[global] = NullReference.Value;
+      try {
+        return globals[global] = this.Evaluate(program.Instances[global], new Frame());
+      } catch (IrException thrown) {
+        globals[global] = new Unmade(ExceptionDispatchInfo.Capture(thrown));
+        throw;
+      }
+    }
 
     /// <summary>The value of the initializer of a global, which reads no variable.</summary>
     public object Initial(IrExpr initializer) => this.Evaluate(initializer, new Frame());

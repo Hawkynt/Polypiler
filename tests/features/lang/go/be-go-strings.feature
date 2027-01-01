@@ -1,7 +1,8 @@
 @EndToEnd @Layer.go
 Feature: Go backend: strings made of code units and regular-expression tests
   A Go string holds UTF-8: a substring is counted in UTF-16 code units and cut at a byte, half of a
-  surrogate pair has no form, and Go's regexp matches code points. Node gave the values.
+  surrogate pair has no form, and Go's regexp matches code points, so a pattern of such halves
+  tests a text that has each as a character of its own. Node gave the values.
 
   Scenario Outline: Substrings, repeats, code units, the order and patterns give what node gives
     Given the JavaScript functions that make strings and test patterns
@@ -50,7 +51,18 @@ Feature: Go backend: strings made of code units and regular-expression tests
     Then F of "a😀" at 1 panics with "half of a surrogate pair"
     And F of "a😀" at 2 panics with "half of a surrogate pair"
 
-  Scenario: A pattern that can match half of a surrogate pair is refused
-    Given a function that tests its parameter with the pattern "^.{2}$"
+  Scenario Outline: Patterns that match halves of surrogate pairs give what node gives
+    Given the JavaScript functions that test patterns of halves of surrogate pairs
+    When they are translated to Go for "<profile>"
+    Then every call gives what node gives
+    And the package contains "MatchString(plySplitPairs(s))"
+
+    Examples:
+      | profile |
+      | go1.18  |
+      | go1.27  |
+
+  Scenario: A pattern that repeats a part too often is refused
+    Given a function that tests its parameter with the pattern "a{1001}"
     When it is checked for Go
     Then it is refused with "PLY2151"

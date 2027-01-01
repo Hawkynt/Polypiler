@@ -40,6 +40,9 @@ internal sealed partial class Lowering {
       if ((type.Element ?? type).IsStruct)
         throw this.Unsupported(global.Declaration, $"an object in the variable {global.Name} of the module");
 
+      if (this.IsInternal(type))
+        global.IsExported = false;
+
       // A string declared without a value would start as undefined, which no string of the IR is.
       if (type.IsString && global.Initializer is null)
         throw this.Unsupported(global.Declaration, $"a string in the variable {global.Name} of the module without an initializer");
@@ -96,6 +99,13 @@ internal sealed partial class Lowering {
       diagnostics.Add(refusal.Diagnostic);
     }
   }
+
+  /// <summary>
+  /// Whether an importer would read a value of a type as the translation holds it, not as the source gives it (#3783): a tagged value of several
+  /// types, and a row of a table of tuples, an object of a class the source has not (#2843). Such a variable is not exported.
+  /// </summary>
+  private bool IsInternal(IrType type)
+    => type.IsVariant || type.ClassType is { } row && types.Classes.Values.Any(owner => owner.IsMade && owner.Ir == row) || type.Element is { } element && this.IsInternal(element);
 
   /// <summary>
   /// How an exported variable is handed out (#3783): a const, which nothing assigns again, read-only, so that a target names and writes it as
@@ -176,6 +186,10 @@ internal sealed partial class Lowering {
   /// <summary>Refuses an initializer that calls a function that reads or writes a variable of the module.</summary>
   public Diagnostic Impure(Node initializer, string function)
     => this.Unsupported(initializer, $"an initializer that calls {function}, which reads or writes a variable of the module").Diagnostic;
+
+  /// <summary>Refuses an initializer that runs a function that uses a class the module declares after the variable (#3839).</summary>
+  public Diagnostic UsedEarly(Node initializer, string owner, string name)
+    => this.Unsupported(initializer, $"a use of {owner}, a class the module declares after {name}").Diagnostic;
 
 }
 

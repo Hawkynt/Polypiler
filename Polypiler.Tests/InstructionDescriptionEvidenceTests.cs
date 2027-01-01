@@ -26,8 +26,14 @@ public sealed class InstructionDescriptionEvidenceTests {
     Assert.That(Agrees(row), Is.True, string.Join(" ", row));
   }
 
+  /// <summary>The modes the NMOS table uses; the experiment did not cover the three of the 65C02 (#1029), which its decoder tests check.</summary>
+  private static AddressingMode[] NmosModes() => [.. OpcodeTable.Documented.Select(info => info.Mode).Distinct().Order()];
+
   [Test]
-  public void EveryAddressingMode_HasAnAgreeingOpcode([Values] AddressingMode mode) {
+  public void NmosModes_AreThirteen() => Assert.That(NmosModes(), Has.Length.EqualTo(13));
+
+  [TestCaseSource(nameof(NmosModes))]
+  public void EveryAddressingMode_HasAnAgreeingOpcode(AddressingMode mode) {
     var name = char.ToLowerInvariant(mode.ToString()[0]) + mode.ToString()[1..];
     Assert.That(Rows().Where(row => row[2] == name).Any(Agrees), Is.True, name);
   }

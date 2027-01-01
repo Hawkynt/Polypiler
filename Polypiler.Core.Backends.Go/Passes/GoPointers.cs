@@ -120,7 +120,7 @@ internal sealed partial class GoPointers {
       this.Place(scope);
   }
 
-  private static bool Tells(IrClassType type) => IrExceptionClass.IndexOutOfRangeException.DerivesFrom(type) != IrExceptionClass.NullReferenceException.DerivesFrom(type);
+  internal static bool Tells(IrClassType type) => IrExceptionClass.IndexOutOfRangeException.DerivesFrom(type) != IrExceptionClass.NullReferenceException.DerivesFrom(type);
 
   /// <summary>The module with its pointers written as slices and positions; as it is without pointers, and where one of them has no such form.</summary>
   /// <param name="module">The module.</param>

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using Polypiler.Backends.Testing;
+using Polypiler.Core.Backends.Go;
 using Polypiler.Core.Frontends.JavaScript;
 using Polypiler.Core.IR;
 using Polypiler.Prototype.Testing;
@@ -77,8 +78,11 @@ public sealed class GoInitializerSteps {
   public void Refused(string code) => Assert.That(this._translation!.Problems, Has.Some.Contains(code));
 
   [When("^it is translated to Go$")]
-  public void Translate() {
-    this._translation = GoFixtures.Translate(this._module!);
+  public void Translate() => this.Translate(GoProfile.Default.ToString());
+
+  [When("^it is translated to Go for \"(.*)\"$")]
+  public void Translate(string profile) {
+    this._translation = GoFixtures.Translate(this._module!, GoProfile.Parse(profile));
     Assert.That(this._translation.Problems, Is.Empty);
   }
 
@@ -89,6 +93,21 @@ public sealed class GoInitializerSteps {
 
   [Then("^the package does not contain \"(.*)\"$")]
   public void DoesNotContain(string text) => Assert.That(this.Text, Does.Not.Contain(text));
+
+  /// <summary>The calls the compiler reports as inlined (#3958).</summary>
+  [Then("^the go compiler inlines the calls of \"(.*)\"$")]
+  public void Inlines(string function) => Assert.That(this.Inlined(), Does.Contain(function));
+
+  [Then("^the go compiler does not inline the calls of \"(.*)\"$")]
+  public void DoesNotInline(string function) {
+    Assert.That(this.Text, Does.Contain($"return {function}("));
+    Assert.That(this.Inlined(), Is.Not.Empty.And.No.Member(function));
+  }
+
+  private IReadOnlyList<string> Inlined() {
+    new RequiresToolchainAttribute("go").Check(Environment.GetEnvironmentVariable(ToolchainLocator.RequireVariable));
+    return GoDriver.Inlined(this._translation!.Files!);
+  }
 
   [Then("^\"(.*)\" of nothing is (\\d+)$")]
   public void Gives(string function, string value) => this.Runs([new(function, [])], [value]);

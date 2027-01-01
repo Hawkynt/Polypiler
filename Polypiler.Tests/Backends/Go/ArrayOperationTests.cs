@@ -52,7 +52,7 @@ public sealed class ArrayOperationTests {
     var store = new IrFunction("put", false, IrType.I32, [_d], [], new IrBlock([
       new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.StoreLittle, IrType.Void, [R(_d), I(0), R(_u)])), new IrReturn(I(1))])) { Parameters = [_d, _u] };
     var sum = new IrBinary(IrBinaryOp.Add, new IrIntrinsic(IrIntrinsicOp.LoadLittle, IrType.I32, [R(_d), I(0)]), new IrCall("put", IrType.I32, [R(_d), R(_u)]));
-    Assert.That(Emit(new IrModule("M", [store, Function("f", IrType.I32, [_d, _u], new IrReturn(sum))])), Does.Contain("t := int32(binary.LittleEndian.Uint32(d))\n\treturn t + put(d, u)"));
+    Assert.That(Emit(new IrModule("M", [store, Function("f", IrType.I32, [_d, _u], new IrReturn(sum))])), Does.Contain("return int32(binary.LittleEndian.Uint32(d)) + put(d, u)"));
   }
 
   [Test]
