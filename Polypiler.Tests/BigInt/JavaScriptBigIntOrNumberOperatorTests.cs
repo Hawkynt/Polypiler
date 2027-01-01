@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Threading;
 using NUnit.Framework;
 using Polypiler.Backends.Testing;
 using Polypiler.Cli;
@@ -177,6 +178,9 @@ public sealed class JavaScriptBigIntOrNumberOperatorTests {
 
   private static readonly Lazy<GeneratedCSharp> _compiled = new(() => GeneratedCSharp.Compile(Translated("csharp"), false));
 
+  /// <summary>One call at a time: the cases run side by side, and <c>g</c> and <c>C.s</c> are static fields of the one assembly they share (#4813).</summary>
+  private static readonly Lock _calls = new();
+
   /// <summary>What the command writes, with every pass of the optimizer.</summary>
   private static string Translated(string target) {
     var folder = Path.Combine(Path.GetTempPath(), "polypiler-bigornumber-" + Guid.NewGuid().ToString("N"));
@@ -211,9 +215,11 @@ public sealed class JavaScriptBigIntOrNumberOperatorTests {
 
   [TestCaseSource(nameof(Cases)), Category("Slow")]
   public void CSharp_GivesNodesValue(string function, int n, string node) {
+    var method = _compiled.Value.Method(function);
     string result;
     try {
-      result = (string)_compiled.Value.Method(function).Invoke(null, [(double)n])!;
+      lock (_calls)
+        result = (string)method.Invoke(null, [(double)n])!;
     } catch (TargetInvocationException exception) {
       result = exception.InnerException is ArithmeticException ? "RangeError" : exception.InnerException is NullReferenceException thrown ? "TypeError: " + thrown.Message : exception.ToString();
     }

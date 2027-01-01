@@ -799,7 +799,8 @@ a chain `a = b = null` gives each place the null of its type,
 and the value of a store of `null` is `null` where a place or a test takes it (#3711);
 a field declared without a value reads `undefined`,
 and a class of its own without a constructor gets the empty one (#2375),
-as does a field that code the constructor runs reads before the constructor assigns it (#3432);
+as does a field that code the constructor runs reads before the constructor assigns it (#3432),
+or that the constructor may end without (#3449);
 a table of strings written as `+` of literals is a constant,
 and a top-level `const` may read an element or the count of a list computed before it (#2377);
 a top-level `var` or `let` made with `new` that no function names is made by the module's initializer (#2506);
