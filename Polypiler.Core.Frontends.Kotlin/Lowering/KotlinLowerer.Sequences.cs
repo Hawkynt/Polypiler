@@ -31,10 +31,19 @@ internal sealed partial class KotlinLowerer {
     if (!_sequenceEnds.Contains(member.Name) || call.Arguments.Count > 0 && call.Trailing is not null)
       return null;
 
+    if (call is { Trailing: null, Arguments: [not KLambda] } && this.StepLambda(call) is { } calling)
+      call = call with { Arguments = [calling] };
+
     var steps = new List<(string Name, KLambda Lambda)>();
     var source = member.Receiver;
-    while (source is KCall { Callee: KMember { Safe: false } inner } step && _sequenceSteps.Contains(inner.Name) && LambdaOf(step) is { } lambda && step.Arguments.Count == (step.Trailing is null ? 1 : 0)) {
-      steps.Insert(0, (inner.Name, lambda));
+    while (source is KCall { Callee: KMember { Safe: false } inner } step) {
+      if (InstanceFilter(inner, step) is { } instances)
+        steps.Insert(0, ("mapNotNull", instances));
+      else if (_sequenceSteps.Contains(inner.Name) && step.Arguments.Count == (step.Trailing is null ? 1 : 0) && this.StepLambda(step) is { } lambda)
+        steps.Insert(0, (inner.Name, lambda));
+      else
+        break;
+
       source = inner.Receiver;
     }
 

@@ -500,6 +500,18 @@ internal sealed partial class KotlinLowerer {
     if (call.Trailing is null && call.Arguments.LastOrDefault() is KReference { Name: not "class" } reference && _higherOrder.Contains(member.Name))
       call = call with { Arguments = [.. call.Arguments.SkipLast(1), this.ReferenceLambda(reference, null).Lambda] };
 
+    // A function value there is the lambda that calls it: list.any(test) (#4868). A safe call evaluates it where its receiver is not null alone.
+    if (_higherOrder.Contains(member.Name) && call.Trailing is null && call.Arguments is [.., var given] && this.FunctionTypeOf(given) is { } function && !this.IsDeclared(member)) {
+      if (member.Safe)
+        return this.Safe(member.Receiver, receiver => call with { Callee = member with { Receiver = receiver, Safe = false } }, expected);
+
+      call = this.WithFunctionValue(member, call, function);
+      member = (KMember)call.Callee;
+    }
+
+    if (InstanceFilter(member, call) is { } instances && !this.IsDeclared(member))
+      return this.Looping(member with { Name = "mapNotNull" }, call with { Callee = member with { Name = "mapNotNull" }, Trailing = instances, TypeArguments = [] }, instances, [], expected);
+
     // joinToString without a transform joins the elements as they are: the lambda { it } (#2698).
     if (member.Name == "joinToString" && call.Trailing is null && call.Arguments.Count <= 1 && call.Arguments.All(argument => argument is not (KLambda or KNamedArgument or KSpread)))
       call = call with { Trailing = new KLambda([], [new KExpressionStatement(new KName("it") { At = call.At }) { At = call.At }]) { At = call.At } };
@@ -537,6 +549,8 @@ internal sealed partial class KotlinLowerer {
         return this.Grouping(member, call, selector, lambda, expected);
       case "groupBy" or "associateBy" when others is [KReference { Name: not "class" } selector]:
         return this.Grouping(member, call, this.ReferenceLambda(selector, null).Lambda, lambda, expected);
+      case "groupBy" or "associateBy" when others is [var key] && this.IsSettled(key) && this.FunctionTypeOf(key) is { } signature:
+        return this.Grouping(member, call, this.Calling(key, signature, false), lambda, expected);
       default:
         return null;
     }
@@ -546,7 +560,8 @@ internal sealed partial class KotlinLowerer {
   private static readonly HashSet<string> _higherOrder = new(StringComparer.Ordinal) {
     "let", "also", "run", "apply", "takeIf", "takeUnless", "forEach", "forEachIndexed", "map", "mapIndexed", "filter", "filterNot", "any", "all", "none", "count",
     "sumOf", "firstOrNull", "lastOrNull", "first", "last", "indexOfFirst", "indexOfLast", "maxOf", "minOf", "maxByOrNull", "minByOrNull", "maxBy", "minBy", "fold", "joinToString",
-    "mapNotNull", "filterIndexed", "associateWith", "sortedBy", "sortedByDescending", "mapValues", "flatMap", "filterKeys", "filterValues", "associate", "groupBy", "associateBy", "distinctBy"
+    "mapNotNull", "filterIndexed", "associateWith", "sortedBy", "sortedByDescending", "mapValues", "flatMap", "filterKeys", "filterValues", "associate", "groupBy", "associateBy", "distinctBy",
+    "minOfOrNull", "maxOfOrNull", "firstNotNullOfOrNull"
   };
 
   /// <summary>

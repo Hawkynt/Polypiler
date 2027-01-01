@@ -220,6 +220,12 @@ internal sealed partial class KotlinLowerer {
         return Held(new IrConditional(new IrBinary(IrBinaryOp.Equal, Size(array), Integer(0)),
           new IrThrowExpression(element, this.NewException(IrExceptionClass.KeyNotFoundException, "Array is empty.")), new IrArrayLoad(array, at)));
       }
+      case ("firstOrNull" or "lastOrNull", 0) when call.Trailing is null: {
+        var result = Nullable(element, call);
+        var array = this.Once(receiver, "array");
+        IrExpr at = name == "firstOrNull" ? Integer(0) : new IrBinary(IrBinaryOp.Subtract, Size(array), Integer(1));
+        return Held(new IrConditional(new IrBinary(IrBinaryOp.Equal, Size(array), Integer(0)), new IrNone(result), AsNullable(new IrArrayLoad(array, at), result)));
+      }
       case ("contentHashCode", 0) when element.IsFloat && call.Trailing is null:
         return new IrCall(this.ArrayContentHash(type), IrType.I32, [receiver]);
       case ("single", 0) when call.Trailing is null: {
