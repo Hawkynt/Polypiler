@@ -321,6 +321,24 @@ processor. So an unsigned number divided by a constant is written without the li
 other constant below 2<sup>31</sup> is a division of `long`, `(int)((x & 0xFFFFFFFFL) % 65521)`. A larger constant, and
 one of `u64` that is no power of two, stays with the library.
 
+A remainder by a constant `c` takes no division where the dividend is small and never negative
+([#4748](https://github.com/Hawkynt/Polypiler/issues/4748)). In `a = (a + data[i]) % 255` the sum is at most 509, so that
+one subtraction gives the remainder:
+
+| Largest dividend | Written |
+| --- | --- |
+| below `c` | the dividend |
+| any, `c` a power of two | `x & (c - 1)` |
+| below `2c` | `x >= c ? x - c : x` |
+| below `3c` | the same twice |
+| of 64 bits, below 2<sup>63</sup> | `lrem`, for `u64` too |
+
+HotSpot multiplies twice, shifts and corrects the sign for `x % 255`, and in a checksum every byte waits for the sum before
+it: Fletcher-16 takes 1.4 ns a byte this way and 5.0 ns with `irem` (jdk 27). `JvmDividends` asks the range analysis what
+holds in front of the statement, so `a += v; a %= 65521;` counts as well. It knows nothing of the condition of a loop, the
+filter of a handler, a statement that writes a variable inside of an expression, a variable a closure or a pointer leads
+to, and the body of a closure that captures.
+
 A `u8` local in a slot holds 0 to 255 and is loaded without a mask. A parameter, an element, a field, a
 result and a local other code writes too have the bound of their type.
 
