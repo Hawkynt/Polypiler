@@ -42,11 +42,22 @@ public sealed class JavaScriptValuesOnlyModuleTests {
     Assert.That(Exported(result.Module), Is.EqualTo(names.Split(',')));
   }
 
+  /// <summary>Equivalence: a statement such a module runs as it loads is its initializer, no function of its own, and runs in the translation (#3710).</summary>
+  [TestCase("m.js", "\"use strict\"; const N = 5; console.log('loaded'); module.exports = { N };")]
+  [TestCase("m.mjs", "export const N = 5; console.log('loaded');")]
+  public void AModuleOfValuesThatRunsAStatement_KeepsBoth(string file, string source) {
+    var result = Import(file, source);
+    Assert.That(Errors(result), Is.Empty, string.Join("; ", result.Diagnostics));
+    Assert.That(Exported(result.Module!), Is.EqualTo(new[] { "N" }));
+    Assert.That(result.Module!.Functions.Select(function => function.Name), Is.EqualTo(new[] { result.Module.Initializer }));
+  }
+
   /// <summary>Error path: a file that hands out nothing, or only a name nothing declares, is refused by name and no empty module is written.</summary>
   [TestCase("m.js", "\"use strict\"; const T = [1, 2];")]
   [TestCase("m.mjs", "const T = [1, 2];")]
   [TestCase("m.js", "\"use strict\"; module.exports = { X };")]
   [TestCase("m.mjs", "")]
+  [TestCase("m.js", "\"use strict\"; const N = 5; console.log(String(N));")]
   public void AFileThatHandsOutNothing_IsRefused(string file, string source) {
     var result = Import(file, source);
     Assert.That(result.Module, Is.Null);
