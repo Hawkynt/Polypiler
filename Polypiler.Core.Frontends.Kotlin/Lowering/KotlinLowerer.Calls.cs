@@ -948,7 +948,8 @@ internal sealed partial class KotlinLowerer {
     var isChar = this.IsChar(receiver);
     var other = this.Value(this.Expression(argument, receiver.Type.IsEnum ? receiver.Type : null));
     // A variable the argument may change, or a value whose argument needed statements before it, is held first.
-    if (receiver is not IrConst && (this._pending.Count > before || receiver is IrLocalRef && !this.IsSettled(member.Receiver) && !OnlyReads(argument))) {
+    var changes = KotlinAstWalker.Descendants(argument).Select(pair => pair.Node).Prepend(argument).Any(node => node is KCall or KIf or KWhen or KTry or KPrefix { Operator: "++" or "--" } or KPostfix { Operator: "++" or "--" });
+    if (receiver is not IrConst && (this._pending.Count > before || receiver is IrLocalRef && !this.IsSettled(member.Receiver) && changes)) {
       var held = this.NewLocal("compared", receiver.Type);
       this._pending.Insert(before, new IrDeclare(held, receiver));
       receiver = Local(held);
