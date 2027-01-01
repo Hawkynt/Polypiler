@@ -249,6 +249,9 @@ internal enum FlowKind {
   /// <summary>The node is an assignment to an element of the array a field holds, the field <see cref="Flow.Source"/> reads (#2438).</summary>
   FieldElement,
 
+  /// <summary>The node steps an element of the array a field holds, the field <see cref="Flow.Source"/> reads (#4394).</summary>
+  FieldStepElement,
+
   /// <summary>The node is a <c>return</c>.</summary>
   Return,
 
@@ -422,7 +425,7 @@ internal sealed class FunctionModel(Candidate candidate) {
   /// <summary>The assignments of <c>null</c> another assignment takes its value from, <c>b = null</c> of <c>a = b = null</c>: their value is <c>null</c>, whatever the place holds (#3711).</summary>
   public HashSet<Node> NullLinks { get; } = [];
 
-  /// <summary>The type JSDoc states for the result, or <see langword="null"/>.</summary>
+  /// <summary>The type JSDoc states for the result, one for all methods of a slot, or <see langword="null"/>.</summary>
   public IrType? DeclaredResult { get; set; }
 
   /// <summary>

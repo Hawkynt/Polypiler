@@ -162,6 +162,7 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
     this.FindWritten(kotlin);
     this.FindSortedMapEscapes(kotlin);
     this.FindEarlierOperands(kotlin, []);
+    this.DeclareInitializerErrors(kotlin);
     this.LowerConstantsFirst(kotlin.Declarations);
     foreach (var declaration in kotlin.Declarations)
       if (((declaration as KClass)?.Name ?? (declaration as KObject)?.Name) is { } named)
@@ -543,7 +544,7 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
       var local = this.NewLocal(parameter.Name, signature.Parameters[index], declare: false);
       // A parameter declared Char is a character, whose distance to another is an Int (#2703).
       this.MarkChar(local, parameter.Type);
-      this.Scope.Add(parameter.Name, new Variable(local, false));
+      this.Scope.Add(parameter.Name, this.ConstructorVariable(local, signature.Kind == Callable.Constructor ? signature.Owner.Class?.Constructor?.ElementAtOrDefault(index) : null));
       own.Add(local);
     }
 

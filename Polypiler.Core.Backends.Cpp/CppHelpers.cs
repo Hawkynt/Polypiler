@@ -44,6 +44,8 @@ internal static partial class CppHelpers {
   public const string ByteSwap = "ply_byteswap";
   public const string LoadEndian = "ply_load_endian";
   public const string StoreEndian = "ply_store_endian";
+  public const string LoadView = "ply_load_view";
+  public const string StoreView = "ply_store_view";
   public const string NewArray = "ply_new_array";
 
   /// <summary>Makes an array of a length and a value for its elements.</summary>
@@ -133,7 +135,7 @@ internal static partial class CppHelpers {
     PostIncrement, PostDecrement, PreIncrement, PreDecrement,
     CheckedConv, FloatToInt, ToInt32, RoundHalfUp, NumberText, ParseIntEcma, DecimalEnd, DecimalValue, ParseRealEcma, ParseNumberEcma, ParseFloatEcma, NetNumber, ParseNet, ParseRealNet, FloatMin, FloatMax, Clamp, RoundDigits, IntAbs, FloatSign, IntSign,
     BitCast17, Rotl17, Rotr17, Clz17, Ctz17, PopCount17, ByteSwap, Pext, Pdep,
-    LoadEndian, StoreEndian, NewArray, FilledArray, FilledFrame, ArrayAt, ListItem, ArrayCopy, TableCopy, Append, AppendItems, AppendAll, Join,
+    LoadEndian, StoreEndian, LoadView, StoreView, NewArray, FilledArray, FilledFrame, ArrayAt, ListItem, ArrayCopy, TableCopy, Append, AppendItems, AppendAll, Join,
     Unwrap, NonNull, Deref, NonNullFn, Cast, UnionAs, AnyObject, ScopeGuard, ThrowingGuard, WhenAll,
     ViewOf, ViewSlice, ViewCopy, ViewTryCopy, ViewEqual, ViewReinterpret, ToVector, Fill,
     Pin, PtrLoad, PtrStore, PtrAdd,
@@ -141,7 +143,7 @@ internal static partial class CppHelpers {
     StrCompare, StrIndexOf, StrLastIndexOf, StrStartsWith, StrEndsWith,
     StrReplaceAll, StrReplaceFirst, StrSplit, StrJoin, StrTrim, StrPad,
     AllUnits, AnyUnit, RegexTest,
-    ListRemoveLast, ListRemoveLastRef, ListInsert, ListRemoveAt, ListTake, ListFront, ValueEquals, ListIndexOf, ListIndexOfEquals,
+    ListRemoveLast, ListRemoveLastRef, ListInsert, ListRemoveAt, ListTake, ListFront, Kept, ValueEquals, ListIndexOf, ListIndexOfEquals,
     GenericCompare, FormatFloat, ToFixed, FixedNet, ToRadix, Widen, ToUtf16, ToUtf8,
     HostRandom, HostSecureBytes, HostWallClock, HostMonotonicClock
   ];
@@ -159,6 +161,7 @@ internal static partial class CppHelpers {
     [Join] = JoinSpec,
     [ListTake] = ListTakeSpec,
     [ListFront] = ListFrontSpec,
+    [Kept] = KeptSpec,
     [Clamp] = ClampSpec,
     [RoundDigits] = RoundDigitsSpec,
 
@@ -749,18 +752,13 @@ internal static partial class CppHelpers {
       }
       """, ["<cstddef>", "<type_traits>"]),
 
+    // One address and constant indices: g++ and clang++ make one access of the bytes, with a swap for the other byte order (#4691).
     [LoadEndian] = new("""
-      template <typename T, bool Little, typename Buf>
-      T ply_load_endian(const Buf& buf, std::int32_t offset) {
-        if (offset < 0 || static_cast<std::size_t>(offset) + sizeof(T) > buf.size())
-          throw std::out_of_range("index out of range");
+      template <typename T, bool Little, std::size_t... I>
+      T ply_load_bytes(const std::uint8_t* from, std::index_sequence<I...>) {
         using U = std::conditional_t<sizeof(T) == 2, std::uint16_t,
                   std::conditional_t<sizeof(T) == 4, std::uint32_t, std::uint64_t>>;
-        U bits = 0;
-        for (std::size_t i = 0; i < sizeof(T); ++i) {
-          const std::size_t idx = static_cast<std::size_t>(offset) + (Little ? i : (sizeof(T) - 1 - i));
-          bits = static_cast<U>(bits | (static_cast<U>(buf[idx]) << (i * 8)));
-        }
+        const U bits = static_cast<U>((... | (static_cast<U>(from[I]) << ((Little ? I : sizeof(T) - 1 - I) * 8))));
         if constexpr (std::is_floating_point_v<T>) {
           T result{};
           std::memcpy(&result, &bits, sizeof(T));
@@ -769,9 +767,19 @@ internal static partial class CppHelpers {
           return static_cast<T>(bits);
         }
       }
-      """, ["<cstddef>", "<cstdint>", "<cstring>", "<stdexcept>", "<type_traits>"]),
+      template <typename T, bool Little, typename Buf>
+      T ply_load_endian(const Buf& buf, std::int32_t offset) {
+        if (offset < 0 || static_cast<std::size_t>(offset) + sizeof(T) > buf.size())
+          throw std::out_of_range("index out of range");
+        return ply_load_bytes<T, Little>(buf.data() + offset, std::make_index_sequence<sizeof(T)>{});
+      }
+      """, ["<cstddef>", "<cstdint>", "<cstring>", "<stdexcept>", "<type_traits>", "<utility>"]),
 
     [StoreEndian] = new("""
+      template <bool Little, typename U, std::size_t... I>
+      void ply_store_bytes(std::uint8_t* to, U bits, std::index_sequence<I...>) {
+        ((to[I] = static_cast<std::uint8_t>(bits >> ((Little ? I : sizeof(U) - 1 - I) * 8))), ...);
+      }
       template <typename T, bool Little, typename Buf>
       void ply_store_endian(Buf&& buf, std::int32_t offset, T value) {
         if (offset < 0 || static_cast<std::size_t>(offset) + sizeof(T) > buf.size())
@@ -783,12 +791,28 @@ internal static partial class CppHelpers {
           std::memcpy(&bits, &value, sizeof(T));
         else
           bits = static_cast<U>(value);
-        for (std::size_t i = 0; i < sizeof(T); ++i) {
-          const std::size_t idx = static_cast<std::size_t>(offset) + (Little ? i : (sizeof(T) - 1 - i));
-          buf[idx] = static_cast<std::uint8_t>((bits >> (i * 8)) & U{0xFF});
-        }
+        ply_store_bytes<Little>(buf.data() + offset, bits, std::make_index_sequence<sizeof(T)>{});
       }
-      """, ["<cstddef>", "<cstdint>", "<cstring>", "<stdexcept>", "<type_traits>"]),
+      """, ["<cstddef>", "<cstdint>", "<cstring>", "<stdexcept>", "<type_traits>", "<utility>"]),
+
+    // An access outside of a view is an argument out of range, one outside of an array an index (#4694).
+    [LoadView] = new("""
+      template <typename T, bool Little, typename View>
+      T ply_load_view(const View& view, std::int32_t offset) {
+        if (offset < 0 || static_cast<std::size_t>(offset) + sizeof(T) > view.size())
+          throw std::out_of_range("slice out of range");
+        return ply_load_endian<T, Little>(view, offset);
+      }
+      """, ["<cstddef>", "<cstdint>", "<stdexcept>"]),
+
+    [StoreView] = new("""
+      template <typename T, bool Little, typename View>
+      void ply_store_view(const View& view, std::int32_t offset, T value) {
+        if (offset < 0 || static_cast<std::size_t>(offset) + sizeof(T) > view.size())
+          throw std::out_of_range("slice out of range");
+        ply_store_endian<T, Little>(view, offset, value);
+      }
+      """, ["<cstddef>", "<cstdint>", "<stdexcept>"]),
 
     [NewArray] = new("""
       template <typename T>

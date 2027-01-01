@@ -58,8 +58,12 @@ internal sealed partial class KotlinLowerer {
     var stores = values.Select((value, index) => (IrStmt)new IrFieldStore(new IrLocalRef(self), container.Fields[index], new IrLocalRef(value))).ToList();
     this._tupleConstructors.Add(new IrFunction(creator.Function, true, IrType.Void, [self, .. values], [], new IrBlock(stores)));
     this.Register(container);
+    this._libraryClasses.Add(container);
     return container;
   }
+
+  /// <summary>The classes of the module that stand for one of the library.</summary>
+  private readonly HashSet<Container> _libraryClasses = new(ReferenceEqualityComparer.Instance);
 
   private static KTypeRef TypeRef(string name, params KTypeRef[] arguments) => new(name, arguments, false);
 

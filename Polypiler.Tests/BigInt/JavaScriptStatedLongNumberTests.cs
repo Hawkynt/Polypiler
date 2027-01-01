@@ -164,14 +164,15 @@ public sealed class JavaScriptStatedLongNumberTests {
     Assert.That(IrInterpreter.Call(result.Module!, "g", []), Is.EqualTo("numberbigint55"));
   }
 
-  /// <summary>Exception: a field stated uint64 that a Number and a BigInt reach is refused as before; a string makes it a variant (#1593).</summary>
-  [TestCase("5n")]
-  public void BothKindsReachAStatedField_IsRefused(string other) {
-    var result = JavaScriptFrontend.Import("m.mjs", $$"""
-      class C { constructor() { /** @type {uint64} */ this.n = 0; } grow() { this.n = {{other}}; } }
-      export function g() { const c = new C(); c.grow(); return 1; }
+  /// <summary>A field stated uint64 that a Number and a BigInt reach is the union of both (#4394), as node gives "number0,bigint5,true"; a string makes it a variant (#1593).</summary>
+  [Test]
+  public void BothKindsReachAStatedField_MakeItTheirUnion() {
+    var result = JavaScriptFrontend.Import("m.mjs", """
+      class C { constructor() { /** @type {uint64} */ this.n = 0; } grow() { this.n = 5n; } }
+      export function g() { const c = new C(); const before = typeof c.n + String(c.n); c.grow(); return before + "," + typeof c.n + String(c.n) + "," + (c.n < 5.5); }
       """);
-    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("'n' holds both"), string.Join("; ", result.Diagnostics));
+    Assert.That(result.Diagnostics, Is.Empty, () => string.Join("; ", result.Diagnostics));
+    Assert.That(IrInterpreter.Call(result.Module!, "g", []), Is.EqualTo("number0,bigint5,true"));
   }
 
   /// <summary>A string that reaches a field stated uint64 makes it a variant, whose text is the string's, as node gives "x" (#1593).</summary>
