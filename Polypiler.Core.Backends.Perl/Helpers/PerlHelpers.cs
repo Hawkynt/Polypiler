@@ -82,7 +82,6 @@ internal static class PerlHelpers {
   public const string KeyedOrder = "_ply_keyed_order";
   public const string Keyed = "_ply_keyed";
   public const string KeyedAdd = "_ply_keyed_add";
-  public const string KeyedPut = "_ply_keyed_put";
   public const string KeyedRemove = "_ply_keyed_remove";
   public const string KeyedClear = "_ply_keyed_clear";
 
@@ -97,7 +96,7 @@ internal static class PerlHelpers {
     BigWrapAdd, BigWrapSubtract, BigWrapMultiply,
     BigDivide, BigShift, BigShiftLow, BigToInteger, FloatToBig, RoundHalfUp, FixedEcma, HostWrite, HostPlatform, HostSecure,
     HostMonotonicClock, HostWallClock,
-    FloatKey, ObjectKey, KeyedOrder, Keyed, KeyedAdd, KeyedPut, KeyedRemove, KeyedClear
+    FloatKey, ObjectKey, KeyedOrder, Keyed, KeyedAdd, KeyedRemove, KeyedClear
   ];
 
   public static IReadOnlyDictionary<string, string> Bodies { get; } = new Dictionary<string, string> {
@@ -475,8 +474,6 @@ internal static class PerlHelpers {
     [KeyedAdd] = """
       sub _ply_keyed_add {
           my ($map, $key, $value, $text) = @_;
-          $text = $key unless defined $text;
-          return 0 if exists $map->{$text};
           my $order = _ply_keyed_order($map);
           my ($keys, $slots, $free) = @$order;
           my $slot = @$free ? pop @$free : @$keys;
@@ -485,13 +482,6 @@ internal static class PerlHelpers {
           ++$order->[3];
           $map->{$text} = $value;
           return 1;
-      }
-      """,
-    [KeyedPut] = """
-      sub _ply_keyed_put {
-          my ($map, $key, $value, $text) = @_;
-          $map->{defined $text ? $text : $key} = $value unless _ply_keyed_add($map, $key, $value, $text);
-          return;
       }
       """,
     [KeyedRemove] = """

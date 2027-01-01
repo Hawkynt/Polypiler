@@ -230,8 +230,8 @@ the type may get shorter, also in a function that is called.
 A list is an array reference, a map and a set are hash references, `$m->{$k}`, read by perl's own subscript. perl
 keeps no order of a hash, so a type the module walks somewhere has a record of its order beside each hash (#4430):
 the keys as they were put in, by slot, the slot of each key's text, the freed slots and the number of insertions.
-Such a map is made by `_ply_keyed({})`, and only an insertion, a removal and a clear go through a helper; a map
-nothing walks stays a hash alone.
+Such a map is made by `_ply_keyed({})`, and only the insertion of a new key, a removal and a clear go through a
+helper; the value of a key that is there is written in place. A map nothing walks stays a hash alone.
 
 | IR | Perl |
 | --- | --- |

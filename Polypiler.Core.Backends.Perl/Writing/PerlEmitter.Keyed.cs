@@ -92,36 +92,29 @@ public static partial class PerlEmitter {
       if (collection.Op is IrCollectionOp.MapClear or IrCollectionOp.SetClear)
         return this.IsOrdered(type) ? $"{this.HelperCall(PerlHelpers.KeyedClear)}({map}, {(this._changedLiveTypes.Contains(type) ? 1 : 0)})" : $"%{{{Deref(map)}}} = ()";
 
+      var isOrdered = this.IsOrdered(type);
       var key = this.KeyText(type, args[1]);
-      if (this.IsOrdered(type)) {
-        // The helpers take the key as it was given, which a loop gives back, and its text where that is another.
-        var text = this.KeyText(type, "$_k");
-        string Insertion(string helper, string value) => text == "$_k"
-          ? $"{this.HelperCall(helper)}({map}, {args[1]}, {value})"
-          : $"do {{ my ($_m, $_k, $_v) = ({map}, {args[1]}, {value}); {this.HelperCall(helper)}($_m, $_k, $_v, {text}) }}";
-        switch (collection.Op) {
-          case IrCollectionOp.MapPut:
-            return Insertion(PerlHelpers.KeyedPut, args[2]);
-          case IrCollectionOp.MapAdd:
-            return $"({Insertion(PerlHelpers.KeyedAdd, args[2])} or die \"ContractViolation: duplicate key\\n\")";
-          case IrCollectionOp.MapTryAdd:
-            return Insertion(PerlHelpers.KeyedAdd, args[2]);
-          case IrCollectionOp.SetAdd:
-            return Insertion(PerlHelpers.KeyedAdd, "1");
-          case IrCollectionOp.MapRemove or IrCollectionOp.SetRemove:
-            return $"{this.HelperCall(PerlHelpers.KeyedRemove)}({map}, {key}, {(type.Order == MapOrder.SlotReuse ? 1 : 0)})";
-        }
-      }
+      if (isOrdered && (collection.Op is IrCollectionOp.MapRemove or IrCollectionOp.SetRemove))
+        return $"{this.HelperCall(PerlHelpers.KeyedRemove)}({map}, {key}, {(type.Order == MapOrder.SlotReuse ? 1 : 0)})";
 
+      // A new key of an ordered type goes through the helper, with its text where that is not the key itself; the value of one that is there is written in place.
+      var text = this.KeyText(type, "$_k");
+      var isOwnText = !isOrdered || text == "$_k";
+      string Taken(string value) => isOwnText
+        ? $"my ($_m, $_k, $_v) = ({map}, {(isOrdered ? args[1] : key)}, {value});"
+        : $"my ($_m, $_k, $_v) = ({map}, {args[1]}, {value}); my $_x = {text};";
+      var at = isOwnText ? "$_m->{$_k}" : "$_m->{$_x}";
+      var insertion = !isOrdered ? "do { $_m->{$_k} = $_v; 1 }" : $"{this.HelperCall(PerlHelpers.KeyedAdd)}($_m, $_k, $_v, {(isOwnText ? "$_k" : "$_x")})";
       return collection.Op switch {
         IrCollectionOp.MapGet => $"do {{ my ($_m, $_k) = ({map}, {key}); die \"KeyNotFound: missing key\\n\" unless exists $_m->{{$_k}}; $_m->{{$_k}} }}",
         IrCollectionOp.MapTryGet => $"do {{ my ($_m, $_k) = ({map}, {key}); exists $_m->{{$_k}} ? $_m->{{$_k}} : undef }}",
         IrCollectionOp.MapContainsKey or IrCollectionOp.SetContains => $"(exists(({map})->{{{key}}}) ? 1 : 0)",
-        IrCollectionOp.MapPut => $"(({map})->{{{key}}} = {args[2]})",
-        IrCollectionOp.MapAdd => $"do {{ my ($_m, $_k, $_v) = ({map}, {key}, {args[2]}); die \"ContractViolation: duplicate key\\n\" if exists $_m->{{$_k}}; $_m->{{$_k}} = $_v; }}",
-        IrCollectionOp.MapTryAdd => $"do {{ my ($_m, $_k, $_v) = ({map}, {key}, {args[2]}); exists $_m->{{$_k}} ? 0 : do {{ $_m->{{$_k}} = $_v; 1 }} }}",
+        IrCollectionOp.MapPut when !isOrdered => $"(({map})->{{{key}}} = {args[2]})",
+        IrCollectionOp.MapPut => $"do {{ {Taken(args[2])} if (exists {at}) {{ {at} = $_v; }} else {{ {insertion}; }} }}",
+        IrCollectionOp.MapAdd => $"do {{ {Taken(args[2])} die \"ContractViolation: duplicate key\\n\" if exists {at}; {(isOrdered ? insertion : "$_m->{$_k} = $_v")}; }}",
+        IrCollectionOp.MapTryAdd => $"do {{ {Taken(args[2])} exists {at} ? 0 : {insertion} }}",
         IrCollectionOp.MapRemove or IrCollectionOp.SetRemove => $"do {{ my ($_m, $_k) = ({map}, {key}); exists $_m->{{$_k}} ? do {{ delete $_m->{{$_k}}; 1 }} : 0 }}",
-        _ => $"do {{ my ($_s, $_k) = ({map}, {key}); exists $_s->{{$_k}} ? 0 : do {{ $_s->{{$_k}} = 1; 1 }} }}"
+        _ => $"do {{ {Taken("1")} exists {at} ? 0 : {insertion} }}"
       };
     }
 
