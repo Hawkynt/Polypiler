@@ -101,6 +101,10 @@ public static class PythonPrinter {
   private static void Statement(PyStatement statement, int level, StringBuilder text) {
     var pad = Pad(level);
     switch (statement) {
+      // A string that stands alone is the documentation of a function (PEP 257).
+      case PyExpressionStatement { Expression: PyString documentation }:
+        text.Append(pad).Append("\"\"").Append(Quote(documentation.Value)).Append("\"\"\n");
+        break;
       case PyExpressionStatement expression:
         text.Append(pad).Append(Expression(expression.Expression, Precedence.Yield, level)).Append('\n');
         break;

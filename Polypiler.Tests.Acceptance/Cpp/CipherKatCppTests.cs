@@ -137,6 +137,40 @@ public sealed class CipherKatCppTests {
     Assert.That((result.Stage, result.Passed, result.Failures), Is.EqualTo((KatStage.Ran, 3, new List<string>())), result.Reason);
   }
 
+  /// <summary>A name in UTF-16 is the recorded one up to U+00FF, the last unit a recorded name holds; the algorithm of any other is not found (#4078).</summary>
+  [TestCase("\u00E8", @"\350", 3)]
+  [TestCase("\u00FF", @"\377", 3)]
+  [TestCase("\u00E8", @"\u2013", 1)]
+  [RequiresToolchain("gcc")]
+  public void Algorithm_WithANameInUtf16_IsReached(string recorded, string given, int passed) {
+    var goldens = Path.Combine(this._work, "goldens", "checksum");
+    Directory.CreateDirectory(goldens);
+    var golden = File.ReadAllText(Path.Combine(Mini, "goldens", "checksum", "xorsum.kat.json"));
+    File.WriteAllText(Path.Combine(goldens, "xorsum.kat.json"), golden.Replace("\"XorSum-0\"", $"\"XorSum-{recorded}\"", StringComparison.Ordinal));
+    var result = this.Check(Path.GetDirectoryName(goldens)!, output => {
+      Replacing("xorsum.hpp", "  std::string name{};\n", "  std::u16string name{};\n")(output);
+      Replacing("xorsum.cpp", "this->name = name;", $"this->name = name == \"XorSum-0\" ? u\"XorSum-{given}\" : u\"XorSum-7\";")(output);
+    });
+    Assert.That((result.Stage, result.Passed), Is.EqualTo((KatStage.Ran, passed)), result.Reason);
+  }
+
+  /// <summary>A field beside a setter without a getter takes what its type holds, the setter anything else, down to its own refusal (#4433).</summary>
+  [TestCase("255", "00", null)]
+  [TestCase("256", "ef", null)]
+  [TestCase("true", "ff", "XorSum-0 #2: a recorded value of the kind 'bool' cannot be given as int32_t")]
+  [RequiresToolchain("gcc")]
+  public void Property_WithASetterAlone_IsSetThroughItWhereItsFieldHasAnotherType(string value, string expected, string? failure) {
+    var goldens = Path.Combine(this._work, "goldens", "checksum");
+    Directory.CreateDirectory(goldens);
+    var golden = File.ReadAllText(Path.Combine(Mini, "goldens", "checksum", "xorsum.kat.json"));
+    var step = $"{{\"set\":\"width\",\"value\":{{\"t\":\"{(value == "true" ? "bool" : "number")}\",\"v\":{value}}}}}";
+    const string called = """{"call":"setKey","args":[{"t":"number","v":16}]}""";
+    Assert.That(golden, Does.Contain(called).And.Contain("\"v\":\"ef\""));
+    File.WriteAllText(Path.Combine(goldens, "xorsum.kat.json"), golden.Replace(called, step, StringComparison.Ordinal).Replace("\"v\":\"ef\"", $"\"v\":\"{expected}\"", StringComparison.Ordinal));
+    var result = this.Check(Path.GetDirectoryName(goldens)!, Replacing("xorsum.hpp", "  void set_key(std::int32_t key);\n", "  void set_key(std::int32_t key);\n  void set_width(std::int32_t bits) { this->key = bits - 240; }\n"));
+    Assert.That((result.Stage, result.Failures), Is.EqualTo((KatStage.Ran, failure is null ? new List<string>() : [failure])), result.Reason);
+  }
+
   private const string RegistryType = "std::vector<std::shared_ptr<Algorithm>>";
 
   /// <summary>The registry of a translation that shares its lists stands behind a pointer (#3206).</summary>

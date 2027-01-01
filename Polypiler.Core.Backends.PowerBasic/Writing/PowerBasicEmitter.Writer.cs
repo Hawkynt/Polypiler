@@ -71,6 +71,7 @@ public static partial class PowerBasicEmitter {
 
     public PbModule Module(IrModule module) {
       this.Reserve();
+      module = this.FunctionValues(module);
       var moduleName = PowerBasicNaming.Module(module.Name);
       foreach (var foreign in module.ForeignFunctions)
         this.Refuse(InexpressibleDescriptor, $"the foreign function '{foreign.Name}' cannot be called from PowerBASIC profile '{profile.Name}'");
@@ -85,7 +86,7 @@ public static partial class PowerBasicEmitter {
       this._escape = this.Releases ? AllocationEscape.Of(module) : null;
       var copied = module.Implementations.Select(pair => pair.Function).ToHashSet(StringComparer.Ordinal);
       var procedures = new List<PbProcedure>();
-      var needsInit = module.Globals.Count > 0 || module.Constants.Any(constant => constant.Type.IsArray);
+      var needsInit = module.Globals.Count > 0 || module.Constants.Any(constant => constant.Type.IsArray) || module.Initializer is not null;
       foreach (var function in module.Functions.Where(function => !this._members.Contains(function.Name)))
         foreach (var written in this.Function(function, needsInit && function.IsPublic))
           procedures.Add(copied.Contains(function.Name) ? written with { IsHelper = true } : written);
@@ -111,10 +112,12 @@ public static partial class PowerBasicEmitter {
         shared.Add(new PbShared(new(PendingName, new("INTEGER"))));
         procedures.Add(this.Caught());
       }
+      var callers = this._callers.Values.ToList();
       var pools = this.PoolProcedures().ToList();
       var lists = this.ListProcedures().ToList();
-      procedures = this.Released(procedures, [.. pools, .. lists]);
+      procedures = this.Released(procedures, [.. callers, .. pools, .. lists]);
       shared.InsertRange(0, [.. this.PoolDeclarations(), .. this.ListDeclarations()]);
+      procedures.AddRange(callers);
       procedures.AddRange(pools);
       procedures.AddRange(this.ReleaseProcedures());
       procedures.AddRange(lists);
@@ -122,6 +125,10 @@ public static partial class PowerBasicEmitter {
       declarations.AddRange(procedures.Select(procedure => procedure with { Leading = PbTrivia.Blank }));
       if (needsInit) {
         init.Add(new PbAssign(new PbName(ReadyName), new PbInteger(-1)));
+        // The statements at the module's top level run once, after the globals have their values; the
+        // module counts as ready before they run, since the public functions they call test it.
+        if (module.Initializer is { } initializer)
+          init.Add(new PbCallStatement(this.FunctionName(initializer), []));
         var locals = this._initLocals.Count > 0 ? new List<PbStatement> { new PbLocal(this._initLocals) } : [];
         declarations.Add(new PbProcedure(InitName, [], null, [.. locals, .. init]) { Leading = PbTrivia.Blank, IsHelper = true });
         declarations.AddRange(this._data.Select((data, index) => data with { Leading = index == 0 ? PbTrivia.Blank : PbTrivia.None }));
@@ -226,6 +233,8 @@ public static partial class PowerBasicEmitter {
       { IsString: true } => "STRING",
       _ when this.IsExceptionType(type) => "STRING",
       _ when this.IsHandleType(type) => "LONG",
+      // A function value is the handle of its closure (#3744).
+      { IsFunction: true } => "LONG",
       _ => null
     };
 

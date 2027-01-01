@@ -39,8 +39,3 @@ Feature: Text built by count, from code units and in a radix on the JVM
       | 1.005  | 1.00  |
       | -0.001 | -0.00 |
       | 1e21   | 1e+21 |
-
-  Scenario: The fixed digits of .NET stay refused
-    Given a module that writes a double with two fixed digits as .NET does
-    When it is checked for the JVM
-    Then it is refused with PLY3152 and "intrinsic 'FixedDotNet'"

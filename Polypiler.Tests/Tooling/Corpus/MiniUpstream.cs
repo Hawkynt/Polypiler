@@ -120,7 +120,8 @@ internal sealed class MiniUpstream : IDisposable {
 
 /// <summary>
 /// A repository root holding the corpus of <c>tests/fixtures/infra/csharp-mini</c> (#2886) where
-/// <c>corpus import</c> would have put it: the manifest, the entry list and the one C# file.
+/// <c>corpus import</c> would have put it: the manifest, the entry list, the one C# file
+/// and the folder of three (#4572).
 /// </summary>
 internal static class CSharpMiniCorpus {
 
@@ -136,6 +137,9 @@ internal static class CSharpMiniCorpus {
     var target = CorpusImporter.FilePath(root, file.Repository, manifest.Repositories[0].Commit, file.Path);
     Directory.CreateDirectory(Path.GetDirectoryName(target)!);
     File.Copy(Path.Combine(fixture, "Mini.cs"), target);
+    var folder = Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(target)!, "folder"));
+    foreach (var source in Directory.EnumerateFiles(Path.Combine(fixture, "folder"), "*.cs"))
+      File.Copy(source, Path.Combine(folder.FullName, Path.GetFileName(source)));
     return manifest;
   }
 

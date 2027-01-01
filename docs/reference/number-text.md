@@ -142,17 +142,24 @@ a static method of the module's class, written only where it is called. `FormatR
 | IR | JVM |
 | --- | --- |
 | `FormatEcma` of an integer | `toString`, `toUnsignedString` of `Integer` or `Long` |
-| `FormatEcma` of `f64` | helper `$formatEcma`: `Long.toString` of an integer up to 2^53, else the shortest `BigDecimal` that reads back; `Double.toString` is the shortest only from Java 19 on and writes `4.9E-324` for `5e-324` there too |
+| `FormatEcma` of `f64` | helper `$formatEcma`: `Long.toString` of an integer up to 2^53, else the shortest `BigDecimal` that reads back, of the helper `$shortest`; `Double.toString` is the shortest only from Java 19 on and writes `4.9E-324` for `5e-324` there too |
 | `FixedEcma` | helper `$fixedEcma`: `new BigDecimal(abs(x)).setScale(digits, HALF_UP).toPlainString()` behind the sign of a negative number; `$formatEcma` of NaN, an infinity and from 1e21 on (#2967) |
 | `FormatRadix`, two's complement | `toHexString`, `toOctalString`, `toBinaryString`, an `i8` or `i16` masked to its width first |
 | `FormatRadix`, sign and magnitude | `toString(x, radix)`, `toUnsignedString(x, radix)` of an unsigned type |
 | its padding, from 2 digits on | helper `$padDigits`: zeros behind the sign |
 | its upper case, above radix 10 | `toUpperCase(Locale.ROOT)`: a Turkish default locale would write `İ` for `i` |
 | `ParseIntEcma` | helper `$parseIntEcma`: `Long.parseLong` up to ten digits, `BigInteger` above in the radices 2, 4, 8, 10, 16 and 32, V8's approximation in the others |
-| `FormatDotNet` of `f64`, `f32` | `Double.toString`, `Float.toString`, which lay out large and small values as Java does, not as .NET |
+| `FormatDotNet` of `f64`, `f32` | helper `$formatDotNet` (#4600): `Long.toString` of an integer up to 2^53 or 2^24, else the same shortest digits laid out as .NET lays them out, -0 with its sign |
+| `FixedDotNet` | helper `$fixedDotNet`: `new BigDecimal(abs(x)).setScale(digits, HALF_EVEN).toPlainString()` behind the sign of a negative number, that of -0 too |
+| `ParseDotNet` of an integer | helper `$parseInteger`: one walk over the text without a copy, for every width by the largest magnitudes of its type |
+| `ParseDotNet` of `f64`, `f32` | helpers `$parseReal`, `$parseSingle`: .NET's grammar, then `Double.parseDouble` or `Float.parseFloat` without the group separators |
+| `ParseNumberEcma`, `ParseFloatEcma` | helpers `$parseNumberEcma`, `$parseFloatEcma`: ECMA-262's grammar, then `Double.parseDouble`; `BigInteger` behind `0x`, `0o` and `0b` |
 | `FormatBoolEcma`, `FormatBoolDotNet` | the two texts by a branch |
 
-Refused (`PLY3152`): `FixedDotNet`, `ParseNumberEcma`, `ParseFloatEcma`, `ParseDotNet` and `FormatVisualBasic`.
+A malformed text throws the exception of `FormatException`, an integer outside its type that of `OverflowException`, with the message of the IR's class: `NumberFormatException` and
+`ArithmeticException`, or classes of the module's own where a handler tells them from others.
+
+Refused (`PLY3152`): `FormatVisualBasic`.
 
 ## C++ backend
 
@@ -169,8 +176,12 @@ Refused (`PLY3152`): `FixedDotNet`, `ParseNumberEcma`, `ParseFloatEcma`, `ParseD
 | `ParseDotNet` of `f64`, `f32` | helper `ply_parse_real_net<T>(s)` (#3423): the grammar of .NET with its group separators and names, the value from `std::strtod` or `std::strtof` |
 
 `std::strtod` gets the digits and one exponent, never a point, so that no locale changes what it reads;
-`std::from_chars` of a floating-point type is missing in libc++ before LLVM 20. A text holds a code unit
-up to U+00FF in a byte; white space beyond it is not seen as such.
+`std::from_chars` of a floating-point type is missing in libc++ before LLVM 20. The parsers
+take a `std::string_view`: a part of a text that has a name, `parseInt(s.substr(i, 2), 16)`, is parsed where it is
+(#4675), with `std::string_view(s).substr(i, 2)` where the length is a constant or what is left (#4676) and with the
+helper `ply_str_view(s, start, length)`, which throws `std::out_of_range`, otherwise. They
+read a code unit per byte; `ply_number_text` gives them a `std::u16string` (#4078), its white space above U+00FF as U+00A0
+and any other unit there as a character of no number.
 
 Refused (`PLY1452`): `FormatVisualBasic`.
 
@@ -181,21 +192,20 @@ In every profile ([#2933](https://github.com/Hawkynt/Polypiler/issues/2933), [#3
 
 | IR | Go |
 | --- | --- |
-| `FormatEcma`, `FormatDotNet` of `f64`, `f32` | helpers `plyFormatEcma(x)`, `plyFormatDotNet(x, bits)` over `strconv.FormatFloat` |
+| `FormatEcma`, `FormatDotNet` of `f64`, `f32` | helpers `plyFormatEcma(x)`, `plyFormatDotNet(x, bits)` over `strconv.FormatFloat`; `FormatEcma` of an `f64` that O0030 proves whole is `strconv.FormatInt` of the integer (#4025) |
 | `FormatEcma`, `FormatDotNet` of an integer, `FormatRadix` | `strconv.FormatInt`, `strconv.FormatUint` |
 | `FixedEcma`, `FixedDotNet` | helpers `plyFixedEcma(x, d)`, `plyFixedDotNet(x, d)` |
+| `FormatVisualBasic` of `f64`, `f32` | helper `plyFormatVisualBasic(x, 15, ".")`, 7 digits of a `Single` (#4560): `strconv.FormatFloat` rounds the exact value to the digits |
 | `ParseNumberEcma`, `ParseFloatEcma`, `ParseIntEcma` | helpers `plyParseNumberEcma(s)`, `plyParseFloatEcma(s)`, `plyParseIntEcma(s, radix)` |
 | `ParseDotNet` | helpers `plyParseInt(s, bits)`, `plyParseUint(s, bits)`, `plyParseFloat(s, bits)`; panics with `invalid format` and `integer overflow`, which a clause for `FormatException` or `OverflowException` catches |
-
-Refused (`PLY2151`): `FormatVisualBasic`.
 
 ## Checks
 
 - `tests/vectors/numtext/shortest.txt`: 20 000 doubles and 10 000 floats of xorshift64 from the seed
   0x2026 with what .NET 10 and node write, with the generator and the tool versions. The interpreter,
   the C# helpers and the JavaScript helpers write them all; the C# helpers also write what this
-  runtime writes for 200 000 doubles and 100 000 floats of the same generator. The JVM helper writes the
-  20 000 doubles.
+  runtime writes for 200 000 doubles and 100 000 floats of the same generator. The JVM helpers write the
+  20 000 doubles and the 10 000 floats, and read each of them back.
 - Every operation is written and run in every profile against the interpreter
   (`CSharpNumberTextEmissionTests`); the fixtures of `tests/fixtures/prototype/numtext` run in every
   profile of the other language against .NET and node (`NumberTextTests`), and the scenarios of

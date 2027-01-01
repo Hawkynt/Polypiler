@@ -49,9 +49,6 @@ internal sealed class CSharpLinqImportTests {
   [TestCase("public static int F(string s) => s.Count();", "LINQ over a string")]
   [TestCase("public static decimal F(decimal[] a) => a.Sum();", "decimal")]
   [TestCase("public static int F(int[] a) => a.Sum(x => (int?)x) ?? 0;", "Enumerable.Sum")]
-  [TestCase("public static readonly int[] t = { 1, 2 }; public static int F() => t.Count();", "the static readonly array 't' used as a value")]
-  [TestCase("public static readonly int[] t = { 1, 2 }; public static bool F() => t.Contains(1);", "the static readonly array 't' used as a value")]
-  [TestCase("public static readonly int[] t = { 1, 2 }; public static int F(int[] a) => a.Zip(t, (x, y) => x).Count();", "the static readonly array 't' used as a value")]
   [TestCase("public static int F(int[] a) => Array.IndexOf((Array)a, 1);", "Array.IndexOf")]
   [TestCase("public static int F(int[] a) => Array.FindIndex(a, 1, x => x > 0);", "Array.FindIndex")]
   [TestCase("public static int F(int[] a) => Array.Find(match: x => x > 0, array: a);", "Array.Find")]
@@ -65,7 +62,7 @@ internal sealed class CSharpLinqImportTests {
   [TestCase("public static int F(int[] a) => (from x in a group x by x into g select g.Key).Count();", "into of a query")]
   [TestCase("public static int F() => Enumerable.Empty<int>().Count();", "Enumerable.Empty")]
   [TestCase("public sealed class Box { public Box Select(Func<int, int> f) => this; } public static int F(Box b) { var q = from x in b select x + 1; return 0; }", "a query over Box")]
-  [TestCase("public static bool F(int[] a) { ReadOnlySpan<int> s = a; return s.Contains(1); }", "MemoryExtensions.Contains")]
+  [TestCase("public static bool F(float[] a) { ReadOnlySpan<float> s = a; return s.Contains(1); }", "MemoryExtensions.Contains")]
   public void Construct_IsRefusedByName(string methods, string what) {
     var result = Import(methods);
     Assert.That(result.Module, Is.Null);

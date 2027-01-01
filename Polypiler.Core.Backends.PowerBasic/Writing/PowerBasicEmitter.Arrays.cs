@@ -32,6 +32,18 @@ public static partial class PowerBasicEmitter {
     private readonly Dictionary<IrType, object> _elementPlaces = [];
 
     /// <summary>
+    /// The place of the arrays of each type that cross a function value's signature (#3781), as a parameter or a
+    /// result: handles, one place per type, since a call reaches whichever function the value turns out to be.
+    /// </summary>
+    private readonly Dictionary<IrType, object> _crossedPlaces = [];
+
+    /// <summary>The places whose arrays' elements the module writes; their representatives, once the union is complete.</summary>
+    private readonly HashSet<object> _writtenArrays = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The globals whose elements the module writes through their name.</summary>
+    private readonly HashSet<IrGlobal> _writtenGlobals = [];
+
+    /// <summary>
     /// The public name of each public function whose arrays are handles inside, by its name in the IR:
     /// the procedure of that name takes and returns native arrays and calls the one that does the work.
     /// </summary>
@@ -60,6 +72,15 @@ public static partial class PowerBasicEmitter {
 
     private object ElementPlace(IrType array) => this._elementPlaces.TryGetValue(array, out var known) ? known : this._elementPlaces[array] = new object();
 
+    private object CrossedPlace(IrType array) {
+      if (this._crossedPlaces.TryGetValue(array, out var known))
+        return known;
+
+      var place = this._crossedPlaces[array] = new object();
+      this._arraySeeds.Add(place);
+      return place;
+    }
+
     /// <summary>The place an array value comes from; <see langword="null"/> for a new array, a table or a global, which are no handles of their own.</summary>
     private object? ArrayPlaceOf(IrExpr value) {
       switch (value) {
@@ -73,7 +94,9 @@ public static partial class PowerBasicEmitter {
           return this.ResultPlace(call.Method.Function);
         case IrCollection { Op: IrCollectionOp.ListGet } get:
           return this.ElementPlace(get.Type);
-        case IrNull empty:
+        case IrInvoke invoke when this.IsClosureCall(invoke):
+          return this.CrossedPlace(invoke.Type);
+        case IrNull:
           var none = new object();
           this._arraySeeds.Add(none);
           return none;
@@ -140,6 +163,16 @@ public static partial class PowerBasicEmitter {
           this._arraySeeds.Add(this.ResultPlace(member));
       }
 
+      // The caller procedure of a function value takes and returns an array as the LONG of its handle (#3781).
+      foreach (var target in this._sites.Values.Select(this.TargetOf).OfType<string>()) {
+        if (!functions.TryGetValue(target, out var called))
+          continue;
+        foreach (var parameter in called.Parameters.Where(parameter => parameter.Type.IsArray))
+          this.UniteArrays(parameter, this.CrossedPlace(parameter.Type));
+        if (called.ReturnType.IsArray)
+          this.UniteArrays(this.ResultPlace(target), this.CrossedPlace(called.ReturnType));
+      }
+
       foreach (var function in module.Functions) {
         foreach (var statement in AllStatements(function.Body)) {
           switch (statement) {
@@ -155,6 +188,9 @@ public static partial class PowerBasicEmitter {
             case IrReturn { Value: { } value } when value.Type.IsArray:
               // A result read from a parameter, a field or an element is the caller's array or another's: it shares.
               this.FlowArray(this.ResultPlace(function.Name), value, IsArrayPlace(value) && (value is not IrLocalRef { Local: var local } || function.Parameters.Contains(local)));
+              break;
+            case IrStore store:
+              this.WritesElements(store.Array);
               break;
             case IrForEachCollection { Element: { } element } loop when element.Type.IsArray:
               this._arraySeeds.Add(element);
@@ -180,6 +216,21 @@ public static partial class PowerBasicEmitter {
               case IrNew created:
                 Arguments(created.Constructor.Function, created.Arguments, 1);
                 break;
+              case IrInvoke invoke:
+                foreach (var argument in invoke.Arguments.Where(argument => argument.Type.IsArray))
+                  this.FlowArray(this.CrossedPlace(argument.Type), argument, true);
+                break;
+              case IrStep { Target: IrArrayLoad stepped }:
+                this.WritesElements(stepped.Array);
+                break;
+              case IrRef { Place: IrArrayLoad referenced }:
+                this.WritesElements(referenced.Array);
+                break;
+              case IrIntrinsic intrinsic when !IrPurity.IsSideEffectFreeNode(intrinsic):
+                // An ArrayCopy only reads the array it copies from.
+                foreach (var argument in intrinsic.Arguments.Skip(intrinsic.Op == IrIntrinsicOp.ArrayCopy ? 1 : 0).Where(argument => argument.Type.IsArray))
+                  this.WritesElements(argument);
+                break;
               case IrIsNull test when test.Value.Type.IsArray && this.ArrayPlaceOf(test.Value) is { } tested:
                 this._arraySeeds.Add(tested);
                 break;
@@ -195,7 +246,24 @@ public static partial class PowerBasicEmitter {
 
       foreach (var seed in this._arraySeeds)
         this._pooledArrays.Add(this.FindArray(seed));
+      foreach (var place in this._writtenArrays.ToList())
+        this._writtenArrays.Add(this.FindArray(place));
     }
+
+    /// <summary>Notes that the module writes elements of an array value: of the place it comes from, or of a global.</summary>
+    private void WritesElements(IrExpr array) {
+      if (array is IrGlobalRef { Global: var global })
+        this._writtenGlobals.Add(global);
+      else if (this.ArrayPlaceOf(array) is { } place)
+        this._writtenArrays.Add(place);
+    }
+
+    /// <summary>
+    /// Whether an array flowing into a place is a table or a global whose copy a program could tell from it: PowerBASIC
+    /// keeps both as native arrays, so a handle of one is a copy, which is right only while nothing writes either.
+    /// </summary>
+    private bool IsCopySeen(IrExpr value, object place)
+      => value is IrGlobalRef or IrConstRef && (this._writtenArrays.Contains(this.FindArray(place)) || value is IrGlobalRef { Global: var global } && this._writtenGlobals.Contains(global));
 
     /// <summary>Every statement of a block, those of the blocks it holds included, in order.</summary>
     private static IEnumerable<IrStmt> AllStatements(IrBlock block) {
@@ -267,6 +335,9 @@ public static partial class PowerBasicEmitter {
       }
     }
 
+    /// <summary>An array passed to a place that holds a handle: refused for a global whose copy the program could tell from it.</summary>
+    private PbExpression Shared(IrExpr value, PbExpression written, object place) => this.IsCopySeen(value, place) ? this.Inexpressible("a global array the IR shares") : this.Pooled(value, written);
+
     /// <summary>An array value written as PowerBASIC as a handle: a handle as it is; a native array - a table, a temporary - its elements copied into a new sequence.</summary>
     private PbExpression Pooled(IrExpr value, PbExpression written) {
       // A native array is a variable of the procedure; anything else stands in for one the backend refused.
@@ -283,7 +354,7 @@ public static partial class PowerBasicEmitter {
         if (!source[index].Type.IsArray)
           continue;
         if (this.IsPooled(called.Parameters[index + skip]))
-          written[index] = this.Pooled(source[index], written[index]);
+          written[index] = this.Shared(source[index], written[index], called.Parameters[index + skip]);
         else if (written[index] is PbName name)
           written[index] = new PbArrayArgument(name.Name);
       }
@@ -354,7 +425,7 @@ public static partial class PowerBasicEmitter {
         case IrStore store when this.IsPooledValue(store.Array):
           this.PooledStore(store);
           return true;
-        case IrExprStmt { Expression: IrCall or IrMethodCall } call when call.Expression.Type.IsArray && this.IsPooledValue(call.Expression):
+        case IrExprStmt { Expression: IrCall or IrMethodCall or IrInvoke } call when call.Expression.Type.IsArray && this.IsPooledValue(call.Expression):
           this._out.Add(new PbAssign(new PbName(this.Temporary(IrType.I32, "discard")), this.Expression(call.Expression)));
           return true;
         default:
@@ -366,15 +437,28 @@ public static partial class PowerBasicEmitter {
     private PbExpression PooledElement(ListStore store, PbExpression handle, PbExpression index)
       => new PbCall(new PbName(store.Names["{A}"]), [new PbCall(new PbName(this.SequenceProcedure("{At}")), [handle, index, new PbInteger(ErrorNumbers[IrTrap.IndexOutOfRange])])]);
 
+    /// <summary>
+    /// The operands of an element of a store, none of which calls a function of the module any more: PowerBASIC takes
+    /// the address of the store's array before it evaluates a subscript or the value stored, and a call may make an
+    /// array, which grows the store with <c>REDIM PRESERVE</c> and moves it (#3781).
+    /// </summary>
+    private List<PbExpression> Settled(IReadOnlyList<IrExpr> source) {
+      var operands = this.Sequence(source);
+      for (var index = 0; index < operands.Count; ++index)
+        if (operands[index] is not (PbName or PbInteger) && IrTree.Nodes(source[index]).Any(node => node is IrCall or IrMethodCall or IrInvoke or IrNew))
+          operands[index] = this.Kept(source[index].Type.IsArray ? IrType.I32 : source[index].Type, operands[index]);
+      return operands;
+    }
+
     /// <summary>The handle of a pooled array and an index, in the order the IR evaluates them.</summary>
     private PbExpression PooledLoad(IrArrayLoad load) {
-      var operands = this.Sequence([load.Array, load.Index]);
+      var operands = this.Settled([load.Array, load.Index]);
       return this.PooledElement(this.ArrayStoreOf(load.Array.Type), operands[0], operands[1]);
     }
 
     /// <summary>The write of an element of a pooled array: the handle, the index, then the value.</summary>
     private void PooledStore(IrStore store) {
-      var operands = this.Sequence([store.Array, store.Index, store.Value]);
+      var operands = this.Settled([store.Array, store.Index, store.Value]);
       this._out.Add(new PbAssign(this.PooledElement(this.ArrayStoreOf(store.Array.Type), operands[0], operands[1]), operands[2]));
     }
 

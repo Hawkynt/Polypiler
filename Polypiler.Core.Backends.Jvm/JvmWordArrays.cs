@@ -279,6 +279,10 @@ internal sealed class JvmWordArrays {
       case IrGlobalAssign assign:
         this.Put(assign.Value, this.Global(assign.Global));
         return;
+      case IrExprStmt { Expression: IrCollection { Op: IrCollectionOp.ListRemoveLast, Arguments: [var list] } } when IsArray(list.Type):
+        // Only here is the element not used: a value may be absent, an optional BigInt no word stands for (#2850).
+        this.Flow(list, new());
+        return;
       case IrForEachCollection loop:
         this.Leave(loop.Element);
         this.Leave(loop.Value);
@@ -323,7 +327,7 @@ internal sealed class JvmWordArrays {
         this.Visit(value.Value);
         break;
       case IrArrayLoad or IrArrayLength
-        or IrCollection { Op: IrCollectionOp.ListCount or IrCollectionOp.ListGet or IrCollectionOp.ListSet or IrCollectionOp.ListAdd or IrCollectionOp.ListRemoveLast or IrCollectionOp.ListRemoveAt or IrCollectionOp.ListClear }: {
+        or IrCollection { Op: IrCollectionOp.ListCount or IrCollectionOp.ListGet or IrCollectionOp.ListSet or IrCollectionOp.ListAdd or IrCollectionOp.ListRemoveAt or IrCollectionOp.ListClear }: {
         // The array comes first; one that is put into another one is seen.
         var operands = IrTree.Operands(expression);
         if (IsArray(operands[0].Type))

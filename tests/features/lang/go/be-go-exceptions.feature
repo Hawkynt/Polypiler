@@ -75,6 +75,11 @@ Feature: Go backend: handlers of exceptions
     When it is checked for Go
     Then it is refused with "PLY2160"
 
+  Scenario: A filter that reads a field a method writes is refused
+    Given the C# source "public class Coded : System.Exception { public int Code; public Coded(int c) { this.Code = c; } } public static class S { public static void Set(Coded e) { e.Code = 1; } public static int F(int k) { try { if (k > 3) throw new Coded(k); return k; } catch (Coded e) when (e.Code > 5) { return 2; } } }"
+    When it is checked for Go
+    Then it is refused with "PLY2160"
+
   Scenario: A finally block at the end of a function is deferred by it
     Given the C# source "public static class S { static int _n; public static int F(int k) { try { return 10 / k; } finally { _n = 0; } } }"
     When it is translated to Go for "go1.27"

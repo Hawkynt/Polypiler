@@ -109,6 +109,7 @@ public sealed class PowerBasicSyntaxTests {
   [TestCase("RESTORE")]
   [TestCase("READ a(i)")]
   [TestCase("PRINT a$")]
+  [TestCase("PRINT a$;")]
   public void Statement_ReadsBackAsItself(string text)
     => Assert.That(PbPrinter.Print(PbSyntaxReader.Statements(text + "\n")), Is.EqualTo(text + "\n"));
 

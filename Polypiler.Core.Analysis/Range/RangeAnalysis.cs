@@ -52,7 +52,7 @@ public sealed class RangeAnalysis : TreeDataflow<ValueRange>, IFactProvider<Valu
         return this.Arithmetic(binary, this.Evaluate(binary.Left, state), this.Evaluate(binary.Right, state));
       case IrConvert conversion when conversion.Type.IsInteger:
         var operand = this.Evaluate(conversion.Operand, state);
-        return ValueRange.Of(conversion.Type).Covers(operand) && conversion.Operand.Type.IsInteger ? operand : ValueRange.Of(conversion.Type);
+        return ValueRange.Of(conversion.Type).Covers(operand) && (conversion.Operand.Type.IsInteger || conversion.Operand.Type.Representation == IrType.Bool) ? operand : ValueRange.Of(conversion.Type);
       case IrConditional choice:
         return RangeDomain.Instance.Join(this.Evaluate(choice.WhenTrue, state), this.Evaluate(choice.WhenFalse, state));
       default:

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Polypiler.Core.Backends.Rust.Emit;
 using Polypiler.Core.Backends.Rust.Syntax;
 using Polypiler.Core.IR;
 
@@ -198,13 +199,17 @@ public static partial class RustEmitter {
         else if (capture.Type.IsObject)
           value = this.ObjectValue(place, this.MayBeNull(capture));
         else if (capture.Type.IsArray)
-          value = this.WritesArray(capture) ? this.Refuse("a closure that captures an array that is written")
+          value = this.WritesArray(capture) && this.WrittenWhileCaptured(capture, lambda) ? this.Refuse("a closure that captures an array that is written")
             : !this.StaysInCall(lambda) ? this.Refuse("a closure that captures an array and may outlive the call it is made for")
             // An array that may be null stays an Option, which the closure's body reads as one (#2870).
             : this.IsNullableArray(capture) ? new RsMethodCall(new RsPath(name) { Type = capture.Type }, "clone", []) { Type = capture.Type }
             : this.Vector(place, false);
         else if (capture.Type.IsString)
           value = this.StringValue(place);
+        // A list the closure only reads and that ends with the call it is made for is copied in, as an array is (#3164,
+        // compression/lzwl.js, whose typed-array sort orders indices by a list of the elements).
+        else if (capture.Type.IsList && this.StaysInCall(lambda) && !WritesList(lambda, capture))
+          value = new RsMethodCall(new RsPath(name) { Type = capture.Type }, "clone", []) { Type = capture.Type };
         else if (!IsValue(capture.Type))
           value = this.Refuse($"a closure that captures a variable of the type {capture.Type}");
 
@@ -257,15 +262,81 @@ public static partial class RustEmitter {
           .Any(node => node is IrInvoke { Callee: var callee } && ReferenceEquals(callee, lambda)))
         return true;
 
+      // The comparator of a stable sort, which the sort calls and drops (#3164).
+      if (IrClosures.Within(this._function.Body).SelectMany(IrTree.Expressions).SelectMany(IrTree.Nodes)
+          .Any(node => node is IrIntrinsic { Op: IrIntrinsicOp.StableSort } sort && sort.Arguments.Any(argument => ReferenceEquals(argument, lambda))))
+        return true;
+
       var call = IrTree.Nodes(this._function.Body).OfType<IrCall>().FirstOrDefault(candidate => candidate.Arguments.Any(argument => ReferenceEquals(argument, lambda)));
       if (call is null || this._module.Functions.FirstOrDefault(function => function.Name == call.Function) is not { } callee)
         return false;
 
-      var parameter = callee.Parameters[call.Arguments.ToList().FindIndex(argument => ReferenceEquals(argument, lambda))];
-      var uses = IrTree.Nodes(callee.Body).Count(node => node is IrLocalRef reference && reference.Local == parameter);
-      var called = IrTree.Nodes(callee.Body).Count(node => node is IrInvoke { Callee: IrLocalRef reference } && reference.Local == parameter);
-      return uses == called && !IrClosures.Captured(callee.Body).Contains(parameter);
+      return this.OnlyCalled(callee, callee.Parameters[call.Arguments.ToList().FindIndex(argument => ReferenceEquals(argument, lambda))], []);
     }
+
+    /// <summary>
+    /// Whether a function does nothing with a function parameter but call it: every use an invocation, the closures that capture
+    /// it - the comparator a sort helper hands its stable sort, <c>(a, b) =&gt; callback(copy[a], copy[b])</c> (#4135) - handed
+    /// only to calls whose callee in turn only calls them.
+    /// </summary>
+    private bool OnlyCalled(IrFunction callee, IrLocal parameter, HashSet<string> asked) {
+      if (!asked.Add(callee.Name))
+        return false;
+
+      var nodes = IrTree.Nodes(callee.Body).ToList();
+      var uses = nodes.Count(node => node is IrLocalRef reference && reference.Local == parameter);
+      var called = nodes.Count(node => node is IrInvoke { Callee: IrLocalRef reference } && reference.Local == parameter);
+      if (uses != called)
+        return false;
+
+      foreach (var holder in nodes.OfType<IrLambda>().Where(inner => inner.Captures.Contains(parameter))) {
+        var calls = nodes.OfType<IrCall>().Where(call => call.Arguments.Any(argument => ReferenceEquals(argument, holder))).ToList();
+        if (calls.Count != 1 || nodes.Count(node => ReferenceEquals(node, holder)) != 1
+            || this._module.Functions.FirstOrDefault(function => function.Name == calls[0].Function) is not { } inner
+            || !this.OnlyCalled(inner, inner.Parameters[calls[0].Arguments.ToList().FindIndex(argument => ReferenceEquals(argument, holder))], asked))
+          return false;
+      }
+
+      return true;
+    }
+
+    /// <summary>
+    /// Whether a table a closure captures may be written while the closure lives (#4135): by the closure, by the statement that
+    /// makes it - the table written there beside it, as the array a sort orders - after that
+    /// statement, or in a loop around it, which runs the write again while a later closure lives. A table written only before
+    /// stays alike to the copy the closure owns.
+    /// </summary>
+    private bool WrittenWhileCaptured(IrLocal capture, IrLambda lambda) {
+      bool Names(IrExpr expression) => expression is IrLocalRef reference && reference.Local == capture;
+      bool Writes(IrStmt statement) => statement is IrAssign { Local: var assigned } && assigned == capture
+        || (capture.Type.IsArray ? this.WritesArray(statement, Names) : this.ChangesCollection(new IrBlock([statement]), capture));
+      if (IrClosures.Within(lambda.Body).Any(Writes))
+        return true;
+      // A variable that names the table too may write it (a list borrowed by another, ChangedThrough).
+      if (IrClosures.Within(this._function.Body).Any(statement => statement is IrDeclare { Initializer: { } initial } && Names(initial) || statement is IrAssign { Value: var given } && Names(given)))
+        return true;
+
+      var statements = ArrayOwnership.Statements(this._function.Body).ToList();
+      var holder = statements.FirstOrDefault(statement => IrTree.Expressions(statement).SelectMany(IrTree.Nodes).Any(node => ReferenceEquals(node, lambda)));
+      if (holder is null)
+        return true;
+      if (Writes(holder))
+        return true;
+
+      var at = statements.IndexOf(holder);
+      var loops = statements.Where(statement => statement is IrWhile or IrDoWhile or IrFor or IrForEachCollection or IrForEachSequence)
+        .Where(loop => ArrayOwnership.Statements(new IrBlock([loop])).Contains(holder)).ToList();
+      return statements.Where(statement => !ReferenceEquals(statement, holder) && !ArrayOwnership.Statements(lambda.Body).Contains(statement) && Writes(statement))
+        .Any(write => statements.IndexOf(write) > at || loops.Any(loop => ArrayOwnership.Statements(new IrBlock([loop])).Contains(write)));
+    }
+
+    /// <summary>Whether a lambda changes a list variable it captures: sets, adds, inserts, removes or clears, or assigns the variable.</summary>
+    private static bool WritesList(IrLambda lambda, IrLocal local)
+      => IrClosures.Within(lambda.Body).Any(statement => statement is IrAssign assign && assign.Local == local
+        || IrTree.Expressions(statement).SelectMany(IrTree.Nodes).Any(node => node is IrCollection {
+          Op: IrCollectionOp.ListSet or IrCollectionOp.ListAdd or IrCollectionOp.ListInsert or IrCollectionOp.ListRemoveAt or IrCollectionOp.ListRemoveLast or IrCollectionOp.ListClear,
+          Arguments: [IrLocalRef { Local: var target }, ..]
+        } && target == local));
 
     /// <summary>Whether the function being written, or a closure of it, writes an array variable or passes it on to be written.</summary>
     private bool WritesArray(IrLocal local) {
