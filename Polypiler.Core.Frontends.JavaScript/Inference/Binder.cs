@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Acornima;
@@ -31,6 +32,13 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
 
   /// <summary>The variables of the function each inner block's declarations hide, by the list of names the block declares (#2374).</summary>
   private readonly Dictionary<List<string>, List<(string Name, Variable Hidden)>> _shadows = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>
+  /// The variables of the <c>for (var …)</c> loops that ended, by name, with the names of the block around the loop
+  /// (#3685): a var is one of the whole function, so the block names it after the loop, until the block ends. A later
+  /// declaration of the name in the block, or in one inside it, is an assignment to the same variable.
+  /// </summary>
+  private readonly Dictionary<string, (Variable Counter, List<string> Around)> _ended = [];
 
   /// <summary>The callee of the call being read, which is no use of a function as a value.</summary>
   private Node? _callee;
@@ -91,6 +99,9 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
     },
     // The parameter itself as a test: an array or an object that cannot be null is always true.
     Identifier tested when this.Alternative(tested) is { Kind: JsKind.Array or JsKind.Record or JsKind.Object or JsKind.Map or JsKind.Set, IsAbsent: false } => true,
+    // A string, a number and the like are neither an Array nor a view; whether an array is one of the two its type does not say.
+    CallExpression { Callee: MemberExpression { Computed: false, Object: Identifier { Name: "Array" or "ArrayBuffer" } holder, Property: Identifier { Name: "isArray" or "isView" } }, Arguments: [Identifier tested] }
+      when !this._scope.ContainsKey(holder.Name) && this.Alternative(tested) is { Kind: JsKind.String or JsKind.Number or JsKind.Boolean or JsKind.BigInt } => false,
     BinaryExpression { Operator: Operator.StrictEquality or Operator.Equality or Operator.StrictInequality or Operator.Inequality } compared
       when (this.TypeOf(compared.Left, compared.Right) ?? this.TypeOf(compared.Right, compared.Left)) is { } equal
       => compared.Operator is Operator.StrictEquality or Operator.Equality ? equal : !equal,
@@ -135,13 +146,37 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
     BinaryExpression { Operator: Operator.StrictEquality or Operator.Equality or Operator.StrictInequality or Operator.Inequality } comparison
       when (Typeof(comparison.Left, comparison.Right) ?? Typeof(comparison.Right, comparison.Left)) is var (tested, kind)
         && model.Bindings.GetValueOrDefault(tested) is Variable variable
-      => new KindGuard(variable, side == (comparison.Operator is Operator.StrictEquality or Operator.Equality), kind),
+      => new KindGuard(variable, side == (comparison.Operator is Operator.StrictEquality or Operator.Equality), kind.Kind, kind.Member),
+    // The truth of a variable, and an && or || of tests (#2912): the false side of an && runs where any of its tests fails, the
+    // true side of an || where any holds. A test of a part that is no kind test decides nothing of an "any", and leaves "all" to the others.
+    Identifier tested when model.Bindings.GetValueOrDefault(tested) is Variable variable => new KindGuard(variable, side, Truth: true),
+    LogicalExpression { Operator: Operator.LogicalAnd or Operator.LogicalOr } both => this.Joined(both, side),
     _ => null
   };
 
-  /// <summary>The name of <c>typeof name</c> beside a string literal and the literal's text; <see langword="null"/> for anything else.</summary>
-  private static (Identifier Tested, string Kind)? Typeof(Expression operand, Expression other)
-    => operand is UnaryExpression { Operator: Operator.TypeOf, Argument: Identifier tested } && other is StringLiteral { Value: var kind } ? (tested, kind) : null;
+  /// <summary>The guard of an <c>&amp;&amp;</c> or <c>||</c> of tests on a side: all of its parts' guards, or any of them; <see langword="null"/> where it decides nothing.</summary>
+  private KindGuard? Joined(LogicalExpression both, bool side) {
+    var all = side == (both.Operator == Operator.LogicalAnd);
+    var parts = new[] { this.KindTest(both.Left, side), this.KindTest(both.Right, side) };
+    if (all)
+      return parts.OfType<KindGuard>().ToList() is { Count: > 0 } known ? new KindGuard(known[0].Tested, true, Parts: known, All: true) : null;
+
+    return parts is [{ } left, { } right] ? new KindGuard(left.Tested, true, Parts: [left, right]) : null;
+  }
+
+  /// <summary>
+  /// The name of <c>typeof name</c>, or of <c>typeof name.length</c> (#2912), beside a string literal, the literal's text and the
+  /// member; <see langword="null"/> for anything else.
+  /// </summary>
+  private static (Identifier Tested, (string Kind, string? Member) Kind)? Typeof(Expression operand, Expression other) => (operand, other) switch {
+    (UnaryExpression { Operator: Operator.TypeOf, Argument: Identifier tested }, StringLiteral { Value: var kind }) => (tested, (kind, null)),
+    (UnaryExpression { Operator: Operator.TypeOf, Argument: MemberExpression { Computed: false, Object: Identifier tested, Property: Identifier { Name: "length" } } }, StringLiteral { Value: var kind })
+      => (tested, (kind, "length")),
+    _ => null
+  };
+
+  /// <summary>The key <c>delete o.k</c> or <c>delete o['k']</c> removes (#3834), or <see langword="null"/>.</summary>
+  public static string? DeletedKey(MemberExpression member) => KeyOf(member) ?? (member is { Computed: true, Property: StringLiteral { Value: var key } } ? key : null);
 
   /// <summary>The key of a member as the source spells it - a name, or <c>#name</c> for a private one - or <see langword="null"/> for a computed one.</summary>
   public static string? KeyOf(MemberExpression member) => member switch {
@@ -183,7 +218,7 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
   /// Binds the initializers of the variables of the module, in source order. Each sees the variables
   /// declared before it and the constants; a later variable it names is in its temporal dead zone.
   /// </summary>
-  public void BindInitializers(IReadOnlyList<Variable> globals) {
+  public void BindInitializers(IReadOnlyList<Variable> globals, IReadOnlyDictionary<string, Variable>? aliases = null) {
     foreach (var global in globals) {
       if (global.Initializer is { } initializer) {
         this.Expression(initializer);
@@ -191,12 +226,31 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
       }
 
       this._scope[global.Name] = global;
+      // Another name of the variable names it from here on (#3810).
+      foreach (var (alias, _) in (aliases ?? new Dictionary<string, Variable>()).Where(alias => alias.Value == global))
+        this._scope.TryAdd(alias, global);
     }
   }
 
   /// <summary>The local, the parameter or else the variable of the module a name names in the current scope.</summary>
-  private bool Lookup(string name, out Variable variable)
-    => this._scope.TryGetValue(name, out variable!) || this.Globals.TryGetValue(name, out variable!);
+  private bool Lookup(string name, out Variable variable) {
+    if (this._scope.TryGetValue(name, out variable!))
+      return true;
+
+    // The var of a loop the block ran before is what the loop left in it (#3685).
+    if (this._ended.TryGetValue(name, out var ended)) {
+      variable = ended.Counter;
+      return true;
+    }
+
+    return !model.IsVar(name) && this.Globals.TryGetValue(name, out variable!);
+  }
+
+  /// <summary>The constant of the module a name names that <see cref="Lookup"/> found no variable for.</summary>
+  private bool Constant(string name, out ModuleConstant constant) {
+    constant = null!;
+    return !model.IsVar(name) && constants.TryGetValue(name, out constant!);
+  }
 
   /// <summary>Binds the parameters and the body.</summary>
   public void Bind() {
@@ -231,6 +285,7 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
       return;
     }
 
+    model.Vars = VarNames.Of(model.Candidate.Function.Body);
     var body = ((FunctionBody)model.Candidate.Function.Body).Body;
     var functions = this.Hoist(body);
     var rest = body.SkipWhile(this.IsPrologue).ToList();
@@ -241,9 +296,7 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
     foreach (var parameter in model.Parameters.Where(parameter => parameter.Prologue is not null))
       parameter.Uses.Clear();
 
-    foreach (var statement in rest)
-      this.Statement(statement);
-
+    this.Statements(rest);
     this.Bind(functions);
   }
 
@@ -310,14 +363,37 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
     this._declared = [];
     var list = statements.ToList();
     var functions = this.Hoist(list);
-    foreach (var statement in list)
-      this.Statement(statement);
-
+    this.Statements(list);
     this.Bind(functions);
     this.Leave(outer);
   }
 
+  /// <summary>Reads the statements of a block in their order, up to one behind which nothing runs.</summary>
+  private void Statements(List<Statement> statements) {
+    for (var index = 0; index < statements.Count; ++index) {
+      this.Statement(statements[index]);
+      if (!this.Closes(statements[index], statements.Skip(index + 1)))
+        continue;
+
+      model.Closing.Add(statements[index]);
+      return;
+    }
+  }
+
+  /// <summary>
+  /// Whether what stands behind a statement of a block never runs (#4759): an <c>if</c> that the alternative of a specialisation
+  /// decides, whose branch always leaves. A function or a <c>var</c> declared behind it is seen in front of it too, so such a rest is kept.
+  /// </summary>
+  private bool Closes(Statement statement, IEnumerable<Statement> rest)
+    => statement is IfStatement conditional && model.Taken.TryGetValue(conditional, out var decided)
+      && (decided ? conditional.Consequent : conditional.Alternate) is { } branch && Lowering.Ends(branch)
+      && !rest.Any(behind => Lowering.Contains(behind, node => node is FunctionDeclaration or VariableDeclaration { Kind: VariableDeclarationKind.Var }));
+
   private void Leave(List<string> outer) {
+    // The block that a loop's var outlived ends, and with it every name it has of one (#3685).
+    foreach (var (name, _) in this._ended.Where(ended => ended.Value.Around == this._declared).ToList())
+      this._ended.Remove(name);
+
     foreach (var name in this._declared) {
       this._scope.Remove(name);
       if (this._hidden.Remove(name, out var hidden)) {
@@ -399,6 +475,11 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
           model.Counters[update] = counter;
 
         this.Leave(outer);
+        if (model.Vars.Outlive(loop))
+          foreach (var id in ((VariableDeclaration)loop.Init!).Declarations.Select(declarator => (Identifier)declarator.Id))
+            if (model.Bindings.GetValueOrDefault(id) is Variable ended && this._ended.TryAdd(id.Name, (ended, outer)))
+              ended.Outlives = true;
+
         break;
       case SwitchStatement choice:
         this.Expression(choice.Discriminant);
@@ -445,7 +526,7 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
       var outer = this._declared;
       this._declared = [];
       if (handler.Param is Identifier caught) {
-        if (this._scope.ContainsKey(caught.Name)) {
+        if (this._scope.ContainsKey(caught.Name) || this._ended.ContainsKey(caught.Name)) {
           model.Refused[caught] = $"a second declaration of {caught.Name}";
         } else if (this.Classes.Values.FirstOrDefault(type => type.Ir == Polypiler.Core.IR.IrExceptionClass.Exception) is { } error) {
           var variable = new Variable(caught.Name, caught, false) { Type = JsType.Object(error) };
@@ -473,6 +554,14 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
         this.Expression(declarator.Init);
 
       switch (declarator.Id) {
+        case Identifier id when declaration.Kind == VariableDeclarationKind.Var && !this._scope.ContainsKey(id.Name) && this._ended.TryGetValue(id.Name, out var same):
+          // Another var of the name is the variable the loop before left, which takes the value (#3685).
+          model.Bindings[id] = same.Counter;
+          model.Redeclared.Add(id);
+          if (declarator.Init is not null)
+            model.Flows.Add(new Flow(FlowKind.Assign, declarator.Init, same.Counter));
+
+          break;
         case Identifier id when this.Declare(id, declaration, declarator.Init) is { } variable && declarator.Init is not null:
           model.Flows.Add(new Flow(FlowKind.Assign, declarator.Init, variable));
           // The one object a const made by new holds is what properties copied into it extend (#1388).
@@ -523,7 +612,10 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
   }
 
   /// <summary>The <c>/** … */</c> comment that ends right before a node, with nothing but white space between the two, or <see langword="null"/>.</summary>
-  private string? Documentation(Node node) {
+  private string? Documentation(Node node) => DocumentationOf(source, node);
+
+  /// <summary>The <c>/** … */</c> comment in a source that ends right before a node, with nothing but white space between the two, or <see langword="null"/>.</summary>
+  internal static string? DocumentationOf(string source, Node node) {
     var before = source[..node.Start].TrimEnd();
     var open = before.LastIndexOf("/**", System.StringComparison.Ordinal);
     return before.EndsWith("*/", System.StringComparison.Ordinal) && open >= 0 && before.IndexOf("*/", open + 3, System.StringComparison.Ordinal) == before.Length - 2
@@ -550,6 +642,14 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
         shadowed.Add((id.Name, visible));
         shadow = ++this._shadowCount;
       }
+    } else if (this._ended.ContainsKey(id.Name)) {
+      // The variable a loop left is declared in front of that loop: only a let or const of an inner block is one beside it (#3685).
+      if (!blockScoped) {
+        model.Refused[id] = $"a second declaration of {id.Name}";
+        return null;
+      }
+
+      shadow = ++this._shadowCount;
     }
 
     var variable = new Variable(id.Name, id, false) {
@@ -608,6 +708,8 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
         foreach (var argument in creation.Arguments)
           this.Expression(argument);
 
+        model.Made.Add(created);
+
         if (created.Initial is { } constructor) {
           if (!model.Callees.Contains(constructor))
             model.Callees.Add(constructor);
@@ -632,11 +734,29 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
           this.Expression(step.Argument);
           if (this.Holder(step.Argument) is { } holder)
             model.Flows.Add(new Flow(FlowKind.StepElement, step, holder));
+          else if (step.Argument is MemberExpression { Computed: true, Object: MemberExpression held } && KeyOf(held) is not null)
+            model.Flows.Add(new Flow(FlowKind.FieldStepElement, step, Source: held));
         }
 
         break;
+      case UnaryExpression { Operator: Operator.Delete, Argument: MemberExpression removed } deleted when DeletedKey(removed) is not null:
+        this.Expression(removed.Object);
+        model.Flows.Add(new Flow(FlowKind.Delete, deleted, Source: removed.Object));
+        break;
       case UnaryExpression { Operator: Operator.BitwiseNot } complement:
         this.Expression(complement.Argument, Coercion.Int32, complement);
+        break;
+      case ConditionalExpression choice:
+        this.Expression(choice.Test);
+        // As with an if, the branch the alternative of a specialisation rules out never runs (#4759).
+        var runs = this.Taken(choice.Test);
+        if (runs is { } decided)
+          model.Taken[choice] = decided;
+        if (runs != false)
+          this.Expression(choice.Consequent);
+        if (runs != true)
+          this.Expression(choice.Alternate);
+
         break;
       case LogicalExpression { Operator: Operator.NullishCoalescing, Left: Identifier coalesced } logical:
         this.Expression(coalesced);
@@ -682,9 +802,10 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
       case MemberExpression member:
         this.Expression(member.Object);
         // An element or the length is taken; the name of the property is read from the source, whatever kind of name it is.
-        // A method with a callback is one of an array as well (#1329).
+        // A method with a callback is one of an array as well (#1329), and so is one that grows or shrinks it in place (#2934).
         if (member.Object is Identifier array && model.Bindings.GetValueOrDefault(array) is Variable used && !(member.Computed && this.IsKey(member.Property))
-            && (member.Computed || source[member.Property.Start..member.Property.End] == "length" || (member.Property is Identifier { Name: var method } && TypeInference.IsCallbackMethod(method))))
+            && (member.Computed || source[member.Property.Start..member.Property.End] == "length"
+              || (member.Property is Identifier { Name: var method } && (TypeInference.IsCallbackMethod(method) || method is "push" or "pop" or "shift" or "unshift" or "splice"))))
           used.UsedAsArray ??= member;
 
         if (member.Computed)
@@ -738,6 +859,9 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
     if (this.Lookup(identifier.Name, out var variable)) {
       model.Bindings[identifier] = variable;
       variable.Uses.Add((coercion, use));
+    } else if (model.IsVar(identifier.Name)) {
+      // Nothing of the file is what the name means: the lowering refuses it by its spelling.
+      return;
     } else if (constants.TryGetValue(identifier.Name, out var constant)) {
       model.Bindings[identifier] = constant;
     } else if (!ReferenceEquals(identifier, this._callee) && candidates.Find(candidate => candidate is { IsProperty: false, Class: null } && candidate.Name == identifier.Name) is { } function) {
@@ -750,8 +874,15 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
     }
   }
 
+  /// <summary>Whether an expression is an assignment whose value is <c>null</c>, itself or at the end of a chain (#3711).</summary>
+  public static bool AssignsNull(Node node)
+    => node is AssignmentExpression { Operator: Operator.Assignment, Right: var value } && (value is NullLiteral || AssignsNull(value));
+
   private void Assignment(AssignmentExpression assignment) {
     var op = Compound(assignment.Operator);
+    if (assignment.Operator == Operator.Assignment && AssignsNull(assignment.Right))
+      model.NullLinks.Add(assignment.Right);
+
     switch (assignment.Left) {
       case Identifier target:
         if (this.Lookup(target.Name, out var variable)) {
@@ -762,7 +893,7 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
           } else {
             model.Flows.Add(new Flow(FlowKind.Assign, assignment.Right, variable));
           }
-        } else if (constants.TryGetValue(target.Name, out var constant)) {
+        } else if (this.Constant(target.Name, out var constant)) {
           model.Bindings[target] = constant;
         }
 
@@ -778,7 +909,7 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
           if (this.Lookup(part.Name, out var assigned)) {
             model.Bindings[part] = assigned;
             this.Element(part, assignment.Right, at, assigned);
-          } else if (constants.TryGetValue(part.Name, out var fixedValue)) {
+          } else if (this.Constant(part.Name, out var fixedValue)) {
             model.Bindings[part] = fixedValue;
           }
         }
@@ -1021,18 +1152,30 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
 
   /// <summary>
   /// The counter of a <c>for (let i = s; i &lt; b; i++)</c> - also <c>&lt;=</c>, <c>++i</c>, and <c>&gt;</c> or
-  /// <c>&gt;=</c> with <c>i--</c> or <c>--i</c> - whose variable nothing in the function writes but its
-  /// declaration and the update, nested functions included (#2398); <see langword="null"/> for any other loop.
+  /// <c>&gt;=</c> with <c>i--</c> or <c>--i</c>, and <c>i += c</c> or <c>i -= c</c> by a positive integer literal (#3196) - whose
+  /// variable nothing in the function writes but its declaration and the update, nested functions included (#2398);
+  /// <see langword="null"/> for any other loop.
   /// </summary>
-  private (UpdateExpression Update, LoopCounter Counter)? Counter(ForStatement loop) {
+  private (Expression Update, LoopCounter Counter)? Counter(ForStatement loop) {
     if (loop is not {
       Init: VariableDeclaration { Declarations: [{ Id: Identifier declared, Init: { } start } declaration] } init,
       Test: BinaryExpression { Operator: Operator.LessThan or Operator.LessThanOrEqual or Operator.GreaterThan or Operator.GreaterThanOrEqual, Left: Identifier tested, Right: var bound } test,
-      Update: UpdateExpression { Argument: Identifier stepped } update
+      Update: { } update
     })
       return null;
 
-    var up = update.Operator == Operator.Increment;
+    Identifier stepped;
+    bool up;
+    var by = 1L;
+    if (update is UpdateExpression { Argument: Identifier incremented } stepping) {
+      (stepped, up) = (incremented, stepping.Operator == Operator.Increment);
+    } else if (update is AssignmentExpression { Operator: Operator.AdditionAssignment or Operator.SubtractionAssignment, Left: Identifier added, Right: NumericLiteral { Value: var amount } } compound
+        && amount >= 1 && amount <= int.MaxValue && amount == Math.Floor(amount)) {
+      (stepped, up, by) = (added, compound.Operator == Operator.AdditionAssignment, (long)amount);
+    } else {
+      return null;
+    }
+
     if (up != test.Operator is Operator.LessThan or Operator.LessThanOrEqual)
       return null;
 
@@ -1053,7 +1196,7 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
     }) || node.ChildNodes.Any(Written);
     // A counter the loop declares with let is the loop's own: only the loop can write it, so a loop after it may reuse the name (#2431).
     var scope = init.Kind == VariableDeclarationKind.Var ? (Node)model.Candidate.Function.Body : loop;
-    return Written(scope) ? null : (update, new LoopCounter(start, bound, up, test.Operator is Operator.LessThanOrEqual or Operator.GreaterThanOrEqual));
+    return Written(scope) ? null : (update, new LoopCounter(start, bound, up, test.Operator is Operator.LessThanOrEqual or Operator.GreaterThanOrEqual, counter, by));
   }
 
   /// <summary>

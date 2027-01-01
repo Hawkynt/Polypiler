@@ -21,12 +21,18 @@ namespace Polypiler.Core.Backends.JavaScript;
 /// </summary>
 public static partial class JavaScriptEmitter {
 
-  /// <summary>The sets of instantiations and copies of a module: each source name with the names in the IR of its members, in module order.</summary>
+  /// <summary>
+  /// The sets of instantiations and copies of a module: each source name with the names in the IR of its members, in module order. A
+  /// function a caller outside may call stays beside the copies of its calls in the file under the source name (#2839): it is the first
+  /// member of their set, the one that is exported.
+  /// </summary>
   private static List<(string Source, List<string> Members)> GenericSets(IrModule module) {
+    var kept = module.Functions.Where(function => function.Origin is null && !IrGenerics.IsInstance(function.Name)).Select(function => function.Name).ToHashSet(StringComparer.Ordinal);
     var functions = module.Functions
       .Where(function => function.Origin is not null || IrGenerics.IsInstance(function.Name))
       .GroupBy(function => "f" + (function.Origin?.Name ?? IrGenerics.SourceName(function.Name)))
-      .Select(group => (Source: group.Key[1..], Members: group.Select(function => function.Name).ToList()));
+      .Select(group => (Source: group.Key[1..], Members: group.Select(function => function.Name).ToList()))
+      .Select(set => kept.Contains(set.Source) ? (set.Source, [set.Source, .. set.Members]) : set);
     var classes = module.Types.OfType<IrClassType>().Where(type => type.Origin is not null)
       .GroupBy(type => type.Origin!.Name)
       .Select(group => (Source: group.Key, Members: group.Select(type => type.Name).ToList()));
@@ -46,23 +52,52 @@ public static partial class JavaScriptEmitter {
   /// </summary>
   private static Naming Named(IrModule module, JavaScriptProfile profile, JavaScriptCapabilities capabilities, FloatMode mode) {
     var sets = GenericSets(module);
+    var spelled = Spelled(module);
     var merged = sets.Select(set => set.Source).ToHashSet();
     for (var changed = sets.Count > 0; changed;) {
       changed = false;
-      var naming = new Naming(sets, merged, false);
+      var naming = new Naming(sets, merged, false, spelled);
       var writer = new Writer(profile, capabilities, mode) { Naming = naming };
       writer.Module(module);
       foreach (var (source, members) in sets.Where(set => merged.Contains(set.Source))) {
         var texts = members.Select(member => Regex.Replace(
-          string.Join('\n', writer.Declarations[member].Select(statement => JavaScriptPrinter.Print(statement with { Leading = JsTrivia.None }))),
-          $@"(?<![\w$]){Regex.Escape(naming.Declared[member])}(?![\w$])", source, RegexOptions.CultureInvariant)).Distinct().Count();
+          string.Join('\n', writer.Declarations[member].Select(statement => JavaScriptPrinter.Print((member == source && statement is JsExport { Declaration: var exported } ? exported : statement) with { Leading = JsTrivia.None }))),
+          $@"(?<![\w$]){Regex.Escape(naming.Declared.GetValueOrDefault(member, member))}(?![\w$])", source, RegexOptions.CultureInvariant)).Distinct().Count();
         if (texts > 1)
           changed |= merged.Remove(source);
       }
     }
 
-    return new Naming(sets, merged, true);
+    return new Naming(sets, merged, true, spelled);
   }
+
+  /// <summary>
+  /// The names of the functions whose name in the IR is no identifier of JavaScript - an extension function of a
+  /// class, <c>P.twice</c>, the <c>equals</c> of a data class, <c>D.equals</c> - spelled with <c>$</c> for each dot,
+  /// <c>P$twice</c>, and a further <c>$</c> where the module already has that name (#4024). A routine made for a copy,
+  /// <c>g&lt;span&lt;u8&gt;&gt;$sort</c>, loses the type arguments, <c>g$sort</c>.
+  /// </summary>
+  private static Dictionary<string, string> Spelled(IrModule module) {
+    var taken = module.Functions.Select(function => function.Name).Concat(module.ForeignFunctions.Select(function => function.Name))
+      .Concat(module.Types.Select(type => type.Name)).Concat(module.Globals.Select(global => global.Name)).Concat(module.Constants.Select(constant => constant.Name)).ToHashSet(StringComparer.Ordinal);
+    var spelled = new Dictionary<string, string>(StringComparer.Ordinal);
+    foreach (var function in module.Functions.Where(function => function.Name.Contains('.', StringComparison.Ordinal) || function.Name.Contains('<', StringComparison.Ordinal) && !IrGenerics.IsInstance(function.Name))) {
+      var name = WithoutArguments(function.Name.Replace('.', '$'));
+      while (!taken.Add(name))
+        name += "$";
+
+      spelled[function.Name] = name;
+    }
+
+    return spelled;
+  }
+
+  /// <summary>
+  /// A name made of the name of a copy, without the type arguments no identifier can hold: the routine <c>g&lt;span&lt;u8&gt;&gt;$sort</c> is
+  /// <c>g$sort</c>, the local <c>g&lt;span&lt;u8&gt;&gt;_q</c> of a function inlined into it <c>g_q</c>. The name of a copy itself stays.
+  /// </summary>
+  private static string WithoutArguments(string name)
+    => !IrGenerics.IsInstance(name) && name.IndexOf('<', StringComparison.Ordinal) is var at and >= 0 ? name[..at] + name[(name.LastIndexOf('>') + 1)..] : name;
 
   /// <summary>How the members of the sets of a module are named, by their names in the IR.</summary>
   private sealed class Naming {
@@ -70,10 +105,17 @@ public static partial class JavaScriptEmitter {
     /// <param name="sets">The sets.</param>
     /// <param name="merged">The source names of the sets whose members are one declaration.</param>
     /// <param name="final">Whether the declarations of a merged set are written once; while the sets are decided each member is written under a name of its own.</param>
-    public Naming(IReadOnlyList<(string Source, List<string> Members)> sets, IReadOnlySet<string> merged, bool final) {
+    /// <param name="spelled">The identifiers of the functions whose names are none, by their names in the IR.</param>
+    public Naming(IReadOnlyList<(string Source, List<string> Members)> sets, IReadOnlySet<string> merged, bool final, IReadOnlyDictionary<string, string>? spelled = null) {
+      foreach (var (name, identifier) in spelled ?? new Dictionary<string, string>()) {
+        this.References[name] = identifier;
+        this.Declared[name] = identifier;
+      }
+
       foreach (var (source, members) in sets) {
         var together = merged.Contains(source);
-        foreach (var member in members) {
+        // The function the copies are of has its own name whether they merge or not.
+        foreach (var member in members.Where(member => member != source)) {
           this.References[member] = together ? source : Suffixed(member);
           this.Declared[member] = together && final ? source : Suffixed(member);
         }

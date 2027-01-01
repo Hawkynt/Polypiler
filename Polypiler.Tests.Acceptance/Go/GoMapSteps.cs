@@ -180,14 +180,14 @@ public sealed class GoMapSteps {
   [Given("^the C# methods of the maps$")]
   public void TheMethods() => this._module = PrototypeFixture.Import("Maps.cs", Methods);
 
-  /// <summary>But for a loop in .NET's order after a removal, an optional struct and catches of one class of exception (#2960), which the backend refuses.</summary>
+  /// <summary>But for an optional struct and catches of one class of exception (#2960), which the backend refuses.</summary>
   [Given("^the module of every operation on maps$")]
   public void TheModule() {
     var whole = CollectionModules.Maps();
     this._module = whole with { Functions = [.. whole.Functions.Where(function => !IsRefused(function.Name))] };
   }
 
-  private static bool IsRefused(string function) => function is "SlotsLive" or "StructValues" or "Lookups";
+  private static bool IsRefused(string function) => function is "StructValues" or "Lookups";
 
   [Given("^the C# source \"(.*)\"$")]
   public void TheSource(string source) => this._module = PrototypeFixture.Import("S.cs", source);

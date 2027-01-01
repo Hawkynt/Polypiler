@@ -10,14 +10,15 @@ public static partial class JavaScriptEmitter {
   private sealed partial class Writer {
 
     /// <summary>
-    /// What <c>typeof</c> answers for every value of a member of a union: <c>number</c>, <c>bigint</c>,
-    /// <c>string</c>, <c>boolean</c>, or <c>object</c> for a struct, an object (<c>null</c> included) and a
+    /// What <c>typeof</c> answers for every value of a member of a union: <c>number</c>, <c>bigint</c> for a
+    /// BigInt and a 64-bit integer held as one, <c>string</c>, <c>boolean</c>, or <c>object</c> for a struct, an object (<c>null</c> included) and a
     /// 64-bit integer written as its halves; <see langword="null"/> for an optional member, whose missing
     /// value <c>typeof</c> cannot tell from another member's.
     /// </summary>
     private string? TypeofKind(IrType member) => member switch {
       { IsOptional: true } => null,
       { IsLong: true } => this.Halves ? "object" : "bigint",
+      { IsBigInt: true } => "bigint",
       { IsNumeric: true } => "number",
       { Kind: IrTypeKind.Bool } => "boolean",
       { IsString: true } => "string",

@@ -23,6 +23,11 @@ public sealed record FocusResult(string Filter, IReadOnlyList<string> Terms, IRe
 /// <list type="bullet">
 /// <item>A file of a test project selects the namespace of its folder, or its class for a file at the project root.</item>
 /// <item>A source project <c>Polypiler.[Core.]&lt;A&gt;.&lt;B&gt;</c> selects, in each test project, the folder <c>&lt;A&gt;/&lt;B&gt;</c>, or every folder named <c>&lt;B&gt;</c> when there is none.</item>
+/// <item>A frontend or a backend (<c>Polypiler.Core.Frontends.*</c>, <c>Polypiler.Core.Backends.*</c>) also selects every test folder with a file that
+/// imports its namespace, <c>using</c> it or one below it: the JavaScript frontend's class tests live in <c>Objects</c>, its collection tests in
+/// <c>Collections</c> (#3641).</item>
+/// <item>A frontend or the IR (<c>Polypiler.Core.IR</c>) also selects every backend folder of the unit tests, <c>Backends</c>: what they lower
+/// decides what every backend emits (#3641). For the same reason it selects the features of every language, <c>tests/features/lang</c> (#4303).</item>
 /// <item>A feature file of <c>tests/features</c> selects the class Reqnroll generates for it.</item>
 /// <item>A file of <c>tests/fixtures/&lt;name&gt;</c> selects every test folder named <c>&lt;name&gt;</c>, case ignored.</item>
 /// </list>
@@ -67,8 +72,9 @@ public static partial class FocusSelection {
     var terms = new List<string>();
     var notices = new List<string>();
     var folders = _testProjects.ToDictionary(project => project, project => Folders(root, project), StringComparer.Ordinal);
+    var imports = new Lazy<Dictionary<string, (string Folder, string[] Namespaces)[]>>(() => _testProjects.ToDictionary(project => project, project => Imports(root, project), StringComparer.Ordinal));
     foreach (var path in paths)
-      foreach (var name in Namespaces(root, path, folders, notices))
+      foreach (var name in Namespaces(root, path, folders, imports, notices))
         AddTerm(terms, $"FullyQualifiedName~{name}");
 
     var excluded = new List<string>();
@@ -149,7 +155,35 @@ public static partial class FocusSelection {
       : [];
   }
 
-  private static IEnumerable<string> Namespaces(string root, string path, Dictionary<string, string[]> folders, List<string> notices) {
+  /// <summary>
+  /// The namespaces each folder of a test project imports, from the <c>using</c> directives of its C# files: <c>using N;</c>,
+  /// <c>using static N.T;</c> and <c>using A = N.T;</c> alike. Files at the project root and build output are left out.
+  /// </summary>
+  private static (string Folder, string[] Namespaces)[] Imports(string root, string project) {
+    var directory = Path.Combine(root, project);
+    if (!Directory.Exists(directory))
+      return [];
+
+    var byFolder = new SortedDictionary<string, SortedSet<string>>(StringComparer.Ordinal);
+    foreach (var file in Directory.EnumerateFiles(directory, "*.cs", SearchOption.AllDirectories)) {
+      var folder = Path.GetRelativePath(directory, Path.GetDirectoryName(file)!).Replace('\\', '/');
+      if (folder == "." || folder.Split('/')[0] is "bin" or "obj" or "TestResults")
+        continue;
+
+      foreach (var line in File.ReadLines(file)) {
+        var import = UsingDirective().Match(line);
+        if (!import.Success)
+          continue;
+        if (!byFolder.TryGetValue(folder, out var names))
+          byFolder[folder] = names = new SortedSet<string>(StringComparer.Ordinal);
+        names.Add(import.Groups[1].Value);
+      }
+    }
+
+    return [.. byFolder.Select(pair => (pair.Key, pair.Value.ToArray()))];
+  }
+
+  private static IEnumerable<string> Namespaces(string root, string path, Dictionary<string, string[]> folders, Lazy<Dictionary<string, (string Folder, string[] Namespaces)[]>> imports, List<string> notices) {
     var slash = path.IndexOf('/');
     var first = slash < 0 ? path : path[..slash];
     if (_testProjects.Contains(first))
@@ -178,6 +212,17 @@ public static partial class FocusSelection {
         ? [exact]
         : list.Where(folder => string.Equals(folder.Split('/')[^1], segments[^1], StringComparison.OrdinalIgnoreCase)).ToArray();
       found.AddRange(own.Select(folder => $"{project}.{folder.Replace('/', '.')}."));
+    }
+
+    if (segments.Length > 1 && segments[0] is "Frontends" or "Backends")
+      foreach (var (project, list) in imports.Value)
+        found.AddRange(list.Where(entry => entry.Namespaces.Any(name => name == first || name.StartsWith(first + ".", StringComparison.Ordinal)))
+          .Select(entry => $"{project}.{entry.Folder.Replace('/', '.')}."));
+    if ((segments.Length > 1 && segments[0] == "Frontends") || area == "IR") {
+      if (folders[UnitProject].Contains("Backends", StringComparer.Ordinal))
+        found.Add($"{UnitProject}.Backends.");
+      if (Directory.Exists(Path.Combine(root, FeaturesFolder, "lang")))
+        found.Add($"{FeatureNamespace}.Lang.");
     }
 
     if (found.Count == 0)
@@ -211,5 +256,9 @@ public static partial class FocusSelection {
 
   [GeneratedRegex(@"^[ \t]*Feature:[ \t]*([^\r\n]+)", RegexOptions.Multiline)]
   private static partial Regex FeatureTitle();
+
+  /// <summary>A <c>using</c> directive, its namespace or type in group 1: <c>using N;</c>, <c>using static N.T;</c>, <c>using A = N.T;</c>.</summary>
+  [GeneratedRegex(@"^\s*(?:global\s+)?using\s+(?:static\s+)?(?:[A-Za-z_][A-Za-z0-9_]*\s*=\s*)?([A-Za-z_][A-Za-z0-9_.]*)\s*;")]
+  private static partial Regex UsingDirective();
 
 }

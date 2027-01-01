@@ -1,6 +1,8 @@
 using System;
 using System.Linq;
 using NUnit.Framework;
+using Polypiler.Backends.Testing;
+using Polypiler.Core.Backends.CSharp;
 using Polypiler.Core.Frontends.Kotlin;
 using Polypiler.Core.IR;
 using Polypiler.Prototype.Testing;
@@ -71,4 +73,62 @@ public sealed class KotlinNullableTests {
     });
   }
 
+  // The statements the right side of ?: needs run only where the left holds none (#3991); each expected
+  // text is what kotlinc 2.4.21 printed for the same calls.
+  private const string Elvised = "var log = \"\"\nval m = mutableMapOf<String, Int>()\nfun look(k: String): Int = m[k] ?: 0.also { m[k] = it + 4 }\nfun p(a: Int): Int? = if (a < 0) null else a\nfun lets(a: Int): Int = p(a)?.let { y -> 1.also { log += if (it == 1) \"l\" else \"?\" } + y } ?: -1\n";
+
+  [TestCase("", "\"${look(\"x\")} ${look(\"x\")}\"", "0 4", TestName = "{m}(the cache of MediaDroyd)")]
+  [TestCase("fun g(a: Int): Int = p(a) ?: \"x\".let { log += \"r\"; it.length }\n", "\"${g(2)} $log\"", "2 ", TestName = "{m}(let, left holds)")]
+  [TestCase("fun g(a: Int): Int = p(a) ?: \"x\".let { log += \"r\"; it.length }\n", "\"${g(-1)} $log\"", "1 r", TestName = "{m}(let, left holds none)")]
+  [TestCase("fun g(a: Int, b: Int): Int = p(a) ?: p(b) ?: 3.also { log += \"c\" }\n", "\"${g(-1, 2)} $log\"", "2 ", TestName = "{m}(chain, second holds)")]
+  [TestCase("fun g(a: Int, b: Int): Int = p(a) ?: p(b) ?: 3.also { log += \"c\" }\n", "\"${g(-1, -1)} $log\"", "3 c", TestName = "{m}(chain, none holds)")]
+  [TestCase("fun g(a: Int, b: Int): Int = p(a) ?: p(b) ?: 3.also { log += \"c\" }\n", "\"${g(1, -1)} $log\"", "1 ", TestName = "{m}(chain, first holds)")]
+  [TestCase("fun g(s: String?): Int = s?.length ?: 0.also { log += \"s\" }\n", "\"${g(\"ab\")} $log\"", "2 ", TestName = "{m}(safe call, holds)")]
+  [TestCase("fun g(s: String?): Int = s?.length ?: 0.also { log += \"s\" }\n", "\"${g(null)} $log\"", "0 s", TestName = "{m}(safe call, null)")]
+  [TestCase("fun g(a: Int): Int = p(a) ?: throw IllegalStateException(\"e\" + 1.also { log += \"t\" })\n", "\"${g(3)} $log\"", "3 ", TestName = "{m}(throw, holds)")]
+  [TestCase("fun g(a: Int): Int = p(a) ?: throw IllegalStateException(\"e\" + 1.also { log += \"t\" })\n", "try {\n    \"${g(-1)}\"\n  } catch (e: IllegalStateException) {\n    \"${e.message} $log\"\n  }", "e1 t", TestName = "{m}(throw, none)")]
+  [TestCase("", "\"${lets(2)} $log\"", "3 l", TestName = "{m}(safe let, holds)")]
+  [TestCase("", "\"${lets(-2)} $log\"", "-1 ", TestName = "{m}(safe let, none)")]
+  [TestCase("fun g(a: Int): String = when (val v = p(a) ?: 9.also { log += \"w\" }) {\n  9 -> \"nine\"\n  else -> \"v$v\"\n}\n", "\"${g(4)} $log\"", "v4 ", TestName = "{m}(when subject, holds)")]
+  [TestCase("fun g(a: Int): String = when (val v = p(a) ?: 9.also { log += \"w\" }) {\n  9 -> \"nine\"\n  else -> \"v$v\"\n}\n", "\"${g(-4)} $log\"", "nine w", TestName = "{m}(when subject, none)")]
+  [TestCase("fun g(a: Int, b: Int): Int = (p(a) ?: 5.also { log += \"n\" }) + (p(b) ?: 6.also { log += \"m\" })\n", "\"${g(1, -1)} $log\"", "7 m", TestName = "{m}(two in one expression, second)")]
+  [TestCase("fun g(a: Int, b: Int): Int = (p(a) ?: 5.also { log += \"n\" }) + (p(b) ?: 6.also { log += \"m\" })\n", "\"${g(-1, 1)} $log\"", "6 n", TestName = "{m}(two in one expression, first)")]
+  [TestCase("fun g(c: Boolean, a: Int): Int = if (c) p(a) ?: 7.also { log += \"i\" } else 0\n", "\"${g(false, -1)} $log\"", "0 ", TestName = "{m}(in a branch not taken)")]
+  [TestCase("fun g(c: Boolean, a: Int): Int = if (c) p(a) ?: 7.also { log += \"i\" } else 0\n", "\"${g(true, 2)} $log\"", "2 ", TestName = "{m}(in a branch, holds)")]
+  [TestCase("fun g(c: Boolean, a: Int): Int = if (c) p(a) ?: 7.also { log += \"i\" } else 0\n", "\"${g(true, -2)} $log\"", "7 i", TestName = "{m}(in a branch, none)")]
+  public void TheRightSideOfElvis_RunsOnlyWhereTheLeftHoldsNone(string function, string text, string expected)
+    => Assert.That(Run(Elvised + function + "fun f(): String {\n  log = \"\"\n  return " + text + "\n}"), Is.EqualTo(expected));
+
+  // The C# keeps the right side lazy as well: legalized, a value with statements becomes a branch of its own.
+  [Test]
+  public void InCSharp_TheRightSideOfElvisRunsOnlyWhereTheLeftHoldsNone() {
+    const string source = Elvised + "fun g(a: Int, b: Int): Int = (p(a) ?: 5.also { log += if (it == 5) \"n\" else \"?\" }) + (p(b) ?: 6.also { log += if (it == 6) \"m\" else \"?\" })\n"
+      + "fun h(s: String?): Int = s?.length ?: 0.also { log += if (it == 0) \"s\" else \"?\" }\n"
+      + "fun f(): String {\n  val first = \"${look(\"x\")} ${look(\"x\")}\"\n  log = \"\"\n  val second = \"${g(1, -1)} ${h(\"ab\")} ${h(null)} ${lets(2)} $log\"\n  return first + \"|\" + second\n}";
+    var text = LegalizedCSharp.Emit(Import(source), CSharpProfile.Default)[0].Content;
+    Assert.That(GeneratedCSharp.Compile(text, false).Method("f").Invoke(null, []), Is.EqualTo("0 4|7 2 0 3 msl"));
+  }
+
+  // null as T? and null as? T give a null of T? wherever the cast stands (#3820) - the body of a local
+  // function, an initializer and an argument here; null as a non-nullable T throws a NullPointerException
+  // on the JVM and stays refused by name. The first three expected texts are kotlinc's (#3820).
+  private const string NullCasts = "fun f(a: Int): String {\n  fun refuse(why: String) = (null as String?)\n  val m = null as Int?\n  return if (a < 0) \"${refuse(\"negative\")}\" else \"ok$a ${m ?: 7}\"\n}";
+
+  [TestCase(NullCasts, -1, "null", TestName = "{m}(the result of a local function)")]
+  [TestCase(NullCasts, 1, "ok1 7", TestName = "{m}(an initializer)")]
+  [TestCase(NullCasts, 0, "ok0 7", TestName = "{m}(the first value that is not refused)")]
+  [TestCase("fun f(a: Int): String { val m = null as? Int; return \"ok$a ${m ?: 7}\" }", 1, "ok1 7", TestName = "{m}(a safe cast of null)")]
+  [TestCase("fun g(s: String?): String = s ?: \"none\"\nfun f(a: Int): String = g(null as String?) + g(null as? String) + a", 1, "nonenone1", TestName = "{m}(an argument)")]
+  public void NullAsANullableType_IsANullOfIt(string source, int a, string expected)
+    => Assert.That(Run(source, a), Is.EqualTo(expected));
+
+  [Test]
+  public void NullAsANonNullableType_IsRefusedByName() {
+    var result = KotlinFrontend.Import("Snippet.kt", "fun f(a: Int): String { val s = null as String; return s }");
+    Assert.Multiple(() => {
+      Assert.That(result.Module, Is.Null);
+      Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Code), Has.Member("PLY1640"), string.Join("\n", result.Diagnostics));
+      Assert.That(string.Join("\n", result.Diagnostics.Select(diagnostic => diagnostic.Message)), Does.Contain("null as String"), string.Join("\n", result.Diagnostics));
+    });
+  }
 }

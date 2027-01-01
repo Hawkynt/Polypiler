@@ -184,6 +184,7 @@ public static partial class PowerBasicEmitter {
 
       var returns = !this._isFunction ? null : pooledResult ? new PbTypeName("LONG") : this.TypeName(function.ReturnType);
       var written = new PbProcedure(this._procedure, parameters, returns, [.. declarations, .. touches, .. body]);
+      this.Region(function, this._procedure, declarations.Count + touches.Count);
       List<PbProcedure> procedures = guarded ? [written, this.Wrapper(this._functions[function.Name], written)] : [written];
       if (this._boundaries.ContainsKey(function.Name))
         procedures.Add(this.Boundary(function, procedures[^1]));
@@ -258,7 +259,7 @@ public static partial class PowerBasicEmitter {
     }
 
     private void Statement(IrStmt statement, bool last) {
-      if (this.ArrayStatement(statement) || this.ObjectStatement(statement) || this.ListStatement(statement))
+      if (this.ArrayStatement(statement) || this.ObjectStatement(statement) || this.ListStatement(statement) || this.FunctionStatement(statement))
         return;
 
       switch (statement) {
@@ -291,13 +292,17 @@ public static partial class PowerBasicEmitter {
         case IrExprStmt { Expression: IrIntrinsic { Type.Kind: IrTypeKind.Void } intrinsic }:
           this.VoidIntrinsic(intrinsic);
           break;
+        case IrExprStmt { Expression: IrHost { Op: IrHostOp.WriteOutput, Arguments: [var written] } }:
+          // Standard output without the line's end: the text carries its own.
+          this._out.Add(new PbPrint(this.Printed(written)) { Continues = true });
+          break;
         case IrExprStmt { Expression: var expression }:
           var value = this.Expression(expression);
           if (!Pure(expression))
             this._out.Add(new PbAssign(new PbName(this.Temporary(expression.Type, "discard")), value));
           break;
         case IrWriteLine line:
-          this._out.Add(new PbPrint(this.Expression(line.Value)));
+          this._out.Add(new PbPrint(this.Printed(line.Value)));
           break;
         case IrIf conditional:
           this.If(conditional);

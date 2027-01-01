@@ -21,6 +21,23 @@ Feature: Core CI layer
     Then the exit code is not 0
     And the file on disk is unchanged
 
+  @Slow
+  Scenario: A namespace filter past the adapter's select limit runs only that namespace
+    Given the project "tests/fixtures/infra/ci/core/select-limit/SelectLimit.csproj" containing "Enumerable.Range(0, 2001)"
+    When "dotnet test" runs on it with the filter "FullyQualifiedName~Selected." and the repository's run settings
+    Then the exit code is 0
+    And 2001 tests passed
+    And the test outside the filter did not run
+    And every test project of the repository runs with those settings
+
+  @Slow
+  Scenario: Without the run settings the adapter runs the whole assembly
+    Given the project "tests/fixtures/infra/ci/core/select-limit/SelectLimit.csproj" containing "Enumerable.Range(0, 2001)"
+    When "dotnet test" runs on it with the filter "FullyQualifiedName~Selected." and no run settings
+    Then the exit code is 0
+    And 2001 tests passed
+    And the test outside the filter ran
+
   Scenario Outline: The audit names what no job runs
     Given the audit tree "tests/fixtures/infra/ci/core/<tree>"
     When I run "polypiler-tooling ci audit --root tests/fixtures/infra/ci/core/<tree>"

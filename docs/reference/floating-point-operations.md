@@ -79,7 +79,7 @@ see [Floating-point accuracy](intrinsics-float-accuracy.md).
 | `ILogB(x)` | binary exponent as `i32`; `int.MinValue` for 0, `int.MaxValue` for ±∞ and NaN |
 | `BitIncrement`, `BitDecrement` | next value up (down); `BitIncrement(-0) = ε`, `BitIncrement(-∞) = -MaxValue`, `BitDecrement(+∞) = MaxValue` |
 | `Fraction(x)`, `Exponent(x)` | C `frexp`: `x = Fraction * 2^Exponent`, 0.5 ≤ \|Fraction\| < 1; 0, ±∞ and NaN give `(x, 0)` |
-| `FloatBits`, `BitsFloat` | the IEEE 754 bits as `i64`/`i32` and back |
+| `FloatBits`, `BitsFloat` | the IEEE 754 bits as `i64`/`i32` and back; the unsigned forms of C#, `SingleToUInt32Bits` and its like (#3897), are these and a conversion that keeps the bits |
 
 ## In byte buffers
 
@@ -163,7 +163,8 @@ C#: `Math.FusedMultiplyAdd`, `CopySign`, `MinMagnitude`, `MaxMagnitude`, `ScaleB
 (`MathF.IEEERemainder` from `netstandard2.1`), `double.MinNumber`, `MaxNumber`, `IsInteger` from
 `net8.0`, `double.IsNaN`, `IsInfinity` from `net2.0`, `IsFinite`, `IsNegative`, `IsNormal`,
 `IsSubnormal` from `netstandard2.1`, `Math.Clamp` from `netstandard2.1` (a helper that throws as it
-does before); `RoundDigits` is a helper in every profile. JavaScript has none of these: each is the
+does before); `RoundDigits` is a helper in every profile. Go: `RoundDigits` is `plyRoundDigits(x, 2, math.RoundToEven)`,
+the mode as the function of `math` that rounds to an integer (#4561). JavaScript has none of these: each is the
 portable implementation, `Clamp` and `RoundDigits` helpers that throw a `RangeError` - the generated `ArithmeticError` and `ArgumentOutOfRangeError` of [exceptions](exceptions.md), both in its chain.
 
 ## Portable implementations in generated code

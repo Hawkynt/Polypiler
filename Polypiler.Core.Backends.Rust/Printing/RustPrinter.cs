@@ -30,6 +30,13 @@ public static class RustPrinter {
   private const int AttributeWidth = 70;
   private const int Indent = 4;
 
+  /// <summary>
+  /// Whether a chain laid out since the flag was cleared has a line past the width: rustfmt's rewrite_chain ends with wrap_str,
+  /// which fails the whole chain then, and choose_rhs takes a let's value on the next line (#4191).
+  /// </summary>
+  [ThreadStatic]
+  private static bool _chainPastWidth;
+
   /// <summary>A file as rustfmt writes it, ending with one line break.</summary>
   /// <param name="file">The file.</param>
   /// <returns>The text.</returns>
@@ -259,10 +266,10 @@ public static class RustPrinter {
     // A head over several lines (a chain broken before the operator) goes on from the end of its last one.
     var column = (head.Contains('\n') ? head.Length - head.LastIndexOf('\n') - 1 : indent + head.Length) + 1;
     var flat = Flat(value);
-    if (flat is not null && column + flat.Length + 1 <= MaxWidth)
+    if (flat is not null && column + Measured(value, flat) + 1 <= MaxWidth)
       return head + " " + flat;
 
-    if (flat is not null && !IsBlockLike(value) && indent + Indent + flat.Length + 1 <= MaxWidth)
+    if (flat is not null && !IsBlockLike(value) && indent + Indent + Measured(value, flat) + 1 <= MaxWidth)
       return head + "\n" + new string(' ', indent + Indent) + flat;
 
     // rustfmt's choose_rhs: the value broken on the next line where that takes fewer lines by more
@@ -271,7 +278,23 @@ public static class RustPrinter {
     if (RepeatOverflows(value, indent, column, 1))
       return head + "\n" + new string(' ', indent + Indent) + Expression(value, indent + Indent, indent + Indent, 1);
 
+    var outer = _chainPastWidth;
+    _chainPastWidth = false;
     var same = Expression(value, indent, column, 1);
+    // A chain on the head's line past the width fails rustfmt's rewrite there, and choose_rhs takes the value on the next
+    // line (#4191, asymmetric/hawk.js); where it fails there too, rustfmt leaves the statement as it stands.
+    if (_chainPastWidth && PastWidth(same, column, 1)) {
+      var lower = Expression(value, indent + Indent, indent + Indent, 1);
+      _chainPastWidth = outer;
+      return head + "\n" + new string(' ', indent + Indent) + lower;
+    }
+
+    _chainPastWidth = outer;
+    // A first line that passes the width on the head's line leaves it for the next one where it fits there (rustfmt's
+    // choose_rhs, whose first try then fails, #2897).
+    if (column + same.Split('\n')[0].Length > MaxWidth && Expression(value, indent + Indent, indent + Indent, 1) is var below
+        && indent + Indent + below.Split('\n')[0].Length <= MaxWidth)
+      return head + "\n" + new string(' ', indent + Indent) + below;
     // A repeat is weighed too: vec![value; count] goes on the next line where that saves more than one line (#2897).
     var repeat = value is RsMacro { Bracketed: true, Arguments: [RsArray { Count: not null }] } or RsArray { Count: not null };
     if ((value is RsIf || !IsBlockLike(value)) && (repeat || value is not RsArray and not RsStructLiteral and not RsMacro { Bracketed: true })) {
@@ -283,6 +306,20 @@ public static class RustPrinter {
     }
 
     return head + " " + same;
+  }
+
+  /// <summary>Whether a text that starts at a column has a line past the width, what follows its last line counted (rustfmt's filtered_str_fits).</summary>
+  private static bool PastWidth(string text, int column, int trailing) {
+    var lines = text.Split('\n');
+    return column + lines[0].Length + (lines.Length == 1 ? trailing : 0) > MaxWidth || lines.Skip(1).Any(line => line.Length > MaxWidth)
+      || lines.Length > 1 && lines[^1].Length + trailing > MaxWidth;
+  }
+
+  /// <summary>A chain as rustfmt's wrap_str takes it: one with a line past the width is marked, as rustfmt fails it (#4191).</summary>
+  private static string Wrapped(string chain, int column, int trailing) {
+    if (PastWidth(chain, column, trailing))
+      _chainPastWidth = true;
+    return chain;
   }
 
   /// <summary>The width the value and the count of a repeat broken over lines have, of one whose bracket opens at a column.</summary>
@@ -314,10 +351,25 @@ public static class RustPrinter {
   /// columns after it and keeps to the heuristics, otherwise broken over lines below <paramref name="indent"/>.
   /// </summary>
   private static string Expression(RsExpression expression, int indent, int column, int trailing = 0) {
-    if (Flat(expression) is { } flat && column + flat.Length + trailing <= MaxWidth)
+    if (Flat(expression) is { } flat && column + Measured(expression, flat) + trailing <= MaxWidth)
       return flat;
 
     return Broken(expression, indent, column, trailing);
+  }
+
+  /// <summary>
+  /// The columns rustfmt holds a flat expression to: its length, and two more for each <c>?</c> that ends a method chain
+  /// (#2897; rustfmt 1.99.0 breaks <c>let x = a.b(..)?;</c> whose line would end at 99, keeps <c>let x = f(..)?;</c> and
+  /// a chain without <c>?</c> to 100).
+  /// </summary>
+  private static int Measured(RsExpression expression, string flat) {
+    var tries = 0;
+    while (expression is RsTry attempt) {
+      ++tries;
+      expression = attempt.Operand;
+    }
+
+    return flat.Length + (expression is RsMethodCall or RsField ? 2 * tries : 0);
   }
 
   /// <summary>An expression on one line, or <see langword="null"/> where rustfmt would not write it on one.</summary>
@@ -476,7 +528,7 @@ public static class RustPrinter {
     if (column + head.Length > MaxWidth)
       return null;
 
-    var arguments = Overflowed(last.Arguments, indent, column + head.Length, callee: last.Name.Length + 1) ?? VerticalArguments(last.Arguments, indent);
+    var arguments = Overflowed(last.Arguments, indent, column + head.Length, callee: last.Name.Length + 1) ?? CallArguments(last.Arguments, indent);
     if (!arguments.Contains('\n'))
       return null;
 
@@ -508,7 +560,7 @@ public static class RustPrinter {
     var arguments = Arguments(call.Arguments);
     return head + (arguments is not null && column + head.Length + arguments.Length + 1 + trailing <= MaxWidth
       ? arguments
-      : Overflowed(call.Arguments, indent, column + head.Length, callee: call.Name.Length + 1) ?? VerticalArguments(call.Arguments, indent)) + ")";
+      : Overflowed(call.Arguments, indent, column + head.Length, callee: call.Name.Length + 1) ?? CallArguments(call.Arguments, indent)) + ")";
   }
 
   private static string Label(string? label) => label is null ? "" : $"'{label}: ";
@@ -524,7 +576,7 @@ public static class RustPrinter {
         if (callee.Contains('\n') && Arguments(call.Arguments) is { } after && callee.Length - callee.LastIndexOf('\n') - 1 + after.Length + 2 + trailing <= MaxWidth)
           return callee + "(" + after + ")";
 
-        return callee + "(" + (Overflowed(call.Arguments, indent, column + callee.Length + 1, true, trailing, forced, callee.Length) ?? VerticalArguments(call.Arguments, indent)) + ")";
+        return callee + "(" + (Overflowed(call.Arguments, indent, column + callee.Length + 1, true, trailing, forced, callee.Length) ?? CallArguments(call.Arguments, indent)) + ")";
       }
       case RsMacro { Bracketed: true } macro:
         // The one element of vec![…] that does not fit stands on a line of its own unless it may overflow: the macro's name is
@@ -559,7 +611,7 @@ public static class RustPrinter {
         // rustfmt's format_root lays out the root in the chain's shape, what follows the chain counted (#2897).
         var root = Expression(receiver, indent, column, trailing);
         if (!root.Contains('\n') && Overflowing(root, links, indent, column, trailing) is { } overflowing)
-          return overflowing;
+          return Wrapped(overflowing, column, trailing);
 
         var text = new StringBuilder(root);
         // After a root of several lines whose last line only closes brackets, or that is a call, an array, a block or the like,
@@ -580,13 +632,18 @@ public static class RustPrinter {
         for (var index = skip; index < links.Count; ++index)
           text.Append('\n').Append(' ', linkIndent).Append(BrokenLink(links[index], linkIndent, linkIndent, index == links.Count - 1 ? trailing : 0));
 
-        return text.ToString();
+        return Wrapped(text.ToString(), column, trailing);
       }
       case RsIndex index: {
         // rustfmt's rewrite_index: the index on the target's line where it fits, else on the next line one step in.
-        var target = Expression(index.Target, indent, column);
+        // rustfmt lays out the target in the shape of the whole, what follows it counted (#4191).
+        var target = Expression(index.Target, indent, column, trailing);
         if (!target.Contains('\n') && Flat(index.Index) is { } at) {
           if (column + target.Length + at.Length + 2 + trailing <= MaxWidth)
+            return $"{target}[{at}]";
+          // rustfmt writes a full range without measuring it: where the brackets still fit, `[..]` stays on the target's line,
+          // one or two columns past the width (#4191).
+          if (index.Index is RsRange { Start: null, End: null } && column + target.Length + 2 + trailing <= MaxWidth)
             return $"{target}[{at}]";
           if (indent + Indent + at.Length + 2 + trailing <= MaxWidth)
             return $"{target}\n{inner}[{at}]";
@@ -659,7 +716,8 @@ public static class RustPrinter {
       case RsArray { Count: { } count } repeated: {
         // [value; count] over several lines: the value and the count each on a line of their own, within the width the
         // array had where it opened, less its brackets and an indentation (rustfmt's rewrite_pair of a repeat, #2897).
-        var at = MaxWidth - RepeatWidth(column, trailing);
+        // As the argument of a call too wide for one it has no more than a call's arguments, an indentation less (#2897).
+        var at = MaxWidth - (forced ? Math.Min(RepeatWidth(column, trailing), CallWidth - Indent) : RepeatWidth(column, trailing));
         return "[\n" + inner + Expression(repeated.Elements[0], indent + Indent, at, 1) + ";\n"
           + inner + Expression(count, indent + Indent, at, 0) + "\n" + pad + "]";
       }
@@ -667,14 +725,19 @@ public static class RustPrinter {
         var text = new StringBuilder("[");
         var flat = array.Elements.Select(Flat).ToList();
         if (array.Count is null && flat.All(element => element is not null && element.Length <= ShortElement)) {
-          // Short elements fill the lines, as many on each as fit: rustfmt's mixed layout.
+          // Short elements fill the lines, as many on each as fit: rustfmt's mixed layout, which counts the columns a
+          // character takes, two of a wide one, none of a combining mark (#2897).
           var line = new StringBuilder();
+          var width = 0;
           foreach (var element in flat) {
-            if (line.Length > 0 && indent + Indent + line.Length + 1 + element!.Length + 1 >= MaxWidth) {
+            var columns = RustDisplayWidth.Of(element!);
+            if (line.Length > 0 && indent + Indent + width + 1 + columns + 1 >= MaxWidth) {
               text.Append('\n').Append(inner).Append(line);
               line.Clear();
+              width = 0;
             }
 
+            width += (line.Length > 0 ? 1 : 0) + columns + 1;
             line.Append(line.Length > 0 ? " " : "").Append(element).Append(',');
           }
 
@@ -698,7 +761,8 @@ public static class RustPrinter {
       case RsTuple tuple:
         return "(" + VerticalArguments(tuple.Elements, indent) + ")";
       case RsTry attempt:
-        return Expression(attempt.Operand, indent, column, trailing + 1) + "?";
+        // The ? of a method chain counts three columns, as Measured has it (#2897).
+        return Expression(attempt.Operand, indent, column, trailing + (attempt.Operand is RsMethodCall or RsField ? 3 : 1)) + "?";
       case RsAwait awaited:
         return Expression(awaited.Operand, indent, column, trailing + 6) + ".await";
       case RsLetCondition condition:
@@ -871,8 +935,11 @@ public static class RustPrinter {
       return OneLineChain(arguments[^1], indent, column + head.Length, trailing + 1) is { } chained && head.Length + chained.Split('\n')[0].Length <= CallWidth
         && !(forced && !chained.Contains('\n')) ? head + chained : null;
 
-    var last = Called(arguments[^1]) && (forced && arguments.Count == 1 || Flat(arguments[^1]) is { Length: > CallWidth }) ? Opened(arguments[^1], indent, column + head.Length, trailing + 1)
-      : Expression(arguments[^1], indent, column + head.Length, trailing + 1);
+    // A vector of several elements, an if or a match that must take several lines opens on the line, its elements or its
+    // blocks below (#4092, asymmetric/hawk.js's Some(Rc::new(RefCell::new(vec![f, g]))) and to_int(wrap(if c { -y } else { y }))).
+    var opened = Called(arguments[^1]) && (forced && arguments.Count == 1 || Flat(arguments[^1]) is { Length: > CallWidth })
+      || forced && arguments is [RsMacro { Bracketed: true, Arguments: [RsArray { Count: null, Elements.Count: > 1 }] } or RsIf or RsMatch];
+    var last = opened ? Opened(arguments[^1], indent, column + head.Length, trailing + 1) : Expression(arguments[^1], indent, column + head.Length, trailing + 1);
     if (forced && !last.Contains('\n'))
       return null;
     // A closure that stays on the line yet makes the arguments wider than a call's may be takes a block body.
@@ -969,6 +1036,10 @@ public static class RustPrinter {
   /// <summary>Whether an argument is a call, a macro or the borrow of one: what rustfmt narrows as a nested call.</summary>
   private static bool Called(RsExpression argument) => argument switch {
     RsCall or RsMacro { Bracketed: false } => true,
+    // vec![f(x)] narrows as the call it holds (#2897).
+    RsMacro { Bracketed: true, Arguments: [RsArray { Count: null, Elements: [var only] }] } => Called(only),
+    // vec![value; count] too: as the argument of a call too wide for one it goes over several lines (#2897).
+    RsMacro { Bracketed: true, Arguments: [RsArray { Count: not null }] } => true,
     RsReference reference => Called(reference.Operand),
     _ => false
   };
@@ -976,7 +1047,54 @@ public static class RustPrinter {
   /// <summary>A nested call too wide for a call's arguments, broken even where the line would hold it.</summary>
   private static string Opened(RsExpression argument, int indent, int column, int trailing) => argument switch {
     RsReference reference => (reference.Mutable ? "&mut " : "&") + Opened(reference.Operand, indent, column + (reference.Mutable ? 5 : 1), trailing),
+    RsMacro { Bracketed: true, Arguments: [RsArray { Count: not null } repeated] } macro => macro.Name + "!" + Broken(repeated, indent, column + macro.Name.Length + 1, trailing, true),
+    RsMacro { Bracketed: true, Arguments: [RsArray { Elements: [var only] }] } macro => macro.Name + "![" + Opened(only, indent, column + macro.Name.Length + 2, trailing + 1) + "]",
+    RsMacro { Bracketed: true, Arguments: [RsArray { Count: null, Elements.Count: > 1 } several] } macro => macro.Name + "!" + Broken(several, indent, column + macro.Name.Length + 1, trailing, true),
     _ => Broken(argument, indent, column, trailing, true)
+  };
+
+  /// <summary>
+  /// The arguments of a function's or a method's call that do not fit its line: where every one is simple - a literal, a
+  /// path of one segment, or a borrow, a prefix operator, a cast, a field, a <c>?</c> or an index of such - and none is wider
+  /// than a short element, as many on each line as it holds, each followed by a comma (rustfmt's mixed tactic of
+  /// <c>is_every_expr_simple</c>, asymmetric/hawk.js's <c>this.init(name, logn, ..)</c>, #4092); one on each line otherwise.
+  /// </summary>
+  private static string CallArguments(IReadOnlyList<RsExpression> arguments, int indent) {
+    var flat = arguments.Select(argument => IsSimple(argument) ? Flat(argument) : null).ToList();
+    if (arguments.Count < 2 || flat.Any(argument => argument is null || RustDisplayWidth.Of(argument) > ShortElement))
+      return VerticalArguments(arguments, indent);
+
+    var inner = new string(' ', indent + Indent);
+    var text = new StringBuilder();
+    var width = 0;
+    foreach (var argument in flat) {
+      var columns = RustDisplayWidth.Of(argument!) + 1;
+      if (width > 0 && indent + Indent + width + 1 + columns > MaxWidth) {
+        text.Append('\n').Append(inner);
+        width = 0;
+      } else {
+        text.Append(width > 0 ? " " : "\n" + inner);
+        width += width > 0 ? 1 : 0;
+      }
+
+      text.Append(argument).Append(',');
+      width += columns;
+    }
+
+    return text.Append('\n').Append(new string(' ', indent)).ToString();
+  }
+
+  /// <summary>Whether an argument is simple to rustfmt (<c>is_simple_expr</c>): a literal, a path of one segment, and a borrow, a prefix operator, a cast, a field, a <c>?</c> or an index of simple ones.</summary>
+  private static bool IsSimple(RsExpression expression) => expression switch {
+    RsLiteral or RsString => true,
+    RsPath path => !path.Name.Contains("::", StringComparison.Ordinal) && !path.Name.Contains('<', StringComparison.Ordinal),
+    RsReference reference => IsSimple(reference.Operand),
+    RsUnary unary => IsSimple(unary.Operand),
+    RsCast cast => IsSimple(cast.Operand),
+    RsField field => IsSimple(field.Target),
+    RsTry attempt => IsSimple(attempt.Operand),
+    RsIndex index => IsSimple(index.Target) && IsSimple(index.Index),
+    _ => false
   };
 
   /// <summary>Arguments one on each line, each followed by a comma, the closing parenthesis back at the indentation.</summary>

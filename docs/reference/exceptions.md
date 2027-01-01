@@ -48,7 +48,7 @@ no path and the kind `Other`, or with the constructor `IoError..ctor(str,i32)`
 the host and fails with `InvalidData`, and a year beyond C's `int` in Python's `time` is glibc's
 `EOVERFLOW`, `ValueTooLarge`, and a sleep past the monotonic clock's limit is Linux's `EINVAL`,
 `InvalidArgument` (#2069). C# constructs it as `new IoError(message, kind)`, JavaScript
-as `new IoError(message, kind)`; every other backend refuses a module that makes one of a kind or
+as `new IoError(message, kind)`, Go as `&plyFileError{kind: kind, err: errors.New(message)}` (#4583); every other backend refuses a module that makes one of a kind or
 reads its `Kind` or `Path`: "an IoError of a kind cannot be expressed in …: it has no file system". The IR knows no language's names for it: each language's semantics
 table maps the kind onto its own classes. C# nests `public sealed class IoError :
 System.IO.IOException` with the public fields `Kind` and `Path`; JavaScript declares the error class
@@ -284,20 +284,33 @@ The interpreter tests the clauses in a .NET exception filter, which gives the CL
   everywhere, where .NET takes the one of the platform. The parameter name has to be a constant and the
   message must not be nullable; `ParamName` and `ActualValue` cannot be read. The C# backend still writes the
   message of an `ArgumentOutOfRangeException` as its parameter name (#3040).
-  `System.IO.InvalidDataException`, which no operation of the IR throws, is a class the
-  module declares (#2913): sealed, derived from `Exception`, with those of its three constructors the
+  `System.IO.InvalidDataException` and `System.IO.EndOfStreamException`, which no operation of the IR throws,
+  are classes the module declares (#2913, #3934): sealed, derived from `Exception`, with those of their three constructors the
   source calls and .NET's text for one made without a message. The module then carries the caveat
   **`cs-exception-class`**: a caller outside it that catches the class of .NET does not catch the
-  module's, one that catches `System.Exception` does. Any other library exception class - `IOException`
-  and those derived from it among them, since a host operation throws `IoError` -
+  module's, one that catches `System.Exception` does. A module that sorts by a comparison of the source carries
+  **`cs-sort`** (#3937): what the comparison throws leaves the sort as it is, where .NET wraps it in an
+  `InvalidOperationException`. Any other library exception class - `IOException`,
+  the base class of `EndOfStreamException` in .NET, and the others derived from it among them, since a host operation throws `IoError` -
   and any other member of an exception are refused by name (`PLY1002`).
-- **JavaScript:** `try`, `catch (e)`, `catch`, `finally`, `throw`, classes that `extend Error` with
-  `super(m)` and `super(m, { cause })` (their `this.name = '…'` is dropped: every backend names the
-  class it writes), such a class without a constructor down to `Error`, whose implicit
+- **JavaScript:** `try`, `catch (e)`, `catch`, `finally`, `throw`, classes that `extend Error`, `RangeError` or `TypeError` with
+  `super(m)` and `super(m, { cause })`, such a class without a constructor down to `Error`, whose implicit
   `constructor(...args) { super(...args); }` hands `new E()`, `new E(m)` and `new E(m, { cause })` on as
   `super` would, through every class between (#3677), `new Error(m)`, `new Error(m, { cause })`, `new RangeError(…)` and `new TypeError(…)`
   of the same arguments, each the library exception its class stands for (#2499), `e.message`,
-  `e.cause`, and `instanceof` a class of the file, `Error` (every exception), `RangeError` (the
+  `e.cause`, the name of an error (#3703) - `e.name`, `String(e)`, `e.toString()`, a template hole and
+  `'…' + e` give node's `name: message`, the name alone for an empty message and the message alone for an
+  empty name; `this.name = '…'` and `e.name = '…'` are a field of the topmost class over the native one, which starts
+  as that one's name, where the file may see the name (a read of it, the text of a caught error, or a throw no `try`
+  catches when the name is not the class's own), and are dropped elsewhere; an error no store names has the name of node's
+  class (#4717): the native class its own one extends, or for a caught error a type test of the classes that stand for one,
+  `RangeError` for `ArithmeticException`, `IndexOutOfRangeException` and `ArgumentOutOfRangeException`, `TypeError` for
+  `NullReferenceException`, `InvalidOperationException` (an absent value read) and `InvalidCastException`, `SyntaxError` for
+  `FormatException` (`BigInt('q')`), `Error` for every other, with only the tests of classes the module can throw; the name is
+  refused (`PLY1102`) in a file that may throw an error of node's the IR has no class for, the `ReferenceError` of a global nothing
+  defines or the `QuotaExceededError` of `crypto.getRandomValues`; a class with the field has its text as its own (`IrClassType.Text`), which C# writes as `ToString`,
+  the text .NET prints for an unhandled exception, and the JVM backend as `toString()`, which `java` prints for one (#4396); Rust (#3764), Perl (#3765) and Python (#3766) print their
+  own uncaught text as before; `console.log(e)` stays refused, as node writes the stack -, and `instanceof` a class of the file, `Error` (every exception), `RangeError` (the
   arithmetic family: besides one the source throws, only a `BigInt` division by zero and an invalid
   array length raise it) and `TypeError` (`NullReferenceException`: besides one the source throws, in a
   typed import only a member access on `null` raises it). An error made without a message has the
@@ -392,6 +405,64 @@ follows the scope, otherwise of a function literal ([Go backend](../architecture
 - **JavaScript frontend:** a `try … finally` that disposes is an `IrTry` and stays one, also in C#
   (recovering `using` from it is O0257). A `using` or `await using` declaration is the parser's syntax
   error (`PLY1100`), a `[Symbol.dispose]` or `[Symbol.asyncDispose]` method of a class `PLY1102`.
+
+## C++
+
+C++ throws an exception as a value and a handler names it by a reference (#4095). An exception class of the module is a
+class with its base class, its fields and its constructors: `Above` over `Exception` derives from `std::runtime_error`,
+one over a library class from the class of `std` the backend throws for that one. A class that only hands its message on
+is written in the header alone.
+
+| IR | C++ |
+| --- | --- |
+| `catch Above e` | `catch (const Above& e)`; without `const` where the handler writes a field |
+| a parameter of an exception class | `const Above& e` |
+| `e is Below`, `((Below)e).Extra` | `dynamic_cast<const Below*>(&e) != nullptr`, `dynamic_cast<const Below&>(e).extra` |
+| the throw of what the handler has caught | `throw;` |
+| a variable, a result | a value: `Above e = Above("m", 3);`; another name of an exception that a handler or a parameter names is a reference, `const Above& k = e;` |
+
+An assignment copies an exception, while the IR has two names of one object. The backend therefore refuses with
+`PLY1450`, each by name: an exception kept where its class is not known (a copy of it as its base class would lose the
+rest), a write to one that has two names, `null` for an exception, a container or a field that holds one, a closure over
+the exception of a handler, and a method, a static field, an interface or a container among the members of an exception
+class. An inner exception that nobody reads is left out with its parameters; one that is read is refused. An
+optional may be given a new exception and be tested for one; what it holds cannot be worked with.
+
+The classes of `std` are fewer than those of the IR and derive from each other in another way, so that `std::out_of_range`
+is thrown for three library classes and `std::logic_error` is above most others (#4139). A library class a clause, a test
+or a cast asks for is therefore a class of the module, `class KeyNotFoundException : public std::out_of_range`, which the
+operations throw as well; the caller of the module still catches the class of `std`. A module that asks for none has none.
+A number read or written outside of a view is then an `ArgumentOutOfRangeException`, by `ply_load_view` and `ply_store_view`, and an
+element outside of it an `IndexOutOfRangeException` (#4694).
+`OverflowException`, `DivideByZeroException` and `InvalidCastException` have a class of `std` each and keep it.
+
+| IR | C++ |
+| --- | --- |
+| `catch InvalidOperationException` | `catch (const InvalidOperationException&)` |
+| `catch ArithmeticException`, `catch ArgumentException`, whose library classes derive from other classes of `std` | `catch (const std::exception& e)` that tests for each and throws on what is none; a parameter is `const std::exception& e` |
+| a filter in front of a clause that may take the same exception | one `catch (const std::exception& ply_caught1)` that tries the clauses in their order, `if (const auto* e = dynamic_cast<const Below*>(&ply_caught1); e != nullptr && e->code > 3)`, and ends in `else { throw; }` |
+| any other filter | `if (!filter) throw;` at the start of the handler |
+
+A filter runs after the `finally` blocks inside the `try`, not before them as in .NET.
+
+A `finally` block and the `Dispose` of a `using` are run by a guard, a variable whose destructor runs them on every way
+out. A destructor must not throw while an exception unwinds the stack, or the program ends (#4171). Where the block may
+throw, a handler therefore runs it, and its exception takes the place of the caught one:
+
+```cpp
+auto ply_guard1 = ply_finally_throwing([&]() { last(n); });
+try {
+  body(n);
+  return s;
+} catch (...) {
+  ply_guard1.run();
+  throw;
+}
+```
+
+A block that only computes, makes an empty container, assigns variables and fields of an object known to be there, and calls functions that do no
+more than that keeps `ply_finally` alone. Where the block throws behind a `return`, clang leaks the memory of the result,
+a string or a container (seen with 23.1.7, not with g++); the exception and all values are right.
 
 ## Perl
 
@@ -566,8 +637,10 @@ deepest first, so the first clause whose JVM class matches runs:
 
 | Kotlin catches | IR classes selected |
 | --- | --- |
-| `Throwable`, `Exception` | every class |
-| `RuntimeException` | every class but `IoError` (#2720) |
+| `Throwable` | every class |
+| `Exception` | every class but the two errors of an initializer (#3968) |
+| `RuntimeException` | every class but those and `IoError` (#2720) |
+| `Error`, `LinkageError`, `ExceptionInInitializerError`, `NoClassDefFoundError` | the errors of an initializer, where an object of the program may raise them; refused elsewhere (#3968) |
 | `IOException` | `IoError` (#2720) |
 | `FileNotFoundException` | `IoError` of the kind `NotFound`, `IsADirectory` or `PermissionDenied`, the kinds `FileInputStream`, `FileOutputStream` and `File.readText` throw it for (#2720, #2745) |
 | `ArithmeticException` | `ArithmeticException` (a division by zero, an overflow) |
@@ -579,6 +652,18 @@ deepest first, so the first clause whose JVM class matches runs:
 | `NullPointerException` | `NullReferenceException` |
 | `ClassCastException` | `InvalidCastException` |
 | `NoSuchElementException` | `KeyNotFoundException` |
+
+An exception that leaves the initializer of an object or a companion (#3968) is the `cause` of an
+`ExceptionInInitializerError`, and every later use of the object throws a `NoClassDefFoundError` with the JVM's message
+(`Could not initialize class p.q.Outer$C`). Both are classes of the module, which has them where an initializer may throw
+and the program has a `catch` or a `runCatching`; in a program without either the exception keeps its class. Three things
+differ from the JVM: the `NoClassDefFoundError` has no `cause`, where the JVM's names the first exception and its thread,
+that of a class whose superclass failed names the superclass, and an array property is made where the module is loaded, so
+an element that throws does so there. An exception in an initializer of the file is not wrapped.
+
+`e.cause` is the IR exception's inner exception. `e::class.simpleName` is the JVM's name of the class the exception has.
+An index outside, an `IoError` and a plain `Exception` stand for several classes of the JVM each: their name throws an
+`UnsupportedOperationException` that says so.
 
 `java.nio.ByteBuffer` (#2726) throws `ArgumentException` with the JDK's message for a capacity, a
 position or a limit outside, `IndexOutOfRangeException` for an index or a range outside, and the IR's

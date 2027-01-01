@@ -117,6 +117,8 @@ internal static partial class CppHelpers {
       static PlyBigInt of_double(double number) {
         if (!std::isfinite(number))
           throw std::overflow_error("integer overflow");
+        if (std::fabs(number) < 9223372036854775808.0)
+          return PlyBigInt(static_cast<std::int64_t>(number));
         int exponent = 0;
         const double fraction = std::frexp(std::trunc(std::fabs(number)), &exponent);
         const PlyBigInt mantissa(static_cast<std::uint64_t>(std::ldexp(fraction, 53)));

@@ -196,9 +196,14 @@ public static partial class JavaScriptEmitter {
       return [.. streams.Select(name => InexpressibleDescriptor.At($"'stream' cannot be expressed in JavaScript profile '{profile.LevelName}'") with { Cause = $"in {name}" })];
 
     // A map or a set in the JVM's order (#2777) has no form here; the C# backend keeps it.
-    var javaHashed = IrCollections.JavaHashed(module);
-    if (javaHashed.Count > 0)
-      return [.. javaHashed.Select(name => InexpressibleDescriptor.At($"'a map or a set in the JVM's order' cannot be expressed in JavaScript profile '{profile.LevelName}'") with { Cause = $"in {name}" })];
+    var csharpOnly = IrCollections.CSharpOnlyKeyed(module);
+    if (csharpOnly.Count > 0)
+      return [.. csharpOnly.Select(item => InexpressibleDescriptor.At($"'{item.Construct}' cannot be expressed in JavaScript profile '{profile.LevelName}'") with { Cause = $"in {item.Name}" })];
+
+    // A digest (#2993) has no form here; the C# backend keeps it.
+    var digests = IrHostDigests.Of(module);
+    if (digests.Count > 0)
+      return [.. digests.Select(name => InexpressibleDescriptor.At($"'a digest' cannot be expressed in JavaScript profile '{profile.LevelName}'") with { Cause = $"in {name}" })];
 
     var writer = new Writer(profile, capabilities ?? JavaScriptCapabilities.Standard);
     writer.Module(module);
@@ -262,6 +267,10 @@ public static partial class JavaScriptEmitter {
 
   private static JsIdentifier Id(string name) => new(name);
 
+  /// <summary>The descriptor of a property that reads a variable of the module whenever it is read (#3783): <c>{ enumerable: true, get: function () { return name; } }</c>.</summary>
+  private static JsObject Getter(string name)
+    => new([new JsProperty("enumerable", Id("true")), new JsProperty("get", new JsFunctionExpression(null, [], new JsBlock([new JsReturn(Id(name))])))]);
+
   /// <summary>A name with the members read from it, such as <c>Math.imul</c> or <c>BigInt.asIntN</c>.</summary>
   private static JsExpression Dotted(string path) {
     var parts = path.Split('.');
@@ -301,6 +310,44 @@ public static partial class JavaScriptEmitter {
     private readonly HashSet<string> _reserved;
     private readonly HashSet<string> _used = [];
     private readonly List<string> _exported = [];
+
+    /// <summary>The exported globals the module writes after loading, which a CommonJS module or a script hands out by a getter, live as an ES binding is (#3783).</summary>
+    private readonly HashSet<string> _live = [];
+
+    /// <summary>The exports of an ES module that have another name in the module (#3783), written behind it.</summary>
+    private readonly List<JsExportName> _exportNames = [];
+
+    /// <summary>The name an importer reads each value of <see cref="_exported"/> by, where the module calls it otherwise (#3783).</summary>
+    private readonly Dictionary<string, string> _handedOutAs = [];
+
+    private string HandedOut(string name) => this._handedOutAs.GetValueOrDefault(name, name);
+
+    /// <summary>
+    /// A declaration of a value of the module as the module exports it (#3783): an ES module's own export, or a name the CommonJS module or
+    /// the script hands out, by a getter where the module writes it after loading.
+    /// </summary>
+    private JsStatement Exporting(bool isPublic, string source, string name, JsStatement declaration, bool live) {
+      if (!isPublic)
+        return declaration;
+
+      // A parameter or a local hides the name inside a function, so the module calls the value otherwise and exports it under its own name.
+      var exported = this.Name(source);
+      if (this._profile.Module == JavaScriptModuleFormat.Esm) {
+        if (name == exported)
+          return new JsExport(declaration);
+
+        this._exportNames.Add(new JsExportName(name, exported));
+        return declaration;
+      }
+
+      this._exported.Add(name);
+      if (name != exported)
+        this._handedOutAs[name] = exported;
+      if (live)
+        this._live.Add(name);
+      return declaration;
+    }
+
     private readonly HashSet<string> _refused = [];
     private readonly List<Diagnostic> _problems = [];
     private readonly Dictionary<string, IrLocal> _taken = [];
@@ -334,7 +381,7 @@ public static partial class JavaScriptEmitter {
     private bool Halves => !this.Native("BigInt");
 
     /// <summary>Whether elements of a type are kept in the typed array of their type: a BigInt of no bound has none, and is kept in an Array (#2383).</summary>
-    private bool TypedStorage(IrType element) => !element.IsBigInt && !Referenced(element) && this.Native(Storage(element));
+    private bool TypedStorage(IrType element) => !element.IsBigInt && !element.IsUnion && !element.IsVariant && !Referenced(element) && this.Native(Storage(element));
 
     /// <summary>Whether an element is a reference - an object, an array, a list or one of them that may be null - which only an Array holds.</summary>
     private static bool Referenced(IrType element) => IrType.Array(element).IsReferenceArray;
@@ -423,7 +470,8 @@ public static partial class JavaScriptEmitter {
       body.AddRange(this.Enums(module));
       foreach (var constant in module.Constants) {
         var keyword = this.Native("const") ? "const" : "var";
-        body.Add(new JsVariableDeclaration(keyword, [new JsDeclarator(this.Name(constant.Name), this.Value(constant))]) {
+        JsStatement declaration = new JsVariableDeclaration(keyword, [new JsDeclarator(this.Name(constant.Name), this.Value(constant))]);
+        body.Add(this.Exporting(constant.IsPublic, constant.Name, this.Name(constant.Name), declaration, false) with {
           Leading = constant == module.Constants[0] ? JsTrivia.Blank : JsTrivia.None
         });
       }
@@ -461,21 +509,30 @@ public static partial class JavaScriptEmitter {
       if (this._underscored)
         header.Add("Private members are '_'-prefixed properties at this level.");
 
+      if (this._opened)
+        header.Add("A private member that code outside its class uses is a '_'-prefixed property.");
+
       header.AddRange(ImplementationSources.Notices(module.Implementations.Select(pair => pair.Implementation).Concat(module.Inlined)));
 
       var strict = new JsExpressionStatement(new JsString("use strict"));
       switch (this._profile.Module) {
         case JavaScriptModuleFormat.Esm:
           this.Native("export");
+          body.AddRange(this._exportNames.Select((export, index) => export with { Leading = index == 0 ? JsTrivia.Blank : JsTrivia.None }));
           return new JsProgram(header, body, true);
         case JavaScriptModuleFormat.Cjs:
-          List<JsStatement> exports = [.. this._exported.Select((name, index) => new JsExpressionStatement(new JsAssignment(new JsMember(Id("exports"), name), "=", Id(name))) {
+          List<JsStatement> exports = [.. this._exported.Select((name, index) => new JsExpressionStatement(this._live.Contains(name)
+              ? new JsCall(new JsMember(Id("Object"), "defineProperty"), [Id("exports"), new JsString(this.HandedOut(name)), Getter(name)])
+              : new JsAssignment(new JsMember(Id("exports"), this.HandedOut(name)), "=", Id(name))) {
             Leading = index == 0 ? JsTrivia.Blank : JsTrivia.None
           })];
           return new JsProgram(header, [strict, .. body, .. exports], false);
         default:
           // An empty body still leaves its line, which the blank line before the result follows.
-          var result = new JsReturn(new JsObject([.. this._exported.Select(name => new JsProperty(name, Id(name)))]) { Multiline = true }) {
+          JsExpression members = new JsObject([.. this._exported.Where(name => !this._live.Contains(name)).Select(name => new JsProperty(this.HandedOut(name), Id(name)))]) { Multiline = true };
+          if (this._live.Count > 0)
+            members = new JsCall(new JsMember(Id("Object"), "defineProperties"), [members, new JsObject([.. this._exported.Where(this._live.Contains).Select(name => new JsProperty(this.HandedOut(name), Getter(name)))]) { Multiline = true }]);
+          var result = new JsReturn(members) {
             Leading = new JsTrivia(body.Count == 0 ? 2 : 1, [])
           };
           var function = new JsFunctionExpression(null, [], new JsBlock([strict, .. body, result]));
@@ -690,7 +747,17 @@ public static partial class JavaScriptEmitter {
     /// with the smallest <c>k</c> that no other name of the function or the module has, the rule of
     /// the C# backend. A local nothing of its name is visible to keeps its name.
     /// </summary>
-    private string Declare(IrLocal local) {
+    private string Declare(IrLocal local) => this._renamed[local] = this.Reserve(local);
+
+    /// <summary>
+    /// The name of a variable the emitter itself adds, such as the counter of a loop over a list. No read in the
+    /// IR means it, also where a local of the function has its name and its type: the two are equal as <see cref="IrLocal"/>,
+    /// so it is not recorded as the name of that one.
+    /// </summary>
+    private string DeclareOwn(string name, IrType type) => this.Reserve(new IrLocal(name, type));
+
+    /// <summary>Takes the first free name for a local, by the rule of <see cref="Declare"/>.</summary>
+    private string Reserve(IrLocal local) {
       var name = this.Name(local.Name);
       var chosen = name;
       if (!this.Native("let"))
@@ -704,7 +771,6 @@ public static partial class JavaScriptEmitter {
       }
 
       this._taken[chosen] = local;
-      this._renamed[local] = chosen;
       return chosen;
     }
 
@@ -917,11 +983,12 @@ public static partial class JavaScriptEmitter {
 
     /// <summary>
     /// An identifier JavaScript reserves, or one the emitted code relies on itself, gets a <c>$</c>
-    /// appended, which no C# identifier can contain.
+    /// appended, which no C# identifier can contain; one that starts with a digit, the hidden parameter of
+    /// a destructured Kotlin lambda (#4136), gets it in front.
     /// </summary>
     private string Name(string identifier) {
-      var aliased = this.Naming.References.GetValueOrDefault(identifier, identifier);
-      return this._reserved.Contains(aliased) ? aliased + "$" : aliased;
+      var aliased = this.Naming.References.TryGetValue(identifier, out var reference) ? reference : WithoutArguments(identifier);
+      return this._reserved.Contains(aliased) ? aliased + "$" : aliased.Length > 0 && char.IsAsciiDigit(aliased[0]) ? "$" + aliased : aliased;
     }
 
     /// <summary>The module being written, whose functions the comment of a merged set reads.</summary>

@@ -56,11 +56,13 @@ internal static class Bounds {
     if (index is NumericLiteral { Value: var at })
       return least is { } bound && at >= 0 && at < bound;
 
-    if (index is not Identifier counted || model.Bindings.GetValueOrDefault(counted) is not Variable counter)
+    // A counter read after its loop holds the bound there, which is no index inside (#3685).
+    if (index is not Identifier counted || model.Bindings.GetValueOrDefault(counted) is not Variable { Outlives: false } counter)
       return false;
 
-    foreach (var (update, loop) in model.Counters)
-      if (update.Argument is Identifier stepped && model.Bindings.GetValueOrDefault(stepped) == counter && loop is { Up: true, Start: NumericLiteral { Value: >= 0 } })
+    // A counter stepped by more than one still tests every value it reaches against the bound first (#3196).
+    foreach (var loop in model.Counters.Values)
+      if (loop.Variable == counter && loop is { Up: true, Start: NumericLiteral { Value: >= 0 } })
         return loop.Bound switch {
           NumericLiteral { Value: var limit } => least is { } bound && (loop.Inclusive ? limit < bound : limit <= bound),
           MemberExpression { Computed: false, Object: var measured, Property: Identifier { Name: "length" } } when !loop.Inclusive => isArray(measured),

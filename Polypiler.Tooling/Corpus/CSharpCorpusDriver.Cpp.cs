@@ -31,9 +31,10 @@ public static partial class CSharpCorpusDriver {
   }
 
   /// <summary>
-  /// The C++ program (#3333). A span is a <c>std::span</c> over a vector. A <c>std::exception</c> is a
-  /// rejection, but for the bad use of an empty optional, variant, function or cast, which says that the
-  /// program is wrong. Every result is written at once: a signal or a sanitizer ends the program.
+  /// The C++ program (#3333). A span is a <c>std::span</c> over a vector; an array a function returns is a
+  /// vector or, where it may be another's, a <c>std::shared_ptr</c> of one (#4552). A <c>std::exception</c>
+  /// is a rejection, but for the bad use of an empty optional, variant, function or cast, which says that
+  /// the program is wrong. Every result is written at once: a signal or a sanitizer ends the program.
   /// </summary>
   /// <param name="source">The class and its methods.</param>
   /// <param name="functions">The functions of the translation, as <see cref="CppFunctions"/> names them. A method
@@ -54,6 +55,7 @@ public static partial class CSharpCorpusDriver {
       #include <fstream>
       #include <functional>
       #include <iostream>
+      #include <memory>
       #include <optional>
       #include <span>
       #include <sstream>
@@ -79,6 +81,10 @@ public static partial class CSharpCorpusDriver {
           text += "0123456789abcdef"[value & 15];
         }
         return text.empty() ? "-" : text;
+      }
+
+      std::string hexadecimal(const std::shared_ptr<std::vector<std::uint8_t>>& data) {
+        return data ? hexadecimal(std::span<const std::uint8_t>(*data)) : "? null";
       }
 
       std::string failure(const std::exception& error) {
