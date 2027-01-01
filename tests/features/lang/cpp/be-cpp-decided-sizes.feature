@@ -23,7 +23,7 @@ Feature: C++ tests no index against a length that is known
     And the program prints "23" for 2
 
   Scenario Outline: A unit of a text at an index inside of it is read without a test
-    Given the C# class body "static int Sum(string s) { var sum = 0; for (var i = 0; i < s.Length; ++i) sum += i >= 0 && i < s.Length ? s[i] & 127 : 1000; return sum; } public static int F(int n) => Sum(n == 0 ? \"\" : \"a\\u00e9\" + n);"
+    Given the C# class body "static int Sum(string s) { var sum = 0; for (var i = 0; i < s.Length; ++i) sum += i >= 0 && i < s.Length ? s[i] & 127 : 1000; return sum; } public static int F(int n) => Sum(n == 0 ? "" : "a\u00e9" + n);"
     When it is translated to C++ for "<profile>" and compiled with g++
     Then the C++ contains "static_cast<std::uint8_t>(s[i])"
     And the C++ does not contain "1000"
@@ -37,7 +37,7 @@ Feature: C++ tests no index against a length that is known
       | cpp/cpp23 |
 
   Scenario: A test of a text that gets shorter in the loop stays
-    Given the C# class body "static int Sum(string s) { var sum = 0; for (var i = 0; i < s.Length; ++i) { s = s.Substring(1); sum += i < s.Length ? s[i] : 1000; } return sum; } public static int F(int n) => Sum(\"ab\" + n);"
+    Given the C# class body "static int Sum(string s) { var sum = 0; for (var i = 0; i < s.Length; ++i) { s = s.Substring(1); sum += i < s.Length ? s[i] : 1000; } return sum; } public static int F(int n) => Sum("ab" + n);"
     When it is translated to C++ for "cpp/cpp20" and compiled with g++
     Then the C++ contains ": 1000"
     And the program prints "1098" for 3
