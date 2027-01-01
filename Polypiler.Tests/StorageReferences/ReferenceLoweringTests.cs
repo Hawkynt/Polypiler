@@ -53,6 +53,22 @@ public sealed class ReferenceLoweringTests {
     yield return Case("ALocal", Module(Entry("F", [_a], new IrDeclare(_a, I32(1)), Call("Inc", Ref(_a)), Call("Twice", Ref(_a)), new IrReturn(new IrLocalRef(_a)))));
     yield return Case("AnElement", Module(Entry("F", [_array, _i], NewArray(3), new IrDeclare(_i, I32(1)), Call("Inc", Ref(Element(new IrLocalRef(_i)))), Call("Twice", Ref(Element(2))),
       new IrReturn(Add(new IrBinary(IrBinaryOp.Multiply, Element(1), I32(10)), Element(2))))));
+
+    // An element of a view (#3873): of a variable, at a constant and at an index the call reads; of a view made in place; of a variable the call itself gives another view.
+    var view = new IrLocal("view", IrType.Span(IrType.I32));
+    IrExpr ViewFrom(long start) => new IrIntrinsic(IrIntrinsicOp.ViewOf, view.Type, [new IrLocalRef(_array), I32(start)]);
+    IrStmt[] Viewed() => [NewArray(4), new IrDeclare(view, ViewFrom(1)), new IrDeclare(_i, I32(1))];
+    IrRef Seen(IrExpr of, IrExpr index) => Ref(new IrArrayLoad(of, index));
+    var digits = new IrReturn(Add(new IrBinary(IrBinaryOp.Multiply, Add(new IrBinary(IrBinaryOp.Multiply, Element(1), I32(100)), Element(2)), I32(100)), Element(3)));
+    yield return Case("AnElementOfAView", Module(Entry("F", [_array, view, _i], [.. Viewed(), Call("Both", Seen(new IrLocalRef(view), I32(0)), Seen(new IrLocalRef(view), new IrLocalRef(_i))), digits])));
+    yield return Case("OneElementOfAViewTwice", Module(Entry("F", [_array, view, _i], [.. Viewed(), Call("Both", Seen(new IrLocalRef(view), I32(1)), Seen(new IrLocalRef(view), new IrLocalRef(_i))), digits])));
+    yield return Case("AnElementOfAViewMadeInPlace", Module(Entry("F", [_array, view, _i], [.. Viewed(), Call("Both", Seen(ViewFrom(2), new IrLocalRef(_i)), Seen(ViewFrom(1), I32(0))), digits])));
+    yield return Case("AnElementOfAViewTheCallReplaces", Module(Entry("F", [_array, view, _i], [.. Viewed(), Call("Both", Seen(new IrLocalRef(view), I32(0)), Seen(new IrBind(view, ViewFrom(2)), I32(1))), digits])));
+    yield return Case("AMissingElementOfAViewTraps", Module(Entry("F", [_array, view, _i], [.. Viewed(), Call("Ignore", Seen(new IrLocalRef(view), I32(3))), digits])));
+    var spot = Reference("spot", IrLocalMode.Ref);
+    yield return Case("AReferenceLocalOfAnElementOfAView", Module(Entry("F", [_array, view, _i, spot], [.. Viewed(), new IrDeclare(spot, Seen(new IrLocalRef(view), new IrLocalRef(_i))),
+      new IrAssign(view, ViewFrom(2)), new IrAssign(_i, I32(0)), new IrRefStore(spot, I32(8)), Call("Inc", Forward(spot)), digits])));
+
     var global = new IrGlobal("g", IrType.I32, I32(5));
     yield return Case("AGlobal", Module(Entry("F", [], Call("Twice", Ref(new IrGlobalRef(global))), new IrReturn(new IrGlobalRef(global)))) with { Globals = [global] });
     var s = new IrLocal("s", Point);

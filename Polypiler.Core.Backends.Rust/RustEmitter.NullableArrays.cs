@@ -73,7 +73,7 @@ public static partial class RustEmitter {
           return this.Expression(value);
         case IrCollection { Op: IrCollectionOp.ListGet } element:
           // The slot of a list whose arrays may be null, borrowed where it stands: rows[i].as_deref().
-          return new RsMethodCall(this.Receiver(this.ListSlot(element, false)), "as_deref", []) { Type = value.Type };
+          return new RsMethodCall(this.Receiver(SlotReceiver(this.ListSlot(element, false))), "as_deref", []) { Type = value.Type };
         default:
           return this.Refuse("a borrow of an array that may be null and is made in place");
       }
@@ -178,7 +178,7 @@ public static partial class RustEmitter {
       if (value is IrFieldLoad { Target.Type.IsObject: true } load)
         return new RsMethodCall(new RsMethodCall(this.FieldCell(load.Target, load.Field), "borrow", []), negated ? "is_some" : "is_none", []) { Type = IrType.Bool };
       if (value is IrCollection { Op: IrCollectionOp.ListGet } element)
-        return new RsMethodCall(this.ListSlot(element, false), negated ? "is_some" : "is_none", []) { Type = IrType.Bool };
+        return new RsMethodCall(this.Receiver(SlotReceiver(this.ListSlot(element, false))), negated ? "is_some" : "is_none", []) { Type = IrType.Bool };
 
       return this.Bound(value, place => new RsMethodCall(this.Receiver(place), negated ? "is_some" : "is_none", []) { Type = IrType.Bool });
     }

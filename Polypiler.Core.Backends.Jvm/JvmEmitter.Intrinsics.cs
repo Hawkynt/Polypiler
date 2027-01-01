@@ -40,6 +40,8 @@ public static partial class JvmEmitter {
         or IrIntrinsicOp.StrTrim or IrIntrinsicOp.StrTrimStart or IrIntrinsicOp.StrTrimEnd or IrIntrinsicOp.StrSplit
         or IrIntrinsicOp.FormatDotNet or IrIntrinsicOp.FormatEcma or IrIntrinsicOp.FixedEcma or IrIntrinsicOp.FormatBoolDotNet or IrIntrinsicOp.FormatBoolEcma
         or IrIntrinsicOp.ParseIntEcma or IrIntrinsicOp.RegexTest
+        or IrIntrinsicOp.FixedDotNet or IrIntrinsicOp.ParseDotNet or IrIntrinsicOp.ParseNumberEcma or IrIntrinsicOp.ParseFloatEcma
+        or IrIntrinsicOp.RoundDigits
         or IrIntrinsicOp.ViewOf or IrIntrinsicOp.Slice or IrIntrinsicOp.ViewLength or IrIntrinsicOp.StackAlloc
         or IrIntrinsicOp.ViewCopy or IrIntrinsicOp.ViewTryCopy or IrIntrinsicOp.ViewFill
         or IrIntrinsicOp.ViewEqual or IrIntrinsicOp.ViewToArray
@@ -299,6 +301,28 @@ public static partial class JvmEmitter {
             break;
           case IrIntrinsicOp.ParseIntEcma:
             this.EmitParseIntEcma(intrinsic);
+            break;
+          case IrIntrinsicOp.FormatDotNet when args[0].Type.IsFloat:
+            this.EmitFormatDotNet(args[0]);
+            break;
+          case IrIntrinsicOp.FixedDotNet:
+            this.EmitExpr(args[0]);
+            this.EmitExpr(args[1]);
+            this.EmitHelperCall(this._owner.EnsureFixedDotNetHelper(), FixedEcmaDescriptor, 2, VType.Object(this.Pool.AddClass(StringClass)));
+            break;
+          case IrIntrinsicOp.ParseDotNet:
+            this.EmitParseDotNet(args[0], intrinsic.Type);
+            break;
+          case IrIntrinsicOp.ParseNumberEcma:
+            this.EmitExpr(args[0]);
+            this.EmitHelperCall(this._owner.EnsureParseNumberEcmaHelper(), ParseRealDescriptor, 1, VType.Double);
+            break;
+          case IrIntrinsicOp.ParseFloatEcma:
+            this.EmitExpr(args[0]);
+            this.EmitHelperCall(this._owner.EnsureParseFloatEcmaHelper(), ParseRealDescriptor, 1, VType.Double);
+            break;
+          case IrIntrinsicOp.RoundDigits:
+            this.EmitRoundDigits(intrinsic);
             break;
           case IrIntrinsicOp.RegexTest:
             this.EmitRegexTest(intrinsic);
@@ -848,12 +872,6 @@ public static partial class JvmEmitter {
             break;
           case IrTypeKind.U64:
             this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Long", "toUnsignedString", "(J)Ljava/lang/String;", 1, strType);
-            break;
-          case IrTypeKind.F32:
-            this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Float", "toString", "(F)Ljava/lang/String;", 1, strType);
-            break;
-          case IrTypeKind.F64:
-            this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Double", "toString", "(D)Ljava/lang/String;", 1, strType);
             break;
           default:
             this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Integer", "toString", "(I)Ljava/lang/String;", 1, strType);

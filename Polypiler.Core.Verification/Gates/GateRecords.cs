@@ -89,6 +89,11 @@ public sealed record FixtureGate(string FixtureId, IReadOnlyList<GateEvidence> E
 
 }
 
+/// <summary>An entry of a corpus run that has no evidence, because its translation was refused (#4575).</summary>
+/// <param name="FixtureId">The entry.</param>
+/// <param name="Reason">Why, as the first diagnostic says it.</param>
+public sealed record RefusedEntry(string FixtureId, string Reason);
+
 /// <summary>A pair whose state is lower than in a baseline, or which disappeared from the store.</summary>
 /// <param name="Pair">The pair.</param>
 /// <param name="Before">Its state in the baseline.</param>

@@ -441,8 +441,8 @@ public sealed class KnownLengthTests {
   /// <summary>A function the module does not have, and an operation that is given a list, may change every one.</summary>
   [Test]
   public void AnUnknownFunctionAndOperation_ForgetEveryList() => Assert.Multiple(() => {
-    IrModule With(IrExpr operation) => new("M", [Function("f", IrType.Bool, [], new IrDeclare(_l, Three()), new IrExprStmt(operation), new IrReturn(Holds(_l, 2)))], []);
-    foreach (var operation in new IrExpr[] { new IrCall("missing", IrType.Void, []), new IrIntrinsic(IrIntrinsicOp.ArrayFill, IrType.Void, [R(_l), I(0)]) }) {
+    IrModule With(IrExpr operation) => new("M", [Function("f", IrType.Bool, [], new IrDeclare(_l, Three()), new IrDeclare(L("m", _ints), R(_l)), new IrExprStmt(operation), new IrReturn(Holds(_l, 2)))], []);
+    foreach (var operation in new IrExpr[] { new IrCall("missing", IrType.Void, []), new IrCall("missing", IrType.Void, [R(_l)]), new IrIntrinsic(IrIntrinsicOp.ArrayFill, IrType.Void, [R(_l), I(0)]) }) {
       var module = With(operation);
       Assert.That(GoKnownLengths.Run(module), Is.SameAs(module), operation.ToString());
     }

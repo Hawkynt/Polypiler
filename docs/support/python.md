@@ -376,7 +376,7 @@ operator methods such as `__add__` and `__call__`,
 `sys.stdin` and the other members of the interpreter,
 `*args`.
 See [the Python frontend](../architecture/PYTHON-FRONTEND.md).
-A [closed union](../reference/unions.md) is its members' own values hinted `A | B` where their types tell them apart,
+A [closed union](../reference/unions.md) is its members' own values hinted `A | B` where their types tell them apart (a BigInt member as an `int` beside a `float`, #3015),
 else a `(tag, payload)` tuple;
 the [record of a shape](../reference/records.md#records-of-structural-shapes-1588) a slotted dataclass (a `__slots__` class before 3.10).
 The backend writes one typed module per IR module (PEP 484 hints,
@@ -433,6 +433,8 @@ iterators as generators,
 restartable where the IR's are,
 LINQ as the fused loops;
 spans and memory as `_PlyView`,
+a span parameter that is only measured and indexed as `bytes`, `bytearray` or a list,
+`for b in d` over a whole span;
 pointers as a region and an offset,
 endian accesses as `int.from_bytes`/`int.to_bytes`/`struct`;
 the number-text conversions of .NET and ECMA-262;

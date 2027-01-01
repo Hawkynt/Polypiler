@@ -85,7 +85,7 @@ internal sealed partial class KotlinLowerer {
 
     var value = this.Value(this.Expression(argument, null));
     return this.IsCharset(value.Type) ? value
-      : throw Refuse(KotlinFrontend.Function, argument, $"a charset of a {Spelled(value.Type)} is outside the imported subset: a member of Charsets or StandardCharsets, or a Charset value, is in it");
+      : throw Refuse(KotlinFrontend.Function, argument, $"a charset of {this.An(value)} is outside the imported subset: a member of Charsets or StandardCharsets, or a Charset value, is in it");
   }
 
   /// <summary>Bytes decoded in the charset an argument names, a constant directly and a value through the function that dispatches on its code.</summary>

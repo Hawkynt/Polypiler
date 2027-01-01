@@ -226,7 +226,12 @@ public static partial class IrInterpreter {
         ? ArrayOf(element, constant.Values.Select(value => Constant(element, value)).ToList())
         : Constant(constant.Type, constant.Values[0]);
 
-    return new Program(functions, constants);
+    // How the instances of classes are made is kept apart from the initializer, which does not make them (#3967).
+    var creations = IrInstances.Creations(module);
+    if (creations.Count > 0)
+      functions[module.Initializer!] = functions[module.Initializer!] with { Body = new IrBlock([.. functions[module.Initializer!].Body.Statements.Skip(creations.Count)]) };
+
+    return new Program(functions, constants, creations.ToDictionary(creation => creation.Global, creation => creation.Value));
   }
 
   /// <summary>A constant as the interpreter carries a value of its type.</summary>
@@ -387,7 +392,7 @@ public static partial class IrInterpreter {
     _ => External(HostType(type), value)
   };
 
-  private sealed record Program(Dictionary<string, IrFunction> Functions, Dictionary<IrModuleConst, object> Constants);
+  private sealed record Program(Dictionary<string, IrFunction> Functions, Dictionary<IrModuleConst, object> Constants, Dictionary<IrGlobal, IrExpr> Instances);
 
   private sealed partial class Machine(Program program, Dictionary<IrGlobal, object> globals, Action<string>? standardOutput) {
 
@@ -585,6 +590,8 @@ public static partial class IrInterpreter {
           return Flow.Return;
         case IrUsing scope:
           return this.Using(scope, frame);
+        case IrMonitor monitor:
+          return this.Monitor(monitor, frame);
         case IrAlternativeStmt alternative:
           return this.Alternative(alternative, frame);
         default:
@@ -615,7 +622,7 @@ public static partial class IrInterpreter {
 
           return Copied(read!);
         case IrGlobalRef reference:
-          return Copied(globals[reference.Global]);
+          return Copied(globals[reference.Global] is Unmade unmade ? this.Made(reference.Global, unmade) : globals[reference.Global]);
         case IrRef reference:
           return this.Bind(reference.Place, frame);
         case IrRefLoad load:
@@ -667,6 +674,8 @@ public static partial class IrInterpreter {
             Array.Fill((object[])created, Absent.Default(creation.Type.Element));
           else if (creation.Type.Element.IsVariant)
             Array.Fill((object[])created, EmptyVariant);
+          else if (IrUnions.Zero(creation.Type.Element) is { } zeroed)
+            Array.Fill((object[])created, new Held(0, ZeroOf(zeroed)));
 
           return created;
         case IrStructNew creation:
@@ -795,6 +804,9 @@ public static partial class IrInterpreter {
             return RegexOperations.Evaluate(arguments);
           if (intrinsic.Op == IrIntrinsicOp.RegexExec)
             return RegexRuntime.Exec((string)arguments[0], (string)arguments[1], (int)(long)arguments[2]);
+          // The parent of the document node is the one result of XML that is none.
+          if (IrXml.IsXml(intrinsic.Op))
+            return XmlRuntime.Evaluate(intrinsic.Op, arguments) ?? Absent.Of(IrMissing.None);
           if (IntegerOperations.Evaluates(intrinsic))
             return IntegerOperations.Evaluate(intrinsic, arguments);
           if (FloatOperationTable.TryEvaluate(intrinsic.Op, arguments, out var computed))
@@ -1040,6 +1052,9 @@ public static partial class IrInterpreter {
       if (from.Representation == to.Representation)
         return operand;
       (from, to) = (from.Representation, to.Representation);
+      if (operand is bool truth)
+        return truth ? 1L : 0L;
+
       if (from.IsBigInt || to.IsBigInt)
         return ConvertBig(from, to, conversion.Contract, operand);
 

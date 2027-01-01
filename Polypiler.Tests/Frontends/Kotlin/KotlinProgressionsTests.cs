@@ -61,10 +61,8 @@ public sealed class KotlinProgressionsTests {
     => Assert.That(Run("fun f(a: Int): Int = (0..9 step a).last", step), Is.EqualTo("trap: argument out of range"));
 
   [TestCase("fun f(a: Int): String = \"${0..a}\"", "PLY1620")]
-  [TestCase("fun f(a: Long): Long = (0L..a).last", "PLY1640")]
   [TestCase("fun f(a: Int): Int = ('a'..'z').first", "PLY1640")]
   [TestCase("fun f(a: Int): Int = (a step 2).first", "PLY1640")]
-  [TestCase("fun f(a: LongRange): Int = 0", "PLY1640")]
   public void OutsideTheSubset_IsRefused(string source, string code) {
     var result = KotlinFrontend.Import("Snippet.kt", source);
     Assert.Multiple(() => {

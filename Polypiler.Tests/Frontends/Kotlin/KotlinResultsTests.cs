@@ -27,7 +27,7 @@ public sealed class KotlinResultsTests {
 
   private static string Program(string body) => Shared + "fun f(): String {\n    " + body + "\n}\n";
 
-  // Each case's expected text is what kotlinc's build of the same function printed (scratch-chars/res/pin/R.kt).
+  // Each case's expected text is what kotlinc 2.4.21 printed for the same function, built with a `main` that prints it.
   [TestCase("getOrNull", "return \"${half(4).getOrNull()} ${half(3).getOrNull()}\"", "2 null")]
   [TestCase("exceptionOrNull", "return \"${half(3).exceptionOrNull()?.message} ${half(4).exceptionOrNull()?.message}\"", "odd 3 null")]
   [TestCase("fold as a value", "return half(4).fold({ \"ok $it\" }, { \"no ${it.message}\" }) + \" \" + half(5).fold({ \"ok $it\" }, { \"no ${it.message}\" })", "ok 2 no odd 5")]
@@ -97,6 +97,7 @@ public sealed class KotlinResultsTests {
   }
 
   [TestCase("class Result(val n: Int) {\n  fun getOrNull(): Int = n\n}\n\nfun f(): String = \"\" + Result(3).getOrNull()\n", "3")]
+  [TestCase("class Result(val n: Int)\n\nfun g(): List<Result> = listOf(Result(3))\n\nfun f(): String = \"\" + g()[0].n\n", "3")]
   [TestCase("object Result {\n  fun success(n: Int): Int = n + 1\n}\n\nfun f(): String = \"\" + Result.success(2)\n", "3")]
   public void AClassOfTheProgramNamedResult_IsTheProgramsOwn(string source, string expected)
     => Assert.That(IrInterpreter.InstantiateHosted(Import(source), new FixedHost([], new Dictionary<string, string>())).Call("f", []), Is.EqualTo(expected));

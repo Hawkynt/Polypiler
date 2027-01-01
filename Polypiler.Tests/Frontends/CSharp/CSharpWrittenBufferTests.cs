@@ -94,9 +94,7 @@ public sealed class CSharpWrittenBufferTests {
   }
 
   /// <summary>#3896, test design 5: the forms out of scope.</summary>
-  [TestCase("public sealed class C { static int _n; public static int P => ++_n; }", "a static property that is not a constant")]
-  [TestCase("public sealed class C { public static int P { get; set; } }", "a static property that is not a constant")]
-  [TestCase("public sealed class C { public static C P { get; } = new(); }", "a static property that is not a constant")]
+  [TestCase("public sealed class C { static int _n; public static int P { get => _n; set => _n = value; } }", "a static property with a setter of its own")]
   [TestCase("public sealed class C { [Obsolete] public static int P => 1; }", "the attribute [Obsolete] on a property")]
   [TestCase("public class C { protected static int P => 1; }", "the modifier protected on a property")]
   public void OtherStaticProperties_AreRefusedByName(string type, string construct) => IsRefused("public static int F(int n) => n;", type, construct);
@@ -126,19 +124,6 @@ public sealed class CSharpWrittenBufferTests {
   [Test]
   public void BitsOfAHalf_AreRefused()
     => IsRefused("public static float F(ushort n) => (float)BitConverter.UInt16BitsToHalf(n);", "", "System.Half");
-
-  /// <summary>#3898, test design 1 and 4: a field two records would be compared by is named with its type.</summary>
-  [TestCase("public byte[][] M { get; init; } = [];", "u8[][]"), TestCase("public byte[][] M = [];", "u8[][]"), TestCase("public bool[] M { get; } = [];", "bool[]"), TestCase("internal bool[,] M = new bool[2, 3];", "bool[]")]
-  [TestCase("public Func<int, int> M { get; init; } = x => x;", "fn(i32) -> i32")]
-  public void FieldARecordCannotCompare_IsRefusedByName(string member, string type) {
-    IsRefused("public static int F(int n) => n;", $"public sealed class D {{ {member} }} public sealed record R {{ {member} }}", $"a field of the type {type} in a record, which compares it");
-    AgreesWithDotNet("public static int F(int n) { var d = new D(); return d is null ? 1 : n; }", $"public sealed class D {{ {member} }}", 3);
-  }
-
-  /// <summary>#3898, test design 1: a positional parameter.</summary>
-  [Test]
-  public void ParameterARecordCannotCompare_IsRefusedByName()
-    => IsRefused("public static int F(int n) => n;", "public sealed record R(bool[] M);", "a field of the type bool[] in a record, which compares it");
 
   /// <summary>#3898, test design 3: what a record is not compared by, and an array of numbers, which it is by reference.</summary>
   [TestCase("public int[] M { get; init; } = [1, 2];", "new R().M[1] + n"), TestCase("private static readonly bool[] _m = [true, false]; public int G(int i) => _m[i] ? 1 : 0;", "new R().G(n)")]

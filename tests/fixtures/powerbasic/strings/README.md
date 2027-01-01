@@ -11,3 +11,6 @@ value cut to n - 1 characters and at its first NUL, `LEN` and `SIZEOF`, a field 
 passed to a `STRING` parameter. Each `.expected` is what the program prints when it is built by the pinned
 PB-Compiler (Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e) for Linux with
 `pbc --platform x64` and run in an empty directory.
+
+`ASCIIZ` writes and reads its records at byte 0 of a BINARY file, where PowerBASIC 3.50 counts the position
+of `GET` and `PUT` from (#4116).

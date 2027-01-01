@@ -36,8 +36,8 @@ public sealed class CppFallbackTests {
   private static string Emitted(IrModule module)
     => CppEmitter.Emit(Legalize(module, CppProfile.Cpp20)).Single(file => file.Path.EndsWith(".cpp", StringComparison.Ordinal)).Content;
 
-  [TestCase("s->size.value_or(7)", TestName = "a constant beside a field")]
-  [TestCase("s->flag.value_or(true)", TestName = "a constant truth value")]
+  [TestCase("s.size.value_or(7)", TestName = "a constant beside a field")]
+  [TestCase("s.flag.value_or(true)", TestName = "a constant truth value")]
   [TestCase("b.value_or(static_cast<std::uint8_t>(3u))", TestName = "a constant byte")]
   [TestCase("r = maybe(n).value_or(5);", TestName = "a constant beside a call")]
   [TestCase("return ply_nonnull(s)->size.value_or(n);", TestName = "a variable beside a field of an object that may be null")]

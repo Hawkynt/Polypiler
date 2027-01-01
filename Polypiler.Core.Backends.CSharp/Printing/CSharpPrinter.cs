@@ -232,7 +232,14 @@ public static class CSharpPrinter {
       }
 
       if (accessors.All(accessor => accessor.Body is null && accessor.ExpressionBody is null)) {
-        this._text.Append(" { ").AppendJoin(" ", accessors.Select(accessor => accessor.Keyword + ";")).Append(" }\n");
+        this._text.Append(" { ").AppendJoin(" ", accessors.Select(accessor => accessor.Keyword + ";")).Append(" }");
+        if (property.Initializer is { } initializer) {
+          this._text.Append(" = ");
+          this.Expression(initializer, depth);
+          this._text.Append(';');
+        }
+
+        this._text.Append('\n');
         return;
       }
 
@@ -437,6 +444,12 @@ public static class CSharpPrinter {
           this.Expression(loop.Collection, depth);
           this._text.Append(") ");
           this.Embedded(loop.Body, depth);
+          break;
+        case CsLock locked:
+          this._text.Append("lock (");
+          this.Expression(locked.Target, depth);
+          this._text.Append(") ");
+          this.Embedded(locked.Body, depth);
           break;
         case CsWhile loop:
           this._text.Append("while (");

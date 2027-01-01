@@ -57,7 +57,7 @@ internal sealed partial class KotlinLowerer {
 
     return call.Type == IrType.I32
       ? new IrBinary(Comparison(op), call, new IrConst(IrType.I32, 0))
-      : throw Refuse(KotlinFrontend.Function, at, $"a compareTo that gives a {call.Type}, where Kotlin's comparison needs an Int");
+      : throw Refuse(KotlinFrontend.Function, at, $"a compareTo that gives {this.An(call)}, where Kotlin's comparison needs an Int");
   }
 
   /// <summary><c>-a</c>, <c>+a</c>, <c>!a</c> of a value of a class: its <c>unaryMinus</c>, <c>unaryPlus</c> or <c>not</c>.</summary>
@@ -65,7 +65,7 @@ internal sealed partial class KotlinLowerer {
     var name = prefix.Operator switch { "-" => "unaryMinus", "+" => "unaryPlus", _ => "not" };
     return this.OperatorOf(operand.Type, name, 0, prefix) is { } function
       ? this.OperatorCall(function, operand, [], prefix)
-      : throw Refuse(KotlinFrontend.Function, prefix, $"the operator '{prefix.Operator}' of a {operand.Type}, whose class has no operator function {name}");
+      : throw Refuse(KotlinFrontend.Function, prefix, $"the operator '{prefix.Operator}' of {this.An(operand)}, whose class has no operator function {name}");
   }
 
   /// <summary>
@@ -94,7 +94,7 @@ internal sealed partial class KotlinLowerer {
       stored = this.Coerce(this.Expression(assignment.Value, set.Parameters[^1]), set.Parameters[^1], assignment.Value);
     } else {
       var get = this.OperatorOf(receiver.Type, "get", indices.Length, index)
-        ?? throw Refuse(KotlinFrontend.Function, index, $"'{op}=' of an element of a {receiver.Type}, whose class has a set but no get of {indices.Length} indices");
+        ?? throw Refuse(KotlinFrontend.Function, index, $"'{op}=' of an element of {this.An(receiver)}, whose class has a set but no get of {indices.Length} indices");
       receiver = this.Once(receiver, "receiver");
       positions = [.. this.Operands(set, indices).Select(position => this.Once(position, "index"))];
       var current = this.Once(this.OperatorCall(get, receiver, positions, index), "element");
@@ -117,12 +117,12 @@ internal sealed partial class KotlinLowerer {
       return null;
 
     var set = this.OperatorOf(receiver.Type, "set", indices.Length + 1, index)
-      ?? throw Refuse(KotlinFrontend.Function, index, $"the step of an element of a {receiver.Type}, whose class has a get but no set of {indices.Length} indices");
+      ?? throw Refuse(KotlinFrontend.Function, index, $"the step of an element of {this.An(receiver)}, whose class has a get but no set of {indices.Length} indices");
     receiver = this.Once(receiver, "receiver");
     var positions = this.Operands(get, indices).Select(position => this.Once(position, "index")).ToList();
     var old = this.Copy(this.OperatorCall(get, receiver, positions, index), "old");
     if (old.Type != IrType.I32 && old.Type != IrType.I64)
-      throw Refuse(KotlinFrontend.Scalar, index, $"the step of an element of the type {old.Type} is outside the imported subset");
+      throw Refuse(KotlinFrontend.Scalar, index, $"the step of an element of the type {this.Spelled(old)} is outside the imported subset");
 
     var next = this.Copy(this.Operator(old, increment ? "+" : "-", new IrConst(old.Type, 1), index), "next");
     this._pending.Add(new IrExprStmt(this.OperatorCall(set, receiver, [.. positions, next], index)));
@@ -136,7 +136,7 @@ internal sealed partial class KotlinLowerer {
 
     var step = increment ? "inc" : "dec";
     var function = this.OperatorOf(place.Type, step, 0, name)
-      ?? throw Refuse(KotlinFrontend.Function, name, $"the step of a {place.Type}, whose class has no operator function {step}");
+      ?? throw Refuse(KotlinFrontend.Function, name, $"the step of {this.An(place)}, whose class has no operator function {step}");
     var (_, store) = this.Place(name);
     var old = this.Copy(place, "old");
     var next = this.Copy(this.OperatorCall(function, old, [], name), "next");
@@ -189,6 +189,9 @@ internal sealed partial class KotlinLowerer {
       return null;
     }
   }
+
+  /// <summary>The type of the receiver of a call as the call takes it, <see langword="null"/> where it is no value: that of <c>xs?.f()</c> holds a value here.</summary>
+  private IrType? ProbedReceiver(KMember member) => this.ProbedType(member.Receiver) is { } type ? type.IsOptional ? type.Underlying : type : null;
 
   /// <summary>A value in a variable of its own, declared before the statement: unlike <see cref="Once"/>, also of a variable, whose later value it does not follow.</summary>
   private IrExpr Copy(IrExpr value, string name) {

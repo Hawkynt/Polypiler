@@ -27,15 +27,19 @@ public sealed partial class PythonZoneRecordTests {
 
   private const long Second = 1_000_000_000;
 
-  private static FixedHost Host(IReadOnlyList<IrZoneType> zone) => new([], new Dictionary<string, string>()) { Zone = zone };
+  /// <summary>The clock of the cases: a day of the year whose zones CPython was asked for.</summary>
+  private static readonly DateTimeOffset _recorded = new(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
+
+  private static FixedHost Host(IReadOnlyList<IrZoneType> zone, DateTimeOffset? now = null)
+    => new([], new Dictionary<string, string>()) { Zone = zone, WallClock = (now ?? _recorded).ToUnixTimeSeconds() * Second };
 
   private static string[] Lines(IEnumerable<string> results) => [.. results.Select((line, index) => $"{Names[index]}: {line}")];
 
   private static IEnumerable<TestCaseData> ZoneCases => Zones.Select(zone => new TestCaseData(zone.Name).SetName($"TheInterpreter_RunsAsCPython_In{zone.Name}"));
 
   /// <summary>The cases run in order in the interpreter on a zone.</summary>
-  private static string[] Interpreted(IReadOnlyList<IrZoneType> zone) {
-    var instance = IrInterpreter.InstantiateHosted(PythonSnippet.Module(Source), Host(zone));
+  private static string[] Interpreted(IReadOnlyList<IrZoneType> zone, DateTimeOffset? now = null) {
+    var instance = IrInterpreter.InstantiateHosted(PythonSnippet.Module(Source), Host(zone, now));
     return Lines(Names.Select((_, index) => (string)instance.Call("f", new BigInteger(index))!));
   }
 
@@ -44,6 +48,15 @@ public sealed partial class PythonZoneRecordTests {
     var zone = Zones.Single(item => item.Name == name);
     Assert.That(Interpreted(zone.Zone), Is.EqualTo(Lines(zone.Expected)));
   }
+
+  /// <summary>
+  /// <c>tzname</c>, <c>daylight</c>, <c>timezone</c> and <c>altzone</c> are those of the clock's year, which
+  /// begins at 06:00 UTC in 2027: Morocco stays at +00 from September 2026 on (CPython 3.14 on glibc).
+  /// </summary>
+  [TestCase(5, "+01 +01 +01 +01", "0 -3600 -3600 -3600")]
+  [TestCase(6, "+00 +00 +00 +00", "0 0 0 0")]
+  public void TheZoneNames_AreThoseOfTheClocksYear(int hour, string names, string offsets)
+    => Assert.That(Interpreted(_casablanca, new(2027, 1, 1, hour, 0, 0, TimeSpan.Zero))[^2..], Is.EqualTo(new[] { $"{Names[^2]}: {names}", $"{Names[^1]}: {offsets}" }));
 
   /// <summary>
   /// The rows of #2077: <c>mktime</c> of a time in a skipped hour with no flag, first in its process,
@@ -157,7 +170,8 @@ public sealed partial class PythonZoneRecordTests {
       File.WriteAllText(Path.Combine(work, "zone.runtimeconfig.json"),
         $$"""{ "runtimeOptions": { "tfm": "net10.0", "framework": { "name": "Microsoft.NETCore.App", "version": "{{Environment.Version}}" } } }""");
       var zone = Zones.SingleOrDefault(item => item.Name == name);
-      var expected = zone.Name is null ? Interpreted(MachineZone()) : Lines(zone.Expected);
+      // The last two cases are the zone's names and offsets this year, so they come from the interpreter at this moment.
+      string[] expected = zone.Name is null ? Interpreted(MachineZone(), DateTimeOffset.UtcNow) : [.. Lines(zone.Expected)[..^2], .. Interpreted(zone.Zone, DateTimeOffset.UtcNow)[^2..]];
       var output = PythonCalendarTests.Start("dotnet", work, [program], zone.Tz ?? "").Split('\n').Select(line => line.TrimEnd('\r')).Where(line => line.Length > 0);
       Assert.That(Lines(output), Is.EqualTo(expected), text);
     } finally {

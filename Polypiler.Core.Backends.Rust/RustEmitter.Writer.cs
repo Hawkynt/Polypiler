@@ -61,7 +61,7 @@ public static partial class RustEmitter {
       module = Polypiler.Core.Backends.Rust.Emit.FieldReadForwarding.Run(module);
       // An array a constructor keeps in a field is used through the field after the construction (#2838).
       module = Polypiler.Core.Backends.Rust.Emit.KeptArrayForwarding.Run(module);
-      module = Polypiler.Core.Backends.Rust.Emit.AliasSpecialization.Run(Polypiler.Core.Backends.Rust.Emit.ObjectLowering.Run(Polypiler.Core.Backends.Rust.Emit.ListLiterals.Run(Polypiler.Core.Backends.Rust.Emit.ListedArrays.Run(Polypiler.Core.Backends.Rust.Emit.ArraySlots.Run(Polypiler.Core.Backends.Rust.Emit.BindHoisting.Run(module))))));
+      module = Polypiler.Core.Backends.Rust.Emit.AliasSpecialization.Run(Polypiler.Core.Backends.Rust.Emit.ObjectLowering.Run(Polypiler.Core.Backends.Rust.Emit.ListLiterals.Run(Polypiler.Core.Backends.Rust.Emit.ListedArrays.Run(Polypiler.Core.Backends.Rust.Emit.ArraySlots.Run(Polypiler.Core.Backends.Rust.Emit.ChosenArrays.Run(Polypiler.Core.Backends.Rust.Emit.BindHoisting.Run(module)))))));
       // A call made for the change of the collection it gives back assigns it to its variable (#2625).
       module = Polypiler.Core.Backends.Rust.Emit.GivenBackCalls.Run(module);
       // An argument that reads an element of what its call writes is evaluated before the call (#2749).
@@ -101,11 +101,14 @@ public static partial class RustEmitter {
         this._stringNulls = Polypiler.Core.Backends.Rust.Emit.StringNullness.Of(module);
       }
       this.ConfirmGenericClasses();
+      // An array two fields keep has a vector in each: a write through one is refused, not lost (#4716).
+      this.RefuseWrittenArraysOfTwoFields(module);
       this.ClosedEnums(module);
       var copied = module.Implementations.Select(pair => pair.Function).ToHashSet(StringComparer.Ordinal);
       var items = new List<RsItem>();
       foreach (var constant in module.Constants)
-        items.Add(this.Constant(constant));
+        // A constant the source exports is public (#3783).
+        items.Add(this.Constant(constant) with { Visibility = constant.IsPublic ? "pub" : "" });
       items.AddRange(this.Globals(module));
       items.AddRange(this.ModuleStateItems(module));
       items.AddRange(this.ErrorItems());
@@ -143,6 +146,10 @@ public static partial class RustEmitter {
         this._uses.Add("crate::" + TrapErrorType);
       if (this.Results && this.PlyErrors)
         items.AddRange(this.ErrorDisplay());
+      if (this._spellings.ContainsKey("ply_unwound"))
+        items.Add(this.TrapTable());
+      if (this._spellings.ContainsKey("ply_unwound") || this._spellings.ContainsKey("ply_thrown"))
+        items.Add(this.ThrownSlot());
       items.InsertRange(0, this._uses.Select(path => new RsUse(path)));
       items.AddRange(this._enumTableItems);
       items.AddRange(this._whitespace.Values);

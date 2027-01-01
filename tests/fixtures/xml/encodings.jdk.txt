@@ -1,0 +1,269 @@
+# What the JDK's parser reads from the bytes of a text (#2746): the output of the program below, compiled by
+# kotlinc-jvm 2.4.21 and run on OpenJDK 27. XmlRuntimeTests reads every line after the program.
+#
+# import java.nio.charset.Charset
+# import javax.xml.parsers.DocumentBuilderFactory
+# import org.xml.sax.SAXParseException
+#
+# fun show(text: String): String = text.map { if (it.code < 32 || it.code > 126) "\\u%04x".format(it.code) else it.toString() }.joinToString("")
+#
+# fun main() {
+#   val charsets = listOf(Charsets.UTF_8, Charsets.UTF_16, Charsets.UTF_16BE, Charsets.UTF_16LE, Charsets.ISO_8859_1, Charsets.US_ASCII)
+#   val declarations = listOf("", "UTF-8", "utf-8", "ISO-8859-1", "US-ASCII", "UTF-16", "UTF-16BE", "UTF-16LE", "windows-1252", "foo")
+#   val bodies = listOf("<m>a</m>", "<m>\u00e9\u20ac</m>")
+#   val builder = DocumentBuilderFactory.newInstance().newDocumentBuilder()
+#   builder.setErrorHandler(null)
+#   for (charset in charsets) for (declaration in declarations) for (bom in listOf(false, true)) for (body in bodies) {
+#     val head = if (declaration.isEmpty()) "" else "<?xml version=\"1.0\" encoding=\"$declaration\"?>"
+#     val text = (if (bom) "\uFEFF" else "") + head + body
+#     val outcome = try {
+#       "text " + show(builder.parse(text.byteInputStream(charset)).documentElement.textContent)
+#     } catch (e: SAXParseException) {
+#       "SAXParseException"
+#     } catch (e: Exception) {
+#       e.javaClass.name
+#     }
+#     println("${charset.name()} [$declaration] bom=$bom ${show(body)} => $outcome")
+#   }
+# }
+
+UTF-8 [] bom=false <m>a</m> => text a
+UTF-8 [] bom=false <m>\u00e9\u20ac</m> => text \u00e9\u20ac
+UTF-8 [] bom=true <m>a</m> => text a
+UTF-8 [] bom=true <m>\u00e9\u20ac</m> => text \u00e9\u20ac
+UTF-8 [UTF-8] bom=false <m>a</m> => text a
+UTF-8 [UTF-8] bom=false <m>\u00e9\u20ac</m> => text \u00e9\u20ac
+UTF-8 [UTF-8] bom=true <m>a</m> => text a
+UTF-8 [UTF-8] bom=true <m>\u00e9\u20ac</m> => text \u00e9\u20ac
+UTF-8 [utf-8] bom=false <m>a</m> => text a
+UTF-8 [utf-8] bom=false <m>\u00e9\u20ac</m> => text \u00e9\u20ac
+UTF-8 [utf-8] bom=true <m>a</m> => text a
+UTF-8 [utf-8] bom=true <m>\u00e9\u20ac</m> => text \u00e9\u20ac
+UTF-8 [ISO-8859-1] bom=false <m>a</m> => text a
+UTF-8 [ISO-8859-1] bom=false <m>\u00e9\u20ac</m> => text \u00c3\u00a9\u00e2\u0082\u00ac
+UTF-8 [ISO-8859-1] bom=true <m>a</m> => text a
+UTF-8 [ISO-8859-1] bom=true <m>\u00e9\u20ac</m> => text \u00c3\u00a9\u00e2\u0082\u00ac
+UTF-8 [US-ASCII] bom=false <m>a</m> => text a
+UTF-8 [US-ASCII] bom=false <m>\u00e9\u20ac</m> => SAXParseException
+UTF-8 [US-ASCII] bom=true <m>a</m> => text a
+UTF-8 [US-ASCII] bom=true <m>\u00e9\u20ac</m> => SAXParseException
+UTF-8 [UTF-16] bom=false <m>a</m> => SAXParseException
+UTF-8 [UTF-16] bom=false <m>\u00e9\u20ac</m> => SAXParseException
+UTF-8 [UTF-16] bom=true <m>a</m> => SAXParseException
+UTF-8 [UTF-16] bom=true <m>\u00e9\u20ac</m> => SAXParseException
+UTF-8 [UTF-16BE] bom=false <m>a</m> => SAXParseException
+UTF-8 [UTF-16BE] bom=false <m>\u00e9\u20ac</m> => SAXParseException
+UTF-8 [UTF-16BE] bom=true <m>a</m> => SAXParseException
+UTF-8 [UTF-16BE] bom=true <m>\u00e9\u20ac</m> => SAXParseException
+UTF-8 [UTF-16LE] bom=false <m>a</m> => SAXParseException
+UTF-8 [UTF-16LE] bom=false <m>\u00e9\u20ac</m> => SAXParseException
+UTF-8 [UTF-16LE] bom=true <m>a</m> => SAXParseException
+UTF-8 [UTF-16LE] bom=true <m>\u00e9\u20ac</m> => SAXParseException
+UTF-8 [windows-1252] bom=false <m>a</m> => text a
+UTF-8 [windows-1252] bom=false <m>\u00e9\u20ac</m> => text \u00c3\u00a9\u00e2\u201a\u00ac
+UTF-8 [windows-1252] bom=true <m>a</m> => text a
+UTF-8 [windows-1252] bom=true <m>\u00e9\u20ac</m> => text \u00c3\u00a9\u00e2\u201a\u00ac
+UTF-8 [foo] bom=false <m>a</m> => java.io.UnsupportedEncodingException
+UTF-8 [foo] bom=false <m>\u00e9\u20ac</m> => java.io.UnsupportedEncodingException
+UTF-8 [foo] bom=true <m>a</m> => java.io.UnsupportedEncodingException
+UTF-8 [foo] bom=true <m>\u00e9\u20ac</m> => java.io.UnsupportedEncodingException
+UTF-16 [] bom=false <m>a</m> => text a
+UTF-16 [] bom=false <m>\u00e9\u20ac</m> => text \u00e9\u20ac
+UTF-16 [] bom=true <m>a</m> => SAXParseException
+UTF-16 [] bom=true <m>\u00e9\u20ac</m> => SAXParseException
+UTF-16 [UTF-8] bom=false <m>a</m> => SAXParseException
+UTF-16 [UTF-8] bom=false <m>\u00e9\u20ac</m> => SAXParseException
+UTF-16 [UTF-8] bom=true <m>a</m> => SAXParseException
+UTF-16 [UTF-8] bom=true <m>\u00e9\u20ac</m> => SAXParseException
+UTF-16 [utf-8] bom=false <m>a</m> => SAXParseException
+UTF-16 [utf-8] bom=false <m>\u00e9\u20ac</m> => SAXParseException
+UTF-16 [utf-8] bom=true <m>a</m> => SAXParseException
+UTF-16 [utf-8] bom=true <m>\u00e9\u20ac</m> => SAXParseException
+UTF-16 [ISO-8859-1] bom=false <m>a</m> => SAXParseException
+UTF-16 [ISO-8859-1] bom=false <m>\u00e9\u20ac</m> => SAXParseException
+UTF-16 [ISO-8859-1] bom=true <m>a</m> => SAXParseException
+UTF-16 [ISO-8859-1] bom=true <m>\u00e9\u20ac</m> => SAXParseException
+UTF-16 [US-ASCII] bom=false <m>a</m> => SAXParseException
+UTF-16 [US-ASCII] bom=false <m>\u00e9\u20ac</m> => SAXParseException
+UTF-16 [US-ASCII] bom=true <m>a</m> => SAXParseException
+UTF-16 [US-ASCII] bom=true <m>\u00e9\u20ac</m> => SAXParseException
+UTF-16 [UTF-16] bom=false <m>a</m> => text a
+UTF-16 [UTF-16] bom=false <m>\u00e9\u20ac</m> => text \u00e9\u20ac
+UTF-16 [UTF-16] bom=true <m>a</m> => SAXParseException
+UTF-16 [UTF-16] bom=true <m>\u00e9\u20ac</m> => SAXParseException
+UTF-16 [UTF-16BE] bom=false <m>a</m> => text a
+UTF-16 [UTF-16BE] bom=false <m>\u00e9\u20ac</m> => text \u00e9\u20ac
+UTF-16 [UTF-16BE] bom=true <m>a</m> => SAXParseException
+UTF-16 [UTF-16BE] bom=true <m>\u00e9\u20ac</m> => SAXParseException
+UTF-16 [UTF-16LE] bom=false <m>a</m> => SAXParseException
+UTF-16 [UTF-16LE] bom=false <m>\u00e9\u20ac</m> => SAXParseException
+UTF-16 [UTF-16LE] bom=true <m>a</m> => SAXParseException
+UTF-16 [UTF-16LE] bom=true <m>\u00e9\u20ac</m> => SAXParseException
+UTF-16 [windows-1252] bom=false <m>a</m> => SAXParseException
+UTF-16 [windows-1252] bom=false <m>\u00e9\u20ac</m> => SAXParseException
+UTF-16 [windows-1252] bom=true <m>a</m> => SAXParseException
+UTF-16 [windows-1252] bom=true <m>\u00e9\u20ac</m> => SAXParseException
+UTF-16 [foo] bom=false <m>a</m> => java.io.UnsupportedEncodingException
+UTF-16 [foo] bom=false <m>\u00e9\u20ac</m> => java.io.UnsupportedEncodingException
+UTF-16 [foo] bom=true <m>a</m> => SAXParseException
+UTF-16 [foo] bom=true <m>\u00e9\u20ac</m> => SAXParseException
+UTF-16BE [] bom=false <m>a</m> => SAXParseException
+UTF-16BE [] bom=false <m>\u00e9\u20ac</m> => SAXParseException
+UTF-16BE [] bom=true <m>a</m> => text a
+UTF-16BE [] bom=true <m>\u00e9\u20ac</m> => text \u00e9\u20ac
+UTF-16BE [UTF-8] bom=false <m>a</m> => SAXParseException
+UTF-16BE [UTF-8] bom=false <m>\u00e9\u20ac</m> => SAXParseException
+UTF-16BE [UTF-8] bom=true <m>a</m> => SAXParseException
+UTF-16BE [UTF-8] bom=true <m>\u00e9\u20ac</m> => SAXParseException
+UTF-16BE [utf-8] bom=false <m>a</m> => SAXParseException
+UTF-16BE [utf-8] bom=false <m>\u00e9\u20ac</m> => SAXParseException
+UTF-16BE [utf-8] bom=true <m>a</m> => SAXParseException
+UTF-16BE [utf-8] bom=true <m>\u00e9\u20ac</m> => SAXParseException
+UTF-16BE [ISO-8859-1] bom=false <m>a</m> => SAXParseException
+UTF-16BE [ISO-8859-1] bom=false <m>\u00e9\u20ac</m> => SAXParseException
+UTF-16BE [ISO-8859-1] bom=true <m>a</m> => SAXParseException
+UTF-16BE [ISO-8859-1] bom=true <m>\u00e9\u20ac</m> => SAXParseException
+UTF-16BE [US-ASCII] bom=false <m>a</m> => SAXParseException
+UTF-16BE [US-ASCII] bom=false <m>\u00e9\u20ac</m> => SAXParseException
+UTF-16BE [US-ASCII] bom=true <m>a</m> => SAXParseException
+UTF-16BE [US-ASCII] bom=true <m>\u00e9\u20ac</m> => SAXParseException
+UTF-16BE [UTF-16] bom=false <m>a</m> => text a
+UTF-16BE [UTF-16] bom=false <m>\u00e9\u20ac</m> => text \u00e9\u20ac
+UTF-16BE [UTF-16] bom=true <m>a</m> => text a
+UTF-16BE [UTF-16] bom=true <m>\u00e9\u20ac</m> => text \u00e9\u20ac
+UTF-16BE [UTF-16BE] bom=false <m>a</m> => text a
+UTF-16BE [UTF-16BE] bom=false <m>\u00e9\u20ac</m> => text \u00e9\u20ac
+UTF-16BE [UTF-16BE] bom=true <m>a</m> => text a
+UTF-16BE [UTF-16BE] bom=true <m>\u00e9\u20ac</m> => text \u00e9\u20ac
+UTF-16BE [UTF-16LE] bom=false <m>a</m> => SAXParseException
+UTF-16BE [UTF-16LE] bom=false <m>\u00e9\u20ac</m> => SAXParseException
+UTF-16BE [UTF-16LE] bom=true <m>a</m> => SAXParseException
+UTF-16BE [UTF-16LE] bom=true <m>\u00e9\u20ac</m> => SAXParseException
+UTF-16BE [windows-1252] bom=false <m>a</m> => SAXParseException
+UTF-16BE [windows-1252] bom=false <m>\u00e9\u20ac</m> => SAXParseException
+UTF-16BE [windows-1252] bom=true <m>a</m> => SAXParseException
+UTF-16BE [windows-1252] bom=true <m>\u00e9\u20ac</m> => SAXParseException
+UTF-16BE [foo] bom=false <m>a</m> => java.io.UnsupportedEncodingException
+UTF-16BE [foo] bom=false <m>\u00e9\u20ac</m> => java.io.UnsupportedEncodingException
+UTF-16BE [foo] bom=true <m>a</m> => java.io.UnsupportedEncodingException
+UTF-16BE [foo] bom=true <m>\u00e9\u20ac</m> => java.io.UnsupportedEncodingException
+UTF-16LE [] bom=false <m>a</m> => SAXParseException
+UTF-16LE [] bom=false <m>\u00e9\u20ac</m> => SAXParseException
+UTF-16LE [] bom=true <m>a</m> => text a
+UTF-16LE [] bom=true <m>\u00e9\u20ac</m> => text \u00e9\u20ac
+UTF-16LE [UTF-8] bom=false <m>a</m> => SAXParseException
+UTF-16LE [UTF-8] bom=false <m>\u00e9\u20ac</m> => SAXParseException
+UTF-16LE [UTF-8] bom=true <m>a</m> => SAXParseException
+UTF-16LE [UTF-8] bom=true <m>\u00e9\u20ac</m> => SAXParseException
+UTF-16LE [utf-8] bom=false <m>a</m> => SAXParseException
+UTF-16LE [utf-8] bom=false <m>\u00e9\u20ac</m> => SAXParseException
+UTF-16LE [utf-8] bom=true <m>a</m> => SAXParseException
+UTF-16LE [utf-8] bom=true <m>\u00e9\u20ac</m> => SAXParseException
+UTF-16LE [ISO-8859-1] bom=false <m>a</m> => SAXParseException
+UTF-16LE [ISO-8859-1] bom=false <m>\u00e9\u20ac</m> => SAXParseException
+UTF-16LE [ISO-8859-1] bom=true <m>a</m> => SAXParseException
+UTF-16LE [ISO-8859-1] bom=true <m>\u00e9\u20ac</m> => SAXParseException
+UTF-16LE [US-ASCII] bom=false <m>a</m> => SAXParseException
+UTF-16LE [US-ASCII] bom=false <m>\u00e9\u20ac</m> => SAXParseException
+UTF-16LE [US-ASCII] bom=true <m>a</m> => SAXParseException
+UTF-16LE [US-ASCII] bom=true <m>\u00e9\u20ac</m> => SAXParseException
+UTF-16LE [UTF-16] bom=false <m>a</m> => text a
+UTF-16LE [UTF-16] bom=false <m>\u00e9\u20ac</m> => text \u00e9\u20ac
+UTF-16LE [UTF-16] bom=true <m>a</m> => text a
+UTF-16LE [UTF-16] bom=true <m>\u00e9\u20ac</m> => text \u00e9\u20ac
+UTF-16LE [UTF-16BE] bom=false <m>a</m> => SAXParseException
+UTF-16LE [UTF-16BE] bom=false <m>\u00e9\u20ac</m> => SAXParseException
+UTF-16LE [UTF-16BE] bom=true <m>a</m> => SAXParseException
+UTF-16LE [UTF-16BE] bom=true <m>\u00e9\u20ac</m> => SAXParseException
+UTF-16LE [UTF-16LE] bom=false <m>a</m> => text a
+UTF-16LE [UTF-16LE] bom=false <m>\u00e9\u20ac</m> => text \u00e9\u20ac
+UTF-16LE [UTF-16LE] bom=true <m>a</m> => text a
+UTF-16LE [UTF-16LE] bom=true <m>\u00e9\u20ac</m> => text \u00e9\u20ac
+UTF-16LE [windows-1252] bom=false <m>a</m> => SAXParseException
+UTF-16LE [windows-1252] bom=false <m>\u00e9\u20ac</m> => SAXParseException
+UTF-16LE [windows-1252] bom=true <m>a</m> => SAXParseException
+UTF-16LE [windows-1252] bom=true <m>\u00e9\u20ac</m> => SAXParseException
+UTF-16LE [foo] bom=false <m>a</m> => java.io.UnsupportedEncodingException
+UTF-16LE [foo] bom=false <m>\u00e9\u20ac</m> => java.io.UnsupportedEncodingException
+UTF-16LE [foo] bom=true <m>a</m> => java.io.UnsupportedEncodingException
+UTF-16LE [foo] bom=true <m>\u00e9\u20ac</m> => java.io.UnsupportedEncodingException
+ISO-8859-1 [] bom=false <m>a</m> => text a
+ISO-8859-1 [] bom=false <m>\u00e9\u20ac</m> => SAXParseException
+ISO-8859-1 [] bom=true <m>a</m> => SAXParseException
+ISO-8859-1 [] bom=true <m>\u00e9\u20ac</m> => SAXParseException
+ISO-8859-1 [UTF-8] bom=false <m>a</m> => text a
+ISO-8859-1 [UTF-8] bom=false <m>\u00e9\u20ac</m> => SAXParseException
+ISO-8859-1 [UTF-8] bom=true <m>a</m> => SAXParseException
+ISO-8859-1 [UTF-8] bom=true <m>\u00e9\u20ac</m> => SAXParseException
+ISO-8859-1 [utf-8] bom=false <m>a</m> => text a
+ISO-8859-1 [utf-8] bom=false <m>\u00e9\u20ac</m> => SAXParseException
+ISO-8859-1 [utf-8] bom=true <m>a</m> => SAXParseException
+ISO-8859-1 [utf-8] bom=true <m>\u00e9\u20ac</m> => SAXParseException
+ISO-8859-1 [ISO-8859-1] bom=false <m>a</m> => text a
+ISO-8859-1 [ISO-8859-1] bom=false <m>\u00e9\u20ac</m> => text \u00e9?
+ISO-8859-1 [ISO-8859-1] bom=true <m>a</m> => SAXParseException
+ISO-8859-1 [ISO-8859-1] bom=true <m>\u00e9\u20ac</m> => SAXParseException
+ISO-8859-1 [US-ASCII] bom=false <m>a</m> => text a
+ISO-8859-1 [US-ASCII] bom=false <m>\u00e9\u20ac</m> => SAXParseException
+ISO-8859-1 [US-ASCII] bom=true <m>a</m> => SAXParseException
+ISO-8859-1 [US-ASCII] bom=true <m>\u00e9\u20ac</m> => SAXParseException
+ISO-8859-1 [UTF-16] bom=false <m>a</m> => SAXParseException
+ISO-8859-1 [UTF-16] bom=false <m>\u00e9\u20ac</m> => SAXParseException
+ISO-8859-1 [UTF-16] bom=true <m>a</m> => SAXParseException
+ISO-8859-1 [UTF-16] bom=true <m>\u00e9\u20ac</m> => SAXParseException
+ISO-8859-1 [UTF-16BE] bom=false <m>a</m> => SAXParseException
+ISO-8859-1 [UTF-16BE] bom=false <m>\u00e9\u20ac</m> => SAXParseException
+ISO-8859-1 [UTF-16BE] bom=true <m>a</m> => SAXParseException
+ISO-8859-1 [UTF-16BE] bom=true <m>\u00e9\u20ac</m> => SAXParseException
+ISO-8859-1 [UTF-16LE] bom=false <m>a</m> => SAXParseException
+ISO-8859-1 [UTF-16LE] bom=false <m>\u00e9\u20ac</m> => SAXParseException
+ISO-8859-1 [UTF-16LE] bom=true <m>a</m> => SAXParseException
+ISO-8859-1 [UTF-16LE] bom=true <m>\u00e9\u20ac</m> => SAXParseException
+ISO-8859-1 [windows-1252] bom=false <m>a</m> => text a
+ISO-8859-1 [windows-1252] bom=false <m>\u00e9\u20ac</m> => text \u00e9?
+ISO-8859-1 [windows-1252] bom=true <m>a</m> => SAXParseException
+ISO-8859-1 [windows-1252] bom=true <m>\u00e9\u20ac</m> => SAXParseException
+ISO-8859-1 [foo] bom=false <m>a</m> => java.io.UnsupportedEncodingException
+ISO-8859-1 [foo] bom=false <m>\u00e9\u20ac</m> => java.io.UnsupportedEncodingException
+ISO-8859-1 [foo] bom=true <m>a</m> => SAXParseException
+ISO-8859-1 [foo] bom=true <m>\u00e9\u20ac</m> => SAXParseException
+US-ASCII [] bom=false <m>a</m> => text a
+US-ASCII [] bom=false <m>\u00e9\u20ac</m> => text ??
+US-ASCII [] bom=true <m>a</m> => SAXParseException
+US-ASCII [] bom=true <m>\u00e9\u20ac</m> => SAXParseException
+US-ASCII [UTF-8] bom=false <m>a</m> => text a
+US-ASCII [UTF-8] bom=false <m>\u00e9\u20ac</m> => text ??
+US-ASCII [UTF-8] bom=true <m>a</m> => SAXParseException
+US-ASCII [UTF-8] bom=true <m>\u00e9\u20ac</m> => SAXParseException
+US-ASCII [utf-8] bom=false <m>a</m> => text a
+US-ASCII [utf-8] bom=false <m>\u00e9\u20ac</m> => text ??
+US-ASCII [utf-8] bom=true <m>a</m> => SAXParseException
+US-ASCII [utf-8] bom=true <m>\u00e9\u20ac</m> => SAXParseException
+US-ASCII [ISO-8859-1] bom=false <m>a</m> => text a
+US-ASCII [ISO-8859-1] bom=false <m>\u00e9\u20ac</m> => text ??
+US-ASCII [ISO-8859-1] bom=true <m>a</m> => SAXParseException
+US-ASCII [ISO-8859-1] bom=true <m>\u00e9\u20ac</m> => SAXParseException
+US-ASCII [US-ASCII] bom=false <m>a</m> => text a
+US-ASCII [US-ASCII] bom=false <m>\u00e9\u20ac</m> => text ??
+US-ASCII [US-ASCII] bom=true <m>a</m> => SAXParseException
+US-ASCII [US-ASCII] bom=true <m>\u00e9\u20ac</m> => SAXParseException
+US-ASCII [UTF-16] bom=false <m>a</m> => SAXParseException
+US-ASCII [UTF-16] bom=false <m>\u00e9\u20ac</m> => SAXParseException
+US-ASCII [UTF-16] bom=true <m>a</m> => SAXParseException
+US-ASCII [UTF-16] bom=true <m>\u00e9\u20ac</m> => SAXParseException
+US-ASCII [UTF-16BE] bom=false <m>a</m> => SAXParseException
+US-ASCII [UTF-16BE] bom=false <m>\u00e9\u20ac</m> => SAXParseException
+US-ASCII [UTF-16BE] bom=true <m>a</m> => SAXParseException
+US-ASCII [UTF-16BE] bom=true <m>\u00e9\u20ac</m> => SAXParseException
+US-ASCII [UTF-16LE] bom=false <m>a</m> => SAXParseException
+US-ASCII [UTF-16LE] bom=false <m>\u00e9\u20ac</m> => SAXParseException
+US-ASCII [UTF-16LE] bom=true <m>a</m> => SAXParseException
+US-ASCII [UTF-16LE] bom=true <m>\u00e9\u20ac</m> => SAXParseException
+US-ASCII [windows-1252] bom=false <m>a</m> => text a
+US-ASCII [windows-1252] bom=false <m>\u00e9\u20ac</m> => text ??
+US-ASCII [windows-1252] bom=true <m>a</m> => SAXParseException
+US-ASCII [windows-1252] bom=true <m>\u00e9\u20ac</m> => SAXParseException
+US-ASCII [foo] bom=false <m>a</m> => java.io.UnsupportedEncodingException
+US-ASCII [foo] bom=false <m>\u00e9\u20ac</m> => java.io.UnsupportedEncodingException
+US-ASCII [foo] bom=true <m>a</m> => SAXParseException
+US-ASCII [foo] bom=true <m>\u00e9\u20ac</m> => SAXParseException

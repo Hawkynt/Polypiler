@@ -17,7 +17,7 @@ namespace Polypiler.Core.Frontends.JavaScript;
 /// that follows leave the call <c>globalThis.crypto.getRandomValues(bytes)</c> and the branch node takes. A file that declares
 /// one of these names keeps what it says of it.
 /// </summary>
-internal sealed class HostProbes : AstRewriter {
+internal sealed class HostProbes : PositionedRewriter {
 
   private static readonly HashSet<string> _globals = ["globalThis", "global"];
   private static readonly HashSet<string> _absent = ["window", "self"];

@@ -49,7 +49,7 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>Notes the declared type a collection in the JVM's order reaches, where it is one written <c>Map</c>, <c>MutableMap</c>, <c>Set</c> or <c>MutableSet</c>.</summary>
   private void NoteJavaOrdered(IrType value, IrType declared) {
-    if (this._declaredCollections.TryGetValue(declared, out var written) && IrCollections.HasJavaHash(value.Key ?? value.Element!) && this.JavaOrdered.Add(written.At))
+    if (this._declaredCollections.TryGetValue(declared, out var written) && this.HasJavaHash(value.Key ?? value.Element!) && this.JavaOrdered.Add(written.At))
       this.FoundJavaOrdered = true;
   }
 
