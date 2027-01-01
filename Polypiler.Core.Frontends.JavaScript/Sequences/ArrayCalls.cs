@@ -10,7 +10,7 @@ namespace Polypiler.Core.Frontends.JavaScript;
 /// <c>new Array(…)</c> does, so the call is that construction before the file is bound. A file that declares a name
 /// <c>Array</c> of its own keeps its calls as they are.
 /// </summary>
-internal sealed class ArrayCalls : AstRewriter {
+internal sealed class ArrayCalls : PositionedRewriter {
 
   /// <summary>The program with every call of <c>Array</c> as a construction.</summary>
   /// <param name="program">The parsed file.</param>
