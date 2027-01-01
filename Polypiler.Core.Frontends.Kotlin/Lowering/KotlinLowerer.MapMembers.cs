@@ -132,7 +132,7 @@ internal sealed partial class KotlinLowerer {
       return this.MapCopy(receiver, call);
 
     if (this.ContainerOf(type.Element!) is not { } pair || !this.IsTuple(pair) || this._entries.Contains(pair) || pair.Fields.Count != 2)
-      throw Refuse(KotlinFrontend.Function, call, $"toMap of a {Spelled(type)}, not of pairs, is outside the imported subset");
+      throw Refuse(KotlinFrontend.Function, call, $"toMap of {this.An(type)}, not of pairs, is outside the imported subset");
 
     var result = this.PairMap(pair, call);
     var name = this.Helper($"toMap {type}", result, [new IrLocal("pairs", type)], parameters => {
@@ -213,7 +213,7 @@ internal sealed partial class KotlinLowerer {
 
     var ignoreCase = arguments.Count == 1;
     if (ignoreCase ? !key.IsString : !key.IsString && !key.IsInteger)
-      throw Refuse(KotlinFrontend.Function, call, $"toSortedMap of a map of {Spelled(key)} keys is outside the imported subset: it sorts {(ignoreCase ? "strings" : "strings and integers")}");
+      throw Refuse(KotlinFrontend.Function, call, $"toSortedMap of a map of {this.Spelled(key)} keys is outside the imported subset: it sorts {(ignoreCase ? "strings" : "strings and integers")}");
 
     var result = this.Checked(IrType.Map(key, type.Element!, MapOrder.Insertion), call);
     var compare = ignoreCase ? this.CompareIgnoringCase() : null;

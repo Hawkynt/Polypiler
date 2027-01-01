@@ -111,8 +111,8 @@ public sealed class KotlinClassAroundReceiverTests {
   private const string Calls = "\n  fun u(f: U.() -> Int): Int = f(U())\n  fun v(f: V.() -> Int): Int = f(V())\n";
 
   /// <summary>What the library gives the receiver and the subset lacks is the receiver's under kotlinc: refused, not taken for the class's of the name.</summary>
-  [TestCase("fun plus(o: Int): Int = 50; fun use(b: Int.() -> Int): Int = 5.b(); fun a(): Int = use { plus(3) }", "the function 'plus' of a i32")]
-  [TestCase("fun get(i: Int): Char = 'Z'; fun use(b: String.() -> Char): Char = \"ab\".b(); fun a(): Char = use { get(0) }", "the function 'get' of a str")]
+  [TestCase("fun plus(o: Int): Int = 50; fun use(b: Int.() -> Int): Int = 5.b(); fun a(): Int = use { plus(3) }", "the function 'plus' of an Int")]
+  [TestCase("fun get(i: Int): Char = 'Z'; fun use(b: String.() -> Char): Char = \"ab\".b(); fun a(): Char = use { get(0) }", "the function 'get' of a String")]
   [TestCase("fun isTitleCase(): Boolean = true; fun use(b: Char.() -> Boolean): Boolean = 'c'.b(); fun a(): Boolean = use { isTitleCase() }", "'isTitleCase'")]
   [TestCase("val category = 1; fun use(b: Char.() -> Int): Int = 'c'.b(); fun a(): Int = use { category }", "'category'")]
   [TestCase("fun capacity(): Int = 3; fun use(b: StringBuilder.() -> Int): Int = b(StringBuilder()); fun a(): Int = use { capacity() }", "the function 'capacity' of a StringBuilder")]

@@ -134,7 +134,7 @@ internal static partial class CppHelpers {
     PlyBigInt, PlyTask, PlySpan, PlyMemory, PlyMap, PlySet, PlyVariant,
     CheckedAdd, CheckedSub, CheckedMul, CheckedNeg, IntDiv, IntRem, ArithShiftRight, ShiftedWord,
     PostIncrement, PostDecrement, PreIncrement, PreDecrement,
-    CheckedConv, FloatToInt, ToInt32, RoundHalfUp, NumberText, ParseIntEcma, DecimalEnd, DecimalValue, ParseRealEcma, ParseNumberEcma, ParseFloatEcma, NetNumber, ParseNet, ParseRealNet, FloatMin, FloatMax, Clamp, RoundDigits, IntAbs, FloatSign, IntSign,
+    CheckedConv, FloatToInt, ToInt32, RoundHalfUp, NumberText, ParseIntEcma, ShortDigits, ParseInt, ParseInt32, DecimalEnd, DecimalValue, ParseRealEcma, ParseNumberEcma, ParseFloatEcma, NetNumber, ParseNet, ParseRealNet, FloatMin, FloatMax, Clamp, RoundDigits, IntAbs, FloatSign, IntSign,
     BitCast17, Rotl17, Rotr17, Clz17, Ctz17, PopCount17, ByteSwap, Pext, Pdep,
     LoadEndian, StoreEndian, LoadView, StoreView, NewArray, FilledArray, FilledFrame, ArrayAt, ListItem, ArrayCopy, TableCopy, Append, AppendItems, AppendAll, Join,
     Unwrap, NonNull, Deref, NonNullFn, Cast, UnionAs, AnyObject, ScopeGuard, ThrowingGuard, WhenAll,
@@ -163,6 +163,9 @@ internal static partial class CppHelpers {
     [ListTake] = ListTakeSpec,
     [ListFront] = ListFrontSpec,
     [Kept] = KeptSpec,
+    [ShortDigits] = ShortDigitsSpec,
+    [ParseInt] = ParseIntSpec,
+    [ParseInt32] = ParseInt32Spec,
     [Clamp] = ClampSpec,
     [RoundDigits] = RoundDigitsSpec,
 

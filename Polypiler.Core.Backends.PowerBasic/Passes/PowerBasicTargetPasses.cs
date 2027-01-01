@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Polypiler.Core.Backends.PowerBasic.Syntax;
+using Polypiler.Core.Optimize;
 using Polypiler.Core.Optimize.Target;
 
 namespace Polypiler.Core.Backends.PowerBasic.Passes;
@@ -11,6 +12,14 @@ public static class PowerBasicTargetPasses {
 
   /// <summary>The pipeline the emitter runs between building the tree and printing it.</summary>
   public static TargetPipeline<PbModule, PowerBasicProfile> Pipeline { get; } = new([new PowerBasicUnusedDeclarations()]);
+
+  /// <summary>
+  /// O0503, region release (#3815): a procedure whose allocations all die with its call marks the top
+  /// of every pool, store and the table of sequences it reaches when it starts and sets them back before each exit.
+  /// The writer does it while it builds the tree, from <see cref="Polypiler.Core.IR.AllocationEscape"/>,
+  /// so it is no pass of the pipeline; <c>--disable-opt O0503</c> switches it off.
+  /// </summary>
+  public static PassEntry RegionRelease { get; } = new("O0503", "region release", PassStage.Target, PassKind.Optional);
 
 }
 

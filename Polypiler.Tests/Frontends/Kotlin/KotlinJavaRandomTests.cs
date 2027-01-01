@@ -147,7 +147,7 @@ public sealed class KotlinJavaRandomTests {
   [Test]
   public void SetSeed_IsACallWithoutAValue()
     => Assert.Multiple(() => {
-      Assert.That(string.Join("\n", KotlinFrontend.Import("Snippet.kt", Imported + "fun f(): String {\n  val u = Random(1).setSeed(4)\n  return \"$u\"\n}").Diagnostics), Does.Contain("void"));
+      Assert.That(string.Join("\n", KotlinFrontend.Import("Snippet.kt", Imported + "fun f(): String {\n  val u = Random(1).setSeed(4)\n  return \"$u\"\n}").Diagnostics), Does.Contain("the text of a Unit"));
       Assert.That(Import(Imported + "fun f(r: Random) = r.setSeed(4)").Functions.Single(function => function.Name == "f").ReturnType, Is.EqualTo(IrType.Void));
       Assert.That(Import(Imported + "class H(var r: Random) {\n  fun swap(): Long {\n    r = Random(8)\n    return 5L\n  }\n}\nfun f(h: H): Unit = h.r.setSeed(h.swap())").Functions.Single(function => function.Name == "f").Body.Statements.OfType<IrFieldStore>(), Is.Empty);
     });

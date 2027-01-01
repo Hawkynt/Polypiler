@@ -90,7 +90,7 @@ public sealed class KotlinJavaBuffersTests {
   [TestCase("fun f(): String = \"\" + ByteBuffer.allocate()", "ByteBuffer.allocate of 0 arguments is outside the imported subset")]
   [TestCase("fun f(): String = \"\" + ByteOrder.nativeOrder(1)", "ByteOrder.nativeOrder of 1 arguments is outside the imported subset")]
   [TestCase("fun f(): String = \"\" + ByteBuffer.MAX", "the member 'MAX' of java.nio.ByteBuffer is outside the imported subset")]
-  [TestCase("fun f(): String = \"\" + ByteBuffer.wrap(IntArray(2))", "wrap of a i32[], which is no ByteArray, is outside the imported subset")]
+  [TestCase("fun f(): String = \"\" + ByteBuffer.wrap(IntArray(2))", "wrap of an IntArray, which is no ByteArray, is outside the imported subset")]
   [TestCase("fun f(): String = \"\" + ByteBuffer.allocate(2).order(1)", "order of a")]
   [TestCase("fun f(): String = \"\" + setOf(ByteBuffer.allocate(1))", "a Set<ByteBuffer> of keys of the type ByteBuffer, which Kotlin compares by equals and hashCode")]
   public void WhatTheSubsetDoesNotHave_IsRefused(string source, string message)
