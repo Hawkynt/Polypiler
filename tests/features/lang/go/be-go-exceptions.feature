@@ -43,6 +43,23 @@ Feature: Go backend: handlers of exceptions
       | go1.18  |
       | go1.27  |
 
+  Scenario Outline: An index outside a list is told from one outside an array
+    Given the C# handlers of an index outside a list beside one outside an array
+    When they are translated to Go for "<profile>"
+    Then every call gives what .NET gives
+    And the package contains "*plyAt("
+
+    Examples:
+      | profile |
+      | go1.18  |
+      | go1.27  |
+
+  Scenario: A module that asks for a class neither index is of tests no list
+    Given the C# source "public static class S { public static int F(System.Collections.Generic.List<int> l, int[] a, int k) { try { return l[k] + a[k]; } catch (System.FormatException) { return 1; } } }"
+    When it is translated to Go for "go1.27"
+    Then the package contains "(*l)[k] + a[k]"
+    And the package does not contain "plyAt"
+
   Scenario Outline: Filters that test the class of the exception give what .NET gives
     Given the C# filters that test the class of the exception
     When they are translated to Go for "<profile>"

@@ -29,6 +29,12 @@ internal static partial class GoHelpers {
   /// <summary>The name of the error of the library's that has an inner exception (#4657).</summary>
   public const string CausedError = "plyCausedError";
 
+  /// <summary>The name of the helper that gives the address of an element of a list and panics outside it, in a module that tells an index outside a list from one outside an array (#4753).</summary>
+  public const string At = "plyAt";
+
+  /// <summary>The name of the helper that gives a word of a list of bytes as <see cref="At"/> gives an element.</summary>
+  public const string Part = "plyPart";
+
   /// <summary>The error types of the classes of the library, by their names.</summary>
   private static readonly HashSet<string> _errorTypes = [.. IrExceptionClass.All.Select(ErrorType), Trap];
 
@@ -65,6 +71,22 @@ internal static partial class GoHelpers {
       	}()
       	body()
       	return nil
+      }
+      """,
+    At => $$"""
+      func plyAt[T any](list *[]T, index int) *T {
+      	if uint(index) >= uint(len(*list)) {
+      		panic("{{ArgumentOutOfRange}}")
+      	}
+      	return &(*list)[index]
+      }
+      """,
+    Part => $$"""
+      func plyPart[T any](list *[]T, index, count int) []T {
+      	if index < 0 || index > len(*list)-count {
+      		panic("{{ArgumentOutOfRange}}")
+      	}
+      	return (*list)[index:]
       }
       """,
     IsTrap => """

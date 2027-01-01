@@ -303,9 +303,7 @@ public static partial class GoEmitter {
 
       var caught = attempt.Catches is [{ Local: { } only, Body: var single, Class.IsLibrary: true }] && !Reassigns(single, only) ? this.LocalName(only) : this.FreeLocal("err");
       var indexes = this._asksForClasses ? this.IndexesOf(attempt.Body) : [];
-      foreach (var clause in attempt.Catches)
-        if (clause.Local is { } local && !Reassigns(clause.Body, local))
-          this._indexesOfCaught[local] = indexes;
+      this.HoldIndexes(attempt, indexes);
 
       var handler = this.Clauses(attempt.Catches, 0, caught, indexes);
       var call = Call(this.TryHelper(), body);
@@ -383,15 +381,12 @@ public static partial class GoEmitter {
 
       var outer = this._caught;
       this._caught = caught;
-      GoExpr? isOfClass = null;
-      if (IsAskedFor(clause.Class) && (isOfClass = this.IsOfClass(clause.Class, Name(caught), indexes)) is null)
-        this.Refuse(ControlUnsupportedDescriptor, $"control-flow construct 'catch of {clause.Class.Name} {UntoldIndex}' cannot be emitted as Go");
-
+      var isOfClass = IsAskedFor(clause.Class) ? this.IsOfClass(clause.Class, Name(caught), indexes) : null;
       if (clause.Filter is null && isOfClass is null) {
         output.AddRange(this.Statements(clause.Body.Statements));
       } else {
         var (filter, prelude) = clause.Filter is { } given ? this.Capture(given) : (null, []);
-        var condition = isOfClass is null ? filter! : filter is null ? isOfClass : new GoBinary(isOfClass, "&&", filter) { Type = IrType.Bool };
+        var condition = isOfClass is null ? filter! : filter is null ? (GoExpr)isOfClass : new GoBinary(isOfClass, "&&", filter) { Type = IrType.Bool };
         var body = this.Statements(clause.Body.Statements);
         var rest = this.Clauses(clauses, index + 1, caught, indexes);
         output.AddRange(prelude);

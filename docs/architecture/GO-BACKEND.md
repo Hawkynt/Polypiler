@@ -296,7 +296,7 @@ UTF-8 becomes U+FFFD (#3059). Before `go1.22` a random number is no function of 
 source starts every run of a program with the same seed.
 
 Refused: a reference to an element of a list or to a field of one, which a longer list leaves behind, or to a string Go makes itself for a function that writes `null`; a loop over a map or a set that needs the slots or the count of changes of .NET; a stream of other values than bytes or over a view (#378); the identity of two arrays of a struct without fields, whose elements have no address of their own; two methods of one hierarchy for one method of an interface, the identity of an interface and a class that does not implement it, a test or cast of an interface for an exception of the library,
-a clause or a type test for an index out of range that may be of two classes ([exceptions](#exceptions)), an exception class of the module that hands a kind to `IoError`, a string that may be `null` as an element of a list or of an array whose type cannot follow (#3123), a member of a union or for a function value, the equality of a record in a hierarchy or with a field that is an exception or an interface some record implements, [cursors](../reference/sequences.md#cursors), and `==` of a union with a struct member or an optional slice or function
+an exception class of the module that hands a kind to `IoError`, a string that may be `null` as an element of a list or of an array whose type cannot follow (#3123), a member of a union or for a function value, the equality of a record in a hierarchy or with a field that is an exception or an interface some record implements, [cursors](../reference/sequences.md#cursors), and `==` of a union with a struct member or an optional slice or function
 value (`PLY2150`, `PLY2151`, `PLY2160`, `PLY2170`).
 
 ## Interfaces
@@ -652,7 +652,13 @@ test of the variable of a clause that does not assign it (#3231); of the whole m
 held in a variable is thrown, the body throws again what a clause around the `try` caught, or for a type test of any other value.
 An index that a test in front keeps inside, `if (i < 0 || i >= l.Count) throw …;` as one condition or as two, is none of them
 (#4456), so an `except IndexError` of Python is translated: the frontend's functions test the index and throw themselves.
-Where that leaves classes the clause takes and classes it does not, the clause is `PLY2160` and the type test `PLY2151`. So is one for an `IoError`, whose panic is an error of package `os`.
+Where that leaves classes the clause takes and classes it does not, an index outside a list gets a text of its own in the
+whole module (#4753): its elements are `*plyAt(l, i)`, a helper the go compiler inlines, which gives the address of the
+element and panics with `argument out of range`; a removal asks it first, and an insertion tests its index against the
+length. The value that is written is evaluated in front of the test, as .NET does. An index a test in front keeps inside
+stays `(*l)[i]`, and no other module has the helper.
+Copies, fills, views and joins ask an array that may be `null` for it, so they raise none of the two, and a word read from
+a list (#3360) is `binary.LittleEndian.Uint32(plyPart(l, i, 4))` there.
 
 A stack that overflows ends
 a Go program; no `recover` stops that.

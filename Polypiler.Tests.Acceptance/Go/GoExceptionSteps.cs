@@ -43,6 +43,9 @@ public sealed class GoExceptionSteps {
   [Given("^the C# handlers of an index outside a list$")]
   public void TheLists() => this.Compile(GoLibraryExceptionCases.Lists, GoLibraryExceptionCases.ListCalls);
 
+  [Given("^the C# handlers of an index outside a list beside one outside an array$")]
+  public void TheListsAndArrays() => this.Compile(GoLibraryExceptionCases.Both, GoLibraryExceptionCases.BothCalls);
+
   [Given("^the C# filters that test the class of the exception$")]
   public void TheFilters() => this.Compile(GoExceptionFilterCases.Source, GoExceptionFilterCases.Calls);
 
