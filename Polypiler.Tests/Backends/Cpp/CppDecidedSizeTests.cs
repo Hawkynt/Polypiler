@@ -200,7 +200,10 @@ public sealed class CppDecidedSizeTests {
   }
 
   [Test]
-  public void AnIndexWithAnEffect_IsComputed() => Stays(Made(16), Counter(), Guarded(Bin(IrBinaryOp.And, new IrBind(_i, I(5)), I(7))));
+  public void AnIndexWithAnEffect_IsComputed() {
+    Stays(Made(16), Counter(), Guarded(Bin(IrBinaryOp.And, new IrBind(_i, I(5)), I(7))));
+    Stays(Made(16), Guarded(Bin(IrBinaryOp.And, new IrCall("read", IrType.I32, [R(_a)]), I(7))));
+  }
 
   [Test]
   public void AStoreWithAnotherBranchOrCondition_KeepsItsVariable() {
