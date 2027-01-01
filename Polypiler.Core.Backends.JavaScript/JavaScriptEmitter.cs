@@ -200,6 +200,11 @@ public static partial class JavaScriptEmitter {
     if (csharpOnly.Count > 0)
       return [.. csharpOnly.Select(item => InexpressibleDescriptor.At($"'{item.Construct}' cannot be expressed in JavaScript profile '{profile.LevelName}'") with { Cause = $"in {item.Name}" })];
 
+    // A digest (#2993) has no form here; the C# backend keeps it.
+    var digests = IrHostDigests.Of(module);
+    if (digests.Count > 0)
+      return [.. digests.Select(name => InexpressibleDescriptor.At($"'a digest' cannot be expressed in JavaScript profile '{profile.LevelName}'") with { Cause = $"in {name}" })];
+
     var writer = new Writer(profile, capabilities ?? JavaScriptCapabilities.Standard);
     writer.Module(module);
     return writer.Problems;
@@ -690,7 +695,17 @@ public static partial class JavaScriptEmitter {
     /// with the smallest <c>k</c> that no other name of the function or the module has, the rule of
     /// the C# backend. A local nothing of its name is visible to keeps its name.
     /// </summary>
-    private string Declare(IrLocal local) {
+    private string Declare(IrLocal local) => this._renamed[local] = this.Reserve(local);
+
+    /// <summary>
+    /// The name of a variable the emitter itself adds, such as the counter of a loop over a list. No read in the
+    /// IR means it, also where a local of the function has its name and its type: the two are equal as <see cref="IrLocal"/>,
+    /// so it is not recorded as the name of that one.
+    /// </summary>
+    private string DeclareOwn(string name, IrType type) => this.Reserve(new IrLocal(name, type));
+
+    /// <summary>Takes the first free name for a local, by the rule of <see cref="Declare"/>.</summary>
+    private string Reserve(IrLocal local) {
       var name = this.Name(local.Name);
       var chosen = name;
       if (!this.Native("let"))
@@ -704,7 +719,6 @@ public static partial class JavaScriptEmitter {
       }
 
       this._taken[chosen] = local;
-      this._renamed[local] = chosen;
       return chosen;
     }
 

@@ -124,6 +124,8 @@ internal sealed partial class KotlinLowerer {
         return made;
       case KMember member when this.JavaNioStatic(member, call) is { } nio:
         return nio;
+      case KMember member when this.JavaSecurityStatic(member, call) is { } security:
+        return security;
       case KMember member when this.JavaStatic(member, call) is { } java:
         return java;
       case KMember { Receiver: KMember { Receiver: KName { Name: "java" }, Name: "io" } } member when this.QualifiedJavaIo(member, call) is { } io:
@@ -191,6 +193,9 @@ internal sealed partial class KotlinLowerer {
     // A property of a function type, called: Counter(val step: (Int) -> Int) { … step(value) … }.
     if (!mathOnly && call.Callee is KName callee && this.PropertyName(callee) is { } property && SignatureOf(property.Type) is not null)
       return this.Invoke(property, call);
+
+    if (!mathOnly && this.ComparatorCall(name, call, expected) is { } comparator)
+      return comparator;
 
     if (!mathOnly && this.LibraryCall(name, call, expected) is { } library)
       return library;
@@ -297,7 +302,7 @@ internal sealed partial class KotlinLowerer {
     if (this.Implicit(name, call) is { } through)
       return this.Method(through, call with { Callee = through }, expected);
 
-    throw Refuse(KotlinFrontend.Function, call, $"the function '{name}' is not declared");
+    return this.LaterMethodCall(this._container, name, call) ?? throw Refuse(KotlinFrontend.Function, call, $"the function '{name}' is not declared");
   }
 
   /// <summary>
@@ -659,6 +664,9 @@ internal sealed partial class KotlinLowerer {
     if (member.Safe)
       return this.Safe(member.Receiver, receiver => call with { Callee = member with { Receiver = receiver, Safe = false } }, expected);
 
+    if (this.ComparedElements(member, call) is { } compared)
+      return compared;
+
     var arguments = call.Arguments;
     if (member.Receiver is KName { Name: "Double" or "Float" } owner && this.Scope.Find(owner.Name) is null && member.Name == "fromBits" && arguments.Count == 1) {
       var floating = owner.Name == "Double" ? IrType.F64 : IrType.F32;
@@ -709,6 +717,8 @@ internal sealed partial class KotlinLowerer {
     if (member.Name == "invoke" && SignatureOf(receiver.Type) is not null)
       return this.Invoke(receiver, call);
 
+    if (this.ComparatorMember(receiver, member, call) is { } comparing)
+      return comparing;
     if (this.JavaXmlCall(receiver, member, call) is { } xml)
       return xml;
 
@@ -1035,7 +1045,7 @@ internal sealed partial class KotlinLowerer {
       case "equals" when arguments.Count == 1:
         return new IrIntrinsic(IrIntrinsicOp.StrEquals, IrType.Bool, [receiver, Text(0)]);
       case "compareTo" when arguments.Count == 1:
-        return new IrIntrinsic(IrIntrinsicOp.StrCompareOrdinal, IrType.I32, [receiver, Text(0)]);
+        return new IrCall(this.StringCompared(), IrType.I32, [receiver, Text(0)]);
       case "hashCode" when arguments.Count == 0:
         return new IrCall(this.StringHash(), IrType.I32, [receiver]);
       case "substring" when arguments.Count is 1 or 2: {

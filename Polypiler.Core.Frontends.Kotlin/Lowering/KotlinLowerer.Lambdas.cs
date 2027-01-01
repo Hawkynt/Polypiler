@@ -1004,7 +1004,8 @@ internal sealed partial class KotlinLowerer {
       IrExpr previous = At(keys, Before(), key);
       IrExpr OutOfOrder(IrExpr left, IrExpr right) => key.IsString
         ? new IrBinary(descending ? IrBinaryOp.Less : IrBinaryOp.Greater, new IrIntrinsic(IrIntrinsicOp.StrCompareOrdinal, IrType.I32, [left, right]), new IrConst(IrType.I32, 0))
-        : new IrBinary(descending ? IrBinaryOp.Less : IrBinaryOp.Greater, left, right);
+        // The IR compares integers of 32 bits and more, in which a Byte or a Short is the same value.
+        : new IrBinary(descending ? IrBinaryOp.Less : IrBinaryOp.Greater, key.IsInteger && key.Bits < 32 ? Widen(left, IrType.I32) : left, key.IsInteger && key.Bits < 32 ? Widen(right, IrType.I32) : right);
       IrStmt Set(IrLocal list, IrExpr index, IrExpr value) => new IrExprStmt(new IrCollection(IrCollectionOp.ListSet, IrType.Void, [new IrLocalRef(list), index, value]));
       return [
         new IrDeclare(i, new IrConst(IrType.I32, 1)),

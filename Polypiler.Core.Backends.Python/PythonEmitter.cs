@@ -203,6 +203,11 @@ public static partial class PythonEmitter {
     if (csharpOnly.Count > 0)
       return [.. csharpOnly.Select(item => InexpressibleDescriptor.At($"'{item.Construct}' cannot be expressed in Python profile '{profile.Name}'") with { Cause = $"in {item.Name}" })];
 
+    // A digest (#2993) has no form here; the C# backend keeps it.
+    var digests = IrHostDigests.Of(module);
+    if (digests.Count > 0)
+      return [.. digests.Select(name => InexpressibleDescriptor.At($"'a digest' cannot be expressed in Python profile '{profile.Name}'") with { Cause = $"in {name}" })];
+
     var writer = new Writer(profile, capabilities ?? PythonCapabilities.Standard, FloatMode.Accurate);
     writer.Module(module);
     return writer.Problems;
