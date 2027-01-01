@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -226,7 +225,7 @@ public sealed class JavaScriptOptionalViewOperationTests {
                   t = "trap"
               print(t)
       """;
-    Assert.That(Run("python3", ["-I", "-c", python]), Is.EqualTo(expected), python);
+    Assert.That(RunFile("python3", ".py", python), Is.EqualTo(expected), python);
 
     var legalized = PerlEmitter.Legalize(Module, () => PrecomputedImplementations.Module, PerlProfile.Default, FloatMode.Accurate);
     Assert.That(PerlEmitter.Check(legalized, PerlProfile.Default), Is.Empty);
@@ -240,21 +239,24 @@ public sealed class JavaScriptOptionalViewOperationTests {
         for my $k (0, 1, 2, 3, 5) { my $t = eval { $code->($k) }; print defined $t ? $t : "trap", "\n"; }
       }
       """;
-    Assert.That(Run(Polypiler.Tests.Backends.Perl.PerlTool.Executable, ["-e", perl]), Is.EqualTo(expected), perl);
+    Assert.That(RunFile(Polypiler.Tests.Backends.Perl.PerlTool.Executable, ".pl", perl), Is.EqualTo(expected), perl);
   }
 
-  private static string Node(string script) {
-    var file = Path.Combine(TestContext.CurrentContext.WorkDirectory, "optional-view-operations-" + Guid.NewGuid().ToString("N") + ".mjs");
+  private static string Node(string script) => RunFile("node", ".mjs", script);
+
+  /// <summary>Runs a script from a file: Windows' perl cuts a program of this size off when it comes with <c>-e</c>.</summary>
+  private static string RunFile(string program, string extension, string script) {
+    var file = Path.Combine(TestContext.CurrentContext.WorkDirectory, "optional-view-operations-" + Guid.NewGuid().ToString("N") + extension);
     File.WriteAllText(file, script);
     try {
-      return Run("node", [file]);
+      return Run(program, file);
     } finally {
       File.Delete(file);
     }
   }
 
-  private static string Run(string program, IEnumerable<string> arguments) {
-    var start = new ProcessStartInfo(program, arguments) { RedirectStandardOutput = true, RedirectStandardError = true };
+  private static string Run(string program, string file) {
+    var start = new ProcessStartInfo(program, [file]) { RedirectStandardOutput = true, RedirectStandardError = true };
     using var process = Process.Start(start)!;
     var output = process.StandardOutput.ReadToEnd();
     var error = process.StandardError.ReadToEnd();
