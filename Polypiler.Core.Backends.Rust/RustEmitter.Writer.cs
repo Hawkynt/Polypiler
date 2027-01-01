@@ -107,7 +107,8 @@ public static partial class RustEmitter {
       var copied = module.Implementations.Select(pair => pair.Function).ToHashSet(StringComparer.Ordinal);
       var items = new List<RsItem>();
       foreach (var constant in module.Constants)
-        items.Add(this.Constant(constant));
+        // A constant the source exports is public (#3783).
+        items.Add(this.Constant(constant) with { Visibility = constant.IsPublic ? "pub" : "" });
       items.AddRange(this.Globals(module));
       items.AddRange(this.ModuleStateItems(module));
       items.AddRange(this.ErrorItems());

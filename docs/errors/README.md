@@ -114,6 +114,7 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY0171](PLY0171.md) | error | 4 (InvalidSource) | `'<operation>' transfers <type> elements through a stream of <type>` | #378 |
 | [PLY0172](PLY0172.md) | error | 70 (InternalError) | `'<operation>' mixes strings of <encoding> and <encoding>; transcode first` | IR-STRING |
 | [PLY0173](PLY0173.md) | error | 70 (InternalError) | `string constant is not well-formed <encoding> at code unit <index>` | IR-STRING |
+| [PLY0174](PLY0174.md) | error | 3 (UnsupportedConstruct) | `the replaced array global <name> cannot be written by the <backend> backend yet` | #3938 |
 
 ## PLY0200–PLY0299 · types
 
@@ -208,6 +209,9 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY1002](PLY1002.md) | error | 3 (UnsupportedConstruct) | `'<construct>' is not supported yet` | PROTOTYPE |
 | [PLY1003](PLY1003.md) | error | 4 (InvalidSource) | `<CS0220\|CS0221>: <the compiler's message>` | PROTOTYPE |
 | [PLY1004](PLY1004.md) | error | 4 (InvalidSource) | `no C# file is given \| the C# file '<path>' is given <n> times` | #4568 |
+| [PLY1005](PLY1005.md) | error | 3 (UnsupportedConstruct) | `not understood in a C# project: <what> \| the project file is no XML: <reason>` | #4570 |
+| [PLY1006](PLY1006.md) | error | 4 (InvalidSource) | `the <referenced project\|source file\|imported file> '<path>' is not there \| the project has no C# file` | #4570 |
+| [PLY1007](PLY1007.md) | error | 3 (UnsupportedConstruct) | `'<name>' is of the package '<package>', and packages are not read \| '<name>' is in no C# file of the project, and its packages are not read: <packages>` | #4570 |
 | [PLY1052](PLY1052.md) | error | 3 (UnsupportedConstruct) | `<reason>` | PROTOTYPE |
 | [PLY1053](PLY1053.md) | error | 3 (UnsupportedConstruct) | `'<operation>' cannot be expressed in C# profile '<profile>'` | PROTOTYPE |
 | [PLY1091](PLY1091.md) | error | 6 (TargetBuildFailure) | `the C# compiler rejected the input: <every CS error with its file, line, column and text>` | #220 |
@@ -227,6 +231,7 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY1105](PLY1105.md) | error | 3 (UnsupportedConstruct) | `<reason>` | PROTOTYPE |
 | [PLY1106](PLY1106.md) | error | 3 (UnsupportedConstruct) | `<reason>` | PROTOTYPE |
 | [PLY1107](PLY1107.md) | error | 3 (UnsupportedConstruct) | `a thrown value that is not an Error reaches <place>, which observes it` | #1323 |
+| [PLY1108](PLY1108.md) | warning | — (3 with --strict) | `export '<key>' is not part of the translation` | #3783 |
 | [PLY1109](PLY1109.md) | warning | — (3 with --strict) | `<write> of '<array>', into which outside code may pass a frozen Array: the frozen case is not enforced on this target` | #3753 |
 | [PLY1152](PLY1152.md) | error | 3 (UnsupportedConstruct) | `'<operation>' cannot be expressed in JavaScript profile '<profile>'` | PROTOTYPE |
 | [PLY1191](PLY1191.md) | error | 6 (TargetBuildFailure) | `node rejected the input: <file>:<line>: SyntaxError: <text>` | #234 |

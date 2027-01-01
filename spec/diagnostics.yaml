@@ -971,6 +971,15 @@ codes:
     area: ir
     owner: IR-STRING
     surfaces: "IrVerifier.Verify, for a StrLiteral of a validated encoded string type whose code units are ill formed in the encoding; the index is the first code unit of the first maximal subpart that is ill formed. A constant of a type marked [unvalidated] may hold any units"
+  - code: PLY0174
+    severity: error
+    exit: UnsupportedConstruct
+    title: replaced array global the target does not write
+    message: "the replaced array global <name> cannot be written by the <backend> backend yet"
+    rule: ir.replaced-array-global
+    area: ir
+    owner: "#3938"
+    surfaces: "standard error of polypiler translate, for a module in which a statement assigns another array to an array global, for a target other than csharp, javascript, python, perl and rust, which write such a global as they write a reassignable array local"
   - code: PLY0200
     severity: error
     exit: InvalidSource
@@ -1499,6 +1508,33 @@ codes:
     area: csharp
     owner: "#4568"
     surfaces: an import of several C# files by the C# frontend
+  - code: PLY1005
+    severity: error
+    exit: UnsupportedConstruct
+    title: C# project not understood
+    message: "not understood in a C# project: <what> | the project file is no XML: <reason>"
+    rule: csharp.project
+    area: csharp
+    owner: "#4570"
+    surfaces: "standard error of polypiler translate <project>.csproj, for a condition, an element, an SDK, a target framework or a property function the reader does not evaluate and the import depends on, and for referenced projects of another language version or overflow check"
+  - code: PLY1006
+    severity: error
+    exit: InvalidSource
+    title: file of a C# project missing
+    message: "the <referenced project|source file|imported file> '<path>' is not there | the project has no C# file"
+    rule: csharp.project-files
+    area: csharp
+    owner: "#4570"
+    surfaces: "standard error of polypiler translate <project>.csproj"
+  - code: PLY1007
+    severity: error
+    exit: UnsupportedConstruct
+    title: C# type of a package
+    message: "'<name>' is of the package '<package>', and packages are not read | '<name>' is in no C# file of the project, and its packages are not read: <packages>"
+    rule: csharp.package
+    area: csharp
+    owner: "#4570"
+    surfaces: "standard error of polypiler translate <project>.csproj"
   - code: PLY1052
     severity: error
     exit: UnsupportedConstruct
@@ -1625,6 +1661,15 @@ codes:
     area: javascript
     owner: "#1323"
     surfaces: standard error of polypiler translate --from javascript
+  - code: PLY1108
+    severity: warning
+    title: exported value left out of the translation
+    message: "export '<key>' is not part of the translation"
+    strict: true
+    rule: javascript.export
+    area: javascript
+    owner: "#3783"
+    surfaces: "standard error of polypiler translate --from javascript; the import goes on"
   - code: PLY1109
     severity: warning
     title: frozen case of a write not enforced on the target

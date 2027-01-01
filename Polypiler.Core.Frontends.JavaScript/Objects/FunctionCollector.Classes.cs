@@ -390,6 +390,55 @@ internal sealed partial class FunctionCollector {
 
     this.Hierarchy();
     this.Specialise();
+    this.NumberSetters();
+  }
+
+  /// <summary>
+  /// Marks every setter JSDoc states a BigInt of that takes a Number too, and does for it what it does for the BigInt of its value
+  /// (#4775): its class gets a method of a Number beside the property. None where a class of the lineage or one below has a member
+  /// of that method's name, nor for a setter that overrides one or is overridden, whose other implementations may tell the two apart.
+  /// </summary>
+  private void NumberSetters() {
+    if (this._candidates.Exists(candidate => candidate.Name == "BigInt"))
+      return;
+
+    foreach (var owner in this._classes)
+      foreach (var member in owner.Members.Where(member => member is { Member: MemberKind.Setter, IsStatic: false, IsOverridden: false, Overrides: null, OverridesField: null } && !member.Key.StartsWith('#'))) {
+        var name = ClassModel.NumberSetterName(member.Key);
+        member.TakesNumber = member.Function.Params is [Identifier { Name: var value }] && JsDoc.ParameterSpelling(member.Documentation, value) is "BigInt" or "bigint"
+          && ConvertsNumber(member.Function, value)
+          && !this._classes.Exists(other => (other.Lineage.Contains(owner) || owner.Lineage.Contains(other)) && (other.HasInstanceMember(name) || other.Statics.ContainsKey(name)));
+      }
+  }
+
+  /// <summary>
+  /// Whether a function does for a Number <c>n</c> what it does for <c>BigInt(n)</c>, as its first statement shows (#4775):
+  /// <c>if (typeof v === 'number') v = BigInt(v);</c>, or <c>if (typeof v === 'number') this.k = BigInt(v);</c> whose other branch
+  /// is <c>this.k = v</c>, behind a test for a BigInt or not. Nothing else runs before the conversion, which may throw.
+  /// </summary>
+  private static bool ConvertsNumber(IFunction function, string value) {
+    if (function.Body is not FunctionBody { Body: [IfStatement first, ..] } || !IsTypeOf(first.Test, "number") || Assigned(first.Consequent) is not var (target, source)
+        || source is not CallExpression { Callee: Identifier { Name: "BigInt" }, Arguments: [Identifier { Name: var converted }] } || converted != value)
+      return false;
+
+    if (target is Identifier { Name: var replaced })
+      return replaced == value && first.Alternate is null;
+
+    var other = first.Alternate is IfStatement second && IsTypeOf(second.Test, "bigint") ? second.Consequent : first.Alternate;
+    return KeyOfThis(target) is { } key && other is not null && Assigned(other) is var (stored, kept)
+      && KeyOfThis(stored) == key && kept is Identifier { Name: var given } && given == value;
+
+    bool IsTypeOf(Expression test, string kind)
+      => test is BinaryExpression { Operator: Operator.StrictEquality or Operator.Equality, Left: UnaryExpression { Operator: Operator.TypeOf, Argument: Identifier { Name: var tested } }, Right: StringLiteral { Value: var text } }
+        && tested == value && text == kind;
+
+    static (Node Target, Expression Source)? Assigned(Statement branch) => branch switch {
+      BlockStatement { Body: [var single] } => Assigned(single),
+      ExpressionStatement { Expression: AssignmentExpression { Operator: Operator.Assignment } assignment } => (assignment.Left, assignment.Right),
+      _ => null
+    };
+
+    static string? KeyOfThis(Node target) => target is MemberExpression { Computed: false, Object: ThisExpression, Property: Identifier { Name: var key } } ? key : null;
   }
 
   /// <summary>

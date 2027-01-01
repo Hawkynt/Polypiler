@@ -439,7 +439,7 @@ public static partial class RustEmitter {
 
         statements.Add(statement);
         if (statement is not IrFieldStore { Target: IrLocalRef { Local: var owner, Type.IsObject: true } target, Field: var field, Value: IrLocalRef { Local: { Type.IsArray: true } local } }
-            || this.IsPlain(owner.Type) || function.Parameters.Contains(local) || captured.Contains(local))
+            || function.Parameters.Contains(local) || captured.Contains(local))
           continue;
 
         var rest = block.Statements.Skip(index + 1).ToList();
@@ -449,6 +449,11 @@ public static partial class RustEmitter {
           continue;
 
         var scope = new IrBlock([.. rest.Take(last + 1)]);
+        // A plain struct's copy stays alike where neither side is written; its field is read only where one is (#4730).
+        if (this.IsPlain(owner.Type) && !IrClosures.Within(scope).SelectMany(other => this.Written(function, other))
+              .Any(array => array is IrLocalRef { Local: var written } && ReferenceEquals(written, local) || array is IrFieldLoad { Field: var part } && part == field))
+          continue;
+
         var nodes = IrTree.Nodes(scope).ToList();
         var reassigned = ArrayOwnership.Statements(scope).Any(other => other is IrAssign assign && (ReferenceEquals(assign.Local, local) || ReferenceEquals(assign.Local, owner))
             || other is IrFieldStore again && again.Field == field)

@@ -28,3 +28,22 @@ Feature: C++ names a row by a reference
     When it is translated to C++ for "cpp/cpp20" and compiled with g++
     Then the C++ does not contain "auto& t"
     And the program prints "840" for 2
+
+  Scenario Outline: A name of a list in a field is a reference to the field
+    Given the C# class body "sealed class Box { private System.Collections.Generic.List<uint> _items = new System.Collections.Generic.List<uint>(); public void Put(uint v) { var t = _items; t.Add(v); t[0] += v; } public uint Sum() { var t = _items; var s = 0u; for (var i = 0; i < t.Count; ++i) s = s * 10u + t[i]; return s; } } public static uint F(int i) { var b = new Box(); b.Put((uint)i); b.Put(3u); return b.Sum(); }"
+    When it is translated to C++ for "<profile>" and compiled with g++
+    Then the C++ contains "auto& t = this->items;"
+    And the C++ does not contain "std::shared_ptr<std::vector"
+    And the program prints "73" for 2
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: A list whose field gets another one keeps its name
+    Given the C# class body "sealed class Box { private uint[] _items = { 1u, 2u }; private void Reset() { _items = new[] { 50u, 51u }; } public uint Old() { var t = _items; Reset(); t[0] += 5u; return t[0] * 100u + _items[0]; } } public static uint F(int i) => new Box().Old() + (uint)i;"
+    When it is translated to C++ for "cpp/cpp20" and compiled with g++
+    Then the C++ does not contain "auto& t"
+    And the program prints "652" for 2

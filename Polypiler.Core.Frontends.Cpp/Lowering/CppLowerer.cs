@@ -915,6 +915,10 @@ internal sealed partial class CppLowerer {
       var gName = this.ResolveSymbolName(ident.Name);
       if (this._globalMap.TryGetValue(gName, out var global)) {
         var newVal = this.ComputeAssignedValue(ctx, assign.Op, () => new IrGlobalRef(global), global.Type, assign.Value, assign.Span);
+        // C++ copies the elements of the other array, and the IR would give both names the one array (#3938): only a new array is taken.
+        if (global.Type.IsArray && newVal is not (IrNewArray or IrIntrinsic { Op: IrIntrinsicOp.ArrayOf }))
+          throw this.Unsupported(assign.Span, $"the array variable '{ident.Name}' assigned a copy of another array");
+
         output.Add(new IrGlobalAssign(global, newVal));
         return;
       }

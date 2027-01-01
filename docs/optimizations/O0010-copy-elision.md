@@ -75,6 +75,35 @@ loop alone, which runs right behind it, so nothing can change the source between
 may write anything. It does not fire where the copy or the counter is read again, where the loop leaves elements out, or where a
 conversion traps or saturates.
 
+A loop over a variable that is read elsewhere as well is such a copy too
+([#4765](https://github.com/Hawkynt/Polypiler/issues/4765)). `const result = Uint8Array.from(block)` came as
+
+```cpp
+std::vector<std::uint8_t> t0(block.size());
+for (std::int32_t t1 = 0; t1 < static_cast<std::int32_t>(block.size()); ++t1) {
+  t0[t1] = block[t1];
+}
+std::vector<std::uint8_t> result = std::move(t0);
+```
+
+and is `std::vector<std::uint8_t> result = std::vector<std::uint8_t>(block.begin(), block.end());`, which sets no element to zero
+first. It does not fire for a source in a field, a loop to another number than the length, or an array of anything but numbers.
+
+The length may have a name right in front of the loop, and a text may take the copy
+([#4774](https://github.com/Hawkynt/Polypiler/issues/4774)). `String.fromCharCode(...bytes)` came as
+
+```cpp
+std::int32_t n = static_cast<std::int32_t>(a.size());
+std::vector<std::uint16_t> u = ply_new_array<std::uint16_t>(n);
+for (std::int32_t i = 0; i < n; ++i) {
+  u[i] = static_cast<std::uint16_t>(a[i]);
+}
+return ply_str_of_units(u);
+```
+
+and is `return std::u16string(a.begin(), a.end());`. It does not fire where a statement stands between the length and the loop, as a
+list may grow there. Elements that are no integers stay a loop over `ToUint32`, and the text is made of its units.
+
 A slice of a whole list is such a copy too (`CppListCopies`, [#4401](https://github.com/Hawkynt/Polypiler/issues/4401)).
 `a.slice()` is a call of the function that slices from any position to any other, which clamps both:
 
@@ -201,6 +230,36 @@ return ply_join<std::uint8_t>(slice0_view(a, n, 2147483647), slice0_view(a, 0, n
 ```
 
 It is copied where another part writes the elements, `[...a.slice(0, 2), ...change(a)]`.
+
+## Names of fields that are references in C++
+
+A variable that only looks into the list of a field or a global is no second owner of it. `CppRowReferences`
+([#4780](https://github.com/Hawkynt/Polypiler/issues/4780)) makes it a reference to the place, as it does with a row of an array of
+arrays ([#4075](https://github.com/Hawkynt/Polypiler/issues/4075)):
+
+```cpp
+// before
+std::vector<std::shared_ptr<KeySize>> sizes = this->key_sizes;
+std::shared_ptr<std::vector<std::uint8_t>> t2 = this->input_buffer;
+t2->push_back(value);
+// after
+const auto& sizes = this->key_sizes;
+auto& t2 = this->input_buffer;
+t2.push_back(value);
+```
+
+In the second case the field owned its list together with the variable, and was a `std::shared_ptr<std::vector<T>>` in every function for it.
+It is a `std::vector<T>` where no other name is left. Nothing behind the declaration, nor anything called there, may give the field, the
+global, or a field or variable on the way to it another value:
+
+```js
+const t = this.items;
+this.reset(); // this.items = []
+return t[0];  // the list before: both names stay
+```
+
+It does not fire either where the variable is given another list, returned, kept or captured by a closure, for a field of an object that a call
+gives or that is an element of a list, for a volatile field or global, and in iterators and asynchronous functions.
 
 ## Interactions with other passes
 
