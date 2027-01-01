@@ -119,7 +119,7 @@ public static partial class GoEmitter {
 
         // The method that makes a class an error is Go's, so nothing of the source has its name.
         if (IrExceptionClass.IsException(hierarchy[0]))
-          this._ownNames[hierarchy[0]].Add(ErrorMethod);
+          this._ownNames[hierarchy[0]].UnionWith(this._keepsInner ? [ErrorMethod, UnwrapMethod] : [ErrorMethod]);
       }
 
       this.NameContracts();
@@ -167,8 +167,11 @@ public static partial class GoEmitter {
             this._selves[type] = this.TakeMember(type, "self");
         }
 
-        if (IrExceptionClass.IsException(hierarchy[0]))
+        if (IrExceptionClass.IsException(hierarchy[0])) {
           this._messages[hierarchy[0]] = this.TakeMember(hierarchy[0], "message");
+          if (this._keepsInner)
+            this._inners[hierarchy[0]] = this.TakeMember(hierarchy[0], "inner");
+        }
 
         foreach (var type in hierarchy)
           foreach (var field in type.Fields)
@@ -239,6 +242,9 @@ public static partial class GoEmitter {
       if (this._messages.TryGetValue(type, out var message))
         fields.Add(new GoField([message], Name("string")));
 
+      if (this._inners.TryGetValue(type, out var inner))
+        fields.Add(new GoField([inner], Name("error")));
+
       fields.AddRange(type.Fields.Select(field => new GoField([this._fields[field]], this.TypeOf(this.PlaceType(field)))));
       yield return new GoTypeDecl(name, new GoStructType(this.Sized(fields, type)));
 
@@ -246,6 +252,9 @@ public static partial class GoEmitter {
       GoField Receiver(string spelling) => new([spelling], new GoStar(Name(name)));
       if (message is not null)
         yield return new GoFuncDecl(ErrorMethod, new GoFuncType([], [new GoField([], Name("string"))]), new GoBlock([new GoReturn([new GoSelector(Name(receiver), message)])])) { Receiver = Receiver(receiver) };
+
+      if (inner is not null)
+        yield return new GoFuncDecl(UnwrapMethod, new GoFuncType([], [new GoField([], Name("error"))]), new GoBlock([new GoReturn([new GoSelector(Name(receiver), inner)])])) { Receiver = Receiver(receiver) };
 
       var dispatched = type.Methods.Where(this._dispatchers.ContainsKey).ToList();
       if (dispatched.Count > 0) {

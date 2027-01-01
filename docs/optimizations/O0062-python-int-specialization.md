@@ -158,8 +158,7 @@ return mix_words(this->state);
 
 An exported function keeps its signature. Where the module itself calls it, the calls go to a private copy
 `<name>Words` whose parameters or result are words; so do those of a public method that is not virtual and does not
-use its object. A copy is made of a function of at most 200 nodes, and only where one of its parameters or its
-result is a word. A shift by a count is known where a counted loop bounds it: `state | b << i * 8` with a byte `b`
+use its object. A copy is made only where one of its parameters or its result is a word. A shift by a count is known where a counted loop bounds it: `state | b << i * 8` with a byte `b`
 and `i` below 8 is a word, with `i` below 9 it is none.
 
 An array or a list of words is a `std::vector<std::uint64_t>` also where it goes to another function, into such a
@@ -182,6 +181,23 @@ ply_at(v, 1) = ply_at(v, 1) ^ ply_at(v, 0);
 A helper every call shares, as `slice` and `fill` of JavaScript are, has a copy for the calls that give it words
 where another one does not. A named constant, an element of a table of constants and `And32(x, 255)` are known to
 be as wide as their values.
+
+An exported function has its copies by the call as well ([#4750](https://github.com/Hawkynt/Polypiler/issues/4750)): a call that
+gives words gets one of words, whatever another exported function passes on from outside. Copies that hold the same
+places as words are one. The round of Kalyna, whose `SetKey_22` takes a key of any numbers, before and after:
+
+```cpp
+std::vector<PlyBigInt> t1 = add_key(msg, std::vector<PlyBigInt>{rw[0], rw[1]});
+t1 = g128(t1, std::vector<PlyBigInt>{ply_at(rw, r), ply_at(rw, r + 1)});
+```
+
+```cpp
+std::array<std::uint64_t, 2> t1 = add_key_words4(msg, std::vector<std::uint64_t>{rw[0], rw[1]});
+t1 = g128_words2(t1, std::vector<std::uint64_t>{ply_at(rw, r), ply_at(rw, r + 1)});
+```
+
+A function of more than 2000 nodes has no copy. Where the copies of a module would pass 40000 nodes together, and for
+methods, a function of at most 200 nodes has one copy for all its calls.
 
 It does not fire where something else can reach the array: a closure, a reference, a loop over the collection, a
 search in it, or a caller of the module. Fields, methods and functions such a caller may name keep their types.

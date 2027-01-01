@@ -10,7 +10,7 @@ using Reqnroll;
 
 namespace Polypiler.Tests.Acceptance.Formats.Jvm;
 
-/// <summary>The steps of <c>tests/features/formats/fmt-jvm-bounds.feature</c> (#3133): the emitted class run by a Java program and listed by javap.</summary>
+/// <summary>The steps of <c>tests/features/formats/fmt-jvm-bounds.feature</c> (#3133, #4748): the emitted class run by a Java program and listed by javap.</summary>
 [Binding, Scope(Feature = "Bounds of values on the JVM")]
 public sealed class JvmBoundsSteps {
 
@@ -91,6 +91,22 @@ public sealed class JvmBoundsSteps {
 
   [Given(@"^a module whose function gives the remainder of n \+ 1 by 5 in 64 bits$")]
   public void TheRemainderOfASum() => this.Runs([], new IrReturn(RemainderBy5(_n, 1)));
+
+  [Given(@"^a module whose function gives the remainder of n \+ 1 by 5$")]
+  public void TheRemainderOfAnySum() => this.Returns(IrBinaryOp.Remainder, new IrBinary(IrBinaryOp.Add, new IrLocalRef(_n), new IrConst(IrType.I32, 1)), new IrConst(IrType.I32, 5));
+
+  [Given("^a module whose function gives the Fletcher-16 checksum of the first n letters$")]
+  public void AChecksum() {
+    var (index, first, second) = (new IrLocal("i", IrType.I32), new IrLocal("a", IrType.I32), new IrLocal("b", IrType.I32));
+    IrBinary Modulo(IrLocal sum, IrExpr value) => new(IrBinaryOp.Remainder, new IrBinary(IrBinaryOp.Add, new IrLocalRef(sum), value), new IrConst(IrType.I32, 255));
+    var letter = new IrBinary(IrBinaryOp.And, new IrBinary(IrBinaryOp.Add, new IrLocalRef(index), new IrConst(IrType.I32, 'a')), new IrConst(IrType.I32, 255));
+    this.Runs([index, first, second], [
+      new IrDeclare(first, new IrConst(IrType.I32, 0)),
+      new IrDeclare(second, new IrConst(IrType.I32, 0)),
+      .. Count(index, new IrLocalRef(_n), new IrAssign(first, Modulo(first, letter)), new IrAssign(second, Modulo(second, new IrLocalRef(first)))),
+      new IrReturn(new IrBinary(IrBinaryOp.Or, new IrBinary(IrBinaryOp.ShiftLeft, new IrLocalRef(second), new IrConst(IrType.I32, 8)), new IrLocalRef(first)))
+    ]);
+  }
 
   [When("^it is translated to JVM bytecode and run by java with (-?[0-9]+) and ([0-9]+)$")]
   public void Run(int first, int second) {

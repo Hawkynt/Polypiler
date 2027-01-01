@@ -53,7 +53,7 @@ internal sealed class CppWords {
       return module;
 
     var webs = new CppWordWebs();
-    module = new CppWordCopies(module with { Functions = [.. module.Functions.Select(Split).Select(webs.Split)] }).Run(out var facts);
+    module = CppWordCopies.Run(module with { Functions = [.. module.Functions.Select(Split).Select(webs.Split)] }, out var facts);
     var words = new CppWords(module, facts, webs);
     return CppWordClasses.Run(module with {
       Globals = [.. module.Globals.Select(global => words._globals.GetValueOrDefault(global.Name, global))],

@@ -433,6 +433,11 @@ and `addAll` and `putAll` of the collections (#2835),
 the JDK's index messages and a surrogate pair kept by `reverse` (#3395),
 `run`,
 `apply` and `with` over a `File`, a `StringBuilder` (#3760), a `Properties` (#4032) or a `ByteBuffer` (#4409) as the lambda's implicit receiver,
+and over an instance of a class of the program,
+a text,
+a number,
+a collection or a `MessageDigest`,
+the innermost receiver that has a name first (#3145),
 `@Volatile` and `@Synchronized` (the lock dropped with the warning PLY1641, #2361),
 annotations without meaning at run time (`@OptIn`,
 `@Throws` …) and the others dropped with the same warning (`@Serializable`, #2581),
@@ -483,7 +488,7 @@ keys of data classes, pairs and triples compared by value in maps and sets of th
 keys of data classes with a property of another type, such as a collection or an unsigned number, in a `HashMap`/`HashSet` whose order is read,
 floating-point numbers and characters in a `HashMap`/`HashSet`,
 delegation with `by` and local delegated properties,
-`run`/`apply` and exception classes of the module are refused (PLY1600–PLY1640).
+`run`/`apply` over a type whose members the subset does not know and exception classes of the module are refused (PLY1600–PLY1640).
 The backend writes a typed Kotlin tree read back for the parse-back sweep:
 scalars,
 every integer and floating-point operation of the IR,

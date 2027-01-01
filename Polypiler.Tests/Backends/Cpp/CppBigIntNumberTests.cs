@@ -221,6 +221,52 @@ public sealed class CppBigIntNumberTests {
     Assert.That(text, Does.Contain("static_cast<std::int32_t>(x & 15ULL)").And.Not.Contain("ply_js_integer").And.Not.Contain("double"));
   }
 
+  // ---- Numbers held in a variable or an array (#4751) -----------------------------------------
+
+  private const string Low = "/** @param {bigint} v @returns {number} */ function low(v) { return Number(v & 0xFFn); }";
+
+  private const string Bytes = "const x = BigInt(n >>> 0) * 0x9E3779B97F4A7C15n & 0xFFFFFFFFFFFFFFFFn; const b = new Array(8); for (let i = 0; i < 8; ++i) b[i] = low(x >> BigInt(i * 8)); const o = new Array(8);";
+
+  private const string Load = "let w = 0n; for (let j = 0; j < 8; ++j) w = (w | BigInt(o[j]) << BigInt(j * 8)) & 0xFFFFFFFFFFFFFFFFn; return ((w >> 3n) ^ w).toString();";
+
+  /// <summary>A module in front of <see cref="CppWordNumbers"/> and behind it.</summary>
+  private static IrModule Held(string body) {
+    var module = JavaScriptFrontend.Import("Numbers.mjs", $"{Low} export function f(n) {{ {body} }}").Module!;
+    var before = CppWords.Run(CppWholeNumbers.Run(CppMaskedNumbers.Run(CppOperatorCalls.RunOfAnySize(module)), ranges: new(module)));
+    var after = CppWordNumbers.Run(before);
+    Assert.That(IrVerifier.Verify(after), Is.Empty);
+    var type = before.Functions.Single(function => function.Name == "f").Parameters[0].Type;
+    foreach (var number in _numbers) {
+      object argument = type == IrType.F64 ? (object)(double)number : type == IrType.U32 ? (uint)number : number;
+      Assert.That(Result(after, argument), Is.EqualTo(Result(before, argument)), $"f({number})");
+    }
+
+    return after;
+  }
+
+  private static string Result(IrModule module, object argument) {
+    try {
+      return Convert.ToString(IrInterpreter.Call(module, "f", [argument], 2_000_000), CultureInfo.InvariantCulture)!;
+    } catch (Exception thrown) when (thrown is IrTrapException or IrException) {
+      return thrown.GetType().Name + ": " + thrown.Message;
+    }
+  }
+
+  private static IrType ElementOf(IrModule module, string name) => module.Functions.Single(function => function.Name == "f").Locals.First(local => local.Name == name).Type.Element!;
+
+  [TestCase("for (let i = 0; i < 8; ++i) o[i] = b[7 - i];", true)]
+  [TestCase("for (let i = 0; i < 5; ++i) o[i] = b[i + 3]; for (let i = 0; i < 3; ++i) o[i + 5] = b[i];", true)]
+  [TestCase("for (let i = 0; i < 8; ++i) o[i] = n > 2 ? b[i] : 7;", true)]
+  [TestCase("for (let i = 0; i < 8; ++i) o[i] = b[i] / 2;", false)]
+  [TestCase("for (let i = 0; i < 8; ++i) o[i] = b[i] * 1e10;", false)]
+  [TestCase("for (let i = 0; i < 8; ++i) o[i] = b[i]; o[3] = 0 / (n - 1);", false)]
+  public void NumbersABigIntIsMadeOf_AreIntegersWhereAllAre(string fill, bool isInteger) {
+    var after = Held($"{Bytes} {fill} {Load}");
+    Assert.That(ElementOf(after, "o").IsInteger, Is.EqualTo(isInteger));
+    // The test is gone with the floats, and only with them.
+    Assert.That(IrTree.Nodes(after.Functions.Single(function => function.Name == "f").Body).OfType<IrCall>().Any(call => after.Functions.Any(function => function.Name == call.Function && CppWordFacts.IsIntegerTest(function))), Is.EqualTo(!isInteger));
+  }
+
   // ---- The tests for a fraction ---------------------------------------------------------------
 
   /// <summary>A function that throws where its number has a fraction, of integers as O0030 leaves it.</summary>

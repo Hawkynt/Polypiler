@@ -49,3 +49,15 @@ Feature: Bounds of values on the JVM
     When it is translated to JVM bytecode and run by java with -1 and 65521
     Then java prints 1 and 0
     And the function calls "divideUnsigned"
+
+  Scenario: The sums of a checksum take no division
+    Given a module whose function gives the Fletcher-16 checksum of the first n letters
+    When it is translated to JVM bytecode and run by java with 5 and 8
+    Then java prints 51440 and 1575
+    And the function has no "irem" and no "lrem"
+
+  Scenario: A dividend nothing is known of is divided
+    Given a module whose function gives the remainder of n + 1 by 5
+    When it is translated to JVM bytecode and run by java with -7 and 9
+    Then java prints -1 and 0
+    And the function has an "irem"

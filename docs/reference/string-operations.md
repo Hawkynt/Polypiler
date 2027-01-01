@@ -306,8 +306,9 @@ repetitions that exceed the instruction cap by name (`PLY1550`). The JVM backend
 program over the UTF-16 code units in the helper `$regexTest`, its instructions and ranges string constants
 of the class: `java.util.regex` matches code points, so `^[^]$` would match a surrogate pair there. A pattern
 of more than 4096 states, or whose ranges fill more than one constant, is refused (`PLY3152`). The Go
-backend writes `var plyPattern = regexp.MustCompile(…)` per pattern and flags and tests with `MatchString`,
-and refuses a pattern that `regexp`, which matches code points, would decide otherwise (`PLY2151`,
+backend writes `var plyPattern = regexp.MustCompile(…)` per pattern and flags and tests with `MatchString`;
+since `regexp` matches code points, a pattern that can match half of a surrogate pair tests `plySplitPairs(s)`, which
+has a character for each code unit, and one `regexp` would not compile is refused (`PLY2151`,
 [Go backend](../architecture/GO-BACKEND.md#regular-expressions)).
 The C++ backend (#3207) writes a pattern that is a run of one class as a loop over the text:
 `ply_all_units(s, n, ply_unitsN)`, which is `std::all_of`, for `^c*$`, `^c+$` and `^c{n,}$`, and
