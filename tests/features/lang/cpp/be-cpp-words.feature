@@ -201,3 +201,22 @@ Feature: C++ computes the 64-bit words of BigInt in std::uint64_t
     When the word module is translated to C++ with "--profile cpp/cpp20"
     Then the word C++ contains "std::int64_t at = "
     And "f" of the word C++ gives 738623 for 1 and 738875 for -1
+
+  Scenario Outline: An exported function another exported one calls takes words where it is given words
+    Given the word module "const M = 0xFFFFFFFFFFFFFFFFn; /** @param {bigint[]} x @param {bigint[]} k @returns {bigint[]} */ export function add(x, k) { return [(x[0] + k[0]) & M, x[1] ^ (k[1] >> 1n)]; } /** @param {bigint[]} x @returns {bigint[]} */ export function twice(x) { return add(x, x); } export function f(n) { let s = [BigInt(n >>> 0), 5n]; for (let i = 0; i < 4; ++i) { s = add(s, [0x9E3779B97F4A7C15n, BigInt((n + i) >>> 0)]); s = [s[1] ^ (s[0] >> 7n), s[0]]; } return Number((s[0] ^ s[1]) & 0xFFFFFFFFn) | 0; }"
+    When the word module is translated to C++ with "--profile <profile>"
+    Then the word C++ contains "std::array<std::uint64_t, 2> add_words("
+    And the word C++ contains "s = add_words(s, "
+    And "f" of the word C++ gives 970239787 for 1 and 1265025120 for -1
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: A number that outgrows a word keeps its type in the copy as well
+    Given the word module "/** @param {bigint[]} x @param {bigint[]} k @returns {bigint[]} */ export function add(x, k) { return [x[0] + k[0], x[1] ^ (k[1] >> 1n)]; } export function f(n) { let s = [BigInt(n >>> 0), 5n]; for (let i = 0; i < 4; ++i) { s = add(s, [0x9E3779B97F4A7C15n, BigInt((n + i) >>> 0)]); s = [s[1] ^ (s[0] >> 7n), s[0] * 3n]; } return Number((s[0] ^ (s[1] >> 40n)) & 0xFFFFFFFFn) | 0; }"
+    When the word module is translated to C++ with "--profile cpp/cpp20"
+    Then the word C++ contains "static std::vector<PlyBigInt> add_words(const std::vector<PlyBigInt>& x, const std::array<std::uint64_t, 2>& k)"
+    And "f" of the word C++ gives 2139911331 for 1 and 1741181572 for -1
