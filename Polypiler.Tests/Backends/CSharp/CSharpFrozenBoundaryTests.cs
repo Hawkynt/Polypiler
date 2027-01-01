@@ -41,6 +41,9 @@ public sealed class CSharpFrozenBoundaryTests {
   private const string Result = "'use strict'; let T = Object.freeze([1, 2]); export function get() { return T; } "
     + "/** @param {number[]} s */ export function t(s) { s[0] = 5; return s[0] + T[1] + get().length * 10; } export function run() { return t([0, 0]); }";
 
+  /// <summary>An exported variable.</summary>
+  private const string Exported = "export const T = Object.freeze([1, 2]); /** @param {number[]} s */ export function t(s) { s[0] = 5; return s[0] + T[1]; }";
+
   /// <summary>The result of a public method.</summary>
   private const string Method = "\"use strict\"; class G { gen() { return Object.freeze([1, 2]); } /** @param {number[]} s */ t(s) { s[0] = 5; return s[0] + this.gen()[1]; } } "
     + "function make() { return new G(); } function run() { return make().t([0, 0]); }";
@@ -105,6 +108,24 @@ public sealed class CSharpFrozenBoundaryTests {
   }
 
   /// <summary>
+  /// An exported variable is public in C# (#3783), so a frozen Array it holds is read-only too, a table, rows and an Array a call makes
+  /// alike; one the module writes again is read through the same property.
+  /// </summary>
+  [TestCase("export const T = Object.freeze([1, 2]);", "T[1]", "  public static " + List + "<int> T => TMutable;\n", "exported.T[0] = 1;", TestName = "An exported frozen Array")]
+  [TestCase("export const T = Object.freeze([Object.freeze([1, 2]), Object.freeze([3, 2])]);", "T[1][1]", "  public static " + List + "<" + List + "<int>> T => TMutable;\n", "exported.T[0][0] = 1;", TestName = "Exported frozen rows")]
+  [TestCase("function made(n) { const a = []; for (let i = 0; i < n; ++i) a.push(i * 2); return a; } export const T = Object.freeze(made(3));", "T[1]", "  public static " + List + "<double> T => TMutable;\n", "exported.T[0] = 1;", TestName = "An exported frozen Array a call makes")]
+  [TestCase("function made(n) { const a = []; for (let i = 0; i < n; ++i) a.push(i); return a; } export let T = Object.freeze(made(2)); export function set() { T = Object.freeze(made(3)); return T[2]; }", "set()", "  public static " + List + "<int> T => TMutable;\n", "exported.T[0] = 1;", TestName = "An exported frozen Array the module replaces")]
+  public void AnExportedVariable_IsReadOnly(string declaration, string read, string face, string write) {
+    var module = Imported("exported.mjs", $"{declaration} /** @param {{number[]}} s */ export function t(s) {{ s[0] = 5; return s[0] + {read}; }} export function run() {{ return t([0, 0]); }}");
+    Assert.That(CSharpEmitter.TypesFrozenBoundary(module, CSharpProfile.Net100), Is.True);
+    var text = Emitted(module, CSharpProfile.Net100);
+    Assert.That(text, Does.Contain(face));
+    Assert.That(Compiled(text, CSharpProfile.Net100), Is.Empty, text);
+    Assert.That(Compiled(text, CSharpProfile.Net100, $"public static void Write() {{ {write} }}"), Has.Some.Contains("CS0200"));
+    Assert.That(System.Convert.ToDouble(GeneratedCSharp.Compile(Emitted(module, CSharpProfile.Default), false).Method("run").Invoke(null, [])), Is.EqualTo(7.0));
+  }
+
+  /// <summary>
   /// The writable member behind a face has a name no class of the module uses: one of a class below would hide it from that class's code
   /// and one of a class above would be hidden by it, which reads another Array without a word where the types agree.
   /// </summary>
@@ -128,6 +149,7 @@ public sealed class CSharpFrozenBoundaryTests {
   /// <summary>Test design 2, boundary: before .NET Framework 4.5 one level is a ReadOnlyCollection around the Array, null where the field is.</summary>
   [TestCase("field.js", Field, "    return this.SMutable == null ? null : new " + Collection + "<int>(this.SMutable);\n", "public static void Write(G g) { g.S[0] = 1; }")]
   [TestCase("result.mjs", Result, "    return new " + Collection + "<int>(getMutable());\n", "public static void Write() { result.get()[0] = 1; }")]
+  [TestCase("exported.mjs", Exported, "    return TMutable == null ? null : new " + Collection + "<int>(TMutable);\n", "public static void Write() { exported.T[0] = 1; }")]
   public void BeforeFramework45_OneLevel_IsAReadOnlyCollection(string file, string source, string read, string caller) {
     var module = Imported(file, source);
     Assert.That(CSharpEmitter.TypesFrozenBoundary(module, CSharpProfile.Net20), Is.True);
@@ -203,6 +225,9 @@ public sealed class CSharpFrozenBoundaryTests {
     yield return new TestCaseData(Classed([], null, [box], [], _ => Marking(globals: [box])), true).SetName("Faces: a public static field");
     yield return new TestCaseData(Classed([], null, [box with { Visibility = IrVisibility.Private }], [], type => Marking(globals: [type.StaticFields[0]])), true).SetName("Faces: a private static field is no boundary");
     yield return new TestCaseData(Classed([], null, [new IrGlobal("C.N", IrType.I32, null) { Visibility = IrVisibility.Public }], [], type => Marking(globals: [type.StaticFields[0]])), true).SetName("Faces: a static field of no Array is no face");
+    var variable = new IrGlobal("T", Words, null) { IsPublic = true };
+    yield return new TestCaseData(new IrModule("M", []) { Globals = [variable], FrozenBoundary = Marking(globals: [variable]) }, true).SetName("Faces: an exported variable");
+    yield return new TestCaseData(new IrModule("M", []) { Globals = [variable with { IsPublic = false }], FrozenBoundary = Marking(globals: [variable with { IsPublic = false }]) }, true).SetName("Faces: a variable of the module is no boundary");
     var method = new IrMethod("get", "C.get", true);
     yield return new TestCaseData(Classed([], method, [], [Giving("C.get")], _ => Marking(results: ["C.get"])), true).SetName("Faces: a public method");
     yield return new TestCaseData(Classed([], method with { Visibility = IrVisibility.Private }, [], [Giving("C.get")], _ => Marking(results: ["C.get"])), true).SetName("Faces: a private method is no boundary");
@@ -231,10 +256,13 @@ public sealed class CSharpFrozenBoundaryTests {
   [TestCase("result", false)]
   [TestCase("field", true)]
   [TestCase("rows", false)]
+  [TestCase("exported rows", false)]
   public void BeforeFramework45_TheFormDependsOnTheType(string place, bool typed) {
     var optional = IrType.Optional(Words);
+    var rows = new IrGlobal("T", IrType.Array(Words), null) { IsPublic = true };
     var module = place switch {
       "result" => new IrModule("M", [Giving("get", optional)]) { FrozenBoundary = Marking(results: ["get"]) },
+      "exported rows" => new IrModule("M", []) { Globals = [rows], FrozenBoundary = Marking(globals: [rows]) },
       "field" => Classed([new IrField("T", optional, false)], null, [], [], type => Marking([type.Fields[0]])),
       _ => Classed([new IrField("T", IrType.Array(Words), false)], null, [], [], type => Marking([type.Fields[0]]))
     };

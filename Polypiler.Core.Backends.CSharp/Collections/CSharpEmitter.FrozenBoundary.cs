@@ -11,7 +11,7 @@ public static partial class CSharpEmitter {
 
   /// <summary>
   /// Whether the C# of a profile gives every frozen Array the module lets out a read-only type at the boundary (#3754): each marked
-  /// field and static field a class makes public, each exported table and the result of each public function and method the frozen
+  /// field and static field a class makes public, each exported table and variable and the result of each public function and method the frozen
   /// boundary marks (<see cref="IrModule.FrozenBoundary"/>). What C# keeps private is no boundary, as no code outside the file names
   /// it. A profile with <c>IReadOnlyList&lt;T&gt;</c> (.NET Framework 4.5 on) types every level of nested rows; one before it has
   /// <c>ReadOnlyCollection&lt;T&gt;</c>, which types one level without a copy. A place neither form covers - nested rows before 4.5,
@@ -39,7 +39,7 @@ public static partial class CSharpEmitter {
 
   /// <summary>
   /// The members of a module through which a frozen Array leaves the C# file: public fields and static fields of classes, exported
-  /// tables, public functions and public methods. A marked field is the one the mark names; where a pass after the frontend gave it
+  /// tables and variables (#3783), public functions and public methods. A marked field is the one the mark names; where a pass after the frontend gave it
   /// a new record of the same name, every field of that name is marked - one more read-only face is never wrong.
   /// </summary>
   private sealed class BoundaryFaces {
@@ -50,6 +50,8 @@ public static partial class CSharpEmitter {
 
     public List<IrModuleConst> Constants { get; } = [];
 
+    public List<IrGlobal> Globals { get; } = [];
+
     public List<IrFunction> Functions { get; } = [];
 
     public List<(IrClassType Owner, IrMethod Method, IrFunction Function)> Methods { get; } = [];
@@ -58,6 +60,7 @@ public static partial class CSharpEmitter {
     public IEnumerable<(IrType Type, bool Once)> Types => this.Fields.Select(face => (face.Field.Type, false))
       .Concat(this.Statics.Select(face => (face.Global.Type, false)))
       .Concat(this.Constants.Select(constant => (constant.Type, false)))
+      .Concat(this.Globals.Select(global => (global.Type, false)))
       .Concat(this.Functions.Concat(this.Methods.Select(face => face.Function)).Select(function => (function.ReturnType, true)));
 
     /// <summary>The faces of a module, or <see langword="null"/> where a marked place is public in a form this backend does not type.</summary>
@@ -102,6 +105,8 @@ public static partial class CSharpEmitter {
       }
 
       faces.Constants.AddRange(module.Constants.Where(constant => constant.IsPublic && constants.Contains(constant.Name)));
+      var owned = module.Types.OfType<IrClassType>().Where(type => type.IsDefined).SelectMany(type => type.StaticFields).Select(global => global.Name).ToHashSet(System.StringComparer.Ordinal);
+      faces.Globals.AddRange(module.Globals.Where(global => global.IsPublic && globals.Contains(global.Name) && !owned.Contains(global.Name) && IrFrozenBoundary.Holds(global.Type)));
       foreach (var function in module.Functions.Where(function => function.IsPublic && results.Contains(function.Name) && !methods.Contains(function.Name) && IrFrozenBoundary.Holds(function.ReturnType)))
         if (Forwardable(function))
           faces.Functions.Add(function);
@@ -127,7 +132,7 @@ public static partial class CSharpEmitter {
     /// <summary>The public name of each member whose read-only face the class prints, by the member; its own name is that of the writable member behind it.</summary>
     private readonly Dictionary<object, string> _faceNames = new(ReferenceEqualityComparer.Instance);
 
-    /// <summary>The public name of each table and function of the module whose read-only face the class prints, by its name in the module.</summary>
+    /// <summary>The public name of each table, variable and function of the module whose read-only face the class prints, by its name in the module.</summary>
     private readonly Dictionary<string, string> _moduleFaceNames = new(System.StringComparer.Ordinal);
 
     /// <summary>The faces of the frozen boundary this class prints: none where the profile does not type every one of them.</summary>
@@ -185,9 +190,9 @@ public static partial class CSharpEmitter {
       ], []))
       .SelectMany(names => names.Keys.Concat(names.Values.Select(name => name.TrimStart('@'))))];
 
-    /// <summary>Gives each exported table and public function that is a face a writable member behind it, and the face the public name.</summary>
+    /// <summary>Gives each exported table, exported variable and public function that is a face a writable member behind it, and the face the public name.</summary>
     private void NameModuleFaces() {
-      foreach (var name in this.Faces.Constants.Select(constant => constant.Name).Concat(this.Faces.Functions.Select(function => function.Name))) {
+      foreach (var name in this.Faces.Constants.Select(constant => constant.Name).Concat(this.Faces.Globals.Select(global => global.Name)).Concat(this.Faces.Functions.Select(function => function.Name))) {
         this._moduleFaceNames[name] = this._members[name];
         this._members[name] = Behind(this._members[name], [.. this._members.Values.Select(member => member.TrimStart('@')), this.ClassName]);
       }
@@ -197,7 +202,7 @@ public static partial class CSharpEmitter {
     private bool IsBehindFace(object member, out string face) => member is string name ? this._moduleFaceNames.TryGetValue(name, out face!) : this._faceNames.TryGetValue(member, out face!);
 
     /// <summary>
-    /// The face of a field, a static field or a table: a property of the read-only type with the public name, which gives the writable
+    /// The face of a field, a static field, a table or a variable: a property of the read-only type with the public name, which gives the writable
     /// member behind it - internal, as the class's own code and the other classes of the file read it.
     /// </summary>
     private IEnumerable<CsMember> Faced(CsField behind, IrType type, string face, bool isStatic) {

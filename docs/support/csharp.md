@@ -736,7 +736,7 @@ The arbitrary-precision integer is `System.Numerics.BigInteger` from `net4.6` on
 which rounds where .NET's cast cuts);
 `net2.0` and `net3.5` refuse it with `PLY1053`.
 A frozen Array the module lets out - a public field or static field,
-an exported table,
+an exported table or variable,
 the result of a public function or non-virtual method - is a property or a method of a read-only type in front of the writable member the class itself uses (`IReadOnlyList<T>` at every level from `net4.6` on,
 `ReadOnlyCollection<T>` around one level before it),
 so a caller's write does not compile (CS0200) and the writes made on that promise give no `PLY1109`;

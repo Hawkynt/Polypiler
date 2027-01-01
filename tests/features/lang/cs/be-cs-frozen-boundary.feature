@@ -19,3 +19,10 @@ Feature: CSharp backend: frozen Arrays are read-only at the boundary
     Then the exit code is 0
     And stderr contains "warning PLY1109: a store into an element of 's', into which outside code may pass a frozen Array: the frozen case is not enforced on this target"
     And the file "out/g.cs" contains "public global::System.Collections.Generic.List<int[]> GOST_SBOXES;"
+
+  Scenario: An exported frozen Array is read-only
+    Given the file "t.mjs" with content "export const T = Object.freeze([1, 2]); /** @param {number[]} s */ export function t(s) { s[0] = 5; return s[0] + T[1]; }"
+    When I run "polypiler translate t.mjs --from javascript --to csharp --output out"
+    Then the exit code is 0
+    And the file "out/t.cs" contains "public static global::System.Collections.Generic.IReadOnlyList<int> T => TMutable;"
+    And stderr does not contain "PLY1109"
