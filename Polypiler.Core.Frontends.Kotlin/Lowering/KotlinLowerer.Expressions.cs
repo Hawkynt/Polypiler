@@ -717,10 +717,12 @@ internal sealed partial class KotlinLowerer {
       if (op is "==" or "!=" && this.OwnEquals(left, right, at) is { } own)
         return op == "==" ? own : new IrUnary(IrUnaryOp.LogicalNot, own);
 
-      // A value of a supertype and one of a class below it, neither a data class, are equal where they are the same object: P.Restart == p.
-      if (left.Type != right.Type && this.DataClassOf(left.Type) is null && this.DataClassOf(right.Type) is null && this.Wider(left.Type, right.Type) is { } wider) {
-        IrExpr identical = new IrReferenceEquals(this.Coerce(left, wider, at), this.Coerce(right, wider, at));
-        return op is "==" or "===" ? identical : new IrUnary(IrUnaryOp.LogicalNot, identical);
+      // A value of a supertype and one of a class below it are compared as two of the supertype, shape == Circle(1), and are equal
+      // where they are the same object if the class below is no data class nor above one: P.Restart == p.
+      if (left.Type != right.Type && this.Wider(left.Type, right.Type) is { } wider) {
+        var narrow = left.Type == wider ? right.Type : left.Type;
+        var identical = this.DataClassOf(narrow) is null && !this.IsAboveDataClass(narrow);
+        return this.Operator(this.Coerce(left, wider, at), identical ? op is "==" or "===" ? "===" : "!==" : op, this.Coerce(right, wider, at), at);
       }
 
       if (left.Type != right.Type)
@@ -730,15 +732,12 @@ internal sealed partial class KotlinLowerer {
       if (op is "===" or "!==" && this.IsGroup(left.Type))
         throw Refuse(KotlinFrontend.Function, at, "the identity of a MatchGroup is outside the imported subset: == compares its value and range");
 
-      IrExpr same = op is "==" or "!=" && this.IsProgression(left.Type) ? new IrCall(this.ProgressionEquals(at, left.Type), IrType.Bool, [left, right])
-        : op is "==" or "!=" && this.IsJavaFile(left.Type) ? new IrIntrinsic(IrIntrinsicOp.StrEquals, IrType.Bool, [this.PathOf(left), this.PathOf(right)])
-        : op is "==" or "!=" && this.IsByteOrder(left.Type) ? Binary(IrBinaryOp.Equal, this.OrderLittle(left), this.OrderLittle(right))
-        : op is "==" or "!=" && this.ResultValue(left.Type) is not null ? throw Refuse(KotlinFrontend.Function, at, "== of two Results is outside the imported subset")
-        : op is "==" or "!=" && this.IsCharset(left.Type) ? Binary(IrBinaryOp.Equal, this.CharsetCode(left), this.CharsetCode(right))
-        : op is "==" or "!=" && (this.IsByteBuffer(left.Type) || this.IsBufferView(left.Type)) ? new IrCall(this.BufferEquals(left.Type), IrType.Bool, [left, right])
-        : this.IsNodeList(left.Type) ? this.NodeListEquals(left, right)
-        : op is "==" or "!=" && this.IsJavaProperties(left.Type) ? this.SameProperties(left, right)
-        : op is "==" or "!=" && this.DataClassOf(left.Type) is { } container ? new IrCall(this.DataEquals(container), IrType.Bool, [left, right])
+      if (op is "==" or "!=" && this.ResultValue(left.Type) is not null)
+        throw Refuse(KotlinFrontend.Function, at, "== of two Results is outside the imported subset");
+
+      // The JDK has one object of each byte order and charset and one NodeList of a node's children, the translation makes one at each read.
+      IrExpr same = op is "==" or "!=" || this.IsByteOrder(left.Type) || this.IsCharset(left.Type) || this.IsNodeList(left.Type)
+        ? this.Same(left, right, left.Type)
         : new IrReferenceEquals(left, right);
       return op is "==" or "===" ? same : new IrUnary(IrUnaryOp.LogicalNot, same);
     }
