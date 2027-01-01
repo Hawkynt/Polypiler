@@ -7,6 +7,8 @@ using Polypiler.Cli;
 using Polypiler.Core;
 using Polypiler.Core.Backends.CSharp;
 using Polypiler.Core.Backends.JavaScript;
+using Polypiler.Core.Backends.Kotlin;
+using Polypiler.Core.Backends.Msil;
 using Polypiler.Core.Backends.Perl;
 using Polypiler.Core.Backends.PowerBasic;
 using Polypiler.Core.Backends.Python;
@@ -27,7 +29,8 @@ namespace Polypiler.Tests.Frontends.JavaScript;
 /// whole milliseconds since 1970 (ECMA-262 21.3.2.27 and 21.4.3.1, W3C High Resolution Time). C# and
 /// JavaScript write them, Python as <c>random.random()</c>, <c>time.perf_counter_ns()</c> and <c>time.time_ns()</c>
 /// (#2585), Rust with helpers of its standard library (#2584), Perl as <c>rand()</c> and through
-/// <c>Time::HiRes</c> (#2586); a backend without the host refuses them by a diagnostic.
+/// <c>Time::HiRes</c> (#2586), PowerBASIC with <c>RND</c>, <c>TIMER</c> and <c>DATE$</c> (#2587); a backend
+/// without the host refuses them by a diagnostic.
 /// </summary>
 [TestFixture]
 public sealed class JavaScriptRandomAndClockTests {
@@ -371,13 +374,42 @@ public sealed class JavaScriptRandomAndClockTests {
     }
   }
 
+  private static string PowerBasic(PowerBasicProfile profile) {
+    var module = PowerBasicEmitter.Legalize(Imported(), () => PrecomputedImplementations.Module, profile);
+    Assert.That(PowerBasicEmitter.Check(module, profile), Is.Empty, profile.Name);
+    return PowerBasicEmitter.Emit(module, profile, TargetPassOptions.Default).Files.Single().Content;
+  }
+
+  /// <summary>#2587: every PowerBASIC profile draws with RND, seeded once from TIMER, and reads both clocks from TIMER and DATE$.</summary>
+  [TestCase("powerbasic/pb35")]
+  [TestCase("powerbasic/pb36")]
+  public void PowerBasic_DrawsWithRnd_AndReadsTheClocksOfDos(string name) {
+    var text = PowerBasic(PowerBasicProfile.Parse(name)).ReplaceLineEndings("\n");
+    Assert.That(text, Does.Contain("FUNCTION PlyRandom#()\n  STATIC seeded AS INTEGER\n  IF seeded = 0 THEN\n    RANDOMIZE TIMER\n"));
+    Assert.That(text, Does.Contain("FUNCTION PlyMonotonic&&()\n  STATIC last AS EXT, days AS EXT\n").And.Contain("FUNCTION PlyWallClock&&()").And.Contain("d = DATE$"));
+    Assert.That(text.Split("PlyRandom#").Length - 1, Is.EqualTo(7), "declare, header, return, draw, both of same, waste");
+  }
+
+  /// <summary>The helpers read back into the tree they were printed from: STATIC and RANDOMIZE are statements of the reader.</summary>
+  [Test]
+  public void PowerBasic_TheHostHelpers_RoundTrip() {
+    var text = PowerBasic(PowerBasicProfile.Default).ReplaceLineEndings("\n");
+    var start = text.IndexOf("\nFUNCTION PlyRandom#()", System.StringComparison.Ordinal) + 1;
+    var end = text.IndexOf("END FUNCTION", start, System.StringComparison.Ordinal) + "END FUNCTION".Length;
+    var procedure = Polypiler.Core.Backends.PowerBasic.Syntax.PbSyntaxReader.Procedures(text[start..end]).Single();
+    Assert.That(procedure.Body[0], Is.TypeOf<Polypiler.Core.Backends.PowerBasic.Syntax.PbLocal>().With.Property("IsStatic").True);
+    Assert.That(((Polypiler.Core.Backends.PowerBasic.Syntax.PbIf)procedure.Body[1]).Branches[0].Body[0], Is.TypeOf<Polypiler.Core.Backends.PowerBasic.Syntax.PbRandomize>());
+    Assert.That(Polypiler.Core.Backends.PowerBasic.Printing.PbPrinter.Print(procedure).ReplaceLineEndings("\n"), Is.EqualTo(text[start..end] + "\n"));
+  }
+
   private static IrModule DrawOnly() => Imported("export function draw() { return Math.random(); }");
 
   /// <summary>Error path: a backend without the host refuses the draw by a diagnostic, never by an internal error.</summary>
   [Test]
   public void OtherBackends_RefuseTheDrawByADiagnostic() {
     var refusals = new Dictionary<string, IReadOnlyList<Diagnostic>> {
-      ["powerbasic"] = PowerBasicEmitter.Check(DrawOnly(), PowerBasicProfile.Default)
+      ["kotlin"] = KotlinEmitter.Check(DrawOnly(), KotlinProfile.Default),
+      ["msil"] = MsilEmitter.Check(DrawOnly())
     };
     foreach (var (backend, problems) in refusals) {
       Assert.That(problems, Is.Not.Empty, backend);

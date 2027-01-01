@@ -177,7 +177,8 @@ internal sealed partial class Lowering {
       || this.IsComputed(node)
       || this.VariableOf(node) is { IsReference: true } && !this.IsFieldOfCursor(node)
       || model.GetTypeInfo(node).Type is IPointerTypeSymbol
-      || model.GetSymbolInfo(node).Symbol is IMethodSymbol { MethodKind: MethodKind.UserDefinedOperator });
+      || model.GetSymbolInfo(node).Symbol is IMethodSymbol { MethodKind: MethodKind.UserDefinedOperator or MethodKind.Conversion }
+      || this.ConversionInserted(node) is not null);
     var flow = model.Inner.AnalyzeDataFlow(expression)!;
     var written = runs ? flow.WrittenInside.Concat(flow.Captured).Concat(flow.UnsafeAddressTaken) : flow.WrittenInside;
     var fields = nodes.Select(node => node switch {
@@ -186,8 +187,10 @@ internal sealed partial class Lowering {
       PostfixUnaryExpressionSyntax postfix => postfix.Operand,
       _ => null
     }).OfType<ExpressionSyntax>().Select(target => model.GetSymbolInfo(target).Symbol).OfType<ISymbol>();
+    // The compiler tells of the struct being made as a whole, not of its fields.
+    var given = this._making is null ? [] : nodes.Select(WrittenBy).OfType<ExpressionSyntax>().Select(this.VariableOf);
     return new(
-      [.. written.Select(symbol => this._variables.GetValueOrDefault(model.Close(symbol)!)).OfType<IrLocal>(), .. nodes.OfType<IdentifierNameSyntax>().SelectMany(this.VariablesOfCursor)],
+      [.. written.Select(symbol => this._variables.GetValueOrDefault(model.Close(symbol)!)).Concat(given).OfType<IrLocal>(), .. nodes.OfType<IdentifierNameSyntax>().SelectMany(this.VariablesOfCursor)],
       new(fields, SymbolEqualityComparer.Default),
       runs);
   }
@@ -224,6 +227,10 @@ internal sealed partial class Lowering {
       case BinaryExpressionSyntax binary when IsWrapping(binary.Kind()):
         return IsInteger(binary) && !this.IsChecked(binary) && this.IsStill(binary.Left, effects) && this.IsStill(binary.Right, effects);
       case IdentifierNameSyntax or MemberAccessExpressionSyntax:
+        // A cursor is never copied: where it is named, C# passes where it is.
+        if (this._cursors.Count > 0 && this.CursorVariables(expression) is not null)
+          return true;
+
         var symbol = model.GetSymbolInfo(expression).Symbol;
         if (this.VariableOf(expression) is { } variable)
           return variable.IsReference
@@ -251,7 +258,7 @@ internal sealed partial class Lowering {
 
   /// <summary>Whether C# takes the address of a target before it evaluates the value: the element of a span, and a field of a struct that is an element or lies in an object.</summary>
   private bool IsAddressed(ExpressionSyntax target) => target switch {
-    ElementAccessExpressionSyntax element => this.ViewType(model.GetTypeInfo(element.Expression).Type, element) is not null,
+    ElementAccessExpressionSyntax element => model.GetTypeInfo(element.Expression).Type is INamedTypeSymbol owner && ViewKind(owner) is not null,
     MemberAccessExpressionSyntax member => this.IsStructValue(member.Expression) && this.IsReached(member.Expression),
     _ => false
   };
@@ -273,8 +280,8 @@ internal sealed partial class Lowering {
     _ => null
   };
 
-  /// <summary>Whether an expression names a property with accessors of its own.</summary>
+  /// <summary>Whether an expression names a property with accessors of its own, or is what an indexer gives.</summary>
   private bool IsComputed(ExpressionSyntax expression)
-    => expression is IdentifierNameSyntax or MemberAccessExpressionSyntax && model.GetSymbolInfo(expression).Symbol is IPropertySymbol property && (this.AccessedProperty(property, expression) is not null || this.IsGetter(property));
+    => this.IndexerOf(expression) is not null || expression is IdentifierNameSyntax or MemberAccessExpressionSyntax && model.GetSymbolInfo(expression).Symbol is IPropertySymbol property && (this.AccessedProperty(property, expression) is not null || this.IsGetter(property));
 
 }

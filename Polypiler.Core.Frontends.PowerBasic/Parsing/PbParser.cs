@@ -167,8 +167,42 @@ internal sealed partial class PbParser {
   }
 
   /// <summary>pb36's removed <c>[ ... ]</c> literal, which PB-Compiler refuses and asks braces for.</summary>
-  private static List<PbInitElement> Bracketed(PbToken bracket)
-    => throw new PbSyntaxException(bracket.File, bracket.Line, "'[ ]' collection literals were removed in pb36: write { ... }");
+  private static List<PbInitElement> Bracketed(PbToken bracket) => throw BracketsRemoved(bracket);
+
+  /// <summary>PB-Compiler's refusal of the removed <c>[ ... ]</c> literal.</summary>
+  private static PbSyntaxException BracketsRemoved(PbToken bracket)
+    => new(bracket.File, bracket.Line, "'[ ]' collection literals were removed in pb36: write { ... }");
+
+  /// <summary>The loops of <see cref="ForEach"/> so far, which number their hidden counters.</summary>
+  private int _eaches;
+
+  /// <summary>
+  /// pb36's <c>FOR EACH v IN array ... NEXT</c> (#4134) as the counted loop PB-Compiler lowers it to: a hidden
+  /// counter from the array's <c>LBOUND</c> to its <c>UBOUND</c> that copies the element it reaches into <c>v</c>
+  /// before the body.
+  /// </summary>
+  private PbFor ForEach(PbToken keyword, PbExpr variable, PbName array, List<PbStatement> body) {
+    if (!this._pb36)
+      throw new PbSyntaxException(keyword.File, keyword.Line, "FOR EACH ... IN needs the pb36 dialect");
+    var at = At(keyword);
+    var index = new PbName(EachIndex + ++this._eaches, "&", at);
+    PbExpr Bound(string name) => new PbCall(new PbName(name, "", at), [array], at);
+    return new PbFor(index, Bound("LBOUND"), Bound("UBOUND"), null, [new PbAssign(variable, new PbCall(array, [index], at), at), .. body], at);
+  }
+
+  /// <summary>A <c>FOR EACH</c> over a range, which pb36 no longer counts over (PB-Compiler's message).</summary>
+  private PbName EachRange(PbToken at)
+    => throw new PbSyntaxException(at.File, at.Line, this._pb36 ? "FOR EACH no longer counts over a range in pb36: write FOR v = lo TO hi [STEP s]" : "FOR EACH ... IN needs the pb36 dialect");
+
+  /// <summary>A <c>FOR EACH</c> over a list of values, which is no source in pb36 (PB-Compiler's message).</summary>
+  private PbName EachList(PbToken at)
+    => throw new PbSyntaxException(at.File, at.Line, this._pb36 ? "FOR EACH expects an array, a slice or a generator" : "FOR EACH ... IN needs the pb36 dialect");
+
+  /// <summary>A <c>FOR EACH</c> over the removed <c>[ ... ]</c> literal.</summary>
+  private static PbName EachBracketed(PbToken bracket) => throw BracketsRemoved(bracket);
+
+  /// <summary>The stem of the hidden counters of <see cref="ForEach"/>.</summary>
+  private const string EachIndex = "PLYEACH";
 
   private static PbAt At(PbToken token) => new(token.File, token.Line);
 
@@ -367,6 +401,30 @@ internal sealed partial class PbParser {
 
   private PbProcedure Procedure(PbToken keyword, bool isFunction, bool isDefFn, PbToken name, List<PbParameter>? parameters, PbTypeRef? returns, List<PbStatement> body)
     => new(isFunction, isDefFn, name.Text, name.Suffix, parameters ?? [], returns, false, body, At(keyword));
+
+  /// <summary>
+  /// pb36's <c>FUNCTION F(...) [AS type] = expression</c> (#4143): a function whose body is the one assignment of
+  /// its result, as PB-Compiler desugars it; there is no <c>END FUNCTION</c>.
+  /// </summary>
+  private PbProcedure ExpressionBodied(PbToken keyword, PbToken name, List<PbParameter>? parameters, PbTypeRef? returns, PbExpr value) {
+    if (!this._pb36)
+      throw new PbSyntaxException(keyword.File, keyword.Line, "a FUNCTION of one expression ('FUNCTION f(...) = expression') needs the pb36 dialect");
+    return this.Procedure(keyword, true, false, name, parameters, returns, [new PbAssign(new PbName(name.Text, name.Suffix, At(name)), value, At(keyword))]);
+  }
+
+  /// <summary>
+  /// A variable of <c>DIM</c> with pb36's initializer <c>= value</c> (#4143), which the lowering stores after the
+  /// declaration; a scalar's only, an array takes a literal <c>{ ... }</c>.
+  /// </summary>
+  private PbVariable WithInitializer(PbVariable variable, PbExpr? value) {
+    if (value is null)
+      return variable;
+    if (!this._pb36)
+      throw new PbSyntaxException(variable.At.File, variable.At.Line, "an initializer of DIM ('DIM x = value') needs the pb36 dialect");
+    if (variable.IsArray)
+      throw new PbSyntaxException(variable.At.File, variable.At.Line, $"the array '{variable.Name}' takes its initializer as a literal '{{ ... }}'");
+    return variable with { Initializer = value };
+  }
 
   private PbProcedure DefFn(PbToken keyword, PbToken name, List<PbParameter>? parameters, PbDefBody body) {
     if (!name.Text.StartsWith("FN", StringComparison.OrdinalIgnoreCase))

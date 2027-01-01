@@ -55,6 +55,17 @@ public sealed class PowerBasicGenericTests {
   [TestCase("FUNCTION F (BYVAL a AS LONG) AS LONG\n  F = a\nEND FUNCTION\nPRINT F OF LONG (1)\n", " 1")]
   [TestCase("TYPE Pt\n  x AS INTEGER\nEND TYPE\nSUB S (a AS Pt OF LONG)\nEND SUB\nPRINT \"ok\"\n", "ok")]
   [TestCase("TYPE Pt\n  x AS INTEGER\nEND TYPE\nTYPE Box OF T\n  Item AS T\nEND TYPE\nDIM b AS Box OF Pt\nb.Item.x = 9\nPRINT b.Item.x; LEN(b)\n", " 9  2")]
+  [TestCase("FUNCTION Max OF T (BYVAL a AS T, BYVAL b AS T) AS T\n  Max = a\n  IF b > a THEN Max = b\nEND FUNCTION\nDIM v = 5\nPRINT Max(v, 3)\n", " 5")]
+  [TestCase("FUNCTION Twice OF T (BYVAL a AS T) AS T = a * 2\nPRINT Twice(21); Twice(1.25)\n", " 42  2.5")]
+  [TestCase("FUNCTION Twice OF T (BYVAL a AS T) AS T\n  FUNCTION = a * 2\nEND FUNCTION\nPRINT Twice(21); Twice(1.25)\n", " 42  2.5")]
+  [TestCase("SUB Grow OF T (a() AS T, BYVAL n AS INTEGER)\n  REDIM a(1 TO n)\n  a(n) = 7\nEND SUB\nDIM x(1 TO 2) AS LONG\nREDIM x(1 TO 3) AS LONG\nGrow OF LONG (x(), 5)\nPRINT UBOUND(x); x(5)\n", " 5  7")]
+  [TestCase("FUNCTION Sum OF T (a() AS T) AS T\n  DIM v AS T, s AS T\n  FOR EACH v IN a()\n    s = s + v\n  NEXT\n  Sum = s\nEND FUNCTION\nDIM x(1 TO 3) AS LONG\nx(1) = 1 : x(2) = 2 : x(3) = 70000\nPRINT Sum OF LONG (x())\n", " 70003")]
+  [TestCase("FUNCTION Max OF T (BYVAL a AS T, BYVAL b AS T) AS T\n  Max = a\n  IF b > a THEN Max = b\nEND FUNCTION\nDIM r = Max(2, 3)\nDIM s = Max(\"a\", \"b\")\nPRINT r; s\n", " 3 b")]
+  [TestCase("FUNCTION Max OF T (BYVAL a AS T, BYVAL b AS T) AS T\n  Max = a\n  IF b > a THEN Max = b\nEND FUNCTION\nTYPE Q\n  k AS INTEGER\n  FUNCTION Max() AS INTEGER\n    Max = THIS.k\n  END FUNCTION\nEND TYPE\nDIM o AS Q\no.k = 4\nPRINT o.Max; Max(1, 2)\n", " 4  2")]
+  [TestCase("FUNCTION Nxt OF T (BYVAL a AS T) AS T\n  a = a + 1\n  Nxt = a\nEND FUNCTION\nDIM n AS LONG\nn = 5\nPRINT Nxt(n); n\n", " 6  5")]
+  [TestCase("TYPE Box OF T\n  Item AS T\n  FUNCTION Nxt() AS T\n    INCR THIS.Item\n    Nxt = THIS.Item\n  END FUNCTION\nEND TYPE\nSUB Show(b AS Box OF LONG)\n  PRINT b.Nxt;\nEND SUB\nDIM b AS Box OF LONG\nb.Item = 70000\nShow b\nPRINT b.Item\n", " 70001  70001")]
+  [TestCase("SUB Size OF T (BYVAL v AS T)\n  PRINT LEN(v);\nEND SUB\nSUB G()\n  DIM k = \"abc\"\n  Size k\n  DIM m = k\n  Size m\nEND SUB\nG\n", " 3  3")]
+  [TestCase(Max + "DIM a%\na% = 32767\nDIM v = a% + 1\nPRINT Max OF LONG (v, 3)\n", " 32768")]
   public void AGeneric_RunsPerTypeArgument(string program, string expected)
     => Assert.That(Run(program), Is.EqualTo(expected));
 
@@ -69,6 +80,9 @@ public sealed class PowerBasicGenericTests {
   [TestCase("TYPE N OF T AS NUMERIC\n  v AS T\nEND TYPE\nDIM a AS N OF STRING\n", "generic N: type argument for 'T' violates constraint NUMERIC")]
   [TestCase("TYPE Pt\n  x AS INTEGER\nEND TYPE\nDIM a AS Pt OF LONG\n", "unknown type for variable a")]
   [TestCase("SUB Show OF T (BYVAL v AS T)\n  PRINT v\nEND SUB\nShow %NOPE\n", "%NOPE")]
+  [TestCase("FUNCTION Max OF T (BYVAL a AS T, BYVAL b AS T) AS T\n  Max = a\n  IF b > a THEN Max = b\nEND FUNCTION\nPRINT Max OF LONG (1)\n", "'Max@Long' takes 2 argument(s), not 1")]
+  [TestCase("FUNCTION Max OF T (BYVAL a AS T, BYVAL b AS T) AS T\n  Max = a\n  IF b > a THEN Max = b\nEND FUNCTION\nDIM v = v\nPRINT Max(v, 3)\n", "conflicting inference for generic FUNCTION Max")]
+  [TestCase(Max + "DIM a%\nDIM v = a% + 1\nPRINT Max(v, 3)\n", "cannot infer type parameter 'T' of generic FUNCTION Max")]
   public void AWrongGeneric_IsRefused(string program, string message) {
     var result = Import(program, "pb36");
     Assert.That((result.Module, result.Diagnostics.Count > 0 && result.Diagnostics[0].Message.Contains(message)), Is.EqualTo(((IrModule?)null, true)), () => string.Join("\n", result.Diagnostics));

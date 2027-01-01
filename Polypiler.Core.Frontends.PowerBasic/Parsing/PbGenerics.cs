@@ -17,6 +17,9 @@ namespace Polypiler.Core.Frontends.PowerBasic.Parsing;
 /// </summary>
 internal sealed class PbGenerics {
 
+  /// <summary>What a variable's declaration says of its type: the type, or the value pb36's <c>DIM x = value</c> (#4143) takes it from.</summary>
+  private readonly record struct Declared(PbTypeRef? Type, PbExpr? Value);
+
   private static readonly StringComparer Names = StringComparer.OrdinalIgnoreCase;
 
   /// <summary>The types of the integer and floating-point keywords, which <c>AS NUMERIC</c> admits.</summary>
@@ -36,14 +39,14 @@ internal sealed class PbGenerics {
   private readonly Dictionary<string, PbProcedure> _templates = new(Names);
   private readonly Dictionary<string, PbTypeDeclaration> _records = new(Names);
   private readonly Dictionary<string, PbProcedure> _functions = new(Names);
-  private readonly Dictionary<string, PbTypeRef> _main = new(Names);
+  private readonly Dictionary<string, Declared> _main = new(Names);
   private readonly Dictionary<string, PbExpr> _equates = new(Names);
   private readonly HashSet<string> _instances = new(Names);
   private readonly HashSet<string> _building = new(Names);
   private readonly List<PbStatement> _emitted = [];
   private readonly string[] _defaults = [.. Enumerable.Repeat("SINGLE", 26)];
   private Dictionary<string, PbTypeRef> _substitution = new(Names);
-  private Dictionary<string, PbTypeRef> _scope;
+  private Dictionary<string, Declared> _scope;
   private PbVariable? _field;
 
   private PbGenerics(PbProgram program) {
@@ -151,8 +154,7 @@ internal sealed class PbGenerics {
 
     var (substitution, scope) = (this._substitution, this._scope);
     this._substitution = Bound(template.TypeParameters, types);
-    // The instance keeps the template's name for its result, as a TYPE member keeps its own.
-    var instance = this.InScope(template with { Name = name, Member = template.Member ?? template.Name, TypeParameters = [] });
+    var instance = this.InScope(template with { Name = name, Template = template.Name, TypeParameters = [] });
     (this._substitution, this._scope) = (substitution, scope);
     if (instance.IsFunction)
       this._functions[name] = instance;
@@ -174,8 +176,11 @@ internal sealed class PbGenerics {
   private List<PbTypeRef> Inferred(PbProcedure template, string kind, IReadOnlyList<PbExpr> arguments, PbAt at) {
     var bound = new Dictionary<string, PbTypeRef>(Names);
     for (var index = 0; index < Math.Min(template.Parameters.Count, arguments.Count); ++index) {
-      if (template.Parameters[index].Type is not { Arguments: null, IsPointer: false } type || !template.TypeParameters.Any(parameter => parameter.Name == type.Name) || this.TypeOf(arguments[index]) is not { } actual)
+      if (template.Parameters[index].Type is not { Arguments: null, IsPointer: false } type || !template.TypeParameters.Any(parameter => parameter.Name == type.Name))
         continue;
+      // an argument that does not tell its type is no reason to take the other arguments' word for it
+      if (this.TypeOf(arguments[index]) is not { } actual)
+        throw Uninferred(type.Name);
       if (!bound.TryGetValue(type.Name, out var seen))
         bound[type.Name] = actual;
       else if (Key(seen) != Key(actual))
@@ -184,8 +189,10 @@ internal sealed class PbGenerics {
 
     foreach (var parameter in template.TypeParameters)
       if (!bound.ContainsKey(parameter.Name))
-        throw Error(at, $"cannot infer type parameter '{parameter.Name}' of generic {kind} from the arguments (give explicit type arguments: {template.Name} OF <type>)");
+        throw Uninferred(parameter.Name);
     return [.. template.TypeParameters.Select(parameter => bound[parameter.Name])];
+
+    PbSyntaxException Uninferred(string parameter) => Error(at, $"cannot infer type parameter '{parameter}' of generic {kind} from the arguments (give explicit type arguments: {template.Name} OF <type>)");
   }
 
   private static Dictionary<string, PbTypeRef> Bound(IReadOnlyList<PbTypeParameter> parameters, List<PbTypeRef> arguments) {
@@ -223,7 +230,7 @@ internal sealed class PbGenerics {
     PbName name when Suffixes.TryGetValue(name.Suffix, out var keyword) => Keyword(keyword, name.At),
     PbName name when this._equates.TryGetValue(name.Name, out var value) => this.TypeOf(value),
     PbName name when this._functions.TryGetValue(name.Name, out var function) && !this._scope.ContainsKey(name.Name) => this.Returned(function, name.At),
-    PbName name => this.Variable(name.Name) ?? this.Default(name.Name, name.At),
+    PbName name => this._scope.ContainsKey(name.Name) ? this.Variable(name.Name) : this.Default(name.Name, name.At),
     PbCall { Target: PbName name } call when this._functions.TryGetValue(name.Name, out var function) => this.Returned(function, call.At),
     PbCall { Target: PbName name } when Suffixes.TryGetValue(name.Suffix, out var keyword) => Keyword(keyword, name.At),
     PbCall { Target: PbName name } => this.Variable(name.Name),
@@ -252,7 +259,28 @@ internal sealed class PbGenerics {
     return wide < 0 || narrow < 0 ? null : wide >= narrow ? left : right;
   }
 
-  private PbTypeRef? Variable(string name) => this._scope.TryGetValue(name, out var type) ? this.Concrete(type) : null;
+  /// <summary>The type of a declared variable, <see langword="null"/> for one that is not declared and for one whose value does not tell.</summary>
+  private PbTypeRef? Variable(string name) {
+    if (!this._scope.TryGetValue(name, out var declared))
+      return null;
+    if (declared.Type is { } type)
+      return this.Concrete(type);
+    // without the name itself, which a value that reads its own variable would ask for again
+    this._scope.Remove(name);
+    var started = this.Started(declared.Value!);
+    this._scope[name] = declared;
+    return started;
+  }
+
+  /// <summary>
+  /// The type <c>DIM x = value</c> gives <c>x</c>. Arithmetic over variables is <see langword="null"/>: pb36 widens
+  /// it by the range of its operands, which only the lowering knows, so a call that needs it asks for its type arguments.
+  /// </summary>
+  private PbTypeRef? Started(PbExpr value) => value switch {
+    PbParenthesized parenthesized => this.Started(parenthesized.Inner),
+    PbBinary or PbUnary { Operand: not (PbInteger or PbFloat) } => null,
+    _ => this.TypeOf(value)
+  };
 
   private PbTypeRef? Returned(PbProcedure function, PbAt at)
     => function.Returns is { } returns ? this.Concrete(returns) : Suffixes.TryGetValue(function.Suffix, out var keyword) ? Keyword(keyword, at) : this.Default(function.Name, at);
@@ -272,14 +300,16 @@ internal sealed class PbGenerics {
   private static PbTypeRef Keyword(string keyword, PbAt at) => new(keyword, null, at);
 
   /// <summary>Notes the types of the variables a statement declares, outside procedures and <c>TYPE</c>s.</summary>
-  private static void Declare(object node, Dictionary<string, PbTypeRef> scope) {
+  private static void Declare(object node, Dictionary<string, Declared> scope) {
     switch (node) {
       case PbProcedure or PbTypeDeclaration:
         return;
       case PbDim dim:
         foreach (var variable in dim.Variables)
-          if ((variable.Type ?? (Suffixes.TryGetValue(variable.Suffix, out var keyword) ? Keyword(keyword, variable.At) : null)) is { } type)
-            scope[variable.Name] = type;
+          if (variable.Inferred)
+            scope[variable.Name] = new(null, variable.Initializer);
+          else if ((variable.Type ?? (Suffixes.TryGetValue(variable.Suffix, out var keyword) ? Keyword(keyword, variable.At) : null)) is { } type)
+            scope[variable.Name] = new(type, null);
         return;
     }
 
@@ -297,7 +327,7 @@ internal sealed class PbGenerics {
     this._scope = new(this._main, Names);
     foreach (var parameter in procedure.Parameters)
       if ((parameter.Type ?? (Suffixes.TryGetValue(parameter.Suffix, out var keyword) ? Keyword(keyword, parameter.At) : null)) is { } type)
-        this._scope[parameter.Name] = type;
+        this._scope[parameter.Name] = new(type, null);
     foreach (var statement in procedure.Body)
       Declare(statement, this._scope);
     var rewritten = (PbProcedure)this.Rebuilt(procedure);

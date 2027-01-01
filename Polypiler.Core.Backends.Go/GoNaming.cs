@@ -219,6 +219,11 @@ public static class GoNaming {
     }
   }
 
+  /// <summary>Whether a name is one the writer gives what the source has no name for: <c>t</c>, <c>t12</c>, <c>spill3</c>.</summary>
+  /// <param name="name">The name of a variable.</param>
+  /// <returns>Whether another name says more.</returns>
+  internal static bool IsTemporary(string name) => name.TrimEnd([.. "0123456789"]) is "t" or "spill";
+
   /// <summary>Whether a text is a valid Go module path of the subset: elements of lower-case letters, digits, <c>-</c>, <c>.</c>, <c>_</c> and <c>~</c>, separated by <c>/</c>, the first with a dot or a single element.</summary>
   /// <param name="path">The path.</param>
   /// <returns>Whether the <c>go</c> command accepts it.</returns>
