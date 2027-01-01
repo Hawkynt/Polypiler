@@ -44,6 +44,9 @@ public sealed class CSharpFrozenBoundaryTests {
   /// <summary>An exported variable.</summary>
   private const string Exported = "export const T = Object.freeze([1, 2]); /** @param {number[]} s */ export function t(s) { s[0] = 5; return s[0] + T[1]; }";
 
+  /// <summary>An exported variable whose Array a statement replaces (#3938).</summary>
+  private const string Replaced = "export let T = Object.freeze([1, 2]); export function set() { T = Object.freeze([3, 4, 5]); } /** @param {number[]} s */ export function t(s) { s[0] = 5; return s[0] + T[1]; }";
+
   /// <summary>The result of a public method.</summary>
   private const string Method = "\"use strict\"; class G { gen() { return Object.freeze([1, 2]); } /** @param {number[]} s */ t(s) { s[0] = 5; return s[0] + this.gen()[1]; } } "
     + "function make() { return new G(); } function run() { return make().t([0, 0]); }";
@@ -114,7 +117,10 @@ public sealed class CSharpFrozenBoundaryTests {
   [TestCase("export const T = Object.freeze([1, 2]);", "T[1]", "  public static " + List + "<int> T => TMutable;\n", "exported.T[0] = 1;", TestName = "An exported frozen Array")]
   [TestCase("export const T = Object.freeze([Object.freeze([1, 2]), Object.freeze([3, 2])]);", "T[1][1]", "  public static " + List + "<" + List + "<int>> T => TMutable;\n", "exported.T[0][0] = 1;", TestName = "Exported frozen rows")]
   [TestCase("function made(n) { const a = []; for (let i = 0; i < n; ++i) a.push(i * 2); return a; } export const T = Object.freeze(made(3));", "T[1]", "  public static " + List + "<double> T => TMutable;\n", "exported.T[0] = 1;", TestName = "An exported frozen Array a call makes")]
-  [TestCase("function made(n) { const a = []; for (let i = 0; i < n; ++i) a.push(i); return a; } export let T = Object.freeze(made(2)); export function set() { T = Object.freeze(made(3)); return T[2]; }", "set()", "  public static " + List + "<int> T => TMutable;\n", "exported.T[0] = 1;", TestName = "An exported frozen Array the module replaces")]
+  [TestCase("function made(n) { const a = []; for (let i = 0; i < n; ++i) a.push(i); return a; } export let T = Object.freeze(made(2)); export function set() { T = Object.freeze(made(3)); return T[2]; }", "set()", "  public static " + List + "<int> T => TMutable;\n", "exported.T[0] = 1;", TestName = "An exported frozen Array of a call the module replaces")]
+  [TestCase("export let T = Object.freeze([1, 9]); export function set() { T = Object.freeze([4, 2, 8]); return T[1]; }", "set()", "  public static " + List + "<int> T => TMutable;\n", "exported.T[0] = 1;", TestName = "An exported frozen Array a statement replaces by a longer one")]
+  [TestCase("export let T = Object.freeze([1, 9]); export function set() { T = Object.freeze([4, 2, 8]); return T[1]; }", "set()", "  public static " + List + "<int> T => TMutable;\n", "exported.T = null;", TestName = "An exported frozen Array a statement replaces is not assigned outside")]
+  [TestCase("export let T = Object.freeze([Object.freeze([1, 9])]); export function set() { T = Object.freeze([Object.freeze([4, 2, 8])]); return T[0][1]; }", "set()", "  public static " + List + "<" + List + "<int>> T => TMutable;\n", "exported.T[0][0] = 1;", TestName = "Exported frozen rows a statement replaces")]
   public void AnExportedVariable_IsReadOnly(string declaration, string read, string face, string write) {
     var module = Imported("exported.mjs", $"{declaration} /** @param {{number[]}} s */ export function t(s) {{ s[0] = 5; return s[0] + {read}; }} export function run() {{ return t([0, 0]); }}");
     Assert.That(CSharpEmitter.TypesFrozenBoundary(module, CSharpProfile.Net100), Is.True);
@@ -150,6 +156,7 @@ public sealed class CSharpFrozenBoundaryTests {
   [TestCase("field.js", Field, "    return this.SMutable == null ? null : new " + Collection + "<int>(this.SMutable);\n", "public static void Write(G g) { g.S[0] = 1; }")]
   [TestCase("result.mjs", Result, "    return new " + Collection + "<int>(getMutable());\n", "public static void Write() { result.get()[0] = 1; }")]
   [TestCase("exported.mjs", Exported, "    return TMutable == null ? null : new " + Collection + "<int>(TMutable);\n", "public static void Write() { exported.T[0] = 1; }")]
+  [TestCase("exported.mjs", Replaced, "    return TMutable == null ? null : new " + Collection + "<int>(TMutable);\n", "public static void Write() { exported.T[0] = 1; }")]
   public void BeforeFramework45_OneLevel_IsAReadOnlyCollection(string file, string source, string read, string caller) {
     var module = Imported(file, source);
     Assert.That(CSharpEmitter.TypesFrozenBoundary(module, CSharpProfile.Net20), Is.True);

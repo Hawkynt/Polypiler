@@ -8,7 +8,7 @@ namespace Polypiler.Core.Frontends.CSharp;
 /// <summary>
 /// Files that declare types and no static class (#3640): the module holds the types and what their members
 /// need, and nothing else. It cannot have the name of one of them - C# would then have two types of that
-/// name - so it is called after the first public one, or the first where none is, <c>Rc4Module</c>.
+/// name - so it is called after the one the import is asked for, else the first public one, or the first where none is, <c>Rc4Module</c>.
 /// </summary>
 internal sealed partial class Lowering {
 
@@ -38,7 +38,7 @@ internal sealed partial class Lowering {
     var shown = types.Find(IsVisible);
     this._showsInternals = shown is null;
     this._alone.UnionWith(types.Select(type => type.Name));
-    return this.Unused($"{(shown ?? types[0]).Name}Module");
+    return this.Unused($"{(types.Find(type => type.ToDisplayString() == this.Host) ?? shown ?? types[0]).Name}Module");
   }
 
   /// <summary>

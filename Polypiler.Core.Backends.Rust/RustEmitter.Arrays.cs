@@ -552,6 +552,7 @@ public static partial class RustEmitter {
       // A copy into a global array, the slice a module's start copies into its global (#2668, block/darkcrypt-cobra128576.js):
       // the copy runs under the global's lock, the source and the positions evaluated before it, as they may take a lock themselves.
       if (target is IrGlobalRef { Global: var global } && IsLocked(global)) {
+        this.CheckReplaced(global, sourceIndex, targetIndex, count);
         if (source is IrGlobalRef { Global: var same } && same == global)
           return this.WithLocked(global, held => this.Spelled(new RsCall(new RsPath(this.CopyHelper(true)), [held, this.Expression(sourceIndex), this.Expression(targetIndex), this.Expression(count)])));
 

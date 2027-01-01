@@ -58,6 +58,8 @@ public sealed class RunnerSteps {
   private byte[] _expected = [];
   private byte[] _actual = [];
   private ComparisonResult? _comparison;
+  private byte[][] _ballast = [];
+  private long _largestReading;
 
   private RunResult Result => this._result ?? throw new InvalidOperationException("no plan has run");
 
@@ -157,6 +159,37 @@ public sealed class RunnerSteps {
     Assert.That(Survivors(this.Result.WorkingDirectory!), Is.Empty);
     Assert.That(Directory.Exists(this.Result.WorkingDirectory), Is.False);
   }
+
+  [Given(@"^a launcher that holds (\d+) MiB$")]
+  public void LauncherHolds(int mebibytes) {
+    this._ballast = [.. Enumerable.Range(0, mebibytes).Select(_ => new byte[1 << 20])];
+    foreach (var block in this._ballast)
+      Array.Fill(block, (byte)1);
+  }
+
+  /// <summary>
+  /// The launcher is this process. Four threads start programs at once, which makes a start return before
+  /// the child has an address space of its own (#4766) some hundred times in two thousand. Windows and macOS
+  /// have no <c>/proc</c>: nothing is read there.
+  /// </summary>
+  [When(@"^it starts (\d+) short programs and looks each up in the process table at once$")]
+  public void StartsShortPrograms(int count) {
+    if (!OperatingSystem.IsLinux())
+      return;
+
+    var table = new ProcFileSystemTable();
+    var readings = new long[count];
+    Parallel.For(0, count, new ParallelOptions { MaxDegreeOfParallelism = 4 }, index => {
+      using var process = Process.Start(new ProcessStartInfo("/bin/true") { UseShellExecute = false })!;
+      readings[index] = table.SnapshotTree([process.Id]).Where(entry => entry.Pid == process.Id).Sum(entry => entry.ResidentBytes);
+      process.WaitForExit();
+    });
+    this._largestReading = readings.Max();
+    GC.KeepAlive(this._ballast);
+  }
+
+  [Then(@"^none of them is shown with (\d+) MiB or more$")]
+  public void NoneIsShownWith(long mebibytes) => Assert.That(this._largestReading, Is.LessThan(mebibytes << 20));
 
   [Then(@"^the captured stdout has exactly (\d+) bytes$")]
   public void CapturedStdoutHas(int count) => Assert.That(this.Result.Stdout.Length, Is.EqualTo(count));
