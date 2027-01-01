@@ -102,7 +102,8 @@ internal static class CppCounters {
   }
 
   /// <summary>Whether a <c>continue</c> in a statement goes on with the loop around it.</summary>
-  private static bool Continues(IrStmt statement) => statement switch {
+  /// <param name="statement">The statement.</param>
+  public static bool Continues(IrStmt statement) => statement switch {
     IrContinue => true,
     IrWhile or IrDoWhile or IrFor or IrForEachCollection or IrForEachSequence => false,
     _ => IrTree.Blocks(statement).Any(block => block.Statements.Any(Continues))

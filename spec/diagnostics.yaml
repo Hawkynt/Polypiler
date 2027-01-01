@@ -781,7 +781,7 @@ codes:
     rule: ir.blockvalue.form
     area: ir
     owner: "#1994"
-    surfaces: "standard error of polypiler translate, from IrBlockValues.Refusals after legalization, for a function that still holds a block value - an assignment or a comma inside a JavaScript expression under &&, || or ?:, in a loop's condition or after another operand - when the target's profile names no form for it; and from AlternativeSelection.Refusals in a backend's check, as 'an alternative that legalization did not select', for a function that still holds an alternative of a recovered operation (ADR 0400, #2194)"
+    surfaces: "standard error of polypiler translate, from IrBlockValues.Refusals after legalization, for a function that still holds a block value - an assignment or a comma inside a JavaScript expression under &&, || or ?:, in a loop's condition or after an operand no temporary can hold (an argument passed by reference, the receiver of a method of a struct) - when the target's profile names no form for it; and from AlternativeSelection.Refusals in a backend's check, as 'an alternative that legalization did not select', for a function that still holds an alternative of a recovered operation (ADR 0400, #2194)"
   - code: PLY0103
     severity: error
     exit: UnsupportedConstruct
@@ -1490,6 +1490,15 @@ codes:
     area: csharp
     owner: PROTOTYPE
     surfaces: standard error of polypiler translate --from csharp
+  - code: PLY1004
+    severity: error
+    exit: InvalidSource
+    title: C# files are no set of sources
+    message: "no C# file is given | the C# file '<path>' is given <n> times"
+    rule: csharp.source-set
+    area: csharp
+    owner: "#4568"
+    surfaces: an import of several C# files by the C# frontend
   - code: PLY1052
     severity: error
     exit: UnsupportedConstruct
@@ -2371,6 +2380,14 @@ codes:
     rule: kotlin.frontend.dropped
     area: kotlin
     owner: "#2361"
+    surfaces: "standard error of polypiler translate --from kotlin; the import goes on"
+  - code: PLY1642
+    severity: info
+    title: Kotlin resource read beside the program
+    message: "the resource 'top/a.txt' is read from the program's directory: ship it beside the program"
+    rule: kotlin.frontend.resource
+    area: kotlin
+    owner: "#4285"
     surfaces: "standard error of polypiler translate --from kotlin; the import goes on"
   - code: PLY1650
     severity: error

@@ -419,6 +419,9 @@ internal sealed class FunctionModel(Candidate candidate) {
   /// <summary>The names of functions of the file the body uses as values, by the identifier or the member expression of an object of functions.</summary>
   public Dictionary<Node, Candidate> FunctionValues { get; } = [];
 
+  /// <summary>The assignments of <c>null</c> another assignment takes its value from, <c>b = null</c> of <c>a = b = null</c>: their value is <c>null</c>, whatever the place holds (#3711).</summary>
+  public HashSet<Node> NullLinks { get; } = [];
+
   /// <summary>The type JSDoc states for the result, or <see langword="null"/>.</summary>
   public IrType? DeclaredResult { get; set; }
 
@@ -431,6 +434,12 @@ internal sealed class FunctionModel(Candidate candidate) {
 
   /// <summary>The type of every value the function returns; undefined when it returns none.</summary>
   public JsType Result { get; set; } = JsType.Unknown;
+
+  /// <summary>
+  /// The type of what the function's own <c>return</c>s give, without what the overrides of its slot join into <see cref="Result"/>:
+  /// a getter that gives another type than the one it replaces leaves the slot by it (#4158).
+  /// </summary>
+  public JsType Returned { get; set; } = JsType.Unknown;
 
   /// <summary>
   /// Whether the function returns an Array no element had reached, which a caller stored into a place its elements are stored

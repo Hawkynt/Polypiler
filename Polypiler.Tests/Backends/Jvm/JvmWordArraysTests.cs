@@ -109,11 +109,22 @@ public sealed class JvmWordArraysTests {
   [TestCase("", "const w = [1n, 2n]; const set = v => { w[0] = v; }; set(1n << 70n); return (w[0] + w[1] * 3n).toString();")]
   [TestCase("class Maker { constructor() { this.count = 0; } /** @param {bigint} v @returns {bigint[]} */ make(v) { this.count++; return [v, 1n << 70n]; } }", "const w = new Maker().make(5n); return ((w[0] >> 1n) + (w[1] >> 1n)).toString();")]
   [TestCase("", "const make = () => [5n, 1n << 70n]; const w = make(); return ((w[0] >> 1n) + (w[1] >> 1n)).toString();")]
-  [TestCase("class Sum { constructor() { this.count = 0; } /** @param {bigint[]} l @returns {bigint} */ of(l) { this.count++; return l[0] * 3n + l[1]; } }", "const w = [1n, 2n]; return new Sum().of(w).toString();")]
+  [TestCase("class Sum { constructor() { this.count = 0; } /** @param {bigint[]} l @returns {bigint} */ of(l) { this.count++; return l[0] * 3n + l[1]; } }", "const w = [1n, 2n]; let sum = new Sum(); if (n > 1) sum = new Sum(); return sum.of(w).toString();")]
   public void AnArrayThatIsSeen_KeepsItsNumbers(string functions, string body) {
     var arrays = Arrays(Same(Script(JvmWordsTests.Helpers + functions + $"\nexport function f(n) {{ {body} }}")));
     Assert.That(arrays.Held, Has.None.EqualTo("f.w"));
     Assert.That(arrays.Kept, Does.Contain("f.w"));
+  }
+
+  /// <summary>#4225: the method of an object the caller made takes the words in its copy, and the array of Java code in itself.</summary>
+  [Test]
+  public void AnArrayGivenToAnObjectTheCallerMade_HoldsWords() {
+    var arrays = Arrays(Same(Script(JvmWordsTests.Helpers + """
+      class Sum { constructor() { this.count = 0; } /** @param {bigint[]} l @returns {bigint} */ of(l) { this.count++; return l[0] * 3n + l[1]; } }
+      export function f(n) { const w = [1n, 2n]; return new Sum().of(w).toString(); }
+      """)));
+    Assert.That(arrays.Held, Is.EquivalentTo(new[] { "f.w", "of$word.l" }));
+    Assert.That(arrays.Kept, Is.EquivalentTo(new[] { "Sum.of.l" }));
   }
 
   /// <summary>Test design 6: an array an exported function takes or gives keeps its type.</summary>

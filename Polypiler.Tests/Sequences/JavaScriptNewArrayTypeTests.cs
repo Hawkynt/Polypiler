@@ -99,13 +99,21 @@ public sealed class JavaScriptNewArrayTypeTests {
     Assert.That(GeneratedJavaScript.Problems(script, JavaScriptProfile.Default), Is.Empty, script);
   }
 
-  /// <summary>Scenario and error path: stores of a string and a number into one new Array are values of two kinds.</summary>
+  /// <summary>Scenario: stores of a string and a number into one new Array make its elements variants, as node gives "x,1,2" (#4185).</summary>
   [Test]
-  public void StoresOfTwoKinds_AreRefused() {
-    var result = JavaScriptFrontend.Import("m.mjs", "export function f() { const a = new Array(2); a[0] = 'x'; a[1] = 1; return a.length; }");
+  public void StoresOfTwoKinds_MakeTheElementsVariants() {
+    var result = JavaScriptFrontend.Import("m.mjs", "export function f() { const a = new Array(2); a[0] = 'x'; a[1] = 1; return String(a[0]) + ',' + String(a[1]) + ',' + a.length; }");
+    Assert.That(result.Diagnostics, Is.Empty, () => string.Join("; ", result.Diagnostics));
+    Assert.That(IrInterpreter.Call(result.Module!, "f", []), Is.EqualTo("x,1,2"));
+  }
+
+  /// <summary>Error path: stores of a string and an Array of numbers into one new Array, which no variant holds both of, are values of two kinds.</summary>
+  [Test]
+  public void StoresOfKindsNoVariantHolds_AreRefused() {
+    var result = JavaScriptFrontend.Import("m.mjs", "export function f() { const a = new Array(2); a[0] = 'x'; a[1] = new Uint8Array(1); return a.length; }");
     Assert.That(result.Module, Is.Null);
     var refusal = result.Diagnostics.Single();
-    Assert.That((refusal.Code, refusal.Message), Is.EqualTo((JavaScriptFrontend.MixedKinds, "the elements of 'a' hold both string and number")));
+    Assert.That((refusal.Code, refusal.Message), Is.EqualTo((JavaScriptFrontend.MixedKinds, "the elements of 'a' hold both string and uint8[]")));
   }
 
   /// <summary>A stated field the program gives an Array of its own elements keeps that Array: the statement decides only elements no value reached.</summary>

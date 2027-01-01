@@ -153,6 +153,30 @@ public sealed partial class BigWordTests {
     Holds($"let z = {first}; for (let i = 0; i < {passes}; i++) {{ const b = xor(3n, 5n); z = BigInt((n + i) & 255) + (z << {count}n); if (b > 9n) break; }} return (z >> 3n).toString();", "f.z", isWord);
   }
 
+  /// <summary>What a pass adds may have a name, and come from a function of one operator (#4330).</summary>
+  [TestCase("const b = (n + i) & 255; z = (z << 8n) | BigInt(b);", 8, true)]
+  [TestCase("const b = (n + i) & 255; z = (z << 8n) | BigInt(b);", 9, false)]
+  [TestCase("const b = (n + i) & 511; z = (z << 8n) | BigInt(b);", 8, false)]
+  [TestCase("const b = (n + i) & 511; z = (z << 9n) | BigInt(b);", 7, true)]
+  [TestCase("const b = (n + i) & 255, c = b; z = BigInt(c) + (z << 8n);", 8, true)]
+  [TestCase("const b = and(n + i, 255); z = (z << 8n) | BigInt(b);", 8, true)]
+  [TestCase("z = (z << 8n) | BigInt(and(n + i, 255));", 8, true)]
+  [TestCase("z = (z << 8n) | BigInt(and(n + i, 256));", 8, false)]
+  [TestCase("z = (z << 8n) | BigInt(twice(n + i, 255));", 8, false)]
+  [TestCase("let b = (n + i) & 255; if (n > 7) b = n | 0; z = (z << 8n) | BigInt(b >>> 0);", 8, false)]
+  [TestCase("const b = (n + i) | 0; z = (z << 8n) | BigInt(b >>> 0);", 8, false)]
+  public void ACountedLoop_GathersWhatHasAName(string body, int passes, bool isWord) {
+    const string Functions = """
+      /** @param {int32} a @param {int32} b @returns {int32} */
+      function and(a, b) { return a & b; }
+      /** @param {int32} a @param {int32} b @returns {int32} */
+      function twice(a, b) { return and(a, b) + and(a, b); }
+
+      """;
+    var words = Same(Script(Helpers + Functions + $"/** @param {{int32}} n */ export function f(n) {{ let z = 0n; for (let i = 0; i < {passes}; i++) {{ {body} }} return (z >> 3n).toString(); }}"));
+    Assert.That(Of(words, IrType.U64).Contains("f.z"), Is.EqualTo(isWord));
+  }
+
   [TestCase("for (let i = 0; i < n; i++) z = (z << 8n) | 1n;")]
   [TestCase("for (let i = 0; i < 8; i++) { z = (z << 8n) | 1n; if (z < 0x10000000000n) i--; }")]
   [TestCase("for (let i = 0; i < 8; i++) { z = (z << 8n) | 1n; z = (z << 8n) | 1n; }")]
@@ -461,6 +485,70 @@ public sealed partial class BigWordTests {
   public void ACountInALoop_IsKnownByItsRange(string count, int passes, bool isKnown) {
     var words = Same(F($"let z = BigInt(n) * 0x9E3779B97F4A7C15n & M, s = 0; for (let i = 0; i < {passes}; i++) s = s + Number((z >> BigInt({count})) & 255n); return s;"));
     Assert.That(words.Functions.Single(function => function.Name == "f") is var f && IrTree.Nodes(f.Body).Any(node => node is IrBinary { Op: IrBinaryOp.ShiftRight, Type.IsBigInt: true }), Is.EqualTo(!isKnown));
+  }
+
+  /// <summary><c>v &lt;&lt; n | v &gt;&gt; 64 - n</c> of a word <c>v</c>, or the other way round, with the counts given (#4307).</summary>
+  private static IrModule Rotated(IrBinaryOp half, IrExpr first, IrExpr rest, int most = 63) {
+    var (v, n) = (L("v", IrType.U64), L("n", IrType.I32));
+    IrExpr Now(IrExpr count) => count is IrLocalRef { Local.Name: "n" } ? R(n) : IrTree.Operands(count) is { Count: > 0 } operands ? IrTree.With(count, [.. operands.Select(Now)]) : count;
+    var opposite = half == IrBinaryOp.ShiftLeft ? IrBinaryOp.ShiftRight : IrBinaryOp.ShiftLeft;
+    return new IrModule("Words", [Function("f", IrType.U64, [n],
+      new IrDeclare(v, Bin(IrBinaryOp.Multiply, new IrConvert(IrType.U64, R(n)), C(IrType.U64, unchecked((long)0x9E3779B97F4A7C15)))),
+      new IrAssign(n, Bin(IrBinaryOp.And, R(n), I(most))),
+      new IrReturn(new IrConvert(IrType.U64, Bin(IrBinaryOp.Or, Bin(half, new IrConvert(IrType.BigInt, R(v)), Now(first)), Bin(opposite, new IrConvert(IrType.BigInt, R(v)), Now(rest)))))), Whole()]);
+  }
+
+  private static readonly IrLocal _turned = L("n", IrType.I32);
+
+  /// <summary>The test for an integer where every caller hands it one.</summary>
+  private static IrFunction Whole() {
+    var number = L("v", IrType.I64);
+    return Function("whole", IrType.I64, [number], new IrReturn(R(number))) with { IsPublic = false };
+  }
+
+  /// <summary><c>BigInt(from - n)</c> as a count.</summary>
+  private static IrConvert Rest(int from, bool isFloat = true, bool isTested = false) {
+    IrExpr difference = Bin(IrBinaryOp.Subtract, C(IrType.I64, from), new IrConvert(IrType.I64, R(_turned)));
+    if (isTested)
+      difference = new IrCall("whole", IrType.I64, [difference]);
+    return new(IrType.I32, new IrConvert(IrType.BigInt, isFloat ? new IrConvert(IrType.F64, difference) : difference, IrConversion.Trap), IrConversion.Trap);
+  }
+
+  [TestCase(IrBinaryOp.ShiftLeft, IrIntrinsicOp.RotateLeft)]
+  [TestCase(IrBinaryOp.ShiftRight, IrIntrinsicOp.RotateRight)]
+  public void ARotationWhoseRestWasANumber_IsOne(IrBinaryOp half, IrIntrinsicOp rotation) {
+    foreach (var rest in new[] { Rest(64), Rest(64, false), Rest(64, true, true) }) {
+      var words = Same(Rotated(half, R(_turned), rest));
+      Assert.That(IrTree.Nodes(words.Functions[0].Body).OfType<IrIntrinsic>().Select(node => node.Op), Is.EqualTo(new[] { rotation }));
+      Assert.That(IrTree.Nodes(words.Functions[0].Body).Where(node => node.Type.IsBigInt), Is.Empty);
+    }
+  }
+
+  [Test]
+  public void TwoShiftsThatDoNotCompleteAWord_AreNoRotation() {
+    foreach (var module in new[] { Rotated(IrBinaryOp.ShiftLeft, R(_turned), Rest(63)), Rotated(IrBinaryOp.ShiftLeft, R(_turned), Rest(64), 127), Rotated(IrBinaryOp.ShiftLeft, I(3), Rest(64)) })
+      Assert.That(IrTree.Nodes(Same(module).Functions[0].Body).OfType<IrIntrinsic>(), Is.Empty);
+  }
+
+  /// <summary>The count that went through a <c>number</c> and an integer of any size is the integer it was, with the check against <c>i32</c> it had (#4307).</summary>
+  [Test]
+  public void ACountThatWasANumber_IsTheIntegerItWas() {
+    var words = Same(Rotated(IrBinaryOp.ShiftLeft, R(_turned), Rest(63)));
+    Assert.That(IrTree.Nodes(words.Functions[0].Body).Where(node => node.Type == IrType.F64), Is.Empty);
+    var (x, n) = (L("x", IrType.U64), L("n", IrType.I32));
+    var wide = new IrConvert(IrType.I32, new IrConvert(IrType.BigInt, Bin(IrBinaryOp.Multiply, new IrConvert(IrType.I64, R(n)), C(IrType.I64, 1L << 30))), IrConversion.Trap);
+    var checkedCount = Same(new IrModule("Words", [Function("f", IrType.U64, [n], new IrDeclare(x, new IrConvert(IrType.U64, R(n))), new IrReturn(new IrConvert(IrType.U64, Bin(IrBinaryOp.ShiftRight, new IrConvert(IrType.BigInt, R(x)), wide))))]));
+    Assert.That(IrTree.Nodes(checkedCount.Functions[0].Body).OfType<IrConvert>().Count(node => node is { Contract: IrConversion.Trap, Type.Kind: IrTypeKind.I32, Operand.Type.Kind: IrTypeKind.I64 }), Is.EqualTo(1));
+  }
+
+  /// <summary>A shift of a word by a count that may be 64 or more reads its low bits off a word.</summary>
+  [TestCase("(BigInt(n >>> 0) * 0x9E3779B9n << BigInt(n & 127)) & M", "plyShl64", TestName = "Low bits: a shift to the left")]
+  [TestCase("((BigInt(n >>> 0) * 0x9E3779B9n) >> BigInt(n & 127)) & M", "plyShr64", TestName = "Low bits: a shift to the right")]
+  [TestCase("((BigInt(n >>> 0) * 0x9E3779B9n) >> BigInt(n & 64)) & M", "plyShr64", TestName = "Low bits: a count of 64 at most")]
+  public void AShiftBeyondAWord_ReadsLowBits(string value, string helper) {
+    var module = F($"return ({value}).toString();");
+    Same(module);
+    Assert.That(Text(module), Does.Contain(helper + "(").And.Not.Contain("plyBigLsh").And.Not.Contain("plyBigRsh"));
   }
 
   /// <summary>A test of the whole module leaves out what nothing calls any more, and nothing else.</summary>

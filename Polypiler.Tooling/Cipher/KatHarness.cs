@@ -28,6 +28,16 @@ public enum KatStage {
 
 }
 
+/// <summary>What a translation left behind, from which its evidence is made (#4575).</summary>
+/// <param name="Sources">The folder it was written to, with the manifest and, where it was asked for, the IR.</param>
+/// <param name="Log">What polypiler wrote to its two streams.</param>
+public sealed record KatTranslation(string Sources, string Log) {
+
+  /// <summary>The option of <c>polypiler translate</c> that leaves the IR in the folder too.</summary>
+  public const string KeepIr = "--dump-ir";
+
+}
+
 /// <summary>What one target made of one file.</summary>
 /// <param name="Target">The target, <c>csharp</c>, <c>rust</c>, <c>python</c>, <c>perl</c>, <c>powerbasic</c>, <c>go</c>, <c>cpp</c>, <c>jvm</c>, <c>visualbasic</c> or <c>vbscript</c>.</param>
 /// <param name="Stage">How far it got.</param>
@@ -44,6 +54,9 @@ public sealed record KatTargetResult(string Target, KatStage Stage, string? Reas
   /// clippy::needless_borrow at sha3.rs:40</c>; <see langword="null"/> where they found nothing or were not run (#2897).
   /// </summary>
   public string? Lint { get; init; }
+
+  /// <summary>What the translation left behind; <see langword="null"/> for one that was refused.</summary>
+  public KatTranslation? Translation { get; init; }
 
 }
 
@@ -148,6 +161,9 @@ public sealed partial class KatHarness(IProcessRunner runner, IReadOnlyList<stri
     };
   }
 
+  /// <summary>Whether the translations keep their IR, which evidence of them needs (#4575).</summary>
+  public bool KeepIr { get; init; }
+
   private static readonly JsonSerializerOptions _json = new() { WriteIndented = true, NewLine = "\n", Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
   /// <summary>Checks one file on every target.</summary>
@@ -174,10 +190,14 @@ public sealed partial class KatHarness(IProcessRunner runner, IReadOnlyList<stri
       var argv = new List<string>(polypiler) { "translate", file, "--from", "javascript", "--to", target.Language, "--output", sources };
       if (target.Profile is { } profile)
         argv.AddRange(["--profile", profile]);
+      if (this.KeepIr)
+        argv.Add(KatTranslation.KeepIr);
       return runner.Run(argv, TranslateTimeout);
     }
 
     static string Problem(ProcessResult translated) => FirstProblem(translated.TimedOut ? "the translation timed out" : translated.StandardError + "\n" + translated.StandardOutput, ": error ");
+
+    KatTranslation Left(ProcessResult translated) => new(sources, translated.StandardOutput + translated.StandardError);
 
     var own = Path.Combine(corpus, "algorithms", relative.Replace('/', Path.DirectorySeparatorChar));
     // A DOS program reflects over nothing: its vectors are code, a driver translated with the file (#2821).
@@ -191,16 +211,16 @@ public sealed partial class KatHarness(IProcessRunner runner, IReadOnlyList<stri
       var alone = Translate(own);
       return alone.ExitCode != 0
         ? new(target.Name, KatStage.Refused, Problem(alone), 0, [])
-        : new(target.Name, KatStage.Translated, $"translated alone; with the files of its instances refused: {together}", 0, []);
+        : new(target.Name, KatStage.Translated, $"translated alone; with the files of its instances refused: {together}", 0, []) { Translation = Left(alone) };
     }
 
     if (translated.ExitCode != 0)
       return new(target.Name, KatStage.Refused, Problem(translated), 0, []);
 
     if (checkable.Count == 0)
-      return new(target.Name, KatStage.Translated, "no known-answer test a translation can be checked on", 0, []);
+      return new(target.Name, KatStage.Translated, "no known-answer test a translation can be checked on", 0, []) { Translation = Left(translated) };
 
-    return target.Language switch {
+    var result = target.Language switch {
       "csharp" => this.RunCSharp(folder, target, checkable),
       "rust" => this.RunRust(folder, target, checkable),
       "python" => this.RunPython(folder, target, checkable),
@@ -211,8 +231,9 @@ public sealed partial class KatHarness(IProcessRunner runner, IReadOnlyList<stri
       "visualbasic" => this.RunVisualBasic(folder, target, checkable),
       "vbscript" => this.RunVBScript(folder, target, checkable),
       "powerbasic" => this.RunPowerBasic(folder, target, checkable),
-      _ => new(target.Name, KatStage.Translated, $"no test project for {target.Name} yet", 0, [])
+      _ => new KatTargetResult(target.Name, KatStage.Translated, $"no test project for {target.Name} yet", 0, [])
     };
+    return result with { Translation = Left(translated) };
   }
 
   /// <summary>

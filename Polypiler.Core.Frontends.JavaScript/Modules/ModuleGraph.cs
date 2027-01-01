@@ -73,6 +73,9 @@ internal sealed class ModuleGraph {
   /// <summary>The names the link has renamed declarations to, which no later renaming may take again.</summary>
   private readonly HashSet<string> _renamed = new(StringComparer.Ordinal);
 
+  /// <summary>The exports another module of the graph refers to, by the module and the name it exports them as (#3794).</summary>
+  private readonly HashSet<(Module Module, string Name)> _reached = [];
+
   private ModuleGraph(Func<string, string?> read) => this._read = read;
 
   /// <summary>Whether a node calls <c>Object.freeze</c> anywhere in it on what may be an Array - anything but an object literal.</summary>
@@ -106,7 +109,7 @@ internal sealed class ModuleGraph {
 
     foreach (var module in graph._order)
       graph.Rewrite(module);
-    graph.Collisions();
+    graph.Collisions(entry);
     // An export the entry computes in place is blanked with the rest: one that may freeze an Array would leave no trace of it (#3477).
     if (entry.Computed.FirstOrDefault(Freezes) is { } frozen)
       graph._diagnostics.Add(entry.Refuse(frozen, "an export computed with Object.freeze"));
@@ -188,6 +191,7 @@ internal sealed class ModuleGraph {
     foreach (var (name, binding, at) in module.Taken) {
       var required = module.Imports[binding];
       if (required.Exports.TryGetValue(name, out var local)) {
+        this._reached.Add((required, name));
         if (local != name)
           this._diagnostics.Add(module.Refuse(at, $"'{name}', which the module '{binding}' exports under another name"));
       } else {
@@ -206,6 +210,7 @@ internal sealed class ModuleGraph {
         if (whole != name)
           this._diagnostics.Add(module.Refuse(access, $"a module bound to '{name}' whose export is the object '{whole}'"));
       } else if (required.Exports.TryGetValue(member, out var local)) {
+        this._reached.Add((required, member));
         module.Replace(access.Start, access.End, local);
       } else if (required.Opaque is { } opaque) {
         this._diagnostics.Add(required.Refuse(opaque, "an export that is no name of the module"));
@@ -326,9 +331,10 @@ internal sealed class ModuleGraph {
   /// <summary>
   /// A name that two modules declare at their top level, which in the one script would be one: renamed
   /// apart in a module that does not export it (#1376) - every reference to it there, a shorthand
-  /// property keeping its key - and refused where both export it.
+  /// property keeping its key. Where both export it, it is renamed apart in the one that is no entry and whose export no module
+  /// refers to, its export keeping the name (#3794); where there is none, it is refused.
   /// </summary>
-  private void Collisions() {
+  private void Collisions(Module entry) {
     var owners = new Dictionary<string, Module>(StringComparer.Ordinal);
     foreach (var module in this._order) {
       foreach (var (name, node) in module.Declarations.ToList()) {
@@ -342,6 +348,11 @@ internal sealed class ModuleGraph {
           owners[name] = module;
         } else if (!module.Exposes(name)) {
           this.Rename(module, name);
+        } else if (first != entry && !this.Reached(first, name)) {
+          this.Rename(first, name);
+          owners[name] = module;
+        } else if (module != entry && !this.Reached(module, name)) {
+          this.Rename(module, name);
         } else {
           this._diagnostics.Add(module.Refuse(node, $"the name '{name}', which '{Path.GetFileName(first.Path)}' declares as well"));
         }
@@ -349,13 +360,21 @@ internal sealed class ModuleGraph {
     }
   }
 
-  /// <summary>Renames every reference to a name in a module - no member name, no key of a property, a shorthand property keeping its key - to a name no file of the graph uses.</summary>
+  /// <summary>Whether another module refers to an export of a module that names a declaration; the one object a module exports is what its importers refer to.</summary>
+  private bool Reached(Module module, string name) => module.Object == name || module.Exports.Any(export => export.Value == name && this._reached.Contains((module, export.Key)));
+
+  /// <summary>
+  /// Renames every reference to a name in a module - no member name, no key of a property, a shorthand property keeping its key - to a
+  /// name no file of the graph uses; an export of it keeps its name and names the renamed declaration (#3794).
+  /// </summary>
   private void Rename(Module module, string name) {
     var fresh = name;
     for (var suffix = 2; this._renamed.Contains(fresh) || this._order.Any(other => System.Text.RegularExpressions.Regex.IsMatch(other.Source, $@"(?<![\w$]){System.Text.RegularExpressions.Regex.Escape(fresh)}(?![\w$])")); ++suffix)
       fresh = $"{name}_{suffix}";
 
     this._renamed.Add(fresh);
+    foreach (var export in module.Exports.Where(export => export.Value == name).ToList())
+      module.Exports[export.Key] = fresh;
 
     void Visit(Node node, Node? parent) {
       if (node is Identifier { Name: var used } identifier && used == name && !module.Covers(identifier.Start, identifier.End)) {
