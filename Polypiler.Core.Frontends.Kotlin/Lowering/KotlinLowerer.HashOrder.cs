@@ -18,6 +18,11 @@ namespace Polypiler.Core.Frontends.Kotlin.Lowering;
 /// <c>contains</c>, <c>containsValue</c>, <c>getOrPut</c>, <c>getOrDefault</c>, <c>getValue</c>,
 /// <c>clear</c>, <c>isEmpty</c>, <c>isNotEmpty</c>, <c>size</c>. Any other use of the name - an
 /// iteration, <c>keys</c>, <c>values</c>, a call taking the map, a template - leaves the map refused.
+/// <c>putIfAbsent</c> reads and writes one entry too (#3986). A <c>ConcurrentHashMap</c> of
+/// <c>java.util.concurrent</c> is decided the same way: it enumerates in an order of its own, which is
+/// HashMap's no longer once the table grows, so only one whose order nothing reads is taken; one whose
+/// name meets <c>in</c> or <c>contains</c>, which mean <c>containsValue</c> there (KT-18053), or
+/// <c>getOrPut</c>, which keeps what its lambda stored under the key there, is refused.
 /// </summary>
 internal sealed partial class KotlinLowerer {
 
@@ -52,11 +57,23 @@ internal sealed partial class KotlinLowerer {
   /// <summary>Whether a <c>HashMap</c> or a <c>HashSet</c> whose order the files read has keys the JVM hashes by their identity (<see cref="KotlinFrontend.IdentityHashOrder"/>).</summary>
   private bool _identityHashOrder;
 
-  private static readonly HashSet<string> _hashMakers = new(StringComparer.Ordinal) { "HashMap", "HashSet", "hashMapOf", "hashSetOf" };
+  private static readonly HashSet<string> _hashMakers = new(StringComparer.Ordinal) { "HashMap", "HashSet", "hashMapOf", "hashSetOf", ConcurrentMap };
+
+  /// <summary>The simple name of <c>java.util.concurrent.ConcurrentHashMap</c>.</summary>
+  private const string ConcurrentMap = "ConcurrentHashMap";
+
+  /// <summary>The calls making a <c>ConcurrentHashMap</c> whose name meets <c>in</c> or <c>contains</c>, which mean <c>containsValue</c> on one.</summary>
+  private readonly HashSet<KNode> _concurrentContains = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>The calls making a <c>ConcurrentHashMap</c> whose name meets <c>getOrPut</c>, which is <c>putIfAbsent(k, d) ?: d</c> on one.</summary>
+  private readonly HashSet<KNode> _concurrentGetOrPut = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>Whether a class, an object or a function at the top of the files is named <c>ConcurrentHashMap</c>.</summary>
+  private bool _declaresConcurrentMap;
 
   /// <summary>The members that read or write single entries, called on the map or the set.</summary>
   private static readonly HashSet<string> _entryMembers = new(StringComparer.Ordinal) {
-    "get", "put", "set", "add", "remove", "containsKey", "contains", "containsValue", "getOrPut", "getOrDefault", "getValue", "clear", "isEmpty", "isNotEmpty"
+    "get", "put", "set", "add", "remove", "containsKey", "contains", "containsValue", "getOrPut", "getOrDefault", "getValue", "clear", "isEmpty", "isNotEmpty", "putIfAbsent"
   };
 
   /// <summary>Finds the <c>HashMap</c>s and <c>HashSet</c>s of the files whose order nothing reads.</summary>
@@ -65,6 +82,9 @@ internal sealed partial class KotlinLowerer {
     var parents = new Dictionary<KNode, KNode>(ReferenceEqualityComparer.Instance);
     foreach (var file in files)
       Walk(file.Declarations, null, candidates, parents);
+
+    this._declaresConcurrentMap = files.SelectMany(file => file.Declarations).Any(declaration
+      => declaration is KClass { Name: ConcurrentMap } or KObject { Name: ConcurrentMap } or KFunction { Name: ConcurrentMap, Receiver: null });
 
     foreach (var (name, made, declared, region) in candidates) {
       // A private property is used in its class alone, a variable in its block alone; the rest anywhere in the files.
@@ -79,7 +99,18 @@ internal sealed partial class KotlinLowerer {
         nodes = within.Keys;
       }
 
-      if (!nodes.Where(node => NameOf(node) == name).All(use => IsEntryUse(use, parents)))
+      var uses = nodes.Where(node => NameOf(node) == name).ToList();
+      if (IsConcurrentMaker(made) && uses.Any(use => IsContainsUse(use, parents))) {
+        this._concurrentContains.Add(made);
+        continue;
+      }
+
+      if (IsConcurrentMaker(made) && uses.Any(use => parents[use] is KMember { Name: "getOrPut" })) {
+        this._concurrentGetOrPut.Add(made);
+        continue;
+      }
+
+      if (!uses.All(use => IsEntryUse(use, parents)))
         continue;
 
       this._unorderedHashes.Add(made);
@@ -106,6 +137,13 @@ internal sealed partial class KotlinLowerer {
       _ => false
     };
   }
+
+  /// <summary>Whether a use of a name is the right side of <c>in</c> or <c>!in</c> or the receiver of <c>contains</c>.</summary>
+  private static bool IsContainsUse(KNode use, Dictionary<KNode, KNode> parents) => parents[use] switch {
+    KBinary { Operator: "in" or "!in" } binary => ReferenceEquals(binary.Right, use),
+    KMember { Safe: false, Name: "contains" } => true,
+    _ => false
+  };
 
   /// <summary>Records the parent of every node of the declarations, and the candidates among their properties and variables.</summary>
   private static void Walk(IEnumerable<KDeclaration> declarations, KDeclaration? owner, List<Candidate> candidates, Dictionary<KNode, KNode> parents) {
@@ -158,7 +196,14 @@ internal sealed partial class KotlinLowerer {
   }
 
   /// <summary>Whether a call makes an empty <c>HashMap</c> or <c>HashSet</c>.</summary>
-  private static bool IsHashMaker(KCall call) => call is { Callee: KName { Name: var name }, Arguments: [], Trailing: null } && _hashMakers.Contains(name);
+  private static bool IsHashMaker(KCall call) => call is { Arguments: [], Trailing: null } && (call.Callee is KName { Name: var name } && _hashMakers.Contains(name) || IsConcurrentMaker(call));
+
+  /// <summary>Whether a call makes a <c>ConcurrentHashMap</c>, by its simple or its full name.</summary>
+  private static bool IsConcurrentMaker(KCall call) => call.Callee is KName { Name: ConcurrentMap } || IsQualifiedConcurrentMap(call.Callee);
+
+  /// <summary>Whether an expression is <c>java.util.concurrent.ConcurrentHashMap</c>.</summary>
+  private static bool IsQualifiedConcurrentMap(KExpression callee)
+    => callee is KMember { Name: ConcurrentMap, Receiver: KMember { Name: "concurrent", Receiver: KMember { Name: "util", Receiver: KName { Name: "java" } } } };
 
   #endregion
 

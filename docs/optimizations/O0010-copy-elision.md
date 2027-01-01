@@ -231,6 +231,36 @@ return ply_join<std::uint8_t>(slice0_view(a, n, 2147483647), slice0_view(a, 0, n
 
 It is copied where another part writes the elements, `[...a.slice(0, 2), ...change(a)]`.
 
+## Names of fields that are references in C++
+
+A variable that only looks into the list of a field or a global is no second owner of it. `CppRowReferences`
+([#4780](https://github.com/Hawkynt/Polypiler/issues/4780)) makes it a reference to the place, as it does with a row of an array of
+arrays ([#4075](https://github.com/Hawkynt/Polypiler/issues/4075)):
+
+```cpp
+// before
+std::vector<std::shared_ptr<KeySize>> sizes = this->key_sizes;
+std::shared_ptr<std::vector<std::uint8_t>> t2 = this->input_buffer;
+t2->push_back(value);
+// after
+const auto& sizes = this->key_sizes;
+auto& t2 = this->input_buffer;
+t2.push_back(value);
+```
+
+In the second case the field owned its list together with the variable, and was a `std::shared_ptr<std::vector<T>>` in every function for it.
+It is a `std::vector<T>` where no other name is left. Nothing behind the declaration, nor anything called there, may give the field, the
+global, or a field or variable on the way to it another value:
+
+```js
+const t = this.items;
+this.reset(); // this.items = []
+return t[0];  // the list before: both names stay
+```
+
+It does not fire either where the variable is given another list, returned, kept or captured by a closure, for a field of an object that a call
+gives or that is an element of a list, for a volatile field or global, and in iterators and asynchronous functions.
+
 ## Interactions with other passes
 
 runs in phase `optimize` after [#160](https://github.com/Hawkynt/Polypiler/issues/160) and alias analysis; enables [#500](https://github.com/Hawkynt/Polypiler/issues/500), [#504](https://github.com/Hawkynt/Polypiler/issues/504) and [#507](https://github.com/Hawkynt/Polypiler/issues/507).

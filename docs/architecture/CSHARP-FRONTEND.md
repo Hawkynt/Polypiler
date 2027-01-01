@@ -54,6 +54,8 @@ flowchart LR
 | [Sequences/](../../Polypiler.Core.Frontends.CSharp/Sequences/), [String/](../../Polypiler.Core.Frontends.CSharp/String/) | Iterators, LINQ, strings and number/text conversion |
 | [Globals/Lowering.Properties.cs](../../Polypiler.Core.Frontends.CSharp/Globals/Lowering.Properties.cs) | Static properties: constants, tables among them, functions and state |
 | [Globals/Lowering.ShownArrays.cs](../../Polypiler.Core.Frontends.CSharp/Globals/Lowering.ShownArrays.cs), [Globals/Lowering.StructConstants.cs](../../Polypiler.Core.Frontends.CSharp/Globals/Lowering.StructConstants.cs) | Public tables a function gives, and named constants of struct types, computed at import |
+| [Projects/](../../Polypiler.Core.Frontends.CSharp/Projects/) | A `.csproj` read as data: properties, conditions, globs, references |
+| [Entries/](../../Polypiler.Core.Frontends.CSharp/Entries/) | What the types and members an import is asked for need of the files, and the uses of packages |
 | [Lowering.Chains.cs](../../Polypiler.Core.Frontends.CSharp/Lowering.Chains.cs) | Assignments whose value is used |
 | [Jumps/](../../Polypiler.Core.Frontends.CSharp/Jumps/) | `goto`, and the `break` and `continue` that leave more than one construct of the IR |
 | [Views/](../../Polypiler.Core.Frontends.CSharp/Views/), [Pointers/](../../Polypiler.Core.Frontends.CSharp/Pointers/) | Bounded views and unsafe source operations |
@@ -66,10 +68,13 @@ with `\` and `/` as one character, so the module is the same byte for byte. No f
 twice, is refused with `PLY1004`; a file without a declaration is ignored. A `global using` of any
 file holds for all, and `CSharpImportOptions.ImplicitUsings` adds the seven the .NET 10 SDK writes
 for `Microsoft.NET.Sdk`; `translate` does both, for several files or a folder
-([docs/cli/translate.md](../cli/translate.md)). An error is at the path, line and column of its own file. The files hold static classes, each in one part or several,
+([docs/cli/translate.md](../cli/translate.md)). `CSharpProject.Read` reads a `.csproj` without MSBuild and
+gives its files and `CSharpImportOptions`; `CSharpImportOptions.Entries` names types and members, and
+`Entries/` blanks out every declaration they do not need before the files are compiled, so that what stays
+keeps its place. An error is at the path, line and column of its own file. The files hold static classes, each in one part or several,
 beside or nested in one another, and supporting types, whose classes may have several parts too, beside or inside them and one another, or types alone. Namespaces and `using` directives are resolved by Roslyn.
 
-The host class is the first static class that is public, with every class around it, or the first
+The host class is the one the first entry names, else the first static class that is public, with every class around it, or the first
 where none is. The module is named after it and its members keep their names. A field or method of
 any other static class is named after its class as well, `Tables_Crc`, with `_2`, `_3` and so on where
 the source has that name, and is public in the module where it and its class are public. A static class

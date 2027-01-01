@@ -293,7 +293,7 @@ def _evens(n: int) -> Iterable[int]:
     i: int = 0
     i = 0
     while i < n:
-        if ((i & 1) ^ 0x80000000) - 0x80000000 != 0:
+        if i & 1 != 0:
             i = i + 1
             continue
         yield i
@@ -598,7 +598,7 @@ _count: int = 0
   "outputs": [
     {
       "path": "modules.py",
-      "sha256": "2eab9f07c846d5379000aa8c3f21128596ea4715b48ea47bba2b0bcb9c5edd07",
+      "sha256": "ff90a14152f1fe64d1e67d27438906e8fe6d99795602ceb2fa4b0767e92165ba",
       "role": "source"
     }
   ],
