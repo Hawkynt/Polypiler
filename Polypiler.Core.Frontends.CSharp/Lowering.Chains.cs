@@ -203,6 +203,7 @@ internal sealed partial class Lowering {
     MemberAccessExpressionSyntax member => [member.Expression],
     ElementAccessExpressionSyntax element => [element.Expression, .. element.ArgumentList.Arguments.Select(argument => argument.Expression)],
     PrefixUnaryExpressionSyntax indirection => [indirection.Operand],
+    InvocationExpressionSyntax place => place.ArgumentList.Arguments.Select(argument => argument.Expression), // Unsafe.Add(ref r, i)
     _ => []
   };
 
@@ -237,10 +238,13 @@ internal sealed partial class Lowering {
             ? this.IsFieldOfCursor(expression) && !effects.AnyField && !effects.Fields.Contains(symbol!)
             : !effects.Variables.Contains(variable);
 
-        return symbol is INamespaceOrTypeSymbol || (this.IsOwnField(expression, symbol) && !effects.AnyField && !effects.Fields.Contains(symbol!));
+        return symbol is INamespaceOrTypeSymbol || (this.IsOwnField(expression, symbol) && !(effects.AnyField && !IsKept(symbol)) && !effects.Fields.Contains(symbol!));
       default:
         return false;
     }
+
+    // Code that is called cannot give a read-only field of this object another value.
+    static bool IsKept(ISymbol? symbol) => symbol is IFieldSymbol { IsStatic: false, IsReadOnly: true } or IPropertySymbol { IsStatic: false, SetMethod: null };
 
     static bool IsWrapping(SyntaxKind kind) => kind is SyntaxKind.AddExpression or SyntaxKind.SubtractExpression or SyntaxKind.MultiplyExpression
       or SyntaxKind.LeftShiftExpression or SyntaxKind.RightShiftExpression or SyntaxKind.BitwiseAndExpression or SyntaxKind.BitwiseOrExpression;
@@ -258,7 +262,7 @@ internal sealed partial class Lowering {
 
   /// <summary>Whether C# takes the address of a target before it evaluates the value: the element of a span, and a field of a struct that is an element or lies in an object.</summary>
   private bool IsAddressed(ExpressionSyntax target) => target switch {
-    ElementAccessExpressionSyntax element => this.ViewType(model.GetTypeInfo(element.Expression).Type, element) is not null,
+    ElementAccessExpressionSyntax element => model.GetTypeInfo(element.Expression).Type is INamedTypeSymbol owner && ViewKind(owner) is not null,
     MemberAccessExpressionSyntax member => this.IsStructValue(member.Expression) && this.IsReached(member.Expression),
     _ => false
   };

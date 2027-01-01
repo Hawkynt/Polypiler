@@ -107,12 +107,19 @@ public sealed class JavaScriptGlobalImportTests {
   [TestCase("let s; export function f() { s = 'a'; return s.length; }", JavaScriptFrontend.Unsupported, "'a string in the variable s of the module without an initializer' is not supported yet")]
   [TestCase("let x; export function f() { return x; }", JavaScriptFrontend.ReadBeforeAssignment, "'x' may be read before it is assigned")]
   [TestCase("let x; let y = x; export function f() { return y; }", JavaScriptFrontend.ReadBeforeAssignment, "'x' may be read before it is assigned")]
-  [TestCase("let x = 1; export function f() { x = 1n; x = 'a'; return 0; }", JavaScriptFrontend.MixedKinds, "'x' holds both bigint and string")]
-  [TestCase("let s = 1n; let t = 1; export function f() { s = s + t; return 0; }", JavaScriptFrontend.Unsupported, "'+ on bigint and number' is not supported yet")]
+  [TestCase("let x = 1n; export function f() { x = [1]; return 0; }", JavaScriptFrontend.MixedKinds, "'x' holds both int32[] and bigint")]
+  [TestCase("let s = 1n; export function f(t) { s = s + t; return 0; }", JavaScriptFrontend.Unsupported, "'+ on bigint and number' is not supported yet")]
   public void Construct_IsRefused(string source, string code, string message) {
     var result = JavaScriptFrontend.Import("snippet.mjs", source);
     Assert.That(result.Module, Is.Null);
     Assert.That(result.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Message)), Has.Some.EqualTo((code, message)));
+  }
+
+  /// <summary>A variable of the module that a Number, a BigInt and a string reach is a variant that holds each, as node gives "1,1bigint,a" (#4184).</summary>
+  [Test]
+  public void ANumberABigIntAndAStringInAVariableOfTheModule_MakeItAVariant() {
+    var source = "let x = 1; function k() { x = 1n; return 0; } function h() { x = 'a'; return 0; } export function f() { const a = String(x); k(); const b = String(x) + typeof x; h(); return a + ',' + b + ',' + x; }";
+    Assert.That(Calls(source, "f"), Is.EqualTo(new[] { "1,1bigint,a" }));
   }
 
   /// <summary>A module without variables that functions use may do what it likes at its top level, as before.</summary>

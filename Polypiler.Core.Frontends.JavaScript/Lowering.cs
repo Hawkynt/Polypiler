@@ -114,7 +114,7 @@ internal sealed partial class Lowering(TypeInference types) {
         throw new Refusal(problem);
 
       foreach (var variable in model.Parameters.Concat(model.Locals))
-        this.CheckType(variable.Type, variable.Name, variable.Evidence ?? variable.Declaration, true);
+        this.CheckType(variable.Type, variable.Name, variable.Evidence ?? variable.Declaration, true, model.Parameters.Contains(variable) && !TypeInference.HoldsStoredKinds(variable));
 
       this.CheckType(model.Result, model.Candidate.Name, model.ResultEvidence ?? model.Candidate.Anchor);
       // A parameter has the type it is called with. Where the body assigns it something else, the body
@@ -197,15 +197,17 @@ internal sealed partial class Lowering(TypeInference types) {
 
   /// <summary>
   /// Refuses a place that values of two kinds reach; for a
-  /// variable also an Array the program stores values of two kinds into.
+  /// variable also an Array the program stores values of two kinds no variant holds, and for a parameter any such Array.
   /// </summary>
-  private void CheckType(JsType type, string name, Node evidence, bool variable = false) {
+  private void CheckType(JsType type, string name, Node evidence, bool variable = false, bool parameter = false) {
 
     if (type is { Kind: JsKind.Conflict, IsDynamic: false, IsBigOrNumber: false })
       throw this.Refuse(evidence, JavaScriptFrontend.MixedKindsDescriptor, $"'{name}' holds both {type.Kinds.First} and {type.Kinds.Second}");
 
-    // An Array the program stores values of two kinds into - new Array(n), then a string and a number (#1406).
-    if (variable && type is { Kind: JsKind.Array, Element: { Kind: JsKind.Conflict, IsBigOrNumber: false } })
+    // An Array the program stores values of two kinds into - new Array(n), then a string and a number (#1406) - unless a
+    // variant holds both, whose members and methods the elements then have (#4185). A parameter's Array is its caller's,
+    // whose elements the stores of the callee do not reach, so it stays refused, unless they were made variants there too (#4159).
+    if (variable && type is { Kind: JsKind.Array, Element: { Kind: JsKind.Conflict, IsBigOrNumber: false } } && (!type.Element.IsDynamic || parameter))
       throw this.Refuse(evidence, JavaScriptFrontend.MixedKindsDescriptor, $"the elements of '{name}' hold both {type.Element.Kinds.First} and {type.Element.Kinds.Second}");
 
     // An object literal that may be absent has no type of the IR: a struct is never null. A string only undefined reaches is a
@@ -610,7 +612,7 @@ internal sealed partial class Lowering(TypeInference types) {
 
     var before = this._assigned;
     var condition = loop.Test is null ? new IrConst(IrType.Bool, 1) : this.Condition(loop.Test);
-    var bounding = this.Bounding(loop);
+    var bounding = this.Bounding(loop) ?? this.BoundingField(loop);
     if (bounding is { } bound)
       this._inRange.Add(bound);
 
@@ -981,7 +983,9 @@ internal sealed partial class Lowering(TypeInference types) {
       }
 
       var value = links[^1].Right;
-      var held = this.Once(this.Expression(value), into);
+      // null takes the type of each place it goes to, as x = null does, so it is not held in a temporary of its own (#3711).
+      var lowered = this.Expression(value);
+      var held = lowered is IrNull { Type.Kind: IrTypeKind.Void } ? lowered : this.Once(lowered, into);
       Hold(value, held);
       for (var at = links.Count - 1; at >= 0; --at) {
         if (!this.ListEffect(links[at], into))
@@ -995,6 +999,21 @@ internal sealed partial class Lowering(TypeInference types) {
       foreach (var part in substituted)
         this._substitutes.Remove(part);
     }
+  }
+
+  /// <summary>
+  /// The stores of an assignment inside an expression whose value is <c>null</c> and has no type of its own (#3711):
+  /// <c>this.a = null</c>, or a link of a chain; <see langword="null"/> for any other expression. An assignment to a
+  /// variable outside a chain is not one: it yields the variable.
+  /// </summary>
+  private IrBlock? NullStores(Node node) {
+    if (this._substitutes.ContainsKey(node) || node is not AssignmentExpression assignment || !Binder.AssignsNull(node)
+        || assignment.Left is not MemberExpression && !this._model.NullLinks.Contains(node))
+      return null;
+
+    var into = new List<IrStmt>();
+    this.Effect(assignment, into);
+    return new IrBlock(into);
   }
 
   /// <summary>What a place evaluates before the value it takes: the object of a member, and the key of a computed one.</summary>
@@ -1134,7 +1153,12 @@ internal sealed partial class Lowering(TypeInference types) {
   /// store into that array does, which is the step of the IR.
   /// </summary>
   private void Step(UpdateExpression step, List<IrStmt> into) {
-    this.RefuseUnionStep(step);
+    // A step of a BigInt or a Number adds a one of the kind it holds (#4394).
+    if (types.Of(step.Argument).IsBigOrNumber) {
+      this.StepUnion(step, into, false);
+      return;
+    }
+
     if (this.ObjectStep(step, into))
       return;
 
@@ -1164,6 +1188,10 @@ internal sealed partial class Lowering(TypeInference types) {
       into.Add(Write(variable, this.StatedStep(step, read)));
       return;
     }
+
+    // A variant that may hold a BigInt steps by 1n where it holds one, which no helper of the table does yet (#4184).
+    if (types.Of(target).MayBeBig)
+      throw this.Unsupported(step, "a ++ or -- of a variant that may hold a BigInt");
 
     var op = step.Operator == Operator.Increment ? IrBinaryOp.Add : IrBinaryOp.Subtract;
     IrExpr one = read.Type.IsBigInt ? new IrBigConst(1) : new IrConst(IrType.F64, IrOperators.Bits(IrType.F64, 1));
@@ -1200,6 +1228,9 @@ internal sealed partial class Lowering(TypeInference types) {
       throw this.Unsupported(step, types.Text(step));
 
     var array = this.Array(element.Object);
+    if (array.Type.Element == IrType.Variant)
+      throw this.Unsupported(step, "a ++ or -- of an element of an Array of variants");
+
     var index = this.Index(element.Property);
     this.AccessesElements = true;
     return new IrStep(new IrArrayLoad(array, index), step.Operator == Operator.Increment, true, false);

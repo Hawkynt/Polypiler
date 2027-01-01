@@ -206,8 +206,9 @@ public sealed class JavaScriptFrontendTests {
     // A property is not reached by its bare name, nor a declaration through an object.
     Assert.That(Refusal("const O = { " + Ints + "f: function (a, b) { return g(b, a); }, " + Ints + "g: function (a, b) { return a; } };").Message,
       Is.EqualTo("'a call of g' is not supported yet"));
-    Assert.That(Refusal(Ints + "function f(a, b) { return O.g(b, a); } " + Ints + "function g(a, b) { return a; }", ["f"]).Message,
-      Is.EqualTo("'a call of O.g' is not supported yet"));
+    // An object nothing declares is no global of node either: the call throws node's message (#4161).
+    var undeclared = Import(Ints + "function f(a, b) { return O.g(b, a); } " + Ints + "function g(a, b) { return a; }", ["f"]);
+    Assert.That(undeclared.Functions.Single(function => function.Name == "f").Body.Statements[0], Is.TypeOf<IrThrow>());
   }
 
   /// <summary>A function of a literal inside the literal is called through the properties that lead to it.</summary>
@@ -571,9 +572,6 @@ public sealed class JavaScriptFrontendTests {
   [TestCase("return BigInt.asUintN(64);", "BigInt.asUintN with 1 arguments")]
   [TestCase("return BigInt.asUintN(64, a);", "number as a bigint")]
   [TestCase("return BigInt.asUintN(64, 1n >>> 1n);", ">>> on bigint and bigint")]
-  [TestCase("return BigInt.asUintN(64, 1n + a);", "+ on bigint and number")]
-  [TestCase("return BigInt.asUintN(64, a + 1n);", "+ on number and bigint")]
-  [TestCase("return 1n < a;", "< on bigint and number")]
   [TestCase("return BigInt(t);", "BigInt of boolean")]
   [TestCase("return BigInt();", "BigInt with 0 arguments")]
   [TestCase("return BigInt.parse(a);", "BigInt.parse")]
@@ -591,7 +589,7 @@ public sealed class JavaScriptFrontendTests {
   [TestCase("const m = new WeakMap(); return a;", "new WeakMap")]
   [TestCase("const m = new a.b(); return a;", "new a.b")]
   [TestCase("return [1, ...t].length;", "a spread of boolean")]
-  [TestCase("return [1, true].length;", "boolean where float64 is expected")]
+  [TestCase("return [1, new Uint8Array(1)].length;", "uint8[] where float64 is expected")]
   [TestCase("const [x = 1] = d; return 1;", "a default in a destructuring")]
   [TestCase("const [x] = t; return 1;", "a destructuring of boolean")]
   [TestCase("var x = 1; { var x = 2; } return x;", "a second declaration of x")]

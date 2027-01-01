@@ -93,6 +93,14 @@ public static partial class RustEmitter {
 
     private static bool IsBitwise(string op) => op is "<<" or ">>" or "&" or "^" or "|";
 
+    /// <summary>Whether a value is a constant with every bit of an integer type's width set: -1 of a signed type, the largest value of an unsigned one.</summary>
+    private static bool AllOnes(IrExpr value, IrType type) {
+      if (value is not IrConst constant || type.Bits == 0)
+        return false;
+      var mask = type.Bits == 64 ? ulong.MaxValue : (1UL << type.Bits) - 1;
+      return ((ulong)constant.Value & mask) == mask;
+    }
+
     private static bool IsLogical(string op) => op is "&&" or "||";
 
     private static bool IsComparison(string op) => RustPrinter.Precedence(op) == 5;
@@ -326,6 +334,15 @@ public static partial class RustEmitter {
           return (right.Value != 0) == (binary.Op == IrBinaryOp.Equal) ? this.Expression(binary.Left) : this.Not(binary.Left);
         if (binary.Left is IrConst left)
           return (left.Value != 0) == (binary.Op == IrBinaryOp.Equal) ? this.Expression(binary.Right) : this.Not(binary.Right);
+      }
+
+      // A mask with every bit of the operand's width set is the other operand (clippy's identity_op): OpCodes.ToQWord's
+      // x & 0xFFFFFFFFFFFFFFFFn once x is a u64.
+      if (binary.Op == IrBinaryOp.And && operandType.IsInteger && !operandType.IsEnum) {
+        if (AllOnes(binary.Right, operandType))
+          return this.Expression(binary.Left);
+        if (AllOnes(binary.Left, operandType))
+          return this.Expression(binary.Right);
       }
 
       // The bitwise operators of an enum work on its integer; equality is the newtype's own.

@@ -126,7 +126,7 @@ public sealed class CSharpAddRangeTests {
   [TestCase("l.AddRange(a.Select(x => x + 1));", "List<int>.AddRange of IEnumerable<int>"), TestCase("new List<char>().AddRange(\"ab\");", "List<char>.AddRange of string"), TestCase("l.AddRange(new HashSet<int>());", "List<int>.AddRange of HashSet<int>")]
   [TestCase("new List<object>().AddRange(new string[1]);", "object"), TestCase("l.AddRange([.. a, 1]);", "a spread in a collection expression"), TestCase("l.AddRange(collection: a);", "List<int>.AddRange"), TestCase("l.AddRange(1, 2);", "List<int>.AddRange")]
   [TestCase("l.AddRange(3);", "List<int>.AddRange of int"), TestCase("l.InsertRange(0, a);", "List<int>.InsertRange")]
-  [TestCase("new List<Box>().AddRange(new More[] { new More() });", "List<Box>.AddRange of More[]"), TestCase("new List<Box>().AddRange(new More[1]);", "More[]"), TestCase("l.AddRange(null);", "")]
+  [TestCase("new List<Box>().AddRange(new More[] { new More() });", "List<Box>.AddRange of More[]"), TestCase("new List<Box>().AddRange(new More[1]);", "new More[1], an array of objects without its elements"), TestCase("l.AddRange(null);", "")]
   public void OtherForms_AreRefusedByName(string body, string message) {
     var result = CSharpFrontend.Import("Snippet.cs", Source(body));
     Assert.That(result.Module, Is.Null);

@@ -144,11 +144,11 @@ public sealed class JvmEcmaTextTests {
     Assert.That(output, Is.EqualTo("20000 fe3d4aa5"));
   }
 
-  /// <summary><c>toFixed</c>, test design 10: two calls share one helper, which brings the text of a large number.</summary>
+  /// <summary><c>toFixed</c>, test design 10: two calls share one helper, which brings the text of a large number and its shortest digits.</summary>
   [Test]
   public void FixedEcma_CalledTwice_HasOneHelper()
     => Assert.That(Lines(JvmProfile.Default, FixedModule(1, 2), ["java.util.Arrays.stream(Ecma.class.getDeclaredMethods()).map(m -> m.getName()).filter(m -> m.startsWith(\"$\")).sorted().toList()"]),
-      Is.EqualTo("[$fixedEcma, $formatEcma]"));
+      Is.EqualTo("[$fixedEcma, $formatEcma, $shortest]"));
 
   /// <summary>A text, a radix (<see langword="null"/> for none) and what node 22 gives, as Java prints the double.</summary>
   private static readonly (string Text, int? Radix, string Value)[] _parses = [

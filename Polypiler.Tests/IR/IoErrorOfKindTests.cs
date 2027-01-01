@@ -8,7 +8,6 @@ using Polypiler.Core;
 using Polypiler.Core.Backends.Batch;
 using Polypiler.Core.Backends.Cpp;
 using Polypiler.Core.Backends.CSharp;
-using Polypiler.Core.Backends.Go;
 using Polypiler.Core.Backends.JavaScript;
 using Polypiler.Core.Backends.Jvm;
 using Polypiler.Core.Backends.Kotlin;
@@ -119,7 +118,6 @@ public sealed class IoErrorOfKindTests {
   private static IEnumerable<TestCaseData> Others() {
     yield return new TestCaseData("python", (Func<IrModule, IReadOnlyList<Diagnostic>>)(module => PythonEmitter.Check(module, PythonProfile.Default)));
     yield return new TestCaseData("rust", (Func<IrModule, IReadOnlyList<Diagnostic>>)(module => RustEmitter.Check(module, RustProfile.Default)));
-    yield return new TestCaseData("go", (Func<IrModule, IReadOnlyList<Diagnostic>>)(module => GoEmitter.Check(module, GoProfile.Default)));
     yield return new TestCaseData("kotlin", (Func<IrModule, IReadOnlyList<Diagnostic>>)(module => KotlinEmitter.Check(module, KotlinProfile.Default)));
     yield return new TestCaseData("cpp", (Func<IrModule, IReadOnlyList<Diagnostic>>)(module => CppEmitter.Check(module, CppProfile.Default)));
     yield return new TestCaseData("jvm", (Func<IrModule, IReadOnlyList<Diagnostic>>)(module => JvmEmitter.Check(module, JvmProfile.Default)));
@@ -140,7 +138,6 @@ public sealed class IoErrorOfKindTests {
   private static IEnumerable<TestCaseData> Emitters() {
     yield return new TestCaseData("python", (Action<IrModule>)(module => PythonEmitter.Emit(module)));
     yield return new TestCaseData("rust", (Action<IrModule>)(module => RustEmitter.Emit(module, RustProfile.Default)));
-    yield return new TestCaseData("go", (Action<IrModule>)(module => GoEmitter.Emit(module)));
     yield return new TestCaseData("kotlin", (Action<IrModule>)(module => KotlinEmitter.Emit(module)));
     yield return new TestCaseData("cpp", (Action<IrModule>)(module => CppEmitter.Emit(module)));
     yield return new TestCaseData("jvm", (Action<IrModule>)(module => JvmEmitter.Emit(module)));

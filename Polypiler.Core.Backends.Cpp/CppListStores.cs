@@ -528,6 +528,8 @@ internal sealed partial class CppListStores {
         this.Note(load.Array, load.Index, true, state);
       else if (expression is IrCollection { Op: IrCollectionOp.ListGet or IrCollectionOp.ListSet, Arguments: var element })
         this.Note(element[0], element[1], element.Skip(2).All(value => this.ChangesOf(value).IsNone), state);
+      else if (expression is IrIntrinsic { Op: IrIntrinsicOp.LoadLittle or IrIntrinsicOp.LoadBig } word)
+        this.NoteWord(word, state);
     } else if (expression is IrCollection { Op: IrCollectionOp.ListGet } || (expression is IrCollection { Op: IrCollectionOp.ListSet } && this.ChangesOf(operands[2]).IsNone))
       this.Know(operands[0], operands[1], state);
 

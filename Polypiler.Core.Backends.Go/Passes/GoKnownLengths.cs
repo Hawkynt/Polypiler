@@ -289,6 +289,12 @@ public sealed partial class GoKnownLengths {
     /// <summary>The lengths a statement changes while it reads them, so that nothing is known of them inside it.</summary>
     private IReadOnlySet<IrLocal> _open = new HashSet<IrLocal>();
 
+    /// <summary>The first lengths of the lists that only get longer, which they always have at least.</summary>
+    private readonly Dictionary<Place, IrLocal> _floors = [];
+
+    /// <summary>The places with a first length that are there where the walk stands.</summary>
+    private readonly List<Place> _standing = [];
+
     /// <summary>The lengths of the parameters at the start.</summary>
     private readonly List<(Place Place, ValueRange Length)> _given;
     private RangeAnalysis _ranges = null!;
@@ -299,6 +305,10 @@ public sealed partial class GoKnownLengths {
       (this._owner, this._function) = (owner, function);
       foreach (var place in places)
         this._places.TryAdd(place, new IrLocal($"len {this._places.Count} {place.Local.Name}", IrType.I32));
+
+      var growing = owner.GrowingOf(function);
+      foreach (var place in this._places.Keys.Where(place => place.Field is null && growing.Contains(place.Local)))
+        this._floors.Add(place, new IrLocal($"first {this._floors.Count} {place.Local.Name}", IrType.I32));
 
       this._given = [.. function.Parameters.Select((parameter, index) => (Place: new Place(parameter, null), index)).Where(pair => this._places.ContainsKey(pair.Place)).Select(pair => (pair.Place, this.Within(pair.Place, owner.Given(function, pair.index))))];
       this.Prepare();
@@ -311,7 +321,7 @@ public sealed partial class GoKnownLengths {
       var given = this._given.Where(pair => this._places.ContainsKey(pair.Place)).Select(pair => (IrStmt)new IrDeclare(this._places[pair.Place], Between(pair.Length)));
       var fields = this._places.Where(pair => pair.Key.Field is not null).Select(pair => (IrStmt)new IrDeclare(pair.Value, this.Any(pair.Key)));
       var body = new IrBlock([.. given, .. fields, this.Of(this._function.Body)]);
-      var shadow = this._function with { Body = body, Locals = [.. this._function.Locals, .. this._places.Values] };
+      var shadow = this._function with { Body = body, Locals = [.. this._function.Locals, .. this._places.Values, .. this._floors.Values] };
       (this._ranges, this._relations) = (new RangeAnalysis(shadow, Budget), new RelationalAnalysis(shadow, Budget));
     }
 
@@ -385,6 +395,8 @@ public sealed partial class GoKnownLengths {
         foreach (var place in loose)
           this._places.Remove(place);
 
+        this._floors.Clear();
+
         this.Prepare();
         return this.Ask(question, point, fallback);
       }
@@ -415,12 +427,15 @@ public sealed partial class GoKnownLengths {
 
     private IrBlock Of(IrBlock block, IReadOnlySet<IrLocal>? changed = null) {
       // No execution comes here: nothing in it changes a length, and what follows need not hold behind it.
-      if (this._owner._unreached.Contains(block))
+      var isReached = !this._owner._unreached.Contains(block);
+      if (!isReached)
         changed = null;
 
       var output = new List<IrStmt>(changed is null ? [] : this.Forget(changed));
+      output.AddRange(this.Standing());
       output.AddRange(this._owner._filled[block].Select(holds => Behind(this.Of(holds))));
 
+      var outside = this._standing.Count;
       var places = new List<(int Index, IReadOnlySet<IrLocal> Open)>();
       foreach (var statement in block.Statements) {
         var open = this.OpenBy(statement);
@@ -432,11 +447,16 @@ public sealed partial class GoKnownLengths {
         output.AddRange(this.Forget(open));
         output.AddRange(this.Statements(statement, open));
         output.AddRange(this.Forget(open));
-        if (grown is not null)
+        // The relational analysis takes any assignment in a loop for one that happens.
+        if (grown is not null && isReached)
           output.AddRange([new IrAssign(grown, new IrBinary(IrBinaryOp.Add, new IrLocalRef(grown), new IrConst(IrType.I32, 1))), Behind(new IrBinary(IrBinaryOp.Greater, new IrLocalRef(grown), new IrConst(IrType.I32, 0)))]);
+        if (open.Count > 0 || grown is not null || IrTree.Blocks(statement).Count > 0)
+          output.AddRange(this.Standing());
       }
 
-      if (this._owner._unreached.Contains(block))
+      this._standing.RemoveRange(outside, this._standing.Count - outside);
+
+      if (!isReached)
         output.Add(new IrReturn(null));
 
       var shadow = new IrBlock(output);
@@ -445,6 +465,9 @@ public sealed partial class GoKnownLengths {
 
       return shadow;
     }
+
+    /// <summary>That each list that only gets longer has as many elements as at its start.</summary>
+    private IEnumerable<IrStmt> Standing() => this._standing.Select(place => Behind(new IrBinary(IrBinaryOp.GreaterOrEqual, new IrLocalRef(this._places[place]), new IrLocalRef(this._floors[place]))));
 
     /// <summary>The length of the list a statement puts one element into, which nothing else in it changes.</summary>
     private IrLocal? Grown(IrStmt statement)
@@ -471,11 +494,25 @@ public sealed partial class GoKnownLengths {
       List<IrStmt> output = isBefore ? [.. (statement is IrStore store ? expressions.SelectMany(this.Shown).Append(this.Inside(store.Array, store.Index)) : expressions.SelectMany(this.Shown)).OfType<IrExpr>().Distinct().Select(Behind)] : [];
       var target = statement switch { IrDeclare declaration => new(declaration.Local, null), IrAssign assignment => new(assignment.Local, null), IrFieldStore field => PlaceOf(new IrFieldLoad(field.Target, field.Field)), _ => (Place?)null };
       if (target is { } place && this._places.TryGetValue(place, out var length)) {
-        var value = isBefore && expressions.Count > 0 && this.Length(expressions[^1]) is { } known ? known : this.Any(place);
+        var made = isBefore && expressions.Count > 0 ? this._owner.SizeOf(expressions[^1]) : null;
+        var value = isBefore && expressions.Count > 0 && this.Length(expressions[^1]) is { } known ? known : made is null ? this.Any(place) : Between(new(0, int.MaxValue));
         if (!isBefore)
           output.AddRange(expressions.Select(expression => new IrExprStmt(this.Of(expression))));
 
-        output.Add(statement is IrDeclare ? new IrDeclare(length, value) : new IrAssign(length, value));
+        var first = this._floors.GetValueOrDefault(place, length);
+        output.Add(statement is IrDeclare ? new IrDeclare(first, value) : new IrAssign(first, value));
+        // An array of fewer than 0 elements traps where it is made.
+        if (value is not IrConst && (made is not null || expressions is [.., IrNewArray or IrCollection { Op: IrCollectionOp.ListFromArray or IrCollectionOp.ListCopyToArray }]))
+          output.Add(Behind(IsThere(new IrLocalRef(first))));
+        if (made is { IsExact: false })
+          output.Add(Behind(Compared(IrBinaryOp.GreaterOrEqual, first, this.Of(made.Length))));
+        else if (value.Type == IrType.U32)
+          output.Add(Behind(Compared(IrBinaryOp.Equal, first, value)));
+        if (first != length) {
+          output.Add(statement is IrDeclare ? new IrDeclare(length, new IrLocalRef(first)) : new IrAssign(length, new IrLocalRef(first)));
+          if (!this._standing.Contains(place))
+            this._standing.Add(place);
+        }
       } else {
         List<IrExpr> written = [.. expressions.Select(this.Of)];
         output.Add(IrTree.With(statement, written, [.. IrTree.Blocks(statement).Select(block => this.Of(block, open))]));
@@ -538,7 +575,8 @@ public sealed partial class GoKnownLengths {
         return this.Length(array) ?? Between(new(0, int.MaxValue));
 
       var operands = IrTree.Operands(expression);
-      return operands.Count == 0 ? expression : IrTree.With(expression, [.. operands.Select(this.Of)]);
+      var written = operands.Count == 0 ? expression : IrTree.With(expression, [.. operands.Select(this.Of)]);
+      return written is IrConvert { Type: { IsInteger: true, IsSigned: true, Bits: var bits }, Operand: { Type: { IsInteger: true, IsSigned: false } from } and not IrConst } widened && from.Bits < bits ? Signed(widened) : written;
     }
 
     /// <summary>The length of an array or a list as an integer of the shadow, -1 for <c>null</c>; <see langword="null"/> where nothing is known.</summary>
@@ -550,8 +588,18 @@ public sealed partial class GoKnownLengths {
       IrCollection { Op: IrCollectionOp.ListOf } written => new IrConst(IrType.I32, written.Arguments.Count),
       IrCollection { Op: IrCollectionOp.ListFromArray or IrCollectionOp.ListCopyToArray, Arguments: [var source] } => this.Length(source),
       IrConditional choice when this.Length(choice.WhenTrue) is { } first && this.Length(choice.WhenFalse) is { } second => new IrConditional(this.Of(choice.Condition), first, second),
-      _ => this._owner.Exact(array) is { } exact ? new IrConst(IrType.I32, exact) : null
+      _ => this._owner.Exact(array) is { } exact ? new IrConst(IrType.I32, exact) : this._owner.SizeOf(array) is { IsExact: true } size ? this.Of(size.Length) : null
     };
+
+    /// <summary>A length compared with the number something was made as long as. A number without a sign is one of 64 bits with one.</summary>
+    private static IrBinary Compared(IrBinaryOp op, IrLocal length, IrExpr number)
+      => number.Type == IrType.U32 ? new(op, new IrConvert(IrType.I64, new IrLocalRef(length)), Signed(new IrConvert(IrType.I64, number))) : new(op, new IrLocalRef(length), number);
+
+    /// <summary>
+    /// A number without a sign, made wider, as a value of its own. The relational analysis reads it as one without a sign
+    /// and relates it to none that has one, though both are the same number.
+    /// </summary>
+    private static IrBinary Signed(IrConvert widened) => new(IrBinaryOp.Multiply, widened, new IrConst(widened.Type, 1));
 
     /// <summary>Any length a place may have.</summary>
     private IrExpr Any(Place place) => Between(this.Within(place, _lengths));

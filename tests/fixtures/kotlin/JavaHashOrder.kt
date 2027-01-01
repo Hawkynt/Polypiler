@@ -147,3 +147,31 @@ fun updates(a: Int): String {
     for ((k, v) in m) text += "$k=$v,"
     return text
 }
+
+data class Spot(val x: Int, val label: String, val wide: Long)
+
+// Keys of a pair and of a data class of an Int, a String and a Long (#2817): the Java hash 31 * h + hash(property).
+fun valueKeys(a: Int): String {
+    val pairs = HashSet<Pair<Int, Int>>()
+    for (i in 0 until 20) pairs.add((a + i % 7) to (i * a % 5))
+    val spots = HashMap<Spot, Int>()
+    for (i in 0 until 14) spots[Spot(i - a, "s${i % 4}", a.toLong() * 1000003L + i)] = i
+    var text = ""
+    for (p in pairs) text += "${p.first}:${p.second},"
+    text += "|"
+    for (s in spots.keys) text += "${s.x}${s.label}=${spots[s]},"
+    return text
+}
+
+data class Mark(val at: Double, val scale: Float?, val tag: Char, val note: String?)
+
+// Keys of a data class of a Double, a nullable Float, a Char and a nullable String (#2817): the canonical bits of the numbers, -0.0 apart from 0.0.
+fun floatKeys(a: Int): String {
+    val marks = HashMap<Mark, Int>()
+    for (i in 0 until 15) marks[Mark((i - 7) * 0.5 + a, if (i % 4 == 0) null else i * 0.125f, 'a' + i % 4, if (i % 3 == 0) null else "n$a")] = i
+    marks[Mark(-0.0, null, 'a', null)] = 90
+    marks[Mark(0.0, null, 'a', null)] = 91
+    var text = ""
+    for (m in marks.keys) text += "${marks[m]},"
+    return text
+}

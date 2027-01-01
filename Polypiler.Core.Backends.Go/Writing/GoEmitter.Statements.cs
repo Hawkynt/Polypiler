@@ -59,6 +59,7 @@ public static partial class GoEmitter {
       this._indexes.Clear();
       this._remainders.Clear();
       this._ascii = function is null ? GoAsciiTexts.None : GoAsciiTexts.Of(function);
+      this._units = function is null ? [] : UnitsOf(function);
       this._scopes.Clear();
       this._prelude = [];
       this._result = function is null ? IrType.Void : this.ResultType(function);
@@ -107,19 +108,41 @@ public static partial class GoEmitter {
           this._referenced.Add(this._globals[assignment.Global]);
 
       this._made.UnionWith(GoNullness.MadeLists(function));
-      this._private.UnionWith(GoPrivateLists.Appends(function));
+      this._private.UnionWith(this._handed.Appends(function));
       this._slices.UnionWith(GoSliceLists.Variables(function));
       this._handedOver.UnionWith(GoSliceLists.Returned(function, this._slices));
       foreach (var (conversion, number) in GoExactIndexes.Conversions(function))
         this._exact[conversion] = number;
 
       this.FindIndexes(function.Body);
+      this._stepped.UnionWith(Stepped(function));
 
       foreach (var node in IrTree.Nodes(function.Body))
         if (node is IrLocalRef reference)
           this._read.Add(reference.Local);
         else if (node is IrLambda lambda)
           this._shared.UnionWith(lambda.Captures.Where(local => Writes(lambda.Body, local)));
+
+      this.LeaveOutCopies(function);
+    }
+
+    /// <summary>A variable read for no other than one nothing reads is one nothing reads as well (#4434): <c>k := m</c> is not written, and Go refuses <c>m</c> then.</summary>
+    private void LeaveOutCopies(IrFunction function) {
+      var copies = IrTreeStatements(function.Body).Select(statement => statement switch {
+        IrDeclare { Local: var local, Initializer: IrLocalRef read } => (Copy: local, Source: read.Local),
+        IrAssign { Local: var local, Value: IrLocalRef read } => (Copy: local, Source: read.Local),
+        _ => default
+      }).Where(pair => pair.Copy is not null).ToList();
+      if (copies.TrueForAll(pair => this._read.Contains(pair.Copy)))
+        return;
+
+      var reads = IrTree.Nodes(function.Body).OfType<IrLocalRef>().CountBy(read => read.Local).ToDictionary();
+      while (copies.FindIndex(pair => !this._read.Contains(pair.Copy)) is >= 0 and var index) {
+        var source = copies[index].Source;
+        copies.RemoveAt(index);
+        if (--reads[source] == 0)
+          this._read.Remove(source);
+      }
     }
 
     /// <summary>The Go name of a parameter or local, the same for the whole function, no name of the package and no other local's.</summary>
@@ -143,7 +166,7 @@ public static partial class GoEmitter {
 
     /// <summary>Whether a local may not take a name.</summary>
     private bool Taken(string candidate)
-      => this._localNames.Contains(candidate) || this._referenced.Contains(candidate) || GoNaming.Keywords.Contains(candidate) || GoNaming.Reserved.Contains(candidate) || candidate == package;
+      => this._localNames.Contains(candidate) || this._referenced.Contains(candidate) || GoNaming.Keywords.Contains(candidate) || GoNaming.Reserved.Contains(candidate) || (this._hasStreams && candidate == StreamPackage) || candidate == package;
 
     /// <summary>A name for a value the writer keeps itself.</summary>
     private string Temporary() {
@@ -407,7 +430,7 @@ public static partial class GoEmitter {
       if (this._slices.Contains(local))
         return [new GoAssign([Name(name)], ":=", [this.MadeItems((IrCollection)given)])];
 
-      var initializer = this.As(given, this.PlaceType(local));
+      var initializer = this.As(this.Opened(local, given), this.PlaceType(local));
 
       if (initializer is IrConditional choice && !this.IsLookup(choice)) {
         // The variable is zero as it is declared: only the other arm assigns it.
@@ -452,7 +475,7 @@ public static partial class GoEmitter {
       if (!this._read.Contains(local))
         return this.Effect(value);
 
-      value = this.As(value, this.PlaceType(local));
+      value = this.As(this.Opened(local, value), this.PlaceType(local));
       var target = Name(this.LocalName(local));
       if (value is IrConditional choice && !this.IsLookup(choice)) {
         var written = this.AssignChoice(target, choice, this.PlaceType(local)).ToList();
@@ -570,7 +593,7 @@ public static partial class GoEmitter {
           return (operands[0], operands[1]);
         }
         case IrArrayLoad element when IsSlice(element.Array.Type): {
-          var operands = this.Operands(element.Array, this.Unclamped(element.Index), value);
+          var operands = this.Indexed(element.Array, this.Unclamped(element.Index), value);
           return (this.ElementAt(operands[0], operands[1]) with { Type = element.Type }, operands[2]);
         }
         case IrFieldLoad load: {
@@ -606,7 +629,7 @@ public static partial class GoEmitter {
         return [new GoAssign([place], op + "=", [this.Expression(binary.Right)])];
       }
 
-      var operands = this.Operands(store.Array, this.Unclamped(store.Index), this.As(store.Value, this.ArrayType(store.Array).Element!));
+      var operands = this.Indexed(store.Array, this.Unclamped(store.Index), this.As(store.Value, this.ArrayType(store.Array).Element!));
       return [new GoAssign([this.ElementAt(operands[0], operands[1])], "=", [operands[2]])];
     }
 
@@ -623,13 +646,15 @@ public static partial class GoEmitter {
         }
         case IrCall { Function: var called } call when !this._functions.ContainsKey(called) && IrExceptionClass.ConstructorOf(called) is { } library:
           return this.Initialized(call, library);
-        case IrCall or IrMethodCall or IrInvoke or IrThrowExpression:
-        case IrIntrinsic change when ChangesElements(change):
+        case IrCall or IrMethodCall or IrInvoke or IrThrowExpression or IrCursor { Op: IrCursorOp.MoveNext }:
+        case IrIntrinsic change when ChangesElements(change) || IsStreamCall(change):
           return [new GoExprStmt(this.Expression(expression))];
         case IrConst or IrStrConst or IrConstRef or IrLocalRef or IrGlobalRef or IrRefLoad:
           return [];
         case IrConditional choice:
           return this.EffectOf(choice);
+        case IrIntrinsic { Op: IrIntrinsicOp.StreamRestrict } restricted:
+          return this.Effect(restricted.Arguments[0]);
         case IrCollection operation when (this.MapChange(operation) ?? this.ListChange(operation)) is { } change:
           return change;
         case IrHost operation when this.HostChange(operation) is { } change:

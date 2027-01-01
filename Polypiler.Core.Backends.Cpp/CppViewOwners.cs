@@ -546,11 +546,11 @@ internal sealed class CppViewOwners {
   /// function - writes what keeps them. A new array lasts as long as the call in C++ as well.
   /// </summary>
   private IrExpr Lending(IrExpr call) {
-    if (call is not (IrCall or IrMethodCall or IrNew or IrInvoke) || !IrTree.Operands(call).Any(argument => IsHolder(argument.Type)))
+    if (call is not (IrCall or IrMethodCall or IrNew or IrInvoke) || !IrTree.Operands(call).Any(argument => Viewed(argument) is not null))
       return call;
 
     var written = this._writes.Of([new IrExprStmt(call)]);
-    if (IrTree.Operands(call).Where(argument => IsHolder(argument.Type)).SelectMany(this.Calls).Any(made => written.Overlaps(this._lasting.Read(made))))
+    if (IrTree.Operands(call).Select(Viewed).OfType<IrExpr>().SelectMany(this.Calls).Any(made => written.Overlaps(this._lasting.Read(made))))
       this._refuse(Replaced);
 
     var before = this._lent.Count;
@@ -565,9 +565,16 @@ internal sealed class CppViewOwners {
     }
 
     var operands = IrTree.Operands(call);
-    var lent = operands.Select(argument => IsHolder(argument.Type) ? this.Owned(argument, Held) : argument).ToList();
+    var lent = operands.Select(argument => Viewed(argument) is { } view ? Over(argument, this.Owned(view, Held)) : argument).ToList();
     return this._lent.Count == before ? call : IrTree.With(call, lent);
   }
+
+  /// <summary>The view an argument is, or the one whose element it passes by reference (#4504); <see langword="null"/> for any other.</summary>
+  private static IrExpr? Viewed(IrExpr argument) => (argument is IrRef { Place: var place } ? CppReferences.Holder(place) : argument) is { } value && IsHolder(value.Type) ? value : null;
+
+  /// <summary>An argument whose view, <see cref="Viewed"/>, is another expression.</summary>
+  private static IrExpr Over(IrExpr argument, IrExpr view) => argument is IrRef { Place: var place } reference
+    ? reference with { Place = CppReferences.With(place, [view, .. CppReferences.Parts(place).Skip(1)]) } : view;
 
   /// <summary>Whether an array is read from where something else may be put, rather than made.</summary>
   private static bool IsPlace(IrExpr array) => array switch {

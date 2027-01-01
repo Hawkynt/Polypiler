@@ -43,4 +43,22 @@ public sealed class KotlinMapNotNullSafeTests {
   [TestCase(Plain, 3, "2")]
   public void MapNotNullOfASafeCall_DropsTheNulls(string source, int a, string expected)
     => Assert.That(Run(source, a), Is.EqualTo(expected));
+
+  private const string Shapes = "open class Base(val b: Int)\nclass Sub(b: Int, val s: String) : Base(b)\nfun all(a: Int): List<Base> = listOf(Base(a), Sub(a, \"x\"), Base(3))\n";
+
+  /// <summary>A lambda whose value is a safe cast, or a cast to a nullable type, is nullable too (#2746).</summary>
+  [TestCase("fun f(a: Int): String = all(a).mapNotNull { it as? Sub }.joinToString(\",\") { it.s + it.b }", "x5")]
+  [TestCase("fun f(a: Int): String = all(a)[0].let { it as? Sub }?.s ?: \"none\"", "none")]
+  [TestCase("fun f(a: Int): String = all(a)[1].let { it as? Sub }?.s ?: \"none\"", "x")]
+  [TestCase("fun g(b: Base): Sub? = b.let { it as Sub? }\nfun f(a: Int): String = g(all(a)[1])?.s ?: \"none\"", "x")]
+  [TestCase("fun f(a: Int): String = all(a).filter { it is Sub }.map { it as Sub }.joinToString(\",\") { it.s }", "x")]
+  public void ALambdaOfASafeCast_KeepsItsNull(string source, string expected)
+    => Assert.That(Run(Shapes + source, 5), Is.EqualTo(expected));
+
+  /// <summary><c>map</c> keeps the nulls of a safe cast, and a list of nullable elements is refused by name (#2746), not a trap when it runs.</summary>
+  [Test]
+  public void AMapOfASafeCast_IsRefusedByName()
+    => Assert.That(string.Join("\n", KotlinFrontend.Import("Snippet.kt", Classes + Shapes + "fun f(a: Int): Int = all(a).map { it as? Sub }.size").Diagnostics),
+      Does.Contain("a List<Sub?> of nullable elements is outside the imported subset"));
+
 }

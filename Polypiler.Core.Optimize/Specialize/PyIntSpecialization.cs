@@ -140,8 +140,8 @@ public static class PyIntSpecialization {
     /// <summary>
     /// The variables written otherwise than by a declaration or an assignment of the function - a binding
     /// expression, the element or value of a loop over a collection or a sequence, an assignment in a
-    /// lambda that captures them, a reference or a variable bound to one (ADR 0013) - whose writes no range of
-    /// <see cref="Definitions"/> follows: each may hold any value.
+    /// lambda that captures them, a reference or a variable bound to one (ADR 0013), a statement of a block value (#4394) - whose
+    /// writes no range of <see cref="Definitions"/> follows: each may hold any value.
     /// </summary>
     private readonly HashSet<IrLocal> _opaque = Opaque(function);
 
@@ -162,6 +162,8 @@ public static class PyIntSpecialization {
       }).ToHashSet();
       // A reference, and a variable one is bound to, keeps its type: the binding needs the type of the reference.
       pinned.UnionWith(this._bound);
+      // The statements of a block value are not rewritten, so what they name keeps its type (#4394).
+      pinned.UnionWith(IrBlockValues.Named(function.Body));
       foreach (var local in function.Locals.Where(local => local.Type.IsBigInt && !pinned.Contains(local))) {
         var range = this._ranges.GetValueOrDefault(local, Range.Unbounded);
         if (TypeFor(range) is { } type) {
@@ -240,6 +242,7 @@ public static class PyIntSpecialization {
     private static HashSet<IrLocal> Opaque(IrFunction function) {
       var opaque = IrPassSupport.Nodes(function.Body).OfType<IrBind>().Select(bind => bind.Local).ToHashSet();
       opaque.UnionWith(IrReferences.Bound(function));
+      opaque.UnionWith(IrBlockValues.Named(function.Body));
       foreach (var statement in IrPassSupport.Statements(function.Body))
         if (statement is IrForEachCollection collection)
           opaque.UnionWith(new[] { collection.Element, collection.Value }.OfType<IrLocal>());

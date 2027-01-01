@@ -187,7 +187,8 @@ public static partial class CppEmitter {
 
     /// <summary>
     /// A call with its arguments: a value that ends with the expression and that the function writes into is
-    /// kept in a variable for the time of the call.
+    /// kept in a variable for the time of the call, or, where the function returns a view of it, for the time of
+    /// the expression that reads the view (#4695).
     /// </summary>
     /// <param name="function">The function of the IR that is called.</param>
     /// <param name="first">The number of its parameters that stand in front of the arguments.</param>
@@ -211,6 +212,12 @@ public static partial class CppEmitter {
         passed[index] = isReference && !isKept ? this.EmitReference(arguments[index], function) : this.TableOf(arguments[index]) is { } table ? this.EmitAlone(table) : this.ShownBy(arguments[index], function, index + first) is { } shown ? CppText.Alone(this.EmitHeld(shown)) : isMade || isKept ? this.EmitAlone(arguments[index]) : this.EmitGiven(arguments[index]);
         if (!isKept)
           continue;
+
+        if (result.IsView) {
+          this.UseHelper(CppHelpers.Kept);
+          passed[index] = $"{CppHelpers.Kept}({passed[index]})";
+          continue;
+        }
 
         var variable = this.Temp("ply_arg");
         kept.Append("auto ").Append(variable).Append(" = ").Append(passed[index]).Append("; ");

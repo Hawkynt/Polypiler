@@ -351,6 +351,18 @@ public sealed class UnionTests {
   public void AnArrayOfAUnion_IsStorable()
     => Assert.That(IrType.Array(IrType.Union(IrType.BigInt, IrType.F64)).IsStorable, Is.True);
 
+  /// <summary>A field of a class holds a union (#4394); a struct, which the targets compare field by field, does not.</summary>
+  [Test]
+  public void AFieldOfAClass_HoldsAUnion_AndOneOfAStructDoesNot() {
+    IrField[] fields = [new IrField("v", IrType.Union(IrType.BigInt, IrType.F64), false)];
+    var holder = new IrClassType("Holder");
+    holder.Inherit(null, []);
+    holder.Define(fields);
+    holder.DefineMembers([], [], [], []);
+    Assert.That(Problems(Module(IrType.Void, [], []) with { Types = [holder] }), Is.Empty);
+    Assert.That(Problems(Module(IrType.Void, [], []) with { Types = [new IrStructType("Value", fields)] }), Has.Some.EndsWith("the field 'v' has the type union<bigint, f64>"));
+  }
+
   /// <summary>A union is named where it is held, and once: by an array, a map, an optional array, a signature, a field, another union's member (#3015).</summary>
   [Test]
   public void TheUnionsOfAModule_AreNamedWhereverATypeHoldsThem_InTheOrderOfFirstUse() {

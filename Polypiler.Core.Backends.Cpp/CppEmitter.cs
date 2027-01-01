@@ -72,6 +72,12 @@ public static partial class CppEmitter {
   /// <summary>The part of O0001 the legalization runs last (#4469): the clamps of a slice that do nothing (<see cref="CppClamps"/>).</summary>
   public static PassEntry Clamps { get; } = new("O0001", "constant folding", PassStage.Target, PassKind.Optional);
 
+  /// <summary>The part of O0015 the legalization runs last (#4692): numbers in the bytes of a buffer at their offsets (<see cref="CppByteAccess"/>).</summary>
+  public static PassEntry ByteAccess { get; } = new("O0015", "bounds-check elimination", PassStage.Target, PassKind.Optional);
+
+  /// <summary>The part of O0140 the legalization runs last (#4714): calls that make a word of consecutive bytes (<see cref="CppWordCalls"/>).</summary>
+  public static PassEntry WordCalls { get; } = new("O0140", "endian load from byte loads", PassStage.Target, PassKind.Optional);
+
   private static bool Runs(PassEntry pass, TargetPassOptions passes) => passes.Level != OptimizationLevel.None && !passes.Disabled.Contains(pass.Id);
 
   /// <summary>
@@ -82,7 +88,7 @@ public static partial class CppEmitter {
   /// <param name="implementations">Supplies the precomputed library module on demand.</param>
   /// <param name="profile">The target C++ profile, or <see langword="null"/> for <see cref="CppProfile.Default"/>.</param>
   /// <param name="floatMode">The floating-point accuracy mode.</param>
-  /// <param name="passes">Whether <see cref="ComputedTables"/>, <see cref="DecidedConditions"/>, <see cref="IntegralFloats"/>, <see cref="OperatorCalls"/>, <see cref="Words"/>, <see cref="Joins"/>, <see cref="ElementCopies"/>, <see cref="Fills"/> and <see cref="Clamps"/> run; they do by default.</param>
+  /// <param name="passes">Whether <see cref="ComputedTables"/>, <see cref="DecidedConditions"/>, <see cref="IntegralFloats"/>, <see cref="OperatorCalls"/>, <see cref="Words"/>, <see cref="Joins"/>, <see cref="ElementCopies"/>, <see cref="Fills"/>, <see cref="Clamps"/>, <see cref="WordCalls"/> and <see cref="ByteAccess"/> run; they do by default.</param>
   /// <returns>The legalized IR module.</returns>
   public static IrModule Legalize(IrModule module, Func<IrModule> implementations, CppProfile? profile = null, FloatMode floatMode = FloatMode.Accurate, TargetPassOptions? passes = null) {
     // Selection runs first (ADR 0400): until #2195 the chosen part of every alternative.
@@ -103,7 +109,7 @@ public static partial class CppEmitter {
     }
     if (Runs(Words, passes ?? TargetPassOptions.Default))
       module = CppOperatorCalls.WithoutEmptied(module, CppWords.Run(module));
-    module = CppListStores.Settle(CppReturnedChoices.Split(ReferenceLegalization.PlaceForm(module)));
+    module = CppListStores.Settle(CppIndexFills.Run(CppReturnedChoices.Split(ReferenceLegalization.PlaceForm(module))));
     var floats = FloatLegalization.Rewrite(WritesFloat);
     LibraryRewrite integers = static (expression, calls) =>
       expression is IrIntrinsic intrinsic && NeedsIntegerLibrary(intrinsic)
@@ -154,7 +160,9 @@ public static partial class CppEmitter {
     legalized = Runs(ElementCopies, passes ?? TargetPassOptions.Default) ? CppElementCopies.Run(CppListCopies.Run(legalized)) : legalized;
     legalized = Runs(Joins, passes ?? TargetPassOptions.Default) ? CppJoins.Run(legalized) : legalized;
     // Behind all that knows a slice by its clamps.
-    return Runs(Clamps, passes ?? TargetPassOptions.Default) ? CppClamps.Run(legalized, counts) : legalized;
+    legalized = Runs(Clamps, passes ?? TargetPassOptions.Default) ? CppClamps.Run(legalized, counts) : legalized;
+    legalized = Runs(WordCalls, passes ?? TargetPassOptions.Default) ? CppWordCalls.Run(legalized) : legalized;
+    return Runs(ByteAccess, passes ?? TargetPassOptions.Default) ? CppByteAccess.Run(legalized) : legalized;
   }
 
   private static bool WritesFloat(IrIntrinsic intrinsic) => intrinsic.Op switch {
@@ -192,9 +200,9 @@ public static partial class CppEmitter {
       return [.. streams.Select(name => Diagnostic.Create(UnsupportedConstruct, null, "stream") with { Cause = $"in {name}" })];
 
     // A map or a set in the JVM's order (#2777) has no form here; the C# backend keeps it.
-    var javaHashed = IrCollections.JavaHashed(module);
-    if (javaHashed.Count > 0)
-      return [.. javaHashed.Select(name => Diagnostic.Create(UnsupportedConstruct, null, "a map or a set in the JVM's order") with { Cause = $"in {name}" })];
+    var csharpOnly = IrCollections.CSharpOnlyKeyed(module);
+    if (csharpOnly.Count > 0)
+      return [.. csharpOnly.Select(item => Diagnostic.Create(UnsupportedConstruct, null, item.Construct) with { Cause = $"in {item.Name}" })];
 
     var writer = new Writer(profile ?? CppProfile.Default, CppEmitOptions.Default);
     writer.EmitModule(ReferenceLegalization.PlaceForm(module));
