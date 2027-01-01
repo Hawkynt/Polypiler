@@ -74,6 +74,88 @@ public sealed class HostFilesTests {
     Assert.That((file.WasEmpty, file.Read(), file.Read()), Is.EqualTo((false, new byte[] { 7 }, Array.Empty<byte>())));
   }
 
+  // The root and the folders above the working directory (#3801).
+
+  private static IrIoErrorKind? Kind(Action action) {
+    try {
+      action();
+      return null;
+    } catch (IrIoException exception) {
+      return exception.Kind;
+    }
+  }
+
+  [TestCase("/", true)]
+  [TestCase("/home", true)]
+  [TestCase("/home/me", true)]
+  [TestCase("/home/me/work", true)]
+  [TestCase("/hom", false)]
+  [TestCase("/home/m", false)]
+  [TestCase("/other", false)]
+  [TestCase("/home/me/work/sub", false)]
+  [TestCase("home", false)]
+  public void TheFoldersAboveTheWorkingDirectory_Exist(string path, bool exists) {
+    var host = new FixedHost([], _none) { WorkingDirectory = "/home/me/work" };
+    Assert.That((host.Exists(path), host.IsDirectory(path)), Is.EqualTo((exists, exists)));
+  }
+
+  [Test]
+  public void AFolderAboveTheWorkingDirectory_ListsTheWayToIt() {
+    var host = new FixedHost([], _none) { WorkingDirectory = "/home/me" };
+    host.AddDirectory("sub");
+    Assert.That((host.List("/"), host.List("/home"), host.List("/home/me")), Is.EqualTo((new[] { "home" }, new[] { "me" }, new[] { "sub" })));
+    host.AddDirectory("/tmp");
+    host.AddDirectory("/home");
+    Assert.That((host.List("/"), host.List("/home")), Is.EqualTo((new[] { "home", "tmp" }, new[] { "me" })));
+  }
+
+  [Test]
+  public void AWorkingDirectoryAtTheRoot_HasNothingAboveIt() {
+    var host = new FixedHost([], _none) { WorkingDirectory = "/" };
+    Assert.That((host.IsDirectory("/"), host.IsDirectory(".")), Is.EqualTo((true, true)));
+  }
+
+  [Test]
+  public void NothingIsMade_DirectlyAboveTheWorkingDirectory() {
+    var host = new FixedHost([], _none) { WorkingDirectory = "/home/me" };
+    host.Open("t.txt", IrHostMode.Write).Close();
+    host.AddDirectory("d");
+    Assert.Multiple(() => {
+      Assert.That(Kind(() => host.MakeDirectory("/")), Is.EqualTo(IrIoErrorKind.AlreadyExists));
+      Assert.That(Kind(() => host.MakeDirectory("/home")), Is.EqualTo(IrIoErrorKind.AlreadyExists));
+      Assert.That(Kind(() => host.MakeDirectory("/x")), Is.EqualTo(IrIoErrorKind.PermissionDenied));
+      Assert.That(Kind(() => host.MakeDirectory("/home/x")), Is.EqualTo(IrIoErrorKind.PermissionDenied));
+      Assert.That(Kind(() => host.MakeDirectory("/x/y")), Is.EqualTo(IrIoErrorKind.NotFound));
+      Assert.That(Kind(() => host.Open("/x", IrHostMode.Write)), Is.EqualTo(IrIoErrorKind.PermissionDenied));
+      Assert.That(Kind(() => host.Open("/x", IrHostMode.Exclusive)), Is.EqualTo(IrIoErrorKind.PermissionDenied));
+      Assert.That(Kind(() => host.Open("/x", IrHostMode.Read)), Is.EqualTo(IrIoErrorKind.NotFound));
+      Assert.That(Kind(() => host.Open("/", IrHostMode.Read)), Is.EqualTo(IrIoErrorKind.IsADirectory));
+      Assert.That(Kind(() => host.Rename("t.txt", "/x")), Is.EqualTo(IrIoErrorKind.PermissionDenied));
+      Assert.That(Kind(() => host.Rename("t.txt", "/")), Is.EqualTo(IrIoErrorKind.IsADirectory));
+      Assert.That(Kind(() => host.Rename("d", "/home")), Is.EqualTo(IrIoErrorKind.DirectoryNotEmpty));
+    });
+    Assert.That((host.Exists("t.txt"), host.Exists("d")), Is.EqualTo((true, true)), "a refused move leaves the entry where it was");
+  }
+
+  [Test]
+  public void TheFoldersAboveTheWorkingDirectory_AreNeitherRemovedNorMoved() {
+    var host = new FixedHost([], _none);
+    Assert.Multiple(() => {
+      Assert.That(Kind(() => host.RemoveDirectory("/")), Is.EqualTo(IrIoErrorKind.DirectoryNotEmpty));
+      Assert.That(Kind(() => host.Remove("/")), Is.EqualTo(IrIoErrorKind.IsADirectory));
+      Assert.That(Kind(() => host.Rename("/", "x")), Is.EqualTo(IrIoErrorKind.PermissionDenied));
+    });
+  }
+
+  [Test]
+  public void ADirectoryATestAddsOutside_IsWritable() {
+    var host = new FixedHost([], _none);
+    host.AddDirectory("/tmp");
+    host.MakeDirectory("/tmp/a");
+    host.Open("/tmp/a/t", IrHostMode.Write).Close();
+    Assert.That((host.List("/tmp"), host.List("/tmp/a")), Is.EqualTo((new[] { "a" }, new[] { "t" })));
+  }
+
   // The text codec.
 
   [TestCase(IrTextEncoding.Utf8, "41", "A")]

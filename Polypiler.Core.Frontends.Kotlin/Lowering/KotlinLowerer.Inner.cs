@@ -22,13 +22,13 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>
   /// The name of the property that holds the instance around an inner class: <c>outer</c>, or the
-  /// first <c>outerN</c> the source does not use; <see langword="null"/> where the files have no inner class.
+  /// first <c>outerN</c> the source does not use; <see langword="null"/> where the files have no inner class and no object expression (#3383).
   /// </summary>
   private string? _outerName;
 
   /// <summary>The files with their inner classes taking the instance around them as the first parameter of their constructors.</summary>
   private IReadOnlyList<KFile> Innered(IReadOnlyList<KFile> files) {
-    if (!files.Any(file => HasInner(file.Declarations)))
+    if (!files.Any(file => HasInner(file.Declarations) || HoldsObject(file.Declarations)))
       return files;
 
     var used = new HashSet<string>(StringComparer.Ordinal);
@@ -48,6 +48,14 @@ internal sealed partial class KotlinLowerer {
       KClass type => type.Modifiers.Contains("inner") || HasInner(type.Members),
       KObject value => HasInner(value.Members),
       _ => false
+    });
+
+  /// <summary>Whether the declarations hold an object expression, which may capture the instance around it as an inner class does.</summary>
+  private static bool HoldsObject(IEnumerable<KDeclaration> declarations)
+    => declarations.Any(declaration => declaration switch {
+      KClass type => HoldsObject(type.Members),
+      KObject value => HoldsObject(value.Members),
+      _ => KotlinAstWalker.Descendants(declaration).Any(pair => pair.Node is KObjectExpression)
     });
 
   /// <summary>Every name the declarations use or declare, in their classes and objects too.</summary>
@@ -136,6 +144,10 @@ internal sealed partial class KotlinLowerer {
         case KObject value:
           rewritten.Add(value with { Members = Innered(value.Members, null, name) });
           break;
+        // The type of an object expression is its supertype's: a class if it has one, else the first interface (#3383).
+        case KProperty { Type: null, Initializer: KObjectExpression { Supertypes: { Count: > 0 } supertypes } } property:
+          rewritten.Add(property with { Type = (supertypes.FirstOrDefault(supertype => supertype.Arguments is not null) ?? supertypes[0]).Type });
+          break;
         default:
           rewritten.Add(declaration);
           break;
@@ -159,13 +171,22 @@ internal sealed partial class KotlinLowerer {
   /// where the class is no inner class.
   /// </summary>
   private IrExpr? OuterOf(Container container, IrExpr instance)
-    => this.IsInner(container) ? new IrFieldLoad(instance, container.Members[this._outerName!].Field!) : null;
+    => !this.IsInner(container) ? null
+      : this._baseArguments is { } made && instance is IrLocalRef { Local: var local } && ReferenceEquals(local, made.Self) ? new IrLocalRef(made.Outer)
+      : new IrFieldLoad(instance, container.Members[this._outerName!].Field!);
+
+  /// <summary>
+  /// The instance a constructor of an inner class makes and its parameter for the instance around it, while the arguments for the
+  /// base class are lowered: they are computed before the property is stored, so they read the parameter.
+  /// </summary>
+  private (IrLocal Self, IrLocal Outer)? _baseArguments;
 
   /// <summary><c>this@L</c>: the instance of the class <c>L</c> the body is a member of, itself or one around it.</summary>
   private IrExpr LabeledThis(KName name) {
     var label = name.Name["this@".Length..];
     foreach (var container in this.Containers)
-      if (container.SimpleName == label && this.ThisOf(container) is { } self)
+      // In an extension of a class the label of the class is the instance, also where the receiver is of the class too (#4301).
+      if (container.SimpleName == label && (this.DispatchOf(container) ?? this.ThisOf(container)) is { } self)
         return self;
 
     throw Refuse(KotlinFrontend.Function, name, $"'{name.Name}' names no class whose instance the body has");

@@ -1,0 +1,168 @@
+genres(0) => 8
+genres(1) => 9
+genres(-1) => 15
+genres(2) => 10
+genres(7) => 15
+genres(-7) => 9
+genres(31) => 15
+genres(32) => 8
+genres(33) => 9
+genres(65521) => 9
+genres(2147483647) => 15
+genres(-2147483648) => 8
+years(0) => 2
+years(1) => 12
+years(-1) => -8
+years(2) => 22
+years(7) => 37
+years(-7) => -40
+years(31) => 165
+years(32) => 175
+years(33) => 178
+years(65521) => 327612
+years(2147483647) => -2147483647
+years(-2147483648) => 2147483644
+stringText(0) => Place(key=g0, count=0)
+stringText(1) => Place(key=g1, count=1)
+stringText(-1) => Place(key=g-1, count=-1)
+stringText(2) => Place(key=g2, count=2)
+stringText(7) => Place(key=g7, count=7)
+stringText(-7) => Place(key=g-7, count=-7)
+stringText(31) => Place(key=g31, count=31)
+stringText(32) => Place(key=g32, count=32)
+stringText(33) => Place(key=g33, count=33)
+stringText(65521) => Place(key=g65521, count=65521)
+stringText(2147483647) => Place(key=g2147483647, count=2147483647)
+stringText(-2147483648) => Place(key=g-2147483648, count=-2147483648)
+intText(0) => Place(key=0, count=0)
+intText(1) => Place(key=1, count=2)
+intText(-1) => Place(key=-1, count=-2)
+intText(2) => Place(key=2, count=4)
+intText(7) => Place(key=7, count=14)
+intText(-7) => Place(key=-7, count=-14)
+intText(31) => Place(key=31, count=62)
+intText(32) => Place(key=32, count=64)
+intText(33) => Place(key=33, count=66)
+intText(65521) => Place(key=65521, count=131042)
+intText(2147483647) => Place(key=2147483647, count=-2)
+intText(-2147483648) => Place(key=-2147483648, count=0)
+written(0) => Place(key=0, count=0)
+written(1) => Place(key=3, count=1)
+written(-1) => Place(key=-3, count=-1)
+written(2) => Place(key=6, count=2)
+written(7) => Place(key=21, count=7)
+written(-7) => Place(key=-21, count=-7)
+written(31) => Place(key=93, count=31)
+written(32) => Place(key=96, count=32)
+written(33) => Place(key=99, count=33)
+written(65521) => Place(key=196563, count=65521)
+written(2147483647) => Place(key=6442450941, count=2147483647)
+written(-2147483648) => Place(key=-6442450944, count=-2147483648)
+copied(0) => Place(key=k, count=1)
+copied(1) => Place(key=k, count=2)
+copied(-1) => Place(key=k, count=0)
+copied(2) => Place(key=k, count=3)
+copied(7) => Place(key=k, count=8)
+copied(-7) => Place(key=k, count=-6)
+copied(31) => Place(key=k, count=32)
+copied(32) => Place(key=k, count=33)
+copied(33) => Place(key=k, count=34)
+copied(65521) => Place(key=k, count=65522)
+copied(2147483647) => Place(key=k, count=-2147483648)
+copied(-2147483648) => Place(key=k, count=-2147483647)
+equalPlaces(0) => false
+equalPlaces(1) => false
+equalPlaces(-1) => false
+equalPlaces(2) => false
+equalPlaces(7) => false
+equalPlaces(-7) => false
+equalPlaces(31) => false
+equalPlaces(32) => false
+equalPlaces(33) => false
+equalPlaces(65521) => false
+equalPlaces(2147483647) => false
+equalPlaces(-2147483648) => false
+destructured(0) => 0
+destructured(1) => 3
+destructured(-1) => -3
+destructured(2) => 6
+destructured(7) => 21
+destructured(-7) => -21
+destructured(31) => 93
+destructured(32) => 96
+destructured(33) => 99
+destructured(65521) => 196563
+destructured(2147483647) => 2147483645
+destructured(-2147483648) => -2147483648
+swapped(0) => x0/0
+swapped(1) => x1/1
+swapped(-1) => x-1/-1
+swapped(2) => x2/2
+swapped(7) => x7/7
+swapped(-7) => x-7/-7
+swapped(31) => x31/31
+swapped(32) => x32/32
+swapped(33) => x33/33
+swapped(65521) => x65521/65521
+swapped(2147483647) => x2147483647/2147483647
+swapped(-2147483648) => x-2147483648/-2147483648
+nested(0) => 44
+nested(1) => 46
+nested(-1) => 44
+nested(2) => 48
+nested(7) => 58
+nested(-7) => 33
+nested(31) => 109
+nested(32) => 111
+nested(33) => 113
+nested(65521) => 131098
+nested(2147483647) => 70
+nested(-2147483648) => 74
+held(0) => 3:p:p
+held(1) => 3:q:q
+held(-1) => 3:none:null
+held(2) => 3:r:r
+held(7) => 3:none:null
+held(-7) => 3:none:null
+held(31) => 3:none:null
+held(32) => 3:none:null
+held(33) => 3:none:null
+held(65521) => 3:none:null
+held(2147483647) => 3:none:null
+held(-2147483648) => 3:none:null
+keyed(0) => 3
+keyed(1) => 4
+keyed(-1) => 2
+keyed(2) => 5
+keyed(7) => 10
+keyed(-7) => -4
+keyed(31) => 34
+keyed(32) => 35
+keyed(33) => 36
+keyed(65521) => 65524
+keyed(2147483647) => -2147483646
+keyed(-2147483648) => -2147483645
+once(0) => 00
+once(1) => 11
+once(-1) => -1-1
+once(2) => 22
+once(7) => 77
+once(-7) => -7-7
+once(31) => 3131
+once(32) => 3232
+once(33) => 3333
+once(65521) => 6552165521
+once(2147483647) => 21474836472147483647
+once(-2147483648) => -2147483648-2147483648
+unmade(0) => 0
+unmade(1) => 1
+unmade(-1) => -1
+unmade(2) => 2
+unmade(7) => 7
+unmade(-7) => -7
+unmade(31) => 31
+unmade(32) => 32
+unmade(33) => 33
+unmade(65521) => 65521
+unmade(2147483647) => 2147483647
+unmade(-2147483648) => -2147483648

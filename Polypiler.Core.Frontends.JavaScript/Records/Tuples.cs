@@ -13,24 +13,28 @@ namespace Polypiler.Core.Frontends.JavaScript;
 /// <c>new FieldsRow('the challenge', lay.chall3)</c> of a class <c>FieldsRow</c> whose constructor keeps its arguments as
 /// <c>item0</c>, <c>item1</c>, …, and every read of a position the read of its field, before the file is bound. Nothing else can see a
 /// row: none is written, grown, handed on or read at a position that is not a constant, so the object holds what the Array would. A
-/// table read in any other way stays an Array, and elements of two kinds are refused as before.
+/// table read in any other way stays an Array, and elements of two kinds are refused as before. A column taken out of a table of
+/// constants, <c>TRANSFORMS.map(t => t[0])</c> (#4160, brotli-dictionary), is the Array of that position's constants, which is what
+/// map makes of it, in the rows' order (ECMA-262 §23.1.3.21).
 /// </summary>
 internal sealed class Tuples : AstRewriter {
 
   private readonly Dictionary<ArrayExpression, string> _rows;
   private readonly HashSet<MemberExpression> _reads;
+  private readonly Dictionary<CallExpression, (List<ArrayExpression> Rows, int Position)> _columns;
 
-  private Tuples(Dictionary<ArrayExpression, string> rows, HashSet<MemberExpression> reads) => (this._rows, this._reads) = (rows, reads);
+  private Tuples(Dictionary<ArrayExpression, string> rows, HashSet<MemberExpression> reads, Dictionary<CallExpression, (List<ArrayExpression> Rows, int Position)> columns)
+    => (this._rows, this._reads, this._columns) = (rows, reads, columns);
 
   /// <summary>The program with each table of tuples as a table of objects of a class made for it.</summary>
   /// <param name="program">The parsed file.</param>
   /// <returns>The program, rewritten where it holds such a table.</returns>
   public static Program Rewrite(Program program) {
-    var (rows, reads, classes) = Find(program);
+    var (rows, reads, columns, classes) = Find(program);
     if (rows.Count == 0)
       return program;
 
-    var visited = (Program)new Tuples(rows, reads).Visit(program)!;
+    var visited = (Program)new Tuples(rows, reads, columns).Visit(program)!;
     return visited.UpdateWith(NodeList.From<Statement>([.. classes, .. visited.Body]));
   }
 
@@ -44,6 +48,42 @@ internal sealed class Tuples : AstRewriter {
 
     var arguments = NodeList.From(visited.Elements.Select(element => (Expression)element!));
     return new NewExpression(new Identifier(made) { Range = node.Range, Location = node.Location }, arguments) { Range = node.Range, Location = node.Location };
+  }
+
+  protected override object? VisitCallExpression(CallExpression node) {
+    if (!this._columns.TryGetValue(node, out var column))
+      return base.VisitCallExpression(node);
+
+    var elements = column.Rows.Select(row => (Expression?)Copy((Expression)row.Elements[column.Position]!));
+    return new ArrayExpression(NodeList.From(elements)) { Range = node.Range, Location = node.Location };
+  }
+
+  /// <summary>A constant of a row once more, a node of its own in the column.</summary>
+  private static Expression Copy(Expression constant) => constant switch {
+    StringLiteral text => new StringLiteral(text.Value, text.Raw) { Range = text.Range, Location = text.Location },
+    NumericLiteral number => new NumericLiteral(number.Value, number.Raw) { Range = number.Range, Location = number.Location },
+    BooleanLiteral truth => new BooleanLiteral(truth.Value, truth.Raw) { Range = truth.Range, Location = truth.Location },
+    NullLiteral nothing => new NullLiteral(nothing.Raw) { Range = nothing.Range, Location = nothing.Location },
+    _ => ((UnaryExpression)constant).UpdateWith(Copy(((UnaryExpression)constant).Argument))
+  };
+
+  /// <summary>Whether an element is a constant a column may hold once more: a literal or a negated number.</summary>
+  private static bool IsConstant(Node? element)
+    => element is StringLiteral or NumericLiteral or BooleanLiteral or NullLiteral
+      || element is UnaryExpression { Operator: Operator.UnaryNegation, Argument: NumericLiteral };
+
+  /// <summary>The position an arrow of one parameter reads of it and gives, <c>t => t[0]</c> or <c>t => { return t[0]; }</c>, or null.</summary>
+  private static int? Column(ArrowFunctionExpression arrow, int length) {
+    if (arrow is not { Async: false, Params: [Identifier parameter] })
+      return null;
+
+    var given = arrow.Body switch {
+      FunctionBody { Body: [ReturnStatement { Argument: var returned }] } => returned,
+      Expression body => body,
+      _ => null
+    };
+    return given is MemberExpression { Object: Identifier read } member && read.Name == parameter.Name && Position(member, member.Object, length) is not null
+      ? (int)((NumericLiteral)member.Property).Value : null;
   }
 
   protected override object? VisitMemberExpression(MemberExpression node) {
@@ -80,7 +120,8 @@ internal sealed class Tuples : AstRewriter {
   private sealed record Use(Identifier Name, Node? Parent, Node? Above, Node? Top);
 
   /// <summary>The rows to make records of and the reads of their positions, of every table every use of which allows it.</summary>
-  private static (Dictionary<ArrayExpression, string> Rows, HashSet<MemberExpression> Reads, List<ClassDeclaration> Classes) Find(Program program) {
+  private static (Dictionary<ArrayExpression, string> Rows, HashSet<MemberExpression> Reads, Dictionary<CallExpression, (List<ArrayExpression> Rows, int Position)> Columns,
+    List<ClassDeclaration> Classes) Find(Program program) {
     var declarations = new Dictionary<string, int>(System.StringComparer.Ordinal);
     var tables = new List<(string Name, VariableDeclarator Declarator, List<ArrayExpression> Rows, int Length)>();
     var uses = new Dictionary<string, List<Use>>(System.StringComparer.Ordinal);
@@ -88,12 +129,14 @@ internal sealed class Tuples : AstRewriter {
 
     var rows = new Dictionary<ArrayExpression, string>();
     var reads = new HashSet<MemberExpression>();
+    var columns = new Dictionary<CallExpression, (List<ArrayExpression> Rows, int Position)>();
     var classes = new List<ClassDeclaration>();
     foreach (var (name, declarator, table, length) in tables) {
       if (declarations[name] != 1)
         continue;
 
       var found = new List<MemberExpression>();
+      var split = new List<(CallExpression Call, int Position)>();
       var fits = true;
       foreach (var use in uses.GetValueOrDefault(name) ?? []) {
         if (use.Parent == declarator)
@@ -104,6 +147,14 @@ internal sealed class Tuples : AstRewriter {
 
         if (use.Parent is MemberExpression { Computed: true } row && row.Object == use.Name && Position(use.Above, row, length) is { } read && !IsWritten(read, use.Top)) {
           found.Add(read);
+          continue;
+        }
+
+        // The table's column of constants, table.map(t => t[k]) (#4160).
+        if (use.Parent is MemberExpression { Computed: false, Property: Identifier { Name: "map" } } mapped && mapped.Object == use.Name
+            && use.Above is CallExpression { Arguments: [ArrowFunctionExpression arrow] } mapping && mapping.Callee == mapped
+            && Column(arrow, length) is { } position && table.TrueForAll(row => IsConstant(row.Elements[position]))) {
+          split.Add((mapping, position));
           continue;
         }
 
@@ -128,10 +179,12 @@ internal sealed class Tuples : AstRewriter {
       foreach (var row in table)
         rows[row] = made;
       reads.UnionWith(found);
+      foreach (var (call, position) in split)
+        columns[call] = (table, position);
       classes.Add(Class(made, length, table[0]));
     }
 
-    return (rows, reads, classes);
+    return (rows, reads, columns, classes);
 
     // The reads of the positions of the variable a loop takes each row into, or null where it is read in any other way.
     List<MemberExpression>? RowReads(string each, int length) {

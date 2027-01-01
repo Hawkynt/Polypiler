@@ -38,9 +38,10 @@ public static class RustNames {
   /// <c>o.clone()</c> finds on the <c>Rc</c> before it looks through it to a method of the object (#3223, the <c>Clone()</c>
   /// of asymmetric/hawk.js's SHAKE256 sponge, which <c>Rc::clone</c> shared instead of copying): a method of the source
   /// with one of these names keeps it and is called by its path, <c>Shake256::clone(&amp;o)</c>.
+  /// <c>drop</c> is among them: <c>o.drop()</c> would find the destructor of <c>Rc</c>, which rustc refuses (E0040, #4175).
   /// </summary>
   public static IReadOnlySet<string> RcMethods { get; } = new HashSet<string>(StringComparer.Ordinal) {
-    "as_ref", "borrow", "borrow_mut", "clone", "clone_from", "clone_into", "eq", "into", "ne", "to_owned", "try_into", "type_id"
+    "as_ref", "borrow", "borrow_mut", "clone", "clone_from", "clone_into", "drop", "eq", "into", "ne", "to_owned", "try_into", "type_id"
   };
 
   /// <summary>Whether a word is a keyword of an edition.</summary>

@@ -22,7 +22,8 @@ public static class CSharpCollectionClasses {
   /// use. It keeps the table of the JVM as far as the order goes - its number of buckets, the count that
   /// doubles it, every key's spread Java hash and the time it was inserted - and enumerates the buckets
   /// in turn, each by the time of insertion. <c>kind</c> names the Java hash of the keys: 0
-  /// <c>String.hashCode</c>, 1 an integer of 32 bits or fewer, 2 a <c>long</c>, 3 a <c>boolean</c>.
+  /// <c>String.hashCode</c>, 1 an integer of 32 bits or fewer, 2 a <c>long</c>, 3 a <c>boolean</c>, 4 an object of a class whose
+  /// <c>GetHashCode</c> is the Java hash of a data class, a pair or a triple (#2817).
   /// A ninth key in one bucket of a table of 64 or more buckets, which the JVM keeps as a tree of
   /// another order, throws <c>NotSupportedException</c>. Written for this repository from the Java SE
   /// API specification of <c>java.util.HashMap</c> and the behavior of the JDK, checked against
@@ -147,6 +148,8 @@ public static class CSharpCollectionClasses {
           hash = unchecked((int)(value ^ (long)((ulong)value >> 32)));
         } else if (this.kind == 3) {
           hash = (bool)boxed ? 1231 : 1237;
+        } else if (this.kind == 4) {
+          hash = boxed.GetHashCode();
         } else {
           hash = global::System.Convert.ToInt32(boxed);
         }

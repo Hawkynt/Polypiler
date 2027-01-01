@@ -111,8 +111,8 @@ public sealed class TranslateCommandTests {
   }
 
   /// <summary>Test design 13: a command line that cannot be carried out is PLY0003, exit code 2, the diagnostic alone.</summary>
-  [TestCase(new string[0], "missing argument <file>", TestName = "Misuse: nothing at all")]
-  [TestCase(new[] { "--from", "csharp", "--to", "javascript", "--output", "out" }, "missing argument <file>", TestName = "Misuse: missing file")]
+  [TestCase(new string[0], "missing argument <path>", TestName = "Misuse: nothing at all")]
+  [TestCase(new[] { "--from", "csharp", "--to", "javascript", "--output", "out" }, "missing argument <path>", TestName = "Misuse: missing file")]
   [TestCase(new[] { "A.cs", "--from", "csharp", "--to", "javascript" }, "option '--output' is required", TestName = "Misuse: missing --output")]
   [TestCase(new[] { "A.cs", "--to", "javascript", "--output", "out" }, "option '--from' is required", TestName = "Misuse: missing --from")]
   [TestCase(new[] { "A.cs", "--from", "csharp", "--output", "out" }, "option '--to' is required", TestName = "Misuse: missing --to")]
@@ -121,7 +121,6 @@ public sealed class TranslateCommandTests {
   [TestCase(new[] { "A.cs", "--from", "CSharp", "--to", "javascript", "--output", "out" }, "unknown source language 'CSharp'", TestName = "Misuse: language names are case-sensitive")]
   [TestCase(new[] { "A.cs", "--from", "csharp", "--to", "javascript", "--output" }, "option '--output' requires a value", TestName = "Misuse: option without value")]
   [TestCase(new[] { "A.cs", "--from", "csharp", "--to", "javascript", "--output", "out", "--verify" }, "unknown option '--verify'", TestName = "Misuse: unknown option")]
-  [TestCase(new[] { "A.cs", "B.cs", "--from", "csharp", "--to", "javascript", "--output", "out" }, "unexpected argument 'B.cs'", TestName = "Misuse: two files")]
   public void Misuse_IsAUsageError(string[] arguments, string message) {
     var (exitCode, output, error) = Invoke(arguments.Prepend("translate").ToArray());
     Assert.That((exitCode, output), Is.EqualTo(((int)ExitCode.UsageError, "")));
@@ -138,13 +137,14 @@ public sealed class TranslateCommandTests {
       || message.StartsWith("unexpected argument '", StringComparison.Ordinal)
       || message.StartsWith("missing argument <", StringComparison.Ordinal);
 
-  /// <summary>A source file that is missing or a directory is PLY0004, exit code 1, and nothing is written.</summary>
+  /// <summary>A source file that is missing and a directory without one are PLY0004, exit code 1, and nothing is written.</summary>
   [Test]
   public void SourceThatCannotBeRead_IsPly0004() {
-    foreach (var source in new[] { Path.Combine(this._directory, "does-not-exist.cs"), this._directory }) {
+    var missing = Path.Combine(this._directory, "does-not-exist.cs");
+    foreach (var (source, reason) in new[] { (missing, $"input '{missing}' does not exist or is not readable"), (this._directory, $"folder '{this._directory}' has no source file; looked for .cs") }) {
       var (exitCode, output, error) = Invoke("translate", source, "--from", "csharp", "--to", "javascript", "--output", this._out);
       Assert.That((exitCode, output), Is.EqualTo(((int)ExitCode.EnvironmentError, "")));
-      Assert.That(error, Is.EqualTo($"polypiler: error PLY0004: input '{source}' does not exist or is not readable{Environment.NewLine}polypiler: 1 error(s), 0 warning(s){Environment.NewLine}"));
+      Assert.That(error, Is.EqualTo($"polypiler: error PLY0004: {reason}{Environment.NewLine}polypiler: 1 error(s), 0 warning(s){Environment.NewLine}"));
     }
 
     Assert.That(Directory.Exists(this._out), Is.False);
