@@ -1,0 +1,5 @@
+CppTranslationUnit(Declarations: [
+  CppFuncDecl(Body: CppBlockStmt(Span: 4:55-4:55, Statements: [
+    CppReturnStmt(Span: 4:57-4:62, Value: CppBinaryExpr(Left: CppBinaryExpr(Left: CppIdentExpr(Name: "x", Span: 4:65-4:65), Op: "<<", Right: CppIdentExpr(Name: "n", Span: 4:70-4:70), Span: 4:67-4:68), Op: "|", Right: CppBinaryExpr(Left: CppIdentExpr(Name: "x", Span: 4:76-4:76), Op: ">>", Right: CppBinaryExpr(Left: CppIntLiteral(Span: 4:82-4:83, Value: 32, WidthBits: 32), Op: "-", Right: CppIdentExpr(Name: "n", Span: 4:87-4:87), Span: 4:85-4:85), Span: 4:78-4:79), Span: 4:73-4:73))]), Name: "rotl32", Params: [
+    CppParamDecl(Name: "x", Span: 4:22-4:24, Type: CppTypeRef(Name: "std::uint32_t", Span: 4:22-4:24))
+    CppParamDecl(Name: "n", Span: 4:39-4:41, Type: CppTypeRef(Name: "std::uint8_t", Span: 4:39-4:41))], ReturnType: CppTypeRef(Name: "std::uint32_t", Span: 4:1-4:3), Span: 4:1-4:3)])

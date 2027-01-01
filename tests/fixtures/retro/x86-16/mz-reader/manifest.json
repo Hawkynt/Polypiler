@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "image": {
+    "path": "../loader/RELOC.EXE",
+    "sha256": "b87c2afac2d9cbe71aae7fddc37a5a94903459f7aacc603190ce663aedd1d976"
+  },
+  "container": "mz",
+  "isa": "i8086",
+  "mode": "real16",
+  "loadAddress": "0x1100",
+  "entries": [
+    {
+      "name": "start",
+      "address": "0x1100",
+      "abi": "dos () -> u8"
+    }
+  ]
+}

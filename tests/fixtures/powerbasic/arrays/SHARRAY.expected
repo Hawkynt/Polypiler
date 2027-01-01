@@ -1,0 +1,12 @@
+after Grow: 4  10  99 
+tally 1 : 1  1 
+tally 2 : 1  4 
+tally 3 : 1  9 
+again: 0  2  0 
+first 2 
+first+ 2 
+main: 1  5  7  55 
+shared: 5  55 
+kept: 5  1  55 
+kept: 5  2  55 
+matrix: 2  3  23 

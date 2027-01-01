@@ -1,0 +1,2 @@
+- tests/fixtures/kotlin/golden/trees/kotlin_Varargs.kt.tree.golden: the tree of the new fixture Varargs.kt (#2543) (source: the generated KotlinParser of kotlin.pgram on this branch, run on the file as it is now)
+- tests/fixtures/kotlin/golden/probes.golden: the probes `fun f(vararg x: Int) { }` and `fun f() = g(*xs)` now parse instead of the refusals (#2543) (source: the same parser, run on each probe)

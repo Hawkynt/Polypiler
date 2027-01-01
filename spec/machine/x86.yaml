@@ -1,0 +1,58 @@
+id: MACHINE.x86
+title: x86 protected-mode integer register profile
+version: 1
+status: draft
+owner: Hawkynt
+issue: ISA-X86-DECODE-CORE
+tests: [tests/features/native/isa-x86-decode-core.feature]
+introducedIn: P3
+compatibility: none
+reviewedRevision: 0
+normative: https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html
+spec:
+  isa: x86
+  addressBits: 32
+  byteOrder: little
+  interruptVectors: 256
+  registers:
+    - {name: eax, bits: 32}
+    - {name: ecx, bits: 32}
+    - {name: edx, bits: 32}
+    - {name: ebx, bits: 32}
+    - {name: esp, bits: 32, class: stack-pointer}
+    - {name: ebp, bits: 32}
+    - {name: esi, bits: 32}
+    - {name: edi, bits: 32}
+    - {name: eip, bits: 32, class: program-counter}
+    - {name: eflags, bits: 32, class: status}
+    - {name: ax, bits: 16, parent: eax, offset: 0, write: preserve}
+    - {name: cx, bits: 16, parent: ecx, offset: 0, write: preserve}
+    - {name: dx, bits: 16, parent: edx, offset: 0, write: preserve}
+    - {name: bx, bits: 16, parent: ebx, offset: 0, write: preserve}
+    - {name: sp, bits: 16, parent: esp, offset: 0, write: preserve}
+    - {name: bp, bits: 16, parent: ebp, offset: 0, write: preserve}
+    - {name: si, bits: 16, parent: esi, offset: 0, write: preserve}
+    - {name: di, bits: 16, parent: edi, offset: 0, write: preserve}
+    - {name: al, bits: 8, parent: eax, offset: 0, write: preserve}
+    - {name: cl, bits: 8, parent: ecx, offset: 0, write: preserve}
+    - {name: dl, bits: 8, parent: edx, offset: 0, write: preserve}
+    - {name: bl, bits: 8, parent: ebx, offset: 0, write: preserve}
+    - {name: ah, bits: 8, parent: eax, offset: 8, write: preserve}
+    - {name: ch, bits: 8, parent: ecx, offset: 8, write: preserve}
+    - {name: dh, bits: 8, parent: edx, offset: 8, write: preserve}
+    - {name: bh, bits: 8, parent: ebx, offset: 8, write: preserve}
+  flags:
+    - {name: cf, register: eflags, bit: 0}
+    - {name: pf, register: eflags, bit: 2}
+    - {name: af, register: eflags, bit: 4}
+    - {name: zf, register: eflags, bit: 6}
+    - {name: sf, register: eflags, bit: 7}
+    - {name: df, register: eflags, bit: 10}
+    - {name: of, register: eflags, bit: 11}
+  stack:
+    pointer: esp
+    framePointer: ebp
+    direction: down
+    slotBytes: 4
+    redZoneBytes: 0
+    returnAddress: {stackOffset: 0}

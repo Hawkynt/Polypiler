@@ -1,0 +1,61 @@
+PerlDocument(Line: 1, Program: Unit(main), Statements: [
+  PerlPackage(Line: 1, Name: "Account", Package: "main")
+  PerlUse(Line: 2, Module: "Moose", Package: "Account")
+  PerlExpressionStatement(Expression: PerlCall(Arguments: [
+    PerlString(Line: 3, Value: "_balance")
+    PerlList(Items: [
+      PerlString(Bareword: true, Line: 3, Value: "is")
+      PerlString(Line: 3, Value: "rw")
+      PerlString(Bareword: true, Line: 3, Value: "isa")
+      PerlString(Line: 3, Value: "Int")
+      PerlString(Bareword: true, Line: 3, Value: "default")
+      PerlNumber(Line: 3, Value: PerlNumeric(Bits: 0, Double: 0, Integer: 0, IsIntegral: true, Unsigned: UInt64()))], Line: 3, Parenthesized: true)], Line: 3, Name: "has"), Line: 3, Package: "Account")
+  PerlSubDeclaration(Line: 4, Name: "Account::deposit", Package: "Account", Sub: PerlSub(Body: PerlBlock(Line: 4, Statements: [
+    PerlUse(Line: 5, Module: "integer", Package: "Account")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 6, Operator: "=", Target: PerlDeclaration(Line: 6, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $self Unit(Account::deposit) slot:0 Account), Line: 6, Name: "self", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $amt Unit(Account::deposit) slot:1 Account), Line: 6, Name: "amt", Sigil: $)]), Value: PerlVariable(Line: 6, Name: "_", Sigil: @)), Integer: true, Line: 6, Package: "Account")
+    PerlExpressionStatement(Expression: PerlMethodCall(Arguments: [
+      PerlBinary(Left: PerlMethodCall(Invocant: PerlVariable(Lexical: Lexical(My $self Unit(Account::deposit) slot:0 Account), Line: 7, Name: "self", Sigil: $), Line: 7, Name: "_balance", Parenthesized: true), Line: 7, Operator: "+", Right: PerlVariable(Lexical: Lexical(My $amt Unit(Account::deposit) slot:1 Account), Line: 7, Name: "amt", Sigil: $))], Invocant: PerlVariable(Lexical: Lexical(My $self Unit(Account::deposit) slot:0 Account), Line: 7, Name: "self", Sigil: $), Line: 7, Name: "_balance", Parenthesized: true), Integer: true, Line: 7, Package: "Account")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 8), Integer: true, Line: 8, Package: "Account")]), Line: 4, Unit: Unit(Account::deposit)))
+  PerlSubDeclaration(Line: 10, Name: "Account::balance", Package: "Account", Sub: PerlSub(Body: PerlBlock(Line: 10, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 11, Operator: "=", Target: PerlDeclaration(Line: 11, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $self Unit(Account::balance) slot:0 Account), Line: 11, Name: "self", Sigil: $)]), Value: PerlVariable(Line: 11, Name: "_", Sigil: @)), Line: 11, Package: "Account")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 12, Value: PerlMethodCall(Invocant: PerlVariable(Lexical: Lexical(My $self Unit(Account::balance) slot:0 Account), Line: 12, Name: "self", Sigil: $), Line: 12, Name: "_balance", Parenthesized: true)), Line: 12, Package: "Account")]), Line: 10, Unit: Unit(Account::balance)))
+  PerlExpressionStatement(Expression: PerlMethodCall(Invocant: PerlMethodCall(Invocant: PerlString(Line: 14, Value: "Account"), Line: 14, Name: "meta"), Line: 14, Name: "make_immutable"), Line: 14, Package: "Account")
+  PerlPackage(Line: 16, Name: "main", Package: "Account")
+  PerlSubDeclaration(Line: 17, Name: "main::run_account", Package: "main", Sub: PerlSub(Body: PerlBlock(Line: 17, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 18, Operator: "=", Target: PerlDeclaration(Line: 18, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $start Unit(main::run_account) slot:0 main), Line: 18, Name: "start", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $add Unit(main::run_account) slot:1 main), Line: 18, Name: "add", Sigil: $)]), Value: PerlVariable(Line: 18, Name: "_", Sigil: @)), Line: 18, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 19, Operator: "=", Target: PerlDeclaration(Line: 19, Variables: [
+      PerlVariable(Lexical: Lexical(My $acc Unit(main::run_account) slot:2 main), Line: 19, Name: "acc", Sigil: $)]), Value: PerlMethodCall(Arguments: [
+      PerlString(Bareword: true, Line: 19, Value: "_balance")
+      PerlVariable(Lexical: Lexical(My $start Unit(main::run_account) slot:0 main), Line: 19, Name: "start", Sigil: $)], Invocant: PerlString(Bareword: true, Line: 19, Value: "Account"), Line: 19, Name: "new", Parenthesized: true)), Line: 19, Package: "main")
+    PerlExpressionStatement(Expression: PerlMethodCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My $add Unit(main::run_account) slot:1 main), Line: 20, Name: "add", Sigil: $)], Invocant: PerlVariable(Lexical: Lexical(My $acc Unit(main::run_account) slot:2 main), Line: 20, Name: "acc", Sigil: $), Line: 20, Name: "deposit", Parenthesized: true), Line: 20, Package: "main")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 21, Value: PerlMethodCall(Invocant: PerlVariable(Lexical: Lexical(My $acc Unit(main::run_account) slot:2 main), Line: 21, Name: "acc", Sigil: $), Line: 21, Name: "balance", Parenthesized: true)), Line: 21, Package: "main")]), Line: 17, Unit: Unit(main::run_account)))
+  PerlExpressionStatement(Expression: PerlNumber(Line: 23, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64())), Line: 23, Package: "main")], Subs: [
+  PerlSubDeclaration(Line: 4, Name: "Account::deposit", Package: "Account", Sub: PerlSub(Body: PerlBlock(Line: 4, Statements: [
+    PerlUse(Line: 5, Module: "integer", Package: "Account")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 6, Operator: "=", Target: PerlDeclaration(Line: 6, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $self Unit(Account::deposit) slot:0 Account), Line: 6, Name: "self", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $amt Unit(Account::deposit) slot:1 Account), Line: 6, Name: "amt", Sigil: $)]), Value: PerlVariable(Line: 6, Name: "_", Sigil: @)), Integer: true, Line: 6, Package: "Account")
+    PerlExpressionStatement(Expression: PerlMethodCall(Arguments: [
+      PerlBinary(Left: PerlMethodCall(Invocant: PerlVariable(Lexical: Lexical(My $self Unit(Account::deposit) slot:0 Account), Line: 7, Name: "self", Sigil: $), Line: 7, Name: "_balance", Parenthesized: true), Line: 7, Operator: "+", Right: PerlVariable(Lexical: Lexical(My $amt Unit(Account::deposit) slot:1 Account), Line: 7, Name: "amt", Sigil: $))], Invocant: PerlVariable(Lexical: Lexical(My $self Unit(Account::deposit) slot:0 Account), Line: 7, Name: "self", Sigil: $), Line: 7, Name: "_balance", Parenthesized: true), Integer: true, Line: 7, Package: "Account")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 8), Integer: true, Line: 8, Package: "Account")]), Line: 4, Unit: Unit(Account::deposit)))
+  PerlSubDeclaration(Line: 10, Name: "Account::balance", Package: "Account", Sub: PerlSub(Body: PerlBlock(Line: 10, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 11, Operator: "=", Target: PerlDeclaration(Line: 11, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $self Unit(Account::balance) slot:0 Account), Line: 11, Name: "self", Sigil: $)]), Value: PerlVariable(Line: 11, Name: "_", Sigil: @)), Line: 11, Package: "Account")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 12, Value: PerlMethodCall(Invocant: PerlVariable(Lexical: Lexical(My $self Unit(Account::balance) slot:0 Account), Line: 12, Name: "self", Sigil: $), Line: 12, Name: "_balance", Parenthesized: true)), Line: 12, Package: "Account")]), Line: 10, Unit: Unit(Account::balance)))
+  PerlSubDeclaration(Line: 17, Name: "main::run_account", Package: "main", Sub: PerlSub(Body: PerlBlock(Line: 17, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 18, Operator: "=", Target: PerlDeclaration(Line: 18, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $start Unit(main::run_account) slot:0 main), Line: 18, Name: "start", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $add Unit(main::run_account) slot:1 main), Line: 18, Name: "add", Sigil: $)]), Value: PerlVariable(Line: 18, Name: "_", Sigil: @)), Line: 18, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 19, Operator: "=", Target: PerlDeclaration(Line: 19, Variables: [
+      PerlVariable(Lexical: Lexical(My $acc Unit(main::run_account) slot:2 main), Line: 19, Name: "acc", Sigil: $)]), Value: PerlMethodCall(Arguments: [
+      PerlString(Bareword: true, Line: 19, Value: "_balance")
+      PerlVariable(Lexical: Lexical(My $start Unit(main::run_account) slot:0 main), Line: 19, Name: "start", Sigil: $)], Invocant: PerlString(Bareword: true, Line: 19, Value: "Account"), Line: 19, Name: "new", Parenthesized: true)), Line: 19, Package: "main")
+    PerlExpressionStatement(Expression: PerlMethodCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My $add Unit(main::run_account) slot:1 main), Line: 20, Name: "add", Sigil: $)], Invocant: PerlVariable(Lexical: Lexical(My $acc Unit(main::run_account) slot:2 main), Line: 20, Name: "acc", Sigil: $), Line: 20, Name: "deposit", Parenthesized: true), Line: 20, Package: "main")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 21, Value: PerlMethodCall(Invocant: PerlVariable(Lexical: Lexical(My $acc Unit(main::run_account) slot:2 main), Line: 21, Name: "acc", Sigil: $), Line: 21, Name: "balance", Parenthesized: true)), Line: 21, Package: "main")]), Line: 17, Unit: Unit(main::run_account)))])

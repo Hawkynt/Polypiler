@@ -1,0 +1,16 @@
+# The full cross-corpus layer (PRD §7.3, last row; #30): the pinned corpus as a whole - its integrity, its
+# licences, each fixture's own vectors on the pinned runtime, and every translation pair of
+# tooling/corpus/matrix.yaml compiled, run and reproduced - run by the job layer-corpus of
+# .github/workflows/ci.yml on the tests tagged Layer.corpus. The merge train runs it on every batch; the
+# push tier (smoke.yml) runs it when a changed path matches `paths`: what imports, checks and translates the
+# corpus, the frontends and backends of its fixtures and pairs (Kotlin through the IR interpreter to C#,
+# Cipher's JavaScript), the golden files it checks and the line endings they are checked out with.
+# Widen `paths` in the fix of a train failure of this layer that the push tier did not catch.
+# Format: spec/schemas/ci-layer.schema.json.
+schema: 1
+layer: corpus
+toolchains: [node, git]
+os: [ubuntu-latest, windows-latest]
+paths: [".gitattributes", "Polypiler.Cli/**", "Polypiler.Core.IR/**", "Polypiler.Core.Verification/**", "Polypiler.Core.Frontends.Kotlin/**", "Polypiler.Core.Frontends.JavaScript/**", "Polypiler.Core.Backends.CSharp/**", "Polypiler.Core.Backends.JavaScript/**", "Polypiler.Tooling/Corpus/**", "Polypiler.Tooling/Licensing/**", "Polypiler.Tooling/Integrity/**", "Polypiler.Tooling/Report/**", "Polypiler.Tests.Acceptance/Kotlin/**", "Polypiler.Tests.Acceptance/Infra/Ci/Corpus*", "tests/features/infra/infra-ci-corpus.feature", "tests/fixtures/kotlin/**", "tests/fixtures/corpus/**", "tests/fixtures/infra/ci/corpus/**", "tests/fixtures/golden.lock/**", "tooling/corpus/**", "tooling/licensing/**", "tooling/toolchains.lock", "tooling/ci/layers/corpus.yaml", "docs/capabilities.json", "docs/capabilities.md"]
+always: true
+push: paths

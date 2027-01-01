@@ -1,0 +1,1 @@
+- tests/fixtures/kotlin/golden/trees/kotlin_HashOrder.kt.tree.golden: the tree of the new fixture HashOrder.kt with HashMap and HashSet used entry by entry (#2727) (source: the generated KotlinParser of kotlin.pgram on this branch, run on the file as it is now)

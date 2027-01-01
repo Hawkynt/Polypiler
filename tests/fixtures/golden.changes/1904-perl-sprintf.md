@@ -1,0 +1,1 @@
+- tests/fixtures/perl/sprintf/golden/sprintf.golden: what perl writes for each of the 154 sprintf cases of tests/fixtures/perl/sprintf/cases.txt, one line per case in brackets, the oracle of sprintf and printf (#1904) (source: tests/fixtures/perl/sprintf/record.pl run by perl v5.42.2)

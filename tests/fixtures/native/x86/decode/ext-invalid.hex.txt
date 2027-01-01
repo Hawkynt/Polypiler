@@ -1,0 +1,9 @@
+# One refused input per line (#933), decoded with no features unless the line names them: bytes | features | diagnostic.
+F3 0F B8 C1 | | PLY3705
+C4 E2 60 F2 C1 | | PLY3705
+C4 E2 62 F5 C1 | bmi1 | PLY3705
+0F 38 F0 01 | | PLY3705
+C4 E2 64 F2 C1 | bmi1 | PLY3700
+C4 E3 7F F0 C1 08 | bmi2 | PLY3700
+C4 E2 60 | bmi1 | PLY3701
+F3 0F B8 | popcnt | PLY3701

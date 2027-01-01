@@ -1,0 +1,19 @@
+DllGetClassObject(unknown clsid) 0x80040111
+DllGetClassObject 0x00000000
+CreateInstance(aggregated) 0x80040110
+CreateInstance 0x00000000
+QueryInterface(IClassFactory on ICalc) 0x80004002
+QueryInterface(IUnknown) 0x00000000
+AddRef 3
+Add(0x7FFFFFFF,1) hr 0x00000000
+Add(0x7FFFFFFF,1) value -2147483648
+Scale(3.0) hr 0x00000000
+Scale(3.0) value*10 75
+Greet hr 0x00000000
+Greet length 10
+Greet text Hello, COM
+DllCanUnloadNow(live) 0x00000001
+Release 2
+Release 1
+Release(last) 0
+DllCanUnloadNow(after) 0x00000000

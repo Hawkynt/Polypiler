@@ -1,0 +1,31 @@
+id: INTRINSICS.PairwiseInterleave
+title: Interleave of two halves in pairs of bits
+version: 1
+status: draft
+owner: Hawkynt
+issue: INT-PERMUTE-INTERLEAVE
+tests: []
+introducedIn: P1
+compatibility: none
+reviewedRevision: 0
+normative: ""
+spec:
+  name: PairwiseInterleave
+  group: Shuffle
+  typeParameters: [{name: T, constraint: unsigned}, {name: W, constraint: unsigned}]
+  parameters: [{name: a, type: T}, {name: b, type: T}]
+  returns: [{name: result, type: W}]
+  legality:
+    - {id: doubled, text: "W has twice the bits of T: T is TYPES.u8, TYPES.u16 or TYPES.u32 until the IR has integers of 128 bits", fact: none}
+  effects: [pure]
+  exactness: {mode: exact}
+  lowersTo: [INTRINSICS.ParallelBitDeposit]
+  reference:
+    algorithm: "Interleave with g = 2: group 2j of the result is bits 2j and 2j+1 of a, group 2j+1 bits 2j and 2j+1 of b"
+    source: "H. S. Warren, Hacker's Delight, 2nd ed., section 7-2 (shuffling bits); vectors from tooling/golden/interleave-vectors.py, a group-by-group loop on Python integers"
+  mustSurviveUntil: IR.stage.legalized-target
+  vectors:
+    - {types: {T: TYPES.u8, W: TYPES.u16}, inputs: ["0x12", "0x34"], outputs: ["0x0D42"]}
+    - {types: {T: TYPES.u8, W: TYPES.u16}, inputs: ["0xFF", "0x00"], outputs: ["0x3333"]}
+    - {types: {T: TYPES.u16, W: TYPES.u32}, inputs: ["0x0000", "0xFFFF"], outputs: ["0xCCCCCCCC"]}
+    - {types: {T: TYPES.u32, W: TYPES.u64}, inputs: ["0xFFFFFFFF", "0x00000000"], outputs: ["0x3333333333333333"]}

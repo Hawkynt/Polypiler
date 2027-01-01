@@ -1,0 +1,4 @@
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 1:1, Body: KBlock(At: 1:23, Statements: [
+    KWhile(At: 2:5, Body: KBlock(At: 2:18), Condition: KBoolean(At: 2:12, Value: true))]), Name: "spin", Parameters: [
+    KParameter(At: 1:10, Name: "a", Type: KTypeRef(At: 1:13, Name: "Int"))], Result: KTypeRef(At: 1:19, Name: "Int"))])

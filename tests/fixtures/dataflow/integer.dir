@@ -1,0 +1,137 @@
+fn add(a: i32, b: i32) -> i32 {
+entry:
+  r = add.i32 a, b
+  return r
+}
+
+fn sub(a: i32, b: i32) -> i32 {
+entry:
+  r = sub.i32 a, b
+  return r
+}
+
+fn mul(a: i32, b: i32) -> i32 {
+entry:
+  r = mul.i32 a, b
+  return r
+}
+
+fn div(a: i32, b: i32) -> i32 {
+entry:
+  r = div.i32 a, b
+  return r
+}
+
+fn rem(a: i32, b: i32) -> i32 {
+entry:
+  r = rem.i32 a, b
+  return r
+}
+
+fn and(a: i32, b: i32) -> i32 {
+entry:
+  r = and.i32 a, b
+  return r
+}
+
+fn or(a: i32, b: i32) -> i32 {
+entry:
+  r = or.i32 a, b
+  return r
+}
+
+fn xor(a: i32, b: i32) -> i32 {
+entry:
+  r = xor.i32 a, b
+  return r
+}
+
+fn shl(a: i32, b: i32) -> i32 {
+entry:
+  r = shl.i32 a, b
+  return r
+}
+
+fn shr(a: i32, b: i32) -> i32 {
+entry:
+  r = shr.i32 a, b
+  return r
+}
+
+fn shr_logical(a: i32, b: i32) -> i32 {
+entry:
+  r = shr_logical.i32 a, b
+  return r
+}
+
+fn add_checked(a: i32, b: i32) -> i32 {
+entry:
+  r = add_checked.i32 a, b
+  return r
+}
+
+fn sub_checked(a: i32, b: i32) -> i32 {
+entry:
+  r = sub_checked.i32 a, b
+  return r
+}
+
+fn mul_checked(a: i32, b: i32) -> i32 {
+entry:
+  r = mul_checked.i32 a, b
+  return r
+}
+
+fn add_i64(a: i64, b: i64) -> i64 {
+entry:
+  r = add.i64 a, b
+  return r
+}
+
+fn mul_i64(a: i64, b: i64) -> i64 {
+entry:
+  r = mul.i64 a, b
+  return r
+}
+
+fn div_i64(a: i64, b: i64) -> i64 {
+entry:
+  r = div.i64 a, b
+  return r
+}
+
+fn rem_i64(a: i64, b: i64) -> i64 {
+entry:
+  r = rem.i64 a, b
+  return r
+}
+
+fn shr_i64(a: i64, b: i64) -> i64 {
+entry:
+  r = shr.i64 a, b
+  return r
+}
+
+fn div_u32(a: u32, b: u32) -> u32 {
+entry:
+  r = div.u32 a, b
+  return r
+}
+
+fn rem_u32(a: u32, b: u32) -> u32 {
+entry:
+  r = rem.u32 a, b
+  return r
+}
+
+fn shr_u32(a: u32, b: u32) -> u32 {
+entry:
+  r = shr.u32 a, b
+  return r
+}
+
+fn mul_u32(a: u32, b: u32) -> u32 {
+entry:
+  r = mul.u32 a, b
+  return r
+}

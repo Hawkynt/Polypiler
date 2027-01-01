@@ -1,0 +1,71 @@
+0: PLY4103: 'Run': structured through a dispatch loop (an irreducible loop)
+fn Run() : i32
+  var i32 batchErrorLevel = 0:i32
+  var i32 v0 = 0:i32
+  var i32 v1 = 0:i32
+  var i32 v2 = 0:i32
+  var i32 t0 = 0:i32
+  var i32 v3 = 0:i32
+  var i32 t1 = 0:i32
+  var i32 v4 = 0:i32
+  var i32 v5 = 0:i32
+  var i32 label = 0:i32
+  while 1:bool
+    switch label
+    case 0
+      label = 1:i32
+      continue
+    case 1
+      v0 = 1:i32
+      v1 = 0:i32
+      v2 = 1:i32
+      if (v0 Equal 2:i32)
+        label = 2:i32
+        continue
+      else
+        label = 7:i32
+        continue
+    case 2
+      v2 = (v2 Add 1:i32)
+      if (v2 LessOrEqual 3:i32)
+        label = 7:i32
+        continue
+      else
+        label = 3:i32
+        continue
+    case 3
+      batchErrorLevel = v1
+      t0 = batchErrorLevel
+      v3 = t0
+      v0 = 2:i32
+      v1 = 0:i32
+      v2 = 1:i32
+      if (v0 Equal 2:i32)
+        label = 4:i32
+        continue
+      else
+        label = 6:i32
+        continue
+    case 4
+      v2 = (v2 Add 1:i32)
+      if (v2 LessOrEqual 3:i32)
+        label = 6:i32
+        continue
+      else
+        label = 5:i32
+        continue
+    case 5
+      batchErrorLevel = v1
+      t1 = batchErrorLevel
+      v4 = t1
+      v5 = ((v3 Multiply 1000:i32) Add v4)
+      batchErrorLevel = v5
+      return batchErrorLevel
+    case 6
+      v1 = ((v1 Multiply 10:i32) Add v2)
+      label = 4:i32
+      continue
+    case 7
+      v1 = ((v1 Multiply 10:i32) Add v2)
+      label = 2:i32
+      continue

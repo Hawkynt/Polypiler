@@ -1,0 +1,25 @@
+(CompilationUnit 1:1
+  (Class 1:1 "InstanceofPrimitive"
+    (Modifiers 1:1)
+    (Body 1:27
+      (Method 2:11 "f"
+        (Modifiers 2:3)
+        (PrimitiveType 2:3 "boolean")
+        (Parameters 2:12
+          (Parameter 2:17 "x"
+            (Modifiers 2:13)
+            (PrimitiveType 2:13 "int")
+          )
+        )
+        (Block 2:20
+          (Return 3:5
+            (InstanceOf 3:14
+              (Name 3:12 "x")
+              (PrimitiveType 3:25 "int")
+            )
+          )
+        )
+      )
+    )
+  )
+)

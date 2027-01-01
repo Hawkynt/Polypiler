@@ -1,0 +1,22 @@
+id: TYPES.string_ascii
+title: String of ASCII code units
+version: 1
+status: draft
+owner: Hawkynt
+issue: "#379"
+tests: [Polypiler.Tests/IR/StringTests.cs, Polypiler.Tests/IR/StringTwinTests.cs]
+introducedIn: P2
+compatibility: none
+reviewedRevision: 0
+normative: "A value of string<ascii> is an immutable sequence of ASCII code units of any length: units of 0x00 to 0x7F, each the scalar of its value; a unit of 0x80 or more is ill formed. bits and layout describe one code unit. Every index and length names its unit, code unit or scalar; equality and order are by code unit, without normalization. The type string<ascii>[unvalidated] holds the same units without the promise that they are well formed. A literal of the type in a spec document is the list of its code units."
+spec:
+  family: text
+  parameters: []
+  bits: 8
+  signedness: none
+  layout: {sizeBytes: 1, alignment: 1, byteOrder: target}
+  distinctFrom: []
+  values:
+    - {bits: "0x41", value: "65"}
+    - {bits: "0x00", value: "0"}
+    - {bits: "0x7F", value: "127"}

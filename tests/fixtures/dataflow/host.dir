@@ -1,0 +1,6 @@
+fn greet(s: str) {
+entry:
+  host_writeoutput s
+  host_writeoutput s
+  return
+}

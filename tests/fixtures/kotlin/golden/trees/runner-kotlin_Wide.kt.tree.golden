@@ -1,0 +1,5 @@
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 1:1, Expression: KName(At: 1:27, Name: "a"), Name: "id", Parameters: [
+    KParameter(At: 1:8, Name: "a", Type: KTypeRef(At: 1:11, Name: "ULong"))], Result: KTypeRef(At: 1:19, Name: "ULong"))
+  KFunction(At: 3:1, Expression: KName(At: 3:30, Name: "a"), Name: "nan", Parameters: [
+    KParameter(At: 3:9, Name: "a", Type: KTypeRef(At: 3:12, Name: "Double"))], Result: KTypeRef(At: 3:21, Name: "Double"))])

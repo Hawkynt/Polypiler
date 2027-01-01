@@ -1,0 +1,106 @@
+{
+  "schemaVersion": 1,
+  "pair": {
+    "from": "csharp",
+    "to": "javascript",
+    "sourceProfile": "net10",
+    "targetProfile": "node-es2022"
+  },
+  "commit": "fixture",
+  "fixtures": [
+    {
+      "fixture": "add32",
+      "evidence": [
+        {
+          "state": "parsed",
+          "kind": "frontend-log",
+          "path": "evidence/frontend.log",
+          "sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        },
+        {
+          "state": "lifted",
+          "kind": "ir-dump",
+          "path": "evidence/lifted.ir",
+          "sha256": "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
+        },
+        {
+          "state": "legalized",
+          "kind": "ir-dump",
+          "path": "evidence/legal.ir",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "state": "emitted",
+          "kind": "manifest",
+          "path": "evidence/manifests/generated.json",
+          "sha256": "5f563d08f7b5b7faae973688329b0769bdd079b6a6692011035b8fc977512a72"
+        },
+        {
+          "state": "compiled",
+          "kind": "manifest",
+          "path": "evidence/manifests/built.json",
+          "sha256": "96931aec03b3d7e39f2893100100091bf3fc73ffaf3bae332a964acbe2eb324f"
+        },
+        {
+          "state": "executed",
+          "kind": "manifest",
+          "path": "evidence/manifests/executed.json",
+          "sha256": "39ef9bbefabfcac04612f64407a1dc3de9689b1c028f1d85149bb971909ae881"
+        },
+        {
+          "state": "verified",
+          "kind": "manifest",
+          "path": "evidence/manifests/verified.json",
+          "sha256": "8a9b6e142e92ecda4051213890edec20fb83a2e110aee6b045fd95c5b37d7ff5"
+        }
+      ]
+    },
+    {
+      "fixture": "mix32",
+      "evidence": [
+        {
+          "state": "parsed",
+          "kind": "frontend-log",
+          "path": "evidence/frontend.log",
+          "sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        },
+        {
+          "state": "lifted",
+          "kind": "ir-dump",
+          "path": "evidence/lifted.ir",
+          "sha256": "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
+        },
+        {
+          "state": "legalized",
+          "kind": "ir-dump",
+          "path": "evidence/legal.ir",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "state": "emitted",
+          "kind": "manifest",
+          "path": "evidence/manifests/generated.json",
+          "sha256": "5f563d08f7b5b7faae973688329b0769bdd079b6a6692011035b8fc977512a72"
+        },
+        {
+          "state": "compiled",
+          "kind": "manifest",
+          "path": "evidence/manifests/built.json",
+          "sha256": "96931aec03b3d7e39f2893100100091bf3fc73ffaf3bae332a964acbe2eb324f"
+        },
+        {
+          "state": "executed",
+          "kind": "manifest",
+          "path": "evidence/manifests/executed.json",
+          "sha256": "39ef9bbefabfcac04612f64407a1dc3de9689b1c028f1d85149bb971909ae881"
+        },
+        {
+          "state": "verified",
+          "kind": "manifest",
+          "path": "evidence/manifests/verified.json",
+          "sha256": "8a9b6e142e92ecda4051213890edec20fb83a2e110aee6b045fd95c5b37d7ff5"
+        }
+      ]
+    }
+  ]
+}

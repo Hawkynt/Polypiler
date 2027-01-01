@@ -1,0 +1,5 @@
+fn guard(c: bool) -> i32 {
+entry: branch c, ok(), fail()
+ok(): return 1
+fail(): trap
+}

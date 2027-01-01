@@ -1,0 +1,390 @@
+using System.Collections.Generic;
+using System.Linq;
+using Acornima;
+using Acornima.Ast;
+using Polypiler.Core.Frontends.JavaScript.Inference;
+
+namespace Polypiler.Core.Frontends.JavaScript;
+
+/// <summary>
+/// The fields code the constructor runs may read before the constructor assigns them (#3432). JavaScript reads <c>undefined</c> from a
+/// property not stored yet, so a field the constructor hands <c>this</c> on before it is definitely assigned starts as undefined, as
+/// one declared without a value does (#2375): its type is the stated one or undefined.
+/// </summary>
+internal sealed partial class FunctionCollector {
+
+  /// <summary>
+  /// Gives each field of a class that code its constructor runs may read before the constructor definitely assigns it
+  /// <c>undefined</c> as the value it starts with.
+  /// </summary>
+  private void Early() {
+    var reach = new Reach(this._candidates, this._classes);
+    foreach (var owner in this._classes.Where(owner => owner is { Problem: null, IsSynthesized: false, IsValue: false, Constructor: not null })) {
+      var construction = new Construction(owner, reach);
+      construction.Begin();
+      construction.Run(owner.Constructor!.Function.Body, []);
+      // A member a base constructor may run instead of its own - an override, an accessor over a field of a base - may have
+      // stored a field before this constructor starts: it does not start as undefined, and the construction refusal stays.
+      var written = owner.Members.Where(member => member.Overrides is not null || member.OverridesField is not null)
+        .SelectMany(member => Stored(member.Function.Body)).ToHashSet();
+      foreach (var field in owner.Fields.Where(field => !field.IsDeclared && field.Undefined is null && construction.Early.Contains(field.Key) && !written.Contains(field.Key)))
+        field.Undefined = new Identifier("undefined") { Range = field.Variable.Declaration.Range, Location = field.Variable.Declaration.Location };
+    }
+  }
+
+  /// <summary>The keys a body stores through <c>this</c>, <c>this.k = …</c>, at any depth.</summary>
+  private static IEnumerable<string> Stored(Node? body) {
+    if (body is null)
+      yield break;
+
+    if (body is AssignmentExpression { Left: MemberExpression { Object: ThisExpression, Computed: false } target } && Binder.KeyOf(target) is { } key)
+      yield return key;
+
+    foreach (var child in body.ChildNodes)
+      foreach (var inner in Stored(child))
+        yield return inner;
+  }
+
+  /// <summary>
+  /// A walk of the statements a constructor runs in order, with the fields they have definitely assigned so far. A statement
+  /// <c>this.k = v</c> assigns <c>k</c> once <c>v</c> ran; a block runs its statements; an <c>if</c> assigns what both branches assign
+  /// that run to their end; <c>this.m(…)</c> as a statement runs the statements of the method, where no class overrides it, and assigns
+  /// what they assign before a statement that may return. Any other statement assigns nothing. A field is read early where a statement
+  /// reads it through <c>this</c>, or a name that may hold <c>this</c>, before it is assigned; and, once <c>this</c> was handed on - as a
+  /// value, to a method, an accessor or an arrow - where a function the statement may call, or one inside it, reads a property of its
+  /// key, whatever the object is: the order of the calls and which object is read are not followed.
+  /// </summary>
+  private sealed class Construction(ClassModel owner, Reach reach) {
+
+    private HashSet<string> _assigned = [.. owner.Fields.Where(field => field.IsDeclared).Select(field => field.Key)];
+
+    /// <summary>The names that may hold <c>this</c>, wherever a statement gives it to them: <c>const self = this</c>, <c>s = self</c>.</summary>
+    private readonly HashSet<string> _aliases = [];
+
+    /// <summary>The names the bodies declare: any other name is a variable of the file, which every function reads.</summary>
+    private readonly HashSet<string> _locals = [];
+
+    /// <summary>The names of another object or an array that may lead to <c>this</c>: <c>const all = [this]</c>.</summary>
+    private readonly HashSet<string> _holders = [];
+
+    /// <summary>The functions the bodies declare that capture a name of <c>this</c>, which a statement before the declaration may call.</summary>
+    private readonly Dictionary<string, FunctionDeclaration> _hoisted = [];
+
+    private bool _escaped;
+
+    /// <summary>The keys of the fields read before they are assigned.</summary>
+    public HashSet<string> Early { get; } = [];
+
+    /// <summary>
+    /// Runs the values of the declared fields, which the constructor stores before its first statement; the constructor of a base
+    /// class ran before them and may have handed <c>this</c> on.
+    /// </summary>
+    public void Begin() {
+      var values = owner.Fields.Select(field => field.Initializer).OfType<Node>().ToList();
+      this._escaped = values.Count > 0 && owner.BaseName is not null;
+      foreach (var value in values)
+        this.Scan(value);
+    }
+
+    /// <summary>
+    /// Runs the statements of a body; gives what was assigned before the first statement that may return, or
+    /// <see langword="null"/> where none may.
+    /// </summary>
+    public HashSet<string>? Run(Node body, HashSet<Candidate> inlining) {
+      HashSet<string>? exit = null;
+      this.Name(body);
+      foreach (var declarator in Reach.Descendants(body, false).OfType<VariableDeclarator>())
+        this.Name(declarator.Id, this._locals);
+
+      foreach (var inner in Reach.Descendants(body, false).SelectMany(node => node.ChildNodes).OfType<FunctionDeclaration>().Where(inner => this.Hands(inner, null)))
+        this._hoisted[inner.Id!.Name] = inner;
+
+      IEnumerable<Statement> statements = body switch { FunctionBody function => function.Body, BlockStatement block => block.Body, _ => [(Statement)body] };
+      foreach (var statement in statements) {
+        if (exit is null && Stops(statement))
+          exit = [.. this._assigned];
+
+        this.Step(statement, inlining);
+      }
+
+      return exit;
+    }
+
+    /// <summary>Runs one statement.</summary>
+    private void Step(Statement statement, HashSet<Candidate> inlining) {
+      if (owner.Defining.Contains(statement))
+        return;
+
+      switch (statement) {
+        case ExpressionStatement { Expression: AssignmentExpression { Operator: Operator.Assignment, Left: MemberExpression { Object: ThisExpression, Computed: false } target } assignment }
+            when Binder.KeyOf(target) is { } key && owner.Member(MemberKind.Setter, key) is null:
+          this.Scan(assignment.Right);
+          this._assigned.Add(key);
+          break;
+        case ExpressionStatement { Expression: CallExpression { Callee: MemberExpression { Object: ThisExpression, Computed: false } callee } call }
+            when Binder.KeyOf(callee) is { } called && owner.Member(MemberKind.Method, called) is { IsOverridden: false, Function.Body: { } run } method && !inlining.Contains(method):
+          foreach (var argument in call.Arguments)
+            this.Scan(argument);
+
+          foreach (var (parameter, argument) in method.Function.Params.Zip(call.Arguments))
+            this.Give(parameter, argument);
+
+          inlining.Add(method);
+          if (this.Run(run, inlining) is { } exit)
+            this._assigned = exit;
+
+          inlining.Remove(method);
+          break;
+        case BlockStatement block:
+          this.Run(block, inlining);
+          break;
+        case IfStatement branch:
+          this.Scan(branch.Test);
+          var before = this._assigned;
+          this._assigned = [.. before];
+          this.Run(branch.Consequent, inlining);
+          var then = this._assigned;
+          this._assigned = [.. before];
+          if (branch.Alternate is { } alternate)
+            this.Run(alternate, inlining);
+
+          // The statements after the if see what a branch that may end there assigns, and both where both may.
+          if (!Ends(branch.Consequent))
+            this._assigned = branch.Alternate is { } other && Ends(other) ? then : [.. then.Intersect(this._assigned)];
+
+          break;
+        case VariableDeclaration declaration:
+          foreach (var declarator in declaration.Declarations)
+            this.Scan(declarator);
+
+          break;
+        default:
+          this.Scan(statement);
+          break;
+      }
+    }
+
+    /// <summary>Whether a statement always ends the function: a return or a throw, or a block that ends with one.</summary>
+    private static bool Ends(Statement statement) => statement switch {
+      ReturnStatement or ThrowStatement => true,
+      BlockStatement { Body: [.., var last] } => Ends(last),
+      _ => false
+    };
+
+    /// <summary>Whether a node may end the function, by a return outside any function inside it.</summary>
+    private static bool Stops(Node node) => node is ReturnStatement || node is not (IFunction or ClassDeclaration or ClassExpression) && node.ChildNodes.Any(Stops);
+
+    /// <summary>Takes the names the statements of a body give <c>this</c> to, until no further one is found: a name may be given on before the statement that reads it.</summary>
+    private void Name(Node body) {
+      var nodes = Reach.Descendants(body, true).ToList();
+      int known;
+      do {
+        known = this._aliases.Count + this._holders.Count;
+        foreach (var node in nodes)
+          switch (node) {
+            case VariableDeclarator { Init: { } value } declarator:
+              this.Give(declarator.Id, value);
+              break;
+            case AssignmentExpression { Left: Identifier or ArrayPattern or ObjectPattern } assignment:
+              this.Give(assignment.Left, assignment.Right);
+              break;
+            case ForOfStatement { Left: VariableDeclaration { Declarations: [var each] } } loop when this.Leads(loop.Right):
+              this.Name(each.Id, this._aliases);
+              break;
+          }
+      } while (known != this._aliases.Count + this._holders.Count);
+    }
+
+    /// <summary>Takes a name, or each name of a pattern, that is given a value which may be <c>this</c> or lead to it.</summary>
+    private void Give(Node target, Node value) {
+      if (this.IsThis(value) || target is not Identifier && this.Leads(value))
+        this.Name(target, this._aliases);
+
+      if (this.Leads(value))
+        this.Name(target, this._holders);
+    }
+
+    private void Name(Node target, HashSet<string> names) => names.UnionWith(Reach.Descendants(target, false).OfType<Identifier>().Select(name => name.Name));
+
+    /// <summary>Whether a node is <c>this</c> itself or a name that may hold it.</summary>
+    private bool Is(Node node) => node is ThisExpression || node is Identifier { Name: var name } && this._aliases.Contains(name);
+
+    /// <summary>
+    /// Whether the value of an expression may be <c>this</c>: <c>this</c> or a name of it, either value of a choice, what a call that
+    /// is given it returns, what a method of the class that returns <c>this</c> returns, and what is read from an object that leads to it.
+    /// </summary>
+    private bool IsThis(Node value) => this.Is(value) || value switch {
+      ConditionalExpression choice => this.IsThis(choice.Consequent) || this.IsThis(choice.Alternate),
+      LogicalExpression logical => this.IsThis(logical.Left) || this.IsThis(logical.Right),
+      AssignmentExpression assignment => this.IsThis(assignment.Right),
+      SequenceExpression sequence => this.IsThis(sequence.Expressions[^1]),
+      CallExpression { Callee: MemberExpression { Computed: false } callee } call when this.Is(callee.Object)
+        => this.LeadsAny(call.Arguments) || Binder.KeyOf(callee) is { } key && owner.Member(MemberKind.Method, key) is { } method && Returns(method.Function.Body),
+      CallExpression call => this.LeadsAny(call.Arguments) || call.Callee is MemberExpression callee && this.Leads(callee.Object),
+      MemberExpression member => this.Leads(member.Object),
+      _ => false
+    };
+
+    /// <summary>Whether the value of an expression may be another object that leads to <c>this</c>: an array, an object or an instance made with it, or what is read from one.</summary>
+    private bool Leads(Node value) => value switch {
+      Identifier { Name: var name } => this._holders.Contains(name),
+      ArrayExpression or ObjectExpression => Reach.Descendants(value, false).Any(inner => this.Is(inner) || inner is Identifier && this.Leads(inner)),
+      NewExpression made => this.LeadsAny(made.Arguments),
+      ConditionalExpression choice => this.Leads(choice.Consequent) || this.Leads(choice.Alternate),
+      LogicalExpression logical => this.Leads(logical.Left) || this.Leads(logical.Right),
+      AssignmentExpression assignment => this.Leads(assignment.Right),
+      CallExpression call => this.LeadsAny(call.Arguments) || call.Callee is MemberExpression callee && this.Leads(callee.Object),
+      MemberExpression member => this.Leads(member.Object),
+      _ => false
+    };
+
+    private bool LeadsAny(IEnumerable<Node> values) => values.Any(value => this.IsThis(value) || this.Leads(value));
+
+    /// <summary>Whether a method returns <c>this</c>.</summary>
+    private static bool Returns(Node body) => Reach.Descendants(body, false).Any(inner => inner is ReturnStatement { Argument: { } result } && Reach.Descendants(result, false).Any(value => value is ThisExpression)
+      && result is not MemberExpression);
+
+    /// <summary>Takes what a node that runs reads, and whether it hands <c>this</c> on.</summary>
+    private void Scan(Node node) {
+      // A statement that names a function of the body runs it, or hands it on, before the statement that declares it.
+      if (node is not FunctionDeclaration)
+        foreach (var called in Reach.Descendants(node, true).OfType<Identifier>().Select(name => name.Name).Distinct().ToList())
+          if (this._hoisted.Remove(called, out var function)) {
+            this.Scan(function.Body);
+            this._hoisted[called] = function;
+          }
+
+      var reads = Reach.Reads(node, false);
+      this.Take(reads.Where(member => this.Is(member.Object)));
+      this._escaped |= this.Hands(node, null);
+      if (!this._escaped)
+        return;
+
+      // Once this is handed on, any object but one a name of the constructor holds may be it.
+      this.Take(reads.Where(member => member.Object is not Identifier));
+      foreach (var key in reach.Reads(node, owner))
+        if (!this._assigned.Contains(key))
+          this.Early.Add(key);
+    }
+
+    private void Take(IEnumerable<MemberExpression> reads) {
+      foreach (var key in reads.Select(Binder.KeyOf).OfType<string>())
+        if (!this._assigned.Contains(key))
+          this.Early.Add(key);
+    }
+
+    /// <summary>
+    /// Whether a node hands <c>this</c> on: as a value, to a method of the class, to an accessor, to the constructor of the class it
+    /// derives from, or to a function that captures it, an arrow <c>this</c> itself, any function a name of it; a read or a store of a
+    /// field through it hands it on to nobody, nor does giving it to a name of the body.
+    /// </summary>
+    private bool Hands(Node node, Node? parent) {
+      if (node is Super)
+        return true;
+
+      if (this.Is(node))
+        return parent switch {
+          MemberExpression { Computed: false } member when member.Object == node => Binder.KeyOf(member) is not { } key || owner.Field(key) is null
+            || owner.Member(MemberKind.Getter, key) is not null || owner.Member(MemberKind.Setter, key) is not null,
+          MemberExpression { Computed: false } => false,
+          VariableDeclarator { Id: Identifier } => false,
+          AssignmentExpression { Left: Identifier target } => !this._locals.Contains(target.Name),
+          _ => true
+        };
+
+      if (node is IFunction)
+        return Reach.Descendants(node, true).Any(inner => inner is Identifier && this.Is(inner))
+          || node is ArrowFunctionExpression && Reach.Descendants(node, false).Any(inner => inner is ThisExpression or Super);
+
+      return node.ChildNodes.Any(child => this.Hands(child, node));
+    }
+
+  }
+
+  /// <summary>
+  /// What the functions a node may call read, as the names of the source tell them: a call of a name reaches the function or the
+  /// constructor of the class of the name, as does a name passed as a value; a property of a key reaches every member and every
+  /// function of an object of that key, whatever the object is - a store of it only the setters, a read all but the setters.
+  /// </summary>
+  private sealed class Reach {
+
+    private readonly ILookup<string, Candidate> _named;
+
+    private readonly ILookup<string, Candidate> _keyed;
+
+    private readonly Dictionary<Candidate, (HashSet<string> Reads, List<Candidate> Callees)> _functions = [];
+
+    public Reach(IReadOnlyList<Candidate> candidates, IReadOnlyList<ClassModel> classes) {
+      this._named = candidates.Where(candidate => candidate is { Class: null, IsProperty: false })
+        .Concat(classes.Select(type => type.Initial).OfType<Candidate>()).ToLookup(candidate => candidate.Class is { } type ? type.Name : candidate.Name);
+      this._keyed = candidates.Where(candidate => candidate.Class is not null ? candidate.Member != MemberKind.Constructor : candidate.IsProperty)
+        .ToLookup(candidate => candidate.Class is not null ? candidate.Key! : candidate.Name);
+    }
+
+    /// <summary>The keys of the properties the functions inside a node of a member of a class and those it may call read.</summary>
+    public HashSet<string> Reads(Node node, ClassModel owner) {
+      var keys = new HashSet<string>(Descendants(node, true).Skip(1).OfType<IFunction>().SelectMany(inner => Reads((Node)inner, true)).Select(Binder.KeyOf).OfType<string>());
+      var seen = new HashSet<Candidate>();
+      var pending = new Queue<Candidate>(this.Callees(node, owner));
+      while (pending.TryDequeue(out var candidate)) {
+        if (!seen.Add(candidate))
+          continue;
+
+        if (!this._functions.TryGetValue(candidate, out var function))
+          this._functions[candidate] = function = (new HashSet<string>(Reads((Node)candidate.Function, true).Select(Binder.KeyOf).OfType<string>()), this.Callees((Node)candidate.Function, candidate.Class));
+
+        keys.UnionWith(function.Reads);
+        foreach (var callee in function.Callees)
+          pending.Enqueue(callee);
+      }
+
+      return keys;
+    }
+
+    /// <summary>The functions a node may call itself; <paramref name="owner"/> is the class whose member the node is, which <c>super(…)</c> reaches the base of.</summary>
+    private List<Candidate> Callees(Node node, ClassModel? owner) {
+      var found = new List<Candidate>();
+      var nodes = Descendants(node, true).ToList();
+      var stored = nodes.OfType<AssignmentExpression>().Where(assignment => assignment.Operator == Operator.Assignment).Select(assignment => assignment.Left).ToHashSet();
+      var updated = nodes.OfType<AssignmentExpression>().Where(assignment => assignment.Operator != Operator.Assignment).Select(assignment => assignment.Left)
+        .Concat(nodes.OfType<UpdateExpression>().Select(step => step.Argument)).ToHashSet();
+      foreach (var inner in nodes) {
+        switch (inner) {
+          case CallExpression { Callee: Super } when owner?.Base?.Initial is { } initial:
+            found.Add(initial);
+            break;
+          case CallExpression call:
+            found.AddRange(call.Arguments.Prepend(call.Callee).OfType<Identifier>().SelectMany(named => this._named[named.Name]));
+            break;
+          case NewExpression made:
+            found.AddRange(made.Arguments.Prepend(made.Callee).OfType<Identifier>().SelectMany(named => this._named[named.Name]));
+            break;
+          // A store runs the setter of the key only, a read anything but the setter, a compound assignment both (#3432).
+          case MemberExpression member when Binder.KeyOf(member) is { } key:
+            found.AddRange(this._keyed[key].Where(candidate => updated.Contains(member)
+              || (stored.Contains(member) ? candidate.Member == MemberKind.Setter : candidate.Member != MemberKind.Setter)));
+            break;
+        }
+      }
+
+      return found;
+    }
+
+    /// <summary>The properties a node reads, in any function inside it as well where <paramref name="functions"/> is set: any but the target of a plain assignment.</summary>
+    public static List<MemberExpression> Reads(Node node, bool functions) {
+      var nodes = Descendants(node, functions).ToList();
+      var targets = nodes.OfType<AssignmentExpression>().Where(assignment => assignment.Operator == Operator.Assignment).Select(assignment => assignment.Left).ToHashSet();
+      return [.. nodes.OfType<MemberExpression>().Where(member => !targets.Contains(member))];
+    }
+
+    /// <summary>The nodes inside a node, the node first; into functions inside it, or only into arrow functions, which see the same <c>this</c>.</summary>
+    public static IEnumerable<Node> Descendants(Node node, bool functions) {
+      yield return node;
+      foreach (var child in node.ChildNodes.Where(child => functions || child is not (FunctionExpression or FunctionDeclaration)))
+        foreach (var inner in Descendants(child, functions))
+          yield return inner;
+    }
+
+  }
+
+}

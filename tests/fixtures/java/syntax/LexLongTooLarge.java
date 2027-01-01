@@ -1,0 +1,1 @@
+class LexLongTooLarge { long a = 9223372036854775808L; }

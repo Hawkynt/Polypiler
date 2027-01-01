@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "fixture": "x86.oracle.hlt",
+  "isa": "x86",
+  "provenance": {
+    "kind": "published",
+    "producer": "hand",
+    "source": "hlt.s: HLT at CPL 3 raises #GP, delivered as SIGSEGV, hand-derived from the Intel SDM, volumes 1 and 2 (#941 self-test)"
+  },
+  "observe": {
+    "registers": [],
+    "flags": [],
+    "memory": [],
+    "events": [
+      "trap"
+    ],
+    "cycles": false,
+    "mode": "semantic"
+  },
+  "vectors": [
+    {
+      "name": "trap",
+      "initial": {
+        "registers": {
+          "eax": "0x0",
+          "edx": "0x0"
+        },
+        "flags": {},
+        "memory": []
+      },
+      "expected": {
+        "registers": {},
+        "flags": {},
+        "memory": [],
+        "events": [
+          {
+            "kind": "trap",
+            "trap": "access-fault"
+          }
+        ],
+        "outcome": "trapped"
+      }
+    }
+  ]
+}

@@ -1,0 +1,2167 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using Polypiler.Core.Backends.Jvm.Bytecode;
+using Polypiler.Core.Backends.Jvm.ClassFile;
+using Polypiler.Core.IR;
+
+namespace Polypiler.Core.Backends.Jvm;
+
+public static partial class JvmEmitter {
+
+  private sealed partial class ModuleEmitter {
+
+    private readonly IrModule _module;
+    private readonly JvmProfile _profile;
+    private readonly JvmEmitOptions _options;
+    private readonly JvmModuleNames _names;
+    private readonly string _internalClassName;
+    private readonly ConstantPool _pool;
+    private readonly JvmLongTexts _longTexts;
+    private readonly Dictionary<string, IrFunction> _functions;
+    private readonly Dictionary<string, IrForeignFunction> _foreignFunctions;
+    private readonly Dictionary<IrMethod, IrTypeDeclaration> _methodOwners = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<string, IrClassType> _ctorOwners = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _memberFunctions = new(StringComparer.Ordinal);
+
+    /// <summary>The classes whose constructors a derived class's constructor runs none of (<see cref="IrConstructor.SkipsBase"/>).</summary>
+    private readonly HashSet<IrClassType> _skippedBases = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>For each class the base methods that code of the class calls from a class of its own, an iterator or a lambda.</summary>
+    private readonly Dictionary<IrClassType, List<IrMethod>> _baseCalls = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<IrModuleConst, string> _constFieldNames = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The static final <c>VarHandle</c> field of each array descriptor a volatile view accesses (#2049).</summary>
+    private readonly SortedDictionary<string, string> _varHandleFields = new(StringComparer.Ordinal);
+    private readonly Dictionary<IrGlobal, string> _globalFieldNames = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<string, byte[]> _extraClasses = new(StringComparer.Ordinal);
+    private readonly List<JvmMethodDef> _moduleHelpers = [];
+    private readonly Dictionary<string, string> _helperNames = new(StringComparer.Ordinal);
+    private readonly Dictionary<IrEnumType, string> _enumIsDefinedHelpers = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<IrEnumType, string> _enumToStringHelpers = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<IrEnumType, string> _enumParseHelpers = new(ReferenceEqualityComparer.Instance);
+    private int _syntheticCounter;
+
+    public ModuleEmitter(IrModule module, JvmProfile profile, JvmEmitOptions options) {
+      this._module = module;
+      this._profile = profile;
+      this._options = options;
+      this._names = new JvmModuleNames(module, options.PackageName);
+      this._internalClassName = this._names.ModuleInternalName;
+      this._longTexts = new(() => this.NextSyntheticName("Texts"));
+      this._pool = this.NewPool();
+      this._functions = module.Functions.ToDictionary(f => f.Name, StringComparer.Ordinal);
+      this._foreignFunctions = module.ForeignFunctions.ToDictionary(f => f.Name, StringComparer.Ordinal);
+      this._bigConstants = BigConstants(module);
+      this._wordFields = new(module);
+      this._ownArrays = new(() => new(module));
+
+      foreach (var decl in module.Types) {
+        if (decl is IrInterfaceType iface) {
+          foreach (var method in iface.Methods) {
+            this._methodOwners[method] = iface;
+            this._memberFunctions.Add(method.Function);
+          }
+        } else if (decl is IrClassType cls) {
+          foreach (var ctor in cls.Constructors) {
+            this._ctorOwners[ctor.Function] = cls;
+            this._memberFunctions.Add(ctor.Function);
+            for (var skipped = ctor.SkipsBase ? cls.Base : null; skipped is not null; skipped = skipped.Base)
+              this._skippedBases.Add(skipped);
+          }
+
+          foreach (var method in cls.Methods) {
+            this._methodOwners[method] = cls;
+            this._memberFunctions.Add(method.Function);
+          }
+        }
+      }
+
+      this.NameFields();
+    }
+
+    /// <summary>
+    /// Names the static field of every table, of every <c>VarHandle</c> and of every variable of the module: before any
+    /// body is written, since the members of the classes, written first, read them too.
+    /// </summary>
+    private void NameFields() {
+      foreach (var constant in this._module.Constants)
+        if (constant.Type.IsArray)
+          this._constFieldNames[constant] = "$const_" + JvmTypeMapper.SanitizeIdentifier(constant.Name);
+
+      // One VarHandle per element type of a volatile view, made in the class initializer (#2049).
+      foreach (var (_, type) in IrVolatileTypes.Of(this._module)) {
+        var arrayDescriptor = this._names.Descriptor(IrType.Array(type.Element!));
+        this._varHandleFields[arrayDescriptor] = "$vh_" + arrayDescriptor.TrimStart('[');
+      }
+
+      this.NameByteOrderFields();
+
+      foreach (var global in this._module.Globals)
+        this._globalFieldNames[global] = JvmTypeMapper.SanitizeIdentifier(global.Name);
+    }
+
+    /// <summary>Compiles the module into <c>.class</c> or deterministic <c>.jar</c> generated files.</summary>
+    public IReadOnlyList<GeneratedFile> EmitFiles() {
+      this.EmitUnionClasses();
+      // Emit companion classes for all declared structs, interfaces, and classes.
+      foreach (var decl in this._module.Types) {
+        if (decl is IrStructType st)
+          this.EmitStructClass(st);
+        else if (decl is IrInterfaceType iface)
+          this.EmitInterfaceClass(iface);
+        else if (decl is IrClassType cls)
+          this.EmitClass(cls);
+      }
+
+      var writer = new ClassFileWriter(this._pool, this._profile.MajorVersion, this._internalClassName);
+      this.DeclareFields(writer);
+      this.EmitDefaultConstructor(writer);
+      this.EmitStaticInitializerIfNeeded(writer);
+
+      foreach (var foreign in this._module.ForeignFunctions)
+        this.EmitForeignDeclaration(writer, foreign);
+
+      foreach (var function in this._module.Functions) {
+        if (this._memberFunctions.Contains(function.Name))
+          continue;
+
+        this.EmitFunction(writer, function);
+      }
+
+      var hasMain = this.EmitMainBridgeIfNeeded(writer);
+      for (var i = 0; i < this._moduleHelpers.Count; ++i)
+        writer.AddMethod(this._moduleHelpers[i]);
+      this.EmitNumberListClasses();
+      this.EmitLinkedTableClasses();
+      this.EmitCountedListClass();
+      this.EmitViewClasses();
+      this.EmitOwnExceptionClasses();
+      this.EmitLongTextsIfNeeded();
+      var classBytes = writer.ToBytes();
+      var classEntryPath = this._internalClassName + ".class";
+
+      var allEntries = new List<(string Path, byte[] Bytes)>(1 + this._extraClasses.Count) {
+        (classEntryPath, classBytes)
+      };
+      foreach (var kvp in this._extraClasses.OrderBy(e => e.Key, StringComparer.Ordinal))
+        allEntries.Add((kvp.Key, kvp.Value));
+
+      var format = this._options.PackageFormat ?? this._profile.PackageFormat;
+      if (format == JvmPackageFormat.Class)
+        return [.. allEntries.Select(e => new GeneratedFile(e.Path, "") { BinaryContent = e.Bytes })];
+
+      var mainClass = this._options.MainClass ?? (hasMain ? this._internalClassName.Replace('/', '.') : null);
+      var jarBytes = JarWriter.Write(allEntries, mainClass);
+      var jarName = JvmTypeMapper.ClassName(this._module.Name) + ".jar";
+      return [new GeneratedFile(jarName, "") { BinaryContent = jarBytes }];
+    }
+
+    private void RegisterExtraClass(string internalName, byte[] bytes)
+      => this._extraClasses[internalName + ".class"] = bytes;
+
+    private string NextSyntheticName(string prefix)
+      => $"{this._internalClassName}${prefix}{++this._syntheticCounter}";
+
+    private void DeclareFields(ClassFileWriter writer) {
+      foreach (var constant in this._module.Constants)
+        if (this._constFieldNames.TryGetValue(constant, out var fieldName))
+          writer.AddField(new JvmFieldDef(ClassFileWriter.AccStatic | ClassFileWriter.AccFinal, fieldName, this._names.Descriptor(constant.Type)));
+
+      foreach (var fieldName in this._varHandleFields.Values.Concat(this._byteOrderFields.Values))
+        writer.AddField(new JvmFieldDef(ClassFileWriter.AccStatic | ClassFileWriter.AccFinal, fieldName, VarHandleDescriptor));
+
+      foreach (var name in this._bigConstants.Values)
+        writer.AddField(new JvmFieldDef(ClassFileWriter.AccStatic | ClassFileWriter.AccFinal, name, BigIntegerDescriptor));
+
+      foreach (var global in this._module.Globals)
+        writer.AddField(new JvmFieldDef(ClassFileWriter.AccPublic | ClassFileWriter.AccStatic, this._globalFieldNames[global], this._names.Descriptor(global.Type)));
+    }
+
+    private void EmitDefaultConstructor(ClassFileWriter writer) {
+      var thisType = VType.Object(this._pool.AddClass(this._internalClassName));
+      var code = new JvmCodeBuilder(this._pool, [thisType], isConstructor: true);
+      code.EmitLoad(0, thisType);
+      code.EmitInvoke(JvmOpcode.Invokespecial, "java/lang/Object", "<init>", "()V", 0);
+      code.EmitReturn(JvmOpcode.Return);
+      writer.AddMethod(new JvmMethodDef(ClassFileWriter.AccPublic, "<init>", "()V", code.Build()));
+    }
+
+    private void EmitStaticInitializerIfNeeded(ClassFileWriter writer) {
+      var hasArrayConsts = this._constFieldNames.Count > 0;
+      var hasInitializedGlobals = this._module.Globals.Any(g => g.Initializer is not null || g.Type.IsBigInt);
+      var hasModuleInit = this._module.Initializer is not null;
+      if (!hasArrayConsts && !hasInitializedGlobals && !hasModuleInit && this._varHandleFields.Count == 0 && this._byteOrderFields.Count == 0 && this._bigConstants.Count == 0)
+        return;
+
+      var ctx = new MethodContext(this, this._pool, [], IrType.Void) { MakesFirstValues = true };
+      foreach (var (arrayDescriptor, fieldName) in this._varHandleFields) {
+        ctx.Code.EmitConstClass(arrayDescriptor);
+        ctx.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/invoke/MethodHandles", "arrayElementVarHandle", "(Ljava/lang/Class;)" + VarHandleDescriptor, 1, VType.Object(this._pool.AddClass(VarHandleClass)));
+        ctx.Code.EmitStaticField(JvmOpcode.Putstatic, this._internalClassName, fieldName, VarHandleDescriptor, VType.Object(this._pool.AddClass(VarHandleClass)));
+      }
+
+      this.EmitByteOrderHandles(ctx.Code);
+      this.EmitBigConstants(ctx.Code);
+      foreach (var constant in this._module.Constants) {
+        if (!this._constFieldNames.TryGetValue(constant, out var fieldName))
+          continue;
+
+        var elem = constant.Type.Element!;
+        var count = elem.IsString ? constant.Strings.Count : constant.Values.Count;
+        ctx.Code.EmitConstInt(count);
+        this.EmitArrayAlloc(ctx.Code, elem, this._names.Descriptor(constant.Type));
+        if (IsDecoded(constant))
+          this.EmitDecodedElements(ctx.Code, constant.Type, constant.Values);
+        var stored = IsDecoded(constant) ? 0 : count;
+        for (var i = 0; i < stored; ++i) {
+          ctx.Code.EmitDup();
+          ctx.Code.EmitConstInt(i);
+          if (elem.IsString)
+            ctx.Code.EmitConstString(constant.Strings[i]);
+          else
+            EmitScalarConst(ctx.Code, elem, constant.Values[i]);
+          ctx.Code.EmitOp(JvmTypeMapper.ArrayStoreOpcode(elem), 3);
+        }
+
+        ctx.Code.EmitStaticField(JvmOpcode.Putstatic, this._internalClassName, fieldName, this._names.Descriptor(constant.Type), this._names.VerificationType(constant.Type, this._pool));
+      }
+
+      foreach (var global in this._module.Globals) {
+        if (global.Initializer is { } first)
+          this.EmitFirstValue(ctx, global, first);
+        else if (global.Type.IsBigInt)
+          this.EmitBigConstant(ctx.Code, BigInteger.Zero);
+        else
+          continue;
+
+        ctx.Code.EmitStaticField(JvmOpcode.Putstatic, this._internalClassName, this._globalFieldNames[global], this._names.Descriptor(global.Type), this._names.VerificationType(global.Type, this._pool));
+      }
+
+      if (this._module.Initializer is { } initName)
+        ctx.Code.EmitInvoke(JvmOpcode.Invokestatic, this._internalClassName, JvmTypeMapper.SanitizeIdentifier(initName), "()V", 0);
+
+      ctx.Code.EmitReturn(JvmOpcode.Return);
+      writer.AddMethod(new JvmMethodDef(ClassFileWriter.AccStatic, "<clinit>", "()V", ctx.Code.Build()));
+    }
+
+    private void EmitForeignDeclaration(ClassFileWriter writer, IrForeignFunction foreign) {
+      var flags = (ushort)((foreign.IsPublic ? ClassFileWriter.AccPublic : 0) | ClassFileWriter.AccStatic | ClassFileWriter.AccNative);
+      writer.AddMethod(new JvmMethodDef(flags, JvmTypeMapper.SanitizeIdentifier(foreign.Name), this._names.MethodDescriptor(foreign), null));
+    }
+
+    private void EmitFunction(ClassFileWriter writer, IrFunction function) {
+      var flags = (ushort)((function.IsPublic ? ClassFileWriter.AccPublic : 0) | ClassFileWriter.AccStatic);
+      var methodName = JvmTypeMapper.SanitizeIdentifier(function.Name);
+      var descriptor = this._names.MethodDescriptor(function);
+
+      writer.AddMethod(new JvmMethodDef(flags, methodName, descriptor, this.EmitBody(this._pool, function, receiver: null).Code.Build()));
+    }
+
+    private MethodContext EmitExecutableBody(
+      ConstantPool pool,
+      IReadOnlyList<IrLocal> parameters,
+      IReadOnlyList<IrLocal> locals,
+      IrType returnType,
+      IrBlock body,
+      (string InternalName, IrLocal? ParamLocal)? receiver,
+      bool isConstructor,
+      IReadOnlyList<(IrLocal Captured, string FieldName, string CellClass)>? closureCaptures = null) {
+      var ctx = new MethodContext(this, pool, parameters, returnType, receiver, isConstructor, closureCaptures);
+      ctx.PrepareBodyStorage(parameters, locals, body);
+      // The verifier and reflection load the classes of the signature, those of values the body never touches too (#3104).
+      foreach (var type in parameters.Select(parameter => parameter.Type).Append(returnType))
+        this.EnsureViewClass(type);
+
+      if (returnType.IsAsync) {
+        ctx.EmitAsyncBody(body);
+        return ctx;
+      }
+
+      ctx.EmitStmt(body);
+      if (ctx.Code.IsReachable && returnType.Representation == IrType.Void)
+        ctx.Code.EmitReturn(JvmOpcode.Return);
+
+      return ctx;
+    }
+
+    private bool EmitMainBridgeIfNeeded(ClassFileWriter writer) {
+      var candidate = this._module.Functions.FirstOrDefault(f =>
+        !this._memberFunctions.Contains(f.Name)
+        && f.IsPublic
+        && (f.Name is "main" or "Main")
+        && (f.ReturnType.Representation == IrType.Void || f.ReturnType.Representation == IrType.I32)
+        && (f.Parameters.Count == 0 || (f.Parameters.Count == 1 && f.Parameters[0].Type.Representation == IrType.Array(IrType.String))));
+      if (candidate is null)
+        return false;
+
+      if (candidate.Name == "main" && candidate.ReturnType.Representation == IrType.Void && candidate.Parameters.Count == 1)
+        return true;
+
+      var strArrayType = VType.Object(this._pool.AddClass("[Ljava/lang/String;"));
+      var code = new JvmCodeBuilder(this._pool, [strArrayType]);
+      if (candidate.Parameters.Count == 1)
+        code.EmitLoad(0, strArrayType);
+
+      var retVType = candidate.ReturnType.Representation == IrType.Void ? (VType?)null : VType.Int;
+      code.EmitInvoke(JvmOpcode.Invokestatic, this._internalClassName, candidate.Name, this._names.MethodDescriptor(candidate), candidate.Parameters.Count, retVType);
+      if (candidate.ReturnType.Representation == IrType.I32) {
+        var zeroLabel = code.DefineLabel();
+        code.EmitDup();
+        code.EmitBranch(JvmOpcode.Ifeq, zeroLabel);
+        code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/System", "exit", "(I)V", 1);
+        code.EmitReturn(JvmOpcode.Return);
+        code.MarkLabel(zeroLabel);
+        code.EmitPop();
+      }
+
+      code.EmitReturn(JvmOpcode.Return);
+      writer.AddMethod(new JvmMethodDef(ClassFileWriter.AccPublic | ClassFileWriter.AccStatic, "main", "([Ljava/lang/String;)V", code.Build()));
+      return true;
+    }
+
+    private void EmitArrayAlloc(JvmCodeBuilder code, IrType elem, string arrayDesc) {
+      if (JvmTypeMapper.IsJvmPrimitive(elem))
+        code.EmitNewPrimitiveArray(JvmTypeMapper.PrimitiveArrayType(elem), arrayDesc);
+      else
+        code.EmitNewObjectArray(this._names.ReferenceInternalName(elem), arrayDesc);
+    }
+
+    private static void EmitScalarConst(JvmCodeBuilder code, IrType type, long value) {
+      switch (type.Integral.Kind) {
+        case IrTypeKind.Bool:
+          code.EmitConstInt(value != 0 ? 1 : 0);
+          break;
+        case IrTypeKind.U8:
+          code.EmitConstInt((int)(value & 0xFF));
+          break;
+        case IrTypeKind.U16:
+          code.EmitConstInt((int)(value & 0xFFFF));
+          break;
+        case IrTypeKind.I64 or IrTypeKind.U64:
+          code.EmitConstLong(value);
+          break;
+        case IrTypeKind.F32:
+          code.EmitConstFloatBits(unchecked((int)value));
+          break;
+        case IrTypeKind.F64:
+          code.EmitConstDoubleBits(value);
+          break;
+        default:
+          code.EmitConstInt(unchecked((int)value));
+          break;
+      }
+    }
+
+    private sealed partial class MethodContext {
+
+      private readonly ModuleEmitter _owner;
+      private readonly ConstantPool _pool;
+      private readonly IrType _returnType;
+      private readonly string? _receiverInternalName;
+      private readonly Dictionary<IrLocal, ushort> _slots = new(ReferenceEqualityComparer.Instance);
+      private JvmValueBounds _bounds = new();
+      private readonly Dictionary<IrLocal, VType> _localVTypes = new(ReferenceEqualityComparer.Instance);
+      private readonly bool _isConstructor;
+      private readonly Dictionary<IrLocal, (ushort CellSlot, string CellClass)> _capturedCells = new(ReferenceEqualityComparer.Instance);
+      private readonly Dictionary<IrLocal, (string FieldName, string CellClass)> _closureCaptures = new(ReferenceEqualityComparer.Instance);
+      private readonly Dictionary<IrLocal, (ushort ArraySlot, VType ArrayVType)> _addressedLocals = new(ReferenceEqualityComparer.Instance);
+      private readonly Stack<(JvmLabel BreakLabel, JvmLabel? ContinueLabel, int FinallyDepth)> _controls = new();
+      private readonly List<TryScope> _tries = [];
+      private readonly Stack<ushort> _catchExSlots = new();
+
+      public JvmCodeBuilder Code { get; }
+
+      public ConstantPool Pool => this._pool;
+
+      public JvmModuleNames Names => this._owner._names;
+
+      public MethodContext(
+        ModuleEmitter owner,
+        ConstantPool pool,
+        IReadOnlyList<IrLocal> parameters,
+        IrType returnType,
+        (string InternalName, IrLocal? ParamLocal)? receiver = null,
+        bool isConstructor = false,
+        IReadOnlyList<(IrLocal Captured, string FieldName, string CellClass)>? closureCaptures = null) {
+        this._owner = owner;
+        this._pool = pool;
+        this._returnType = returnType;
+        this._receiverInternalName = receiver?.InternalName;
+
+        var paramVTypes = new List<VType>(parameters.Count + (receiver is not null ? 1 : 0));
+        ushort slot = 0;
+        var paramStart = 0;
+        if (receiver is { } recv) {
+          var thisVType = VType.Object(pool.AddClass(recv.InternalName));
+          paramVTypes.Add(thisVType);
+          if (recv.ParamLocal is { } recvLocal) {
+            this._slots[recvLocal] = 0;
+            this._localVTypes[recvLocal] = thisVType;
+            paramStart = 1;
+          }
+
+          slot = 1;
+        }
+
+        for (var i = paramStart; i < parameters.Count; ++i) {
+          var vtype = owner._names.VerificationType(parameters[i].Type, pool);
+          paramVTypes.Add(vtype);
+          this._slots[parameters[i]] = slot;
+          this._localVTypes[parameters[i]] = vtype;
+          slot = (ushort)(slot + vtype.Slots);
+        }
+
+        if (closureCaptures is not null)
+          foreach (var (cap, fieldName, cellClass) in closureCaptures)
+            this._closureCaptures[cap] = (fieldName, cellClass);
+
+        this._isConstructor = isConstructor;
+        this.Code = new JvmCodeBuilder(pool, paramVTypes, isConstructor);
+      }
+
+      public void PrepareBodyStorage(IReadOnlyList<IrLocal> parameters, IReadOnlyList<IrLocal> locals, IrBlock body) {
+        var variables = new MethodVariables(body);
+        var captured = variables.Captured;
+        var addressed = FindAddressedLocals(body);
+
+        // Bind declared locals first so slots are allocated cleanly.
+        foreach (var local in locals.Concat(variables.InPlace)) {
+          if (captured.Contains(local)) {
+            var cellClass = this._owner.EnsureCellClass(local.Type);
+            var cellVType = VType.Object(this.Pool.AddClass(cellClass));
+            var cellSlot = this.Code.AllocateLocal(cellVType);
+            this._capturedCells[local] = (cellSlot, cellClass);
+          } else if (addressed.Contains(local)) {
+            var arrType = IrType.Array(local.Type);
+            var arrVType = this.VTypeOf(arrType);
+            var arrSlot = this.Code.AllocateLocal(arrVType);
+            this._addressedLocals[local] = (arrSlot, arrVType);
+          } else {
+            this.BindLocal(local);
+          }
+        }
+
+        // A captured or addressed local has no slot: other code writes it too.
+        this._bounds = new(body, this._slots.ContainsKey);
+        // What a closure captures, others write between its statements.
+        if (this._closureCaptures.Count == 0)
+          this._dividends = new(parameters, locals, body);
+
+        // Normalize u8 parameters, copy mutable struct parameters, and box captured/addressed parameters.
+        foreach (var param in parameters) {
+          if (this._closureCaptures.ContainsKey(param))
+            continue;
+          if (!this._slots.TryGetValue(param, out var paramSlot))
+            continue;
+
+          if (param.Type.Integral.Representation == IrType.U8) {
+            this.Code.EmitLoad(paramSlot, VType.Int);
+            this.Code.EmitConstInt(0xFF);
+            this.Code.EmitOp(JvmOpcode.Iand, 2, VType.Int);
+            this.Code.EmitStore(paramSlot, VType.Int);
+          } else if (param.Type.IsStruct && !param.Type.StructType!.IsReadOnly) {
+            this.Code.EmitLoad(paramSlot, this._localVTypes[param]);
+            this._owner.EmitStructCopyCall(this.Code, param.Type.StructType!);
+            this.Code.EmitStore(paramSlot, this._localVTypes[param]);
+          }
+
+          if (captured.Contains(param)) {
+            var cellClass = this._owner.EnsureCellClass(param.Type);
+            this._capturedCells[param] = (this.Code.AllocateLocal(VType.Object(this.Pool.AddClass(cellClass))), cellClass);
+            if (paramSlot != 0 || !this._isConstructor)
+              this.EmitFillCell(param);
+          } else if (addressed.Contains(param)) {
+            var arrType = IrType.Array(param.Type);
+            var arrVType = this.VTypeOf(arrType);
+            var arrSlot = this.Code.AllocateLocal(arrVType);
+            this.Code.EmitConstInt(1);
+            this._owner.EmitArrayAlloc(this.Code, param.Type, this.Names.Descriptor(arrType));
+            this.Code.EmitDup();
+            this.Code.EmitConstInt(0);
+            this.Code.EmitLoad(paramSlot, this._localVTypes[param]);
+            this.Code.EmitOp(JvmTypeMapper.ArrayStoreOpcode(param.Type), 3);
+            this.Code.EmitStore(arrSlot, arrVType);
+            this._addressedLocals[param] = (arrSlot, arrVType);
+          }
+        }
+      }
+
+      private void EmitFillCell(IrLocal param) {
+        var (cellSlot, cellClass) = this._capturedCells[param];
+        this.Code.EmitNew(cellClass);
+        this.Code.EmitDup();
+        this.Code.EmitLoad(this._slots[param], this._localVTypes[param]);
+        this.Code.EmitInvoke(JvmOpcode.Invokespecial, cellClass, "<init>", $"({this.Names.Descriptor(param.Type)})V", 1);
+        this.Code.EmitStore(cellSlot, VType.Object(this.Pool.AddClass(cellClass)));
+      }
+
+      /// <summary>
+      /// Fills the cell of a constructor's captured receiver. The verifier lets nobody store the object before
+      /// the base constructor returned (JVMS 4.10.1.9), so this follows the chaining call.
+      /// </summary>
+      public void EmitReceiverCell(IrLocal receiver) {
+        if (this._capturedCells.ContainsKey(receiver))
+          this.EmitFillCell(receiver);
+      }
+
+      private static HashSet<IrLocal> FindAddressedLocals(IrBlock body) {
+        var set = new HashSet<IrLocal>(ReferenceEqualityComparer.Instance);
+        foreach (var node in IrTree.Nodes(body))
+          if (node is IrIntrinsic { Op: IrIntrinsicOp.AddressOf, Arguments: [IrLocalRef target] })
+            set.Add(target.Local);
+        return set;
+      }
+
+      public void BindLocal(IrLocal local) {
+        var vtype = this.VTypeOf(local.Type);
+        this._slots[local] = this.Code.AllocateLocal(vtype);
+        this._localVTypes[local] = vtype;
+      }
+
+      public ushort SlotOf(IrLocal local) => this._slots[local];
+
+      public VType VTypeOf(IrType type) => this.Names.VerificationType(type, this.Pool);
+
+      public void EmitLoadLocal(IrLocal local, bool copyStruct = true) {
+        if (this._closureCaptures.TryGetValue(local, out var cap)) {
+          var cellVType = VType.Object(this.Pool.AddClass(cap.CellClass));
+          this.Code.EmitLoad(0, VType.Object(this.Pool.AddClass(this._receiverInternalName!)));
+          this.Code.EmitField(JvmOpcode.Getfield, this._receiverInternalName!, cap.FieldName, $"L{cap.CellClass};", cellVType);
+          this.Code.EmitField(JvmOpcode.Getfield, cap.CellClass, "value", this.Names.Descriptor(local.Type), this.VTypeOf(local.Type));
+        } else if (this._capturedCells.TryGetValue(local, out var cell)) {
+          var cellVType = VType.Object(this.Pool.AddClass(cell.CellClass));
+          this.Code.EmitLoad(cell.CellSlot, cellVType);
+          this.Code.EmitField(JvmOpcode.Getfield, cell.CellClass, "value", this.Names.Descriptor(local.Type), this.VTypeOf(local.Type));
+        } else if (this._addressedLocals.TryGetValue(local, out var addr)) {
+          this.Code.EmitLoad(addr.ArraySlot, addr.ArrayVType);
+          this.Code.EmitConstInt(0);
+          this.Code.EmitOp(JvmTypeMapper.ArrayLoadOpcode(local.Type), 2, this.VTypeOf(local.Type));
+        } else {
+          this.Code.EmitLoad(this._slots[local], this._localVTypes[local]);
+          if (copyStruct && local.Type.IsStruct)
+            this._owner.EmitStructCopyCall(this.Code, local.Type.StructType!);
+          // A byte in a slot is the int that was stored, 0 to 255 (#3133); a field and an array give it back signed.
+          return;
+        }
+
+        if (local.Type.Integral.Representation == IrType.U8) {
+          this.Code.EmitConstInt(0xFF);
+          this.Code.EmitOp(JvmOpcode.Iand, 2, VType.Int);
+        } else if (copyStruct && local.Type.IsStruct) {
+          this._owner.EmitStructCopyCall(this.Code, local.Type.StructType!);
+        }
+      }
+
+      public void EmitStoreLocalValue(IrLocal local, Action emitValue) {
+        if (this._closureCaptures.TryGetValue(local, out var cap)) {
+          var cellVType = VType.Object(this.Pool.AddClass(cap.CellClass));
+          this.Code.EmitLoad(0, VType.Object(this.Pool.AddClass(this._receiverInternalName!)));
+          this.Code.EmitField(JvmOpcode.Getfield, this._receiverInternalName!, cap.FieldName, $"L{cap.CellClass};", cellVType);
+          emitValue();
+          this.Code.EmitField(JvmOpcode.Putfield, cap.CellClass, "value", this.Names.Descriptor(local.Type), this.VTypeOf(local.Type));
+        } else if (this._capturedCells.TryGetValue(local, out var cell)) {
+          var cellVType = VType.Object(this.Pool.AddClass(cell.CellClass));
+          this.Code.EmitLoad(cell.CellSlot, cellVType);
+          emitValue();
+          this.Code.EmitField(JvmOpcode.Putfield, cell.CellClass, "value", this.Names.Descriptor(local.Type), this.VTypeOf(local.Type));
+        } else if (this._addressedLocals.TryGetValue(local, out var addr)) {
+          this.Code.EmitLoad(addr.ArraySlot, addr.ArrayVType);
+          this.Code.EmitConstInt(0);
+          emitValue();
+          this.Code.EmitOp(JvmTypeMapper.ArrayStoreOpcode(local.Type), 3);
+        } else {
+          emitValue();
+          this.Code.EmitStore(this._slots[local], this._localVTypes[local]);
+        }
+      }
+
+      public void EmitLoadCellRef(IrLocal local) {
+        if (this._closureCaptures.TryGetValue(local, out var cap)) {
+          var cellVType = VType.Object(this.Pool.AddClass(cap.CellClass));
+          this.Code.EmitLoad(0, VType.Object(this.Pool.AddClass(this._receiverInternalName!)));
+          this.Code.EmitField(JvmOpcode.Getfield, this._receiverInternalName!, cap.FieldName, $"L{cap.CellClass};", cellVType);
+        } else {
+          var cell = this._capturedCells[local];
+          this.Code.EmitLoad(cell.CellSlot, VType.Object(this.Pool.AddClass(cell.CellClass)));
+        }
+      }
+
+      public void EmitStmt(IrStmt stmt) {
+        if (!this.Code.IsReachable)
+          return;
+
+        switch (stmt) {
+          case IrBlock block:
+            foreach (var child in block.Statements) {
+              this.EmitStmt(child);
+              if (!this.Code.IsReachable)
+                break;
+            }
+
+            break;
+          case IrDeclare decl:
+            this.EmitDeclare(decl);
+            break;
+          case IrAssign assign when this.StepOf(assign) is { } amount:
+            this.Code.EmitIncrement(this._slots[assign.Local], amount);
+            break;
+          case IrAssign assign:
+            this.EmitStoreLocalValue(assign.Local, () => this.EmitExpr(assign.Value));
+            break;
+          case IrGlobalAssign assign:
+            this.EmitExpr(assign.Value);
+            this.Code.EmitStaticField(JvmOpcode.Putstatic, this._owner._internalClassName, this._owner._globalFieldNames[assign.Global],
+              this.Names.Descriptor(assign.Global.Type), this.VTypeOf(assign.Global.Type));
+            break;
+          case IrStore store:
+            if (store.Array.Type.IsView) {
+              this.EmitViewStore(store.Array, store.Index, store.Value);
+            } else {
+              this.EmitExpr(store.Array);
+              this.EmitExpr(store.Index);
+              this.EmitExpr(store.Value);
+              this.Code.EmitOp(JvmTypeMapper.ArrayStoreOpcode(store.Array.Type.Element!), 3);
+            }
+
+            break;
+          case IrFieldStore fieldStore:
+            this.EmitFieldStore(fieldStore);
+            break;
+          case IrExprStmt { Expression: IrStep step }:
+            this.EmitStep(step, false);
+            break;
+          case IrExprStmt exprStmt:
+            this.EmitExpr(exprStmt.Expression);
+            if (exprStmt.Expression.Type.Representation != IrType.Void)
+              this.Code.EmitPop();
+            break;
+          case IrWriteLine write: {
+            var printStreamType = VType.Object(this.Pool.AddClass("java/io/PrintStream"));
+            var notNullLabel = this.Code.DefineLabel();
+            this.Code.EmitStaticField(JvmOpcode.Getstatic, "java/lang/System", "out", "Ljava/io/PrintStream;", printStreamType);
+            this.EmitExpr(write.Value);
+            this.Code.EmitDup();
+            this.Code.EmitBranch(JvmOpcode.Ifnonnull, notNullLabel);
+            this.Code.EmitPop();
+            this.Code.EmitConstString("");
+            this.Code.MarkLabel(notNullLabel);
+            this.Code.EmitInvoke(JvmOpcode.Invokevirtual, "java/io/PrintStream", "println", "(Ljava/lang/String;)V", 1);
+            break;
+          }
+          case IrIf conditional:
+            this.EmitIf(conditional);
+            break;
+          case IrWhile loop:
+            this.EmitWhile(loop);
+            break;
+          case IrDoWhile loop:
+            this.EmitDoWhile(loop);
+            break;
+          case IrFor loop:
+            this.EmitFor(loop);
+            break;
+          case IrSwitch choice:
+            this.EmitSwitch(choice);
+            break;
+          case IrBreak:
+            this.EmitBreak();
+            break;
+          case IrContinue:
+            this.EmitContinue();
+            break;
+          case IrReturn ret:
+            this.EmitReturn(ret);
+            break;
+          case IrThrow thrown:
+            this.EmitExpr(thrown.Exception);
+            this.Code.EmitAthrow();
+            break;
+          case IrRethrow:
+            this.Code.EmitLoad(this._catchExSlots.Peek(), VType.Object(this.Pool.AddClass("java/lang/Throwable")));
+            this.Code.EmitAthrow();
+            break;
+          case IrTry attempt:
+            this.EmitTry(attempt);
+            break;
+          case IrUsing scope:
+            this.EmitStmt(scope.Lowered());
+            break;
+          case IrForEachCollection loop:
+            this.EmitForEachCollection(loop);
+            break;
+          case IrYield produced:
+            this.EmitYield(produced);
+            break;
+          case IrYieldBreak:
+            this.EmitYieldBreak();
+            break;
+          case IrYieldFrom delegated:
+            this.EmitYieldFrom(delegated);
+            break;
+          case IrForEachSequence loop:
+            this.EmitForEachSequence(loop);
+            break;
+        }
+      }
+
+      private void EmitDeclare(IrDeclare decl) {
+        var local = decl.Local;
+        this.EmitPlace(local);
+        if (decl.Initializer is { } initializer)
+          this.EmitStoreLocalValue(local, () => this.EmitExpr(initializer));
+        else if (local.Type.IsStruct && local.Type.StructType!.HasDefault && !this._addressedLocals.ContainsKey(local))
+          this.EmitStoreLocalValue(local, () => this.EmitStructDefault(local.Type.StructType!));
+      }
+
+      /// <summary>
+      /// Makes the place of a local that code of its own shares: the cell of a captured one, the array of an addressed one. Each
+      /// pass of a loop and each entry of a catch clause has a new one (#4405). Any other local has its slot.
+      /// </summary>
+      private void EmitPlace(IrLocal local) {
+        if (this._capturedCells.TryGetValue(local, out var cell)) {
+          this.Code.EmitNew(cell.CellClass);
+          this.Code.EmitDup();
+          this.Code.EmitInvoke(JvmOpcode.Invokespecial, cell.CellClass, "<init>", "()V", 0);
+          this.Code.EmitStore(cell.CellSlot, VType.Object(this.Pool.AddClass(cell.CellClass)));
+        } else if (this._addressedLocals.TryGetValue(local, out var place)) {
+          this.Code.EmitConstInt(1);
+          this._owner.EmitArrayAlloc(this.Code, local.Type, this.Names.Descriptor(IrType.Array(local.Type)));
+          this.Code.EmitStore(place.ArraySlot, place.ArrayVType);
+        }
+      }
+
+      /// <summary>Gives the local of a pass of a loop or of a catch clause its first value.</summary>
+      public void EmitBegin(IrLocal local, Action emitValue) {
+        this.EmitPlace(local);
+        this.EmitStoreLocalValue(local, emitValue);
+      }
+
+      private void EmitIf(IrIf conditional) {
+        if (Decided(conditional.Condition) is { } known) {
+          if ((known ? conditional.Then : conditional.Else) is { } taken)
+            this.EmitStmt(taken);
+          return;
+        }
+
+        var elseLabel = this.Code.DefineLabel();
+        this.EmitJump(conditional.Condition, false, elseLabel);
+        this.EmitStmt(conditional.Then);
+        if (conditional.Else is { } otherwise) {
+          var endLabel = this.Code.DefineLabel();
+          this.Code.EmitGoto(endLabel);
+          this.Code.MarkLabel(elseLabel);
+          this.EmitStmt(otherwise);
+          this.Code.MarkLabel(endLabel);
+        } else {
+          this.Code.MarkLabel(elseLabel);
+        }
+      }
+
+      private void EmitWhile(IrWhile loop) {
+        if (Decided(loop.Condition) == false)
+          return;
+
+        var condLabel = this.Code.DefineLabel();
+        var breakLabel = this.Code.DefineLabel();
+        this.Code.MarkLabel(condLabel);
+        this.EmitJump(loop.Condition, false, breakLabel);
+        this._controls.Push((breakLabel, condLabel, this._tries.Count));
+        this.EmitStmt(loop.Body);
+        this._controls.Pop();
+        this.Code.EmitGoto(condLabel);
+        this.Code.MarkLabel(breakLabel);
+      }
+
+      private void EmitDoWhile(IrDoWhile loop) {
+        var bodyLabel = this.Code.DefineLabel();
+        var condLabel = this.Code.DefineLabel();
+        var breakLabel = this.Code.DefineLabel();
+        this.Code.MarkLabel(bodyLabel);
+        this._controls.Push((breakLabel, condLabel, this._tries.Count));
+        this.EmitStmt(loop.Body);
+        this._controls.Pop();
+        this.Code.MarkLabel(condLabel);
+        this.EmitJump(loop.Condition, true, bodyLabel);
+        this.Code.MarkLabel(breakLabel);
+      }
+
+      private void EmitFor(IrFor loop) {
+        if (Decided(loop.Condition) == false)
+          return;
+
+        var condLabel = this.Code.DefineLabel();
+        var stepLabel = this.Code.DefineLabel();
+        var breakLabel = this.Code.DefineLabel();
+        this.EmitClonePerIterationCells(loop.PerIteration);
+        this.Code.MarkLabel(condLabel);
+        this.EmitJump(loop.Condition, false, breakLabel);
+        this._controls.Push((breakLabel, stepLabel, this._tries.Count));
+        this.EmitStmt(loop.Body);
+        this._controls.Pop();
+        this.Code.MarkLabel(stepLabel);
+        this.EmitClonePerIterationCells(loop.PerIteration);
+        this.EmitStmt(loop.Step);
+        this.Code.EmitGoto(condLabel);
+        this.Code.MarkLabel(breakLabel);
+      }
+
+      private void EmitClonePerIterationCells(IReadOnlyList<IrLocal> perIteration) {
+        foreach (var local in perIteration) {
+          if (!this._capturedCells.TryGetValue(local, out var cell))
+            continue;
+
+          var cellVType = VType.Object(this.Pool.AddClass(cell.CellClass));
+          var valVType = this.VTypeOf(local.Type);
+          var tmpSlot = this.Code.AllocateLocal(valVType);
+          this.Code.EmitLoad(cell.CellSlot, cellVType);
+          this.Code.EmitField(JvmOpcode.Getfield, cell.CellClass, "value", this.Names.Descriptor(local.Type), valVType);
+          this.Code.EmitStore(tmpSlot, valVType);
+          this.Code.EmitNew(cell.CellClass);
+          this.Code.EmitDup();
+          this.Code.EmitLoad(tmpSlot, valVType);
+          this.Code.EmitInvoke(JvmOpcode.Invokespecial, cell.CellClass, "<init>", $"({this.Names.Descriptor(local.Type)})V", 1);
+          this.Code.EmitStore(cell.CellSlot, cellVType);
+        }
+      }
+
+      private void EmitSwitch(IrSwitch choice) {
+        var breakLabel = this.Code.DefineLabel();
+        var sectionLabels = new JvmLabel[choice.Sections.Count];
+        JvmLabel? defaultLabel = null;
+        for (var i = 0; i < choice.Sections.Count; ++i) {
+          sectionLabels[i] = this.Code.DefineLabel();
+          if (choice.Sections[i].IsDefault)
+            defaultLabel = sectionLabels[i];
+        }
+
+        var fallDefault = defaultLabel ?? breakLabel;
+        if (choice.Value.Type.Integral.IsLong) {
+          var valSlot = this.Code.AllocateLocal(VType.Long);
+          this.EmitExpr(choice.Value);
+          this.Code.EmitStore(valSlot, VType.Long);
+          for (var i = 0; i < choice.Sections.Count; ++i) {
+            foreach (var key in choice.Sections[i].Labels) {
+              this.Code.EmitLoad(valSlot, VType.Long);
+              this.Code.EmitConstLong(key);
+              this.Code.EmitOp(JvmOpcode.Lcmp, 2, VType.Int);
+              this.Code.EmitBranch(JvmOpcode.Ifeq, sectionLabels[i]);
+            }
+          }
+
+          this.Code.EmitGoto(fallDefault);
+        } else {
+          this.EmitExpr(choice.Value);
+          var pairs = new List<(int Key, JvmLabel Target)>();
+          for (var i = 0; i < choice.Sections.Count; ++i)
+            foreach (var key in choice.Sections[i].Labels)
+              pairs.Add((unchecked((int)key), sectionLabels[i]));
+
+          if (pairs.Count == 0) {
+            this.Code.EmitPop();
+            this.Code.EmitGoto(fallDefault);
+          } else {
+            var min = pairs.Min(p => p.Key);
+            var max = pairs.Max(p => p.Key);
+            var span = (long)max - min + 1;
+            if (span <= 1024 && span <= (pairs.Count * 2L) + 4) {
+              var table = new JvmLabel[(int)span];
+              Array.Fill(table, fallDefault);
+              foreach (var (key, target) in pairs)
+                table[key - min] = target;
+              this.Code.EmitTableSwitch(fallDefault, min, table);
+            } else {
+              this.Code.EmitLookupSwitch(fallDefault, pairs);
+            }
+          }
+        }
+
+        this._controls.Push((breakLabel, null, this._tries.Count));
+        for (var i = 0; i < choice.Sections.Count; ++i) {
+          this.Code.MarkLabel(sectionLabels[i]);
+          this.EmitStmt(choice.Sections[i].Body);
+          this.Code.EmitGoto(breakLabel);
+        }
+
+        this._controls.Pop();
+        this.Code.MarkLabel(breakLabel);
+      }
+
+      private void EmitBreak() {
+        var target = this._controls.Peek();
+        this.EmitEnclosingFinallies(target.FinallyDepth);
+        this.Code.EmitGoto(target.BreakLabel);
+      }
+
+      private void EmitContinue() {
+        var target = this._controls.First(c => c.ContinueLabel is not null);
+        this.EmitEnclosingFinallies(target.FinallyDepth);
+        this.Code.EmitGoto(target.ContinueLabel!);
+      }
+
+      private void EmitReturn(IrReturn ret) {
+        if (ret.Value is null && this._returnType.IsLazySequence) {
+          this.EmitYieldBreak();
+          return;
+        }
+
+        if (this._returnType.IsAsync) {
+          var elem = this._returnType.Element!;
+          if (elem.Representation == IrType.Void) {
+            this.EmitEnclosingFinallies(0);
+            this.Code.EmitNull();
+          } else {
+            this.EmitExpr(ret.Value!);
+            this.EmitBox(elem);
+            if (this.HasPending(0)) {
+              var objType = VType.Object(this.Pool.AddClass("java/lang/Object"));
+              var tmpSlot = this.Code.AllocateLocal(objType);
+              this.Code.EmitStore(tmpSlot, objType);
+              this.EmitEnclosingFinallies(0);
+              this.Code.EmitLoad(tmpSlot, objType);
+            }
+          }
+
+          var cfType = VType.Object(this.Pool.AddClass("java/util/concurrent/CompletableFuture"));
+          this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/util/concurrent/CompletableFuture", "completedFuture",
+            "(Ljava/lang/Object;)Ljava/util/concurrent/CompletableFuture;", 1, cfType);
+          this.Code.EmitReturn(JvmOpcode.Areturn);
+          return;
+        }
+
+        if (ret.Value is { } value) {
+          this.EmitExpr(value);
+          if (this.HasPending(0)) {
+            var retVType = this.VTypeOf(this._returnType);
+            var tmpSlot = this.Code.AllocateLocal(retVType);
+            this.Code.EmitStore(tmpSlot, retVType);
+            this.EmitEnclosingFinallies(0);
+            this.Code.EmitLoad(tmpSlot, retVType);
+          }
+
+          this.Code.EmitReturn(JvmTypeMapper.ReturnOpcode(this._returnType));
+        } else {
+          this.EmitEnclosingFinallies(0);
+          this.Code.EmitReturn(JvmOpcode.Return);
+        }
+      }
+
+      /// <summary>
+      /// A try whose body or handler is being written, with what has to run when control leaves it, and the places of it where
+      /// that is written for a jump out of it: what throws there is outside of the try (#4398).
+      /// </summary>
+      private sealed class TryScope(Action? leave) {
+
+        /// <summary>Writes what runs when control leaves the try; <see langword="null"/> for a try with handlers only.</summary>
+        public Action? Leave { get; } = leave;
+
+        /// <summary>The places inside the try its handlers do not cover, in the order of the code.</summary>
+        public List<(JvmLabel Start, JvmLabel End)> Left { get; } = [];
+
+      }
+
+      /// <summary>Whether something has to run when control leaves the tries behind a depth.</summary>
+      private bool HasPending(int targetDepth) => this._tries.Skip(targetDepth).Any(scope => scope.Leave is not null);
+
+      private void EmitEnclosingFinallies(int targetDepth) {
+        if (!this.HasPending(targetDepth))
+          return;
+
+        var left = new List<(TryScope Scope, JvmLabel Start)>();
+        while (this._tries.Count > targetDepth) {
+          var scope = this._tries[^1];
+          this._tries.RemoveAt(this._tries.Count - 1);
+          var start = this.Code.DefineLabel();
+          this.Code.MarkLabel(start);
+          left.Add((scope, start));
+          scope.Leave?.Invoke();
+        }
+
+        var end = this.Code.DefineLabel();
+        this.Code.MarkLabel(end);
+        foreach (var (scope, start) in Enumerable.Reverse(left)) {
+          scope.Left.Add((start, end));
+          this._tries.Add(scope);
+        }
+      }
+
+      /// <summary>The scope of a try with a finally block or without one, entered.</summary>
+      private TryScope EnterTry(IrBlock? final) {
+        var scope = new TryScope(final is null ? null : () => this.EmitStmt(final));
+        this._tries.Add(scope);
+        return scope;
+      }
+
+      private void LeaveTry() => this._tries.RemoveAt(this._tries.Count - 1);
+
+      /// <summary>Covers a try with a handler, but for the places where control has left it.</summary>
+      private void AddHandler(TryScope scope, JvmLabel start, JvmLabel end, JvmLabel handler, ushort catchType) {
+        foreach (var (leftAt, backAt) in scope.Left) {
+          this.Code.AddExceptionRange(start, leftAt, handler, catchType);
+          start = backAt;
+        }
+
+        this.Code.AddExceptionRange(start, end, handler, catchType);
+      }
+
+      private void EmitTry(IrTry attempt) {
+        var tryStart = this.Code.DefineLabel();
+        var tryEnd = this.Code.DefineLabel();
+        var afterAll = this.Code.DefineLabel();
+        var catchRanges = new List<(TryScope Scope, JvmLabel Start, JvmLabel End)>();
+
+        var scope = this.EnterTry(attempt.Finally);
+        this.Code.MarkLabel(tryStart);
+        this.EmitStmt(attempt.Body);
+        this.Code.MarkLabel(tryEnd);
+
+        this.LeaveTry();
+
+        if (this.Code.IsReachable) {
+          if (attempt.Finally is { } normalFin)
+            this.EmitStmt(normalFin);
+          this.Code.EmitGoto(afterAll);
+        }
+
+        var hasFilters = attempt.Catches.Any(c => c.Filter is not null);
+        if (hasFilters && attempt.Catches.Count > 0) {
+          // Unified Throwable dispatcher so a false `when` filter falls through to subsequent catch clauses.
+          var dispatchLabel = this.Code.DefineLabel();
+          this.AddHandler(scope, tryStart, tryEnd, dispatchLabel, 0);
+          this.Code.MarkHandler(dispatchLabel, 0);
+          var throwableType = VType.Object(this.Pool.AddClass("java/lang/Throwable"));
+          var rawExSlot = this.Code.AllocateLocal(throwableType);
+          this.Code.EmitStore(rawExSlot, throwableType);
+
+          foreach (var clause in attempt.Catches) {
+            var nextClause = this.Code.DefineLabel();
+            var catchInternal = this.Names.DeclarationInternalName(clause.Class);
+            this.Code.EmitLoad(rawExSlot, throwableType);
+            this.Code.EmitInstanceOf(catchInternal);
+            this.Code.EmitBranch(JvmOpcode.Ifeq, nextClause);
+
+            var catchCpIdx = this.Pool.AddClass(catchInternal);
+            var exVType = VType.Object(catchCpIdx);
+            this.Code.EmitLoad(rawExSlot, throwableType);
+            this.Code.EmitCheckCast(catchInternal);
+            var exSlot = this.Code.AllocateLocal(exVType);
+            this.Code.EmitStore(exSlot, exVType);
+            if (clause.Local is { } exLocal)
+              this.EmitBegin(exLocal, () => this.Code.EmitLoad(exSlot, exVType));
+
+            if (clause.Filter is { } filter)
+              this.EmitJump(filter, false, nextClause);
+
+            this.EmitCatchBody(attempt.Finally, clause.Body, exSlot, afterAll, catchRanges);
+            this.Code.MarkLabel(nextClause);
+          }
+
+          if (attempt.Finally is { } unmatchedFin)
+            this.EmitStmt(unmatchedFin);
+          if (this.Code.IsReachable) {
+            this.Code.EmitLoad(rawExSlot, throwableType);
+            this.Code.EmitAthrow();
+          }
+        } else {
+          foreach (var clause in attempt.Catches) {
+            var handlerLabel = this.Code.DefineLabel();
+            var catchInternal = this.Names.DeclarationInternalName(clause.Class);
+            var catchCpIdx = this.Pool.AddClass(catchInternal);
+            this.AddHandler(scope, tryStart, tryEnd, handlerLabel, catchCpIdx);
+            this.Code.MarkHandler(handlerLabel, catchCpIdx);
+
+            var exVType = VType.Object(catchCpIdx);
+            var exSlot = this.Code.AllocateLocal(exVType);
+            this.Code.EmitStore(exSlot, exVType);
+            if (clause.Local is { } exLocal)
+              this.EmitBegin(exLocal, () => this.Code.EmitLoad(exSlot, exVType));
+
+            this.EmitCatchBody(attempt.Finally, clause.Body, exSlot, afterAll, catchRanges);
+          }
+        }
+
+        if (attempt.Finally is { } exceptionalFin) {
+          var finallyHandler = this.Code.DefineLabel();
+          if (!hasFilters || attempt.Catches.Count == 0)
+            this.AddHandler(scope, tryStart, tryEnd, finallyHandler, 0);
+          foreach (var (handled, start, end) in catchRanges)
+            this.AddHandler(handled, start, end, finallyHandler, 0);
+
+          if (catchRanges.Count > 0 || !hasFilters || attempt.Catches.Count == 0) {
+            this.Code.MarkHandler(finallyHandler, 0);
+            var throwableType = VType.Object(this.Pool.AddClass("java/lang/Throwable"));
+            var exSlot = this.Code.AllocateLocal(throwableType);
+            this.Code.EmitStore(exSlot, throwableType);
+            this.EmitStmt(exceptionalFin);
+            if (this.Code.IsReachable) {
+              this.Code.EmitLoad(exSlot, throwableType);
+              this.Code.EmitAthrow();
+            }
+          }
+        }
+
+        this.Code.MarkLabel(afterAll);
+      }
+
+      private void EmitCatchBody(IrBlock? finallyBlock, IrBlock body, ushort exSlot, JvmLabel afterAll, List<(TryScope Scope, JvmLabel Start, JvmLabel End)> catchRanges) {
+        this._catchExSlots.Push(exSlot);
+        if (finallyBlock is { } catchFin) {
+          var catchBodyStart = this.Code.DefineLabel();
+          var catchBodyEnd = this.Code.DefineLabel();
+          var scope = this.EnterTry(catchFin);
+          this.Code.MarkLabel(catchBodyStart);
+          this.EmitStmt(body);
+          this.Code.MarkLabel(catchBodyEnd);
+          this.LeaveTry();
+          catchRanges.Add((scope, catchBodyStart, catchBodyEnd));
+          if (this.Code.IsReachable) {
+            this.EmitStmt(catchFin);
+            this.Code.EmitGoto(afterAll);
+          }
+        } else {
+          this.EmitStmt(body);
+          this.Code.EmitGoto(afterAll);
+        }
+
+        this._catchExSlots.Pop();
+      }
+
+      public void EmitExpr(IrExpr expr) {
+        if (!this.Code.IsReachable)
+          return;
+
+        switch (expr) {
+          case IrConst constant:
+            EmitScalarConst(this.Code, constant.Type, constant.Value);
+            break;
+          case IrBigConst big:
+            this._owner.EmitBigConstant(this.Code, big.Value);
+            break;
+          case IrStrConst str:
+            this.Code.EmitConstString(str.Value);
+            break;
+          case IrNull:
+            this.Code.EmitNull();
+            break;
+          case IrConstRef constRef:
+            if (constRef.Constant.Type.IsArray) {
+              this.Code.EmitStaticField(JvmOpcode.Getstatic, this._owner._internalClassName,
+                this._owner._constFieldNames[constRef.Constant], this.Names.Descriptor(constRef.Constant.Type), this.VTypeOf(constRef.Constant.Type));
+            } else if (constRef.Constant.Type.IsString) {
+              this.Code.EmitConstString(constRef.Constant.Strings[0]);
+            } else {
+              EmitScalarConst(this.Code, constRef.Constant.Type, constRef.Constant.Values[0]);
+            }
+
+            break;
+          case IrLocalRef localRef:
+            this.EmitLoadLocal(localRef.Local);
+            break;
+          case IrGlobalRef globalRef:
+            this.Code.EmitStaticField(JvmOpcode.Getstatic, this._owner._internalClassName,
+              this._owner._globalFieldNames[globalRef.Global], this.Names.Descriptor(globalRef.Global.Type), this.VTypeOf(globalRef.Global.Type));
+            if (globalRef.Global.Type.Integral.Representation == IrType.U8) {
+              this.Code.EmitConstInt(0xFF);
+              this.Code.EmitOp(JvmOpcode.Iand, 2, VType.Int);
+            }
+
+            break;
+          case IrUnary unary:
+            this.EmitUnary(unary);
+            break;
+          case IrBinary binary:
+            this.EmitBinary(binary);
+            break;
+          case IrConvert conv:
+            this.EmitConvert(conv);
+            break;
+          case IrConditional choice when Decided(choice.Condition) is { } known:
+            this.EmitExpr(known ? choice.WhenTrue : choice.WhenFalse);
+            this.Code.CoerceStackTop(this.VTypeOf(choice.Type));
+            break;
+          case IrConditional choice: {
+            var falseLabel = this.Code.DefineLabel();
+            var endLabel = this.Code.DefineLabel();
+            var targetVType = this.VTypeOf(choice.Type);
+            this.EmitJump(choice.Condition, false, falseLabel);
+            this.EmitExpr(choice.WhenTrue);
+            this.Code.CoerceStackTop(targetVType);
+            this.Code.EmitGoto(endLabel);
+            this.Code.MarkLabel(falseLabel);
+            this.EmitExpr(choice.WhenFalse);
+            this.Code.CoerceStackTop(targetVType);
+            this.Code.MarkLabel(endLabel);
+            break;
+          }
+          case IrArrayLoad load:
+            if (load.Array.Type.IsView) {
+              this.EmitViewLoad(load.Array, load.Index);
+            } else {
+              var elem = load.Array.Type.Element!;
+              this.EmitExpr(load.Array);
+              this.EmitExpr(load.Index);
+              this.Code.EmitOp(JvmTypeMapper.ArrayLoadOpcode(elem), 2, this.VTypeOf(elem));
+              if (elem.Integral.Representation == IrType.U8) {
+                this.Code.EmitConstInt(0xFF);
+                this.Code.EmitOp(JvmOpcode.Iand, 2, VType.Int);
+              } else if (elem.IsStruct) {
+                this._owner.EmitStructCopyCall(this.Code, elem.StructType!);
+              }
+            }
+
+            break;
+          case IrArrayLength length:
+            this.EmitExpr(length.Array);
+            this.Code.EmitOp(JvmOpcode.Arraylength, 1, VType.Int);
+            break;
+          case IrNewArray create:
+            this.EmitNewArray(create);
+            break;
+          case IrCall call:
+            this.EmitCall(call);
+            break;
+          case IrForeignCall foreignCall:
+            this.EmitForeignCall(foreignCall);
+            break;
+          case IrStep step:
+            this.EmitStep(step, true);
+            break;
+          case IrBind bind:
+            this.EmitBind(bind);
+            break;
+          case IrIsNull or IrIsNone or IrReferenceEquals:
+            this.EmitJumpValue(expr);
+            break;
+          case IrNone:
+            this.Code.EmitNull();
+            break;
+          case IrSome some:
+            this.EmitExpr(some.Value);
+            if (!some.Value.Type.IsStruct)
+              this.EmitBox(some.Value.Type);
+            break;
+          case IrUnwrap unwrap: {
+            var underlying = unwrap.Value.Type.Underlying!;
+            this.EmitExpr(unwrap.Value);
+            if (!unwrap.IsTested) {
+              var okLabel = this.Code.DefineLabel();
+              this.Code.EmitDup();
+              this.Code.EmitBranch(JvmOpcode.Ifnonnull, okLabel);
+              this.EmitThrow(IrExceptionClass.InvalidOperationException, "Nullable object must have a value.");
+              this.Code.MarkLabel(okLabel);
+            }
+
+            if (!underlying.IsStruct && !underlying.IsOptionalReference)
+              this.EmitUnbox(underlying);
+            break;
+          }
+          case IrCoalesce coalesce: {
+            var underlying = coalesce.Value.Type.Underlying!;
+            this.EmitExpr(coalesce.Value);
+            if (coalesce.Fallback.Type.IsOptional) {
+              var endLabel = this.Code.DefineLabel();
+              this.Code.EmitDup();
+              this.Code.EmitBranch(JvmOpcode.Ifnonnull, endLabel);
+              this.Code.EmitPop();
+              this.EmitExpr(coalesce.Fallback);
+              this.Code.MarkLabel(endLabel);
+            } else {
+              var hasVal = this.Code.DefineLabel();
+              var endLabel = this.Code.DefineLabel();
+              this.Code.EmitDup();
+              this.Code.EmitBranch(JvmOpcode.Ifnonnull, hasVal);
+              this.Code.EmitPop();
+              this.EmitExpr(coalesce.Fallback);
+              this.Code.EmitGoto(endLabel);
+              this.Code.MarkLabel(hasVal);
+              if (!underlying.IsStruct && !underlying.IsOptionalReference)
+                this.EmitUnbox(underlying);
+              this.Code.MarkLabel(endLabel);
+            }
+
+            break;
+          }
+          case IrStructNew created:
+            this.EmitStructNew(created);
+            break;
+          case IrStructDefault def:
+            this.EmitStructDefault(def.Type.StructType!);
+            break;
+          case IrStructEquals eq:
+            this.EmitStructEquals(eq);
+            break;
+          case IrNew created:
+            this.EmitNewObject(created);
+            break;
+          case IrUnionOf or IrUnionTagOf or IrUnionValue:
+            this.EmitUnion(expr);
+            break;
+          case IrMethodCall call:
+            this.EmitMethodCall(call);
+            break;
+          case IrFieldLoad load:
+            this.EmitFieldLoad(load);
+            break;
+          case IrTypeTest test:
+            this.EmitExpr(test.Value);
+            this.Code.EmitInstanceOf(this.Names.ReferenceInternalName(test.Target));
+            break;
+          case IrCast cast:
+            this.EmitExpr(cast.Value);
+            this.Code.EmitCheckCast(this.Names.ReferenceInternalName(cast.Type));
+            break;
+          case IrAsCast asCast:
+            this.EmitAsCast(asCast);
+            break;
+          case IrGenericEquals eq:
+            this.EmitGenericEquals(eq.Left, eq.Right);
+            break;
+          case IrGenericCompare cmp:
+            this.EmitGenericCompare(cmp.Left, cmp.Right);
+            break;
+          case IrLambda lambda:
+            this.EmitLambda(lambda);
+            break;
+          case IrFunctionRef funcRef:
+            this.EmitFunctionRef(funcRef);
+            break;
+          case IrBoundMethod bound:
+            this.EmitBoundMethod(bound);
+            break;
+          case IrInvoke invoke:
+            this.EmitInvoke(invoke);
+            break;
+          case IrCollection col:
+            this.EmitCollection(col);
+            break;
+          case IrArraySequence seq:
+            this.EmitArraySequence(seq);
+            break;
+          case IrAsync asyncOp:
+            this.EmitAsyncOp(asyncOp);
+            break;
+          case IrAwait awaited:
+            this.EmitAwait(awaited);
+            break;
+          case IrThrowExpression thrown:
+            this.EmitExpr(thrown.Exception);
+            this.Code.EmitAthrow();
+            break;
+          case IrHost operation:
+            this.EmitHost(operation);
+            break;
+          case IrIntrinsic intrinsic:
+            this.EmitIntrinsic(intrinsic);
+            break;
+        }
+      }
+
+      private void EmitNewArray(IrNewArray create) {
+        this.EmitArrayLength(create.Length, "Array length must not be negative.");
+        var elem = create.Type.Element!;
+        var lenSlot = (ushort)0;
+        if (elem.StructType is { HasDefault: true }) {
+          lenSlot = this.Code.AllocateLocal(VType.Int);
+          this.Code.EmitDup();
+          this.Code.EmitStore(lenSlot, VType.Int);
+        }
+
+        this._owner.EmitArrayAlloc(this.Code, elem, this.Names.Descriptor(create.Type));
+        if (elem.IsBigInt) {
+          this.Code.EmitDup();
+          this._owner.EmitBigConstant(this.Code, BigInteger.Zero);
+          this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/util/Arrays", "fill", "([Ljava/lang/Object;Ljava/lang/Object;)V", 2);
+        } else if (IrUnions.Fresh(elem) is { } fresh) {
+          // A new element of a union is its first member's zero (#3015); a value is never changed in place, so the elements share it.
+          this.Code.EmitDup();
+          this.EmitExpr(fresh);
+          this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/util/Arrays", "fill", "([Ljava/lang/Object;Ljava/lang/Object;)V", 2);
+        } else if (elem.StructType is { HasDefault: true } st) {
+          var arrVType = this.VTypeOf(create.Type);
+          var arrSlot = this.Code.AllocateLocal(arrVType);
+          var iSlot = this.Code.AllocateLocal(VType.Int);
+          this.Code.EmitStore(arrSlot, arrVType);
+          this.Code.EmitConstInt(0);
+          this.Code.EmitStore(iSlot, VType.Int);
+          var loopStart = this.Code.DefineLabel();
+          var loopEnd = this.Code.DefineLabel();
+          this.Code.MarkLabel(loopStart);
+          this.Code.EmitLoad(iSlot, VType.Int);
+          this.Code.EmitLoad(lenSlot, VType.Int);
+          this.Code.EmitBranch(JvmOpcode.IfIcmpge, loopEnd);
+          this.Code.EmitLoad(arrSlot, arrVType);
+          this.Code.EmitLoad(iSlot, VType.Int);
+          this.EmitStructDefault(st);
+          this.Code.EmitOp(JvmOpcode.Aastore, 3);
+          this.Code.EmitLoad(iSlot, VType.Int);
+          this.Code.EmitConstInt(1);
+          this.Code.EmitOp(JvmOpcode.Iadd, 2, VType.Int);
+          this.Code.EmitStore(iSlot, VType.Int);
+          this.Code.EmitGoto(loopStart);
+          this.Code.MarkLabel(loopEnd);
+          this.Code.EmitLoad(arrSlot, arrVType);
+        }
+      }
+
+      /// <summary>
+      /// The length of a new array on the stack. A negative one traps with the text; <see cref="JvmValueBounds"/> tells
+      /// where it cannot be negative and needs no test (#3529).
+      /// </summary>
+      private void EmitArrayLength(IrExpr length, string text) {
+        this.EmitExpr(length);
+        if (this._bounds.IsNeverNegative(length))
+          return;
+
+        var okLabel = this.Code.DefineLabel();
+        this.Code.EmitDup();
+        this.Code.EmitBranch(JvmOpcode.Ifge, okLabel);
+        this.EmitThrowOverflow(text);
+        this.Code.MarkLabel(okLabel);
+      }
+
+      private void EmitCall(IrCall call) {
+        foreach (var arg in call.Arguments)
+          this.EmitExpr(arg);
+
+        var target = this._owner._functions[call.Function];
+        var retVType = target.ReturnType.Representation == IrType.Void ? (VType?)null : this.VTypeOf(target.ReturnType);
+        this.Code.EmitInvoke(JvmOpcode.Invokestatic, this._owner._internalClassName, JvmTypeMapper.SanitizeIdentifier(target.Name),
+          this.Names.MethodDescriptor(target), call.Arguments.Count, retVType);
+        if (target.ReturnType.Integral.Representation == IrType.U8) {
+          this.Code.EmitConstInt(0xFF);
+          this.Code.EmitOp(JvmOpcode.Iand, 2, VType.Int);
+        }
+      }
+
+      private void EmitForeignCall(IrForeignCall foreignCall) {
+        foreach (var arg in foreignCall.Arguments)
+          this.EmitExpr(arg);
+
+        var target = this._owner._foreignFunctions[foreignCall.Function];
+        var retVType = target.ReturnType.Representation == IrType.Void ? (VType?)null : this.VTypeOf(target.ReturnType);
+        this.Code.EmitInvoke(JvmOpcode.Invokestatic, this._owner._internalClassName, JvmTypeMapper.SanitizeIdentifier(target.Name),
+          this.Names.MethodDescriptor(target), foreignCall.Arguments.Count, retVType);
+        if (target.ReturnType.Integral.Representation == IrType.U8) {
+          this.Code.EmitConstInt(0xFF);
+          this.Code.EmitOp(JvmOpcode.Iand, 2, VType.Int);
+        }
+      }
+
+      private void EmitBind(IrBind bind) {
+        var valVType = this.VTypeOf(bind.Local.Type);
+        var tmpSlot = this.Code.AllocateLocal(valVType);
+        this.EmitExpr(bind.Value);
+        this.Code.EmitStore(tmpSlot, valVType);
+        this.EmitStoreLocalValue(bind.Local, () => this.Code.EmitLoad(tmpSlot, valVType));
+        this.Code.EmitLoad(tmpSlot, valVType);
+      }
+
+      private void EmitBox(IrType type, bool normalizeNegativeZero = false) {
+        if (!JvmTypeMapper.IsJvmPrimitive(type))
+          return;
+
+        if (normalizeNegativeZero && (type.Representation == IrType.F32 || type.Representation == IrType.F64)) {
+          var okLabel = this.Code.DefineLabel();
+          this.Code.EmitDup();
+          if (type.Representation == IrType.F32) {
+            this.Code.EmitConstFloatBits(0);
+            this.Code.EmitOp(JvmOpcode.Fcmpl, 2, VType.Int);
+            this.Code.EmitBranch(JvmOpcode.Ifne, okLabel);
+            this.Code.EmitPop();
+            this.Code.EmitConstFloatBits(0);
+          } else {
+            this.Code.EmitConstDoubleBits(0L);
+            this.Code.EmitOp(JvmOpcode.Dcmpl, 2, VType.Int);
+            this.Code.EmitBranch(JvmOpcode.Ifne, okLabel);
+            this.Code.EmitPop();
+            this.Code.EmitConstDoubleBits(0L);
+          }
+
+          this.Code.MarkLabel(okLabel);
+        }
+
+        if (type.Integral.Representation == IrType.U8)
+          this.Code.EmitOp(JvmOpcode.I2b, 1, VType.Int);
+
+        var (boxClass, _) = JvmTypeMapper.BoxInfo(type);
+        var primDesc = this.Names.Descriptor(type);
+        this.Code.EmitInvoke(JvmOpcode.Invokestatic, boxClass, "valueOf", $"({primDesc})L{boxClass};", 1, VType.Object(this.Pool.AddClass(boxClass)));
+      }
+
+      private void EmitUnbox(IrType underlying) {
+        // Like EmitBox: an arbitrary-precision integer (#2850) and a view (#4110) are in no box.
+        if (!JvmTypeMapper.IsJvmPrimitive(underlying))
+          return;
+
+        var (boxClass, unboxMethod) = JvmTypeMapper.BoxInfo(underlying);
+        var primDesc = this.Names.Descriptor(underlying);
+        this.Code.EmitInvoke(JvmOpcode.Invokevirtual, boxClass, unboxMethod, $"(){primDesc}", 0, this.VTypeOf(underlying));
+        if (underlying.Integral.Representation == IrType.U8) {
+          this.Code.EmitConstInt(0xFF);
+          this.Code.EmitOp(JvmOpcode.Iand, 2, VType.Int);
+        }
+      }
+
+      private void EmitUnboxFromObject(IrType targetType) {
+        if (JvmTypeMapper.IsJvmPrimitive(targetType)) {
+          var (boxClass, _) = JvmTypeMapper.BoxInfo(targetType);
+          this.Code.EmitCheckCast(boxClass);
+          this.EmitUnbox(targetType);
+        } else {
+          var internalName = this.Names.ReferenceInternalName(targetType);
+          if (internalName != "java/lang/Object")
+            this.Code.EmitCheckCast(internalName);
+        }
+      }
+
+      private void EmitNewException(IrNew created) {
+        var cls = created.Type.ClassType!;
+        var internalName = this.Names.DeclarationInternalName(cls);
+        var arguments = this.EvaluateBeforeConstruction(created.Arguments);
+        this.Code.EmitNew(internalName);
+        this.Code.EmitDup();
+        if (created.Arguments.Count == 0) {
+          this.Code.EmitConstString(IrExceptionClass.DefaultMessage(cls));
+          this.Code.EmitInvoke(JvmOpcode.Invokespecial, internalName, "<init>", "(Ljava/lang/String;)V", 1);
+        } else if (created.Arguments.Count == 1) {
+          arguments[0]();
+          this.Code.EmitInvoke(JvmOpcode.Invokespecial, internalName, "<init>", "(Ljava/lang/String;)V", 1);
+        } else if (this.Names.HasMessageAndCauseCtor(internalName)) {
+          arguments[0]();
+          arguments[1]();
+          this.Code.EmitInvoke(JvmOpcode.Invokespecial, internalName, "<init>", "(Ljava/lang/String;Ljava/lang/Throwable;)V", 2);
+        } else {
+          arguments[0]();
+          this.Code.EmitInvoke(JvmOpcode.Invokespecial, internalName, "<init>", "(Ljava/lang/String;)V", 1);
+          this.Code.EmitDup();
+          arguments[1]();
+          this.Code.EmitInvoke(JvmOpcode.Invokevirtual, "java/lang/Throwable", "initCause", "(Ljava/lang/Throwable;)Ljava/lang/Throwable;", 1,
+            VType.Object(this.Pool.AddClass("java/lang/Throwable")));
+          this.Code.EmitPop();
+        }
+      }
+
+      private void EmitExceptionFieldLoad(IrFieldLoad load) {
+        this.EmitExpr(load.Target);
+        if (load.Field == IrExceptionClass.Message) {
+          this.Code.EmitInvoke(JvmOpcode.Invokevirtual, "java/lang/Throwable", "getMessage", "()Ljava/lang/String;", 0,
+            VType.Object(this.Pool.AddClass("java/lang/String")));
+        } else {
+          this.Code.EmitInvoke(JvmOpcode.Invokevirtual, "java/lang/Throwable", "getCause", "()Ljava/lang/Throwable;", 0,
+            VType.Object(this.Pool.AddClass("java/lang/Throwable")));
+          this.Code.EmitCheckCast("java/lang/Exception");
+        }
+      }
+
+      private void EmitUnary(IrUnary unary) {
+        if (unary.Operand.Type.IsBigInt) {
+          this.EmitBigUnary(unary);
+          return;
+        }
+
+        if (unary.Op == IrUnaryOp.LogicalNot && Decided(unary) is { } known) {
+          this.Code.EmitConstInt(known ? 1 : 0);
+          return;
+        }
+
+        this.EmitExpr(unary.Operand);
+        var kind = unary.Operand.Type.Integral.Kind;
+        switch (unary.Op) {
+          case IrUnaryOp.Negate:
+            this.Code.EmitOp(kind switch {
+              IrTypeKind.I64 => JvmOpcode.Lneg,
+              IrTypeKind.F32 => JvmOpcode.Fneg,
+              IrTypeKind.F64 => JvmOpcode.Dneg,
+              _ => JvmOpcode.Ineg
+            }, 1, this.VTypeOf(unary.Type));
+            break;
+          case IrUnaryOp.NegateChecked:
+            if (kind == IrTypeKind.I64)
+              this.EmitExactMath("negateExact", "(J)J");
+            else
+              this.EmitExactMath("negateExact", "(I)I");
+            break;
+          case IrUnaryOp.BitNot:
+            if (kind is IrTypeKind.I64 or IrTypeKind.U64) {
+              this.Code.EmitConstLong(-1L);
+              this.Code.EmitOp(JvmOpcode.Lxor, 2, VType.Long);
+            } else {
+              this.Code.EmitConstInt(-1);
+              this.Code.EmitOp(JvmOpcode.Ixor, 2, VType.Int);
+            }
+
+            break;
+          case IrUnaryOp.LogicalNot:
+            this.Code.EmitConstInt(1);
+            this.Code.EmitOp(JvmOpcode.Ixor, 2, VType.Int);
+            break;
+        }
+      }
+
+      private void EmitBinary(IrBinary binary) {
+        if (binary.Op is IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr) {
+          this.EmitShortCircuit(binary);
+          return;
+        }
+
+        // The verifier lets a union be an operand of == and != only.
+        if (binary.Left.Type.IsUnion) {
+          this.EmitUnionEquality(binary);
+          return;
+        }
+
+        if (binary.Op >= IrBinaryOp.Equal) {
+          this.EmitJumpValue(binary);
+          return;
+        }
+
+        if (binary.Left.Type.IsBigInt) {
+          this.EmitBigBinary(binary);
+          return;
+        }
+
+        var type = binary.Left.Type.Integral;
+        var isLong = type.IsLong;
+        var isFloat = type.Representation == IrType.F32;
+        var isDouble = type.Representation == IrType.F64;
+        var isUnsigned = !type.IsSigned && type.IsInteger;
+
+        switch (binary.Op) {
+          case IrBinaryOp.Add:
+            this.EmitExpr(binary.Left);
+            this.EmitExpr(binary.Right);
+            this.Code.EmitOp(isDouble ? JvmOpcode.Dadd : isFloat ? JvmOpcode.Fadd : isLong ? JvmOpcode.Ladd : JvmOpcode.Iadd, 2, this.VTypeOf(type));
+            break;
+          case IrBinaryOp.Subtract:
+            this.EmitExpr(binary.Left);
+            this.EmitExpr(binary.Right);
+            this.Code.EmitOp(isDouble ? JvmOpcode.Dsub : isFloat ? JvmOpcode.Fsub : isLong ? JvmOpcode.Lsub : JvmOpcode.Isub, 2, this.VTypeOf(type));
+            break;
+          case IrBinaryOp.Multiply:
+            this.EmitExpr(binary.Left);
+            this.EmitExpr(binary.Right);
+            this.Code.EmitOp(isDouble ? JvmOpcode.Dmul : isFloat ? JvmOpcode.Fmul : isLong ? JvmOpcode.Lmul : JvmOpcode.Imul, 2, this.VTypeOf(type));
+            break;
+          case IrBinaryOp.AddChecked:
+          case IrBinaryOp.SubtractChecked:
+          case IrBinaryOp.MultiplyChecked:
+            this.EmitCheckedArithmetic(binary.Op, type, binary.Left, binary.Right);
+            break;
+          case IrBinaryOp.Divide:
+          case IrBinaryOp.Remainder:
+            if (!this.EmitSmallRemainder(binary, type))
+              this.EmitDivRem(binary.Op, type, binary.Left, binary.Right);
+            break;
+          case IrBinaryOp.And:
+            this.EmitExpr(binary.Left);
+            this.EmitExpr(binary.Right);
+            this.Code.EmitOp(isLong ? JvmOpcode.Land : JvmOpcode.Iand, 2, this.VTypeOf(type));
+            break;
+          case IrBinaryOp.Or:
+            this.EmitExpr(binary.Left);
+            this.EmitExpr(binary.Right);
+            this.Code.EmitOp(isLong ? JvmOpcode.Lor : JvmOpcode.Ior, 2, this.VTypeOf(type));
+            break;
+          case IrBinaryOp.Xor:
+            this.EmitExpr(binary.Left);
+            this.EmitExpr(binary.Right);
+            this.Code.EmitOp(isLong ? JvmOpcode.Lxor : JvmOpcode.Ixor, 2, this.VTypeOf(type));
+            break;
+          case IrBinaryOp.ShiftLeft:
+            this.EmitExpr(binary.Left);
+            this.EmitExpr(binary.Right);
+            this.Code.EmitOp(isLong ? JvmOpcode.Lshl : JvmOpcode.Ishl, 2, this.VTypeOf(type));
+            break;
+          case IrBinaryOp.ShiftRight:
+            this.EmitExpr(binary.Left);
+            this.EmitExpr(binary.Right);
+            this.Code.EmitOp(isLong ? (isUnsigned ? JvmOpcode.Lushr : JvmOpcode.Lshr) : (isUnsigned ? JvmOpcode.Iushr : JvmOpcode.Ishr), 2, this.VTypeOf(type));
+            break;
+          case IrBinaryOp.ShiftRightLogical:
+            this.EmitExpr(binary.Left);
+            this.EmitExpr(binary.Right);
+            this.Code.EmitOp(isLong ? JvmOpcode.Lushr : JvmOpcode.Iushr, 2, this.VTypeOf(type));
+            break;
+        }
+      }
+
+      private void EmitCheckedArithmetic(IrBinaryOp op, IrType type, IrExpr left, IrExpr right) {
+        this.EmitExpr(left);
+        this.EmitExpr(right);
+        this.EmitCheckedOperation(op, type);
+      }
+
+      /// <summary>The checked operation of the two values on the stack.</summary>
+      private void EmitCheckedOperation(IrBinaryOp op, IrType type) {
+        if (type.IsSigned) {
+          var method = op switch {
+            IrBinaryOp.AddChecked => "addExact",
+            IrBinaryOp.SubtractChecked => "subtractExact",
+            _ => "multiplyExact"
+          };
+          this.EmitExactMath(method, type.IsLong ? "(JJ)J" : "(II)I");
+          return;
+        }
+
+        if (!type.IsLong) {
+          var rSlot = this.Code.AllocateLocal(VType.Int);
+          var lSlot = this.Code.AllocateLocal(VType.Int);
+          this.Code.EmitStore(rSlot, VType.Int);
+          this.Code.EmitStore(lSlot, VType.Int);
+          if (op == IrBinaryOp.SubtractChecked) {
+            var okLabel = this.Code.DefineLabel();
+            this.Code.EmitLoad(lSlot, VType.Int);
+            this.Code.EmitLoad(rSlot, VType.Int);
+            this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Integer", "compareUnsigned", "(II)I", 2, VType.Int);
+            this.Code.EmitBranch(JvmOpcode.Ifge, okLabel);
+            this.EmitThrowOverflow("Unsigned 32-bit subtraction underflow.");
+            this.Code.MarkLabel(okLabel);
+            this.Code.EmitLoad(lSlot, VType.Int);
+            this.Code.EmitLoad(rSlot, VType.Int);
+            this.Code.EmitOp(JvmOpcode.Isub, 2, VType.Int);
+          } else {
+            var resSlot = this.Code.AllocateLocal(VType.Long);
+            this.Code.EmitLoad(lSlot, VType.Int);
+            this.Code.EmitOp(JvmOpcode.I2l, 1, VType.Long);
+            this.Code.EmitConstLong(0xFFFFFFFFL);
+            this.Code.EmitOp(JvmOpcode.Land, 2, VType.Long);
+            this.Code.EmitLoad(rSlot, VType.Int);
+            this.Code.EmitOp(JvmOpcode.I2l, 1, VType.Long);
+            this.Code.EmitConstLong(0xFFFFFFFFL);
+            this.Code.EmitOp(JvmOpcode.Land, 2, VType.Long);
+            this.Code.EmitOp(op == IrBinaryOp.AddChecked ? JvmOpcode.Ladd : JvmOpcode.Lmul, 2, VType.Long);
+            this.Code.EmitDup();
+            this.Code.EmitStore(resSlot, VType.Long);
+            this.Code.EmitConstInt(32);
+            this.Code.EmitOp(JvmOpcode.Lushr, 2, VType.Long);
+            this.Code.EmitConstLong(0L);
+            this.Code.EmitOp(JvmOpcode.Lcmp, 2, VType.Int);
+            var okLabel = this.Code.DefineLabel();
+            this.Code.EmitBranch(JvmOpcode.Ifeq, okLabel);
+            this.EmitThrowOverflow("Unsigned 32-bit overflow.");
+            this.Code.MarkLabel(okLabel);
+            this.Code.EmitLoad(resSlot, VType.Long);
+            this.Code.EmitOp(JvmOpcode.L2i, 1, VType.Int);
+          }
+
+          return;
+        }
+
+        var rb = this.Code.AllocateLocal(VType.Long);
+        var la = this.Code.AllocateLocal(VType.Long);
+        this.Code.EmitStore(rb, VType.Long);
+        this.Code.EmitStore(la, VType.Long);
+        var ok64 = this.Code.DefineLabel();
+        if (op == IrBinaryOp.AddChecked) {
+          var sum = this.Code.AllocateLocal(VType.Long);
+          this.Code.EmitLoad(la, VType.Long);
+          this.Code.EmitLoad(rb, VType.Long);
+          this.Code.EmitOp(JvmOpcode.Ladd, 2, VType.Long);
+          this.Code.EmitDup();
+          this.Code.EmitStore(sum, VType.Long);
+          this.Code.EmitLoad(la, VType.Long);
+          this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Long", "compareUnsigned", "(JJ)I", 2, VType.Int);
+          this.Code.EmitBranch(JvmOpcode.Ifge, ok64);
+          this.EmitThrowOverflow("Unsigned 64-bit addition overflow.");
+          this.Code.MarkLabel(ok64);
+          this.Code.EmitLoad(sum, VType.Long);
+        } else if (op == IrBinaryOp.SubtractChecked) {
+          this.Code.EmitLoad(la, VType.Long);
+          this.Code.EmitLoad(rb, VType.Long);
+          this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Long", "compareUnsigned", "(JJ)I", 2, VType.Int);
+          this.Code.EmitBranch(JvmOpcode.Ifge, ok64);
+          this.EmitThrowOverflow("Unsigned 64-bit subtraction underflow.");
+          this.Code.MarkLabel(ok64);
+          this.Code.EmitLoad(la, VType.Long);
+          this.Code.EmitLoad(rb, VType.Long);
+          this.Code.EmitOp(JvmOpcode.Lsub, 2, VType.Long);
+        } else {
+          this.Code.EmitLoad(rb, VType.Long);
+          this.Code.EmitConstLong(0L);
+          this.Code.EmitOp(JvmOpcode.Lcmp, 2, VType.Int);
+          this.Code.EmitBranch(JvmOpcode.Ifeq, ok64);
+          this.Code.EmitConstLong(-1L);
+          this.Code.EmitLoad(rb, VType.Long);
+          this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Long", "divideUnsigned", "(JJ)J", 2, VType.Long);
+          this.Code.EmitLoad(la, VType.Long);
+          this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Long", "compareUnsigned", "(JJ)I", 2, VType.Int);
+          this.Code.EmitBranch(JvmOpcode.Ifge, ok64);
+          this.EmitThrowOverflow("Unsigned 64-bit multiplication overflow.");
+          this.Code.MarkLabel(ok64);
+          this.Code.EmitLoad(la, VType.Long);
+          this.Code.EmitLoad(rb, VType.Long);
+          this.Code.EmitOp(JvmOpcode.Lmul, 2, VType.Long);
+        }
+      }
+
+      private void EmitDivRem(IrBinaryOp op, IrType type, IrExpr left, IrExpr right) {
+        if (!type.IsFloat && !this.NeedsNoDivisionCheck(type, left, right) && this.EmitUnsignedByConstant(op == IrBinaryOp.Divide, type, left, right))
+          return;
+
+        this.EmitExpr(left);
+        if (type.IsFloat)
+          this.EmitExpr(right);
+        else
+          this.EmitDivisor(right);
+
+        var isDiv = op == IrBinaryOp.Divide;
+        if (type.Representation == IrType.F32) {
+          this.Code.EmitOp(isDiv ? JvmOpcode.Fdiv : JvmOpcode.Frem, 2, VType.Float);
+          return;
+        }
+
+        if (type.Representation == IrType.F64) {
+          this.Code.EmitOp(isDiv ? JvmOpcode.Ddiv : JvmOpcode.Drem, 2, VType.Double);
+          return;
+        }
+
+        if (this.NeedsNoDivisionCheck(type, left, right)) {
+          this.Code.EmitOp(type.IsLong ? (isDiv ? JvmOpcode.Ldiv : JvmOpcode.Lrem) : (isDiv ? JvmOpcode.Idiv : JvmOpcode.Irem), 2, this.VTypeOf(type));
+          return;
+        }
+
+        if (!type.IsSigned) {
+          var method = isDiv ? "divideUnsigned" : "remainderUnsigned";
+          if (type.IsLong)
+            this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Long", method, "(JJ)J", 2, VType.Long);
+          else
+            this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Integer", method, "(II)I", 2, VType.Int);
+          return;
+        }
+
+        if (type.IsLong) {
+          var rSlot = this.Code.AllocateLocal(VType.Long);
+          var lSlot = this.Code.AllocateLocal(VType.Long);
+          this.Code.EmitStore(rSlot, VType.Long);
+          this.Code.EmitStore(lSlot, VType.Long);
+          var okLabel = this.Code.DefineLabel();
+          this.Code.EmitLoad(lSlot, VType.Long);
+          this.Code.EmitConstLong(long.MinValue);
+          this.Code.EmitOp(JvmOpcode.Lcmp, 2, VType.Int);
+          this.Code.EmitBranch(JvmOpcode.Ifne, okLabel);
+          this.Code.EmitLoad(rSlot, VType.Long);
+          this.Code.EmitConstLong(-1L);
+          this.Code.EmitOp(JvmOpcode.Lcmp, 2, VType.Int);
+          this.Code.EmitBranch(JvmOpcode.Ifne, okLabel);
+          this.EmitThrowOverflow("Signed 64-bit division overflow.");
+          this.Code.MarkLabel(okLabel);
+          this.Code.EmitLoad(lSlot, VType.Long);
+          this.Code.EmitLoad(rSlot, VType.Long);
+          this.Code.EmitOp(isDiv ? JvmOpcode.Ldiv : JvmOpcode.Lrem, 2, VType.Long);
+        } else {
+          var rSlot = this.Code.AllocateLocal(VType.Int);
+          var lSlot = this.Code.AllocateLocal(VType.Int);
+          this.Code.EmitStore(rSlot, VType.Int);
+          this.Code.EmitStore(lSlot, VType.Int);
+          var okLabel = this.Code.DefineLabel();
+          this.Code.EmitLoad(lSlot, VType.Int);
+          this.Code.EmitConstInt(int.MinValue);
+          this.Code.EmitBranch(JvmOpcode.IfIcmpne, okLabel);
+          this.Code.EmitLoad(rSlot, VType.Int);
+          this.Code.EmitConstInt(-1);
+          this.Code.EmitBranch(JvmOpcode.IfIcmpne, okLabel);
+          this.EmitThrowOverflow("Signed 32-bit division overflow.");
+          this.Code.MarkLabel(okLabel);
+          this.Code.EmitLoad(lSlot, VType.Int);
+          this.Code.EmitLoad(rSlot, VType.Int);
+          this.Code.EmitOp(isDiv ? JvmOpcode.Idiv : JvmOpcode.Irem, 2, VType.Int);
+        }
+      }
+
+      /// <summary>
+      /// Whether <c>idiv</c>, <c>irem</c> and their forms for <c>long</c> give the quotient (#3133): of an unsigned type
+      /// where no operand uses the sign bit, of a signed one where the operands cannot be the minimum and -1.
+      /// </summary>
+      private bool NeedsNoDivisionCheck(IrType type, IrExpr left, IrExpr right)
+        => type.IsSigned ? this.NeverOverflows(type, left, right) : this._bounds.IsNeverNegative(left) && this._bounds.IsNeverNegative(right);
+
+      /// <summary>Whether a signed quotient is never the one of the minimum of its type and -1, which the type does not hold.</summary>
+      private bool NeverOverflows(IrType type, IrExpr left, IrExpr right) {
+        var divisor = this._bounds.Range(right);
+        return this._bounds.Range(left).Min > IrOperators.Minimum(type) || divisor.Min > -1 || divisor.Max < -1;
+      }
+
+      private void EmitShortCircuit(IrBinary binary) {
+        if (Decided(binary.Left) is not null || Decided(binary.Right) is not null) {
+          this.EmitPartlyDecided(binary);
+          return;
+        }
+
+        var shortLabel = this.Code.DefineLabel();
+        var endLabel = this.Code.DefineLabel();
+        var decides = binary.Op == IrBinaryOp.LogicalOr;
+        this.EmitJump(binary.Left, decides, shortLabel);
+        this.EmitExpr(binary.Right);
+        this.Code.EmitGoto(endLabel);
+        this.Code.MarkLabel(shortLabel);
+        this.Code.EmitConstInt(decides ? 1 : 0);
+        this.Code.MarkLabel(endLabel);
+      }
+
+      /// <summary>The value of an and or an or with a constant operand (#3517): the other operand, or what the constant decides.</summary>
+      private void EmitPartlyDecided(IrBinary binary) {
+        var decides = binary.Op == IrBinaryOp.LogicalOr;
+        if (Decided(binary) is { } known) {
+          this.Code.EmitConstInt(known ? 1 : 0);
+        } else if (Decided(binary.Left) is not null) {
+          this.EmitExpr(binary.Right);
+        } else {
+          this.EmitExpr(binary.Left);
+          if (Decided(binary.Right) != decides)
+            return;
+
+          this.Code.EmitPop();
+          this.Code.EmitConstInt(decides ? 1 : 0);
+        }
+      }
+
+      private void EmitConvert(IrConvert conv) {
+        if (conv.Type == IrType.U64 && this._owner._wordFields.IsHeldLoad(conv.Operand)) {
+          this.EmitWordField((IrFieldLoad)conv.Operand);
+          return;
+        }
+
+        var src = conv.Operand.Type.Integral;
+        var dst = conv.Type.Integral;
+        // An unsigned number without the sign bit is the signed one, and one the target holds is not cut (#3133).
+        var fits = src.IsInteger && dst.IsInteger && this._bounds.Fits(conv.Operand, dst);
+        if (src.IsLong && dst.IsInteger && !dst.IsLong && (fits || conv.Contract == IrConversion.Wrap) && this.TryEmitLowWord(conv.Operand)) {
+          this.EmitIntWrapConvert(IrType.I32, fits ? IrType.I32 : dst);
+          return;
+        }
+
+        this.EmitExpr(conv.Operand);
+        if (src == dst)
+          return;
+
+        if (src.IsWideInteger && this._bounds.IsNeverNegative(conv.Operand))
+          src = src.IsLong ? IrType.I64 : IrType.I32;
+
+        if (dst.IsBigInt) {
+          this.EmitToBig(src);
+          return;
+        }
+
+        if (src.IsBigInt) {
+          this.EmitFromBig(dst, conv.Contract);
+          return;
+        }
+
+        if (src.IsFloat && dst.IsFloat) {
+          this.Code.EmitOp(src == IrType.F32 ? JvmOpcode.F2d : JvmOpcode.D2f, 1, this.VTypeOf(dst));
+          return;
+        }
+
+        if (src.IsInteger && dst.IsFloat) {
+          this.EmitIntToFloat(src, dst);
+          return;
+        }
+
+        if (src.IsFloat && dst.IsInteger) {
+          this.EmitFloatToInt(src, dst, conv.Contract);
+          return;
+        }
+
+        if (conv.Contract == IrConversion.Trap && !fits && src == IrType.I64 && dst == IrType.I32) {
+          // The check and the conversion of the index O0030 leaves (#3018): ArithmeticException outside of int.
+          this.EmitExactMath("toIntExact", "(J)I");
+          return;
+        }
+
+        if (conv.Contract == IrConversion.Trap && !fits && !IrOperators.Contains(dst, src))
+          this.EmitIntRangeCheck(src, dst);
+
+        this.EmitIntWrapConvert(src, fits && !dst.IsLong ? IrType.I32 : dst);
+      }
+
+      private void EmitIntToFloat(IrType src, IrType dst) {
+        var toDouble = dst == IrType.F64;
+        if (src == IrType.U32) {
+          this.Code.EmitOp(JvmOpcode.I2l, 1, VType.Long);
+          this.Code.EmitConstLong(0xFFFFFFFFL);
+          this.Code.EmitOp(JvmOpcode.Land, 2, VType.Long);
+          this.Code.EmitOp(toDouble ? JvmOpcode.L2d : JvmOpcode.L2f, 1, this.VTypeOf(dst));
+        } else if (src == IrType.U64) {
+          var valSlot = this.Code.AllocateLocal(VType.Long);
+          this.Code.EmitStore(valSlot, VType.Long);
+          var negLabel = this.Code.DefineLabel();
+          var endLabel = this.Code.DefineLabel();
+          this.Code.EmitLoad(valSlot, VType.Long);
+          this.Code.EmitConstLong(0L);
+          this.Code.EmitOp(JvmOpcode.Lcmp, 2, VType.Int);
+          this.Code.EmitBranch(JvmOpcode.Iflt, negLabel);
+          this.Code.EmitLoad(valSlot, VType.Long);
+          this.Code.EmitOp(toDouble ? JvmOpcode.L2d : JvmOpcode.L2f, 1, this.VTypeOf(dst));
+          this.Code.EmitGoto(endLabel);
+          this.Code.MarkLabel(negLabel);
+          this.Code.EmitLoad(valSlot, VType.Long);
+          this.Code.EmitConstInt(1);
+          this.Code.EmitOp(JvmOpcode.Lushr, 2, VType.Long);
+          this.Code.EmitLoad(valSlot, VType.Long);
+          this.Code.EmitConstLong(1L);
+          this.Code.EmitOp(JvmOpcode.Land, 2, VType.Long);
+          this.Code.EmitOp(JvmOpcode.Lor, 2, VType.Long);
+          this.Code.EmitOp(toDouble ? JvmOpcode.L2d : JvmOpcode.L2f, 1, this.VTypeOf(dst));
+          if (toDouble) {
+            this.Code.EmitConstDoubleBits(BitConverter.DoubleToInt64Bits(2.0));
+            this.Code.EmitOp(JvmOpcode.Dmul, 2, VType.Double);
+          } else {
+            this.Code.EmitConstFloatBits(BitConverter.SingleToInt32Bits(2.0f));
+            this.Code.EmitOp(JvmOpcode.Fmul, 2, VType.Float);
+          }
+
+          this.Code.MarkLabel(endLabel);
+        } else if (src == IrType.I64) {
+          this.Code.EmitOp(toDouble ? JvmOpcode.L2d : JvmOpcode.L2f, 1, this.VTypeOf(dst));
+        } else {
+          this.Code.EmitOp(toDouble ? JvmOpcode.I2d : JvmOpcode.I2f, 1, this.VTypeOf(dst));
+        }
+      }
+
+      private void EmitFloatToInt(IrType src, IrType dst, IrConversion contract) {
+        if (src == IrType.F32)
+          this.Code.EmitOp(JvmOpcode.F2d, 1, VType.Double);
+
+        if (contract == IrConversion.Trap) {
+          var name = this._owner.EnsureCheckedFloatHelper(dst);
+          this.Code.EmitInvoke(JvmOpcode.Invokestatic, this.Names.ModuleInternalName, name, CheckedFloatDescriptor(dst), 1, dst.IsLong ? VType.Long : VType.Int);
+          return;
+        }
+
+        if (dst == IrType.I32) {
+          this.Code.EmitOp(JvmOpcode.D2i, 1, VType.Int);
+        } else if (dst == IrType.I64) {
+          this.Code.EmitOp(JvmOpcode.D2l, 1, VType.Long);
+        } else if (dst == IrType.U64) {
+          EmitTruncationToU64(this.Code);
+        } else {
+          this.Code.EmitOp(JvmOpcode.D2l, 1, VType.Long);
+          var minVal = (long)IrOperators.Minimum(dst);
+          var maxVal = (long)IrOperators.Maximum(dst);
+          this.Code.EmitConstLong(minVal);
+          this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Math", "max", "(JJ)J", 2, VType.Long);
+          this.Code.EmitConstLong(maxVal);
+          this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Math", "min", "(JJ)J", 2, VType.Long);
+          this.Code.EmitOp(JvmOpcode.L2i, 1, VType.Int);
+        }
+      }
+
+      private void EmitIntRangeCheck(IrType src, IrType dst) {
+        var okLabel = this.Code.DefineLabel();
+        var trapLabel = this.Code.DefineLabel();
+        if (src.IsLong) {
+          var vSlot = this.Code.AllocateLocal(VType.Long);
+          this.Code.EmitStore(vSlot, VType.Long);
+          if (src.Representation == IrType.U64) {
+            var maxU64 = unchecked((long)(ulong)IrOperators.Maximum(dst));
+            this.Code.EmitLoad(vSlot, VType.Long);
+            this.Code.EmitConstLong(maxU64);
+            this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Long", "compareUnsigned", "(JJ)I", 2, VType.Int);
+            this.Code.EmitBranch(JvmOpcode.Ifgt, trapLabel);
+          } else if (dst.Representation == IrType.U64) {
+            this.Code.EmitLoad(vSlot, VType.Long);
+            this.Code.EmitConstLong(0L);
+            this.Code.EmitOp(JvmOpcode.Lcmp, 2, VType.Int);
+            this.Code.EmitBranch(JvmOpcode.Iflt, trapLabel);
+          } else {
+            var minVal = (long)IrOperators.Minimum(dst);
+            var maxVal = (long)IrOperators.Maximum(dst);
+            this.Code.EmitLoad(vSlot, VType.Long);
+            this.Code.EmitConstLong(minVal);
+            this.Code.EmitOp(JvmOpcode.Lcmp, 2, VType.Int);
+            this.Code.EmitBranch(JvmOpcode.Iflt, trapLabel);
+            this.Code.EmitLoad(vSlot, VType.Long);
+            this.Code.EmitConstLong(maxVal);
+            this.Code.EmitOp(JvmOpcode.Lcmp, 2, VType.Int);
+            this.Code.EmitBranch(JvmOpcode.Ifgt, trapLabel);
+          }
+
+          this.Code.EmitGoto(okLabel);
+          this.Code.MarkLabel(trapLabel);
+          this.EmitThrowOverflow($"Integer conversion from '{src}' to '{dst}' overflowed.");
+          this.Code.MarkLabel(okLabel);
+          this.Code.EmitLoad(vSlot, VType.Long);
+        } else {
+          var vSlot = this.Code.AllocateLocal(VType.Int);
+          this.Code.EmitStore(vSlot, VType.Int);
+          if (src.Representation == IrType.U32) {
+            var maxU32 = unchecked((int)(uint)IrOperators.Maximum(dst));
+            this.Code.EmitLoad(vSlot, VType.Int);
+            this.Code.EmitConstInt(maxU32);
+            this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Integer", "compareUnsigned", "(II)I", 2, VType.Int);
+            this.Code.EmitBranch(JvmOpcode.Ifgt, trapLabel);
+          } else {
+            if (!dst.IsSigned) {
+              this.Code.EmitLoad(vSlot, VType.Int);
+              this.Code.EmitBranch(JvmOpcode.Iflt, trapLabel);
+              if (dst.Bits < 32) {
+                this.Code.EmitLoad(vSlot, VType.Int);
+                this.Code.EmitConstInt((int)IrOperators.Maximum(dst));
+                this.Code.EmitBranch(JvmOpcode.IfIcmpgt, trapLabel);
+              }
+            } else {
+              this.Code.EmitLoad(vSlot, VType.Int);
+              this.Code.EmitConstInt((int)IrOperators.Minimum(dst));
+              this.Code.EmitBranch(JvmOpcode.IfIcmplt, trapLabel);
+              this.Code.EmitLoad(vSlot, VType.Int);
+              this.Code.EmitConstInt((int)IrOperators.Maximum(dst));
+              this.Code.EmitBranch(JvmOpcode.IfIcmpgt, trapLabel);
+            }
+          }
+
+          this.Code.EmitGoto(okLabel);
+          this.Code.MarkLabel(trapLabel);
+          this.EmitThrowOverflow($"Integer conversion from '{src}' to '{dst}' overflowed.");
+          this.Code.MarkLabel(okLabel);
+          this.Code.EmitLoad(vSlot, VType.Int);
+        }
+      }
+
+      private void EmitIntWrapConvert(IrType src, IrType dst) {
+        if (!src.IsLong && dst.IsLong) {
+          this.Code.EmitOp(JvmOpcode.I2l, 1, VType.Long);
+          if (src == IrType.U32) {
+            this.Code.EmitConstLong(0xFFFFFFFFL);
+            this.Code.EmitOp(JvmOpcode.Land, 2, VType.Long);
+          }
+
+          return;
+        }
+
+        if (src.IsLong && !dst.IsLong)
+          this.Code.EmitOp(JvmOpcode.L2i, 1, VType.Int);
+
+        switch (dst.Kind) {
+          case IrTypeKind.I8:
+            this.Code.EmitOp(JvmOpcode.I2b, 1, VType.Int);
+            break;
+          case IrTypeKind.U8:
+            this.Code.EmitConstInt(0xFF);
+            this.Code.EmitOp(JvmOpcode.Iand, 2, VType.Int);
+            break;
+          case IrTypeKind.I16:
+            this.Code.EmitOp(JvmOpcode.I2s, 1, VType.Int);
+            break;
+          case IrTypeKind.U16:
+            this.Code.EmitOp(JvmOpcode.I2c, 1, VType.Int);
+            break;
+        }
+      }
+
+      private void EmitThrowOverflow(string message) => this.EmitThrow(IrExceptionClass.OverflowException, message);
+
+      private void EmitThrowIndexOutOfBounds(string message) => ThrowIndexOutOfBounds(this.Code, message);
+
+      private void EmitThrowDuplicateKey() => this.EmitThrow(IrExceptionClass.ArgumentException, "An item with the same key has already been added.");
+
+      private void EmitThrowArgumentOutOfRange(string message) => this.EmitThrow(IrExceptionClass.ArgumentOutOfRangeException, message);
+
+      /// <summary>The trap <see cref="IrTrap.InvalidOperation"/>: an operation without a result for its operands.</summary>
+      private void EmitThrowInvalidOperation(string message) => this.EmitThrow(IrExceptionClass.ArithmeticException, message);
+
+    }
+
+  }
+
+}

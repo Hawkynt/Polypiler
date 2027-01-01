@@ -1,0 +1,35 @@
+# The optional forms a target's cost.yaml may list under `forms` (#1205): each one says that the target's
+# backend realizes a form whose benefit depends on the target, so a pass asks ICostModel.IsAvailable
+# instead of carrying a list of targets. A form is a statement about benefit and realization, never about
+# legality. Not a spec document: the cost model loads it (Polypiler.Core.Optimize.Cost.OptimizationForms),
+# and schemas/optimization-forms.schema.json states its shape. An optimization that needs a new form adds
+# it here, with the issue that consumes it.
+schema: 1
+forms:
+  - name: data.overlap
+    meaning: the backend lays out the read-only data image itself and can address a block at an offset inside another
+    consumedBy: ["#1207", "#1199"]
+  - name: alloc.stack
+    meaning: the target language or machine can hold a fixed-size array in the frame
+    consumedBy: ["#1219"]
+  - name: storage.soa
+    meaning: parallel field arrays are an accepted form of the generated code and element addressing or vectorization gains from them
+    consumedBy: ["#1197"]
+  - name: storage.field-order
+    meaning: the physical order of record members chosen by Polypiler reaches memory unchanged
+    consumedBy: ["#1204"]
+  - name: storage.hot-cold
+    meaning: records of an array are stored inline, so a smaller hot record means denser hot data
+    consumedBy: ["#1206"]
+  - name: storage.compressed-pointer
+    meaning: the target has machine pointers wider than a 16- or 32-bit index
+    consumedBy: ["#1213"]
+  - name: storage.transposed
+    meaning: the backend can realize either storage order of a two-dimensional array
+    consumedBy: ["#1221"]
+  - name: expression.balanced
+    meaning: the emitted operation order reaches hardware that executes independent operations concurrently
+    consumedBy: ["#1242", "#1239"]
+  - name: float.reciprocal-multiply
+    meaning: an emitted float division is executed as a division, so an exact reciprocal multiplication is cheaper
+    consumedBy: ["#1241"]

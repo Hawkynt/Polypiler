@@ -1,0 +1,562 @@
+@@@ source
+int a = 42;
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppGlobalVarDecl(Initializer: CppIntLiteral(Span: 1:9-1:10, Value: 42, WidthBits: 32), Name: "a", Span: 1:1-1:3, Type: CppTypeRef(Name: "int", Span: 1:1-1:3))])
+@@@ source
+int h = 0x1F;
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppGlobalVarDecl(Initializer: CppIntLiteral(Span: 1:9-1:12, Value: 31, WidthBits: 32), Name: "h", Span: 1:1-1:3, Type: CppTypeRef(Name: "int", Span: 1:1-1:3))])
+@@@ source
+int b = 0b1010;
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppGlobalVarDecl(Initializer: CppIntLiteral(Span: 1:9-1:14, Value: 10, WidthBits: 32), Name: "b", Span: 1:1-1:3, Type: CppTypeRef(Name: "int", Span: 1:1-1:3))])
+@@@ source
+int o = 0777;
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppGlobalVarDecl(Initializer: CppIntLiteral(Span: 1:9-1:12, Value: 511, WidthBits: 32), Name: "o", Span: 1:1-1:3, Type: CppTypeRef(Name: "int", Span: 1:1-1:3))])
+@@@ source
+int m = 1'000'000;
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppGlobalVarDecl(Initializer: CppIntLiteral(Span: 1:9-1:17, Value: 1000000, WidthBits: 32), Name: "m", Span: 1:1-1:3, Type: CppTypeRef(Name: "int", Span: 1:1-1:3))])
+@@@ source
+unsigned u = 4294967295u;
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppGlobalVarDecl(Initializer: CppIntLiteral(IsUnsigned: true, Span: 1:14-1:24, Value: 4294967295, WidthBits: 32), Name: "u", Span: 1:1-1:8, Type: CppTypeRef(Name: "unsigned", Span: 1:1-1:8))])
+@@@ source
+long big = 3000000000;
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppGlobalVarDecl(Initializer: CppIntLiteral(Span: 1:12-1:21, Value: 3000000000, WidthBits: 64), Name: "big", Span: 1:1-1:4, Type: CppTypeRef(Name: "long", Span: 1:1-1:4))])
+@@@ source
+auto hexu = 0xFFFFFFFF;
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppGlobalVarDecl(Initializer: CppIntLiteral(IsUnsigned: true, Span: 1:13-1:22, Value: 4294967295, WidthBits: 32), Name: "hexu", Span: 1:1-1:4, Type: CppTypeRef(Name: "auto", Span: 1:1-1:4))])
+@@@ source
+auto over = 9223372036854775808;
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppGlobalVarDecl(Initializer: CppIntLiteral(IsUnsigned: true, Span: 1:13-1:31, Value: 9223372036854775808, WidthBits: 64), Name: "over", Span: 1:1-1:4, Type: CppTypeRef(Name: "auto", Span: 1:1-1:4))])
+@@@ source
+float f = 1.5f;
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppGlobalVarDecl(Initializer: CppFloatLiteral(IsFloat32: true, Span: 1:11-1:14, Value: 1.5), Name: "f", Span: 1:1-1:5, Type: CppTypeRef(Name: "float", Span: 1:1-1:5))])
+@@@ source
+double d = .5;
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppGlobalVarDecl(Initializer: CppFloatLiteral(Span: 1:12-1:13, Value: 0.5), Name: "d", Span: 1:1-1:6, Type: CppTypeRef(Name: "double", Span: 1:1-1:6))])
+@@@ source
+auto e = 1e3;
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppGlobalVarDecl(Initializer: CppFloatLiteral(Span: 1:10-1:12, Value: 1000), Name: "e", Span: 1:1-1:4, Type: CppTypeRef(Name: "auto", Span: 1:1-1:4))])
+@@@ source
+auto ef = 2.5E-3f;
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppGlobalVarDecl(Initializer: CppFloatLiteral(IsFloat32: true, Span: 1:11-1:17, Value: 0.0025000000000000001), Name: "ef", Span: 1:1-1:4, Type: CppTypeRef(Name: "auto", Span: 1:1-1:4))])
+@@@ source
+char c = 'x';
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppGlobalVarDecl(Initializer: CppCharLiteral(Span: 1:10-1:10, Value: 120), Name: "c", Span: 1:1-1:4, Type: CppTypeRef(Name: "char", Span: 1:1-1:4))])
+@@@ source
+char esc = '\x41';
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppGlobalVarDecl(Initializer: CppCharLiteral(Span: 1:12-1:12, Value: 65), Name: "esc", Span: 1:1-1:4, Type: CppTypeRef(Name: "char", Span: 1:1-1:4))])
+@@@ source
+char nl = '\n';
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppGlobalVarDecl(Initializer: CppCharLiteral(Span: 1:11-1:11, Value: 10), Name: "nl", Span: 1:1-1:4, Type: CppTypeRef(Name: "char", Span: 1:1-1:4))])
+@@@ source
+const char* s = "a" "b";
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppGlobalVarDecl(Initializer: CppStringLiteral(Span: 1:17-1:17, Value: "ab"), IsConst: true, Name: "s", Span: 1:1-1:5, Type: CppTypeRef(IsConst: true, IsPointer: true, Name: "char", Span: 1:7-1:10))])
+@@@ source
+bool t = true; bool g = false;
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppGlobalVarDecl(Initializer: CppBoolLiteral(Span: 1:10-1:13, Value: true), Name: "t", Span: 1:1-1:4, Type: CppTypeRef(Name: "bool", Span: 1:1-1:4))
+  CppGlobalVarDecl(Initializer: CppBoolLiteral(Span: 1:25-1:29), Name: "g", Span: 1:16-1:19, Type: CppTypeRef(Name: "bool", Span: 1:16-1:19))])
+@@@ source
+auto n = nullptr;
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppGlobalVarDecl(Initializer: CppNullLiteral(Span: 1:10-1:16), Name: "n", Span: 1:1-1:4, Type: CppTypeRef(Name: "auto", Span: 1:1-1:4))])
+@@@ source
+auto o = std::nullopt;
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppGlobalVarDecl(Initializer: CppNullLiteral(IsNullopt: true, Span: 1:10-1:12), Name: "o", Span: 1:1-1:4, Type: CppTypeRef(Name: "auto", Span: 1:1-1:4))])
+@@@ source
+auto o2 = nullopt;
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppGlobalVarDecl(Initializer: CppNullLiteral(IsNullopt: true, Span: 1:11-1:17), Name: "o2", Span: 1:1-1:4, Type: CppTypeRef(Name: "auto", Span: 1:1-1:4))])
+@@@ source
+int f() { if (a) b(); else if (c) d(); else e(); return 0; }
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppFuncDecl(Body: CppBlockStmt(Span: 1:9-1:9, Statements: [
+    CppIfStmt(Condition: CppIdentExpr(Name: "a", Span: 1:15-1:15), Else: CppIfStmt(Condition: CppIdentExpr(Name: "c", Span: 1:32-1:32), Else: CppExprStmt(Expr: CppCallExpr(Callee: CppIdentExpr(Name: "e", Span: 1:45-1:45), Span: 1:45-1:45), Span: 1:45-1:45), Span: 1:28-1:29, Then: CppExprStmt(Expr: CppCallExpr(Callee: CppIdentExpr(Name: "d", Span: 1:35-1:35), Span: 1:35-1:35), Span: 1:35-1:35)), Span: 1:11-1:12, Then: CppExprStmt(Expr: CppCallExpr(Callee: CppIdentExpr(Name: "b", Span: 1:18-1:18), Span: 1:18-1:18), Span: 1:18-1:18))
+    CppReturnStmt(Span: 1:50-1:55, Value: CppIntLiteral(Span: 1:57-1:57, Value: 0, WidthBits: 32))]), Name: "f", ReturnType: CppTypeRef(Name: "int", Span: 1:1-1:3), Span: 1:1-1:3)])
+@@@ source
+void f() { if (a) if (b) c(); else d(); }
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppFuncDecl(Body: CppBlockStmt(Span: 1:10-1:10, Statements: [
+    CppIfStmt(Condition: CppIdentExpr(Name: "a", Span: 1:16-1:16), Span: 1:12-1:13, Then: CppIfStmt(Condition: CppIdentExpr(Name: "b", Span: 1:23-1:23), Else: CppExprStmt(Expr: CppCallExpr(Callee: CppIdentExpr(Name: "d", Span: 1:36-1:36), Span: 1:36-1:36), Span: 1:36-1:36), Span: 1:19-1:20, Then: CppExprStmt(Expr: CppCallExpr(Callee: CppIdentExpr(Name: "c", Span: 1:26-1:26), Span: 1:26-1:26), Span: 1:26-1:26)))]), Name: "f", ReturnType: CppTypeRef(Name: "void", Span: 1:1-1:4), Span: 1:1-1:4)])
+@@@ source
+void f() { while (a) b(); }
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppFuncDecl(Body: CppBlockStmt(Span: 1:10-1:10, Statements: [
+    CppWhileStmt(Body: CppExprStmt(Expr: CppCallExpr(Callee: CppIdentExpr(Name: "b", Span: 1:22-1:22), Span: 1:22-1:22), Span: 1:22-1:22), Condition: CppIdentExpr(Name: "a", Span: 1:19-1:19), Span: 1:12-1:16)]), Name: "f", ReturnType: CppTypeRef(Name: "void", Span: 1:1-1:4), Span: 1:1-1:4)])
+@@@ source
+void f() { do b(); while (a); }
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppFuncDecl(Body: CppBlockStmt(Span: 1:10-1:10, Statements: [
+    CppDoWhileStmt(Body: CppExprStmt(Expr: CppCallExpr(Callee: CppIdentExpr(Name: "b", Span: 1:15-1:15), Span: 1:15-1:15), Span: 1:15-1:15), Condition: CppIdentExpr(Name: "a", Span: 1:27-1:27), Span: 1:12-1:13)]), Name: "f", ReturnType: CppTypeRef(Name: "void", Span: 1:1-1:4), Span: 1:1-1:4)])
+@@@ source
+void f() { for (int i = 0; i < n; i++) b(); }
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppFuncDecl(Body: CppBlockStmt(Span: 1:10-1:10, Statements: [
+    CppForStmt(Body: CppExprStmt(Expr: CppCallExpr(Callee: CppIdentExpr(Name: "b", Span: 1:40-1:40), Span: 1:40-1:40), Span: 1:40-1:40), Condition: CppBinaryExpr(Left: CppIdentExpr(Name: "i", Span: 1:28-1:28), Op: "<", Right: CppIdentExpr(Name: "n", Span: 1:32-1:32), Span: 1:30-1:30), Init: CppVarDeclStmt(Initializer: CppIntLiteral(Span: 1:25-1:25, Value: 0, WidthBits: 32), Name: "i", Span: 1:17-1:19, Type: CppTypeRef(Name: "int", Span: 1:17-1:19)), Span: 1:12-1:14, Step: CppUnaryExpr(IsPostfix: true, Op: "++", Operand: CppIdentExpr(Name: "i", Span: 1:35-1:35), Span: 1:36-1:37))]), Name: "f", ReturnType: CppTypeRef(Name: "void", Span: 1:1-1:4), Span: 1:1-1:4)])
+@@@ source
+void f() { for (;;) b(); }
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppFuncDecl(Body: CppBlockStmt(Span: 1:10-1:10, Statements: [
+    CppForStmt(Body: CppExprStmt(Expr: CppCallExpr(Callee: CppIdentExpr(Name: "b", Span: 1:21-1:21), Span: 1:21-1:21), Span: 1:21-1:21), Span: 1:12-1:14)]), Name: "f", ReturnType: CppTypeRef(Name: "void", Span: 1:1-1:4), Span: 1:1-1:4)])
+@@@ source
+void f() { for (auto& x : v) u(x); }
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppFuncDecl(Body: CppBlockStmt(Span: 1:10-1:10, Statements: [
+    CppRangeForStmt(Body: CppExprStmt(Expr: CppCallExpr(Arguments: [
+      CppIdentExpr(Name: "x", Span: 1:32-1:32)], Callee: CppIdentExpr(Name: "u", Span: 1:30-1:30), Span: 1:30-1:30), Span: 1:30-1:30), Iterable: CppIdentExpr(Name: "v", Span: 1:27-1:27), Span: 1:12-1:14, VarName: "x")]), Name: "f", ReturnType: CppTypeRef(Name: "void", Span: 1:1-1:4), Span: 1:1-1:4)])
+@@@ source
+void f() { for (const auto x : v); }
+@@@ outcome
+probe.cpp(1,34): error PLY1400: C++ syntax error: unexpected token ';' in expression
+@@@ source
+void f() { switch (x) { case 1: case 2: a(); break; default: b(); } }
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppFuncDecl(Body: CppBlockStmt(Span: 1:10-1:10, Statements: [
+    CppSwitchStmt(Cases: [
+      CppSwitchCase(Labels: [
+        CppIntLiteral(Span: 1:30-1:30, Value: 1, WidthBits: 32)
+        CppIntLiteral(Span: 1:38-1:38, Value: 2, WidthBits: 32)], Span: 1:25-1:28, Statements: [
+        CppExprStmt(Expr: CppCallExpr(Callee: CppIdentExpr(Name: "a", Span: 1:41-1:41), Span: 1:41-1:41), Span: 1:41-1:41)
+        CppBreakStmt(Span: 1:46-1:50)])
+      CppSwitchCase(Labels: [
+        null], Span: 1:53-1:59, Statements: [
+        CppExprStmt(Expr: CppCallExpr(Callee: CppIdentExpr(Name: "b", Span: 1:62-1:62), Span: 1:62-1:62), Span: 1:62-1:62)])], Span: 1:12-1:17, Value: CppIdentExpr(Name: "x", Span: 1:20-1:20))]), Name: "f", ReturnType: CppTypeRef(Name: "void", Span: 1:1-1:4), Span: 1:1-1:4)])
+@@@ source
+void f() { try { a(); } catch (...) { b(); } catch (const std::exception& e) { c(); } }
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppFuncDecl(Body: CppBlockStmt(Span: 1:10-1:10, Statements: [
+    CppTryStmt(Body: CppBlockStmt(Span: 1:16-1:16, Statements: [
+      CppExprStmt(Expr: CppCallExpr(Callee: CppIdentExpr(Name: "a", Span: 1:18-1:18), Span: 1:18-1:18), Span: 1:18-1:18)]), Catches: [
+      CppCatchClause(Body: CppBlockStmt(Span: 1:37-1:37, Statements: [
+        CppExprStmt(Expr: CppCallExpr(Callee: CppIdentExpr(Name: "b", Span: 1:39-1:39), Span: 1:39-1:39), Span: 1:39-1:39)]), Span: 1:31-1:31)
+      CppCatchClause(Body: CppBlockStmt(Span: 1:78-1:78, Statements: [
+        CppExprStmt(Expr: CppCallExpr(Callee: CppIdentExpr(Name: "c", Span: 1:80-1:80), Span: 1:80-1:80), Span: 1:80-1:80)]), ExceptionType: CppTypeRef(IsConst: true, IsReference: true, Name: "std::exception", Span: 1:53-1:57), Span: 1:52-1:52, VarName: "e")], Span: 1:12-1:14)]), Name: "f", ReturnType: CppTypeRef(Name: "void", Span: 1:1-1:4), Span: 1:1-1:4)])
+@@@ source
+void f() { throw; } void g() { throw 1; }
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppFuncDecl(Body: CppBlockStmt(Span: 1:10-1:10, Statements: [
+    CppThrowStmt(Span: 1:12-1:16)]), Name: "f", ReturnType: CppTypeRef(Name: "void", Span: 1:1-1:4), Span: 1:1-1:4)
+  CppFuncDecl(Body: CppBlockStmt(Span: 1:30-1:30, Statements: [
+    CppThrowStmt(Span: 1:32-1:36, Value: CppIntLiteral(Span: 1:38-1:38, Value: 1, WidthBits: 32))]), Name: "g", ReturnType: CppTypeRef(Name: "void", Span: 1:21-1:24), Span: 1:21-1:24)])
+@@@ source
+void f() { { } ; }
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppFuncDecl(Body: CppBlockStmt(Span: 1:10-1:10, Statements: [
+    CppBlockStmt(Span: 1:12-1:12)]), Name: "f", ReturnType: CppTypeRef(Name: "void", Span: 1:1-1:4), Span: 1:1-1:4)])
+@@@ source
+void f() { break; continue; }
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppFuncDecl(Body: CppBlockStmt(Span: 1:10-1:10, Statements: [
+    CppBreakStmt(Span: 1:12-1:16)
+    CppContinueStmt(Span: 1:19-1:26)]), Name: "f", ReturnType: CppTypeRef(Name: "void", Span: 1:1-1:4), Span: 1:1-1:4)])
+@@@ source
+int v = a | b ^ c & d == e < f << g + h * i;
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppGlobalVarDecl(Initializer: CppBinaryExpr(Left: CppIdentExpr(Name: "a", Span: 1:9-1:9), Op: "|", Right: CppBinaryExpr(Left: CppIdentExpr(Name: "b", Span: 1:13-1:13), Op: "^", Right: CppBinaryExpr(Left: CppIdentExpr(Name: "c", Span: 1:17-1:17), Op: "&", Right: CppBinaryExpr(Left: CppIdentExpr(Name: "d", Span: 1:21-1:21), Op: "==", Right: CppBinaryExpr(Left: CppIdentExpr(Name: "e", Span: 1:26-1:26), Op: "<", Right: CppBinaryExpr(Left: CppIdentExpr(Name: "f", Span: 1:30-1:30), Op: "<<", Right: CppBinaryExpr(Left: CppIdentExpr(Name: "g", Span: 1:35-1:35), Op: "+", Right: CppBinaryExpr(Left: CppIdentExpr(Name: "h", Span: 1:39-1:39), Op: "*", Right: CppIdentExpr(Name: "i", Span: 1:43-1:43), Span: 1:41-1:41), Span: 1:37-1:37), Span: 1:32-1:33), Span: 1:28-1:28), Span: 1:23-1:24), Span: 1:19-1:19), Span: 1:15-1:15), Span: 1:11-1:11), Name: "v", Span: 1:1-1:3, Type: CppTypeRef(Name: "int", Span: 1:1-1:3))])
+@@@ source
+auto v = a ? b : c ? d : e;
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppGlobalVarDecl(Initializer: CppTernaryExpr(Condition: CppIdentExpr(Name: "a", Span: 1:10-1:10), Else: CppTernaryExpr(Condition: CppIdentExpr(Name: "c", Span: 1:18-1:18), Else: CppIdentExpr(Name: "e", Span: 1:26-1:26), Span: 1:18-1:18, Then: CppIdentExpr(Name: "d", Span: 1:22-1:22)), Span: 1:10-1:10, Then: CppIdentExpr(Name: "b", Span: 1:14-1:14)), Name: "v", Span: 1:1-1:4, Type: CppTypeRef(Name: "auto", Span: 1:1-1:4))])
+@@@ source
+void f() { x += y -= z *= w /= v %= u; }
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppFuncDecl(Body: CppBlockStmt(Span: 1:10-1:10, Statements: [
+    CppExprStmt(Expr: CppAssignExpr(Op: "+=", Span: 1:14-1:15, Target: CppIdentExpr(Name: "x", Span: 1:12-1:12), Value: CppAssignExpr(Op: "-=", Span: 1:19-1:20, Target: CppIdentExpr(Name: "y", Span: 1:17-1:17), Value: CppAssignExpr(Op: "*=", Span: 1:24-1:25, Target: CppIdentExpr(Name: "z", Span: 1:22-1:22), Value: CppAssignExpr(Op: "/=", Span: 1:29-1:30, Target: CppIdentExpr(Name: "w", Span: 1:27-1:27), Value: CppAssignExpr(Op: "%=", Span: 1:34-1:35, Target: CppIdentExpr(Name: "v", Span: 1:32-1:32), Value: CppIdentExpr(Name: "u", Span: 1:37-1:37)))))), Span: 1:12-1:12)]), Name: "f", ReturnType: CppTypeRef(Name: "void", Span: 1:1-1:4), Span: 1:1-1:4)])
+@@@ source
+void f() { a <<= b >>= c; }
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppFuncDecl(Body: CppBlockStmt(Span: 1:10-1:10, Statements: [
+    CppExprStmt(Expr: CppAssignExpr(Op: "<<=", Span: 1:14-1:16, Target: CppIdentExpr(Name: "a", Span: 1:12-1:12), Value: CppAssignExpr(Op: ">>=", Span: 1:20-1:22, Target: CppIdentExpr(Name: "b", Span: 1:18-1:18), Value: CppIdentExpr(Name: "c", Span: 1:24-1:24))), Span: 1:12-1:12)]), Name: "f", ReturnType: CppTypeRef(Name: "void", Span: 1:1-1:4), Span: 1:1-1:4)])
+@@@ source
+int v = -a + !b * ~c;
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppGlobalVarDecl(Initializer: CppBinaryExpr(Left: CppUnaryExpr(Op: "-", Operand: CppIdentExpr(Name: "a", Span: 1:10-1:10), Span: 1:9-1:9), Op: "+", Right: CppBinaryExpr(Left: CppUnaryExpr(Op: "!", Operand: CppIdentExpr(Name: "b", Span: 1:15-1:15), Span: 1:14-1:14), Op: "*", Right: CppUnaryExpr(Op: "~", Operand: CppIdentExpr(Name: "c", Span: 1:20-1:20), Span: 1:19-1:19), Span: 1:17-1:17), Span: 1:12-1:12), Name: "v", Span: 1:1-1:3, Type: CppTypeRef(Name: "int", Span: 1:1-1:3))])
+@@@ source
+int v = ++a + a-- + -b;
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppGlobalVarDecl(Initializer: CppBinaryExpr(Left: CppBinaryExpr(Left: CppUnaryExpr(Op: "++", Operand: CppIdentExpr(Name: "a", Span: 1:11-1:11), Span: 1:9-1:10), Op: "+", Right: CppUnaryExpr(IsPostfix: true, Op: "--", Operand: CppIdentExpr(Name: "a", Span: 1:15-1:15), Span: 1:16-1:17), Span: 1:13-1:13), Op: "+", Right: CppUnaryExpr(Op: "-", Operand: CppIdentExpr(Name: "b", Span: 1:22-1:22), Span: 1:21-1:21), Span: 1:19-1:19), Name: "v", Span: 1:1-1:3, Type: CppTypeRef(Name: "int", Span: 1:1-1:3))])
+@@@ source
+int v = (int)x; auto v2 = (const char*)s; auto v3 = (unsigned long long)p;
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppGlobalVarDecl(Initializer: CppCastExpr(Kind: "c_cast", Operand: CppIdentExpr(Name: "x", Span: 1:14-1:14), Span: 1:9-1:9, TargetType: CppTypeRef(Name: "int", Span: 1:10-1:12)), Name: "v", Span: 1:1-1:3, Type: CppTypeRef(Name: "int", Span: 1:1-1:3))
+  CppGlobalVarDecl(Initializer: CppCastExpr(Kind: "c_cast", Operand: CppIdentExpr(Name: "s", Span: 1:40-1:40), Span: 1:27-1:27, TargetType: CppTypeRef(IsConst: true, IsPointer: true, Name: "char", Span: 1:28-1:32)), Name: "v2", Span: 1:17-1:20, Type: CppTypeRef(Name: "auto", Span: 1:17-1:20))
+  CppGlobalVarDecl(Initializer: CppCastExpr(Kind: "c_cast", Operand: CppIdentExpr(Name: "p", Span: 1:73-1:73), Span: 1:53-1:53, TargetType: CppTypeRef(Name: "unsigned long long", Span: 1:54-1:61)), Name: "v3", Span: 1:43-1:46, Type: CppTypeRef(Name: "auto", Span: 1:43-1:46))])
+@@@ source
+auto v = static_cast<int>(x); auto w = reinterpret_cast<long long>(p);
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppGlobalVarDecl(Initializer: CppCastExpr(Kind: "static_cast", Operand: CppIdentExpr(Name: "x", Span: 1:27-1:27), Span: 1:10-1:20, TargetType: CppTypeRef(Name: "int", Span: 1:22-1:24)), Name: "v", Span: 1:1-1:4, Type: CppTypeRef(Name: "auto", Span: 1:1-1:4))
+  CppGlobalVarDecl(Initializer: CppCastExpr(Kind: "reinterpret_cast", Operand: CppIdentExpr(Name: "p", Span: 1:68-1:68), Span: 1:40-1:55, TargetType: CppTypeRef(Name: "long long", Span: 1:57-1:60)), Name: "w", Span: 1:31-1:34, Type: CppTypeRef(Name: "auto", Span: 1:31-1:34))])
+@@@ source
+auto v = std::bit_cast<float>(u); auto w = bit_cast<int>(f);
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppGlobalVarDecl(Initializer: CppCastExpr(Kind: "bit_cast", Operand: CppIdentExpr(Name: "u", Span: 1:31-1:31), Span: 1:10-1:12, TargetType: CppTypeRef(Name: "float", Span: 1:24-1:28)), Name: "v", Span: 1:1-1:4, Type: CppTypeRef(Name: "auto", Span: 1:1-1:4))
+  CppGlobalVarDecl(Initializer: CppCastExpr(Kind: "bit_cast", Operand: CppIdentExpr(Name: "f", Span: 1:58-1:58), Span: 1:44-1:51, TargetType: CppTypeRef(Name: "int", Span: 1:53-1:55)), Name: "w", Span: 1:35-1:38, Type: CppTypeRef(Name: "auto", Span: 1:35-1:38))])
+@@@ source
+size_t s = sizeof(int); auto t = sizeof(unsigned long long);
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppGlobalVarDecl(Initializer: CppSizeofExpr(Span: 1:12-1:17, TargetType: CppTypeRef(Name: "int", Span: 1:19-1:21)), Name: "s", Span: 1:1-1:6, Type: CppTypeRef(Name: "size_t", Span: 1:1-1:6))
+  CppGlobalVarDecl(Initializer: CppSizeofExpr(Span: 1:34-1:39, TargetType: CppTypeRef(Name: "unsigned long long", Span: 1:41-1:48)), Name: "t", Span: 1:25-1:28, Type: CppTypeRef(Name: "auto", Span: 1:25-1:28))])
+@@@ source
+void f() { g(); g(1); g(1, 2, 3); }
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppFuncDecl(Body: CppBlockStmt(Span: 1:10-1:10, Statements: [
+    CppExprStmt(Expr: CppCallExpr(Callee: CppIdentExpr(Name: "g", Span: 1:12-1:12), Span: 1:12-1:12), Span: 1:12-1:12)
+    CppExprStmt(Expr: CppCallExpr(Arguments: [
+      CppIntLiteral(Span: 1:19-1:19, Value: 1, WidthBits: 32)], Callee: CppIdentExpr(Name: "g", Span: 1:17-1:17), Span: 1:17-1:17), Span: 1:17-1:17)
+    CppExprStmt(Expr: CppCallExpr(Arguments: [
+      CppIntLiteral(Span: 1:25-1:25, Value: 1, WidthBits: 32)
+      CppIntLiteral(Span: 1:28-1:28, Value: 2, WidthBits: 32)
+      CppIntLiteral(Span: 1:31-1:31, Value: 3, WidthBits: 32)], Callee: CppIdentExpr(Name: "g", Span: 1:23-1:23), Span: 1:23-1:23), Span: 1:23-1:23)]), Name: "f", ReturnType: CppTypeRef(Name: "void", Span: 1:1-1:4), Span: 1:1-1:4)])
+@@@ source
+auto v = f<int>(0); auto w = f<int, long>(1, 2);
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppGlobalVarDecl(Initializer: CppCallExpr(Arguments: [
+    CppIntLiteral(Span: 1:17-1:17, Value: 0, WidthBits: 32)], Callee: CppIdentExpr(Name: "f", Span: 1:10-1:10), Span: 1:10-1:10, TypeArgs: [
+    CppTypeArg(Type: CppTypeRef(Name: "int", Span: 1:12-1:14))]), Name: "v", Span: 1:1-1:4, Type: CppTypeRef(Name: "auto", Span: 1:1-1:4))
+  CppGlobalVarDecl(Initializer: CppCallExpr(Arguments: [
+    CppIntLiteral(Span: 1:43-1:43, Value: 1, WidthBits: 32)
+    CppIntLiteral(Span: 1:46-1:46, Value: 2, WidthBits: 32)], Callee: CppIdentExpr(Name: "f", Span: 1:30-1:30), Span: 1:30-1:30, TypeArgs: [
+    CppTypeArg(Type: CppTypeRef(Name: "int", Span: 1:32-1:34))
+    CppTypeArg(Type: CppTypeRef(Name: "long", Span: 1:37-1:40))]), Name: "w", Span: 1:21-1:24, Type: CppTypeRef(Name: "auto", Span: 1:21-1:24))])
+@@@ source
+auto v = std::vector<std::vector<int>>();
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppGlobalVarDecl(Initializer: CppCallExpr(Callee: CppIdentExpr(Name: "std::vector", Span: 1:10-1:12), Span: 1:10-1:12, TypeArgs: [
+    CppTypeArg(Type: CppTypeRef(Name: "std::vector", Span: 1:22-1:24, TypeArgs: [
+      CppTypeArg(Type: CppTypeRef(Name: "int", Span: 1:34-1:36))]))]), Name: "v", Span: 1:1-1:4, Type: CppTypeRef(Name: "auto", Span: 1:1-1:4))])
+@@@ source
+int v = a[i + 1]; int w = a[b[0]];
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppGlobalVarDecl(Initializer: CppIndexExpr(Index: CppBinaryExpr(Left: CppIdentExpr(Name: "i", Span: 1:11-1:11), Op: "+", Right: CppIntLiteral(Span: 1:15-1:15, Value: 1, WidthBits: 32), Span: 1:13-1:13), Span: 1:9-1:9, Target: CppIdentExpr(Name: "a", Span: 1:9-1:9)), Name: "v", Span: 1:1-1:3, Type: CppTypeRef(Name: "int", Span: 1:1-1:3))
+  CppGlobalVarDecl(Initializer: CppIndexExpr(Index: CppIndexExpr(Index: CppIntLiteral(Span: 1:31-1:31, Value: 0, WidthBits: 32), Span: 1:29-1:29, Target: CppIdentExpr(Name: "b", Span: 1:29-1:29)), Span: 1:27-1:27, Target: CppIdentExpr(Name: "a", Span: 1:27-1:27)), Name: "w", Span: 1:19-1:21, Type: CppTypeRef(Name: "int", Span: 1:19-1:21))])
+@@@ source
+auto v = x.y.z; auto w = p->q->r;
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppGlobalVarDecl(Initializer: CppMemberExpr(Member: "z", Span: 1:10-1:10, Target: CppMemberExpr(Member: "y", Span: 1:10-1:10, Target: CppIdentExpr(Name: "x", Span: 1:10-1:10))), Name: "v", Span: 1:1-1:4, Type: CppTypeRef(Name: "auto", Span: 1:1-1:4))
+  CppGlobalVarDecl(Initializer: CppMemberExpr(Member: "r", Span: 1:26-1:26, Target: CppMemberExpr(Member: "q", Span: 1:26-1:26, Target: CppIdentExpr(Name: "p", Span: 1:26-1:26))), Name: "w", Span: 1:17-1:20, Type: CppTypeRef(Name: "auto", Span: 1:17-1:20))])
+@@@ source
+int a[3] = {1, 2, 3};
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppGlobalVarDecl(Initializer: CppInitListExpr(Elements: [
+    CppIntLiteral(Span: 1:13-1:13, Value: 1, WidthBits: 32)
+    CppIntLiteral(Span: 1:16-1:16, Value: 2, WidthBits: 32)
+    CppIntLiteral(Span: 1:19-1:19, Value: 3, WidthBits: 32)], Span: 1:12-1:12), Name: "a", Span: 1:1-1:3, Type: CppTypeRef(ArraySize: 3, Name: "int", Span: 1:1-1:3))])
+@@@ source
+std::array<int, 3> a = {1, 2, 3};
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppGlobalVarDecl(Initializer: CppInitListExpr(Elements: [
+    CppIntLiteral(Span: 1:25-1:25, Value: 1, WidthBits: 32)
+    CppIntLiteral(Span: 1:28-1:28, Value: 2, WidthBits: 32)
+    CppIntLiteral(Span: 1:31-1:31, Value: 3, WidthBits: 32)], Span: 1:24-1:24), Name: "a", Span: 1:1-1:3, Type: CppTypeRef(Name: "std::array", Span: 1:1-1:3, TypeArgs: [
+    CppTypeArg(Type: CppTypeRef(Name: "int", Span: 1:12-1:14))
+    CppTypeArg(IntValue: 3)]))])
+@@@ source
+std::vector<int> v = {1, 2,};
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppGlobalVarDecl(Initializer: CppInitListExpr(Elements: [
+    CppIntLiteral(Span: 1:23-1:23, Value: 1, WidthBits: 32)
+    CppIntLiteral(Span: 1:26-1:26, Value: 2, WidthBits: 32)], Span: 1:22-1:22), Name: "v", Span: 1:1-1:3, Type: CppTypeRef(Name: "std::vector", Span: 1:1-1:3, TypeArgs: [
+    CppTypeArg(Type: CppTypeRef(Name: "int", Span: 1:13-1:15))]))])
+@@@ source
+std::vector<std::string> v;
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppGlobalVarDecl(Name: "v", Span: 1:1-1:3, Type: CppTypeRef(Name: "std::vector", Span: 1:1-1:3, TypeArgs: [
+    CppTypeArg(Type: CppTypeRef(Name: "std::string", Span: 1:13-1:15))]))])
+@@@ source
+struct Point { int x; int y = 5; }; Point p = {1, 2}; auto q = Point{3, 4};
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppStructDecl(Fields: [
+    CppFieldDecl(Name: "x", Span: 1:16-1:18, Type: CppTypeRef(Name: "int", Span: 1:16-1:18))
+    CppFieldDecl(DefaultValue: CppIntLiteral(Span: 1:31-1:31, Value: 5, WidthBits: 32), Name: "y", Span: 1:23-1:25, Type: CppTypeRef(Name: "int", Span: 1:23-1:25))], Name: "Point", Span: 1:1-1:6)
+  CppGlobalVarDecl(Initializer: CppInitListExpr(Elements: [
+    CppIntLiteral(Span: 1:48-1:48, Value: 1, WidthBits: 32)
+    CppIntLiteral(Span: 1:51-1:51, Value: 2, WidthBits: 32)], Span: 1:47-1:47), Name: "p", Span: 1:37-1:41, Type: CppTypeRef(Name: "Point", Span: 1:37-1:41))
+  CppGlobalVarDecl(Initializer: CppInitListExpr(Elements: [
+    CppIntLiteral(Span: 1:70-1:70, Value: 3, WidthBits: 32)
+    CppIntLiteral(Span: 1:73-1:73, Value: 4, WidthBits: 32)], Span: 1:69-1:69, Type: CppTypeRef(Name: "Point", Span: 1:64-1:68)), Name: "q", Span: 1:55-1:58, Type: CppTypeRef(Name: "auto", Span: 1:55-1:58))])
+@@@ source
+std::optional<int> o = std::nullopt;
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppGlobalVarDecl(Initializer: CppNullLiteral(IsNullopt: true, Span: 1:24-1:26), Name: "o", Span: 1:1-1:3, Type: CppTypeRef(Name: "std::optional", Span: 1:1-1:3, TypeArgs: [
+    CppTypeArg(Type: CppTypeRef(Name: "int", Span: 1:15-1:17))]))])
+@@@ source
+std::span<const int> sp;
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppGlobalVarDecl(Name: "sp", Span: 1:1-1:3, Type: CppTypeRef(Name: "std::span", Span: 1:1-1:3, TypeArgs: [
+    CppTypeArg(Type: CppTypeRef(IsConst: true, Name: "int", Span: 1:11-1:15))]))])
+@@@ source
+const std::string& r = s;
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppGlobalVarDecl(Initializer: CppIdentExpr(Name: "s", Span: 1:24-1:24), IsConst: true, Name: "r", Span: 1:1-1:5, Type: CppTypeRef(IsConst: true, IsReference: true, Name: "std::string", Span: 1:7-1:9))])
+@@@ source
+int global_arr[4];
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppGlobalVarDecl(Name: "global_arr", Span: 1:1-1:3, Type: CppTypeRef(ArraySize: 4, Name: "int", Span: 1:1-1:3))])
+@@@ source
+int dyn[];
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppGlobalVarDecl(Name: "dyn", Span: 1:1-1:3, Type: CppTypeRef(ArraySize: -1, Name: "int", Span: 1:1-1:3))])
+@@@ source
+unsigned long long int wide;
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppGlobalVarDecl(Name: "wide", Span: 1:1-1:8, Type: CppTypeRef(Name: "unsigned long long int", Span: 1:1-1:8))])
+@@@ source
+int* p; int** q; int& r2;
+@@@ outcome
+probe.cpp(1,13): error PLY1400: C++ syntax error: expected identifier, got '*'
+@@@ source
+namespace a { namespace b { int x = 1; } } int y = a::b::x;
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppNamespaceDecl(Declarations: [
+    CppNamespaceDecl(Declarations: [
+      CppGlobalVarDecl(Initializer: CppIntLiteral(Span: 1:37-1:37, Value: 1, WidthBits: 32), Name: "x", Span: 1:29-1:31, Type: CppTypeRef(Name: "int", Span: 1:29-1:31))], Name: "b", Span: 1:15-1:23)], Name: "a", Span: 1:1-1:9)
+  CppGlobalVarDecl(Initializer: CppIdentExpr(Name: "a::b::x", Span: 1:52-1:52), Name: "y", Span: 1:44-1:46, Type: CppTypeRef(Name: "int", Span: 1:44-1:46))])
+@@@ source
+using namespace std; using Alias = unsigned int; Alias v = 1;
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppUsingNamespaceDecl(Name: "std", Span: 1:1-1:5)
+  CppTypeAliasDecl(Name: "Alias", Span: 1:22-1:26, Target: CppTypeRef(Name: "unsigned int", Span: 1:36-1:43))
+  CppGlobalVarDecl(Initializer: CppIntLiteral(Span: 1:60-1:60, Value: 1, WidthBits: 32), Name: "v", Span: 1:50-1:54, Type: CppTypeRef(Name: "Alias", Span: 1:50-1:54))])
+@@@ source
+template<typename T, typename U> T pick(U u) { return t; }
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppFuncDecl(Body: CppBlockStmt(Span: 1:46-1:46, Statements: [
+    CppReturnStmt(Span: 1:48-1:53, Value: CppIdentExpr(Name: "t", Span: 1:55-1:55))]), Name: "pick", Params: [
+    CppParamDecl(Name: "u", Span: 1:41-1:41, Type: CppTypeRef(Name: "U", Span: 1:41-1:41))], ReturnType: CppTypeRef(Name: "T", Span: 1:34-1:34), Span: 1:1-1:8, TypeParams: [
+    "T"
+    "U"])])
+@@@ source
+static int g = 5; inline void h() {} constexpr int k = 2; const int m = 3;
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppGlobalVarDecl(Initializer: CppIntLiteral(Span: 1:16-1:16, Value: 5, WidthBits: 32), Name: "g", Span: 1:1-1:6, Type: CppTypeRef(Name: "int", Span: 1:8-1:10))
+  CppFuncDecl(Body: CppBlockStmt(Span: 1:35-1:35), Name: "h", ReturnType: CppTypeRef(Name: "void", Span: 1:26-1:29), Span: 1:19-1:24)
+  CppGlobalVarDecl(Initializer: CppIntLiteral(Span: 1:56-1:56, Value: 2, WidthBits: 32), IsConst: true, Name: "k", Span: 1:38-1:46, Type: CppTypeRef(IsConst: true, Name: "int", Span: 1:48-1:50))
+  CppGlobalVarDecl(Initializer: CppIntLiteral(Span: 1:73-1:73, Value: 3, WidthBits: 32), IsConst: true, Name: "m", Span: 1:59-1:63, Type: CppTypeRef(IsConst: true, Name: "int", Span: 1:65-1:67))])
+@@@ source
+enum class Color : uint8_t { R = 1, G, B = 7 }; enum Plain { A, B };
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppEnumDecl(IsScoped: true, Members: [
+    CppEnumMemberDecl(Name: "R", Span: 1:30-1:30, Value: CppIntLiteral(Span: 1:34-1:34, Value: 1, WidthBits: 32))
+    CppEnumMemberDecl(Name: "G", Span: 1:37-1:37)
+    CppEnumMemberDecl(Name: "B", Span: 1:40-1:40, Value: CppIntLiteral(Span: 1:44-1:44, Value: 7, WidthBits: 32))], Name: "Color", Span: 1:1-1:4, UnderlyingType: CppTypeRef(Name: "uint8_t", Span: 1:20-1:26))
+  CppEnumDecl(Members: [
+    CppEnumMemberDecl(Name: "A", Span: 1:62-1:62)
+    CppEnumMemberDecl(Name: "B", Span: 1:65-1:65)], Name: "Plain", Span: 1:49-1:52)])
+@@@ source
+struct S { bool operator==(const S& o) const = default; };
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppStructDecl(HasDefaultEquals: true, Name: "S", Span: 1:1-1:6)])
+@@@ source
+class C { };
+@@@ outcome
+probe.cpp(1,1): error PLY1401: C++ construct 'class' is not supported by the C++ frontend
+@@@ source
+union U { };
+@@@ outcome
+probe.cpp(1,1): error PLY1401: C++ construct 'union' is not supported by the C++ frontend
+@@@ source
+struct S : B { };
+@@@ outcome
+probe.cpp(1,10): error PLY1401: C++ construct 'struct inheritance' is not supported by the C++ frontend
+@@@ source
+struct S { int f() { return 0; } };
+@@@ outcome
+probe.cpp(1,12): error PLY1401: C++ construct 'member function 'S::f'' is not supported by the C++ frontend
+@@@ source
+struct S { virtual int f(); };
+@@@ outcome
+probe.cpp(1,12): error PLY1401: C++ construct 'virtual method' is not supported by the C++ frontend
+@@@ source
+struct S { bool operator<(const S& o) const { return true; } };
+@@@ outcome
+probe.cpp(1,25): error PLY1401: C++ construct 'operator overload' is not supported by the C++ frontend
+@@@ source
+struct S { bool operator==(const S& o) const { return true; } };
+@@@ outcome
+probe.cpp(1,46): error PLY1400: C++ syntax error: expected '=', got '{'
+@@@ source
+template<int N> struct S { };
+@@@ outcome
+probe.cpp(1,10): error PLY1401: C++ construct 'non-type template parameter' is not supported by the C++ frontend
+@@@ source
+template<typename T> struct S { };
+@@@ outcome
+probe.cpp(1,22): error PLY1401: C++ construct 'template struct/class' is not supported by the C++ frontend
+@@@ source
+template<typename T> T v = 0;
+@@@ outcome
+probe.cpp(1,1): error PLY1401: C++ construct 'variable template' is not supported by the C++ frontend
+@@@ source
+void f() { int* p = new int; }
+@@@ outcome
+probe.cpp(1,21): error PLY1401: C++ construct 'new' is not supported by the C++ frontend
+@@@ source
+void f() { delete p; }
+@@@ outcome
+probe.cpp(1,12): error PLY1401: C++ construct 'delete' is not supported by the C++ frontend
+@@@ source
+void f() { goto l; }
+@@@ outcome
+probe.cpp(1,12): error PLY1401: C++ construct 'goto' is not supported by the C++ frontend
+@@@ source
+void f() { asm("x"); }
+@@@ outcome
+probe.cpp(1,12): error PLY1401: C++ construct 'asm' is not supported by the C++ frontend
+@@@ source
+void f() { co_await g(); }
+@@@ outcome
+probe.cpp(1,12): error PLY1401: C++ construct 'co_await' is not supported by the C++ frontend
+@@@ source
+void f() { auto v = const_cast<int>(x); }
+@@@ outcome
+probe.cpp(1,21): error PLY1401: C++ construct 'const_cast' is not supported by the C++ frontend
+@@@ source
+void f() { auto w = dynamic_cast<D*>(p); }
+@@@ outcome
+probe.cpp(1,21): error PLY1401: C++ construct 'dynamic_cast' is not supported by the C++ frontend
+@@@ source
+void f() { x = &&a; }
+@@@ outcome
+probe.cpp(1,16): error PLY1400: C++ syntax error: unexpected token '&&' in expression
+@@@ source
+#define M 1
+int v = 1;
+@@@ outcome
+probe.cpp(1,1): error PLY1401: C++ construct '#define' is not supported by the C++ frontend
+@@@ source
+#include <vector>
+int v = 1;
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppGlobalVarDecl(Initializer: CppIntLiteral(Span: 2:9-2:9, Value: 1, WidthBits: 32), Name: "v", Span: 2:1-2:3, Type: CppTypeRef(Name: "int", Span: 2:1-2:3))])
+@@@ source
+#pragma once
+int v = 1;
+@@@ outcome
+CppTranslationUnit(Declarations: [
+  CppGlobalVarDecl(Initializer: CppIntLiteral(Span: 2:9-2:9, Value: 1, WidthBits: 32), Name: "v", Span: 2:1-2:3, Type: CppTypeRef(Name: "int", Span: 2:1-2:3))])
+@@@ source
+/* abc
+@@@ outcome
+probe.cpp(1,1): error PLY1400: C++ syntax error: unterminated block comment
+@@@ source
+const char* s = "abc;
+@@@ outcome
+probe.cpp(1,17): error PLY1400: C++ syntax error: unterminated string literal
+@@@ source
+char c = 'a;
+@@@ outcome
+probe.cpp(1,10): error PLY1400: C++ syntax error: unterminated character literal
+@@@ source
+char c = '\q';
+@@@ outcome
+probe.cpp(1,10): error PLY1400: C++ syntax error: unknown escape sequence '\q'
+@@@ source
+int @ = 1;
+@@@ outcome
+probe.cpp(1,5): error PLY1400: C++ syntax error: unexpected character '@'
+@@@ source
+int x
+@@@ outcome
+probe.cpp(2,1): error PLY1400: C++ syntax error: expected ';', got ''
+@@@ source
+void f() { g(1 }
+@@@ outcome
+probe.cpp(1,16): error PLY1400: C++ syntax error: expected ')', got '}'
+@@@ source
+int v = a ? b;
+@@@ outcome
+probe.cpp(1,14): error PLY1400: C++ syntax error: expected ':', got ';'
+@@@ source
+std::vector<int v = {};
+@@@ outcome
+probe.cpp(1,17): error PLY1400: C++ syntax error: expected '>', got 'v'
+@@@ source
+void f(1) {}
+@@@ outcome
+probe.cpp(1,8): error PLY1400: C++ syntax error: expected identifier, got '1'
+@@@ source
+struct { int x; } anon;
+@@@ outcome
+probe.cpp(1,8): error PLY1400: C++ syntax error: expected struct name, got '{'

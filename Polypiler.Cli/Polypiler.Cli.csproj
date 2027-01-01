@@ -1,0 +1,120 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>polypiler</AssemblyName>
+    <RootNamespace>Polypiler.Cli</RootNamespace>
+    <Version>0.1.0</Version>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <!-- A published executable carries its code compiled ahead of time, Roslyn's included: without it a
+       translation spends most of its start-up in the JIT (0.41 s against 1.23 s for a strict float
+       translation, at 51 MB against 22 MB for the compressed single file). ReadyToRun needs a runtime
+       identifier, which every publish names. -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
+    <PublishReadyToRun>true</PublishReadyToRun>
+  </PropertyGroup>
+
+  <!-- The C# frontend hands the core library of the running process to Roslyn as the reference to
+       compile against. A trimmed publish must therefore keep that library whole: with members such as
+       int.MaxValue trimmed away, valid C# would be reported as invalid. -->
+  <ItemGroup>
+    <TrimmerRootAssembly Include="System.Private.CoreLib" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.CommandLine" Version="2.0.15" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Polypiler.Catalog\Polypiler.Catalog.csproj" />
+    <ProjectReference Include="..\Polypiler.Core\Polypiler.Core.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Backends.Batch\Polypiler.Core.Backends.Batch.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Backends.Cpp\Polypiler.Core.Backends.Cpp.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Backends.Go\Polypiler.Core.Backends.Go.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Backends.CSharp\Polypiler.Core.Backends.CSharp.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Backends.JavaScript\Polypiler.Core.Backends.JavaScript.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Backends.Kotlin\Polypiler.Core.Backends.Kotlin.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Backends.Jvm\Polypiler.Core.Backends.Jvm.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Backends.Msil\Polypiler.Core.Backends.Msil.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Backends.Perl\Polypiler.Core.Backends.Perl.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Backends.Python\Polypiler.Core.Backends.Python.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Backends.Rust\Polypiler.Core.Backends.Rust.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Backends.VBScript\Polypiler.Core.Backends.VBScript.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Backends.VisualBasic\Polypiler.Core.Backends.VisualBasic.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Backends.PowerBasic\Polypiler.Core.Backends.PowerBasic.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.BinaryFormats\Polypiler.Core.BinaryFormats.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Frontends.Batch\Polypiler.Core.Frontends.Batch.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Frontends.C\Polypiler.Core.Frontends.C.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Frontends.Cpp\Polypiler.Core.Frontends.Cpp.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Frontends.CSharp\Polypiler.Core.Frontends.CSharp.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Frontends.Elf\Polypiler.Core.Frontends.Elf.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Frontends.Go\Polypiler.Core.Frontends.Go.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Frontends.Java\Polypiler.Core.Frontends.Java.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Frontends.JavaScript\Polypiler.Core.Frontends.JavaScript.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Frontends.Kotlin\Polypiler.Core.Frontends.Kotlin.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Frontends.X86.Asm\Polypiler.Core.Frontends.X86.Asm.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Frontends.Jvm\Polypiler.Core.Frontends.Jvm.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Frontends.Msil\Polypiler.Core.Frontends.Msil.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Frontends.Perl\Polypiler.Core.Frontends.Perl.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Frontends.PowerBasic\Polypiler.Core.Frontends.PowerBasic.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Frontends.Python\Polypiler.Core.Frontends.Python.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Frontends.Rust\Polypiler.Core.Frontends.Rust.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Frontends.VBScript\Polypiler.Core.Frontends.VBScript.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Frontends.VisualBasic\Polypiler.Core.Frontends.VisualBasic.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Frontends.X86\Polypiler.Core.Frontends.X86.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.IR\Polypiler.Core.IR.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Optimize\Polypiler.Core.Optimize.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Recognize\Polypiler.Core.Recognize.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Verification\Polypiler.Core.Verification.csproj" />
+  </ItemGroup>
+
+  <!-- The portable floating-point implementations depend only on the build: polypiler-tooling imports
+       them from their source once, here, and the executable carries the module as bytes instead of
+       importing 850 kB of C# with Roslyn on every strict translation. The tool is built first, but
+       not referenced by the code. -->
+  <ItemGroup>
+    <ProjectReference Include="..\Polypiler.Tooling\Polypiler.Tooling.csproj" ReferenceOutputAssembly="false" Private="false" GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishSingleFile;PublishTrimmed;PublishReadyToRun" />
+  </ItemGroup>
+
+  <!-- The capability report of the commit travels with the executable; polypiler-tooling report
+       capabilities writes it from the gate records, and the build does not go on without it. -->
+  <PropertyGroup>
+    <CapabilityReportFile>$(MSBuildThisFileDirectory)..\docs\capabilities.json</CapabilityReportFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="$(CapabilityReportFile)" LogicalName="Polypiler.Cli.capabilities.json" Link="capabilities.json" />
+  </ItemGroup>
+
+  <Target Name="RequireCapabilityReport" BeforeTargets="BeforeBuild;AssignTargetPaths">
+    <Error Condition="!Exists('$(CapabilityReportFile)')" Text="docs/capabilities.json is missing; write it with 'polypiler-tooling report capabilities'." />
+  </Target>
+
+  <Target Name="ResolveFloatImplementationsTool" DependsOnTargets="ResolveProjectReferences">
+    <PropertyGroup>
+      <FloatImplementationsFile>$(ProjectDir)$(IntermediateOutputPath)float-implementations.irm</FloatImplementationsFile>
+      <DotnetHost>$(DOTNET_HOST_PATH)</DotnetHost>
+      <DotnetHost Condition="'$(DotnetHost)' == ''">dotnet</DotnetHost>
+    </PropertyGroup>
+    <MSBuild Projects="@(ProjectReference)" Condition="'%(Filename)' == 'Polypiler.Tooling'" Targets="GetTargetPath" RemoveProperties="%(ProjectReference.GlobalPropertiesToRemove);TargetFramework">
+      <Output TaskParameter="TargetOutputs" ItemName="_FloatImplementationsTool" />
+    </MSBuild>
+    <ItemGroup>
+      <_FloatImplementationsInputs Include="%(_FloatImplementationsTool.RootDir)%(_FloatImplementationsTool.Directory)*.dll" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="PrecomputeFloatImplementations" DependsOnTargets="ResolveFloatImplementationsTool" Inputs="@(_FloatImplementationsInputs)" Outputs="$(FloatImplementationsFile)">
+    <Exec Command="&quot;$(DotnetHost)&quot; &quot;@(_FloatImplementationsTool)&quot; float-implementations &quot;$(FloatImplementationsFile)&quot;" StandardOutputImportance="low" />
+  </Target>
+
+  <Target Name="EmbedFloatImplementations" DependsOnTargets="PrecomputeFloatImplementations" BeforeTargets="AssignTargetPaths">
+    <ItemGroup>
+      <EmbeddedResource Include="$(FloatImplementationsFile)" LogicalName="Polypiler.Cli.float-implementations.irm" />
+      <FileWrites Include="$(FloatImplementationsFile)" />
+    </ItemGroup>
+  </Target>
+
+</Project>

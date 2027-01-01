@@ -1,0 +1,1 @@
+class ParYieldAtEnd { void f() { yield

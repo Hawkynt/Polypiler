@@ -1,0 +1,20 @@
+(CompilationUnit 1:1
+  (Class 1:1 "Été"
+    (Modifiers 1:1)
+    (Body 1:11
+      (Field 1:13
+        (Modifiers 1:13)
+        (PrimitiveType 1:13 "int")
+        (Variable 1:17 "𝔸x"
+          (Literal 1:23 "1")
+        )
+        (Variable 1:26 "áb"
+          (Literal 1:32 "2")
+        )
+        (Variable 1:35 "c٣"
+          (Literal 1:40 "3")
+        )
+      )
+    )
+  )
+)
