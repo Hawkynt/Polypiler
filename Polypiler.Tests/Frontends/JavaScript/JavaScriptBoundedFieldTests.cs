@@ -1,7 +1,10 @@
+using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using Polypiler.Backends.Testing;
 using Polypiler.Core.Backends.CSharp;
+using Polypiler.Core.Backends.JavaScript;
 using Polypiler.Core.Frontends.JavaScript;
 using Polypiler.Core.IR;
 using Polypiler.Prototype.Testing;
@@ -133,7 +136,7 @@ public sealed class JavaScriptBoundedFieldTests {
   /// <summary>A field a method writes may change while the copy runs: no copy.</summary>
   [Test]
   public void AFieldAMethodWrites_IsNotBounded() {
-    Assert.That(Named("movedInt32"), Is.Null);
+    Assert.That(Named("moved<int32>"), Is.Null);
     Assert.That(Named("movedBounded"), Is.Null);
     Assert.That(Named("movedGuarded"), Is.Null);
   }
@@ -144,7 +147,7 @@ public sealed class JavaScriptBoundedFieldTests {
   /// </summary>
   [Test]
   public void AFieldOfAnObjectItsConstructorHandsOn_IsNotBounded() {
-    Assert.That(Named("earlyInt32"), Is.Null);
+    Assert.That(Named("early<int32>"), Is.Null);
     Assert.That(Named("earlyBounded"), Is.Null);
     Assert.That(Named("earlyGuarded"), Is.Null);
   }
@@ -152,7 +155,7 @@ public sealed class JavaScriptBoundedFieldTests {
   /// <summary>A constructor that stores the field of another object may change one the copy reads: only its stores into <c>this</c> leave the field bounded.</summary>
   [Test]
   public void AFieldAConstructorStoresIntoAnotherObject_IsNotBounded() {
-    Assert.That(Named("linkedInt32"), Is.Null);
+    Assert.That(Named("linked<int32>"), Is.Null);
     Assert.That(Named("linkedBounded"), Is.Null);
     Assert.That(Named("linkedGuarded"), Is.Null);
     Assert.That(IrInterpreter.Call(_module.Value, "relinked", []), Is.EqualTo(244.0));
@@ -185,7 +188,7 @@ public sealed class JavaScriptBoundedFieldTests {
   /// <summary>A key loop stores every field of its object, which no store in the file names.</summary>
   [Test]
   public void AFieldAKeyLoopStores_IsNotBounded() {
-    Assert.That(Named("keyedInt32"), Is.Null);
+    Assert.That(Named("keyed<int32>"), Is.Null);
     Assert.That(Named("keyedBounded"), Is.Null);
     Assert.That(Named("keyedGuarded"), Is.Null);
     Assert.That(IrInterpreter.Call(_module.Value, "copied", []), Is.EqualTo(8.0));
@@ -199,9 +202,9 @@ public sealed class JavaScriptBoundedFieldTests {
   public void ACopyOfTheSameSignature_HasANameOfItsOwn() {
     var functions = _module.Value.Functions;
     Assert.That(functions.Select(function => (IrGenerics.SourceName(function.Name), string.Join(",", function.Parameters.Select(parameter => parameter.Type)))), Is.Unique);
-    Assert.That(Named("mulInt32"), Is.Null);
+    Assert.That(Named("mul<int32>"), Is.Null);
     // One that takes a widened parameter as int32 is the overload it was (#3410).
-    Assert.That(Named("bothInt32"), Is.Not.Null);
+    Assert.That(Named("both<int32>"), Is.Not.Null);
     Assert.That(Named("bothBounded"), Is.Null);
   }
 
@@ -250,5 +253,36 @@ public sealed class JavaScriptBoundedFieldTests {
   [TestCase(1, 22.0)]
   public void TheUnboundedFunction_IsNodes(int n, double expected)
     => Assert.That(IrInterpreter.Call(_module.Value, "step", [(double)n]), Is.EqualTo(expected));
+
+  /// <summary>
+  /// JavaScript has no overloads: the function, its copy, with fields bounded (<c>mulBounded</c>) or a parameter as int32 as well
+  /// (<c>both$int32</c>), and its guard are declared once each, and the module gives what the source gives in node.
+  /// </summary>
+  [Test, Category("EndToEnd")]
+  public void TheGuardedFunctions_InJavaScript_RunAsTheSource() {
+    const string calls = "\nconsole.log([run(0), run(1), run(2), run(3), run(4), widened(0), widened(1), widened(2), passed(0), mixed(3), mixed(3.5), mixed(-0), relinked(), copied(), step(0), step(1)].join());\n";
+    var profile = JavaScriptProfile.Default;
+    var written = LegalizedJavaScript.Emit(_module.Value, profile).Single().Content;
+    Assert.That(GeneratedJavaScript.Problems(written, profile), Is.Empty, written);
+    foreach (var name in new[] { "mul", "mulBounded", "mulGuarded", "both", "both$int32", "bothGuarded" })
+      Assert.That(written.Split($"function {name}("), Has.Length.EqualTo(2), $"{name}\n{written}");
+
+    var directory = Directory.CreateTempSubdirectory("polypiler-bounded-").FullName;
+    try {
+      Assert.That(Printed(Path.Combine(directory, "translated.mjs"), written + calls), Is.EqualTo(Printed(Path.Combine(directory, "source.mjs"), Source + calls)));
+    } finally {
+      Directory.Delete(directory, true);
+    }
+  }
+
+  private static string Printed(string file, string text) {
+    File.WriteAllText(file, text);
+    using var process = Process.Start(new ProcessStartInfo("node", [file]) { RedirectStandardOutput = true, RedirectStandardError = true })!;
+    var error = process.StandardError.ReadToEndAsync();
+    var output = process.StandardOutput.ReadToEnd();
+    process.WaitForExit();
+    Assert.That(process.ExitCode, Is.Zero, error.Result);
+    return output;
+  }
 
 }

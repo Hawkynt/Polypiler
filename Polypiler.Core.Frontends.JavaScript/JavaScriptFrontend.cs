@@ -521,7 +521,7 @@ public static partial class JavaScriptFrontend {
     var guardNames = new Dictionary<string, string>();
     foreach (var (copy, original) in guardedCopies)
       if (functions.TryGetValue(copy, out var copied) && functions.TryGetValue(original, out var function))
-        if (Alike(inference.ModelOf(original), inference.ModelOf(copy)) && Guarded(function, copied, GuardName(original.Name, "Guarded", source), GuardName(original.Name, "Int32", source), GuardName(original.Name, "Bounded", source)) is var (kept, guard)) {
+        if (Alike(inference.ModelOf(original), inference.ModelOf(copy)) && Guarded(function, copied, GuardName(original.Name, "Guarded", source), GuardName(original.Name, "Bounded", source)) is var (kept, guard)) {
           functions[copy] = kept;
           guardFunctions[original] = guard;
           guardNames[function.Name] = guard.Name;

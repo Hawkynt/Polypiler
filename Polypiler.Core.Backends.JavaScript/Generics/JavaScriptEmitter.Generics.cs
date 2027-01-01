@@ -47,7 +47,9 @@ public static partial class JavaScriptEmitter {
   private static Naming Named(IrModule module, JavaScriptProfile profile, JavaScriptCapabilities capabilities, FloatMode mode) {
     var sets = GenericSets(module);
     var spelled = Spelled(module);
-    var merged = sets.Select(set => set.Source).ToHashSet();
+    // The source name of a set is taken where a function that is no instance has it: the int32 copy of one a guard still calls (#3410).
+    var plain = module.Functions.Where(function => function.Origin is null && !IrGenerics.IsInstance(function.Name)).Select(function => function.Name).ToHashSet();
+    var merged = sets.Select(set => set.Source).Where(source => !plain.Contains(source)).ToHashSet();
     for (var changed = sets.Count > 0; changed;) {
       changed = false;
       var naming = new Naming(sets, merged, false, spelled);
