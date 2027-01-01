@@ -603,6 +603,12 @@ internal sealed partial class KotlinLowerer {
       return (variable.Local.Type, value => new IrAssign(variable.Local, value));
     }
 
+    // A property of a receiver of any type comes before those of the class around and the file (#3145).
+    if (this.PropertyOfReceiver(name, name.Name) is { } through)
+      return this.MemberPlace(through, once: false) is var (type, store, _)
+        ? (type, store)
+        : throw Refuse(KotlinFrontend.Function, name, $"the assignment to '{name.Name}' of the receiver of the lambda is outside the imported subset");
+
     if (this.ReceiverHas(name) is not null)
       throw Refuse(KotlinFrontend.Function, name, $"the assignment to '{name.Name}' of the receiver of an extension is outside the imported subset");
 

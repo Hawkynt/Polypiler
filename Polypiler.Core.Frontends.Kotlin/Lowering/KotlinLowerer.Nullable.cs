@@ -58,6 +58,9 @@ internal sealed partial class KotlinLowerer {
   /// <summary>A value as a value of a nullable type: none where it holds none, the value as one that holds it.</summary>
   private static IrExpr AsNullable(IrExpr value, IrType type) => value.Type == type ? value : new IrSome(value);
 
+  /// <summary>The start of the hidden name of the receiver of a safe call, in what runs only where it holds a value.</summary>
+  private const string SafeName = "$safe";
+
   /// <summary>
   /// <c>receiver?.member</c> and <c>receiver?.f(…)</c>: none where the receiver holds none, else the
   /// access of the value it holds as a nullable value. The receiver is evaluated once; the arguments
@@ -68,7 +71,7 @@ internal sealed partial class KotlinLowerer {
     if (!lowered.Type.IsOptional)
       return this.Expression(access(receiver), expected);
 
-    var name = $"$safe{this._safeReceivers++}";
+    var name = $"{SafeName}{this._safeReceivers++}";
     var (bind, local) = this.BoundHere(lowered, "receiver");
     this.Scope.Add(name, new Variable(local, false));
     var saved = new List<IrStmt>(this._pending);

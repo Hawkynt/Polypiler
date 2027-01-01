@@ -1365,7 +1365,7 @@ internal sealed partial class KotlinLowerer {
       // The object itself in its init blocks and initializers, whose statics have no instance (#3879).
       case KName { Name: "this" } when this._this is null && this._builders.Count == 0 && this._initOwner is { } initialized && ReferenceEquals(this._container, initialized):
         return initialized;
-      case KName { Name: var name } when this.Scope.Find(name) is null && !this.IsValueName(name):
+      case KName { Name: var name } when this.Scope.Find(name) is null && !this.IsValueName(name) && this.PropertyOfReceiver(expression, name) is null:
         foreach (var container in this.Containers) {
           if (NestedOf(container, name) is { } nested)
             return nested;

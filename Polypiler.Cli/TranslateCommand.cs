@@ -508,6 +508,13 @@ public sealed partial class TranslateCommand : ICliCommand {
   };
 
   /// <summary>
+  /// The targets a table of constants is cheaper for than a switch (O0630): their compilers keep the jumps.
+  /// Those of C++ and Rust make the table themselves, in Go both take the same time, and no other target
+  /// was measured.
+  /// </summary>
+  private static readonly HashSet<string> _valueTables = ["csharp", "javascript", "python"];
+
+  /// <summary>
   /// Runs the pass pipeline on an imported module with the options of the command line; with
   /// <c>--explain-opt</c> every rule application is written to the error stream as a note.
   /// </summary>
@@ -526,7 +533,7 @@ public sealed partial class TranslateCommand : ICliCommand {
       Level = LevelOf(options)!.Value,
       Disabled = disabled,
       // Without a backend the rules see the neutral target, which no target's capabilities narrow.
-      Target = backend is null ? RuleTarget.Neutral : backend.Target with { Native = CapabilityQuery(backend, options).Native },
+      Target = backend is null ? RuleTarget.Neutral : backend.Target with { Native = CapabilityQuery(backend, options).Native, ValueTables = _valueTables.Contains(backend.Name) },
       Contract = ContractOf(options),
       Prover = new Polypiler.Core.Verification.Proofs.SmtRecognitionProver(),
       // A function a rule changed is checked again (#157); a module the frontend left invalid is the backend's to refuse, not a rule's fault.
@@ -1243,7 +1250,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     "javascript",
     NativeAccuracy.Node,
     options => JavaScriptProfileOf(options).Profile!.ToString(),
-    new RuleTarget(capabilities.RemainderFromQuotient) { DivisibilityByProduct = capabilities.DivisibilityByProduct, RangeByOneComparison = capabilities.RangeByOneComparison, TruthValues = capabilities.TruthValueBits > 0 ? new(capabilities.TruthValueBits, true, true) : null },
+    new RuleTarget(capabilities.RemainderFromQuotient) { DivisibilityByProduct = capabilities.DivisibilityByProduct, RangeByOneComparison = capabilities.RangeByOneComparison, ExactDivisionBits = capabilities.ExactDivisionBits, WrapByComparisonBits = capabilities.WrapByComparisonBits, FloatThresholdBits = capabilities.FloatThresholdBits, TruthValues = capabilities.TruthValueBits > 0 ? new(capabilities.TruthValueBits, true, true) : null },
     [new(Profile, "<name>"), new(Module, Choice(JavaScriptProfile.ModuleNames)), new(Global, "<name>"), new(TypedArrays, null), new(JsHost, Choice(JavaScriptProfile.HostNames)), new(Float, FloatChoice), new(Bind, "<library=module-or-global>")],
     options => FloatMisuse(options) ?? JavaScriptProfileOf(options).Error ?? BindMisuse(options),
     (module, options) => JavaScriptEmitter.Legalize(module, implementations, JavaScriptProfileOf(options).Profile!, FloatModeOf(options), capabilities),
@@ -1330,7 +1337,7 @@ public sealed partial class TranslateCommand : ICliCommand {
   private static Backend Cpp(Func<IrModule> implementations) => new("cpp",
     CppEmitter.Runtime,
     options => CppProfileOf(options).Profile!.ToString(),
-    RuleTarget.Neutral with { TruthValues = new(64, false, true) },
+    RuleTarget.Neutral with { TruthValues = new(64, false, true), ExactDivisionBits = 64, WrapByComparisonBits = 64, FloatThresholdBits = 64 },
     [new(Profile, Choice(CppProfile.Names)), new(Namespace, "<name>"), new(Float, FloatChoice)],
     options => FloatMisuse(options) ?? CppProfileOf(options).Error,
     (module, options) => CppEmitter.Legalize(module, implementations, CppProfileOf(options).Profile!, FloatModeOf(options), PassesOf(options)),
@@ -1444,7 +1451,7 @@ public sealed partial class TranslateCommand : ICliCommand {
   private static Backend Python(PythonCapabilities capabilities, Func<IrModule> implementations) => new("python",
     PythonEmitter.Runtime,
     options => PythonProfileOf(options).Profile!.Name,
-    RuleTarget.Neutral,
+    RuleTarget.Neutral with { FloatThresholdBits = 64 },
     [new(Profile, Choice(PythonProfile.Names)), new(Float, FloatChoice)],
     options => FloatMisuse(options) ?? PythonProfileOf(options).Error,
     (module, options) => PythonEmitter.Legalize(module, implementations, PythonProfileOf(options).Profile!, FloatModeOf(options), capabilities, PassesOf(options)),
