@@ -172,6 +172,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     [TypeReportOption] = "write how statically typed the translation is, as JSON, to a file or to standard output for -",
     [Exclude] = "files and folders to leave out of a folder: a name, or a path from the folder, with *, ? and **",
     [ImplicitUsingsOption] = "C#: every file has the usings the .NET SDK adds to a project with ImplicitUsings",
+    [EntryOption] = "C#: a type or a member of one, repeatable; only what it needs of the files is translated, and only that is reported",
     [Export] = "the functions or methods to translate (JavaScript, MSIL, JVM or ELF); required for ELF",
     [ExplainTypes] = "JavaScript: write why every value has its type to standard output",
     [JsDocContracts] = "JavaScript: a JSDoc integer type of a parameter is a contract the calls of the file are checked against, not a hint",
@@ -236,7 +237,7 @@ public sealed partial class TranslateCommand : ICliCommand {
 
   /// <summary>The source languages; another one is another entry.</summary>
   private static readonly Frontend[] _frontends = [
-    new("csharp", [new(Instantiate, "<method[type,...]>"), new(ImplicitUsingsOption, null)], InstantiateMisuse, null) { ImportSet = ImportCSharp },
+    new("csharp", [new(Instantiate, "<method[type,...]>"), new(ImplicitUsingsOption, null), new(EntryOption, "<type[.member]>")], options => InstantiateMisuse(options) ?? EntryMisuse(options), null) { ReadsProjects = true },
     new("javascript", [new(Export, "<name>[,<name>...]"), new(ExplainTypes, null), new(JsDocContracts, null)], ExportMisuse, ImportJavaScript),
     new("python", [new(PythonVersionOption, "<3.8..3.14>")], PythonVersionMisuse, ImportPython),
     new("rust", [new(OverflowChecksOption, "<panic|wrap>"), new(CargoProfileOption, "<name>"), new(DebugAssertionsOption, "<on|off>")], OverflowChecksMisuse, ImportRust),
@@ -305,7 +306,7 @@ public sealed partial class TranslateCommand : ICliCommand {
       return new Option<bool>(option.Name) { Description = description };
 
     var helpName = option.Value[1..option.Value.IndexOf('>')];
-    return option.Name is DisableOpt or Exclude or Export or Instantiate or Bind or PerlContractOption or VBScriptContractOption or KotlinWithOption
+    return option.Name is DisableOpt or Exclude or EntryOption or Export or Instantiate or Bind or PerlContractOption or VBScriptContractOption or KotlinWithOption
       ? new Option<string[]>(option.Name) { Description = description, HelpName = helpName }
       : new Option<string>(option.Name) { Description = description, HelpName = helpName, Required = _declaredRequired.Contains(option.Name) };
   }
@@ -381,15 +382,28 @@ public sealed partial class TranslateCommand : ICliCommand {
     if (misuse is not null)
       return Refuse(context, misuse);
 
-    if (Inputs(operands, frontend, options, context) is not { } inputs)
+    CSharpProject? project = null;
+    IReadOnlyList<SourceInput>? inputs;
+    IReadOnlyList<SourceInput> projectFiles = [];
+    if (frontend.ReadsProjects && Array.Exists(operands, IsProject)) {
+      if (ProjectMisuse(operands, options) is { } mistake)
+        return Refuse(context, mistake);
+
+      (project, inputs, projectFiles, var unread) = ReadProject(operands[0], context);
+      if (project is null)
+        return unread;
+    } else if ((inputs = Inputs(operands, frontend, options, context)) is null) {
       return (int)ExitCode.EnvironmentError;
+    }
 
     var file = inputs[0].Name;
-    if (inputs.Count > 1 && frontend.ImportSet is null)
+    if (inputs.Count > 1 && frontend.ImportSet is null && !frontend.ReadsProjects)
       return Refuse(context, $"the source language '{frontend.Name}' takes one file; '{inputs[1].Name}' is given beside '{file}'");
 
     var read = frontend.Decode ?? ReadText;
-    var (module, exitCode, caveats) = frontend.ImportSet is not null ? frontend.ImportSet([.. inputs.Select(input => (input.Name, read(input.Bytes)))], options, context)
+    var needed = inputs;
+    var (module, exitCode, caveats) = frontend.ReadsProjects ? ImportCSharp(inputs, project, options, context, out needed)
+      : frontend.ImportSet is not null ? frontend.ImportSet([.. inputs.Select(input => (input.Name, read(input.Bytes)))], options, context)
       : frontend.ImportBytes is not null ? frontend.ImportBytes(file, inputs[0].Bytes, options, context)
       : frontend.Import!(file, read(inputs[0].Bytes), options, context);
     if (module is null)
@@ -420,7 +434,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     if (backend is null)
       return Dumped(optimized, file, options, context) ? (int)ExitCode.Success : (int)ExitCode.EnvironmentError;
 
-    return Emit(optimized, options, context, backend, new Record(file, inputs, frontend.Name, caveats, applications, frontend.ImportBytes is not null, frontend.Recovers));
+    return Emit(optimized, options, context, backend, new Record(file, needed, frontend.Name, caveats, applications, frontend.ImportBytes is not null, frontend.Recovers) { ProjectFiles = projectFiles });
   }
 
   /// <summary>
@@ -770,13 +784,23 @@ public sealed partial class TranslateCommand : ICliCommand {
     return (int)ExitCode.Success;
   }
 
-  private static (IrModule? Module, int ExitCode, IReadOnlyList<ManifestMessage> Caveats) ImportCSharp(IReadOnlyList<(string Path, string Text)> files, IReadOnlyDictionary<string, string> options, CliContext context) {
+  /// <summary>Imports C# files, as their project has them compiled where there is one.</summary>
+  /// <param name="files">The files, sorted by name.</param>
+  /// <param name="project">The project they are of, or <see langword="null"/>.</param>
+  /// <param name="options">The options of the command line.</param>
+  /// <param name="context">The context to report to.</param>
+  /// <param name="needed">The files the module was made of: all, or with <c>--entry</c> those it needs.</param>
+  private static (IrModule? Module, int ExitCode, IReadOnlyList<ManifestMessage> Caveats) ImportCSharp(IReadOnlyList<SourceInput> files, CSharpProject? project, IReadOnlyDictionary<string, string> options, CliContext context, out IReadOnlyList<SourceInput> needed) {
     Polypiler.Core.Frontends.CSharp.ImportResult imported;
+    var symbols = project?.Sources.ToDictionary(source => source.Path, source => source.Symbols, StringComparer.Ordinal);
+    needed = files;
     try {
-      imported = CSharpFrontend.Import([.. files.Select(file => new CSharpSource(file.Path, file.Text))], new CSharpImportOptions {
+      imported = CSharpFrontend.Import([.. files.Select(file => new CSharpSource(file.Name, ReadText(file.Bytes)) { Symbols = symbols?[file.Path] ?? [] })], (project?.Options ?? new()) with {
         ImplicitUsings = options.ContainsKey(ImplicitUsingsOption),
-        Instantiations = options.TryGetValue(Instantiate, out var list) ? Instantiations(list)! : []
+        Instantiations = options.TryGetValue(Instantiate, out var list) ? Instantiations(list)! : [],
+        Entries = options.TryGetValue(EntryOption, out var entries) ? Names(entries) : []
       });
+      needed = [.. files.Where(file => imported.Files.Contains(file.Name))];
     } catch (ArgumentException unknown) {
       // An instantiation that names no generic method of the class, or a type that is none, is a mistake of the command line.
       return (null, Refuse(context, unknown.Message), []);
@@ -787,7 +811,7 @@ public sealed partial class TranslateCommand : ICliCommand {
 
     // What the imported code does differently from the source is a note, as it is for JavaScript.
     if (imported.Module?.Caveats.Contains(CSharpFrontend.InvariantCulture) == true)
-      context.Note($"{(files.Count == 1 ? files[0].Path : imported.Module.Name)}: note {CSharpFrontend.InvariantCulture}: {CSharpFrontend.InvariantCultureDescription}");
+      context.Note($"{(files.Count == 1 ? files[0].Name : imported.Module.Name)}: note {CSharpFrontend.InvariantCulture}: {CSharpFrontend.InvariantCultureDescription}");
 
     var failure = imported.Diagnostics.Any(diagnostic => diagnostic.Code is CSharpFrontend.CompilerError or CSharpFrontend.ConstantOverflow)
       ? InvalidSource
@@ -1187,6 +1211,9 @@ public sealed partial class TranslateCommand : ICliCommand {
       ? $"the option '{Instantiate}' takes instantiations of the form Method[type,...], not '{list}'"
       : null;
 
+  private static string? EntryMisuse(IReadOnlyDictionary<string, string> options)
+    => options.TryGetValue(EntryOption, out var names) && Names(names).Length == 0 ? $"the option '{EntryOption}' names no type" : null;
+
   private static string? ExportMisuse(IReadOnlyDictionary<string, string> options)
     => options.TryGetValue(Export, out var names) && Names(names).Length == 0 ? $"the option '{Export}' names no function" : null;
 
@@ -1585,7 +1612,12 @@ public sealed partial class TranslateCommand : ICliCommand {
   /// <param name="Applications">Every rule the optimizer applied.</param>
   /// <param name="IsBinary">Whether the input is a binary file, which has no licence header to read.</param>
   /// <param name="Recovered">Whether the frontend lifted the module from machine code.</param>
-  private sealed record Record(string File, IReadOnlyList<SourceInput> Inputs, string Language, IReadOnlyList<ManifestMessage> Caveats, IReadOnlyList<RuleApplication> Applications, bool IsBinary = false, bool Recovered = false);
+  private sealed record Record(string File, IReadOnlyList<SourceInput> Inputs, string Language, IReadOnlyList<ManifestMessage> Caveats, IReadOnlyList<RuleApplication> Applications, bool IsBinary = false, bool Recovered = false) {
+
+    /// <summary>The project files that say which sources there are and how they are compiled; they are no part of what is translated.</summary>
+    public IReadOnlyList<SourceInput> ProjectFiles { get; init; } = [];
+
+  }
 
   private static readonly UTF8Encoding _utf8 = new(false);
 
@@ -1603,9 +1635,9 @@ public sealed partial class TranslateCommand : ICliCommand {
   /// output directory, so the command line it records writes the same output again when run there.
   /// </summary>
   private static Manifest TranslationManifest(IrModule module, IReadOnlyDictionary<string, string> options, CliContext context, Backend backend, Record record, string output, IReadOnlyList<ManifestOutput> outputs, IReadOnlyList<EmittedHelper> helpers, IReadOnlyDictionary<string, FallbackRung> rungs) {
-    var inputs = record.Inputs.Select(input => new ManifestInput(InputPath(output, input.Path), ManifestWriter.Sha256(input.Bytes), null)).ToList();
-    // The files are named one by one: a folder may have others when the command runs again.
-    List<string> command = ["translate", .. inputs.Select(input => input.Path), From, options[From], To, options[To], Output, "."];
+    var inputs = record.ProjectFiles.Concat(record.Inputs).Select(input => new ManifestInput(InputPath(output, input.Path), ManifestWriter.Sha256(input.Bytes), null)).ToList();
+    // The files are named one by one: a folder may have others when the command runs again. A project is named itself.
+    List<string> command = ["translate", .. inputs.Take(record.ProjectFiles.Count > 0 ? 1 : inputs.Count).Select(input => input.Path), From, options[From], To, options[To], Output, "."];
     // The report of the static typing is no part of the output, and its path no path of it.
     foreach (var (name, value) in options.Where(option => !_required.Contains(option.Key) && option.Key is not (TypeReportOption or RemarksOption or Exclude)))
       command.AddRange(name is ExplainOpt or ExplainTypes or JsDocContracts or TypedArrays or AllowUnsafe or ImplicitUsingsOption ? [name] : [name, value]);
@@ -1680,6 +1712,9 @@ public sealed partial class TranslateCommand : ICliCommand {
 
     /// <summary>The frontend of a language that takes several files as one program, in place of <see cref="Import"/> (#4569); the files come sorted by name.</summary>
     public Func<IReadOnlyList<(string Path, string Text)>, IReadOnlyDictionary<string, string>, CliContext, (IrModule? Module, int ExitCode, IReadOnlyList<ManifestMessage> Caveats)>? ImportSet { get; init; }
+
+    /// <summary>Whether the language is C#, which takes several files as one program too, and a project that names them (#4570).</summary>
+    public bool ReadsProjects { get; init; }
 
     /// <summary>The extensions a folder is searched for, each with its dot.</summary>
     public IReadOnlyList<string> Extensions { get; } = _extensions[Name];
