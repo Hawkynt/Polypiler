@@ -1434,8 +1434,8 @@ internal sealed partial class Lowering {
     // Rows that are lists, where a plain Array reaches them as well, take each typed array and view as the list of its elements (#3131).
     if (type is { IsArray: true } or { IsList: true } && type.Element is { IsArray: true } or { IsList: true } && type.Element.Element is { } parts && argument is ArrayExpression ofViews
         && ofViews.Elements.All(item => item is not null and not SpreadElement) && types.OnlyReadsElements(parameter)
-        && ofViews.Elements.Where(item => types.Of(item!) is { IsView: true } || type.Element.IsList && types.Of(item!) is { Kind: JsKind.Array, IsPlain: false }).ToList() is { Count: > 0 } rows
-        && this.RowsStay(ofViews, rows!, call)) {
+        && ofViews.Elements.Where(item => types.Of(item!) is { IsView: true } || type.Element.IsList && types.Of(item!) is { Kind: JsKind.Array, IsPlain: false }).ToList() is { Count: > 0 } copies
+        && this.RowsStay(ofViews, copies!, call)) {
       var inner = type.Element;
       IrExpr Row(Node item) {
         if (types.Of(item) is { IsView: true } && Spanned(this.Expression(item)) is { Type.IsView: true, Type.Element: var part } partView && part == parts) {
