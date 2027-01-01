@@ -1,0 +1,4 @@
+fn f() -> i32 {
+entry: jump exit(1, 2:i32)
+exit(r: i32): return r
+}

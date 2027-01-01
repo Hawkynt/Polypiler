@@ -1,0 +1,1 @@
+- tests/fixtures/kotlin/golden/trees/kotlin_Classes.kt.tree.golden: the tree of Classes.kt with the class Raster and the function raster added (#2555); the trees of the other declarations are unchanged (source: the generated KotlinParser of kotlin.pgram on this branch, run on the file as it is now)

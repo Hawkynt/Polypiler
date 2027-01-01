@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "fixture": "runner-perl-div",
+  "provenance": { "kind": "published", "source": "perlop, Integer Arithmetic and Multiplicative Operators", "detail": "7 / 2 = 3 and -7 / 2 = -3 under use integer, which truncates as the C compiler perl was built with, and 1 / 0, which dies with Illegal division by zero; written by hand", "generatedBy": "hand" },
+  "export": "Div::div",
+  "signature": { "parameters": [{ "name": "a", "type": "i64" }, { "name": "b", "type": "i64" }], "result": "i64" },
+  "vectors": [
+    { "name": "div(7, 2)", "input": { "hex": "07000000000000000200000000000000" }, "expected": { "hex": "0300000000000000" } },
+    { "name": "div(1, 0)", "input": { "hex": "01000000000000000000000000000000" }, "expectedTrap": "divide-by-zero" },
+    { "name": "div(-7, 2)", "input": { "hex": "f9ffffffffffffff0200000000000000" }, "expected": { "hex": "fdffffffffffffff" } }
+  ]
+}

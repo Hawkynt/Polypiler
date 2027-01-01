@@ -1,0 +1,36 @@
+(CompilationUnit 1:1
+  (Class 1:1 "GenericConstructorCall"
+    (Modifiers 1:1)
+    (Body 1:30
+      (Constructor 2:7 "GenericConstructorCall"
+        (Modifiers 2:3)
+        (TypeParameters 2:3
+          (TypeParameter 2:4 "T")
+        )
+        (Parameters 2:29
+          (Parameter 2:32 "t"
+            (Modifiers 2:30)
+            (ClassType 2:30 "T")
+          )
+        )
+        (Block 2:35)
+      )
+      (Constructor 3:3 "GenericConstructorCall"
+        (Modifiers 3:3)
+        (Parameters 3:25)
+        (Block 3:28
+          (ExpressionStatement 3:30
+            (MethodCall 3:38 "this"
+              (TypeArguments 3:30
+                (ClassType 3:31 "String")
+              )
+              (Arguments 3:42
+                (Literal 3:43 "\"s\"")
+              )
+            )
+          )
+        )
+      )
+    )
+  )
+)

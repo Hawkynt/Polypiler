@@ -1,0 +1,47 @@
+id: BINARY.arm32.instructions
+title: A32 instruction groups
+version: 1
+status: draft
+owner: Hawkynt
+issue: ISA-ARM32-DECODE-A32
+tests: [tests/features/native/isa-arm32-decode-a32.feature]
+introducedIn: P3
+compatibility: none
+reviewedRevision: 0
+normative: https://developer.arm.com/documentation/ddi0406/latest
+spec:
+  # Arm ARM (DDI 0406C) chapter A5: the encoding classes of the ARMv7-A ARM instruction set, by the canonical
+  # instruction of each encoding (an alias such as LSL or PUSH is the instruction it spells). The decoder of
+  # Polypiler.Core.Frontends.Arm32 reads the group of each mnemonic from here; the opaque groups have no mnemonics
+  # of their own, the decoder places an encoding in them by its encoding class.
+  kind: instructions
+  cpu: {name: arm32, variant: a32, byteOrder: little}
+  groups:
+    - name: integer
+      policy: semantic
+      mnemonics: [and, eor, sub, rsb, add, adc, sbc, rsc, tst, teq, cmp, cmn, orr, mov, bic, mvn, movw, movt, mul, mla, mls, umull, umlal, smull, smlal, clz, rev, rev16, revsh, rbit, uxtb, uxth, sxtb, sxth, ubfx, sbfx, bfi, bfc]
+    - name: divide
+      policy: semantic
+      mnemonics: [sdiv, udiv]
+      featurePrefixes: [IDIV]
+    - name: memory
+      policy: semantic
+      mnemonics: [ldr, str, ldrb, strb, ldrh, strh, ldrsb, ldrsh, ldrd, strd, ldm, ldmda, ldmdb, ldmib, stm, stmda, stmdb, stmib]
+    - name: control
+      policy: semantic
+      mnemonics: [b, bl, bx, blx]
+    - name: trap
+      policy: semantic
+      mnemonics: [svc, bkpt, udf]
+    - name: hint
+      policy: semantic
+      mnemonics: [nop]
+    # VFP and Advanced SIMD (NEON) data processing, loads and stores, and every other coprocessor instruction.
+    - {name: float-simd, policy: opaque}
+    # LDREX/STREX and their byte, halfword and doubleword forms, CLREX, SWP and SWPB.
+    - {name: atomic, policy: opaque}
+    # MRS/MSR, CPS, SETEND, SRS, RFE, SMC, HVC, ERET, BXJ, the banked-register and exception-return forms, the
+    # unprivileged loads and stores (LDRT, …), the hints other than NOP, the barriers and the preload hints.
+    - {name: system, policy: opaque}
+    # Saturating and parallel add/subtract, PKH, SEL, SSAT/USAT, the extend-and-add forms and the DSP multiplies.
+    - {name: dsp, policy: opaque}

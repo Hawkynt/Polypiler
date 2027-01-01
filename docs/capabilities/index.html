@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>Polypiler capability matrix</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:1.5rem;line-height:1.4}
+table{border-collapse:collapse;margin:0.5rem 0 1.5rem}
+th,td{border:1px solid #8a8a8a;padding:0.25rem 0.5rem;text-align:left}
+td.cell a,td.swatch{color:inherit}
+.hl{position:absolute;left:-10000px}
+.legend label{cursor:pointer;text-decoration:underline dotted}
+:root{color-scheme:light dark}
+body{color:#111111;background:#ffffff}
+td.s-planned{background:#e4e4e4}
+td.s-parsed{background:#f6dde0}
+td.s-lifted{background:#f7e3d3}
+td.s-recognized{background:#f6ecc9}
+td.s-proved{background:#eef2c6}
+td.s-legalized{background:#e2efcf}
+td.s-emitted{background:#d5ecd9}
+td.s-compiled{background:#cfeaea}
+td.s-executed{background:#d3e3f6}
+td.s-verified{background:#b9e4bd}
+td.s-performance-validated{background:#dcd3f4}
+@media (prefers-color-scheme: dark){
+body{color:#f2f2f2;background:#161616}
+td.s-planned{background:#3a3a3a}
+td.s-parsed{background:#5a2a31}
+td.s-lifted{background:#5a3a22}
+td.s-recognized{background:#544619}
+td.s-proved{background:#47501a}
+td.s-legalized{background:#38501f}
+td.s-emitted{background:#22502e}
+td.s-compiled{background:#1d4d4d}
+td.s-executed{background:#213f63}
+td.s-verified{background:#17552a}
+td.s-performance-validated{background:#3c2c66}
+}
+#hl-planned:checked ~ .page td.cell:not(.s-planned){opacity:0.25}
+#hl-planned:checked ~ .page label[for='hl-planned'],#hl-planned:focus-visible ~ .page label[for='hl-planned']{font-weight:bold;outline:2px solid currentColor}
+#hl-parsed:checked ~ .page td.cell:not(.s-parsed){opacity:0.25}
+#hl-parsed:checked ~ .page label[for='hl-parsed'],#hl-parsed:focus-visible ~ .page label[for='hl-parsed']{font-weight:bold;outline:2px solid currentColor}
+#hl-lifted:checked ~ .page td.cell:not(.s-lifted){opacity:0.25}
+#hl-lifted:checked ~ .page label[for='hl-lifted'],#hl-lifted:focus-visible ~ .page label[for='hl-lifted']{font-weight:bold;outline:2px solid currentColor}
+#hl-recognized:checked ~ .page td.cell:not(.s-recognized){opacity:0.25}
+#hl-recognized:checked ~ .page label[for='hl-recognized'],#hl-recognized:focus-visible ~ .page label[for='hl-recognized']{font-weight:bold;outline:2px solid currentColor}
+#hl-proved:checked ~ .page td.cell:not(.s-proved){opacity:0.25}
+#hl-proved:checked ~ .page label[for='hl-proved'],#hl-proved:focus-visible ~ .page label[for='hl-proved']{font-weight:bold;outline:2px solid currentColor}
+#hl-legalized:checked ~ .page td.cell:not(.s-legalized){opacity:0.25}
+#hl-legalized:checked ~ .page label[for='hl-legalized'],#hl-legalized:focus-visible ~ .page label[for='hl-legalized']{font-weight:bold;outline:2px solid currentColor}
+#hl-emitted:checked ~ .page td.cell:not(.s-emitted){opacity:0.25}
+#hl-emitted:checked ~ .page label[for='hl-emitted'],#hl-emitted:focus-visible ~ .page label[for='hl-emitted']{font-weight:bold;outline:2px solid currentColor}
+#hl-compiled:checked ~ .page td.cell:not(.s-compiled){opacity:0.25}
+#hl-compiled:checked ~ .page label[for='hl-compiled'],#hl-compiled:focus-visible ~ .page label[for='hl-compiled']{font-weight:bold;outline:2px solid currentColor}
+#hl-executed:checked ~ .page td.cell:not(.s-executed){opacity:0.25}
+#hl-executed:checked ~ .page label[for='hl-executed'],#hl-executed:focus-visible ~ .page label[for='hl-executed']{font-weight:bold;outline:2px solid currentColor}
+#hl-verified:checked ~ .page td.cell:not(.s-verified){opacity:0.25}
+#hl-verified:checked ~ .page label[for='hl-verified'],#hl-verified:focus-visible ~ .page label[for='hl-verified']{font-weight:bold;outline:2px solid currentColor}
+#hl-performance-validated:checked ~ .page td.cell:not(.s-performance-validated){opacity:0.25}
+#hl-performance-validated:checked ~ .page label[for='hl-performance-validated'],#hl-performance-validated:focus-visible ~ .page label[for='hl-performance-validated']{font-weight:bold;outline:2px solid currentColor}
+#hl-all:checked ~ .page label[for='hl-all'],#hl-all:focus-visible ~ .page label[for='hl-all']{font-weight:bold;outline:2px solid currentColor}
+</style>
+</head>
+<body>
+<input type="radio" class="hl" name="highlight" id="hl-all" checked="checked"/>
+<input type="radio" class="hl" name="highlight" id="hl-planned"/>
+<input type="radio" class="hl" name="highlight" id="hl-parsed"/>
+<input type="radio" class="hl" name="highlight" id="hl-lifted"/>
+<input type="radio" class="hl" name="highlight" id="hl-recognized"/>
+<input type="radio" class="hl" name="highlight" id="hl-proved"/>
+<input type="radio" class="hl" name="highlight" id="hl-legalized"/>
+<input type="radio" class="hl" name="highlight" id="hl-emitted"/>
+<input type="radio" class="hl" name="highlight" id="hl-compiled"/>
+<input type="radio" class="hl" name="highlight" id="hl-executed"/>
+<input type="radio" class="hl" name="highlight" id="hl-verified"/>
+<input type="radio" class="hl" name="highlight" id="hl-performance-validated"/>
+<div class="page">
+<h1>Capability matrix</h1>
+<p>Generated from executed evidence; a state is shown only where a gate record proves it.</p>
+<p>Commit <code>0000000000000000000000000000000000000000</code>.</p>
+<h2>Legend</h2>
+<table class="legend">
+<caption>Cells per state; choose a state to highlight its cells</caption>
+<thead>
+<tr><th scope="col">State</th><th scope="col">Cells</th></tr>
+</thead>
+<tbody>
+<tr><td><label for="hl-all">all</label></td><td>9</td></tr>
+<tr><td class="swatch s-planned"><label for="hl-planned">planned</label></td><td>9</td></tr>
+<tr><td class="swatch s-parsed"><label for="hl-parsed">parsed</label></td><td>0</td></tr>
+<tr><td class="swatch s-lifted"><label for="hl-lifted">lifted</label></td><td>0</td></tr>
+<tr><td class="swatch s-recognized"><label for="hl-recognized">recognized</label></td><td>0</td></tr>
+<tr><td class="swatch s-proved"><label for="hl-proved">proved</label></td><td>0</td></tr>
+<tr><td class="swatch s-legalized"><label for="hl-legalized">legalized</label></td><td>0</td></tr>
+<tr><td class="swatch s-emitted"><label for="hl-emitted">emitted</label></td><td>0</td></tr>
+<tr><td class="swatch s-compiled"><label for="hl-compiled">compiled</label></td><td>0</td></tr>
+<tr><td class="swatch s-executed"><label for="hl-executed">executed</label></td><td>0</td></tr>
+<tr><td class="swatch s-verified"><label for="hl-verified">verified</label></td><td>0</td></tr>
+<tr><td class="swatch s-performance-validated"><label for="hl-performance-validated">performance-validated</label></td><td>0</td></tr>
+</tbody>
+</table>
+<h2>Source by target</h2>
+<table id="grid">
+<caption>Highest state per source and target language; * marks profile pairs at different states</caption>
+<thead>
+<tr><th scope="col">source \ target</th><th scope="col">csharp</th><th scope="col">javascript</th><th scope="col">visualbasic</th></tr>
+</thead>
+<tbody>
+<tr><th scope="row">csharp</th><td class="cell s-planned"><a href="#pair.planned">planned</a></td><td class="cell s-planned"><a href="#pair.planned">planned</a></td><td class="cell s-planned"><a href="#pair.planned">planned</a></td></tr>
+<tr><th scope="row">javascript</th><td class="cell s-planned"><a href="#pair.planned">planned</a></td><td class="cell s-planned"><a href="#pair.planned">planned</a></td><td class="cell s-planned"><a href="#pair.planned">planned</a></td></tr>
+<tr><th scope="row">visualbasic</th><td class="cell s-planned"><a href="#pair.planned">planned</a></td><td class="cell s-planned"><a href="#pair.planned">planned</a></td><td class="cell s-planned"><a href="#pair.planned">planned</a></td></tr>
+</tbody>
+</table>
+<h2>Profile pairs</h2>
+<section id="pair.planned">
+<h3>planned</h3>
+<p>No executed evidence exists for this pair: no gate record proves any state of any of its profile pairs, so it is planned.</p>
+</section>
+</div>
+</body>
+</html>

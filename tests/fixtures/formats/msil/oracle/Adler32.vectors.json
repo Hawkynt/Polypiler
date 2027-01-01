@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "fixture": "formats/msil/src/Adler32",
+  "provenance": {
+    "kind": "published",
+    "source": "RFC 1950, section 8.2",
+    "detail": "the Adler-32 check values of no bytes (1), of \"abc\" (0x024D0127) and of \"Wikipedia\" (0x11E60398), as little-endian u32 images written by hand",
+    "generatedBy": "hand"
+  },
+  "export": "Fixtures.Adler32::Compute",
+  "signature": {
+    "parameters": [
+      {
+        "name": "data",
+        "type": "seq<u8>"
+      }
+    ],
+    "result": "u32"
+  },
+  "vectors": [
+    {
+      "name": "empty",
+      "input": {
+        "hex": "00000000"
+      },
+      "expected": {
+        "hex": "01000000"
+      }
+    },
+    {
+      "name": "abc",
+      "input": {
+        "hex": "03000000616263"
+      },
+      "expected": {
+        "hex": "27014d02"
+      }
+    },
+    {
+      "name": "Wikipedia",
+      "input": {
+        "hex": "0900000057696b697065646961"
+      },
+      "expected": {
+        "hex": "9803e611"
+      }
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+id: INTRINSICS.StrUnits
+title: Code units of an encoded string
+version: 1
+status: draft
+owner: Hawkynt
+issue: "#379"
+tests: [Polypiler.Tests/IR/StringTests.cs, Polypiler.Tests/IR/StringTwinTests.cs]
+introducedIn: P2
+compatibility: none
+reviewedRevision: 0
+normative: ""
+spec:
+  name: StrUnits
+  group: String
+  typeParameters: [{name: S, constraint: any}, {name: U, constraint: unsigned}]
+  parameters: [{name: text, type: S}]
+  returns: [{name: units, type: "U[]"}]
+  legality: []
+  effects: [pure]
+  exactness: {mode: exact}
+  reference:
+    algorithm: "a new array of the code units"
+    source: "The Unicode Standard 16.0, ch. 3 (D76-D93b, Table 3-7); the Rust and Python twins of tests/fixtures/ir/string"
+  mustSurviveUntil: IR.stage.legalized-target
+  requiresRuntime: true
+  vectors:
+    - {types: {S: TYPES.string_utf8, U: TYPES.u8}, inputs: [[110, 195, 169]], outputs: [[110, 195, 169]]}
+    - {types: {S: TYPES.string_utf16le, U: TYPES.u16}, inputs: [[110, 233]], outputs: [[110, 233]]}
+    - {types: {S: TYPES.string_latin1, U: TYPES.u8}, inputs: [[]], outputs: [[]]}

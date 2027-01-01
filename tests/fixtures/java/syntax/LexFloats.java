@@ -1,0 +1,1 @@
+class LexFloats { double a = 1e308, b = 4.9e-324, c = .5, d = 1., e = 1d, f = 1D, g = 1_0.0_1e1_0; float h = 3.4028235e38f, i = 1.4e-45F; }

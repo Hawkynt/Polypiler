@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "fixture": "formats/jvm/src/Throws",
+  "provenance": {
+    "kind": "published",
+    "source": "The Java Virtual Machine Specification, Java SE 21 Edition, section 6.5 (idiv)",
+    "detail": "the int division rounds toward 0 and throws ArithmeticException for a divisor of 0; two's-complement little-endian images written by hand",
+    "generatedBy": "hand"
+  },
+  "export": "fixtures.Throws.div",
+  "signature": {
+    "parameters": [
+      {
+        "name": "dividend",
+        "type": "i32"
+      },
+      {
+        "name": "divisor",
+        "type": "i32"
+      }
+    ],
+    "result": "i32"
+  },
+  "vectors": [
+    {
+      "name": "seven-by-two",
+      "input": {
+        "hex": "0700000002000000"
+      },
+      "expected": {
+        "hex": "03000000"
+      }
+    },
+    {
+      "name": "minus-seven-by-two",
+      "input": {
+        "hex": "f9ffffff02000000"
+      },
+      "expected": {
+        "hex": "fdffffff"
+      }
+    },
+    {
+      "name": "by-zero",
+      "input": {
+        "hex": "0100000000000000"
+      },
+      "expectedTrap": "divide-by-zero"
+    }
+  ]
+}

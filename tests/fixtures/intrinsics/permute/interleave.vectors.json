@@ -1,0 +1,3000 @@
+{
+  "schema": 1,
+  "fixture": "intrinsics-permute-interleave",
+  "provenance": {
+    "kind": "published",
+    "source": "H. S. Warren, Hacker's Delight, 2nd ed., section 7-2, shuffling bits, with a supplying the even groups",
+    "detail": "tooling/golden/interleave-vectors.py: a group-by-group loop on Python integers; the operand type of a name is that of the IR form, a deinterleave gives the pair (even groups, odd groups); inputs are zeros, all ones on one side, the alternating patterns and two draws of random.Random(257)",
+    "generatedBy": "python"
+  },
+  "vectors": [
+    {
+      "name": "Interleave.u8[g=1]#0",
+      "input": {
+        "args": [
+          "0x00",
+          "0x00",
+          1
+        ]
+      },
+      "expected": {
+        "value": "0x0000"
+      }
+    },
+    {
+      "name": "Deinterleave.u16[g=1]#0",
+      "input": {
+        "args": [
+          "0x0000",
+          1
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x00",
+          "0x00"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u8[g=1]#1",
+      "input": {
+        "args": [
+          "0xFF",
+          "0x00",
+          1
+        ]
+      },
+      "expected": {
+        "value": "0x5555"
+      }
+    },
+    {
+      "name": "Deinterleave.u16[g=1]#1",
+      "input": {
+        "args": [
+          "0x5555",
+          1
+        ]
+      },
+      "expected": {
+        "value": [
+          "0xFF",
+          "0x00"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u8[g=1]#2",
+      "input": {
+        "args": [
+          "0x00",
+          "0xFF",
+          1
+        ]
+      },
+      "expected": {
+        "value": "0xAAAA"
+      }
+    },
+    {
+      "name": "Deinterleave.u16[g=1]#2",
+      "input": {
+        "args": [
+          "0xAAAA",
+          1
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x00",
+          "0xFF"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u8[g=1]#3",
+      "input": {
+        "args": [
+          "0x55",
+          "0xAA",
+          1
+        ]
+      },
+      "expected": {
+        "value": "0x9999"
+      }
+    },
+    {
+      "name": "Deinterleave.u16[g=1]#3",
+      "input": {
+        "args": [
+          "0x9999",
+          1
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x55",
+          "0xAA"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u8[g=1]#4",
+      "input": {
+        "args": [
+          "0x51",
+          "0x69",
+          1
+        ]
+      },
+      "expected": {
+        "value": "0x3983"
+      }
+    },
+    {
+      "name": "Deinterleave.u16[g=1]#4",
+      "input": {
+        "args": [
+          "0x3983",
+          1
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x51",
+          "0x69"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u8[g=1]#5",
+      "input": {
+        "args": [
+          "0x19",
+          "0x44",
+          1
+        ]
+      },
+      "expected": {
+        "value": "0x2161"
+      }
+    },
+    {
+      "name": "Deinterleave.u16[g=1]#5",
+      "input": {
+        "args": [
+          "0x2161",
+          1
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x19",
+          "0x44"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u8[g=2]#0",
+      "input": {
+        "args": [
+          "0x00",
+          "0x00",
+          2
+        ]
+      },
+      "expected": {
+        "value": "0x0000"
+      }
+    },
+    {
+      "name": "PairwiseInterleave.u8#0",
+      "input": {
+        "args": [
+          "0x00",
+          "0x00"
+        ]
+      },
+      "expected": {
+        "value": "0x0000"
+      }
+    },
+    {
+      "name": "Deinterleave.u16[g=2]#0",
+      "input": {
+        "args": [
+          "0x0000",
+          2
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x00",
+          "0x00"
+        ]
+      }
+    },
+    {
+      "name": "PairwiseDeinterleave.u16#0",
+      "input": {
+        "args": [
+          "0x0000"
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x00",
+          "0x00"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u8[g=2]#1",
+      "input": {
+        "args": [
+          "0xFF",
+          "0x00",
+          2
+        ]
+      },
+      "expected": {
+        "value": "0x3333"
+      }
+    },
+    {
+      "name": "PairwiseInterleave.u8#1",
+      "input": {
+        "args": [
+          "0xFF",
+          "0x00"
+        ]
+      },
+      "expected": {
+        "value": "0x3333"
+      }
+    },
+    {
+      "name": "Deinterleave.u16[g=2]#1",
+      "input": {
+        "args": [
+          "0x3333",
+          2
+        ]
+      },
+      "expected": {
+        "value": [
+          "0xFF",
+          "0x00"
+        ]
+      }
+    },
+    {
+      "name": "PairwiseDeinterleave.u16#1",
+      "input": {
+        "args": [
+          "0x3333"
+        ]
+      },
+      "expected": {
+        "value": [
+          "0xFF",
+          "0x00"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u8[g=2]#2",
+      "input": {
+        "args": [
+          "0x00",
+          "0xFF",
+          2
+        ]
+      },
+      "expected": {
+        "value": "0xCCCC"
+      }
+    },
+    {
+      "name": "PairwiseInterleave.u8#2",
+      "input": {
+        "args": [
+          "0x00",
+          "0xFF"
+        ]
+      },
+      "expected": {
+        "value": "0xCCCC"
+      }
+    },
+    {
+      "name": "Deinterleave.u16[g=2]#2",
+      "input": {
+        "args": [
+          "0xCCCC",
+          2
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x00",
+          "0xFF"
+        ]
+      }
+    },
+    {
+      "name": "PairwiseDeinterleave.u16#2",
+      "input": {
+        "args": [
+          "0xCCCC"
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x00",
+          "0xFF"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u8[g=2]#3",
+      "input": {
+        "args": [
+          "0x55",
+          "0xAA",
+          2
+        ]
+      },
+      "expected": {
+        "value": "0x9999"
+      }
+    },
+    {
+      "name": "PairwiseInterleave.u8#3",
+      "input": {
+        "args": [
+          "0x55",
+          "0xAA"
+        ]
+      },
+      "expected": {
+        "value": "0x9999"
+      }
+    },
+    {
+      "name": "Deinterleave.u16[g=2]#3",
+      "input": {
+        "args": [
+          "0x9999",
+          2
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x55",
+          "0xAA"
+        ]
+      }
+    },
+    {
+      "name": "PairwiseDeinterleave.u16#3",
+      "input": {
+        "args": [
+          "0x9999"
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x55",
+          "0xAA"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u8[g=2]#4",
+      "input": {
+        "args": [
+          "0x88",
+          "0x88",
+          2
+        ]
+      },
+      "expected": {
+        "value": "0xA0A0"
+      }
+    },
+    {
+      "name": "PairwiseInterleave.u8#4",
+      "input": {
+        "args": [
+          "0x88",
+          "0x88"
+        ]
+      },
+      "expected": {
+        "value": "0xA0A0"
+      }
+    },
+    {
+      "name": "Deinterleave.u16[g=2]#4",
+      "input": {
+        "args": [
+          "0xA0A0",
+          2
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x88",
+          "0x88"
+        ]
+      }
+    },
+    {
+      "name": "PairwiseDeinterleave.u16#4",
+      "input": {
+        "args": [
+          "0xA0A0"
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x88",
+          "0x88"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u8[g=2]#5",
+      "input": {
+        "args": [
+          "0x86",
+          "0x36",
+          2
+        ]
+      },
+      "expected": {
+        "value": "0x2C5A"
+      }
+    },
+    {
+      "name": "PairwiseInterleave.u8#5",
+      "input": {
+        "args": [
+          "0x86",
+          "0x36"
+        ]
+      },
+      "expected": {
+        "value": "0x2C5A"
+      }
+    },
+    {
+      "name": "Deinterleave.u16[g=2]#5",
+      "input": {
+        "args": [
+          "0x2C5A",
+          2
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x86",
+          "0x36"
+        ]
+      }
+    },
+    {
+      "name": "PairwiseDeinterleave.u16#5",
+      "input": {
+        "args": [
+          "0x2C5A"
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x86",
+          "0x36"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u8[g=4]#0",
+      "input": {
+        "args": [
+          "0x00",
+          "0x00",
+          4
+        ]
+      },
+      "expected": {
+        "value": "0x0000"
+      }
+    },
+    {
+      "name": "Deinterleave.u16[g=4]#0",
+      "input": {
+        "args": [
+          "0x0000",
+          4
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x00",
+          "0x00"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u8[g=4]#1",
+      "input": {
+        "args": [
+          "0xFF",
+          "0x00",
+          4
+        ]
+      },
+      "expected": {
+        "value": "0x0F0F"
+      }
+    },
+    {
+      "name": "Deinterleave.u16[g=4]#1",
+      "input": {
+        "args": [
+          "0x0F0F",
+          4
+        ]
+      },
+      "expected": {
+        "value": [
+          "0xFF",
+          "0x00"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u8[g=4]#2",
+      "input": {
+        "args": [
+          "0x00",
+          "0xFF",
+          4
+        ]
+      },
+      "expected": {
+        "value": "0xF0F0"
+      }
+    },
+    {
+      "name": "Deinterleave.u16[g=4]#2",
+      "input": {
+        "args": [
+          "0xF0F0",
+          4
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x00",
+          "0xFF"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u8[g=4]#3",
+      "input": {
+        "args": [
+          "0x55",
+          "0xAA",
+          4
+        ]
+      },
+      "expected": {
+        "value": "0xA5A5"
+      }
+    },
+    {
+      "name": "Deinterleave.u16[g=4]#3",
+      "input": {
+        "args": [
+          "0xA5A5",
+          4
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x55",
+          "0xAA"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u8[g=4]#4",
+      "input": {
+        "args": [
+          "0x03",
+          "0x9D",
+          4
+        ]
+      },
+      "expected": {
+        "value": "0x90D3"
+      }
+    },
+    {
+      "name": "Deinterleave.u16[g=4]#4",
+      "input": {
+        "args": [
+          "0x90D3",
+          4
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x03",
+          "0x9D"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u8[g=4]#5",
+      "input": {
+        "args": [
+          "0xD6",
+          "0x01",
+          4
+        ]
+      },
+      "expected": {
+        "value": "0x0D16"
+      }
+    },
+    {
+      "name": "Deinterleave.u16[g=4]#5",
+      "input": {
+        "args": [
+          "0x0D16",
+          4
+        ]
+      },
+      "expected": {
+        "value": [
+          "0xD6",
+          "0x01"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u8[g=8]#0",
+      "input": {
+        "args": [
+          "0x00",
+          "0x00",
+          8
+        ]
+      },
+      "expected": {
+        "value": "0x0000"
+      }
+    },
+    {
+      "name": "Deinterleave.u16[g=8]#0",
+      "input": {
+        "args": [
+          "0x0000",
+          8
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x00",
+          "0x00"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u8[g=8]#1",
+      "input": {
+        "args": [
+          "0xFF",
+          "0x00",
+          8
+        ]
+      },
+      "expected": {
+        "value": "0x00FF"
+      }
+    },
+    {
+      "name": "Deinterleave.u16[g=8]#1",
+      "input": {
+        "args": [
+          "0x00FF",
+          8
+        ]
+      },
+      "expected": {
+        "value": [
+          "0xFF",
+          "0x00"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u8[g=8]#2",
+      "input": {
+        "args": [
+          "0x00",
+          "0xFF",
+          8
+        ]
+      },
+      "expected": {
+        "value": "0xFF00"
+      }
+    },
+    {
+      "name": "Deinterleave.u16[g=8]#2",
+      "input": {
+        "args": [
+          "0xFF00",
+          8
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x00",
+          "0xFF"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u8[g=8]#3",
+      "input": {
+        "args": [
+          "0x55",
+          "0xAA",
+          8
+        ]
+      },
+      "expected": {
+        "value": "0xAA55"
+      }
+    },
+    {
+      "name": "Deinterleave.u16[g=8]#3",
+      "input": {
+        "args": [
+          "0xAA55",
+          8
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x55",
+          "0xAA"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u8[g=8]#4",
+      "input": {
+        "args": [
+          "0xD4",
+          "0xB9",
+          8
+        ]
+      },
+      "expected": {
+        "value": "0xB9D4"
+      }
+    },
+    {
+      "name": "Deinterleave.u16[g=8]#4",
+      "input": {
+        "args": [
+          "0xB9D4",
+          8
+        ]
+      },
+      "expected": {
+        "value": [
+          "0xD4",
+          "0xB9"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u8[g=8]#5",
+      "input": {
+        "args": [
+          "0x76",
+          "0xC3",
+          8
+        ]
+      },
+      "expected": {
+        "value": "0xC376"
+      }
+    },
+    {
+      "name": "Deinterleave.u16[g=8]#5",
+      "input": {
+        "args": [
+          "0xC376",
+          8
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x76",
+          "0xC3"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u16[g=1]#0",
+      "input": {
+        "args": [
+          "0x0000",
+          "0x0000",
+          1
+        ]
+      },
+      "expected": {
+        "value": "0x00000000"
+      }
+    },
+    {
+      "name": "Deinterleave.u32[g=1]#0",
+      "input": {
+        "args": [
+          "0x00000000",
+          1
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x0000",
+          "0x0000"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u16[g=1]#1",
+      "input": {
+        "args": [
+          "0xFFFF",
+          "0x0000",
+          1
+        ]
+      },
+      "expected": {
+        "value": "0x55555555"
+      }
+    },
+    {
+      "name": "Deinterleave.u32[g=1]#1",
+      "input": {
+        "args": [
+          "0x55555555",
+          1
+        ]
+      },
+      "expected": {
+        "value": [
+          "0xFFFF",
+          "0x0000"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u16[g=1]#2",
+      "input": {
+        "args": [
+          "0x0000",
+          "0xFFFF",
+          1
+        ]
+      },
+      "expected": {
+        "value": "0xAAAAAAAA"
+      }
+    },
+    {
+      "name": "Deinterleave.u32[g=1]#2",
+      "input": {
+        "args": [
+          "0xAAAAAAAA",
+          1
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x0000",
+          "0xFFFF"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u16[g=1]#3",
+      "input": {
+        "args": [
+          "0x5555",
+          "0xAAAA",
+          1
+        ]
+      },
+      "expected": {
+        "value": "0x99999999"
+      }
+    },
+    {
+      "name": "Deinterleave.u32[g=1]#3",
+      "input": {
+        "args": [
+          "0x99999999",
+          1
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x5555",
+          "0xAAAA"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u16[g=1]#4",
+      "input": {
+        "args": [
+          "0x9EDE",
+          "0x20AF",
+          1
+        ]
+      },
+      "expected": {
+        "value": "0x4954D9FE"
+      }
+    },
+    {
+      "name": "Deinterleave.u32[g=1]#4",
+      "input": {
+        "args": [
+          "0x4954D9FE",
+          1
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x9EDE",
+          "0x20AF"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u16[g=1]#5",
+      "input": {
+        "args": [
+          "0xDCC2",
+          "0xDB40",
+          1
+        ]
+      },
+      "expected": {
+        "value": "0xF3DA7004"
+      }
+    },
+    {
+      "name": "Deinterleave.u32[g=1]#5",
+      "input": {
+        "args": [
+          "0xF3DA7004",
+          1
+        ]
+      },
+      "expected": {
+        "value": [
+          "0xDCC2",
+          "0xDB40"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u16[g=2]#0",
+      "input": {
+        "args": [
+          "0x0000",
+          "0x0000",
+          2
+        ]
+      },
+      "expected": {
+        "value": "0x00000000"
+      }
+    },
+    {
+      "name": "PairwiseInterleave.u16#0",
+      "input": {
+        "args": [
+          "0x0000",
+          "0x0000"
+        ]
+      },
+      "expected": {
+        "value": "0x00000000"
+      }
+    },
+    {
+      "name": "Deinterleave.u32[g=2]#0",
+      "input": {
+        "args": [
+          "0x00000000",
+          2
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x0000",
+          "0x0000"
+        ]
+      }
+    },
+    {
+      "name": "PairwiseDeinterleave.u32#0",
+      "input": {
+        "args": [
+          "0x00000000"
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x0000",
+          "0x0000"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u16[g=2]#1",
+      "input": {
+        "args": [
+          "0xFFFF",
+          "0x0000",
+          2
+        ]
+      },
+      "expected": {
+        "value": "0x33333333"
+      }
+    },
+    {
+      "name": "PairwiseInterleave.u16#1",
+      "input": {
+        "args": [
+          "0xFFFF",
+          "0x0000"
+        ]
+      },
+      "expected": {
+        "value": "0x33333333"
+      }
+    },
+    {
+      "name": "Deinterleave.u32[g=2]#1",
+      "input": {
+        "args": [
+          "0x33333333",
+          2
+        ]
+      },
+      "expected": {
+        "value": [
+          "0xFFFF",
+          "0x0000"
+        ]
+      }
+    },
+    {
+      "name": "PairwiseDeinterleave.u32#1",
+      "input": {
+        "args": [
+          "0x33333333"
+        ]
+      },
+      "expected": {
+        "value": [
+          "0xFFFF",
+          "0x0000"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u16[g=2]#2",
+      "input": {
+        "args": [
+          "0x0000",
+          "0xFFFF",
+          2
+        ]
+      },
+      "expected": {
+        "value": "0xCCCCCCCC"
+      }
+    },
+    {
+      "name": "PairwiseInterleave.u16#2",
+      "input": {
+        "args": [
+          "0x0000",
+          "0xFFFF"
+        ]
+      },
+      "expected": {
+        "value": "0xCCCCCCCC"
+      }
+    },
+    {
+      "name": "Deinterleave.u32[g=2]#2",
+      "input": {
+        "args": [
+          "0xCCCCCCCC",
+          2
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x0000",
+          "0xFFFF"
+        ]
+      }
+    },
+    {
+      "name": "PairwiseDeinterleave.u32#2",
+      "input": {
+        "args": [
+          "0xCCCCCCCC"
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x0000",
+          "0xFFFF"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u16[g=2]#3",
+      "input": {
+        "args": [
+          "0x5555",
+          "0xAAAA",
+          2
+        ]
+      },
+      "expected": {
+        "value": "0x99999999"
+      }
+    },
+    {
+      "name": "PairwiseInterleave.u16#3",
+      "input": {
+        "args": [
+          "0x5555",
+          "0xAAAA"
+        ]
+      },
+      "expected": {
+        "value": "0x99999999"
+      }
+    },
+    {
+      "name": "Deinterleave.u32[g=2]#3",
+      "input": {
+        "args": [
+          "0x99999999",
+          2
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x5555",
+          "0xAAAA"
+        ]
+      }
+    },
+    {
+      "name": "PairwiseDeinterleave.u32#3",
+      "input": {
+        "args": [
+          "0x99999999"
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x5555",
+          "0xAAAA"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u16[g=2]#4",
+      "input": {
+        "args": [
+          "0x3C21",
+          "0x5FDB",
+          2
+        ]
+      },
+      "expected": {
+        "value": "0x47FCC68D"
+      }
+    },
+    {
+      "name": "PairwiseInterleave.u16#4",
+      "input": {
+        "args": [
+          "0x3C21",
+          "0x5FDB"
+        ]
+      },
+      "expected": {
+        "value": "0x47FCC68D"
+      }
+    },
+    {
+      "name": "Deinterleave.u32[g=2]#4",
+      "input": {
+        "args": [
+          "0x47FCC68D",
+          2
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x3C21",
+          "0x5FDB"
+        ]
+      }
+    },
+    {
+      "name": "PairwiseDeinterleave.u32#4",
+      "input": {
+        "args": [
+          "0x47FCC68D"
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x3C21",
+          "0x5FDB"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u16[g=2]#5",
+      "input": {
+        "args": [
+          "0xB7CB",
+          "0x9F99",
+          2
+        ]
+      },
+      "expected": {
+        "value": "0xA7DFB4A7"
+      }
+    },
+    {
+      "name": "PairwiseInterleave.u16#5",
+      "input": {
+        "args": [
+          "0xB7CB",
+          "0x9F99"
+        ]
+      },
+      "expected": {
+        "value": "0xA7DFB4A7"
+      }
+    },
+    {
+      "name": "Deinterleave.u32[g=2]#5",
+      "input": {
+        "args": [
+          "0xA7DFB4A7",
+          2
+        ]
+      },
+      "expected": {
+        "value": [
+          "0xB7CB",
+          "0x9F99"
+        ]
+      }
+    },
+    {
+      "name": "PairwiseDeinterleave.u32#5",
+      "input": {
+        "args": [
+          "0xA7DFB4A7"
+        ]
+      },
+      "expected": {
+        "value": [
+          "0xB7CB",
+          "0x9F99"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u16[g=4]#0",
+      "input": {
+        "args": [
+          "0x0000",
+          "0x0000",
+          4
+        ]
+      },
+      "expected": {
+        "value": "0x00000000"
+      }
+    },
+    {
+      "name": "Deinterleave.u32[g=4]#0",
+      "input": {
+        "args": [
+          "0x00000000",
+          4
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x0000",
+          "0x0000"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u16[g=4]#1",
+      "input": {
+        "args": [
+          "0xFFFF",
+          "0x0000",
+          4
+        ]
+      },
+      "expected": {
+        "value": "0x0F0F0F0F"
+      }
+    },
+    {
+      "name": "Deinterleave.u32[g=4]#1",
+      "input": {
+        "args": [
+          "0x0F0F0F0F",
+          4
+        ]
+      },
+      "expected": {
+        "value": [
+          "0xFFFF",
+          "0x0000"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u16[g=4]#2",
+      "input": {
+        "args": [
+          "0x0000",
+          "0xFFFF",
+          4
+        ]
+      },
+      "expected": {
+        "value": "0xF0F0F0F0"
+      }
+    },
+    {
+      "name": "Deinterleave.u32[g=4]#2",
+      "input": {
+        "args": [
+          "0xF0F0F0F0",
+          4
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x0000",
+          "0xFFFF"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u16[g=4]#3",
+      "input": {
+        "args": [
+          "0x5555",
+          "0xAAAA",
+          4
+        ]
+      },
+      "expected": {
+        "value": "0xA5A5A5A5"
+      }
+    },
+    {
+      "name": "Deinterleave.u32[g=4]#3",
+      "input": {
+        "args": [
+          "0xA5A5A5A5",
+          4
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x5555",
+          "0xAAAA"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u16[g=4]#4",
+      "input": {
+        "args": [
+          "0x7A52",
+          "0xE88A",
+          4
+        ]
+      },
+      "expected": {
+        "value": "0xE78A85A2"
+      }
+    },
+    {
+      "name": "Deinterleave.u32[g=4]#4",
+      "input": {
+        "args": [
+          "0xE78A85A2",
+          4
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x7A52",
+          "0xE88A"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u16[g=4]#5",
+      "input": {
+        "args": [
+          "0xD80E",
+          "0xF94E",
+          4
+        ]
+      },
+      "expected": {
+        "value": "0xFD9840EE"
+      }
+    },
+    {
+      "name": "Deinterleave.u32[g=4]#5",
+      "input": {
+        "args": [
+          "0xFD9840EE",
+          4
+        ]
+      },
+      "expected": {
+        "value": [
+          "0xD80E",
+          "0xF94E"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u16[g=8]#0",
+      "input": {
+        "args": [
+          "0x0000",
+          "0x0000",
+          8
+        ]
+      },
+      "expected": {
+        "value": "0x00000000"
+      }
+    },
+    {
+      "name": "Deinterleave.u32[g=8]#0",
+      "input": {
+        "args": [
+          "0x00000000",
+          8
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x0000",
+          "0x0000"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u16[g=8]#1",
+      "input": {
+        "args": [
+          "0xFFFF",
+          "0x0000",
+          8
+        ]
+      },
+      "expected": {
+        "value": "0x00FF00FF"
+      }
+    },
+    {
+      "name": "Deinterleave.u32[g=8]#1",
+      "input": {
+        "args": [
+          "0x00FF00FF",
+          8
+        ]
+      },
+      "expected": {
+        "value": [
+          "0xFFFF",
+          "0x0000"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u16[g=8]#2",
+      "input": {
+        "args": [
+          "0x0000",
+          "0xFFFF",
+          8
+        ]
+      },
+      "expected": {
+        "value": "0xFF00FF00"
+      }
+    },
+    {
+      "name": "Deinterleave.u32[g=8]#2",
+      "input": {
+        "args": [
+          "0xFF00FF00",
+          8
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x0000",
+          "0xFFFF"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u16[g=8]#3",
+      "input": {
+        "args": [
+          "0x5555",
+          "0xAAAA",
+          8
+        ]
+      },
+      "expected": {
+        "value": "0xAA55AA55"
+      }
+    },
+    {
+      "name": "Deinterleave.u32[g=8]#3",
+      "input": {
+        "args": [
+          "0xAA55AA55",
+          8
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x5555",
+          "0xAAAA"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u16[g=8]#4",
+      "input": {
+        "args": [
+          "0xC80F",
+          "0x2D0A",
+          8
+        ]
+      },
+      "expected": {
+        "value": "0x2DC80A0F"
+      }
+    },
+    {
+      "name": "Deinterleave.u32[g=8]#4",
+      "input": {
+        "args": [
+          "0x2DC80A0F",
+          8
+        ]
+      },
+      "expected": {
+        "value": [
+          "0xC80F",
+          "0x2D0A"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u16[g=8]#5",
+      "input": {
+        "args": [
+          "0xD085",
+          "0x2E7C",
+          8
+        ]
+      },
+      "expected": {
+        "value": "0x2ED07C85"
+      }
+    },
+    {
+      "name": "Deinterleave.u32[g=8]#5",
+      "input": {
+        "args": [
+          "0x2ED07C85",
+          8
+        ]
+      },
+      "expected": {
+        "value": [
+          "0xD085",
+          "0x2E7C"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u16[g=16]#0",
+      "input": {
+        "args": [
+          "0x0000",
+          "0x0000",
+          16
+        ]
+      },
+      "expected": {
+        "value": "0x00000000"
+      }
+    },
+    {
+      "name": "Deinterleave.u32[g=16]#0",
+      "input": {
+        "args": [
+          "0x00000000",
+          16
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x0000",
+          "0x0000"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u16[g=16]#1",
+      "input": {
+        "args": [
+          "0xFFFF",
+          "0x0000",
+          16
+        ]
+      },
+      "expected": {
+        "value": "0x0000FFFF"
+      }
+    },
+    {
+      "name": "Deinterleave.u32[g=16]#1",
+      "input": {
+        "args": [
+          "0x0000FFFF",
+          16
+        ]
+      },
+      "expected": {
+        "value": [
+          "0xFFFF",
+          "0x0000"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u16[g=16]#2",
+      "input": {
+        "args": [
+          "0x0000",
+          "0xFFFF",
+          16
+        ]
+      },
+      "expected": {
+        "value": "0xFFFF0000"
+      }
+    },
+    {
+      "name": "Deinterleave.u32[g=16]#2",
+      "input": {
+        "args": [
+          "0xFFFF0000",
+          16
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x0000",
+          "0xFFFF"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u16[g=16]#3",
+      "input": {
+        "args": [
+          "0x5555",
+          "0xAAAA",
+          16
+        ]
+      },
+      "expected": {
+        "value": "0xAAAA5555"
+      }
+    },
+    {
+      "name": "Deinterleave.u32[g=16]#3",
+      "input": {
+        "args": [
+          "0xAAAA5555",
+          16
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x5555",
+          "0xAAAA"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u16[g=16]#4",
+      "input": {
+        "args": [
+          "0x06F8",
+          "0x8151",
+          16
+        ]
+      },
+      "expected": {
+        "value": "0x815106F8"
+      }
+    },
+    {
+      "name": "Deinterleave.u32[g=16]#4",
+      "input": {
+        "args": [
+          "0x815106F8",
+          16
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x06F8",
+          "0x8151"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u16[g=16]#5",
+      "input": {
+        "args": [
+          "0xF9D8",
+          "0xD6CA",
+          16
+        ]
+      },
+      "expected": {
+        "value": "0xD6CAF9D8"
+      }
+    },
+    {
+      "name": "Deinterleave.u32[g=16]#5",
+      "input": {
+        "args": [
+          "0xD6CAF9D8",
+          16
+        ]
+      },
+      "expected": {
+        "value": [
+          "0xF9D8",
+          "0xD6CA"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u32[g=1]#0",
+      "input": {
+        "args": [
+          "0x00000000",
+          "0x00000000",
+          1
+        ]
+      },
+      "expected": {
+        "value": "0x0000000000000000"
+      }
+    },
+    {
+      "name": "Deinterleave.u64[g=1]#0",
+      "input": {
+        "args": [
+          "0x0000000000000000",
+          1
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x00000000",
+          "0x00000000"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u32[g=1]#1",
+      "input": {
+        "args": [
+          "0xFFFFFFFF",
+          "0x00000000",
+          1
+        ]
+      },
+      "expected": {
+        "value": "0x5555555555555555"
+      }
+    },
+    {
+      "name": "Deinterleave.u64[g=1]#1",
+      "input": {
+        "args": [
+          "0x5555555555555555",
+          1
+        ]
+      },
+      "expected": {
+        "value": [
+          "0xFFFFFFFF",
+          "0x00000000"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u32[g=1]#2",
+      "input": {
+        "args": [
+          "0x00000000",
+          "0xFFFFFFFF",
+          1
+        ]
+      },
+      "expected": {
+        "value": "0xAAAAAAAAAAAAAAAA"
+      }
+    },
+    {
+      "name": "Deinterleave.u64[g=1]#2",
+      "input": {
+        "args": [
+          "0xAAAAAAAAAAAAAAAA",
+          1
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x00000000",
+          "0xFFFFFFFF"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u32[g=1]#3",
+      "input": {
+        "args": [
+          "0x55555555",
+          "0xAAAAAAAA",
+          1
+        ]
+      },
+      "expected": {
+        "value": "0x9999999999999999"
+      }
+    },
+    {
+      "name": "Deinterleave.u64[g=1]#3",
+      "input": {
+        "args": [
+          "0x9999999999999999",
+          1
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x55555555",
+          "0xAAAAAAAA"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u32[g=1]#4",
+      "input": {
+        "args": [
+          "0x2978ECCB",
+          "0x0DA9AB16",
+          1
+        ]
+      },
+      "expected": {
+        "value": "0x04E39DC2DCDA526D"
+      }
+    },
+    {
+      "name": "Deinterleave.u64[g=1]#4",
+      "input": {
+        "args": [
+          "0x04E39DC2DCDA526D",
+          1
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x2978ECCB",
+          "0x0DA9AB16"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u32[g=1]#5",
+      "input": {
+        "args": [
+          "0xDEA01C1E",
+          "0x7463EA93",
+          1
+        ]
+      },
+      "expected": {
+        "value": "0x7B746C0AA9D8835E"
+      }
+    },
+    {
+      "name": "Deinterleave.u64[g=1]#5",
+      "input": {
+        "args": [
+          "0x7B746C0AA9D8835E",
+          1
+        ]
+      },
+      "expected": {
+        "value": [
+          "0xDEA01C1E",
+          "0x7463EA93"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u32[g=2]#0",
+      "input": {
+        "args": [
+          "0x00000000",
+          "0x00000000",
+          2
+        ]
+      },
+      "expected": {
+        "value": "0x0000000000000000"
+      }
+    },
+    {
+      "name": "PairwiseInterleave.u32#0",
+      "input": {
+        "args": [
+          "0x00000000",
+          "0x00000000"
+        ]
+      },
+      "expected": {
+        "value": "0x0000000000000000"
+      }
+    },
+    {
+      "name": "Deinterleave.u64[g=2]#0",
+      "input": {
+        "args": [
+          "0x0000000000000000",
+          2
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x00000000",
+          "0x00000000"
+        ]
+      }
+    },
+    {
+      "name": "PairwiseDeinterleave.u64#0",
+      "input": {
+        "args": [
+          "0x0000000000000000"
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x00000000",
+          "0x00000000"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u32[g=2]#1",
+      "input": {
+        "args": [
+          "0xFFFFFFFF",
+          "0x00000000",
+          2
+        ]
+      },
+      "expected": {
+        "value": "0x3333333333333333"
+      }
+    },
+    {
+      "name": "PairwiseInterleave.u32#1",
+      "input": {
+        "args": [
+          "0xFFFFFFFF",
+          "0x00000000"
+        ]
+      },
+      "expected": {
+        "value": "0x3333333333333333"
+      }
+    },
+    {
+      "name": "Deinterleave.u64[g=2]#1",
+      "input": {
+        "args": [
+          "0x3333333333333333",
+          2
+        ]
+      },
+      "expected": {
+        "value": [
+          "0xFFFFFFFF",
+          "0x00000000"
+        ]
+      }
+    },
+    {
+      "name": "PairwiseDeinterleave.u64#1",
+      "input": {
+        "args": [
+          "0x3333333333333333"
+        ]
+      },
+      "expected": {
+        "value": [
+          "0xFFFFFFFF",
+          "0x00000000"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u32[g=2]#2",
+      "input": {
+        "args": [
+          "0x00000000",
+          "0xFFFFFFFF",
+          2
+        ]
+      },
+      "expected": {
+        "value": "0xCCCCCCCCCCCCCCCC"
+      }
+    },
+    {
+      "name": "PairwiseInterleave.u32#2",
+      "input": {
+        "args": [
+          "0x00000000",
+          "0xFFFFFFFF"
+        ]
+      },
+      "expected": {
+        "value": "0xCCCCCCCCCCCCCCCC"
+      }
+    },
+    {
+      "name": "Deinterleave.u64[g=2]#2",
+      "input": {
+        "args": [
+          "0xCCCCCCCCCCCCCCCC",
+          2
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x00000000",
+          "0xFFFFFFFF"
+        ]
+      }
+    },
+    {
+      "name": "PairwiseDeinterleave.u64#2",
+      "input": {
+        "args": [
+          "0xCCCCCCCCCCCCCCCC"
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x00000000",
+          "0xFFFFFFFF"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u32[g=2]#3",
+      "input": {
+        "args": [
+          "0x55555555",
+          "0xAAAAAAAA",
+          2
+        ]
+      },
+      "expected": {
+        "value": "0x9999999999999999"
+      }
+    },
+    {
+      "name": "PairwiseInterleave.u32#3",
+      "input": {
+        "args": [
+          "0x55555555",
+          "0xAAAAAAAA"
+        ]
+      },
+      "expected": {
+        "value": "0x9999999999999999"
+      }
+    },
+    {
+      "name": "Deinterleave.u64[g=2]#3",
+      "input": {
+        "args": [
+          "0x9999999999999999",
+          2
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x55555555",
+          "0xAAAAAAAA"
+        ]
+      }
+    },
+    {
+      "name": "PairwiseDeinterleave.u64#3",
+      "input": {
+        "args": [
+          "0x9999999999999999"
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x55555555",
+          "0xAAAAAAAA"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u32[g=2]#4",
+      "input": {
+        "args": [
+          "0xB454D8FD",
+          "0x146AD826",
+          2
+        ]
+      },
+      "expected": {
+        "value": "0x27505998F5A03B79"
+      }
+    },
+    {
+      "name": "PairwiseInterleave.u32#4",
+      "input": {
+        "args": [
+          "0xB454D8FD",
+          "0x146AD826"
+        ]
+      },
+      "expected": {
+        "value": "0x27505998F5A03B79"
+      }
+    },
+    {
+      "name": "Deinterleave.u64[g=2]#4",
+      "input": {
+        "args": [
+          "0x27505998F5A03B79",
+          2
+        ]
+      },
+      "expected": {
+        "value": [
+          "0xB454D8FD",
+          "0x146AD826"
+        ]
+      }
+    },
+    {
+      "name": "PairwiseDeinterleave.u64#4",
+      "input": {
+        "args": [
+          "0x27505998F5A03B79"
+        ]
+      },
+      "expected": {
+        "value": [
+          "0xB454D8FD",
+          "0x146AD826"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u32[g=2]#5",
+      "input": {
+        "args": [
+          "0x1CC031DB",
+          "0x13CE942D",
+          2
+        ]
+      },
+      "expected": {
+        "value": "0x053CF0C8874139E7"
+      }
+    },
+    {
+      "name": "PairwiseInterleave.u32#5",
+      "input": {
+        "args": [
+          "0x1CC031DB",
+          "0x13CE942D"
+        ]
+      },
+      "expected": {
+        "value": "0x053CF0C8874139E7"
+      }
+    },
+    {
+      "name": "Deinterleave.u64[g=2]#5",
+      "input": {
+        "args": [
+          "0x053CF0C8874139E7",
+          2
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x1CC031DB",
+          "0x13CE942D"
+        ]
+      }
+    },
+    {
+      "name": "PairwiseDeinterleave.u64#5",
+      "input": {
+        "args": [
+          "0x053CF0C8874139E7"
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x1CC031DB",
+          "0x13CE942D"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u32[g=4]#0",
+      "input": {
+        "args": [
+          "0x00000000",
+          "0x00000000",
+          4
+        ]
+      },
+      "expected": {
+        "value": "0x0000000000000000"
+      }
+    },
+    {
+      "name": "Deinterleave.u64[g=4]#0",
+      "input": {
+        "args": [
+          "0x0000000000000000",
+          4
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x00000000",
+          "0x00000000"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u32[g=4]#1",
+      "input": {
+        "args": [
+          "0xFFFFFFFF",
+          "0x00000000",
+          4
+        ]
+      },
+      "expected": {
+        "value": "0x0F0F0F0F0F0F0F0F"
+      }
+    },
+    {
+      "name": "Deinterleave.u64[g=4]#1",
+      "input": {
+        "args": [
+          "0x0F0F0F0F0F0F0F0F",
+          4
+        ]
+      },
+      "expected": {
+        "value": [
+          "0xFFFFFFFF",
+          "0x00000000"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u32[g=4]#2",
+      "input": {
+        "args": [
+          "0x00000000",
+          "0xFFFFFFFF",
+          4
+        ]
+      },
+      "expected": {
+        "value": "0xF0F0F0F0F0F0F0F0"
+      }
+    },
+    {
+      "name": "Deinterleave.u64[g=4]#2",
+      "input": {
+        "args": [
+          "0xF0F0F0F0F0F0F0F0",
+          4
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x00000000",
+          "0xFFFFFFFF"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u32[g=4]#3",
+      "input": {
+        "args": [
+          "0x55555555",
+          "0xAAAAAAAA",
+          4
+        ]
+      },
+      "expected": {
+        "value": "0xA5A5A5A5A5A5A5A5"
+      }
+    },
+    {
+      "name": "Deinterleave.u64[g=4]#3",
+      "input": {
+        "args": [
+          "0xA5A5A5A5A5A5A5A5",
+          4
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x55555555",
+          "0xAAAAAAAA"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u32[g=4]#4",
+      "input": {
+        "args": [
+          "0x62CAC463",
+          "0x2A0EC38A",
+          4
+        ]
+      },
+      "expected": {
+        "value": "0x26A20CEACC3486A3"
+      }
+    },
+    {
+      "name": "Deinterleave.u64[g=4]#4",
+      "input": {
+        "args": [
+          "0x26A20CEACC3486A3",
+          4
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x62CAC463",
+          "0x2A0EC38A"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u32[g=4]#5",
+      "input": {
+        "args": [
+          "0xE993413D",
+          "0x61D0D7AC",
+          4
+        ]
+      },
+      "expected": {
+        "value": "0x6E19D903D471A3CD"
+      }
+    },
+    {
+      "name": "Deinterleave.u64[g=4]#5",
+      "input": {
+        "args": [
+          "0x6E19D903D471A3CD",
+          4
+        ]
+      },
+      "expected": {
+        "value": [
+          "0xE993413D",
+          "0x61D0D7AC"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u32[g=8]#0",
+      "input": {
+        "args": [
+          "0x00000000",
+          "0x00000000",
+          8
+        ]
+      },
+      "expected": {
+        "value": "0x0000000000000000"
+      }
+    },
+    {
+      "name": "Deinterleave.u64[g=8]#0",
+      "input": {
+        "args": [
+          "0x0000000000000000",
+          8
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x00000000",
+          "0x00000000"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u32[g=8]#1",
+      "input": {
+        "args": [
+          "0xFFFFFFFF",
+          "0x00000000",
+          8
+        ]
+      },
+      "expected": {
+        "value": "0x00FF00FF00FF00FF"
+      }
+    },
+    {
+      "name": "Deinterleave.u64[g=8]#1",
+      "input": {
+        "args": [
+          "0x00FF00FF00FF00FF",
+          8
+        ]
+      },
+      "expected": {
+        "value": [
+          "0xFFFFFFFF",
+          "0x00000000"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u32[g=8]#2",
+      "input": {
+        "args": [
+          "0x00000000",
+          "0xFFFFFFFF",
+          8
+        ]
+      },
+      "expected": {
+        "value": "0xFF00FF00FF00FF00"
+      }
+    },
+    {
+      "name": "Deinterleave.u64[g=8]#2",
+      "input": {
+        "args": [
+          "0xFF00FF00FF00FF00",
+          8
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x00000000",
+          "0xFFFFFFFF"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u32[g=8]#3",
+      "input": {
+        "args": [
+          "0x55555555",
+          "0xAAAAAAAA",
+          8
+        ]
+      },
+      "expected": {
+        "value": "0xAA55AA55AA55AA55"
+      }
+    },
+    {
+      "name": "Deinterleave.u64[g=8]#3",
+      "input": {
+        "args": [
+          "0xAA55AA55AA55AA55",
+          8
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x55555555",
+          "0xAAAAAAAA"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u32[g=8]#4",
+      "input": {
+        "args": [
+          "0xF4B550EC",
+          "0xBE9FDA9F",
+          8
+        ]
+      },
+      "expected": {
+        "value": "0xBEF49FB5DA509FEC"
+      }
+    },
+    {
+      "name": "Deinterleave.u64[g=8]#4",
+      "input": {
+        "args": [
+          "0xBEF49FB5DA509FEC",
+          8
+        ]
+      },
+      "expected": {
+        "value": [
+          "0xF4B550EC",
+          "0xBE9FDA9F"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u32[g=8]#5",
+      "input": {
+        "args": [
+          "0x7D2345CA",
+          "0xEEA97FE8",
+          8
+        ]
+      },
+      "expected": {
+        "value": "0xEE7DA9237F45E8CA"
+      }
+    },
+    {
+      "name": "Deinterleave.u64[g=8]#5",
+      "input": {
+        "args": [
+          "0xEE7DA9237F45E8CA",
+          8
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x7D2345CA",
+          "0xEEA97FE8"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u32[g=16]#0",
+      "input": {
+        "args": [
+          "0x00000000",
+          "0x00000000",
+          16
+        ]
+      },
+      "expected": {
+        "value": "0x0000000000000000"
+      }
+    },
+    {
+      "name": "Deinterleave.u64[g=16]#0",
+      "input": {
+        "args": [
+          "0x0000000000000000",
+          16
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x00000000",
+          "0x00000000"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u32[g=16]#1",
+      "input": {
+        "args": [
+          "0xFFFFFFFF",
+          "0x00000000",
+          16
+        ]
+      },
+      "expected": {
+        "value": "0x0000FFFF0000FFFF"
+      }
+    },
+    {
+      "name": "Deinterleave.u64[g=16]#1",
+      "input": {
+        "args": [
+          "0x0000FFFF0000FFFF",
+          16
+        ]
+      },
+      "expected": {
+        "value": [
+          "0xFFFFFFFF",
+          "0x00000000"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u32[g=16]#2",
+      "input": {
+        "args": [
+          "0x00000000",
+          "0xFFFFFFFF",
+          16
+        ]
+      },
+      "expected": {
+        "value": "0xFFFF0000FFFF0000"
+      }
+    },
+    {
+      "name": "Deinterleave.u64[g=16]#2",
+      "input": {
+        "args": [
+          "0xFFFF0000FFFF0000",
+          16
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x00000000",
+          "0xFFFFFFFF"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u32[g=16]#3",
+      "input": {
+        "args": [
+          "0x55555555",
+          "0xAAAAAAAA",
+          16
+        ]
+      },
+      "expected": {
+        "value": "0xAAAA5555AAAA5555"
+      }
+    },
+    {
+      "name": "Deinterleave.u64[g=16]#3",
+      "input": {
+        "args": [
+          "0xAAAA5555AAAA5555",
+          16
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x55555555",
+          "0xAAAAAAAA"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u32[g=16]#4",
+      "input": {
+        "args": [
+          "0xD9CD4EC5",
+          "0xE2953DF8",
+          16
+        ]
+      },
+      "expected": {
+        "value": "0xE295D9CD3DF84EC5"
+      }
+    },
+    {
+      "name": "Deinterleave.u64[g=16]#4",
+      "input": {
+        "args": [
+          "0xE295D9CD3DF84EC5",
+          16
+        ]
+      },
+      "expected": {
+        "value": [
+          "0xD9CD4EC5",
+          "0xE2953DF8"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u32[g=16]#5",
+      "input": {
+        "args": [
+          "0xFE9C625E",
+          "0xAFBFAD51",
+          16
+        ]
+      },
+      "expected": {
+        "value": "0xAFBFFE9CAD51625E"
+      }
+    },
+    {
+      "name": "Deinterleave.u64[g=16]#5",
+      "input": {
+        "args": [
+          "0xAFBFFE9CAD51625E",
+          16
+        ]
+      },
+      "expected": {
+        "value": [
+          "0xFE9C625E",
+          "0xAFBFAD51"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u32[g=32]#0",
+      "input": {
+        "args": [
+          "0x00000000",
+          "0x00000000",
+          32
+        ]
+      },
+      "expected": {
+        "value": "0x0000000000000000"
+      }
+    },
+    {
+      "name": "Deinterleave.u64[g=32]#0",
+      "input": {
+        "args": [
+          "0x0000000000000000",
+          32
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x00000000",
+          "0x00000000"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u32[g=32]#1",
+      "input": {
+        "args": [
+          "0xFFFFFFFF",
+          "0x00000000",
+          32
+        ]
+      },
+      "expected": {
+        "value": "0x00000000FFFFFFFF"
+      }
+    },
+    {
+      "name": "Deinterleave.u64[g=32]#1",
+      "input": {
+        "args": [
+          "0x00000000FFFFFFFF",
+          32
+        ]
+      },
+      "expected": {
+        "value": [
+          "0xFFFFFFFF",
+          "0x00000000"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u32[g=32]#2",
+      "input": {
+        "args": [
+          "0x00000000",
+          "0xFFFFFFFF",
+          32
+        ]
+      },
+      "expected": {
+        "value": "0xFFFFFFFF00000000"
+      }
+    },
+    {
+      "name": "Deinterleave.u64[g=32]#2",
+      "input": {
+        "args": [
+          "0xFFFFFFFF00000000",
+          32
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x00000000",
+          "0xFFFFFFFF"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u32[g=32]#3",
+      "input": {
+        "args": [
+          "0x55555555",
+          "0xAAAAAAAA",
+          32
+        ]
+      },
+      "expected": {
+        "value": "0xAAAAAAAA55555555"
+      }
+    },
+    {
+      "name": "Deinterleave.u64[g=32]#3",
+      "input": {
+        "args": [
+          "0xAAAAAAAA55555555",
+          32
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x55555555",
+          "0xAAAAAAAA"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u32[g=32]#4",
+      "input": {
+        "args": [
+          "0x3D2F06E2",
+          "0x103C86CD",
+          32
+        ]
+      },
+      "expected": {
+        "value": "0x103C86CD3D2F06E2"
+      }
+    },
+    {
+      "name": "Deinterleave.u64[g=32]#4",
+      "input": {
+        "args": [
+          "0x103C86CD3D2F06E2",
+          32
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x3D2F06E2",
+          "0x103C86CD"
+        ]
+      }
+    },
+    {
+      "name": "Interleave.u32[g=32]#5",
+      "input": {
+        "args": [
+          "0x22D8F642",
+          "0xF723EFB2",
+          32
+        ]
+      },
+      "expected": {
+        "value": "0xF723EFB222D8F642"
+      }
+    },
+    {
+      "name": "Deinterleave.u64[g=32]#5",
+      "input": {
+        "args": [
+          "0xF723EFB222D8F642",
+          32
+        ]
+      },
+      "expected": {
+        "value": [
+          "0x22D8F642",
+          "0xF723EFB2"
+        ]
+      }
+    }
+  ]
+}

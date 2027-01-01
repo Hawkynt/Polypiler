@@ -1,0 +1,110 @@
+PerlDocument(Line: 1, Program: Unit(main), Statements: [
+  PerlPackage(Line: 1, Name: "Vault", Package: "main")
+  PerlUse(Line: 2, Module: "strict", Package: "Vault")
+  PerlUse(Line: 3, Module: "warnings", Package: "Vault")
+  PerlUse(Imports: PerlWords(Line: 4, Words: [
+    "refaddr"]), Line: 4, Module: "Scalar::Util", Package: "Vault")
+  PerlExpressionStatement(Expression: PerlDeclaration(Line: 6, Variables: [
+    PerlVariable(Lexical: Lexical(My %_secret Unit(main) slot:0 Vault), Line: 6, Name: "_secret", Sigil: %)]), Line: 6, Package: "Vault")
+  PerlExpressionStatement(Expression: PerlDeclaration(Line: 7, Variables: [
+    PerlVariable(Lexical: Lexical(My %label Unit(main) slot:1 Vault), Line: 7, Name: "label", Sigil: %)]), Line: 7, Package: "Vault")
+  PerlSubDeclaration(Line: 9, Name: "Vault::new", Package: "Vault", Sub: PerlSub(Body: PerlBlock(Line: 9, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 10, Operator: "=", Target: PerlDeclaration(Line: 10, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $class Unit(Vault::new) slot:0 Vault), Line: 10, Name: "class", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $secret Unit(Vault::new) slot:1 Vault), Line: 10, Name: "secret", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $label Unit(Vault::new) slot:2 Vault), Line: 10, Name: "label", Sigil: $)]), Value: PerlVariable(Line: 10, Name: "_", Sigil: @)), Line: 10, Package: "Vault")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 11, Operator: "=", Target: PerlDeclaration(Line: 11, Variables: [
+      PerlVariable(Lexical: Lexical(My $self Unit(Vault::new) slot:3 Vault), Line: 11, Name: "self", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlUnary(Line: 11, Operand: PerlList(Items: [
+        PerlDeclaration(Line: 11, Variables: [
+          PerlVariable(Lexical: Lexical(My $o Unit(Vault::new) slot:4 Vault), Line: 11, Name: "o", Sigil: $)])], Line: 11, Parenthesized: true), Operator: "\\")
+      PerlVariable(Lexical: Lexical(My $class Unit(Vault::new) slot:0 Vault), Line: 11, Name: "class", Sigil: $)], Builtin: true, Line: 11, Name: "bless")), Line: 11, Package: "Vault")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 12, Operator: "=", Target: PerlElement(Aggregate: PerlVariable(Lexical: Lexical(My %_secret Unit(main) slot:0 Vault), Line: 12, Name: "_secret", Sigil: %), Hash: true, Index: PerlCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My $self Unit(Vault::new) slot:3 Vault), Line: 12, Name: "self", Sigil: $)], Line: 12, Name: "refaddr", Parenthesized: true), Line: 12), Value: PerlVariable(Lexical: Lexical(My $secret Unit(Vault::new) slot:1 Vault), Line: 12, Name: "secret", Sigil: $)), Line: 12, Package: "Vault")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 13, Operator: "=", Target: PerlElement(Aggregate: PerlVariable(Lexical: Lexical(My %label Unit(main) slot:1 Vault), Line: 13, Name: "label", Sigil: %), Hash: true, Index: PerlCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My $self Unit(Vault::new) slot:3 Vault), Line: 13, Name: "self", Sigil: $)], Line: 13, Name: "refaddr", Parenthesized: true), Line: 13), Value: PerlVariable(Lexical: Lexical(My $label Unit(Vault::new) slot:2 Vault), Line: 13, Name: "label", Sigil: $)), Line: 13, Package: "Vault")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 14, Value: PerlVariable(Lexical: Lexical(My $self Unit(Vault::new) slot:3 Vault), Line: 14, Name: "self", Sigil: $)), Line: 14, Package: "Vault")]), Line: 9, Unit: Unit(Vault::new)))
+  PerlSubDeclaration(Line: 16, Name: "Vault::reveal", Package: "Vault", Sub: PerlSub(Body: PerlBlock(Line: 16, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 17, Operator: "=", Target: PerlDeclaration(Line: 17, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $self Unit(Vault::reveal) slot:0 Vault), Line: 17, Name: "self", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $mult Unit(Vault::reveal) slot:1 Vault), Line: 17, Name: "mult", Sigil: $)]), Value: PerlVariable(Line: 17, Name: "_", Sigil: @)), Line: 17, Package: "Vault")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 18, Value: PerlBinary(Left: PerlElement(Aggregate: PerlVariable(Lexical: Lexical(My %_secret Unit(main) slot:0 Vault), Line: 18, Name: "_secret", Sigil: %), Hash: true, Index: PerlCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My $self Unit(Vault::reveal) slot:0 Vault), Line: 18, Name: "self", Sigil: $)], Line: 18, Name: "refaddr", Parenthesized: true), Line: 18), Line: 18, Operator: "*", Right: PerlVariable(Lexical: Lexical(My $mult Unit(Vault::reveal) slot:1 Vault), Line: 18, Name: "mult", Sigil: $))), Line: 18, Package: "Vault")]), Line: 16, Unit: Unit(Vault::reveal)))
+  PerlSubDeclaration(Line: 20, Name: "Vault::set_secret", Package: "Vault", Sub: PerlSub(Body: PerlBlock(Line: 20, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 21, Operator: "=", Target: PerlDeclaration(Line: 21, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $self Unit(Vault::set_secret) slot:0 Vault), Line: 21, Name: "self", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $v Unit(Vault::set_secret) slot:1 Vault), Line: 21, Name: "v", Sigil: $)]), Value: PerlVariable(Line: 21, Name: "_", Sigil: @)), Line: 21, Package: "Vault")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 22, Operator: "=", Target: PerlElement(Aggregate: PerlVariable(Lexical: Lexical(My %_secret Unit(main) slot:0 Vault), Line: 22, Name: "_secret", Sigil: %), Hash: true, Index: PerlCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My $self Unit(Vault::set_secret) slot:0 Vault), Line: 22, Name: "self", Sigil: $)], Line: 22, Name: "refaddr", Parenthesized: true), Line: 22), Value: PerlVariable(Lexical: Lexical(My $v Unit(Vault::set_secret) slot:1 Vault), Line: 22, Name: "v", Sigil: $)), Line: 22, Package: "Vault")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 23), Line: 23, Package: "Vault")]), Line: 20, Unit: Unit(Vault::set_secret)))
+  PerlSubDeclaration(Line: 25, Name: "Vault::DESTROY", Package: "Vault", Sub: PerlSub(Body: PerlBlock(Line: 25, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 26, Operator: "=", Target: PerlDeclaration(Line: 26, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $self Unit(Vault::DESTROY) slot:0 Vault), Line: 26, Name: "self", Sigil: $)]), Value: PerlVariable(Line: 26, Name: "_", Sigil: @)), Line: 26, Package: "Vault")
+    PerlExpressionStatement(Expression: PerlCall(Arguments: [
+      PerlElement(Aggregate: PerlVariable(Lexical: Lexical(My %_secret Unit(main) slot:0 Vault), Line: 27, Name: "_secret", Sigil: %), Hash: true, Index: PerlCall(Arguments: [
+        PerlVariable(Lexical: Lexical(My $self Unit(Vault::DESTROY) slot:0 Vault), Line: 27, Name: "self", Sigil: $)], Line: 27, Name: "refaddr", Parenthesized: true), Line: 27)], Builtin: true, Line: 27, Name: "delete"), Line: 27, Package: "Vault")
+    PerlExpressionStatement(Expression: PerlCall(Arguments: [
+      PerlElement(Aggregate: PerlVariable(Lexical: Lexical(My %label Unit(main) slot:1 Vault), Line: 28, Name: "label", Sigil: %), Hash: true, Index: PerlCall(Arguments: [
+        PerlVariable(Lexical: Lexical(My $self Unit(Vault::DESTROY) slot:0 Vault), Line: 28, Name: "self", Sigil: $)], Line: 28, Name: "refaddr", Parenthesized: true), Line: 28)], Builtin: true, Line: 28, Name: "delete"), Line: 28, Package: "Vault")]), Line: 25, Unit: Unit(Vault::DESTROY)))
+  PerlPackage(Line: 31, Name: "main", Package: "Vault")
+  PerlSubDeclaration(Line: 32, Name: "main::test_vault", Package: "main", Sub: PerlSub(Body: PerlBlock(Line: 32, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 33, Operator: "=", Target: PerlDeclaration(Line: 33, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $v Unit(main::test_vault) slot:0 main), Line: 33, Name: "v", Sigil: $)]), Value: PerlVariable(Line: 33, Name: "_", Sigil: @)), Line: 33, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 34, Operator: "=", Target: PerlDeclaration(Line: 34, Variables: [
+      PerlVariable(Lexical: Lexical(My $box Unit(main::test_vault) slot:1 main), Line: 34, Name: "box", Sigil: $)]), Value: PerlMethodCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My $v Unit(main::test_vault) slot:0 main), Line: 34, Name: "v", Sigil: $)
+      PerlNumber(Line: 34, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64()))], Invocant: PerlString(Bareword: true, Line: 34, Value: "Vault"), Line: 34, Name: "new", Parenthesized: true)), Line: 34, Package: "main")
+    PerlExpressionStatement(Expression: PerlMethodCall(Arguments: [
+      PerlBinary(Left: PerlVariable(Lexical: Lexical(My $v Unit(main::test_vault) slot:0 main), Line: 35, Name: "v", Sigil: $), Line: 35, Operator: "+", Right: PerlNumber(Line: 35, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64())))], Invocant: PerlVariable(Lexical: Lexical(My $box Unit(main::test_vault) slot:1 main), Line: 35, Name: "box", Sigil: $), Line: 35, Name: "set_secret", Parenthesized: true), Line: 35, Package: "main")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 36, Value: PerlMethodCall(Arguments: [
+      PerlNumber(Line: 36, Value: PerlNumeric(Bits: 2, Double: 2, Integer: 2, IsIntegral: true, Unsigned: UInt64()))], Invocant: PerlVariable(Lexical: Lexical(My $box Unit(main::test_vault) slot:1 main), Line: 36, Name: "box", Sigil: $), Line: 36, Name: "reveal", Parenthesized: true)), Line: 36, Package: "main")]), Line: 32, Unit: Unit(main::test_vault)))
+  PerlExpressionStatement(Expression: PerlNumber(Line: 38, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64())), Line: 38, Package: "main")], Subs: [
+  PerlSubDeclaration(Line: 9, Name: "Vault::new", Package: "Vault", Sub: PerlSub(Body: PerlBlock(Line: 9, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 10, Operator: "=", Target: PerlDeclaration(Line: 10, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $class Unit(Vault::new) slot:0 Vault), Line: 10, Name: "class", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $secret Unit(Vault::new) slot:1 Vault), Line: 10, Name: "secret", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $label Unit(Vault::new) slot:2 Vault), Line: 10, Name: "label", Sigil: $)]), Value: PerlVariable(Line: 10, Name: "_", Sigil: @)), Line: 10, Package: "Vault")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 11, Operator: "=", Target: PerlDeclaration(Line: 11, Variables: [
+      PerlVariable(Lexical: Lexical(My $self Unit(Vault::new) slot:3 Vault), Line: 11, Name: "self", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlUnary(Line: 11, Operand: PerlList(Items: [
+        PerlDeclaration(Line: 11, Variables: [
+          PerlVariable(Lexical: Lexical(My $o Unit(Vault::new) slot:4 Vault), Line: 11, Name: "o", Sigil: $)])], Line: 11, Parenthesized: true), Operator: "\\")
+      PerlVariable(Lexical: Lexical(My $class Unit(Vault::new) slot:0 Vault), Line: 11, Name: "class", Sigil: $)], Builtin: true, Line: 11, Name: "bless")), Line: 11, Package: "Vault")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 12, Operator: "=", Target: PerlElement(Aggregate: PerlVariable(Lexical: Lexical(My %_secret Unit(main) slot:0 Vault), Line: 12, Name: "_secret", Sigil: %), Hash: true, Index: PerlCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My $self Unit(Vault::new) slot:3 Vault), Line: 12, Name: "self", Sigil: $)], Line: 12, Name: "refaddr", Parenthesized: true), Line: 12), Value: PerlVariable(Lexical: Lexical(My $secret Unit(Vault::new) slot:1 Vault), Line: 12, Name: "secret", Sigil: $)), Line: 12, Package: "Vault")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 13, Operator: "=", Target: PerlElement(Aggregate: PerlVariable(Lexical: Lexical(My %label Unit(main) slot:1 Vault), Line: 13, Name: "label", Sigil: %), Hash: true, Index: PerlCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My $self Unit(Vault::new) slot:3 Vault), Line: 13, Name: "self", Sigil: $)], Line: 13, Name: "refaddr", Parenthesized: true), Line: 13), Value: PerlVariable(Lexical: Lexical(My $label Unit(Vault::new) slot:2 Vault), Line: 13, Name: "label", Sigil: $)), Line: 13, Package: "Vault")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 14, Value: PerlVariable(Lexical: Lexical(My $self Unit(Vault::new) slot:3 Vault), Line: 14, Name: "self", Sigil: $)), Line: 14, Package: "Vault")]), Line: 9, Unit: Unit(Vault::new)))
+  PerlSubDeclaration(Line: 16, Name: "Vault::reveal", Package: "Vault", Sub: PerlSub(Body: PerlBlock(Line: 16, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 17, Operator: "=", Target: PerlDeclaration(Line: 17, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $self Unit(Vault::reveal) slot:0 Vault), Line: 17, Name: "self", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $mult Unit(Vault::reveal) slot:1 Vault), Line: 17, Name: "mult", Sigil: $)]), Value: PerlVariable(Line: 17, Name: "_", Sigil: @)), Line: 17, Package: "Vault")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 18, Value: PerlBinary(Left: PerlElement(Aggregate: PerlVariable(Lexical: Lexical(My %_secret Unit(main) slot:0 Vault), Line: 18, Name: "_secret", Sigil: %), Hash: true, Index: PerlCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My $self Unit(Vault::reveal) slot:0 Vault), Line: 18, Name: "self", Sigil: $)], Line: 18, Name: "refaddr", Parenthesized: true), Line: 18), Line: 18, Operator: "*", Right: PerlVariable(Lexical: Lexical(My $mult Unit(Vault::reveal) slot:1 Vault), Line: 18, Name: "mult", Sigil: $))), Line: 18, Package: "Vault")]), Line: 16, Unit: Unit(Vault::reveal)))
+  PerlSubDeclaration(Line: 20, Name: "Vault::set_secret", Package: "Vault", Sub: PerlSub(Body: PerlBlock(Line: 20, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 21, Operator: "=", Target: PerlDeclaration(Line: 21, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $self Unit(Vault::set_secret) slot:0 Vault), Line: 21, Name: "self", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $v Unit(Vault::set_secret) slot:1 Vault), Line: 21, Name: "v", Sigil: $)]), Value: PerlVariable(Line: 21, Name: "_", Sigil: @)), Line: 21, Package: "Vault")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 22, Operator: "=", Target: PerlElement(Aggregate: PerlVariable(Lexical: Lexical(My %_secret Unit(main) slot:0 Vault), Line: 22, Name: "_secret", Sigil: %), Hash: true, Index: PerlCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My $self Unit(Vault::set_secret) slot:0 Vault), Line: 22, Name: "self", Sigil: $)], Line: 22, Name: "refaddr", Parenthesized: true), Line: 22), Value: PerlVariable(Lexical: Lexical(My $v Unit(Vault::set_secret) slot:1 Vault), Line: 22, Name: "v", Sigil: $)), Line: 22, Package: "Vault")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 23), Line: 23, Package: "Vault")]), Line: 20, Unit: Unit(Vault::set_secret)))
+  PerlSubDeclaration(Line: 25, Name: "Vault::DESTROY", Package: "Vault", Sub: PerlSub(Body: PerlBlock(Line: 25, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 26, Operator: "=", Target: PerlDeclaration(Line: 26, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $self Unit(Vault::DESTROY) slot:0 Vault), Line: 26, Name: "self", Sigil: $)]), Value: PerlVariable(Line: 26, Name: "_", Sigil: @)), Line: 26, Package: "Vault")
+    PerlExpressionStatement(Expression: PerlCall(Arguments: [
+      PerlElement(Aggregate: PerlVariable(Lexical: Lexical(My %_secret Unit(main) slot:0 Vault), Line: 27, Name: "_secret", Sigil: %), Hash: true, Index: PerlCall(Arguments: [
+        PerlVariable(Lexical: Lexical(My $self Unit(Vault::DESTROY) slot:0 Vault), Line: 27, Name: "self", Sigil: $)], Line: 27, Name: "refaddr", Parenthesized: true), Line: 27)], Builtin: true, Line: 27, Name: "delete"), Line: 27, Package: "Vault")
+    PerlExpressionStatement(Expression: PerlCall(Arguments: [
+      PerlElement(Aggregate: PerlVariable(Lexical: Lexical(My %label Unit(main) slot:1 Vault), Line: 28, Name: "label", Sigil: %), Hash: true, Index: PerlCall(Arguments: [
+        PerlVariable(Lexical: Lexical(My $self Unit(Vault::DESTROY) slot:0 Vault), Line: 28, Name: "self", Sigil: $)], Line: 28, Name: "refaddr", Parenthesized: true), Line: 28)], Builtin: true, Line: 28, Name: "delete"), Line: 28, Package: "Vault")]), Line: 25, Unit: Unit(Vault::DESTROY)))
+  PerlSubDeclaration(Line: 32, Name: "main::test_vault", Package: "main", Sub: PerlSub(Body: PerlBlock(Line: 32, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 33, Operator: "=", Target: PerlDeclaration(Line: 33, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $v Unit(main::test_vault) slot:0 main), Line: 33, Name: "v", Sigil: $)]), Value: PerlVariable(Line: 33, Name: "_", Sigil: @)), Line: 33, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 34, Operator: "=", Target: PerlDeclaration(Line: 34, Variables: [
+      PerlVariable(Lexical: Lexical(My $box Unit(main::test_vault) slot:1 main), Line: 34, Name: "box", Sigil: $)]), Value: PerlMethodCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My $v Unit(main::test_vault) slot:0 main), Line: 34, Name: "v", Sigil: $)
+      PerlNumber(Line: 34, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64()))], Invocant: PerlString(Bareword: true, Line: 34, Value: "Vault"), Line: 34, Name: "new", Parenthesized: true)), Line: 34, Package: "main")
+    PerlExpressionStatement(Expression: PerlMethodCall(Arguments: [
+      PerlBinary(Left: PerlVariable(Lexical: Lexical(My $v Unit(main::test_vault) slot:0 main), Line: 35, Name: "v", Sigil: $), Line: 35, Operator: "+", Right: PerlNumber(Line: 35, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64())))], Invocant: PerlVariable(Lexical: Lexical(My $box Unit(main::test_vault) slot:1 main), Line: 35, Name: "box", Sigil: $), Line: 35, Name: "set_secret", Parenthesized: true), Line: 35, Package: "main")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 36, Value: PerlMethodCall(Arguments: [
+      PerlNumber(Line: 36, Value: PerlNumeric(Bits: 2, Double: 2, Integer: 2, IsIntegral: true, Unsigned: UInt64()))], Invocant: PerlVariable(Lexical: Lexical(My $box Unit(main::test_vault) slot:1 main), Line: 36, Name: "box", Sigil: $), Line: 36, Name: "reveal", Parenthesized: true)), Line: 36, Package: "main")]), Line: 32, Unit: Unit(main::test_vault)))])

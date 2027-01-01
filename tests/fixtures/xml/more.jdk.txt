@@ -1,0 +1,47 @@
+# What the JDK's parser reads from the bytes of a text (#2746): the output of the program below, compiled by
+# kotlinc-jvm 2.4.21 and run on OpenJDK 27. XmlRuntimeTests reads every line after the program.
+#
+# import java.io.StringReader
+# import javax.xml.parsers.DocumentBuilderFactory
+# import org.xml.sax.InputSource
+# fun show(text: String): String = text.map { if (it.code < 32 || it.code > 126) "\\u%04x".format(it.code) else it.toString() }.joinToString("")
+# fun attempt(f: () -> String): String = try { f() } catch (e: Exception) { e.javaClass.name }
+# fun main() {
+#   val factory = DocumentBuilderFactory.newInstance()
+#   factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+#   val b1 = factory.newDocumentBuilder(); b1.setErrorHandler(null)
+#   println("doctype " + attempt { b1.parse(InputSource(StringReader("<!DOCTYPE m><m/>"))).documentElement.tagName })
+#   println("nodoctype " + attempt { b1.parse(InputSource(StringReader("<m/>"))).documentElement.tagName })
+#   factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", false)
+#   val b2 = factory.newDocumentBuilder(); b2.setErrorHandler(null)
+#   println("cleared " + attempt { b2.parse(InputSource(StringReader("<!DOCTYPE m><m/>"))).documentElement.tagName })
+#   val b = DocumentBuilderFactory.newInstance().newDocumentBuilder(); b.setErrorHandler(null)
+#   for (d in listOf("foo", "UTF-16", "windows-1252", "ISO-8859-1"))
+#     println("reader $d " + attempt { show(b.parse(InputSource(StringReader("<?xml version=\"1.0\" encoding=\"$d\"?><m>\u00e9</m>"))).documentElement.textContent) })
+#   for (c in listOf(Charsets.UTF_8, Charsets.UTF_16, Charsets.UTF_16LE, Charsets.ISO_8859_1, Charsets.US_ASCII))
+#     println("surrogate ${c.name()} " + attempt { show(b.parse("<m>a\uD800b</m>".byteInputStream(c)).documentElement.textContent) })
+#   for (d in listOf("utf-16le", "Utf-16", "iso-8859-1", "us-ascii", "UTF8", "latin1", "ASCII"))
+#     println("case $d " + attempt { show(b.parse("<?xml version=\"1.0\" encoding=\"$d\"?><m>a</m>".byteInputStream(if (d.lowercase().startsWith("utf-16")) Charsets.UTF_16LE else Charsets.UTF_8)).documentElement.textContent) })
+#   println("odd " + attempt { show(b.parse(byteArrayOf(0x3C, 0, 0x3F, 0, 0x78).inputStream()).documentElement.textContent) })
+# }
+
+doctype org.xml.sax.SAXParseException
+nodoctype m
+cleared m
+reader foo \u00e9
+reader UTF-16 \u00e9
+reader windows-1252 \u00e9
+reader ISO-8859-1 \u00e9
+surrogate UTF-8 a?b
+surrogate UTF-16 a\ufffdb
+surrogate UTF-16LE org.xml.sax.SAXParseException
+surrogate ISO-8859-1 a?b
+surrogate US-ASCII a?b
+case utf-16le a
+case Utf-16 a
+case iso-8859-1 a
+case us-ascii a
+case UTF8 a
+case latin1 a
+case ASCII a
+odd org.xml.sax.SAXParseException

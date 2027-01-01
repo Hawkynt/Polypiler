@@ -1,0 +1,50 @@
+fn Run() : i32
+  var i32 batchErrorLevel = 0:i32
+  var i32 v0 = 0:i32
+  var i32 t0 = 0:i32
+  var i32 t1 = 0:i32
+  var i32 s1_v0 = 0:i32
+  do
+    v0 = 3:i32
+    s1_v0 = v0
+    batchErrorLevel = 0:i32
+    v0 = 17:i32
+    batchErrorLevel = 7:i32
+    t0 = v0
+    v0 = t0
+    v0 = s1_v0
+    if (batchErrorLevel NotEqual 7:i32)
+      break
+    else
+      if (v0 NotEqual 3:i32)
+        break
+      else
+        s1_v0 = v0
+        batchErrorLevel = 0:i32
+        v0 = 42:i32
+        batchErrorLevel = 7:i32
+        t1 = v0
+        v0 = s1_v0
+        v0 = t1
+        if (batchErrorLevel NotEqual 7:i32)
+          break
+        else
+          if (v0 NotEqual 42:i32)
+            break
+          else
+            s1_v0 = v0
+            batchErrorLevel = 0:i32
+            v0 = 19:i32
+            batchErrorLevel = -3:i32
+            v0 = s1_v0
+            if (batchErrorLevel NotEqual -3:i32)
+              break
+            else
+              if (v0 NotEqual 42:i32)
+                break
+              else
+                batchErrorLevel = v0
+                return batchErrorLevel
+  while 0:bool
+  batchErrorLevel = 99:i32
+  return batchErrorLevel

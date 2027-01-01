@@ -1,0 +1,3 @@
+# A matrix without entries (#30): ci audit reports PLY0026, 'matrix is empty'.
+schema: 1
+entries: []

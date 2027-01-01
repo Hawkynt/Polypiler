@@ -1,0 +1,6 @@
+' Add16%: 16-bit addition; without -EO the sum wraps, so 32767 + 1 is -32768.
+DECLARE FUNCTION Add16%(BYVAL a AS INTEGER, BYVAL b AS INTEGER)
+
+FUNCTION Add16%(BYVAL a AS INTEGER, BYVAL b AS INTEGER)
+  Add16% = a + b
+END FUNCTION

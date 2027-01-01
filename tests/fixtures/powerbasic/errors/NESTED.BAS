@@ -1,0 +1,17 @@
+DECLARE SUB Inner()
+ON ERROR GOTO Outer
+Inner
+PRINT "main"; ERR
+END
+Outer:
+PRINT "outer"; ERR
+RESUME NEXT
+SUB Inner
+  ON ERROR GOTO LocalH
+  ERROR 21
+  PRINT "inner"; ERR
+  EXIT SUB
+LocalH:
+  PRINT "local"; ERR
+  RESUME NEXT
+END SUB

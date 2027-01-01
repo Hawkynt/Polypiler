@@ -1,0 +1,25 @@
+(CompilationUnit 1:1
+  (Class 1:1 "ParLocalSealed"
+    (Modifiers 1:1)
+    (Body 1:22
+      (Method 2:8 "f"
+        (Modifiers 2:3)
+        (PrimitiveType 2:3 "void")
+        (Parameters 2:9)
+        (Block 2:12
+          (Interface 3:30 "I"
+            (Modifiers 3:5
+              (Modifier 3:5 "final")
+              (Modifier 3:11 "sealed")
+              (Annotation 3:18 "Deprecated")
+            )
+            (Permits 3:42
+              (ClassType 3:50 "C")
+            )
+            (Body 3:52)
+          )
+        )
+      )
+    )
+  )
+)

@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "commit": "7f77d18e3c9a4f0b1e2d3c4b5a69788766554433",
+  "targets": [
+    {
+      "id": "demo.arithmetic.sum32",
+      "variant": null,
+      "language": "javascript",
+      "profile": "node-es2022",
+      "sourceLanguage": "csharp",
+      "sourceProfile": "net10",
+      "state": "verified",
+      "evidence": "gates/catalog.demo.arithmetic.sum32/csharp.net10-javascript.node-es2022.json"
+    }
+  ]
+}

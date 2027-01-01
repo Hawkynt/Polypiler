@@ -1,0 +1,110 @@
+# O0015 — Remove bounds checks proven redundant and attach a reusable bounds proof
+
+<!-- status: planned -->
+> **Status: planned.** Not implemented yet — tracked in [#502](https://github.com/Hawkynt/Polypiler/issues/502). Once implemented it is switched off with `--disable-opt O0015`.
+
+The C++ backend has a part of it of its own ([#4128](https://github.com/Hawkynt/Polypiler/issues/4128),
+[#4522](https://github.com/Hawkynt/Polypiler/issues/4522),
+[#4589](https://github.com/Hawkynt/Polypiler/issues/4589),
+[#4692](https://github.com/Hawkynt/Polypiler/issues/4692)), described in [C++](#c).
+
+## What it does
+
+Safe source languages check every index; C targets and assembly check none. Translating C# to C must not
+lose the checks that can fail, and translating C to C# must not gain a check per byte where the loop bound
+already proves safety. PRD §6.3 makes this the first proof-driven optimization scenario: the optimized IR
+"carries a reusable bounds proof", the backend "may emit unchecked pointer/array accesses where legal", and
+an unknown call that may shorten the collection invalidates the facts.
+
+## Example
+
+### Before
+
+```
+// guard already executed: %g = ICmp.ule.u32 %n, Length(%dst); Br %g, loop, fail      (and %n = Length(%src))
+loop:
+  %i = Phi.u32 [pre: 0], [loop: %i2]
+  %v = Load.u8[bounds] %src, %i
+  Store.u8[bounds] %dst, %i, %v
+  %i2 = Add.u32[wrap] %i, 1
+  %c = ICmp.ult.u32 %i2, %n
+  Br %c, loop, exit
+```
+
+### After
+
+```
+loop:
+  %v = Load.u8[inbounds #1] %src, %i        // #1: 0 <= %i < %n = Length(%src)
+  Store.u8[inbounds #2] %dst, %i, %v        // #2: 0 <= %i < %n <= Length(%dst)
+```
+
+## C++
+
+`CppListStores` walks every function once and tells of each element whether `i < length` holds: by a condition, also against a
+variable that was given the length or the smaller of two, by an access in an earlier statement, and by the length the container was made with.
+`CppProvenRanges` tells whether `0 <= i`, unless a comparison without a sign or the earlier access says so. Where both hold,
+the element is a subscript of its `std::vector`, which g++ can read several at a time; anywhere else it is `ply_at`, which throws.
+
+```cpp
+// before
+for (std::int32_t i = 0; i < static_cast<std::int32_t>(a.size()); ++i) {
+  ply_at(r, i) = static_cast<std::uint8_t>(ply_at(a, i) ^ ply_at(b, i));
+}
+// after
+for (std::int32_t i = 0; i < static_cast<std::int32_t>(a.size()); ++i) {
+  r[i] = static_cast<std::uint8_t>(a[i] ^ ply_at(b, i));
+}
+```
+
+An array keeps its length, so only a write of the variable, field or global that holds it ends what is known; a list loses it where one of its type
+may get shorter as well. A view, `std::span`, has one length until its variable is given another view, and a table of the module has one
+whatever runs. The order of the operands of C++ is open: of `a[n] * a[n]` both keep the test. So does `i <= a.Length`,
+an index only known to be below the length, `if (n < a.Length) a[n]`, and `a[i + 1]` below `i < a.Length`.
+A test of `(int)n` with an `n` of 64 bits tells of its low 32 bits alone: the subscript stays `a[static_cast<std::int32_t>(n)]`, unless
+the range of `n` is known to fit.
+The check of a number read from bytes counts for each of them: behind `ply_load_endian<std::uint32_t, true>(a, n)` the elements `a[n]` to
+`a[n + 3]` are subscripts ([#4714](https://github.com/Hawkynt/Polypiler/issues/4714)).
+
+A number read or written at the start of a part of a buffer is read at the offset of the part, so that one check is left of two:
+
+```
+ReadUInt32LittleEndian(data[pos..])     ply_load_endian<std::uint32_t, true>(ply_view_slice(data, pos), 0)     before
+                                        ply_load_endian<std::uint32_t, true>(data, pos)                        after
+```
+
+The check that is left finds every offset the other one does, with the same exception. A part with a length counts where that is the
+length of the number, `data[8..12]`: a longer one may not fit where the number does. A write keeps its part where the value may trap or
+write, as the part is checked before the value is computed. `--disable-opt O0015` switches this part off.
+
+## When it applies
+
+At the access, [#88](https://github.com/Hawkynt/Polypiler/issues/88) must prove `0 ≤ index` and `index < Length(array)` for the index *value as
+used* — after any wrapping arithmetic — where `Length(array)` is the length at the access. Length stability:
+between the point where the length relation was established and the access there is no instruction that may
+change the array's length or replace the array: fixed-length arrays are always stable; resizable collections
+are invalidated by any call or store whose effect set ([#114](https://github.com/Hawkynt/Polypiler/issues/114)) may write the collection header,
+including unknown calls when the collection has escaped ([#82](https://github.com/Hawkynt/Polypiler/issues/82)). Index arithmetic must be shown not
+to wrap: `i + 1 < n` proves `i + 1` in range only if `i + 1` did not overflow. Signed indices need the lower
+bound explicitly. An answer of `Unknown` keeps the check.
+
+## How it is proven
+
+`range-facts+smt-bitvector`: each `BoundsProof` lists the facts used (with their defining instructions) and is discharged by [#71](https://github.com/Hawkynt/Polypiler/issues/71) with a work budget; out of work the check stays (a `not applied (proof)` remark with the detail `proof work limit`).
+
+## When it must not fire
+
+- `for (i = 0; i <= n; i++) a[i]` with `n = Length(a)`: the last iteration is out of range.
+- `a[i + 1]` inside `for (i = 0; i < n; i++)`: `i + 1` reaches `n`.
+- A call to an unknown function inside the loop may shorten a list that has escaped (PRD §6.3).
+- `u32` index arithmetic `a[i * 4]` with `i` up to 2^30: `i * 4` wraps to 0 — in range by accident for some values, out of range for others; the fact must be about the wrapped value.
+- A signed index proven `< n` but possibly negative.
+- `n ≤ Length(src)` proven, but the access is to `dst`.
+
+## Switching it off
+
+`--disable-opt O0015`; active at `--opt balanced`, `speed`, `size` and `memory`, off at `--opt none`.
+
+## Interactions with other passes
+
+runs in phase `optimize` after [#508](https://github.com/Hawkynt/Polypiler/issues/508) (hoisted lengths), [#160](https://github.com/Hawkynt/Polypiler/issues/160) (which calls can resize) and range analysis; enables [#510](https://github.com/Hawkynt/Polypiler/issues/510), [#511](https://github.com/Hawkynt/Polypiler/issues/511) and [#513](https://github.com/Hawkynt/Polypiler/issues/513), which require trap-free loop bodies, and unchecked emission in the backends.

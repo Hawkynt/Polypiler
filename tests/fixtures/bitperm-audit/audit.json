@@ -1,0 +1,425 @@
+{
+  "page": {
+    "repository": "Hawkynt/Hawkynt.github.io",
+    "commit": "b3a8a8e92cbca83475986391c3cac56f0b185d29",
+    "path": "BitPerm/index.html"
+  },
+  "executed": 51,
+  "classes": {
+    "asserting": "at least one assertion depends on a computed value",
+    "vacuous": "every assertion is constant: no input can make the body throw",
+    "misnamed": "asserting, but the name states the opposite of what is asserted"
+  },
+  "tests": [
+    {
+      "index": 1,
+      "name": "shl.canRoute: bit 0->4 should be possible",
+      "section": "Basic Operations",
+      "sourceLine": 880,
+      "class": "asserting",
+      "assertion": "assert(BUILDING_BLOCKS.shl.canRoute(0, 4, 8), 'shl should route 0->4');"
+    },
+    {
+      "index": 2,
+      "name": "shl.canRoute: bit 4->0 should NOT be possible",
+      "section": "Basic Operations",
+      "sourceLine": 884,
+      "class": "asserting",
+      "assertion": "assert(!BUILDING_BLOCKS.shl.canRoute(4, 0, 8), 'shl cannot route right');"
+    },
+    {
+      "index": 3,
+      "name": "shl.apply: mask 0x0F << 4 = 0xF0",
+      "section": "Basic Operations",
+      "sourceLine": 888,
+      "class": "asserting",
+      "assertion": "assertEq(BUILDING_BLOCKS.shl.apply(0x0Fn, 8, 4), 0xF0n);"
+    },
+    {
+      "index": 4,
+      "name": "shr.apply: mask 0xF0 >> 4 = 0x0F",
+      "section": "Basic Operations",
+      "sourceLine": 892,
+      "class": "asserting",
+      "assertion": "assertEq(BUILDING_BLOCKS.shr.apply(0xF0n, 8, 4), 0x0Fn);"
+    },
+    {
+      "index": 5,
+      "name": "rol.apply: 0x81 rol 1 in 8-bit = 0x03",
+      "section": "Basic Operations",
+      "sourceLine": 896,
+      "class": "asserting",
+      "assertion": "assertEq(BUILDING_BLOCKS.rol.apply(0x81n, 8, 1), 0x03n);"
+    },
+    {
+      "index": 6,
+      "name": "ror.apply: 0x03 ror 1 in 8-bit = 0x81",
+      "section": "Basic Operations",
+      "sourceLine": 900,
+      "class": "asserting",
+      "assertion": "assertEq(BUILDING_BLOCKS.ror.apply(0x03n, 8, 1), 0x81n);"
+    },
+    {
+      "index": 7,
+      "name": "shl: tracks bit movement correctly (no side effects)",
+      "section": "Bit Movement Tracking",
+      "sourceLine": 909,
+      "class": "asserting",
+      "assertion": "assertEq(analysis.movements.length, 3, 'Should have 3 movements');"
+    },
+    {
+      "index": 8,
+      "name": "shl: bits shifted out are lost (no wrap)",
+      "section": "Bit Movement Tracking",
+      "sourceLine": 919,
+      "class": "asserting",
+      "assertion": "assertEq(analysis.movements.length, 0, 'Bit 7 shifted out should be lost');"
+    },
+    {
+      "index": 9,
+      "name": "rol: tracks wrap-around correctly",
+      "section": "Bit Movement Tracking",
+      "sourceLine": 925,
+      "class": "asserting",
+      "assertion": "assertEq(analysis.movements.length, 1, 'Should have 1 movement');"
+    },
+    {
+      "index": 10,
+      "name": "rol: all bits move together (side effects expected)",
+      "section": "Bit Movement Tracking",
+      "sourceLine": 932,
+      "class": "asserting",
+      "assertion": "assertEq(analysis.movements.length, 3, 'All 3 bits should move');"
+    },
+    {
+      "index": 11,
+      "name": "mul: detects collision when multiple bits land on same position",
+      "section": "Collision Detection",
+      "sourceLine": 946,
+      "class": "asserting",
+      "assertion": "assert(analysis.collisions.length > 0, 'Should detect collision');"
+    },
+    {
+      "index": 12,
+      "name": "mul: no collision when bits spread without overlap",
+      "section": "Collision Detection",
+      "sourceLine": 959,
+      "class": "asserting",
+      "assertion": "assertEq(analysis.collisions.length, 0, 'Single bit should not collide with itself');"
+    },
+    {
+      "index": 13,
+      "name": "mul: detects carry-risk collision pattern",
+      "section": "Collision Detection",
+      "sourceLine": 967,
+      "class": "asserting",
+      "assertion": "assert(collision, 'Should have collision at position 4');"
+    },
+    {
+      "index": 14,
+      "name": "shl: pure shift has predictable side effects",
+      "section": "Side Effect Detection",
+      "sourceLine": 981,
+      "class": "asserting",
+      "assertion": "assertEq(analysis.movements.length, 4, 'All 4 bits should move');"
+    },
+    {
+      "index": 15,
+      "name": "bmi2: no side effects (precise bit placement)",
+      "section": "Side Effect Detection",
+      "sourceLine": 992,
+      "class": "asserting",
+      "assertion": "assertEq(analysis.movements.length, 3, 'Exactly 3 movements');"
+    },
+    {
+      "index": 16,
+      "name": "shl.findRoutings: correctly identifies routable bits",
+      "section": "Routing Report Verification",
+      "sourceLine": 1016,
+      "class": "asserting",
+      "assertion": "assert(shift4, 'Should find shift-4');"
+    },
+    {
+      "index": 17,
+      "name": "shl.findRoutings: excludes bits that cannot be routed by this shift",
+      "section": "Routing Report Verification",
+      "sourceLine": 1027,
+      "class": "asserting",
+      "assertion": "assert((shift4.mask & (1n << 5n)) === 0n, 'Shift-4 should not claim bit 5');",
+      "note": "the assertion runs only when findRoutings returns a shift-4 routing; at the pin it returns one (mask 0x10), so the assertion runs, but a change that dropped the routing would pass the test without asserting anything"
+    },
+    {
+      "index": 18,
+      "name": "bmi2.findRoutings: rejects duplicate sources",
+      "section": "Routing Report Verification",
+      "sourceLine": 1039,
+      "class": "asserting",
+      "assertion": "assertEq(results.length, 0, 'Should reject duplicate sources');"
+    },
+    {
+      "index": 19,
+      "name": "bmi2.findRoutings: accepts unique sources",
+      "section": "Routing Report Verification",
+      "sourceLine": 1046,
+      "class": "asserting",
+      "assertion": "assertEq(results.length, 1, 'Should find one routing');"
+    },
+    {
+      "index": 20,
+      "name": "mul.findRoutings: avoids collision-prone patterns",
+      "section": "Routing Report Verification",
+      "sourceLine": 1054,
+      "class": "vacuous",
+      "why": "ends in assert(true, 'Routing analysis passed'); the loop computes claimedBits, sources and uniqueSources and never checks them"
+    },
+    {
+      "index": 21,
+      "name": "pshufb: tracks byte movement correctly",
+      "section": "Byte-Level Operations",
+      "sourceLine": 1080,
+      "class": "asserting",
+      "assertion": "assert(analysis.movements.some(m => m.src === i && m.dst === i + 8), `Bit ${i} should move to ${i + 8}`);"
+    },
+    {
+      "index": 22,
+      "name": "pshufb.findRoutings: rejects non-byte-aligned permutation",
+      "section": "Byte-Level Operations",
+      "sourceLine": 1095,
+      "class": "asserting",
+      "assertion": "assertEq(results.length, 0, 'Should reject non-aligned');"
+    },
+    {
+      "index": 23,
+      "name": "rev: tracks byte reversal correctly",
+      "section": "Byte-Level Operations",
+      "sourceLine": 1105,
+      "class": "asserting",
+      "assertion": "assert(analysis.movements.some(m => m.src === 0 && m.dst === 24), 'Bit 0 -> 24');"
+    },
+    {
+      "index": 24,
+      "name": "rbit: tracks bit reversal correctly",
+      "section": "Byte-Level Operations",
+      "sourceLine": 1115,
+      "class": "asserting",
+      "assertion": "assert(analysis.movements.some(m => m.src === 0 && m.dst === 7), '0 -> 7');"
+    },
+    {
+      "index": 25,
+      "name": "generateAllOperations: finds correct operations",
+      "section": "Integration",
+      "sourceLine": 1128,
+      "class": "asserting",
+      "assertion": "assert(ops.length > 0, 'Should find operations');"
+    },
+    {
+      "index": 26,
+      "name": "verifyOperationReport: shl reports match reality",
+      "section": "Integration",
+      "sourceLine": 1139,
+      "class": "asserting",
+      "assertion": "assertEq(verification.issues.length, 0, 'No issues with shl report');"
+    },
+    {
+      "index": 27,
+      "name": "solveExhaustive: simple shift permutation",
+      "section": "Solver Tests",
+      "sourceLine": 1151,
+      "class": "asserting",
+      "assertion": "assert(result !== null, 'Should find solution');"
+    },
+    {
+      "index": 28,
+      "name": "solveExhaustive: identity permutation (no change)",
+      "section": "Solver Tests",
+      "sourceLine": 1163,
+      "class": "asserting",
+      "assertion": "assert(result !== null, 'Should find solution');"
+    },
+    {
+      "index": 29,
+      "name": "solveExhaustive: rotation permutation",
+      "section": "Solver Tests",
+      "sourceLine": 1175,
+      "class": "asserting",
+      "assertion": "assert(result !== null, 'Should find solution');"
+    },
+    {
+      "index": 30,
+      "name": "solveExhaustive: empty permutation",
+      "section": "Solver Tests",
+      "sourceLine": 1186,
+      "class": "asserting",
+      "assertion": "assert(result !== null, 'Should handle empty');"
+    },
+    {
+      "index": 31,
+      "name": "solveExhaustive: two different shifts needed",
+      "section": "Solver Tests",
+      "sourceLine": 1198,
+      "class": "asserting",
+      "assertion": "assert(result !== null, 'Should find solution');"
+    },
+    {
+      "index": 32,
+      "name": "mixed: some bits swap, some stay, some shift",
+      "section": "Complex Permutations",
+      "sourceLine": 1214,
+      "class": "asserting",
+      "assertion": "assert(delta0.length > 0, 'Should find delta-0 for bit 0');"
+    },
+    {
+      "index": 33,
+      "name": "duplicate: same source to multiple destinations",
+      "section": "Complex Permutations",
+      "sourceLine": 1233,
+      "class": "asserting",
+      "assertion": "assert(delta0, 'Should find delta-0');"
+    },
+    {
+      "index": 34,
+      "name": "duplicate: multiply can handle bit spreading",
+      "section": "Complex Permutations",
+      "sourceLine": 1255,
+      "class": "asserting",
+      "assertion": "assertEq(analysis.movements.length, 2, 'Multiply by 5 spreads to 2 positions');"
+    },
+    {
+      "index": 35,
+      "name": "swap: adjacent bits (hardest case)",
+      "section": "Complex Permutations",
+      "sourceLine": 1266,
+      "class": "asserting",
+      "assertion": "assert(result !== null, 'Should find solution for swap');"
+    },
+    {
+      "index": 36,
+      "name": "swap: non-adjacent bits (equidistant = 1 rotation)",
+      "section": "Complex Permutations",
+      "sourceLine": 1278,
+      "class": "asserting",
+      "assertion": "assert(result !== null, 'Should find solution');"
+    },
+    {
+      "index": 37,
+      "name": "swap: non-equidistant bits (needs 2+ ops)",
+      "section": "Complex Permutations",
+      "sourceLine": 1290,
+      "class": "asserting",
+      "assertion": "assert(result !== null, 'Should find solution');"
+    },
+    {
+      "index": 38,
+      "name": "mul by 3 (0b11): adjacent bits set",
+      "section": "Multiply Patterns",
+      "sourceLine": 1306,
+      "class": "asserting",
+      "assertion": "assertEq(analysis.movements.length, 2, '1 bit -> 2 positions');"
+    },
+    {
+      "index": 39,
+      "name": "mul by 5 (0b101): sparse mask",
+      "section": "Multiply Patterns",
+      "sourceLine": 1314,
+      "class": "asserting",
+      "assertion": "assertEq(analysis.movements.length, 2, '1 bit -> 2 positions');"
+    },
+    {
+      "index": 40,
+      "name": "mul by 9 (0b1001): wide sparse mask",
+      "section": "Multiply Patterns",
+      "sourceLine": 1322,
+      "class": "asserting",
+      "assertion": "assertEq(analysis.movements.length, 2, '1 bit -> 2 positions');"
+    },
+    {
+      "index": 41,
+      "name": "mul by 127 (0b1111111): dense mask",
+      "section": "Multiply Patterns",
+      "sourceLine": 1330,
+      "class": "asserting",
+      "assertion": "assertEq(analysis.movements.length, 7, '1 bit -> 7 positions');"
+    },
+    {
+      "index": 42,
+      "name": "mul by 255 (0xFF): all low bits set",
+      "section": "Multiply Patterns",
+      "sourceLine": 1338,
+      "class": "asserting",
+      "assertion": "assertEq(analysis.movements.length, 8, '1 bit -> 8 positions');"
+    },
+    {
+      "index": 43,
+      "name": "mul collision: 3 * [bits 0,1]",
+      "section": "Multiply Patterns",
+      "sourceLine": 1344,
+      "class": "asserting",
+      "assertion": "assert(analysis.collisions.length > 0, 'Should detect collision');"
+    },
+    {
+      "index": 44,
+      "name": "mul no collision: 5 * [bits 0,2]",
+      "section": "Multiply Patterns",
+      "sourceLine": 1356,
+      "class": "misnamed",
+      "assertion": "assert(col, 'Collision at position 2');",
+      "why": "the name says no collision, but the test asserts that a collision exists at position 2 (assert(col, 'Collision at position 2')), which is what 5 * [bits 0,2] gives"
+    },
+    {
+      "index": 45,
+      "name": "mul no collision: 9 * [bits 0,4]",
+      "section": "Multiply Patterns",
+      "sourceLine": 1366,
+      "class": "asserting",
+      "assertion": "assertEq(analysis.collisions.length, 0, 'No collision with well-spaced bits');"
+    },
+    {
+      "index": 46,
+      "name": "mul.findRoutings: handles sparse source pattern",
+      "section": "Multiply Patterns",
+      "sourceLine": 1375,
+      "class": "vacuous",
+      "why": "its one assertion is assert(results.length > 0 || true, …), true whatever findRoutings returns"
+    },
+    {
+      "index": 47,
+      "name": "mul.findRoutings: rejects collision-prone patterns",
+      "section": "Multiply Patterns",
+      "sourceLine": 1385,
+      "class": "vacuous",
+      "why": "the loop over the results has an empty body, then assert(true, 'Collision handling checked')"
+    },
+    {
+      "index": 48,
+      "name": "mul overflow: bit near top edge",
+      "section": "Multiply Patterns",
+      "sourceLine": 1399,
+      "class": "asserting",
+      "assertion": "assertEq(analysis.movements.length, 1, 'Only 1 position (other overflows)');"
+    },
+    {
+      "index": 49,
+      "name": "mul combined: 9 as (8+1)",
+      "section": "Multiply Patterns",
+      "sourceLine": 1407,
+      "class": "asserting",
+      "assertion": "assertEq(analysis.collisions.length, 0, 'Well-spaced multiplier');"
+    },
+    {
+      "index": 50,
+      "name": "mul combined: 17 (0x11) as (16+1)",
+      "section": "Multiply Patterns",
+      "sourceLine": 1418,
+      "class": "asserting",
+      "assertion": "assertEq(analysis.movements.length, 2, '2 landing positions');"
+    },
+    {
+      "index": 51,
+      "name": "mul 16-bit: larger patterns",
+      "section": "Multiply Patterns",
+      "sourceLine": 1426,
+      "class": "asserting",
+      "assertion": "assertEq(analysis.movements.length, 2, '2 landing positions');"
+    }
+  ]
+}

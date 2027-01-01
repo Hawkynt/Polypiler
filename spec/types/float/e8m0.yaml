@@ -1,0 +1,27 @@
+id: TYPES.e8m0
+title: OCP E8M0 block scale
+version: 1
+status: draft
+owner: Hawkynt
+issue: TYPE-AIFLOAT
+tests: []
+introducedIn: P5
+compatibility: none
+reviewedRevision: 0
+normative: "OCP Microscaling Formats (MX) Specification v1.0: an unsigned 8-bit exponent, bias 127, 2^(e-127); 0xFF is NaN; no zero, no sign"
+spec:
+  family: float
+  parameters: []
+  bits: 8
+  signedness: unsigned
+  rounding: [nearest-even, nearest-away, toward-zero, toward-positive, toward-negative]
+  nan: quiet-only
+  subnormals: false
+  layout: {sizeBytes: 1, alignment: 1, byteOrder: target}
+  distinctFrom: []
+  values:
+    - {bits: "0x00", value: "0.0000000000000000000000000000000000000058774717541114375398436826861112283890933277838604376075437585313920862972736358642578125"}
+    - {bits: "0x7F", value: "1"}
+    - {bits: "0x80", value: "2"}
+    - {bits: "0xFE", value: "170141183460469231731687303715884105728"}
+    - {bits: "0xFF", value: "NaN"}

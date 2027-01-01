@@ -1,0 +1,28 @@
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 5:1, Body: KBlock(At: 5:61, Statements: [
+    KVariable(At: 6:5, Initializer: KCall(At: 6:31, Callee: KName(At: 6:18, Name: "RefreshPeriod")), Name: "period")
+    KVariable(At: 7:5, Initializer: KName(At: 7:16, Name: "start"), Mutable: true, Name: "time")
+    KExpressionStatement(At: 8:5, Expression: KCall(Arguments: [
+      KBinary(At: 8:19, Left: KName(At: 8:12, Name: "frames"), Operator: "and", Right: KInteger(At: 8:23, Value: 15))], At: 8:11, Callee: KName(At: 8:5, Name: "repeat"), Trailing: KLambda(At: 8:27, Body: [
+      KExpressionStatement(At: 9:9, Expression: KCall(Arguments: [
+        KName(At: 9:26, Name: "time")], At: 9:25, Callee: KMember(At: 9:15, Name: "refreshed", Receiver: KName(At: 9:9, Name: "period"))))
+      KExpressionStatement(At: 10:9, Expression: KCall(At: 10:26, Callee: KMember(At: 10:15, Name: "askedAgain", Receiver: KName(At: 10:9, Name: "period"))))
+      KAssignment(At: 11:9, Operator: "+=", Target: KName(At: 11:9, Name: "time"), Value: KBinary(At: 11:29, Left: KInteger(At: 11:17, Long: true, Value: 16000000), Operator: "+", Right: KBinary(At: 11:35, Left: KName(At: 11:31, Name: "gap"), Operator: "%", Right: KInteger(At: 11:37, Long: true, Value: 8000000))))])))
+    KReturn(At: 13:5, Value: KMember(At: 13:18, Name: "periodNs", Receiver: KName(At: 13:12, Name: "period")))]), Name: "probeRefresh", Parameters: [
+    KParameter(At: 5:18, Name: "start", Type: KTypeRef(At: 5:25, Name: "Long"))
+    KParameter(At: 5:31, Name: "gap", Type: KTypeRef(At: 5:36, Name: "Long"))
+    KParameter(At: 5:42, Name: "frames", Type: KTypeRef(At: 5:50, Name: "Int"))], Result: KTypeRef(At: 5:56, Name: "Long"))
+  KFunction(At: 16:1, Body: KBlock(At: 16:52, Statements: [
+    KVariable(At: 17:5, Initializer: KCall(Arguments: [
+      KName(At: 17:32, Name: "initialNs")], At: 17:31, Callee: KName(At: 17:18, Name: "RefreshPeriod")), Name: "period")
+    KExpressionStatement(At: 18:5, Expression: KCall(At: 18:22, Callee: KMember(At: 18:11, Name: "askedAgain", Receiver: KName(At: 18:5, Name: "period"))))
+    KExpressionStatement(At: 19:5, Expression: KCall(Arguments: [
+      KName(At: 19:22, Name: "gap")], At: 19:21, Callee: KMember(At: 19:11, Name: "refreshed", Receiver: KName(At: 19:5, Name: "period"))))
+    KExpressionStatement(At: 20:5, Expression: KCall(Arguments: [
+      KBinary(At: 20:26, Left: KName(At: 20:22, Name: "gap"), Operator: "*", Right: KInteger(At: 20:28, Value: 2))], At: 20:21, Callee: KMember(At: 20:11, Name: "refreshed", Receiver: KName(At: 20:5, Name: "period"))))
+    KExpressionStatement(At: 21:5, Expression: KCall(At: 21:22, Callee: KMember(At: 21:11, Name: "askedAgain", Receiver: KName(At: 21:5, Name: "period"))))
+    KExpressionStatement(At: 22:5, Expression: KCall(Arguments: [
+      KBinary(At: 22:26, Left: KName(At: 22:22, Name: "gap"), Operator: "*", Right: KInteger(At: 22:28, Value: 3))], At: 22:21, Callee: KMember(At: 22:11, Name: "refreshed", Receiver: KName(At: 22:5, Name: "period"))))
+    KReturn(At: 23:5, Value: KMember(At: 23:18, Name: "periodNs", Receiver: KName(At: 23:12, Name: "period")))]), Name: "probeInitial", Parameters: [
+    KParameter(At: 16:18, Name: "initialNs", Type: KTypeRef(At: 16:29, Name: "Long"))
+    KParameter(At: 16:35, Name: "gap", Type: KTypeRef(At: 16:40, Name: "Long"))], Result: KTypeRef(At: 16:47, Name: "Long"))], Package: "com.hawkynt.mediadroyd.player")

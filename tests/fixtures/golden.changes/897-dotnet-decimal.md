@@ -1,0 +1,3 @@
+- tests/fixtures/types/netdecimal/Vectors.cs: added for #897, the program that writes vectors.tsv, written for this issue (source: dotnet-sdk)
+- tests/fixtures/types/netdecimal/golden.provenance.json: added for #897, the reference run that writes vectors.tsv (source: dotnet-sdk)
+- tests/fixtures/types/netdecimal/vectors.tsv: added for the .NET decimal (#897), System.Decimal's results on 400 hand-picked cases and the first 256 of 100 000 cases drawn from the seed 211 over add, sub, mul, div, rem, neg, compare and the conversions to and from i32, i64, u64, f32 and f64, with the SHA-256 of all 100 000, from dotnet run Vectors.cs on the .NET runtime 10.0.14 (source: dotnet-sdk)

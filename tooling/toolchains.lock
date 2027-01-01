@@ -1,0 +1,682 @@
+# The one place an exact toolchain version is pinned (ISSUES.md, "Toolchains"). Format:
+# spec/schemas/toolchains.schema.json. Check it with `polypiler-tooling toolchains validate`; compare
+# a machine against it with `polypiler-tooling toolchains probe`.
+#
+# The 26 keys of backlog/README.md are the core: `validate` fails when one is missing, and `probe`
+# without `--only` reports exactly those. Every other key is optional and added by the issue that
+# first needs it. Keys stay in ordinal order.
+#
+# Where each version comes from, as of 2026-11-14:
+#   dotnet-sdk  the SDK `actions/setup-dotnet` installs for `10.0.x` on the CI runners (CI run
+#               43581325761: 10.0.404 on ubuntu-26.04 and windows-2025-vs2026). The development
+#               host builds with 10.0.112; docs/adr measurements name that one.
+#   node        the node of the ubuntu-26.04 runner image 20261111.196, which runs the acceptance
+#               tests (24.22.2). The layers of ci.yml install it from this file with setup-node on
+#               ubuntu and windows alike (`ci env`); the windows-2025-vs2026 image's own 22.23.4 and
+#               the development host's 22.23.3 probe as Mismatch.
+#   gcc, mpfr, gmp
+#               the versions tests/vectors/float/generate/versions.txt records for the reference
+#               vectors (gcc 16.2.1, MPFR 4.2.2, GMP 6.3.0). gcc is used on Linux only: the `gcc`
+#               of a macOS runner is Apple's clang and the one of a Windows runner MinGW's, so the
+#               native layer (tooling/ci/layers/native.yaml) builds with clang there. The layer's
+#               Linux job takes gcc, clang and bubblewrap at these versions from the Arch Linux
+#               archive snapshot of 2026-10-25, the only hosted source of gcc 16.2.1.
+#   git         the release line of the development host's git (2.56.0), which imported the corpus
+#               lock (polypiler-tooling corpus import). Pinned to major and minor: the hosted
+#               runners' git takes every patch release with the image (2.56.1 on ubuntu-latest in
+#               2026-11), and a patch release changes nothing the corpus import and the BASIC
+#               layer read with it.
+#   NuGet       acornima, roslyn and the ref-* reference assemblies are the versions the project
+#               files restore (Polypiler.Core.Frontends.*/*.csproj,
+#               Polypiler.Tests/Prototype/Support/ReferenceAssemblies.props); a test holds both in step.
+#   aflplusplus the coverage-guided engine of polypiler-tooling fuzz run --engine afl; only the
+#               nightly fuzz run needs it. afl-fuzz prints its version in the banner of -h.
+#   bubblewrap  the sandbox of the cross-language runner on Linux (tooling/ci/runner.yaml); the
+#               version installed on the development host. Where it is missing or the kernel forbids
+#               it to unshare namespaces, the runner is Limited and refuses untrusted plans.
+#   vice, vice-x128, vice-xvic, petcat
+#               the Commodore emulators and BASIC lister of the development host's VICE 3.10, which
+#               run the Commodore BASIC oracles (Polypiler.Core.Verification/Emulators).
+#   xvfb-run    the virtual X server the VICE emulators run under on Linux: the release line of the
+#               X.Org version xdpyinfo reports for the server xvfb-run starts (21.1.25 of
+#               xorg-server-xvfb on the development host, 21.1.22 of Ubuntu 26.04's xvfb in the
+#               BASIC layer). Pinned to major and minor: the emulators only need a display, which a
+#               patch release of the server does not change.
+#   py65        the NMOS 6502 emulator oracle (Polypiler.Core.Verification.Emulators.Py65Oracle): the PyPI
+#               release installed with pip into a virtual environment, whose folder PY65_HOME names; the
+#               probe is that environment's python3, which also runs the oracle's driver. Installed by
+#               the job layer-pyperl.
+#   mpmath      the arbitrary-precision oracle that re-derives the reference vectors of tests/vectors/float
+#               independently of MPFR (tests/vectors/float/generate/crosscheck.py, #650): the PyPI release
+#               installed with pip into a virtual environment, whose folder MPMATH_HOME names; the probe
+#               is that environment's python3, which runs the script. Installed by the job layer-pyperl.
+#   pcbasic     the GW-BASIC oracle (Polypiler.Core.Verification.Emulators.PcBasic): the PyPI release
+#               installed with pip into a virtual environment, whose folder PCBASIC_HOME names. Used
+#               only as an external process; none of its GPL code enters the repository.
+#   pb-compiler, dosbox-x, llvm, vice, pcbasic
+#               the BASIC/PB layer (tooling/ci/basic/install.sh, CI run of layer-basic on ubuntu-26.04).
+#               pb-compiler is built from the pinned commit; pbc prints no version of its own, so the
+#               installed command is a wrapper that answers --version with that commit. dosbox-x is
+#               the ubuntu-26.04 package (2026.01.02): upstream ships no Linux binaries, and the
+#               Flathub build (2026.10.01) cannot start inside the runner's bubblewrap sandbox. vice
+#               and its sibling emulators and petcat are built there from the VICE 3.10 release
+#               source, which carries the ROM images, llvm is three tools of the LLVM release
+#               archive, pcbasic the PyPI release in a virtual environment.
+#   rust        the stable release the Rust layer (tooling/ci/layers/rust.yaml) installs with rustup,
+#               components rustfmt and clippy. The probe asks cargo, which the layer runs and whose
+#               version a stable release shares with rustc; the development host has 1.99.0 too.
+#   rust-miri   the dated nightly the Rust layer runs Miri with, never a build: the first nightly of
+#               2026-11 whose manifest lists miri for x86_64-unknown-linux-gnu. rustup installs it with
+#               the components miri and rust-src; RUST_MIRI_HOME names its sysroot, whose folder name
+#               under rustup's toolchains carries the channel. The probe runs miri, so a nightly
+#               without the miri component is not installed (PLY0021).
+#   jdk, kotlinc, typescript, python, perl, ruby
+#               the versions the JVM, JS/TS and Python/Perl layers (tooling/ci/layers) install and
+#               probe in their jobs.
+#   minitest    the test library of a generated Ruby package (#733): the bundled gem of the pinned
+#               ruby (gems/bundled_gems of the tag v3_4_10), which the Ruby runner's RunTests loads.
+#   junit       the JUnit Platform Console Standalone jar from Maven Central (sha1
+#               bb65bef57072d36433e8a863016163858c926113), which the Java runner (#713) runs JUnit 5
+#               tests with. The JVM layer puts it in $JUNIT_HOME beside bin/junit, a launcher that runs
+#               it on the JDK of JAVA_HOME; the probe is that launcher. A test-time tool only: nothing
+#               of it is shipped.
+#   go          the release the Go layer (tooling/ci/layers/go.yaml) installs with actions/setup-go,
+#               the one of the development host (1.27.4). Its language version 1.27 is the newest
+#               profile of the Go backend; the profiles from go1.22 on have per-iteration loop
+#               variables and range over an integer.
+#   libreoffice the oracle of classic Visual Basic (docs/adr/2600-classic-visual-basic-oracle.md):
+#               LibreOffice Basic in its VBA compatibility mode, run headless. The Visual Basic layer
+#               (tooling/ci/visualbasic/install.sh) unpacks the Debian packages of this release from the
+#               archive of The Document Foundation; the development host's Arch package is the same
+#               release. Used only as an external process; none of its code enters the repository.
+#   cc65        the independent 6502 assembler, linker and disassembler of the MOS 6502 loaders (#1024)
+#               and decoder (#1018): ca65, ld65 and da65 of the release tag V2.18, built from its source
+#               archive by the BASIC layer
+#               (tooling/ci/basic/install.sh) and on the development host. Its listings are the
+#               fixtures of tests/fixtures/retro/mos6502. Pinned to 2.18 rather than the later tag
+#               V2.19, whose binaries still report 2.18, so that tag, probe and pin agree. Used only as
+#               an external process.
+#   z88dk       the independent Z80 assembler and disassembler of the Z80 decoder (#1052): z88dk-z80asm and
+#               z88dk-dis of the release v2.5, built from its source archive z88dk-src-2.5.tgz by the BASIC
+#               layer (tooling/ci/basic/install.sh) and on the development host. The assembler reports no
+#               release number, only its build "26997-37960a1a59-20261111", which is that release's and is the
+#               pin. Clarified Artistic License; used only as an external process.
+#   netfx       the .NET Framework of the windows-latest runner (windows-2025-vs2026 image 20261207.335.1:
+#               4.8.9363.0), as Windows PowerShell's RuntimeInformation.FrameworkDescription names it. The
+#               workflow cost-bench.yml runs the net2.0 cost harness on it, standing in for CLR 2.0 (#2201).
+#   ilverify    the IL verifier of the MSIL backend (#2050) and of the CLR oracle (#867): the dotnet tool
+#               dotnet-ilverify, which the core layer installs with `dotnet tool install` at this version.
+#               Used only as an external process.
+#   testfloat   Berkeley TestFloat 3e (BSD-3-Clause) at the pinned commit, built with make in
+#               build/Linux-x86_64-GCC against SoftFloat 3e at 7ba7965422693f5f45b41378481f25916673d3b1.
+#               Its testfloat_gen made the binary16, binary128 and f80 vectors of
+#               tests/fixtures/types/halfquad/testfloat (#384) and tests/fixtures/types/f80/testfloat
+#               (#131); only the full f80 sweep runs it, when POLYPILER_TESTFLOAT_GEN names it. testfloat_gen prints no
+#               version, so the probe is a wrapper that answers --version with the commit.
+#   qemu-i386   the i386 user-mode emulator of the same qemu-user-static package as qemu-user
+#               (11.1.3-1 of the Arch Linux archive, which the native layer installs): the reference
+#               of the x86 oracle (#941). An external process only; its GPL code never enters the
+#               repository.
+#   others      no test runs them yet. Not installed: the latest stable upstream release
+#               (aflplusplus, fbc, fpc, ilspy-cli, nasm, php, qemu-user, wabt, wasmtime, z3).
+schema: 1
+toolchains:
+  acornima:
+    version: "1.9.1"
+    kind: nuget
+    requires: dotnet-sdk
+    probe: [Acornima]
+    versionPattern: '^(?<version>.+)$'
+    platforms: [linux, windows, macos]
+    licence: BSD-3-Clause
+    source: https://www.nuget.org/packages/Acornima
+  aflplusplus:
+    version: "5.03c"
+    probe: [afl-fuzz, -h]
+    versionPattern: 'afl-fuzz\+\+(?<version>\d+\.\d+[a-z])'
+    platforms: [linux, macos]
+    licence: Apache-2.0
+    source: https://github.com/AFLplusplus/AFLplusplus/releases
+  bubblewrap:
+    version: "0.13.1"
+    probe: [bwrap, --version]
+    versionPattern: '^bubblewrap (?<version>\d+\.\d+\.\d+)$'
+    platforms: [linux]
+    licence: LGPL-2.0-or-later
+    source: https://github.com/containers/bubblewrap/releases
+  cc65:
+    version: "2.18"
+    probe: [ca65, --version]
+    versionPattern: '^ca65 V(?<version>\d+\.\d+)'
+    platforms: [linux]
+    licence: Zlib
+    source: https://github.com/cc65/cc65/releases/tag/V2.18
+    oracleOnly: true
+  clang:
+    version: "23.1.3"
+    probe: [clang, --version]
+    versionPattern: 'clang version (?<version>\d+\.\d+\.\d+)'
+    platforms: [linux, windows, macos]
+    licence: Apache-2.0 WITH LLVM-exception
+    source: https://github.com/llvm/llvm-project/releases
+  # Match the Server 2025 build train. Native acceptance records the servicing revision.
+  cmd:
+    version: "10.0.26100"
+    probe: [cmd.exe, /d, /c, ver]
+    versionPattern: 'Version (?<version>\d+\.\d+\.\d+)(?:\.\d+)?'
+    platforms: [windows]
+    licence: LicenseRef-Microsoft-Windows
+    source: https://learn.microsoft.com/windows-server/get-started/windows-server-release-info
+  composer:
+    version: "2.11.4"
+    probe: [composer, --version]
+    versionPattern: '^Composer version (?<version>\d+\.\d+\.\d+)'
+    platforms: [linux, windows, macos]
+    licence: MIT
+    source: https://getcomposer.org/download/2.11.4/composer.phar
+    roots: [POLYPILER_PHP_ARTIFACTS]
+  # The single-header test framework of generated C++ packages, vendored verbatim under
+  # Vendored/doctest (MIT); CppRunner.RunTests compiles against that copy. The probe preprocesses the
+  # header with the host gcc and pastes its version macros into one line; it runs from the
+  # repository root, as `polypiler-tooling toolchains probe` does.
+  doctest:
+    version: "2.5.3"
+    kind: package
+    requires: gcc
+    probe: [gcc, -x, c++, -E, -P, -imacros, Vendored/doctest/doctest.h, tooling/ci/doctest-version.cpp]
+    versionPattern: '^doctest (?<version>\d+\.\d+\.\d+)$'
+    platforms: [linux]
+    licence: MIT
+    source: https://github.com/doctest/doctest/releases/tag/v2.5.3
+  dosbox-x:
+    version: "2026.01.02"
+    probe: [dosbox-x, --version]
+    versionPattern: 'version (?<version>\d{4}\.\d{2}\.\d{2})'
+    platforms: [linux, windows, macos]
+    licence: GPL-2.0-or-later
+    source: https://github.com/joncampbell123/dosbox-x/releases
+    oracleOnly: true
+  dotnet-sdk:
+    version: "10.0.404"
+    probe: [dotnet, --version]
+    versionPattern: '^(?<version>\d+\.\d+\.\d+)$'
+    platforms: [linux, windows, macos]
+    licence: MIT
+    source: https://dotnet.microsoft.com/download/dotnet/10.0
+    home: DOTNET_ROOT
+  fbc:
+    version: "1.10.1"
+    probe: [fbc, --version]
+    versionPattern: 'Version (?<version>\d+\.\d+\.\d+)'
+    platforms: [linux, windows]
+    licence: GPL-2.0-or-later
+    source: https://github.com/freebasic/fbc/releases
+  fpc:
+    version: "3.2.2"
+    probe: [fpc, -iV]
+    versionPattern: '^(?<version>\d+\.\d+\.\d+)$'
+    platforms: [linux, windows, macos]
+    licence: GPL-2.0-or-later
+    source: https://www.freepascal.org/download.html
+  gcc:
+    version: "16.2.1"
+    probe: [gcc, -dumpfullversion]
+    versionPattern: '^(?<version>\d+\.\d+\.\d+)$'
+    platforms: [linux]
+    licence: GPL-3.0-or-later WITH GCC-exception-3.1
+    source: https://gcc.gnu.org/releases.html
+  git:
+    version: "2.56"
+    probe: [git, --version]
+    versionPattern: '^git version (?<version>\d+\.\d+)'
+    platforms: [linux, windows, macos]
+    licence: GPL-2.0-only
+    source: https://git-scm.com/downloads
+  gmp:
+    version: "6.3.0"
+    kind: package
+    requires: gcc
+    probe: [pkg-config, --modversion, gmp]
+    versionPattern: '^(?<version>\d+\.\d+\.\d+)$'
+    platforms: [linux]
+    licence: LGPL-3.0-or-later OR GPL-2.0-or-later
+    source: https://gmplib.org/
+    oracleOnly: true
+  go:
+    version: "1.27.4"
+    probe: [go, version]
+    versionPattern: '^go version go(?<version>\d+\.\d+(\.\d+)?)'
+    platforms: [linux, windows, macos]
+    licence: BSD-3-Clause
+    source: https://go.dev/dl/
+  ilspy-cli:
+    version: "11.2.0.10050"
+    probe: [ilspycmd, --version]
+    versionPattern: '^ilspycmd: (?<version>\S+)$'
+    platforms: [linux, windows, macos]
+    licence: MIT
+    source: https://www.nuget.org/packages/ilspycmd
+    oracleOnly: true
+  ilverify:
+    version: "10.0.15"
+    probe: [ilverify, --version]
+    versionPattern: '^(?<version>\d+\.\d+\.\d+)'
+    platforms: [linux, windows, macos]
+    licence: MIT
+    source: https://www.nuget.org/packages/dotnet-ilverify
+    oracleOnly: true
+  jdk:
+    version: "27"
+    probe: [javac, -version]
+    versionPattern: '^javac (?<version>\S+)$'
+    platforms: [linux, windows, macos]
+    licence: GPL-2.0-only WITH Classpath-exception-2.0
+    source: https://jdk.java.net/
+    home: JAVA_HOME
+  junit:
+    version: "6.1.3"
+    probe: [junit, --version]
+    versionPattern: 'JUnit Platform Console Launcher (?<version>\d+\.\d+\.\d+)'
+    platforms: [linux]
+    licence: EPL-2.0
+    source: https://repo1.maven.org/maven2/org/junit/platform/junit-platform-console-standalone/6.1.3/
+    home: JUNIT_HOME
+    roots: [JAVA_HOME]
+    oracleOnly: true
+  kotlinc:
+    version: "2.4.21"
+    probe: [kotlinc, -version]
+    versionPattern: 'kotlinc-jvm (?<version>\d+\.\d+\.\d+)'
+    platforms: [linux, windows, macos]
+    licence: Apache-2.0
+    source: https://github.com/JetBrains/kotlin/releases
+    roots: [JAVA_HOME]
+  libreoffice:
+    version: "26.8.3.1"
+    probe: [soffice, --version]
+    versionPattern: '^LibreOffice (?<version>\d+\.\d+\.\d+\.\d+)'
+    platforms: [linux]
+    licence: MPL-2.0
+    source: https://downloadarchive.documentfoundation.org/libreoffice/old/26.8.3.1/deb/x86_64/
+  lld:
+    version: "23.1.3"
+    probe: [ld.lld, --version]
+    versionPattern: 'LLD (?<version>\d+\.\d+\.\d+)'
+    platforms: [linux, windows, macos]
+    licence: Apache-2.0 WITH LLVM-exception
+    source: https://github.com/llvm/llvm-project/releases
+  llvm:
+    version: "23.1.3"
+    probe: [llvm-config, --version]
+    versionPattern: '^(?<version>\d+\.\d+\.\d+)'
+    platforms: [linux, windows, macos]
+    licence: Apache-2.0 WITH LLVM-exception
+    source: https://github.com/llvm/llvm-project/releases
+  microsoft-z3:
+    version: "4.11.2"
+    kind: nuget
+    requires: dotnet-sdk
+    probe: [Microsoft.Z3]
+    versionPattern: '^(?<version>.+)$'
+    platforms: [linux, windows, macos]
+    licence: MIT
+    source: https://www.nuget.org/packages/Microsoft.Z3
+  minitest:
+    version: "5.25.4"
+    kind: package
+    requires: ruby
+    probe: [ruby, -rminitest, -e, "puts Minitest::VERSION"]
+    versionPattern: '^(?<version>\d+\.\d+\.\d+)$'
+    platforms: [linux, windows, macos]
+    licence: MIT
+    source: https://rubygems.org/gems/minitest/versions/5.25.4
+  mpfr:
+    version: "4.2.2"
+    kind: package
+    requires: gcc
+    probe: [pkg-config, --modversion, mpfr]
+    versionPattern: '^(?<version>\d+\.\d+\.\d+)$'
+    platforms: [linux]
+    licence: LGPL-3.0-or-later
+    source: https://www.mpfr.org/
+    oracleOnly: true
+  mpmath:
+    version: "1.4.1"
+    probe: [python3, -c, "import mpmath; print('mpmath', mpmath.__version__)"]
+    versionPattern: '^mpmath (?<version>\d+\.\d+\.\d+)$'
+    platforms: [linux, windows, macos]
+    licence: BSD-3-Clause
+    source: https://pypi.org/project/mpmath/
+    home: MPMATH_HOME
+    oracleOnly: true
+  mtools:
+    version: "4.0.50"
+    probe: [mcopy, -V]
+    versionPattern: 'mcopy \(GNU mtools\) (?<version>\d+\.\d+\.\d+)'
+    platforms: [linux]
+    licence: GPL-3.0-or-later
+    source: https://www.gnu.org/software/mtools/
+    oracleOnly: true
+  nasm:
+    version: "3.02"
+    probe: [nasm, -v]
+    versionPattern: '^NASM version (?<version>\S+)'
+    platforms: [linux, windows, macos]
+    licence: BSD-2-Clause
+    source: https://www.nasm.us/pub/nasm/releasebuilds/
+  netfx:
+    version: "4.8.9363.0"
+    probe: [powershell, -NoProfile, -Command, "[System.Runtime.InteropServices.RuntimeInformation]::FrameworkDescription"]
+    versionPattern: '^\.NET Framework (?<version>\d+(?:\.\d+)+)$'
+    platforms: [windows]
+    licence: LicenseRef-Microsoft-Windows
+    source: https://dotnet.microsoft.com/download/dotnet-framework/net48
+  node:
+    version: "24.22.2"
+    probe: [node, --version]
+    versionPattern: '^v(?<version>\d+\.\d+\.\d+)$'
+    platforms: [linux, windows, macos]
+    licence: MIT
+    source: https://nodejs.org/dist/
+  pb-compiler:
+    version: "8e2e306416a9cc53b55e049126cdb5bb4563e66e"
+    probe: [pbc, --version]
+    versionPattern: '(?<version>[0-9a-f]{40})'
+    platforms: [linux, windows, macos]
+    licence: LGPL-3.0-or-later
+    source: https://github.com/Hawkynt/PB-Compiler
+  pcbasic:
+    version: "2.0.8"
+    probe: [pcbasic, --version]
+    versionPattern: '^PC-BASIC (?<version>\d+\.\d+\.\d+)$'
+    platforms: [linux, windows, macos]
+    licence: GPL-3.0-or-later
+    source: https://pypi.org/project/pcbasic/
+    home: PCBASIC_HOME
+    oracleOnly: true
+  perl:
+    version: "5.42.3"
+    probe: [perl, -e, 'print $^V']
+    versionPattern: '^v(?<version>\d+\.\d+\.\d+)$'
+    platforms: [linux, windows, macos]
+    licence: Artistic-1.0-Perl OR GPL-1.0-or-later
+    source: https://www.perl.org/get.html
+  petcat:
+    version: "3.10"
+    probe: [petcat, -version]
+    versionPattern: '\(VICE (?<version>\d+\.\d+(\.\d+)?)\)'
+    platforms: [linux, windows, macos]
+    licence: GPL-2.0-or-later
+    source: https://vice-emu.sourceforge.io/
+    oracleOnly: true
+  # The PHP runner (#727) starts php with -n, so no ini file is read: every extension the runner,
+  # Composer and PHPUnit need (ctype, dom, filter, mbstring, phar, tokenizer, xml, xmlwriter, openssl,
+  # zlib) is compiled into the build the layer pyperl makes from the php.net tarball; a build with
+  # shared extensions lists them under 'extensions'. The packages below are installed by that layer's
+  # install step into the Composer cache named by POLYPILER_PHP_ARTIFACTS (tooling/ci/php/composer.lock),
+  # next to the installed.json of that install, whose version of the package the probe prints.
+  php:
+    version: "8.5.12"
+    probe: [php, --version]
+    versionPattern: '^PHP (?<version>\d+\.\d+\.\d+)'
+    platforms: [linux, windows, macos]
+    licence: PHP-3.01
+    source: https://www.php.net/distributions/php-8.5.12.tar.xz
+  php-parser:
+    version: "5.10.0"
+    kind: package
+    requires: php
+    probe: [php, -n, -r, 'foreach (json_decode((string) @file_get_contents(getenv("POLYPILER_PHP_ARTIFACTS") . "/installed.json"), true)["packages"] ?? [] as $p) if ($p["name"] === "nikic/php-parser") echo ltrim($p["version"], "v"), PHP_EOL;']
+    versionPattern: '^(?<version>\d+\.\d+\.\d+)$'
+    platforms: [linux, windows, macos]
+    licence: BSD-3-Clause
+    source: https://github.com/nikic/PHP-Parser/releases/tag/v5.10.0
+  phpunit:
+    version: "13.5.2"
+    kind: package
+    requires: php
+    probe: [php, -n, -r, 'foreach (json_decode((string) @file_get_contents(getenv("POLYPILER_PHP_ARTIFACTS") . "/installed.json"), true)["packages"] ?? [] as $p) if ($p["name"] === "phpunit/phpunit") echo ltrim($p["version"], "v"), PHP_EOL;']
+    versionPattern: '^(?<version>\d+\.\d+\.\d+)$'
+    platforms: [linux, windows, macos]
+    licence: BSD-3-Clause
+    source: https://github.com/sebastianbergmann/phpunit/releases/tag/13.5.2
+  py65:
+    version: "1.2.0"
+    probe: [python3, -c, "import importlib.metadata as m, py65.devices.mpu6502; print('py65', m.version('py65'))"]
+    versionPattern: '^py65 (?<version>\d+\.\d+\.\d+)$'
+    platforms: [linux, windows, macos]
+    licence: BSD-3-Clause
+    source: https://pypi.org/project/py65/
+    home: PY65_HOME
+    oracleOnly: true
+  python:
+    version: "3.14.8"
+    probe: [python3, --version]
+    versionPattern: '^Python (?<version>\d+\.\d+\.\d+)$'
+    platforms: [linux, windows, macos]
+    licence: PSF-2.0
+    source: https://www.python.org/downloads/
+  qemu-i386:
+    version: "11.1.3"
+    probe: [qemu-i386, --version]
+    versionPattern: 'version (?<version>\d+\.\d+\.\d+)'
+    platforms: [linux]
+    licence: GPL-2.0-only
+    source: https://download.qemu.org/
+  qemu-user:
+    version: "11.1.3"
+    probe: [qemu-x86_64, --version]
+    versionPattern: 'version (?<version>\d+\.\d+\.\d+)'
+    platforms: [linux]
+    licence: GPL-2.0-only
+    source: https://download.qemu.org/
+  qemu-x86:
+    version: "11.1.3"
+    probe: [qemu-system-i386, --version]
+    versionPattern: 'version (?<version>\d+\.\d+\.\d+)'
+    platforms: [linux]
+    licence: GPL-2.0-only
+    source: https://download.qemu.org/
+    oracleOnly: true
+  ref-net10-0:
+    version: "10.0.0"
+    kind: nuget
+    requires: dotnet-sdk
+    probe: [Microsoft.NETCore.App.Ref]
+    versionPattern: '^(?<version>.+)$'
+    platforms: [linux, windows, macos]
+    licence: MIT
+    source: https://www.nuget.org/packages/Microsoft.NETCore.App.Ref
+  ref-net2-0:
+    version: "1.0.3"
+    kind: nuget
+    requires: dotnet-sdk
+    probe: [Microsoft.NETFramework.ReferenceAssemblies.net20]
+    versionPattern: '^(?<version>.+)$'
+    platforms: [linux, windows, macos]
+    licence: MIT
+    source: https://www.nuget.org/packages/Microsoft.NETFramework.ReferenceAssemblies.net20
+  ref-net3-5:
+    version: "1.0.3"
+    kind: nuget
+    requires: dotnet-sdk
+    probe: [Microsoft.NETFramework.ReferenceAssemblies.net35]
+    versionPattern: '^(?<version>.+)$'
+    platforms: [linux, windows, macos]
+    licence: MIT
+    source: https://www.nuget.org/packages/Microsoft.NETFramework.ReferenceAssemblies.net35
+  ref-net4-6:
+    version: "1.0.3"
+    kind: nuget
+    requires: dotnet-sdk
+    probe: [Microsoft.NETFramework.ReferenceAssemblies.net46]
+    versionPattern: '^(?<version>.+)$'
+    platforms: [linux, windows, macos]
+    licence: MIT
+    source: https://www.nuget.org/packages/Microsoft.NETFramework.ReferenceAssemblies.net46
+  ref-net4-8:
+    version: "1.0.3"
+    kind: nuget
+    requires: dotnet-sdk
+    probe: [Microsoft.NETFramework.ReferenceAssemblies.net48]
+    versionPattern: '^(?<version>.+)$'
+    platforms: [linux, windows, macos]
+    licence: MIT
+    source: https://www.nuget.org/packages/Microsoft.NETFramework.ReferenceAssemblies.net48
+  ref-net8-0:
+    version: "8.0.0"
+    kind: nuget
+    requires: dotnet-sdk
+    probe: [Microsoft.NETCore.App.Ref]
+    versionPattern: '^(?<version>.+)$'
+    platforms: [linux, windows, macos]
+    licence: MIT
+    source: https://www.nuget.org/packages/Microsoft.NETCore.App.Ref
+  ref-netcoreapp3-1:
+    version: "3.1.0"
+    kind: nuget
+    requires: dotnet-sdk
+    probe: [Microsoft.NETCore.App.Ref]
+    versionPattern: '^(?<version>.+)$'
+    platforms: [linux, windows, macos]
+    licence: MIT
+    source: https://www.nuget.org/packages/Microsoft.NETCore.App.Ref
+  ref-netstandard2-0:
+    version: "2.0.3"
+    kind: nuget
+    requires: dotnet-sdk
+    probe: [NETStandard.Library]
+    versionPattern: '^(?<version>.+)$'
+    platforms: [linux, windows, macos]
+    licence: MIT
+    source: https://www.nuget.org/packages/NETStandard.Library
+  ref-netstandard2-1:
+    version: "2.1.0"
+    kind: nuget
+    requires: dotnet-sdk
+    probe: [NETStandard.Library.Ref]
+    versionPattern: '^(?<version>.+)$'
+    platforms: [linux, windows, macos]
+    licence: MIT
+    source: https://www.nuget.org/packages/NETStandard.Library.Ref
+  roslyn:
+    version: "5.3.0"
+    kind: nuget
+    requires: dotnet-sdk
+    probe: [Microsoft.CodeAnalysis.CSharp]
+    versionPattern: '^(?<version>.+)$'
+    platforms: [linux, windows, macos]
+    licence: MIT
+    source: https://www.nuget.org/packages/Microsoft.CodeAnalysis.CSharp
+  # The compiler API the grammar source generator builds against (#1691): no newer than the compiler
+  # of the oldest supported host, so that Visual Studio 17.14 and the .NET 10 SDK both load it.
+  roslyn-generator:
+    version: "4.14.0"
+    kind: nuget
+    requires: dotnet-sdk
+    probe: [Microsoft.CodeAnalysis.CSharp]
+    versionPattern: '^(?<version>.+)$'
+    platforms: [linux, windows, macos]
+    licence: MIT
+    source: https://www.nuget.org/packages/Microsoft.CodeAnalysis.CSharp
+  ruby:
+    version: "3.4.10"
+    probe: [ruby, --version]
+    versionPattern: '^ruby (?<version>\d+\.\d+\.\d+)'
+    platforms: [linux, windows, macos]
+    licence: Ruby OR BSD-2-Clause
+    source: https://www.ruby-lang.org/en/downloads/
+  rust:
+    version: "1.99.0"
+    probe: [cargo, --version]
+    versionPattern: '^cargo (?<version>\d+\.\d+\.\d+)'
+    platforms: [linux, windows, macos]
+    licence: MIT OR Apache-2.0
+    source: https://forge.rust-lang.org/infra/other-installation-methods.html
+    roots: [RUSTUP_HOME, MIRI_SYSROOT]
+  rust-miri:
+    version: "nightly-2026-11-01"
+    probe: [miri, --print, sysroot]
+    versionPattern: '[\\/]toolchains[\\/](?<version>nightly-\d{4}-\d{2}-\d{2})-'
+    platforms: [linux, windows, macos]
+    licence: MIT OR Apache-2.0
+    source: https://static.rust-lang.org/dist/2026-11-01/channel-rust-nightly.toml
+    home: RUST_MIRI_HOME
+    roots: [RUST_MIRI_HOME]
+  testfloat:
+    version: "a9c849f1b0eb0264b626d9686ffae167d996e3be"
+    kind: external
+    probe: [testfloat_gen, --version]
+    versionPattern: '(?<version>[0-9a-f]{40})'
+    platforms: [linux]
+    licence: BSD-3-Clause
+    source: https://github.com/ucb-bar/berkeley-testfloat-3
+    oracleOnly: true
+  typescript:
+    version: "7.0.2"
+    probe: [tsc, --version]
+    versionPattern: '^Version (?<version>\S+)$'
+    platforms: [linux, windows, macos]
+    licence: Apache-2.0
+    source: https://www.npmjs.com/package/typescript
+  vice:
+    version: "3.10"
+    probe: [x64sc, --version]
+    versionPattern: '\(VICE (?<version>\d+\.\d+(\.\d+)?)\)'
+    platforms: [linux, windows, macos]
+    licence: GPL-2.0-or-later
+    source: https://vice-emu.sourceforge.io/
+    oracleOnly: true
+  vice-x128:
+    version: "3.10"
+    probe: [x128, --version]
+    versionPattern: '\(VICE (?<version>\d+\.\d+(\.\d+)?)\)'
+    platforms: [linux, windows, macos]
+    licence: GPL-2.0-or-later
+    source: https://vice-emu.sourceforge.io/
+    oracleOnly: true
+  vice-xvic:
+    version: "3.10"
+    probe: [xvic, --version]
+    versionPattern: '\(VICE (?<version>\d+\.\d+(\.\d+)?)\)'
+    platforms: [linux, windows, macos]
+    licence: GPL-2.0-or-later
+    source: https://vice-emu.sourceforge.io/
+    oracleOnly: true
+  wabt:
+    version: "1.0.42"
+    probe: [wasm2wat, --version]
+    versionPattern: '^(?<version>\d+\.\d+\.\d+)$'
+    platforms: [linux, windows, macos]
+    licence: Apache-2.0
+    source: https://github.com/WebAssembly/wabt/releases
+  wasmtime:
+    version: "50.0.1"
+    probe: [wasmtime, --version]
+    versionPattern: '^wasmtime (?<version>\d+\.\d+\.\d+)'
+    platforms: [linux, windows, macos]
+    licence: Apache-2.0 WITH LLVM-exception
+    source: https://github.com/bytecodealliance/wasmtime/releases
+  xvfb-run:
+    version: "21.1"
+    probe: [xvfb-run, -a, xdpyinfo]
+    versionPattern: '^X\.Org version: (?<version>\d+\.\d+)\.\d+$'
+    platforms: [linux]
+    licence: MIT
+    source: https://gitlab.freedesktop.org/xorg/xserver
+  z3:
+    version: "5.3.3"
+    probe: [z3, --version]
+    versionPattern: '^Z3 version (?<version>\d+\.\d+\.\d+)'
+    platforms: [linux, windows, macos]
+    licence: MIT
+    source: https://github.com/Z3Prover/z3/releases
+    oracleOnly: true
+  z88dk:
+    version: "26997-37960a1a59-20261111"
+    probe: [z88dk-z80asm]
+    versionPattern: '^Z80 Macro Assembler (?<version>\S+)'
+    platforms: [linux]
+    licence: ClArtistic
+    source: https://github.com/z88dk/z88dk/releases/tag/v2.5
+    oracleOnly: true

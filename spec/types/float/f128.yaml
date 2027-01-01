@@ -1,0 +1,32 @@
+id: TYPES.f128
+title: IEEE 754 binary128 floating-point number
+version: 1
+status: draft
+owner: Hawkynt
+issue: TYPE-HALFQUAD
+tests: []
+introducedIn: P1
+compatibility: none
+reviewedRevision: 0
+normative: ""
+spec:
+  family: float
+  parameters: []
+  bits: 128
+  signedness: signed
+  rounding: [nearest-even]
+  nan: quiet-and-signaling
+  subnormals: true
+  layout: {sizeBytes: 16, alignment: 16, byteOrder: target}
+  distinctFrom: []
+  values:
+    - {bits: "0x00000000000000000000000000000000", value: "0"}
+    - {bits: "0x80000000000000000000000000000000", value: "-0"}
+    - {bits: "0x3FFF0000000000000000000000000000", value: "1"}
+    - {bits: "0xBFFF0000000000000000000000000000", value: "-1"}
+    - {bits: "0x40000000000000000000000000000000", value: "2"}
+    - {bits: "0x3FFE0000000000000000000000000000", value: "0.5"}
+    - {bits: "0x40700000000000000000000000000000", value: "10384593717069655257060992658440192"}
+    - {bits: "0x7FFF0000000000000000000000000000", value: "+Infinity"}
+    - {bits: "0xFFFF0000000000000000000000000000", value: "-Infinity"}
+    - {bits: "0x7FFF8000000000000000000000000000", value: "NaN"}

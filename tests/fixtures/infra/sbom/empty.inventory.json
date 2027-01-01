@@ -1,0 +1,12 @@
+{
+  "subject": {
+    "name": "empty-package",
+    "version": "1.0.0",
+    "kind": "source",
+    "licence": "MIT",
+    "origin": null,
+    "sha256": null,
+    "redistributed": true
+  },
+  "components": []
+}

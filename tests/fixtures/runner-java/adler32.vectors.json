@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "fixture": "runner-java.adler32",
+  "provenance": {
+    "kind": "published",
+    "source": "RFC 1950, section 8.2 and 9",
+    "detail": "Adler-32 is 1 for no data; 0x024D0127 for \"abc\"; 0x11E60398 for \"Wikipedia\"",
+    "generatedBy": "hand"
+  },
+  "export": "Adler32Fixture.adler32",
+  "signature": {
+    "parameters": [
+      {
+        "name": "data",
+        "type": "bytes"
+      }
+    ],
+    "result": "i32"
+  },
+  "vectors": [
+    {
+      "name": "adler32(\"\")",
+      "input": {
+        "hex": "00000000"
+      },
+      "expected": {
+        "hex": "01000000"
+      }
+    },
+    {
+      "name": "adler32(\"abc\")",
+      "input": {
+        "hex": "03000000616263"
+      },
+      "expected": {
+        "hex": "27014d02"
+      }
+    },
+    {
+      "name": "adler32(\"Wikipedia\")",
+      "input": {
+        "hex": "0900000057696b697065646961"
+      },
+      "expected": {
+        "hex": "9803e611"
+      }
+    }
+  ]
+}
