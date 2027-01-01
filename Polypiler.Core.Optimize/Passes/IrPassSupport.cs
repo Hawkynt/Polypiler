@@ -30,6 +30,7 @@ internal static class IrPassSupport {
       [.. attempt.Catches.Select(clause => clause with { Filter = clause.Filter is null ? null : expression(clause.Filter), Body = block(clause.Body) })],
       attempt.Finally is null ? null : block(attempt.Finally)),
     IrUsing scope => scope with { Initializer = expression(scope.Initializer), Body = block(scope.Body) },
+    IrMonitor monitor => monitor with { Target = expression(monitor.Target), Body = block(monitor.Body) },
     IrForEachCollection loop => loop with { Collection = expression(loop.Collection), Body = block(loop.Body) },
     IrYield produced => new IrYield(expression(produced.Value)),
     IrYieldFrom delegated => new IrYieldFrom(expression(delegated.Sequence)),

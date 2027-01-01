@@ -13,7 +13,7 @@ using Reqnroll;
 namespace Polypiler.Tests.Acceptance.Go;
 
 /// <summary>
-/// The steps of <c>tests/features/lang/go/be-go-classes.feature</c> (#2898), <c>be-go-casts.feature</c> (#2914) and
+/// The steps of <c>tests/features/lang/go/be-go-classes.feature</c> (#2898), <c>be-go-casts.feature</c> (#2914, #4043) and
 /// <c>be-go-object-literals.feature</c> (#3590): C# classes translated as
 /// <c>translate</c> does it, vetted, built and run by the pinned go, and compared with the C# compiler's
 /// build of the same source.
@@ -36,6 +36,12 @@ public sealed class GoClassSteps {
   [Given("^the C# classes with type tests and casts$")]
   public void TheCasts() {
     (this._source, this._calls, this._failure) = (GoClassCases.Casts, GoClassCases.CastCalls, IrTrap.InvalidCast);
+    this._module = PrototypeFixture.Import("Casts.cs", this._source);
+  }
+
+  [Given("^the C# classes whose objects are cast more than once$")]
+  public void TheRepeatedCasts() {
+    (this._source, this._calls, this._failure) = (GoClassCases.RepeatedCasts, GoClassCases.RepeatedCastCalls, IrTrap.InvalidCast);
     this._module = PrototypeFixture.Import("Casts.cs", this._source);
   }
 

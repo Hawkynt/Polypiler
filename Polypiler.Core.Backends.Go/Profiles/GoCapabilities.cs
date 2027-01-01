@@ -40,6 +40,9 @@ public sealed class GoCapabilities {
   /// <summary>The package <c>slices</c> of the standard library, <c>slices.Equal</c> among it (Go 1.21).</summary>
   public const string Slices = "slices";
 
+  /// <summary>The function <c>slices.Concat</c>, a new slice of the elements of others (Go 1.22).</summary>
+  public const string Concat = "slices.Concat";
+
   /// <summary>The package <c>cmp</c> of the standard library, whose <c>cmp.Compare</c> orders a NaN below every number (Go 1.21).</summary>
   public const string Cmp = "cmp";
 
@@ -58,6 +61,9 @@ public sealed class GoCapabilities {
   /// <summary><c>for x := range f</c> over an iterator function (Go 1.23).</summary>
   public const string RangeOverFunc = "range-over-func";
 
+  /// <summary>The built-in function <c>new</c> of a value, a pointer to a variable that starts with it (Go 1.26).</summary>
+  public const string NewOfValue = "new(value)";
+
   /// <summary>The table of the language as the release notes of each version state it.</summary>
   public static GoCapabilities Standard { get; } = new([
     new(Generics, 18),
@@ -66,9 +72,11 @@ public sealed class GoCapabilities {
     new(Cmp, 21, "a helper per type"),
     new(Clear, 21, "a loop"),
     new(RangeOverInt, 22, "a three-clause for statement"),
+    new(Concat, 22, "append to an empty slice"),
     new(PerIterationLoopVariables, 22, "a copy of the loop variable in the body"),
     new(RandomV2, 22, "53 bits of crypto/rand"),
-    new(RangeOverFunc, 23, "a callback")
+    new(RangeOverFunc, 23, "a callback"),
+    new(NewOfValue, 26, "the address of the element of a slice")
   ]);
 
   /// <summary>The entries, in the order given.</summary>

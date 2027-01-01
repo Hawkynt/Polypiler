@@ -102,6 +102,17 @@ public static partial class JavaScriptFrontend {
   public static readonly DiagnosticDescriptor ReadBeforeAssignmentDescriptor = new(ReadBeforeAssignment, DiagnosticSeverity.Error, ExitCode.UnsupportedConstruct, "{0}", "javascript.definite-assignment");
 
   /// <summary>
+  /// The code of the warning that a write is made as written although outside code may pass a frozen Array into the place it writes, where
+  /// JavaScript throws: the target does not type the frozen boundary read-only (#3753). A frozen Array the translation itself passes there
+  /// stays a refusal.
+  /// </summary>
+  public const string UnenforcedFreeze = "PLY1109";
+
+  /// <summary>The registered diagnostic of <see cref="UnenforcedFreeze"/>: a warning, the translation goes on.</summary>
+  [Diagnostic]
+  public static readonly DiagnosticDescriptor UnenforcedFreezeDescriptor = new(UnenforcedFreeze, DiagnosticSeverity.Warning, null, "{0}", "javascript.frozen-boundary");
+
+  /// <summary>
   /// The code for a thrown value that is no <c>Error</c> where something observes it: a catch that reads
   /// it, or the caller it can leave the function to. A property of the data flow, not of a construct.
   /// </summary>
@@ -134,6 +145,57 @@ public static partial class JavaScriptFrontend {
   /// the imported function takes the integer.
   /// </summary>
   public const string IntegerParameter = "js-param-integer-inferred";
+
+  /// <summary>
+  /// The caveat that names the frozen Arrays the module lets out and the writes made on the promise that the target types them read-only
+  /// at the boundary (#3753); a target that does not makes those writes and warns of each.
+  /// </summary>
+  public const string FrozenBoundaryCaveat = "js-frozen-boundary";
+
+  /// <summary>
+  /// The marks of the frozen boundary of a lowered module, or <see langword="null"/> where a marked place has no counterpart in it.
+  /// </summary>
+  private static IrFrozenBoundary? FrozenBoundary(IrModule module, TypeInference inference, Dictionary<Candidate, IrFunction> functions,
+      Dictionary<Candidate, List<IrFunction>> shapes, IEnumerable<ClassModel> classes, IEnumerable<Variable> state, IEnumerable<ModuleConstant> constants) {
+    var marked = inference.FrozenAtBoundary;
+    if (marked.Count == 0 && inference.BoundaryWrites.Count == 0)
+      return IrFrozenBoundary.None;
+
+    var found = new HashSet<object>(ReferenceEqualityComparer.Instance);
+    var fields = new List<IrField>();
+    foreach (var field in classes.SelectMany(owner => owner.Fields).Where(field => marked.Contains(field.Variable)))
+      if (field.Ir is not { } ir)
+        found.Add(field.Variable);
+      else if (IrFrozenBoundary.Holds(ir.Type) && found.Add(field.Variable))
+        fields.Add(ir);
+
+    var globals = new List<IrGlobal>();
+    foreach (var variable in state.Concat(classes.SelectMany(owner => owner.Statics.Values)).Where(marked.Contains))
+      if (variable.Global is not { } global)
+        found.Add(variable);
+      else if (IrFrozenBoundary.Holds(global.Type) && found.Add(variable))
+        globals.Add(global);
+
+    var tables = new List<IrModuleConst>();
+    foreach (var constant in constants.Where(marked.Contains))
+      if (!module.Constants.Contains(constant.Constant))
+        found.Add(constant);
+      else if (constant.Constant.Type.IsArray && found.Add(constant))
+        tables.Add(constant.Constant);
+
+    var names = module.Functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
+    var results = new List<string>();
+    // What the translation does not hold - a function, a field, a variable or a constant nothing lowered - lets nothing out of it.
+    foreach (var model in marked.OfType<FunctionModel>())
+      if (!functions.TryGetValue(model.Candidate, out var function) || !names.TryGetValue(function.Name, out var kept))
+        found.Add(model);
+      else if (IrFrozenBoundary.Holds(kept.ReturnType)) {
+        found.Add(model);
+        results.AddRange(shapes.GetValueOrDefault(model.Candidate, []).Select(copy => copy.Name).Prepend(function.Name).Where(names.ContainsKey));
+      }
+
+    return marked.All(found.Contains) ? new IrFrozenBoundary(fields, globals, tables, [.. results.Distinct()], [.. inference.BoundaryWrites]) : null;
+  }
 
   /// <summary>
   /// The caveat of a module with a parameter that has no JSDoc type and is used as an array: it has
@@ -189,12 +251,6 @@ public static partial class JavaScriptFrontend {
   public const string StatedFraction = "js-stated-fraction";
 
   /// <summary>
-  /// The caveat of an Array handed to <c>Object.freeze</c>, which the translation takes as the array
-  /// itself: a write to it afterwards is made, where JavaScript ignores it or throws a TypeError.
-  /// </summary>
-  public const string Frozen = "js-frozen";
-
-  /// <summary>
   /// The caveat of an Array another place may hold that reaches a list (#2571): the translation copies it into the list, so a
   /// write through the list is not seen through the Array, and the other way round, where JavaScript has the one object.
   /// </summary>
@@ -206,10 +262,17 @@ public static partial class JavaScriptFrontend {
     + "than the Array: the imported code copies it into the list or the wider array, so a write through one is not seen through the "
     + "other, where JavaScript has the one Array");
 
-  private static readonly ImportCaveat _frozen = new(
-    Frozen,
-    "an Array is handed to Object.freeze, which the imported code takes as the array itself: a later write to one of its "
-    + "elements is made, where JavaScript leaves the frozen Array as it is and throws a TypeError in strict code");
+  /// <summary>
+  /// The caveat of a module that calls <c>localeCompare</c> (#3007): the translation has the collation of ASCII only, so a string
+  /// beyond it raises a <c>NotSupportedException</c> where JavaScript returns its order.
+  /// </summary>
+  public const string LocaleCompareCaveat = "js-locale-compare";
+
+  private static readonly ImportCaveat _localeCompare = new(
+    LocaleCompareCaveat,
+    "localeCompare is ICU's root collation of ASCII strings: where either string holds a code unit beyond U+007F JavaScript returns "
+    + "its order, the imported code raises a NotSupportedException; a default locale that orders ASCII otherwise than root, such as "
+    + "da or lt, gives JavaScript another order");
 
   private static readonly ImportCaveat _statedFraction = new(
     StatedFraction,
@@ -264,17 +327,27 @@ public static partial class JavaScriptFrontend {
     if (linked is null)
       return Imported(path, source, exports, 0, contracts);
 
-    var result = Imported(path, linked.Text, exports, linked.Files[^1].FirstLine, contracts);
+    var result = Imported(path, linked.Text, exports, linked.Files[^1].FirstLine, contracts, linked.Exported);
+    // The writes made on the promise of a read-only boundary point into the files they stand in, as every other diagnostic (#3753).
+    if (result.Module is { FrozenBoundary.Writes.Count: > 0 } module) {
+      var located = module with { FrozenBoundary = module.FrozenBoundary with { Writes = [.. module.FrozenBoundary.Writes.Select(linked.Locate)] } };
+      result = result with {
+        Module = located,
+        Caveats = [.. result.Caveats.Select(caveat => caveat.Id == FrozenBoundaryCaveat ? caveat with { Description = IrFrozenBoundary.Describe(located) } : caveat)]
+      };
+    }
+
     return result with { Diagnostics = [.. result.Diagnostics.Select(linked.Locate)] };
   }
 
-  private static ImportResult Imported(string path, string source, IReadOnlyCollection<string>? exports, int entryLine, bool contracts) {
+  private static ImportResult Imported(string path, string source, IReadOnlyCollection<string>? exports, int entryLine, bool contracts, IReadOnlyCollection<string>? exported = null) {
     var comments = new List<Comment>();
     if (Parse(source, comments, out var failure) is not { } parsed)
       return Refused([SyntaxErrorDescriptor.At(failure!.Description, path, failure.LineNumber, failure.Column + 1)]);
 
-    // The probes of the host are decided as node decides them (#2687).
-    var program = Tuples.Rewrite(HostProbes.Rewrite(ArrayCalls.Rewrite(parsed)));
+    // The probes of the host are decided as node decides them (#2687), the calls of a global nothing defines throw as node's (#4161), and
+    // so do the stores to the name of a class in strict code (#2822).
+    var program = Tuples.Rewrite(UndefinedGlobals.Rewrite(ReadOnlyNames.Rewrite(HostProbes.Rewrite(ArrayCalls.Rewrite(parsed)), source)));
 
     if (exports is { Count: 0 })
       exports = null;
@@ -284,12 +357,12 @@ public static partial class JavaScriptFrontend {
     // The values of the variables of the module a call computes when it loads, which an import folds, are constants of the next (#2754).
     var folded = new Dictionary<string, object>();
     ImportResult Run(Dictionary<CallSite, (IFunction Function, int Copy)> given, bool regroup, out Dictionary<CallSite, (IFunction Function, int Copy)> wanted) {
-      var run = Imported(path, source, program, comments, exports, entryLine, contracts, given, regroup, folded, out wanted, out var computed);
+      var run = Imported(path, source, program, comments, exports, entryLine, contracts, exported ?? [], given, regroup, folded, out wanted, out var computed);
       if (computed.Count == 0)
         return run;
 
       folded = computed;
-      return Imported(path, source, program, comments, exports, entryLine, contracts, given, regroup, folded, out wanted, out _);
+      return Imported(path, source, program, comments, exports, entryLine, contracts, exported ?? [], given, regroup, folded, out wanted, out _);
     }
 
     var result = Run([], true, out var copies);
@@ -309,7 +382,7 @@ public static partial class JavaScriptFrontend {
   /// and the file has to be imported again.
   /// </summary>
   private static ImportResult Imported(string path, string source, Program program, List<Comment> comments, IReadOnlyCollection<string>? exports, int entryLine, bool contracts,
-      Dictionary<CallSite, (IFunction Function, int Copy)> copies, bool regroup, Dictionary<string, object> folded, out Dictionary<CallSite, (IFunction Function, int Copy)> wanted,
+      IReadOnlyCollection<string> exported, Dictionary<CallSite, (IFunction Function, int Copy)> copies, bool regroup, Dictionary<string, object> folded, out Dictionary<CallSite, (IFunction Function, int Copy)> wanted,
       out Dictionary<string, object> computed) {
     wanted = [];
     computed = [];
@@ -317,6 +390,8 @@ public static partial class JavaScriptFrontend {
     var collector = new FunctionCollector(source, comments) { Errors = errors, EntryLine = entryLine };
     var candidates = collector.Collect(program);
     var redirects = Copies(candidates, copies, candidate => exports is null ? candidate.IsPublic : exports.Contains(candidate.Name));
+    // The copies by the constant key the calls pass (#2955), named after the key: the copies by kind are named after their types below.
+    var keyCopies = KeyCopies(candidates, program, redirects);
     var constants = collector.Constants;
     var classes = collector.Classes;
     var enums = collector.EnumObjects;
@@ -324,13 +399,15 @@ public static partial class JavaScriptFrontend {
       // A native error is a class wherever no class of the file has its name.
       Classes = classes.GroupBy(owner => owner.Name).Select(group => group.First())
         .Concat(errors.ByName.Values.Where(error => classes.All(owner => owner.Name != error.Name))).ToDictionary(owner => owner.Name),
-      Redirects = redirects,
+      Redirects = keyCopies.Count == 0 ? redirects : redirects.Concat(keyCopies).ToDictionary(),
       Enums = enums.ToDictionary(named => named.Name),
       Typedefs = Typedefs.Read(program, source, comments),
-      Contracts = contracts
+      Contracts = contracts,
+      Exported = exported
     };
     var globals = collector.Globals;
-    inference.DeclareGlobals(globals, program);
+    var aliases = collector.Aliases;
+    inference.DeclareGlobals(globals, program, aliases.ToDictionary(alias => alias.Name, alias => alias.Variable));
     var diagnostics = new List<Diagnostic>();
     List<Candidate> chosen;
     if (exports is null) {
@@ -386,20 +463,24 @@ public static partial class JavaScriptFrontend {
     Classes.Declare(classes, inference, diagnostics);
     // A class that hides a method of its base matters where the module may hold its objects: it, or a class below it, is made or exported (#2371).
     var made = Made(program);
-    bool Held(ClassModel type) => classes.Any(other => other.Lineage.Contains(type) && (other.IsPublic || made is null || made.Contains(other.Name)));
+    bool Makes(ClassModel type) => made is null || made.Contains(type.Name);
+    bool Holds(ClassModel type) => type.IsPublic || Makes(type);
+    bool Held(ClassModel type) => classes.Any(other => other.Lineage.Contains(type) && Holds(other));
     var lowering = new Lowering(inference) {
-      ModuleInitializer = collector.Initializer, Folded = folded, Hiders = [.. classes.SelectMany(type => type.Members).Where(member => member.Hides is not null && Held(member.Class!))]
+      ModuleInitializer = collector.Initializer, Folded = folded, Hiders = [.. classes.SelectMany(type => type.Members).Where(member => member.Hides is not null && Held(member.Class!))],
+      MayHold = Holds, Makes = Makes, Program = program
     };
-    // What the module does when it is loaded runs only where its functions have state it could change; otherwise it is not looked at.
+    // What the module does when it is loaded runs only where its functions have state it could change, or where it throws (#2822);
+    // otherwise it is not looked at.
     var initializer = collector.Initializer;
-    if (initializer is not null && !classes.Any(owner => owner.Statics.Count > 0)
+    if (initializer is not null && collector.Throwing is null && !classes.Any(owner => owner.Statics.Count > 0)
         && !models.Where(model => model.Candidate != initializer).SelectMany(model => model.Bindings.Values).OfType<Variable>().Any(variable => variable.IsGlobal)) {
       models = [.. models.Where(model => model.Candidate != initializer)];
       initializer = null;
     }
 
     var state = ModuleState.Lower(program, globals, models, inference.Initializers, lowering, diagnostics, classes.SelectMany(owner => owner.Statics.Values),
-      initializer is null ? collector.ClassStatements : [.. collector.ClassStatements, .. collector.Effects]);
+      initializer is null ? collector.ClassStatements : [.. collector.ClassStatements, .. collector.Effects, .. program.Body.Where(statement => statement.Start > collector.Throwing?.Start)]);
     if (diagnostics.Count > 0)
       return Refused(diagnostics.OrderBy(diagnostic => diagnostic.Line).ThenBy(diagnostic => diagnostic.Column).ToList());
 
@@ -417,6 +498,13 @@ public static partial class JavaScriptFrontend {
 
     if (diagnostics.Count > 0)
       return Refused(diagnostics.OrderBy(diagnostic => diagnostic.Line).ThenBy(diagnostic => diagnostic.Column).ToList());
+
+    // Before a fold, which leaves no call of what reads an alias too early.
+    ModuleState.CheckAliases(state, models, inference.Initializers, aliases,
+      candidate => functions.TryGetValue(candidate, out var function) ? shapes.GetValueOrDefault(candidate, []).Prepend(function) : [], [.. functions.Values, .. shapes.Values.SelectMany(copy => copy), .. lowering.Callbacks],
+      classes, lowering, diagnostics);
+    if (diagnostics.Count > 0)
+      return Refused(diagnostics);
 
     // A variable of the module a call of the file computes when it loads is the constant it computes, where it folds: the file is then
     // imported again with those constants (#2754). An array no fold sizes is refused.
@@ -452,7 +540,7 @@ public static partial class JavaScriptFrontend {
     lowered.AddRange(Classes.Define(classes, inference));
     // The helpers of JavaScript's semantics table the variants are computed with (#1593).
     lowered.AddRange(Polypiler.Core.Frontends.JavaScript.Semantics.JsHelpers.Closure(lowering.Helpers));
-    ModuleState.CheckInitializers(state, lowered, lowering, diagnostics);
+    ModuleState.CheckInitializers(state, lowered, classes, lowering, diagnostics);
     ModuleState.CheckOrder(state, initializer is null ? null : functions.GetValueOrDefault(initializer), lowered, classes.Select(owner => owner.Ir), lowering.ModuleSites, lowering, diagnostics);
     ModuleState.CheckConstants(state, lowered, classes.Select(owner => owner.Ir), constants, lowering, diagnostics);
     if (diagnostics.Count > 0)
@@ -461,12 +549,18 @@ public static partial class JavaScriptFrontend {
     var module = new IrModule(
       Path.GetFileNameWithoutExtension(path),
       lowered,
-      [.. constants.Where(lowering.Constants.Contains).Select(constant => constant.Constant), .. Lowering.Casing.Constants(casing.Select(function => function.Name).ToHashSet(StringComparer.Ordinal))]) {
+      [.. constants.Where(lowering.Constants.Contains).Select(constant => constant.Constant), .. Lowering.Casing.Constants(casing.Select(function => function.Name).ToHashSet(StringComparer.Ordinal)),
+      .. Polypiler.Core.Frontends.JavaScript.Semantics.JsHelpers.Constants(lowered.Select(function => function.Name))]) {
       Types = [.. enums.Select(named => named.Type).OfType<IrEnumType>(), .. lowering.Structs(lowered, inference.Shapes), .. classes.Select(owner => owner.Ir)],
       Globals = [.. state.Select(global => global.Global!)],
       Initializer = assigning?.Name ?? initializer?.Name,
       DynamicSemantics = lowering.Helpers.Count > 0 ? Semantics.Language : null
     };
+
+    // A module of no function, no type and no constant it hands out would be written as an empty one, which the importer would find without
+    // the values the file hands out: refused by name instead (#4146).
+    if (module is { Functions.Count: 0, Types.Count: 0 } && !module.Constants.Any(constant => constant.IsPublic))
+      diagnostics.Add(UnsupportedDescriptor.At("'a file without a function' is not supported yet", path, 1, 1));
 
     // An overridden method called on the object a constructor is making would run before the fields of the derived class have their values in C#'s order and after it in JavaScript's.
     foreach (var (_, call) in IrConstruction.VirtualCalls(module))
@@ -480,7 +574,16 @@ public static partial class JavaScriptFrontend {
 
     // The copies are named after their types last: the checks above find their calls in the module as lowered.
     module = Named(module, redirects.Values.Select(copy => copy.Name));
+    // The frozen Arrays the module lets out, and the writes made on the promise that a target types them read-only (#3753). A place the
+    // IR has no counterpart of breaks that promise: its writes are refused here.
+    var boundary = FrozenBoundary(module, inference, functions, shapes, classes, state, constants);
+    if (boundary is null)
+      return Refused([.. inference.BoundaryRefusals]);
+
+    module = module with { FrozenBoundary = boundary };
     var caveats = new List<ImportCaveat>();
+    if (!boundary.IsEmpty)
+      caveats.Add(new ImportCaveat(FrozenBoundaryCaveat, IrFrozenBoundary.Describe(module)));
     if (lowering.AccessesElements)
       caveats.Add(_outOfRangeAccess);
 
@@ -502,11 +605,12 @@ public static partial class JavaScriptFrontend {
     if (lowering.TrapsFraction)
       caveats.Add(_statedFraction);
 
-    if (lowering.Freezes)
-      caveats.Add(_frozen);
 
     if (lowering.CopiesArray)
       caveats.Add(_arrayCopy);
+
+    if (lowering.Helpers.Contains(Polypiler.Core.Frontends.JavaScript.Semantics.JsHelpers.LocaleCompare))
+      caveats.Add(_localeCompare);
 
     var ordered = models.Where(model => !model.Candidate.IsNested).OrderBy(model => model.Candidate.Anchor.Start).ToList();
     var integers = Signatures(ordered, parameter => parameter.IsIntegerByUse && parameter.Parameter!.Type.IsWord);

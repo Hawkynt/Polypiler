@@ -14,20 +14,26 @@ namespace Polypiler.Core.Backends.Cpp;
 /// the order of the operands of an expression open, so what one of them shows holds only behind the whole of it;
 /// <c>&amp;&amp;</c>, <c>||</c> and <c>?:</c> have an order. A loop starts without what it writes itself, so one walk
 /// is enough. A variable a closure shares and something assigns is never known.
+/// The class of an object is known in the same way (#4655), behind a type test and behind a cast.
 /// </summary>
 internal sealed class CppPresence {
 
-  /// <summary>A place: a variable, a field of the object a variable holds, or a global by its name.</summary>
-  private readonly record struct Place(IrLocal? Local, IrField? Field, string? Global);
+  /// <summary>
+  /// A place: a variable, a field of the object a variable holds, or a global by its name. With a class it is the
+  /// knowledge that an object the place holds is one of that class, not that it holds one.
+  /// </summary>
+  private readonly record struct Place(IrLocal? Local, IrField? Field, string? Global, IrClassType? Class = null);
 
   /// <summary>Compares places with a field as itself, not by its value: two classes may have fields that are written alike.</summary>
   private sealed class ByField : IEqualityComparer<Place> {
 
     public static ByField Instance { get; } = new();
 
-    public bool Equals(Place left, Place right) => ReferenceEquals(left.Field, right.Field) && left.Local == right.Local && left.Global == right.Global;
+    public bool Equals(Place left, Place right) => ReferenceEquals(left.Field, right.Field) && left.Local == right.Local && left.Global == right.Global && ReferenceEquals(left.Class, right.Class);
 
-    public int GetHashCode(Place place) => HashCode.Combine(place.Local, place.Global, place.Field is { } field ? RuntimeHelpers.GetHashCode(field) : 0);
+    public int GetHashCode(Place place) => HashCode.Combine(place.Local, place.Global, IdentityOf(place.Field), IdentityOf(place.Class));
+
+    private static int IdentityOf(object? part) => part is null ? 0 : RuntimeHelpers.GetHashCode(part);
 
   }
 
@@ -55,8 +61,16 @@ internal sealed class CppPresence {
   private readonly IrEffectTable _effects;
   private readonly IReadOnlySet<IrLocal> _tested;
   private readonly HashSet<string> _instances;
+
+  /// <summary>The functions that join views or copy one: their result is a new array.</summary>
+  private readonly HashSet<string> _joins;
+
   private readonly HashSet<IrExpr> _known = new(ReferenceEqualityComparer.Instance);
   private readonly HashSet<IrExpr> _open = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>The casts of an object known to be of the class, and those that stand where it is not.</summary>
+  private readonly HashSet<IrCast> _proven = new(ReferenceEqualityComparer.Instance);
+  private readonly HashSet<IrCast> _unproven = new(ReferenceEqualityComparer.Instance);
 
   /// <summary>What is known in front of the first pass of a loop, without what the loop writes, and the variables that are never known there.</summary>
   private readonly Dictionary<IrStmt, (State Known, HashSet<IrLocal> Shared)> _loops = new(ReferenceEqualityComparer.Instance);
@@ -74,6 +88,7 @@ internal sealed class CppPresence {
     this._tested = tested;
     this._instances = [.. module.Types.OfType<IrClassType>().SelectMany(type => type.Constructors.Select(constructor => constructor.Function)
       .Concat(type.Methods.Where(method => !method.IsStatic).Select(method => method.Function)))];
+    this._joins = [.. CppJoins.Written(module), .. CppElementCopies.Written(module), .. CppFills.Written(module)];
     foreach (var function in module.Functions)
       this.Walk(function);
   }
@@ -81,6 +96,10 @@ internal sealed class CppPresence {
   /// <summary>Whether a value is known not to be <c>null</c> wherever the module has the expression.</summary>
   /// <param name="value">The expression as it stands in the module; one the walk has not seen is not known.</param>
   public bool Holds(IrExpr value) => value is IrNew || (this._known.Contains(value) && !this._open.Contains(value));
+
+  /// <summary>Whether the object a cast is given is known to be of its class, if there is one, wherever the module has the cast.</summary>
+  /// <param name="cast">The cast as it stands in the module; one the walk has not seen is not known.</param>
+  public bool IsProven(IrCast cast) => this._proven.Contains(cast) && !this._unproven.Contains(cast);
 
   /// <summary>Whether a value is known not to be <c>null</c> in front of a loop, whatever its passes show.</summary>
   /// <param name="loop">The loop as it stands in the module.</param>
@@ -131,8 +150,19 @@ internal sealed class CppPresence {
     IrGlobalRef { Global: var global } => [new Place(null, null, global.Name)],
     IrBind { Local: var bound } bind when !shared.Contains(bound) => [new Place(bound, null, null), .. PlacesOf(bind.Value, shared)],
     IrBlockValue block => PlacesOf(block.Value, shared),
+    IrCast cast => PlacesOf(cast.Value, shared),
     _ => []
   };
+
+  /// <summary>Knows the class of the object a value is, where it holds one.</summary>
+  private void KnowClass(IrExpr value, IrType type, State state) {
+    if (type.Declaration is IrClassType known)
+      state.Places.UnionWith(PlacesOf(value, this._shared).Select(place => place with { Class = known }));
+  }
+
+  /// <summary>Whether an object a value is, where it is one, is of a class: that of the value, or one known of its place.</summary>
+  private bool IsOf(IrExpr value, IrClassType type, State state) => value.Type.Declaration is IrClassType own && (own.DerivesFrom(type)
+    || PlacesOf(value, this._shared).Any(place => state.Places.Any(known => known.Class is { } shown && shown.DerivesFrom(type) && ByField.Instance.Equals(known, place with { Class = shown }))));
 
   private void Know(IrExpr value, State state) => state.Places.UnionWith(PlacesOf(value, this._shared));
 
@@ -218,6 +248,7 @@ internal sealed class CppPresence {
   private bool IsPresent(IrExpr value, State state) => value switch {
     IrNew or IrStrConst or IrConstRef or IrNewArray or IrIntrinsic => true,
     IrCollection { Op: var op } => op is IrCollectionOp.ListNew or IrCollectionOp.ListOf or IrCollectionOp.ListFromArray or IrCollectionOp.ListCopyToArray or IrCollectionOp.MapNew or IrCollectionOp.SetNew,
+    IrCall { Function: var name } => this._joins.Contains(name),
     IrConditional choice => this.IsPresent(choice.WhenTrue, state) && this.IsPresent(choice.WhenFalse, state),
     _ => PlacesOf(value, this._shared).Any(state.Places.Contains)
   };
@@ -247,6 +278,11 @@ internal sealed class CppPresence {
         return this.Tested(left, state);
       case IrReferenceEquals { Left: IrNull, Right: var right }:
         return this.Tested(right, state);
+      case IrTypeTest { Value: var value, Target: var type }: {
+        var (fails, holds) = this.Tested(value, state);
+        this.KnowClass(value, type, holds);
+        return (holds, fails);
+      }
       default:
         this.Expression(condition, state);
         return (state.Copy(), state.Copy());
@@ -263,7 +299,7 @@ internal sealed class CppPresence {
   /// <summary>Walks an expression, changing what is known to what holds behind it.</summary>
   private void Expression(IrExpr expression, State state) {
     switch (expression) {
-      case IrBinary { Op: IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr } or IrUnary { Op: IrUnaryOp.LogicalNot } or IrIsNull or IrReferenceEquals { Left: IrNull } or IrReferenceEquals { Right: IrNull }: {
+      case IrBinary { Op: IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr } or IrUnary { Op: IrUnaryOp.LogicalNot } or IrIsNull or IrTypeTest or IrReferenceEquals { Left: IrNull } or IrReferenceEquals { Right: IrNull }: {
         var (holds, fails) = this.Condition(expression, state);
         state.Become(holds.Meet(fails));
         return;
@@ -303,6 +339,11 @@ internal sealed class CppPresence {
     }, state);
     if (Calls(expression))
       this.ForgetCalled(expression, state);
+
+    if (expression is IrCast { Type.Declaration: IrClassType asked } cast) {
+      (this.IsOf(cast.Value, asked, state) ? this._proven : this._unproven).Add(cast);
+      this.KnowClass(cast.Value, cast.Type, state);
+    }
 
     if (PlacesOf(expression, this._shared).ToList() is { Count: > 0 } places)
       (places.Any(state.Places.Contains) ? this._known : this._open).Add(expression);

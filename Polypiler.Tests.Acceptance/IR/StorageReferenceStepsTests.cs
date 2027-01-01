@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using System.Threading.Tasks;
 using NUnit.Framework;
@@ -12,17 +13,19 @@ namespace Polypiler.Tests.Acceptance.IR;
 [TestFixture, Layer("core")]
 public sealed class StorageReferenceStepsTests {
 
+  private static readonly Type _compiled = typeof(Polypiler.Fixtures.Prototype.References.StorageReferences);
+
   [TestCase(0, "3")]
   [TestCase(3, "6")]
   [TestCase(-3, "0")]
   public void OneCaller_SeesStartPlusThree(int start, string expected)
-    => Assert.That(StorageReferenceSteps.CompiledOutcomes([new PrototypeCall("Static", [start])]), Is.EqualTo(new[] { expected }));
+    => Assert.That(StorageReferenceSteps.CompiledOutcomes([new PrototypeCall("Static", [start])], _compiled), Is.EqualTo(new[] { expected }));
 
   [Test]
   public void ManyCallersAtOnce_EachSeeTheirOwnValue() {
     var outcomes = new string[2000];
     Parallel.For(0, outcomes.Length, new ParallelOptions { MaxDegreeOfParallelism = 8 },
-      index => outcomes[index] = StorageReferenceSteps.CompiledOutcomes([new PrototypeCall("Static", [index])])[0]);
+      index => outcomes[index] = StorageReferenceSteps.CompiledOutcomes([new PrototypeCall("Static", [index])], _compiled)[0]);
     Assert.That(outcomes, Is.EqualTo(Enumerable.Range(0, outcomes.Length).Select(index => (index + 3).ToString())));
   }
 
