@@ -313,6 +313,7 @@ public static partial class RustEmitter {
     /// start fills (#2668): the fill under the global's lock, a value that may take a lock or have an effect evaluated before it.
     /// </summary>
     private RsExpression LockedFill(IrGlobal global, IrExpr view, IrExpr value) {
+      this.CheckReplaced(global, value);
       var element = this.ElementValue(value);
       if (!MayLock(value))
         return this.WithLocked(global, table => new RsMethodCall(this.LockedView(view, table, true), "fill", [element]));
