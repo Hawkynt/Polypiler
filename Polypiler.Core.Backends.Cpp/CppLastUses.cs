@@ -8,8 +8,8 @@ namespace Polypiler.Core.Backends.Cpp;
 
 /// <summary>
 /// The statements that give the container of a variable away for the last time (#4588): <c>left = next</c>, or a plain copy
-/// of it, where no statement that may run later names the variable before it is declared anew. What the variable holds
-/// then cannot be seen, so C++ may move it. Whether it is a value at all is for <see cref="CppForms"/> to say.
+/// of it, where no statement that may run later reads the variable before it is declared anew or given another value (#4673).
+/// What the variable holds then cannot be seen, so C++ may move it. Whether it is a value at all is for <see cref="CppForms"/> to say.
 /// </summary>
 internal sealed class CppLastUses {
 
@@ -47,7 +47,7 @@ internal sealed class CppLastUses {
         uses._repeated.Add(node);
     }
 
-    uses.Walk(function.Body, []);
+    uses.Walk(function.Body, [], [], []);
     return uses._found;
   }
 
@@ -59,20 +59,29 @@ internal sealed class CppLastUses {
   /// <summary>Walks a block from its end.</summary>
   /// <param name="block">The block.</param>
   /// <param name="behind">The variables that what may run behind the block names.</param>
-  private void Walk(IrBlock block, IEnumerable<IrLocal> behind) {
+  /// <param name="jumps">Those that what a <c>break</c> or a <c>continue</c> of the block goes to names.</param>
+  /// <param name="kept">Those whose container something may still show after they are given another one: what an exception goes to names them.</param>
+  private void Walk(IrBlock block, IEnumerable<IrLocal> behind, HashSet<IrLocal> jumps, HashSet<IrLocal> kept) {
     var later = behind.ToHashSet();
     foreach (var statement in block.Statements.Reverse()) {
       var named = this.CountsOf(new([statement]));
+      if (IrBodies.Statements(new([statement])).Any(inner => inner is IrBreak or IrContinue))
+        later.UnionWith(jumps);
       if (Given(statement) is { } value && Taken(statement, value) is { Local: var local } taken && named.GetValueOrDefault(local) == 1 && !later.Contains(local)
           && !this._repeated.Contains(value) && !this._repeated.Contains(taken))
         this._found[value] = taken;
 
       foreach (var inner in IrTree.Blocks(statement)) {
         // One branch of a condition runs; the parts of any other statement may run behind each other, and once more, where only a variable the part declares is another one.
-        this.Walk(inner, statement is IrBlock or IrIf ? later : [.. later, .. named.Except(this.DeclaredIn(inner)).Select(count => count.Key)]);
+        HashSet<IrLocal> after = statement is IrBlock or IrIf ? later : [.. later, .. named.Except(this.DeclaredIn(inner)).Select(count => count.Key)];
+        this.Walk(inner, after, statement is IrBlock or IrIf ? jumps : [.. jumps, .. after],
+          statement is IrBlock or IrIf or IrWhile or IrDoWhile or IrFor or IrSwitch or IrForEachCollection or IrForEachSequence ? kept : [.. kept, .. after]);
       }
 
       later.UnionWith(named.Keys);
+      // The value that names the variable reads what it held.
+      if (statement is IrAssign { Local: var replaced } && named.GetValueOrDefault(replaced) == 1 && !kept.Contains(replaced))
+        later.Remove(replaced);
     }
   }
 

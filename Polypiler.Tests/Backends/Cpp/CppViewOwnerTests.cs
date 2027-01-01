@@ -37,7 +37,7 @@ public sealed class CppViewOwnerTests {
   [TestCase("public static int F(int n) { var p = Make(n).AsSpan(1); return Sum(p); }", "p = ply_view_of<std::span<std::uint8_t>>(p_array, 1);", TestName = "a part of it")]
   [TestCase("public static int F(int n) { ReadOnlySpan<byte> p = new byte[] { (byte)n, 2 }; return Sum(p); }", "p_array = {static_cast<std::uint8_t>(n), 2u};", TestName = "elements")]
   [TestCase("public static int F(int n) { ReadOnlySpan<byte> p = default; if (n > 1) { var a = Make(n); p = a; } return Sum(p); }", "p_array = std::move(a);", TestName = "a variable of an inner block")]
-  [TestCase("public static int F(int n) { var a = Make(n); Span<byte> p = a; a = Make(3); return Sum(p) + a[0]; }", "p_array = a;", TestName = "a variable written later")]
+  [TestCase("public static int F(int n) { var a = Make(n); Span<byte> p = a; a = Make(3); return Sum(p) + a[0]; }", "p_array = std::move(a);", TestName = "a variable written later")]
   [TestCase("public static int F(byte[] a) { Span<byte> p = a; a = Make(3); return Sum(p) + a[0]; }", "p_array = a;", TestName = "a parameter written later")]
   [TestCase("public static int F(int n) { var b = new Box(); Span<byte> p = b.Buf; b.Buf = Make(n); return Sum(p) + Sum(b.Buf); }", "p_array = ", TestName = "a field written later")]
   [TestCase("public static int F(int n) { var a = new[] { Make(n), Make(2) }; Span<byte> p = a[0]; a[0] = Make(4); return Sum(p) + Sum(a[0]); }", "p_array = ", TestName = "an element written later")]
