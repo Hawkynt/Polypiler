@@ -73,7 +73,7 @@ public sealed class KotlinChunkedDestructuringTests {
 
   [TestCase("fun f() {\n  val (a, b, c, d, e, g) = listOf(1, 2, 3, 4, 5, 6)\n}", "a List has no component6()")]
   [TestCase("fun f(): String = listOf(1, 2).chunked(1) { it.size }.toString()", "chunked with a transform is outside the imported subset")]
-  [TestCase("fun f(): String = mapOf(1 to 2).chunked(1).toString()", "the member 'chunked' of a Map<i32, i32> is outside the imported subset")]
+  [TestCase("fun f(): String = mapOf(1 to 2).chunked(1).toString()", "the member 'chunked' of a Map<Int, Int> is outside the imported subset")]
   public void OutsideTheSubset_IsRefusedByName(string source, string message)
     => Assert.That(string.Join("\n", KotlinFrontend.Import("Snippet.kt", source).Diagnostics), Does.Contain(message));
 

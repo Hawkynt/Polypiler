@@ -374,6 +374,14 @@ the indexer (error 5 outside the list),
 copies to and from arrays,
 and loops over a list,
 which raise error 203 where .NET's enumerator sees the list changed.
+A function whose allocations all die with its call is a region (#3815, [O0503](../optimizations/O0503-target-region-release.md)):
+it marks the top of every pool,
+store and the table of sequences it reaches when it starts and sets them back before each exit,
+zeroing released records and emptying their strings,
+so a loop of temporary objects stays within one 64 KiB array;
+a whole-module escape analysis (`AllocationEscape`) keeps every function that returns,
+stores,
+captures or passes on a reference.
 Arrays the IR shares (#2546) are handles into those stores:
 an array a field or a list holds,
 that is assigned from another,

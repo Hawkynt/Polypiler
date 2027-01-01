@@ -31,11 +31,11 @@ internal sealed partial class KotlinLowerer {
     if (owner == "System" && member.Name == "arraycopy" && arguments.Count == 5) {
       var source = this.Value(this.Expression(arguments[0], null));
       if (!source.Type.IsArray)
-        throw Refuse(KotlinFrontend.Memory, arguments[0], $"System.arraycopy of a {Spelled(source.Type)}, which is no array");
+        throw Refuse(KotlinFrontend.Memory, arguments[0], $"System.arraycopy of {this.An(source)}, which is no array");
 
       var target = this.Value(this.Expression(arguments[2], source.Type));
       if (target.Type != source.Type)
-        throw Refuse(KotlinFrontend.Memory, arguments[2], $"System.arraycopy of a {Spelled(source.Type)} into a {Spelled(target.Type)}");
+        throw Refuse(KotlinFrontend.Memory, arguments[2], $"System.arraycopy of {this.An(source)} into {this.An(target)}");
 
       IrExpr Int(int index) => this.Coerce(this.Expression(arguments[index], IrType.I32), IrType.I32, arguments[index]);
       return new IrIntrinsic(IrIntrinsicOp.ArrayCopy, IrType.Void, [source, Int(1), target, Int(3), Int(4)]);
@@ -254,7 +254,7 @@ internal sealed partial class KotlinLowerer {
 
     var value = this.Value(this.Expression(argument, IrType.F64));
     if (value.Type != IrType.F64)
-      throw Refuse(KotlinFrontend.Function, argument, $"BigDecimal of a {value.Type} is outside the imported subset: it takes a Double here");
+      throw Refuse(KotlinFrontend.Function, argument, $"BigDecimal of {this.An(value)} is outside the imported subset: it takes a Double here");
 
     var exact = this.Once(value, "exact");
     this._pending.Add(new IrIf(Not(new IrIntrinsic(IrIntrinsicOp.IsFinite, IrType.Bool, [exact])),

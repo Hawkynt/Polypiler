@@ -158,6 +158,11 @@ after the checks POSIX's `rename` makes, removing a file or an empty directory i
 `WorkingDirectory()` `Directory.GetCurrentDirectory()`. `StreamOpen(path)` and `StreamCreate(path)` (#2745) open
 the same `FileStream` as `Open` for reading or writing and hand it back as a `System.IO.Stream`, the type
 of every IR byte stream ([streams](../reference/streams.md)).
+A digest (#2993) is `System.Security.Cryptography.IncrementalHash`: `HostDigestNew` is
+`IncrementalHash.CreateHash` of the `HashAlgorithmName`, `HostDigestFinish` `GetHashAndReset()`, and
+`HostDigestUpdate` the nested `HostDigest.Update`, which throws `IndexOutOfRangeException` for a range
+outside the array before it calls `AppendData`. The row `IncrementalHash` starts at .NET Framework 4.8
+(the class came with 4.6.2), so net2.0, net3.5 and net4.6 refuse each operation.
 The clock (#2067, #2068) is the row `host clock`, which every profile has. The class nests
 `HostClock` (`CSharpHostFiles`), written in C# 2 against .NET Framework 2.0:
 - The wall clock is `DateTime.UtcNow` in nanoseconds since 1970.

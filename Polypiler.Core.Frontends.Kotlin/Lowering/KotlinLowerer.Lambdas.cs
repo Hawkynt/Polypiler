@@ -173,7 +173,7 @@ internal sealed partial class KotlinLowerer {
 
     foreach (var (parameter, type) in lambda.Parameters.Zip(signature.Parameters))
       if (parameter.Type is { } declared && this.TypeOf(declared) != type)
-        throw Refuse(KotlinFrontend.Function, parameter, $"the parameter '{parameter.Name}' declared {this.TypeOf(declared)} where the lambda takes a {type}");
+        throw Refuse(KotlinFrontend.Function, parameter, $"the parameter '{parameter.Name}' declared {this.Spelled(this.TypeOf(declared))} where the lambda takes {this.An(type)}");
 
     return signature.Parameters;
   }
@@ -608,7 +608,7 @@ internal sealed partial class KotlinLowerer {
     return type switch {
       { IsString: true } => IrType.U16,
       ({ IsArray: true } or { IsList: true } or { Kind: IrTypeKind.Set }) => type.Element!,
-      _ => throw Refuse(KotlinFrontend.Function, source, $"a function of the library with a lambda on a {type} is outside the imported subset")
+      _ => throw Refuse(KotlinFrontend.Function, source, $"a function of the library with a lambda on {this.An(type)} is outside the imported subset")
     };
   }
 
@@ -679,7 +679,7 @@ internal sealed partial class KotlinLowerer {
       case "flatMap": {
         var produced = Result([element]);
         if (!produced.IsList && produced.Kind != IrTypeKind.Set)
-          throw Refuse(KotlinFrontend.Function, lambda, $"flatMap of a lambda that gives a {Spelled(produced)}, not a list or a set, is outside the imported subset");
+          throw Refuse(KotlinFrontend.Function, lambda, $"flatMap of a lambda that gives {this.An(produced)}, not a list or a set, is outside the imported subset");
 
         var type = this.Checked(IrType.List(produced.Element!), call);
         var list = this.NewLocal("flattened", type);
@@ -737,7 +737,7 @@ internal sealed partial class KotlinLowerer {
       case "sumOf": {
         var type = Result([element]);
         if (type != IrType.I32 && type != IrType.I64 && type != IrType.F64)
-          throw Refuse(KotlinFrontend.Function, lambda, $"sumOf of {type} values: Kotlin sums Int, Long and Double");
+          throw Refuse(KotlinFrontend.Function, lambda, $"sumOf of {this.Spelled(type)} values: Kotlin sums Int, Long and Double");
 
         var sum = this.NewLocal("sum", type);
         statements.Add(new IrDeclare(sum, new IrConst(type, 0)));
@@ -750,7 +750,7 @@ internal sealed partial class KotlinLowerer {
       }
       case "firstOrNull" or "lastOrNull" or "first" or "last": {
         if (!element.IsOptionalUnderlying)
-          throw Refuse(KotlinFrontend.Function, call, $"{name} of {element} elements is outside the imported subset");
+          throw Refuse(KotlinFrontend.Function, call, $"{name} of {this.Spelled(element)} elements is outside the imported subset");
 
         var type = IrType.Optional(element);
         var found = this.NewLocal("found", type);
@@ -797,13 +797,13 @@ internal sealed partial class KotlinLowerer {
         var itself = name is "maxBy" or "minBy";
         var type = Result([element]);
         if (!type.IsInteger && !type.IsFloat)
-          throw Refuse(KotlinFrontend.Function, lambda, $"{name} of {type} values is outside the imported subset");
+          throw Refuse(KotlinFrontend.Function, lambda, $"{name} of {this.Spelled(type)} values is outside the imported subset");
 
         if (type.IsFloat)
           throw Refuse(KotlinFrontend.Function, lambda, $"{name} of floating-point values, whose NaN Kotlin orders by its own rules, is outside the imported subset");
 
         if (by && !element.IsOptionalUnderlying)
-          throw Refuse(KotlinFrontend.Function, call, $"{name} of {element} elements is outside the imported subset");
+          throw Refuse(KotlinFrontend.Function, call, $"{name} of {this.Spelled(element)} elements is outside the imported subset");
 
         var best = this.NewLocal("best", type);
         statements.Add(new IrDeclare(best, new IrConst(type, 0)));
@@ -843,7 +843,7 @@ internal sealed partial class KotlinLowerer {
         // Float is the result once met, as the min and max of kotlin.comparisons have it.
         var type = Result([element]);
         if (type != IrType.I32 && type != IrType.I64 && type != IrType.F64 && type != IrType.F32 && !type.IsString)
-          throw Refuse(KotlinFrontend.Function, lambda, $"{name} of {type} values is outside the imported subset: Kotlin takes Int, Long, Double, Float and String");
+          throw Refuse(KotlinFrontend.Function, lambda, $"{name} of {this.Spelled(type)} values is outside the imported subset: Kotlin takes Int, Long, Double, Float and String");
 
         var best = this.NewLocal("best", type);
         statements.Add(new IrDeclare(best, type.IsString ? new IrStrConst("") : new IrConst(type, 0)));
@@ -883,7 +883,7 @@ internal sealed partial class KotlinLowerer {
         // The elements and their keys gathered in order, then sorted stably by the keys (#2816).
         var type = Result([element]);
         if (!type.IsInteger && !type.IsFloat && !type.IsString)
-          throw Refuse(KotlinFrontend.Function, lambda, $"{name} by {Spelled(type)} values is outside the imported subset");
+          throw Refuse(KotlinFrontend.Function, lambda, $"{name} by {this.Spelled(type)} values is outside the imported subset");
 
         if (isChar)
           throw Refuse(KotlinFrontend.Type, lambda, "a list of Char elements is outside the imported subset: the IR's list holds their codes");
@@ -948,7 +948,7 @@ internal sealed partial class KotlinLowerer {
       case "associate": {
         var produced = Result([element]);
         if (this.ContainerOf(produced) is not { } pair || !this.IsTuple(pair) || this._entries.Contains(pair) || pair.Fields.Count != 2)
-          throw Refuse(KotlinFrontend.Function, lambda, $"associate of a lambda that gives a {Spelled(produced)}, not a Pair, is outside the imported subset");
+          throw Refuse(KotlinFrontend.Function, lambda, $"associate of a lambda that gives {this.An(produced)}, not a Pair, is outside the imported subset");
 
         var map = this.NewLocal("associated", this.PairMap(pair, call));
         statements.Add(new IrDeclare(map, new IrCollection(IrCollectionOp.MapNew, map.Type, [])));
@@ -1004,7 +1004,8 @@ internal sealed partial class KotlinLowerer {
       IrExpr previous = At(keys, Before(), key);
       IrExpr OutOfOrder(IrExpr left, IrExpr right) => key.IsString
         ? new IrBinary(descending ? IrBinaryOp.Less : IrBinaryOp.Greater, new IrIntrinsic(IrIntrinsicOp.StrCompareOrdinal, IrType.I32, [left, right]), new IrConst(IrType.I32, 0))
-        : new IrBinary(descending ? IrBinaryOp.Less : IrBinaryOp.Greater, left, right);
+        // The IR compares integers of 32 bits and more, in which a Byte or a Short is the same value.
+        : new IrBinary(descending ? IrBinaryOp.Less : IrBinaryOp.Greater, key.IsInteger && key.Bits < 32 ? Widen(left, IrType.I32) : left, key.IsInteger && key.Bits < 32 ? Widen(right, IrType.I32) : right);
       IrStmt Set(IrLocal list, IrExpr index, IrExpr value) => new IrExprStmt(new IrCollection(IrCollectionOp.ListSet, IrType.Void, [new IrLocalRef(list), index, value]));
       return [
         new IrDeclare(i, new IrConst(IrType.I32, 1)),
@@ -1082,7 +1083,7 @@ internal sealed partial class KotlinLowerer {
         break;
       default: {
         if (!receiver.Type.IsOptionalUnderlying)
-          throw Refuse(KotlinFrontend.Function, member, $"{member.Name} of a {receiver.Type} is outside the imported subset");
+          throw Refuse(KotlinFrontend.Function, member, $"{member.Name} of {this.An(receiver)} is outside the imported subset");
 
         var test = this.Inline(lambda, member.Name, [receiver], IrType.Bool, statements)!;
         var type = IrType.Optional(receiver.Type);

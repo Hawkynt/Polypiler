@@ -63,6 +63,7 @@ internal sealed class CppProvenRanges : CppRangeWalk {
     IrNewArray made => made.Length,
     IrCall { Function: var name } call when filled.Contains(name) => call.Arguments[0],
     IrIntrinsic { Op: IrIntrinsicOp.StackAlloc, Arguments: [var length] } => length,
+    IrIntrinsic { Op: IrIntrinsicOp.StrSubstring } part => CppTextParts.CounterOf(part),
     _ => null
   }).Concat(CppTables.Statements(function.Body).OfType<IrStore>().Select(store => store.Index)).OfType<IrExpr>();
 
