@@ -247,7 +247,7 @@ helper of its own; `PLY1053` is unreachable.
 | --- | --- | --- | --- |
 | class | `function C(…) { … }` with methods on `C.prototype` | `class C { constructor(…) { … } m() { … } }` | same |
 | instance field | `this.f = default;` first in the constructor, then the initializers | same | `f = default;` class field |
-| private member | property `_name` (not enforced; the header says so) | same | `#name`; `_name` where code outside the class uses it (#4718) |
+| private member | property `_name` (not enforced; the header says so); `_name$Class` where a base or derived class has one of that name (#4741) | same | `#name`; `_name` where code outside the class uses it (#4718) |
 | computed property | `Object.defineProperty(C.prototype, "p", { get: …, set: …, configurable: true })` | `get p() {…}` / `set p(v) {…}` | same |
 | auto-property | a field of the property's name | same | same |
 | static method | `C.s = function (…) {…};` | `static s(…) {…}` | same |
@@ -280,6 +280,12 @@ underscore at es5…es2020. The translated program cannot observe the difference
 exported class can, which the header of the file states
 (`// Private members are '_'-prefixed properties at this level.`). A `WeakMap`-based emulation is not
 used: it changes the cost of every field access.
+
+**Decision (private members of one name in a hierarchy, #4741).** The private members of a base class and
+of a derived class are properties of one object below es2022. A private member whose `_name` is written
+by a base class or a derived class too - by a private member of that name, a `protected` one, or a public
+one the source calls `_name` - is therefore `_name$Class`; a member that is not private keeps its name,
+and so does every private member without such a namesake.
 
 **Decision (private members used outside their class, #4718).** JavaScript lets only the class that
 declares `#name` read it, while the IR lets another class of the module use a private member, as an

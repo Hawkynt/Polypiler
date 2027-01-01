@@ -550,7 +550,8 @@ private to the module in every format,
 a 64-bit one as a `BigInt` or the pair of its halves;
 a class as an ES2015 `class` (a constructor function with prototype methods and `Object.defineProperty` accessors in ES5),
 its fields as ES2022 class fields and `#private` names (assignments in the constructor and `_`-prefixed properties before,
-which the header states; a private member that code outside its class uses is `_`-prefixed at every level, #4718),
+which the header states; a private member that code outside its class uses is `_`-prefixed at every level, #4718;
+such a property is `_name$Class` where a base or derived class has one of that name, #4741),
 static fields as `static` fields (assignments after the class before),
 several constructors chosen by the number of arguments,
 a record's equality as a null-safe `$equals_T` helper,
