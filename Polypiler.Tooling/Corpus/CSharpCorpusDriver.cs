@@ -195,7 +195,7 @@ public static partial class CSharpCorpusDriver {
 
     """;
 
-  /// <summary>The Python program. A span is a view of the translation: the class <c>_PlyView</c> it brings along.</summary>
+  /// <summary>The Python program. A span is a view of the translation where it brings the class <c>_PlyView</c> along, and a list where it needs none.</summary>
   public static string Python(CSharpCorpusSource source) {
     ArgumentNullException.ThrowIfNull(source);
     var calls = Calls(source, method => PythonNaming.Function(method, true), (parameter, argument) => parameter == CSharpCorpusSource.Span ? $"view({argument})" : $"int({argument})",
@@ -212,7 +212,7 @@ public static partial class CSharpCorpusDriver {
 
       def view(text):
           data = [] if text == "-" else list(bytes.fromhex(text))
-          return translation._PlyView(data, 0, len(data))
+          return translation._PlyView(data, 0, len(data)) if hasattr(translation, "_PlyView") else data
 
 
       def hexadecimal(data):
