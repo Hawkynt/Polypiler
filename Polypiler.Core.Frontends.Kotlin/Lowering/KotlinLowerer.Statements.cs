@@ -391,6 +391,12 @@ internal sealed partial class KotlinLowerer {
       case KPrefix { Operator: "++" or "--", Operand: KMember property }:
         this.Assignment(new KAssignment(property, ((KPrefix)expression).Operator[0] + "=", new KInteger(1, false, false) { At = expression.At }) { At = expression.At }, into);
         return;
+      case KPostfix { Operator: "++" or "--", Operand: KIndex element } postfix when this.IsListElement(element):
+        this.ElementStep(element, postfix.Operator == "++", true, false, into);
+        return;
+      case KPrefix { Operator: "++" or "--", Operand: KIndex element } prefix when this.IsListElement(element):
+        this.ElementStep(element, prefix.Operator == "++", false, false, into);
+        return;
       case KPostfix { Operator: "++" or "--" } or KPrefix { Operator: "++" or "--" }:
         var step = this.Expression(expression, null);
         this.Flush(into);

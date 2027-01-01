@@ -208,7 +208,8 @@ internal sealed partial class KotlinLowerer {
         return this.Member(member);
       case KCall call:
         // Regex.escape keeps its own order: what it binds is read again by the pattern it stands in (#3761).
-        return this.IsRegexEscape(call) ? this.RegexEscape(call) : this.InPlace(call, () => this.Call(call, expected));
+        return this.IsRegexEscape(call) ? this.RegexEscape(call) : this.InPlace(call, () => this.ReadBefore(call) is { Count: > 0 } read
+          ? this.After(read, () => this.Call(call, expected)) : this.Call(call, expected));
       case KIndex index:
         return this.Index(index);
       case KPrefix prefix:
@@ -526,6 +527,9 @@ internal sealed partial class KotlinLowerer {
     if ((target is KName { Name: var named } && this.Scope.Find(named) is null || target is KMember { Receiver: KName, Safe: false }) && this.IsBackingField(target))
       return this.PropertyStep(target, increment, postfix);
 
+    if (this.IsListElement(target))
+      return this.ElementStep((KIndex)target, increment, postfix);
+
     IrExpr place;
     switch (target) {
       case KName name:
@@ -608,8 +612,22 @@ internal sealed partial class KotlinLowerer {
     return this.Name(name);
   }
 
-  /// <summary><c>value in container</c> and <c>value !in container</c>.</summary>
+  /// <summary>
+  /// <c>value in container</c> and <c>value !in container</c>. Kotlin calls <c>contains</c> of the container: it, or the ends of a
+  /// range written there, comes before the value (#4544), held where the program could tell. kotlinc compiles <c>a..b</c> and
+  /// <c>a until b</c> to comparisons that read an end that is a variable of the function after the value, which is kept.
+  /// </summary>
   private IrExpr Membership(KBinary binary) {
+    var compared = binary.Right is KBinary { Operator: ".." or "..<" or "until" };
+    List<KExpression> container = [.. RangeOperands(binary.Right).Where(end => !compared || this.HoldsJump(binary.Right) || end is not KName name || this.Scope.Find(name.Name) is null)];
+    IrExpr Tested() => this.HoldsJump(binary.Right) || container.Any(operand => this.OrderMatters(operand, binary.Left))
+      ? this.After(container, () => this.Inside(binary))
+      : this.Inside(binary);
+
+    return this.FollowsInOrder(binary) ? this.Standing(Tested) : Tested();
+  }
+
+  private IrExpr Inside(KBinary binary) {
     var value = this.Once(this.Expression(binary.Left, null), "value");
     var inside = this.OperatorContains(binary.Right, value, binary) ?? this.Contains(binary.Right, value, binary);
     return binary.Operator == "in" ? inside : new IrUnary(IrUnaryOp.LogicalNot, inside);
@@ -619,8 +637,6 @@ internal sealed partial class KotlinLowerer {
     switch (binary.Operator) {
       case "&&" or "||":
         return this.ShortCircuit(binary);
-      case "in" or "!in" when this.HoldsJump(binary.Right):
-        return this.After(RangeOperands(binary.Right), () => this.Membership(binary));
       case "in" or "!in":
         return this.Membership(binary);
       case ".." or "..<" or "until" or "downTo" or "step":

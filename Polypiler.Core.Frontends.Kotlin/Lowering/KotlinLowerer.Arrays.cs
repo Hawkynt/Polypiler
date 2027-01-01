@@ -87,7 +87,8 @@ internal sealed partial class KotlinLowerer {
     }
 
     var value = this.Expression(last, element);
-    return element is null ? this.Value(value) : this.Coerce(value, element, last);
+    // A variable is the value kotlinc proved it holds; any other expression keeps its type, as in a lambda (#4087, #4785).
+    return element is not null ? this.Coerce(value, element, last) : last is KName ? this.Value(value) : value;
   }
 
   /// <summary>
