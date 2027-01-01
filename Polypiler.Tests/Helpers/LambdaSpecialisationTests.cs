@@ -221,7 +221,7 @@ internal sealed class LambdaSpecialisationTests {
   public void Copy_DoesNotTakeTheNameOfOneThatWasInlined() {
     var module = Legalized(Distinct(1)) with { Clones = [new IrClone("Apply_Bound", "Apply", "1=Gone", 1)] };
     var (result, _) = Specialised(module);
-    Assert.That(result.Clones.Select(clone => clone.Function), Is.Unique.And.Count.EqualTo(2));
+    Assert.That(result.Clones.Select(clone => clone.Function).ToList(), Is.Unique.And.Count.EqualTo(2));
     Assert.That(result.Functions.Select(function => function.Name), Does.Contain(result.Clones[1].Function));
   }
 
