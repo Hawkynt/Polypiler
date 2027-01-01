@@ -386,12 +386,12 @@ public static class IrGenerics {
     return module with { Functions = functions, Globals = [.. module.Globals.Select(global => globals[global])] };
   }
 
-  /// <summary>A function whose calls, and references, of some functions name others instead: its own name stays (#3410).</summary>
+  /// <summary>A function whose calls, and references, of some functions name others instead: its own name stays, and a node it names twice stays one node (#3410).</summary>
   /// <param name="function">The function.</param>
   /// <param name="names">The names called instead, by the names called.</param>
   /// <returns>The function with those calls redirected.</returns>
   public static IrFunction Redirect(IrFunction function, IReadOnlyDictionary<string, string> names)
-    => new Rewriter(type => type, name => names.GetValueOrDefault(name, name), _ => null).Function(function);
+    => new Rewriter(type => type, name => names.GetValueOrDefault(name, name), _ => null) { KeepsShared = true }.Function(function);
 
   /// <summary>
   /// Whether two functions are the same tree: the same statements and nodes with the same types,
@@ -447,6 +447,14 @@ public static class IrGenerics {
     /// <summary>The members of the class the function is instantiated into, by those of the template's class; <see langword="null"/> for none.</summary>
     public ClassMap? Members { get; init; }
 
+    /// <summary>
+    /// Whether a node the function names in two places is one node in the rebuilt one too: a backend tells by it that both branches
+    /// of a store take the same row (#3410).
+    /// </summary>
+    public bool KeepsShared { get; init; }
+
+    private readonly Dictionary<IrExpr, IrExpr> _shared = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>Replaces a node after it was rebuilt; <see langword="null"/> for none.</summary>
     public Func<IrExpr, IrExpr>? After { get; init; }
 
@@ -461,6 +469,7 @@ public static class IrGenerics {
 
     public IrFunction Function(IrFunction function) {
       this._locals.Clear();
+      this._shared.Clear();
       var parameters = function.Parameters.Select(this.Local).ToList();
       var locals = function.Locals.Select(this.Local).ToList();
       return function with { ReturnType = type(function.ReturnType), Parameters = parameters, Locals = locals, Body = this.Block(function.Body) };
@@ -513,6 +522,16 @@ public static class IrGenerics {
     private List<IrExpr> Expressions(IEnumerable<IrExpr> expressions) => [.. expressions.Select(this.Expression)];
 
     public IrExpr Expression(IrExpr expression) {
+      if (!this.KeepsShared)
+        return this.Rebuilt(expression);
+
+      if (!this._shared.TryGetValue(expression, out var made))
+        this._shared[expression] = made = this.Rebuilt(expression);
+
+      return made;
+    }
+
+    private IrExpr Rebuilt(IrExpr expression) {
       var rebuilt = expression switch {
         IrConst constant => new IrConst(type(constant.Type), constant.Value),
         IrLocalRef reference => new IrLocalRef(this.Local(reference.Local)),
