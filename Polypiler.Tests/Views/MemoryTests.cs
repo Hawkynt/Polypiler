@@ -243,10 +243,10 @@ internal sealed class MemoryTests {
     return string.Join("\n", result.Diagnostics.Select(diagnostic => diagnostic.ToString()));
   }
 
-  /// <summary>Test design 14 for the memory types: members the table does not list, a field of a record, a static field, a memory of char.</summary>
+  /// <summary>Test design 14 for the memory types: members the table does not list, a field of a generic record, a static field, a memory of char.</summary>
   [TestCase("public static class P { public static int F(byte[] a, byte[] b) { a.AsMemory().CopyTo(b.AsMemory()); return 0; } }", "Memory.CopyTo")]
   [TestCase("public static class P { public static bool F(byte[] a) => a.AsMemory().Equals(a.AsMemory()); }", "Memory.Equals")]
-  [TestCase("public sealed record R(ReadOnlyMemory<byte> M); public static class P { public static int F(byte[] a) => new R(a).M.Length; }", "in a record")]
+  [TestCase("public sealed record R<T>(ReadOnlyMemory<byte> M, T V); public static class P { public static int F(byte[] a) => new R<int>(a, 1).M.Length; }", "in a record")]
   [TestCase("public sealed class C { public static Memory<byte> M; } public static class P { public static int F() => C.M.Length; }", "a static field of the type System.Memory<byte>")]
   [TestCase("public static class P { public static int F(Memory<char> m) => m.Length; }", "System.Memory<char>")]
   [TestCase("public static class P { public static int F(Memory<bool> m) => m.Length; }", "System.Memory<bool>")]

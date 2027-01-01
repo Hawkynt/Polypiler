@@ -60,8 +60,8 @@ public static partial class FloatCounters {
     /// <summary>The parameters and results whose integers cost a conversion where the last function was rebuilt.</summary>
     private readonly HashSet<IrLocal> _costs = [];
 
-    private Calls(IrModule module, HashSet<string> own, HashSet<string> fields) {
-      this._module = module;
+    private Calls(IrModule module, HashSet<string> own, HashSet<string> fields, OwnObjects objects) {
+      (this._module, this.Objects) = (module, objects);
       this._fields = fields.ToDictionary(field => field, _ => new Kept(), StringComparer.Ordinal);
       this._declared = module.Functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
       this._own = module.Functions.Where(function => own.Contains(function.Name)).ToDictionary(function => function.Name, function => new Known(function), StringComparer.Ordinal);
@@ -69,8 +69,8 @@ public static partial class FloatCounters {
     }
 
     /// <summary>What is known of a module; <see langword="null"/> where it has no such function or field, or is too large to tell.</summary>
-    public static Calls? Of(IrModule module, IReadOnlySet<string>? fields)
-      => (Own(module), Followed(module, fields)) is var (own, followed) && own.Count + followed.Count > 0 && new Calls(module, own, followed) is var calls && calls.Settle() ? calls : null;
+    public static Calls? Of(IrModule module, IReadOnlySet<string>? fields, OwnObjects objects)
+      => (Own(module), Followed(module, fields)) is var (own, followed) && own.Count + followed.Count > 0 && new Calls(module, own, followed, objects) is var calls && calls.Settle() ? calls : null;
 
     /// <summary>
     /// The functions nothing but a call in the body of a function names. A call in a lambda runs when nobody knows, and a

@@ -410,6 +410,100 @@ public sealed class CppReserveTests {
     Assert.That(output, Is.EqualTo("3 thrown"));
   }
 
+  private static readonly IrLocal _j = L("j", IrType.I32);
+
+  /// <summary>A loop of its own block from one constant to another.</summary>
+  private static IrBlock Inner(long from, IrBinaryOp op, long to, long step, params IrStmt[] body)
+    => Block(new IrDeclare(_j, I(from)), new IrFor(Bin(op, R(_j), I(to)), Block(body), Block(new IrAssign(_j, Bin(IrBinaryOp.Add, R(_j), I(step))))));
+
+  private static IrBlock Four => Inner(0, IrBinaryOp.Less, 4, 1, Push);
+
+  private static IrIf Either(IrBlock one, IrBlock? other) => new(Bin(IrBinaryOp.Equal, R(_i), R(_n)), one, other);
+
+  private static IEnumerable<TestCaseData> Nested() {
+    TestCaseData Case(string name, string size, params IrStmt[] statements) => new TestCaseData(size, statements).SetArgDisplayNames(name);
+    yield return Case("constants", "32", Start(), For(I(8), Four));
+    yield return Case("a length", "data.size() * 4", Start(), For(Length, Four));
+    yield return Case("a length and a step", "(data.size() + 2) / 3 * 4", Start(), Stepped(3, Length, Four));
+    yield return Case("a given number", Given + " * 4", Start(), For(R(_n), Four));
+    yield return Case("a given number and branches that are certain", Given, Start(), For(R(_n), Block(Push)));
+    yield return Case("own appends beside", "data.size() * 6", Start(), For(Length, Push, Four, Push));
+    yield return Case("three loops", "40", Start(), For(I(2), Inner(0, IrBinaryOp.Less, 5, 1, Block(new IrDeclare(_end, I(0)), new IrFor(Bin(IrBinaryOp.Less, R(_end), I(4)), Block(Push), Block(new IrAssign(_end, Bin(IrBinaryOp.Add, R(_end), I(1)))))))));
+    yield return Case("up to and with", "10", Start(), For(I(2), Inner(0, IrBinaryOp.LessOrEqual, 4, 1, Push)));
+    yield return Case("down", "6", Start(), For(I(2), Inner(3, IrBinaryOp.Greater, 0, -1, Push)));
+    yield return Case("down to and with", "8", Start(), For(I(2), Inner(3, IrBinaryOp.GreaterOrEqual, 0, -1, Push)));
+    yield return Case("a step that leaves a rest", "6", Start(), For(I(2), Inner(1, IrBinaryOp.Less, 8, 3, Push)));
+    yield return Case("one pass", "2", Start(), For(I(2), Inner(0, IrBinaryOp.Less, 1, 1, Push)));
+    yield return Case("no pass beside", "2", Start(), For(I(2), Inner(4, IrBinaryOp.Less, 1, 1, Push), Push));
+    yield return Case("both branches", "4", Start(), For(I(2), Either(Block(Push, Push), Block(Push, Push))));
+    yield return Case("what both branches append", "2", Start(), For(I(2), Either(Block(Push, Push), Block(Push))));
+    yield return Case("the most", "65536", Start(), For(I(256), Inner(0, IrBinaryOp.Less, 256, 1, Push)));
+    yield return Case("own appends where the others are too many", "512", Start(), For(I(512), Push, Inner(0, IrBinaryOp.Less, 256, 1, Push)));
+    yield return Case("the outer loop down", "32", Start(7), new IrFor(Bin(IrBinaryOp.GreaterOrEqual, R(_i), I(0)), Block(Four), Block(Up(-1))));
+    yield return Case("the outer loop down with own appends", "8", Start(7), new IrFor(Bin(IrBinaryOp.GreaterOrEqual, R(_i), I(0)), Block(Push), Block(Up(-1))));
+    yield return Case("the outer loop from another start", "3", Start(1), For(I(4), Push));
+  }
+
+  /// <summary>What the loops between constants in a pass append counts as often as they run (#4667).</summary>
+  [TestCaseSource(nameof(Nested))]
+  public void TheAppendsOfALoopWithinTheLoop_AreReserved(string size, IrStmt[] statements)
+    => Assert.That(Emitted(statements), Does.Contain($"  list.reserve({size});\n  for ("));
+
+  private static IEnumerable<TestCaseData> NotNested() {
+    TestCaseData Case(string name, params IrStmt[] statements) => new TestCaseData((object)statements).SetArgDisplayNames(name);
+    IrFor Ended(IrExpr end) => new(Bin(IrBinaryOp.Less, R(_j), end), Block(Push), Block(new IrAssign(_j, Bin(IrBinaryOp.Add, R(_j), I(1)))));
+    yield return Case("a given end inside", Start(), For(Length, Block(new IrDeclare(_j, I(0)), Ended(R(_n)))));
+    yield return Case("an end that is the counter outside", Start(), For(I(4), Block(new IrDeclare(_j, I(0)), Ended(R(_i)))));
+    yield return Case("a given start inside", Start(), For(I(4), Block(new IrDeclare(_j, R(_n)), Ended(I(4)))));
+    yield return Case("a counter declared elsewhere", new IrDeclare(_j, I(0)), Start(), For(I(4), Ended(I(4))));
+    yield return Case("a counter that is written", Start(), For(I(4), Inner(0, IrBinaryOp.Less, 4, 1, Push, new IrAssign(_j, R(_n)))));
+    yield return Case("unequal", Start(), For(I(4), Inner(0, IrBinaryOp.NotEqual, 4, 1, Push)));
+    yield return Case("away from its end", Start(), For(I(4), Inner(4, IrBinaryOp.Greater, 0, 1, Push)));
+    yield return Case("too many", Start(), For(I(257), Inner(0, IrBinaryOp.Less, 256, 1, Push)));
+    yield return Case("too many passes inside", Start(), For(Length, Inner(0, IrBinaryOp.Less, 65537, 1, Push)));
+    yield return Case("one branch", Start(), For(I(4), Either(Block(Push), null)));
+    yield return Case("the other branch without", Start(), For(I(4), Either(Block(Push), Block())));
+    yield return Case("a break inside", Start(), For(I(4), Inner(0, IrBinaryOp.Less, 4, 1, Push, Either(Block(new IrBreak()), null))));
+    yield return Case("a given number of passes that can throw", Start(), For(R(_n), Inner(0, IrBinaryOp.Less, 4, 1, Append(_list, Element))));
+    yield return Case("the list is given anew", Start(), For(I(4), Four, new IrAssign(_list, New)));
+    yield return Case("the list is emptied", Start(), For(I(4), Four, new IrExprStmt(new IrCollection(IrCollectionOp.ListClear, IrType.Void, [R(_list)]))));
+    yield return Case("the outer loop down to a given number", Start(7), new IrFor(Bin(IrBinaryOp.Greater, R(_i), R(_n)), Block(Four), Block(Up(-1))));
+  }
+
+  [TestCaseSource(nameof(NotNested))]
+  public void AppendsWhoseNumberIsNotKnown_AreNotReserved(IrStmt[] statements) => Assert.That(Emitted(statements), Does.Contain("push_back").And.Not.Contain("reserve("));
+
+  /// <summary>Without a sign a loop down to zero has no end, and a small counter starts again.</summary>
+  [Test]
+  public void ACounterWithoutASign_CountsUpOnly([Values] bool isUp) {
+    var k = L("k", IrType.U32);
+    var loop = isUp
+      ? new IrFor(Bin(IrBinaryOp.Less, R(k), U(4)), Block(Push), Block(new IrAssign(k, Bin(IrBinaryOp.Add, R(k), U(1)))))
+      : new IrFor(Bin(IrBinaryOp.Greater, R(k), U(0)), Block(Push), Block(new IrAssign(k, Bin(IrBinaryOp.Subtract, R(k), U(1)))));
+    Assert.That(Emitted(Start(), For(I(2), Block(new IrDeclare(k, U(isUp ? 0u : 4u)), loop))), isUp ? Does.Contain("  list.reserve(8);\n") : Does.Not.Contain("reserve("));
+  }
+
+  /// <summary>The room is what the loops append, no more and no less.</summary>
+  [Test, Category("Slow")]
+  public void TheElementsOfLoopsWithinLoops_FillTheirRoom([Values] CppStandard standard) {
+    var profile = AllProfiles.Single(candidate => candidate.Standard == standard);
+    IrStmt[][] cases = [.. Nested().Select(data => (IrStmt[])data.Arguments[1]!)];
+    var module = Legalize(new("Lists", [.. cases.Select((body, index) => Function($"h{index}", _numbers, [_data, _other, _n], [new IrDeclare(_list, New), .. body, new IrReturn(R(_list))]))]), profile);
+    var calls = string.Concat(cases.Select((_, index) => $"  show(lists::h{index}(data, other, 5));\n"));
+    var output = CompileAndRun(module, profile, $$"""
+      #include "lists.hpp"
+      #include <iostream>
+
+      static void show(const std::vector<std::int32_t>& list) { std::cout << list.size() << (list.capacity() == list.size() ? " " : "! "); }
+
+      int main() {
+        const std::vector<std::int32_t> data(7), other;
+      {{calls}}}
+      """);
+    // Where a pass may append more than is certain, the list grows.
+    Assert.That(output.Trim(), Is.EqualTo("32 28 12 20 5 42 40 10 6 8 6 2 2 4 2 65536 131584! 32 8 3"));
+  }
+
   private static string Emitted(params IrStmt[] statements) => Emitted(CppProfile.Cpp20, New, statements);
 
   /// <summary>The C++ of a function that makes a list, does the statements and returns the list.</summary>

@@ -52,3 +52,21 @@ Feature: C++ backend: integers of any size
     Given the JavaScript functions that compute with BigInt
     When it is translated to C++ for "cpp/cpp20"
     Then every call gives what node gives
+
+  Scenario Outline: The low bits of a word shifted as an integer of any size are read from the word
+    Given the module of words shifted as integers of any size
+    When it is translated to C++ for "<profile>"
+    Then the C++ reads no word from an integer of any size
+    And every word shifted by -65 to 65 is that of the interpreter
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: A word shifted out of its type is not masked
+    Given the module of words shifted as integers of any size
+    When it is translated to C++ for "cpp/cpp20"
+    Then "ShiftU64" of 255 by 64 gives 0
+    And "ShiftU64" of 255 by -64 gives 0

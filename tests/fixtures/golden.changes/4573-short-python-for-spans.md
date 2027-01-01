@@ -1,0 +1,1 @@
+- tests/fixtures/python/golden/translations/memory.python.golden: the Python written since #4573: a module without a view of the bytes of another type has no formats in its view class and no helpers for them; every changed line is one of these or its entry in the manifest (source: polypiler translate of the branch 4573-short-python-for-spans)

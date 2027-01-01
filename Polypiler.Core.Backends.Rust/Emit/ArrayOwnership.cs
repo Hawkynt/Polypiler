@@ -31,6 +31,13 @@ internal sealed class FunctionArrays {
   /// <summary>The indices of the pointer parameters the function writes through, directly or through a callee: a <c>&amp;mut [T]</c> region.</summary>
   public SortedSet<int> MutablePointers { get; } = [];
 
+  /// <summary>
+  /// The indices of the array parameters a variable holds with a new array, written and given back, where every caller gives the
+  /// result back to the variable it passes, the only holder of its array, <c>excluded = exclude(table, excluded)</c> of compression/ppmd.js (#3165): moved in
+  /// and out as the vector itself, <c>Vec&lt;T&gt;</c>.
+  /// </summary>
+  public SortedSet<int> MovedParameters { get; } = [];
+
   /// <summary>Who holds the array the function returns.</summary>
   public ArrayHolder Result { get; set; }
 
@@ -73,7 +80,7 @@ internal sealed class FunctionArrays {
   public string? Problem { get; set; }
 
   /// <summary>The same facts, for the fixed point to compare.</summary>
-  public string Key => $"{string.Join(",", this.MutableParameters)}|{this.Result}|{this.CopiedResult}|{string.Join(",", this.ResultParameters)}|{string.Join(",", this.MutablePointers)}|{this.WrittenElsewhere.Count}";
+  public string Key => $"{string.Join(",", this.MutableParameters)}|{this.Result}|{this.CopiedResult}|{string.Join(",", this.ResultParameters)}|{string.Join(",", this.MutablePointers)}|{string.Join(",", this.MovedParameters)}|{this.WrittenElsewhere.Count}";
 
 }
 
@@ -552,11 +559,13 @@ internal static class ArrayOwnership {
       // A parameter given a new array, where nothing that may still hold the caller's array is written
       // (`if (short) { tmp = ...; key = tmp; }`): a copy of it, as one nothing writes is.
       var callers = owned.Contains(root) && writtenRoots.Contains(root) ? Holders(parameter, flows) : null;
-      if (callers is not null && written.Any(callers.Contains))
+      if (callers is not null && written.Any(callers.Contains) && groups.Find(_result) == root && !written.Contains(parameter) && MovedArrays.GivenBack(function, index, byName))
+        result.MovedParameters.Add(index);
+      else if (callers is not null && written.Any(callers.Contains))
         problems.Add($"the parameter '{parameter.Name}' and a new array in one variable");
       else if (owned.Contains(root))
         result.CopiedParameters.Add(index);
-      if (writtenRoots.Contains(root) && callers is null)
+      if (writtenRoots.Contains(root) && callers is null && !result.MovedParameters.Contains(index))
         result.MutableParameters.Add(index);
     }
 

@@ -30,6 +30,9 @@ public static partial class PowerBasicEmitter {
       /// <summary>The procedures of the store that the module calls, by their template.</summary>
       public HashSet<string> Used { get; } = new(StringComparer.Ordinal);
 
+      /// <summary>Whether what lies above the top must read as the zero of the type: for strings, whose space it frees, and where an array is made by its length alone, which takes its elements as they are.</summary>
+      public bool Blank { get; set; } = storage == "STRING";
+
     }
 
     /// <summary>The stores of the lists, by the PowerBASIC type of their elements, in the order the module first needs them.</summary>

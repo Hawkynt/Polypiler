@@ -411,12 +411,14 @@ public sealed class ElementAliasEmitTests {
 
   /// <summary>
   /// Rows read twice in one expression where a read past the end is <c>undefined</c> (#3159, aead/photon-beetle.js): the second row
-  /// is bound where it is read, after the first row's element, its variable lent for the length and the element.
+  /// is bound where it is read, after the first row's element, its variable lent for the length and the element. The counter is a double: the
+  /// counter of a <c>for</c> loop is an int32, whose index needs no variable (#3196).
   /// </summary>
   private static string Rows(string read) => """
     /** @param {uint8[]} state @param {uint8[][]} rows */
     function pack(state, rows) {
-      for (let i = 0; i < 4; i += 2) state[i >>> 1] = READ;
+      let i = 0;
+      while (i < 4) { state[i >>> 1] = READ; i += 2; }
     }
     /** @param {int32} n @returns {int32} */
     export function f(n) {

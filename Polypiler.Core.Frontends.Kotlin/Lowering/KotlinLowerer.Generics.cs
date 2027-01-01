@@ -52,8 +52,7 @@ internal sealed partial class KotlinLowerer {
   /// </summary>
   private IrExpr GenericCall(KFunction function, KCall call, Container owner, IrExpr? self) {
     // A trailing lambda is the argument of the last parameter, of a member's call as of a function's.
-    if (call.Trailing is { } trailing)
-      call = call with { Arguments = [.. call.Arguments, trailing], Trailing = null };
+    call = this.Folded(call);
 
     var arguments = this.TypeArguments(function, call);
     var key = string.Join(",", arguments.Select(type => type.ToString()));
@@ -142,7 +141,7 @@ internal sealed partial class KotlinLowerer {
     if (parameter.Arguments.Count == 0 && !parameter.IsFunction && names.Contains(parameter.Name)) {
       var type = parameter.Nullable && argument.IsOptional ? argument.Underlying! : argument;
       if (bound.TryGetValue(parameter.Name, out var earlier) && earlier != type)
-        throw Refuse(KotlinFrontend.Type, at, $"the type argument '{parameter.Name}' of {call} is both {earlier} and {type}, whose common supertype is outside the imported subset");
+        throw Refuse(KotlinFrontend.Type, at, $"the type argument '{parameter.Name}' of {call} is both {this.Spelled(earlier)} and {this.Spelled(type)}, whose common supertype is outside the imported subset");
 
       bound[parameter.Name] = type;
       return;

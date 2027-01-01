@@ -78,6 +78,12 @@ public static partial class RustEmitter {
         case IrLocalRef { Local: var local }:
           if (caller.Parameters.Contains(local) && this.MayDiverge(caller.Name, caller.Parameters.ToList().IndexOf(local), field, seen))
             return true;
+          // Another variable of the caller that names the array, `const b = a;`, may write it, or read what the field writes, after the
+          // call as the argument itself may (#3747).
+          var others = OtherNames(caller, local);
+          if (others.Count > 0 && NamedAfter(caller, call, others)
+              && (this.WrittenAfter(caller, call, array => array is IrLocalRef { Local: var other } && others.Contains(other)) || this.FieldWritten(field)))
+            return true;
           // At its last use, also where the call reads it before in an argument that runs first (#3170).
           if (Moves.IsLast(caller.Body, call, local) || Moves.IsLastAfterEarlierArguments(caller.Body, call, local, argument, this.FunctionsByName()))
             return false;
@@ -94,6 +100,34 @@ public static partial class RustEmitter {
         default:
           return true;
       }
+    }
+
+    /// <summary>The other variables of a function that are given an array a variable names, or give it theirs, directly or through one another.</summary>
+    private static HashSet<IrLocal> OtherNames(IrFunction function, IrLocal local) {
+      var pairs = IrClosures.Within(function.Body).Select(statement => statement switch {
+        IrDeclare { Local: var declared, Initializer: IrLocalRef { Local: var named } } => (Given: declared, Named: named),
+        IrAssign { Local: var assigned, Value: IrLocalRef { Local: var named } } => (Given: assigned, Named: named),
+        _ => default((IrLocal Given, IrLocal Named)?)
+      }).OfType<(IrLocal Given, IrLocal Named)>().ToList();
+      var names = new HashSet<IrLocal>(ReferenceEqualityComparer.Instance) { local };
+      for (var before = 0; before != names.Count;) {
+        before = names.Count;
+        foreach (var (given, named) in pairs)
+          if (names.Contains(given) || names.Contains(named))
+            names.UnionWith([given, named]);
+      }
+
+      names.Remove(local);
+      return names;
+    }
+
+    /// <summary>Whether a function names one of some variables in a statement after another, or in a loop around it.</summary>
+    private static bool NamedAfter(IrFunction function, IrStmt after, HashSet<IrLocal> locals) {
+      var statements = ArrayOwnership.Statements(function.Body).ToList();
+      var at = statements.FindIndex(statement => ReferenceEquals(statement, after));
+      return at < 0 || statements.Where((statement, index) => index > at
+          || statement is IrWhile or IrDoWhile or IrFor or IrForEachCollection or IrForEachSequence && ArrayOwnership.Statements(new IrBlock([statement])).Contains(after))
+        .Any(statement => IrTree.Nodes(new IrBlock([statement])).Any(node => node is IrLocalRef { Local: var named } && locals.Contains(named)));
     }
 
     /// <summary>
@@ -263,6 +297,40 @@ public static partial class RustEmitter {
     }
 
     private List<IrClassType>? _made;
+
+    /// <summary>Whether a result is the array a field of an object holds, on some path: <c>return this.keep;</c>.</summary>
+    private static bool ReturnsField(IrExpr value)
+      => value is IrFieldLoad { Target.Type.IsObject: true } || value is IrConditional choice && (ReturnsField(choice.WhenTrue) || ReturnsField(choice.WhenFalse));
+
+    /// <summary>
+    /// Whether a caller writes the array a function gives back (#4086): through the call, <c>d.r()[1] = 9</c>, through a variable
+    /// given the call, or through the callers of a caller that gives the call back in turn. The function's vector is a copy of
+    /// the field's, so such a write would not reach the field, which JavaScript and .NET share with the caller.
+    /// </summary>
+    private bool ResultWritten(string function, HashSet<string> seen) {
+      if (!seen.Add(function))
+        return false;
+
+      foreach (var caller in this._module.Functions) {
+        bool Calls(IrExpr value) => value is IrCall call && call.Function == function || value is IrMethodCall method && this.MayRun(method, function, caller);
+        var statements = IrClosures.Within(caller.Body).ToList();
+        if (!statements.SelectMany(IrTree.Expressions).SelectMany(IrTree.Nodes).Any(Calls))
+          continue;
+
+        var held = statements.Select(statement => statement switch {
+          IrDeclare { Local: var declared, Initializer: { } initial } when Calls(initial) => declared,
+          IrAssign { Local: var assigned, Value: var given } when Calls(given) => assigned,
+          _ => null
+        }).OfType<IrLocal>().ToHashSet(ReferenceEqualityComparer.Instance);
+        bool Names(IrExpr array) => Calls(array) || array is IrLocalRef { Local: var local } && held.Contains(local);
+        if (statements.Any(statement => this.WritesArray(statement, Names))
+            || this._arrays.TryGetValue(caller.Name, out var facts) && facts.MutableLocals.Any(held.Contains)
+            || statements.Any(statement => statement is IrReturn { Value: { } given } && Names(given)) && this.ResultWritten(caller.Name, seen))
+          return true;
+      }
+
+      return false;
+    }
 
     /// <summary>Whether a statement writes the elements of an array a test names: a store, a step, a fill or a copy into it, a writable view, a call that writes its parameter.</summary>
     private bool WritesArray(IrStmt statement, Func<IrExpr, bool> names) {

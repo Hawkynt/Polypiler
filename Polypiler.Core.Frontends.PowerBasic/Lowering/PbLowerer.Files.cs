@@ -28,14 +28,18 @@ internal sealed partial class PbLowerer {
 
   private PbSlot? _ioStatus;
 
-  /// <summary>An array of the file table: its sixteen slots, the file numbers 1 to 15 and 0, which no file has.</summary>
+  /// <summary>The position of a <c>GET</c> or <c>PUT</c> that names none: the file stays where it is (PlyRecord).</summary>
+  private static PbValue NoPosition() => new(Int32(int.MinValue), PbType.Long);
+
+  /// <summary>An array of the file table: a slot for each file number and for the two of the keyboard.</summary>
   private PbArray FileTable(string name, string suffix) {
     var key = name + suffix;
     if (this._fileTable.TryGetValue(key, out var array))
       return array;
     var element = PbType.OfSuffix(suffix)!;
-    // PLYTH...: the 256 handles of the string manager; the others, the 16 files
-    var size = name.StartsWith("PLYTH", StringComparison.Ordinal) ? 256 : 16;
+    // the string manager's 256 handles (PLYTH...), or the files: 0 is standard input, 1 to 15 the program's
+    // files, 16 the line a keyboard INPUT reads (PlyKeyLine)
+    var size = name.StartsWith("PLYTH", StringComparison.Ordinal) ? 256 : 17;
     var global = new IrGlobal(this.ModuleName(name), IrType.Array(element.Ir), this.NewStorage(element, Int32(size)));
     this._globals.Add(global);
     array = new PbArray(new PbSlot(element, null, global), element, 1, [(Int32(0), Int32(size - 1))], null);
@@ -74,12 +78,16 @@ internal sealed partial class PbLowerer {
         var named = input.File is null ? input.Line ? "LINE INPUT" : "INPUT" : input.Line ? "LINE INPUT #" : "INPUT #";
         if (input.File is null && (input.Prompt ?? "") + ((input.Prompt is null && !input.Line) || input.Question ? "? " : "") is { Length: > 0 } prompt)
           this.Print(new PbPrint([new PbPrintValue(new PbString(prompt, input.At)), new PbPrintSeparator(false)], input.At), into);
+        // INPUT of the keyboard reads one line and takes its variables from it (#4107)
+        var keys = input.File is null && !input.Line;
+        if (keys)
+          this.Helper(into, "PlyKeyLine");
         foreach (var target in input.Targets) {
           var place = this.Target(target);
           if (place.Fields is not null)
             throw this.Unresolved(target.At, $"{named} reads no record");
-          // standard input is the file 0 of the helpers
-          var file = input.File is null ? new PbValue(Int32(0), PbType.Long) : this.FileNumber(input.File);
+          // standard input is the file 0 of the helpers, the line of a keyboard INPUT the file 16
+          var file = input.File is not null ? this.FileNumber(input.File) : new PbValue(Int32(keys ? 16 : 0), PbType.Long);
           PbValue value;
           if (place.Type.IsString) {
             // A line or a field past the longest string is error 15, read but not stored (#3993).
@@ -109,7 +117,7 @@ internal sealed partial class PbLowerer {
       }
 
       case PbPutBytes put:
-        this.Helper(into, "PlyPut", this.FileNumber(put.File), new(Int32(0), PbType.Long), this.String(put.Value));
+        this.Helper(into, "PlyPut", this.FileNumber(put.File), NoPosition(), this.String(put.Value));
         return;
       case PbSeek seek:
         this.Helper(into, "PlySeek", this.FileNumber(seek.File), new(this.Index(seek.Position), PbType.Long));
@@ -175,7 +183,7 @@ internal sealed partial class PbLowerer {
   /// <summary><c>GET</c> and <c>PUT</c> of a variable: its bytes as PowerBASIC lays it out in memory, a record field by field.</summary>
   private void RecordIo(PbRecordIo io, List<IrStmt> into) {
     var file = this.FileNumber(io.File);
-    var record = io.Record is { } number ? new PbValue(this.Index(number), PbType.Long) : new PbValue(Int32(0), PbType.Long);
+    var record = io.Record is { } number ? new PbValue(this.Index(number), PbType.Long) : NoPosition();
     if (io.Variable is null) {
       this.FieldIo(io, file, record, into);
       return;
@@ -281,14 +289,17 @@ internal sealed partial class PbLowerer {
       case "LOF":
         Arity(1);
         return this.CallHelper("PlyLof", this.FileNumber(arguments[0]));
-      case "LOC" or "SEEK":
+      case "LOC":
         Arity(1);
         return this.CallHelper("PlyLoc", this.FileNumber(arguments[0]));
+      case "SEEK":
+        Arity(1);
+        return this.CallHelper("PlySeekAt", this.FileNumber(arguments[0]));
       case "FREEFILE":
         Arity(0);
         return this.CallHelper("PlyFreeFile");
       case "INPUT$" when arguments.Count == 2:
-        return this.Limited(this.CallHelper("PlyBytes", this.FileNumber(arguments[1]), new(this.Index(arguments[0]), PbType.Long)).Expr);
+        return this.CallHelper("PlyFInput", this.FileNumber(arguments[1]), new(this.Index(arguments[0]), PbType.Long), new(Int32(this._stringLimit), PbType.Long));
       case "INPUT$":
         Arity(1);
         return this.CallHelper("PlyKeys", new PbValue(this.Index(arguments[0]), PbType.Long));
@@ -309,8 +320,11 @@ internal sealed partial class PbLowerer {
         return Mk(PbType.Dword);
       case "MKS$":
         return this.CallHelper("PlyMk", new(new IrConvert(IrType.I64, Intrinsic(IrIntrinsicOp.FloatBits, IrType.I32, Number(PbType.Single).Expr)), PbType.Quad), new(Int32(4), PbType.Long));
-      case "MKD$" or "MKE$":
+      case "MKD$":
         return this.CallHelper("PlyMk", new(Intrinsic(IrIntrinsicOp.FloatBits, IrType.I64, Number(PbType.Double).Expr), PbType.Quad), new(Int32(8), PbType.Long));
+      case "MKE$":
+        // the ten bytes of the x87 extended real the double widens to exactly (#4088)
+        return this.CallHelper("PlyMkE", new PbValue(Intrinsic(IrIntrinsicOp.FloatBits, IrType.I64, Number(PbType.Double).Expr), PbType.Quad));
       case "CVI":
         return Cv(PbType.Integer, true);
       case "CVL":
@@ -325,8 +339,10 @@ internal sealed partial class PbLowerer {
         return this.CallHelper("PlyCvq", Bytes(), Zero());
       case "CVS":
         return new(Intrinsic(IrIntrinsicOp.BitsFloat, IrType.F32, new IrConvert(IrType.I32, this.CallHelper("PlyCv", Bytes(), Zero(), new(Int32(4), PbType.Long), new(Int32(-1), PbType.Long)).Expr)), PbType.Single);
-      case "CVD" or "CVE":
+      case "CVD":
         return new(Intrinsic(IrIntrinsicOp.BitsFloat, IrType.F64, this.CallHelper("PlyCvq", Bytes(), Zero()).Expr), PbType.Double);
+      case "CVE":
+        return new(Intrinsic(IrIntrinsicOp.BitsFloat, IrType.F64, this.CallHelper("PlyCvE", Bytes(), Zero()).Expr), PbType.Double);
       default:
         return null;
     }
