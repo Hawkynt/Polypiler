@@ -884,6 +884,30 @@ for (std::int64_t i = 0LL; static_cast<double>(i) < nk; ply_pre_inc(i)) {
   std::uint32_t t6 = ply_load_endian<std::uint32_t, false>(key_copy, offset);
 ```
 
+In C++ the position of a block is an integer ([#4864](https://github.com/Hawkynt/Polypiler/issues/4864)),
+`for (let i = 0; i < data.length; i += size)` with `data.slice(i, i + size)`. The step is a variable of 32 bits, which may be
+below zero, and times 2^48 that is beyond 2^53. But then the loop never ends by its condition, and a comparison with an integer
+of 32 bits and a bound of a slice do not tell the numbers below -2^31 apart. So `CppBlockPositions` makes a position that nothing
+else reads an `i64`, and the slices of the module take their bounds with 64 bits and clamp them to the list. Above nothing
+overflows, as a pass begins below the length. Decision: a loop that goes the other way is taken to end, by an exception or a
+`return`, before the position is below -2^63; with a step of -2^15 that are the 2^48 passes of #4315, with one of -2^31 it is
+2^32 of them. A position that is an index, is divided or goes into `Math.min` stays a `double`.
+
+```cpp
+// aria.js, before
+double i = 0.0;
+while (i < static_cast<double>(static_cast<std::int32_t>(this->input_buffer->size()))) {
+  std::span<const std::uint8_t> block = slice0_view(*this->input_buffer, ply_float_to_int<std::int32_t, false>(i), ply_float_to_int<std::int32_t, false>(i + static_cast<double>(block_size)));
+  …
+  i += static_cast<double>(block_size);
+}
+// after
+for (std::int64_t i = 0LL; i < static_cast<std::int32_t>(this->input_buffer->size()); i += block_size) {
+  std::span<const std::uint8_t> block = slice0_view(*this->input_buffer, i, i + block_size);
+  …
+}
+```
+
 A remainder of whole numbers is one of integers where it is converted to an integer or compared
 ([#4316](https://github.com/Hawkynt/Polypiler/issues/4316), by the rules of `GoIntegerRemainders`), as neither sees the
 sign of a `-0`. A divisor that may be 0 makes a NaN: as an index that throws, and `ply_rem` throws as well, though

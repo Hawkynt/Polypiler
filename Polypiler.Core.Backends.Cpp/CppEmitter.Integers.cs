@@ -216,7 +216,7 @@ public static partial class CppEmitter {
     /// <param name="isCompared">Whether the result is only compared, so that a literal's type of the same width and sign does.</param>
     private string EmitIntegerBinary(IrBinary binary, bool isCompared = false) {
       var type = binary.Type.Integral;
-      if (CppWideRanges.Fits(binary)) {
+      if (CppWideRanges.Fits(binary) || (type.Kind == IrTypeKind.I64 && this._proven.Fits(binary))) {
         var (sum, isOfType) = this.EmitFitting(binary);
         return isOfType || isCompared ? sum : this.Cast(type, sum);
       }

@@ -58,6 +58,9 @@ public static partial class CppEmitter {
     /// <summary>What the ranges of the variables prove of its integers.</summary>
     private CppProvenRanges _proven = null!;
 
+    /// <summary>The functions that slice between positions of 64 bits.</summary>
+    private HashSet<string> _farSlices = [];
+
     /// <summary>The elements whose index something ahead of them shows to be inside.</summary>
     private CppKnownIndices _known = null!;
 
@@ -138,6 +141,7 @@ public static partial class CppEmitter {
       this._fronts = new(module);
       this._fieldSteps = CppFieldSteps.Of(module);
       this._proven = new(module);
+      this._farSlices = [.. module.Functions.Where(CppBlockPositions.IsFar).Select(function => function.Name)];
       this._known = CppListStores.Known(module);
       this._parts = new(module);
       this.AssignTypesAndMembers(module);

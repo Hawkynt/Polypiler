@@ -324,3 +324,23 @@ Feature: C++ computes whole numbers with integers
     Then the whole-number C++ does not contain "std::int64_t i"
     And "f" of the whole-number C++ gives 1119526 for 0 and 29838 for 5
     And "f" of the whole-number C++ gives 2613 for 7 and 2276 for -2
+
+  Scenario Outline: The position of a block is an integer and its loop a for
+    Given the whole-number module "function sum(b) { let s = b.length; for (let i = 0; i < b.length; i++) s = (s * 3 + b[i]) | 0; return s; } export function f(n) { const size = n | 0, d = []; for (let k = 0; k < 20; k++) d.push(k * 7 & 255); let t = 0; for (let i = 0; i < d.length; i += size) { t = (t * 5 + sum(d.slice(i, i + size))) | 0; } return t; }"
+    When the whole-number module is translated to C++ with "--profile <profile>"
+    Then the whole-number C++ contains "for (std::int64_t i = 0LL; i < static_cast<std::int32_t>(d.size()); i += size) {"
+    And the whole-number C++ contains ", i, i + size)"
+    And "f" of the whole-number C++ gives -872587722 for 1 and 882384 for 7
+    And "f" of the whole-number C++ gives -1471850678 for 20 and -1471850678 for 2147483647
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: A position that is divided stays a double
+    Given the whole-number module "function sum(b) { let s = b.length; for (let i = 0; i < b.length; i++) s = (s * 3 + b[i]) | 0; return s; } export function f(n) { const size = n | 0, d = []; for (let k = 0; k < 20; k++) d.push(k * 7 & 255); let t = 0; for (let i = 0; i < d.length; i += size) { t = (t * 5 + sum(d.slice(i, i + size)) + i / size) | 0; } return t; }"
+    When the whole-number module is translated to C++ with "--profile cpp/cpp20"
+    Then the whole-number C++ contains "for (double i = 0.0; "
+    And "f" of the whole-number C++ gives 882391 for 7 and -1471850678 for 20

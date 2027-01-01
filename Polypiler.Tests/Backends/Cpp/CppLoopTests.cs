@@ -253,10 +253,11 @@ public sealed class CppLoopTests {
   public void ALoopWithoutACounter_IsWrittenAsBefore() {
     var added = new IrAssign(_i, Bin(IrBinaryOp.Add, R(_i), R(_n)));
     var other = new IrAssign(_i, Bin(IrBinaryOp.Add, R(_n), I(1)));
-    IrStmt[] bodies = [Block(), Block(Count()), Block(Up(_i), Count()), Block(Count(), added), Block(Count(), other), Block(Count(), new IrExprStmt(R(_i)))];
+    IrStmt[] bodies = [Block(), Block(Count()), Block(Up(_i), Count()), Block(Count(), other), Block(Count(), new IrExprStmt(R(_i)))];
     foreach (var body in bodies.Cast<IrBlock>())
       Assert.That(Emitted(Declared(_i), new IrWhile(Below(R(_n)), body)), Does.Contain("while ("));
 
+    Assert.That(Emitted(Declared(_i), new IrWhile(Below(R(_n)), Block(Count(), added))), Does.Contain("  for (std::int32_t i = 0; i < n; i += "), "a step of another variable is one (#4864)");
     Assert.That(Emitted(Declared(_i), new IrWhile(Bin(IrBinaryOp.Less, R(_s), R(_n)), Block(Count(), Up(_i)))), Does.Contain("while ("), "the condition does not name it");
     Assert.That(Emitted(Declared(_i), Count(), new IrWhile(Below(R(_n)), Block(Count(), Up(_i)))), Does.Contain("while ("), "a statement between the two");
     Assert.That(Emitted(Declared(_i), new IrFor(Below(R(_n)), Block(Count()), Block())), Does.Contain("while ("), "no step");

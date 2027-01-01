@@ -32,9 +32,11 @@ internal sealed class CppProvenRanges : CppRangeWalk {
       foreach (var index in Indices(function, filled))
         this._indices[index] = null;
     this.Walk(module, budget);
+    foreach (var sum in CppBlockPositions.Sums(module))
+      this._fits[sum] = true;
   }
 
-  /// <summary>Whether a sum, a difference or a product of <c>i32</c> cannot overflow, or a conversion to <c>i32</c> loses nothing.</summary>
+  /// <summary>Whether a sum, a difference or a product of <c>i32</c>, or a sum with the position of a block, cannot overflow, or a conversion to <c>i32</c> loses nothing.</summary>
   /// <param name="value">The expression.</param>
   public bool Fits(IrExpr value) => this._fits.GetValueOrDefault(value);
 

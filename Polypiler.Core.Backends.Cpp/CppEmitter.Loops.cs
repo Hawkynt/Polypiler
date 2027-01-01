@@ -24,7 +24,7 @@ public static partial class CppEmitter {
       if (index + 1 >= statements.Count || statements[index] is not IrDeclare { Local: var counter } declare || this._capturedLocals.Contains(counter))
         return false;
 
-      var loop = CppCounters.LoopOf(statements[index + 1], counter);
+      var loop = CppCounters.LoopOf(statements[index + 1], counter) ?? CppCounters.MovedLoopOf(statements[index + 1], counter);
       if (loop is null || statements.Skip(index + 2).SelectMany(IrClosures.Named).Contains(counter))
         return false;
       var first = declare.Initializer ?? new IrConst(counter.Type, 0);

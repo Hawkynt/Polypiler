@@ -134,8 +134,14 @@ public static partial class CppEmitter {
         return this.EmitWithArguments(call.Function, 1, [.. call.Arguments.Skip(1)], call.Type, arguments => $"this->{this._typeNames[owner]}::{this._twoSteps[owner].Construct}({arguments})", isMade: true);
       }
 
-      return this.EmitWithArguments(call.Function, 0, call.Arguments, call.Type, arguments => $"{this.Reach(this._functionNames[call.Function])}({arguments})");
+      // C++ widens the bounds a slice takes with 64 bits itself.
+      var given = this._farSlices.Contains(call.Function) ? [call.Arguments[0], .. call.Arguments.Skip(1).Select(Unwidened)] : call.Arguments;
+      return this.EmitWithArguments(call.Function, 0, given, call.Type, arguments => $"{this.Reach(this._functionNames[call.Function])}({arguments})");
     }
+
+    /// <summary>A bound of a slice without the conversion to 64 bits that the parameter makes anyway.</summary>
+    private static IrExpr Unwidened(IrExpr bound) => bound is IrConst { Value: >= int.MinValue and <= int.MaxValue and var number } ? new IrConst(IrType.I32, number)
+      : CppWideRanges.Leaf(bound) is { } leaf && IsExact(leaf) ? leaf : bound;
 
     private string EmitUnary(IrUnary unary) {
       if (unary.Op is IrUnaryOp.Negate or IrUnaryOp.BitNot && unary.Type.Integral.IsInteger)

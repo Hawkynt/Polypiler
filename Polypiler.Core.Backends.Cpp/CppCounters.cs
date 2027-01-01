@@ -68,6 +68,35 @@ internal static class CppCounters {
     _ => null
   };
 
+  /// <summary>The variable a loop adds a number to at the end of every pass, a constant or any other, or <see langword="null"/>.</summary>
+  /// <param name="statement">The statement.</param>
+  public static IrLocal? MovedBy(IrStmt statement) => statement switch {
+    IrFor { Step.Statements: [IrAssign step] } => Moved(step),
+    IrWhile { Body.Statements: [.., IrAssign last] } => Moved(last),
+    _ => null
+  };
+
+  private static IrLocal? Moved(IrAssign assignment) => assignment is { Local: var local, Value: IrBinary { Op: IrBinaryOp.Add, Left: IrLocalRef { Local: var moved } } } && local == moved && IsNumber(local.Type) ? local : null;
+
+  /// <summary>
+  /// The loop a statement is with a variable it steps by another one, a field or a number computed of such (#4864), or
+  /// <see langword="null"/>: a <c>while</c> ends with the step and declares nothing the step reads, which a <c>for</c> would not see.
+  /// </summary>
+  /// <param name="statement">The statement.</param>
+  /// <param name="counter">The variable.</param>
+  public static IrFor? MovedLoopOf(IrStmt statement, IrLocal counter) {
+    if (MovedBy(statement) != counter)
+      return null;
+    if (statement is not IrWhile { Condition: var condition, Body.Statements: var pass })
+      return (IrFor)statement;
+
+    var step = (IrAssign)pass[^1];
+    var declared = pass.OfType<IrDeclare>().Select(declaration => declaration.Local).ToHashSet();
+    return IrClosures.Named(condition).Contains(counter) && !pass.Any(Continues)
+      && IrTree.Nodes(step.Value).All(node => node is IrConst or IrConstRef or IrBinary or IrConvert or IrFieldLoad or IrGlobalRef || node is IrLocalRef { Local: var read } && !declared.Contains(read))
+      ? new IrFor(condition, new IrBlock([.. pass.SkipLast(1)]), new IrBlock([step])) : null;
+  }
+
   private static bool IsNumber(IrType type) => type.IsInteger || type.IsFloat;
 
   /// <summary>The number one of a type.</summary>

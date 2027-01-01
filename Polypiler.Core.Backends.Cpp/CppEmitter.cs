@@ -152,7 +152,7 @@ public static partial class CppEmitter {
     if (Runs(IntegralFloats, passes ?? TargetPassOptions.Default) && IntegralFloatNarrowing.Run(CppWordNumbers.Run(module), IrType.I64, passes) is var words && !ReferenceEquals(words, module))
       module = decides ? CppOperatorCalls.WithoutEmptied(module, CppDecidedConditions.Decide(words)) : words;
     if (Runs(IntegralFloats, passes ?? TargetPassOptions.Default))
-      module = CppScopedVariables.Join(module);
+      module = CppScopedVariables.Join(CppBlockPositions.Run(module));
     // Again behind O0030: an index and a length that were floats are integers now, which have ranges and names.
     module = CppListStores.Settle(module);
     module = Runs(DecidedSizes, passes ?? TargetPassOptions.Default) ? CppDecidedSizes.Run(module) : module;

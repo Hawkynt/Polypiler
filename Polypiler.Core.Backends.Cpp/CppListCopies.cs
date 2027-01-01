@@ -138,6 +138,9 @@ internal sealed class CppListCopies : CppMapper {
           : slice.Declared.TryGetValue(local, out var value) ? PositionOf(slice, value, arguments) : Position.Unknown;
       case IrCollection when IsLengthOf(position, slice.Function.Parameters[0]):
         return Position.End;
+      // A slice between positions of 64 bits clamps them before it takes them for 32.
+      case IrConvert { Type.IsInteger: true, Operand.Type.IsInteger: true } converted:
+        return PositionOf(slice, converted.Operand, arguments);
       case IrConditional { Condition: IrBinary { Op: IrBinaryOp.Less, Left: var tested, Right: IrConst { Value: 0 } }, WhenFalse: var otherwise } when PositionOf(slice, tested, arguments) != Position.Unknown:
         return PositionOf(slice, otherwise, arguments);
       case IrIntrinsic { Op: IrIntrinsicOp.Min, Arguments: [var left, var right] }:
