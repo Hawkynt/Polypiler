@@ -272,7 +272,7 @@ internal static class PerlHelpers {
           my ($view, $start, $len) = @_;
           my ($buf, $off, $vlen) = @$view;
           $len = $vlen - $start unless defined $len;
-          die "ContractViolation: slice out of range\n" if $start < 0 || $len < 0 || $start + $len > $vlen;
+          die "ArgumentOutOfRange: slice out of range\n" if $start < 0 || $len < 0 || $start + $len > $vlen;
           return [$buf, $off + $start, $len];
       }
       """,
@@ -308,7 +308,7 @@ internal static class PerlHelpers {
     [TrapKind] = """
       sub _trap_kind {
           my ($err) = @_;
-          return $err->{kind} if ref($err) eq 'HASH' && defined $err->{kind};
+          return $err->{kind} if ref($err) && UNIVERSAL::isa($err, 'HASH') && defined $err->{kind};
           return 'DivideByZero' if $err =~ /\AIllegal (?:division|modulus) by zero\b/;
           return $1 if $err =~ /\A([A-Za-z_][A-Za-z0-9_]*):/;
           return 'User';
@@ -317,7 +317,7 @@ internal static class PerlHelpers {
     [TrapMessage] = """
       sub _trap_message {
           my ($err) = @_;
-          return (defined $err->{message} ? $err->{message} : '') if ref($err) eq 'HASH';
+          return (defined $err->{message} ? $err->{message} : '') if ref($err) && UNIVERSAL::isa($err, 'HASH');
           if ($err =~ /\A[A-Za-z_][A-Za-z0-9_]*:\s*(.*)\z/s) {
               my $msg = $1;
               $msg =~ s/\r?\n\z//;
@@ -334,8 +334,8 @@ internal static class PerlHelpers {
           return 1 if $target eq 'Exception';
           my $kind = _trap_kind($err);
           return 1 if $kind eq $target;
-          return 1 if $target eq 'ArithmeticException' && ($kind eq 'DivideByZero' || $kind eq 'Overflow' || $kind eq 'ArithmeticException');
-          return 1 if $target eq 'ArgumentException' && ($kind eq 'ContractViolation' || $kind eq 'ArgumentException');
+          return 1 if $target eq 'ArithmeticException' && ($kind eq 'DivideByZero' || $kind eq 'Overflow');
+          return 1 if $target eq 'ContractViolation' && $kind eq 'ArgumentOutOfRange';
           return 0;
       }
       """,

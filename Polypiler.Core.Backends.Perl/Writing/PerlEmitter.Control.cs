@@ -117,7 +117,7 @@ public static partial class PerlEmitter {
           break;
 
         case IrThrow @throw:
-          text.Append(pad).Append("die ").Append(this.EmitExceptionValue(@throw.Exception)).Append(";\n");
+          text.Append(pad).Append("die ").Append(this.EmitExpr(@throw.Exception)).Append(";\n");
           break;
 
         case IrRethrow:

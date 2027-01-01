@@ -26,6 +26,7 @@ public static partial class PerlTrapTable {
     ["IndexOutOfRange"] = TrapKind.Bounds,
     ["NullReference"] = TrapKind.Null,
     ["ContractViolation"] = TrapKind.InvalidArgument,
+    ["ArgumentOutOfRange"] = TrapKind.InvalidArgument,
     ["Unreachable"] = TrapKind.Unreachable
   };
 
