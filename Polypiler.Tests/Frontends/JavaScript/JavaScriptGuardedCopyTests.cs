@@ -279,4 +279,15 @@ public sealed class JavaScriptGuardedCopyTests {
     Assert.That(imported.Diagnostics[0].Message, Does.Contain("a call of an overridden method on 'this' during construction"));
   }
 
+  /// <summary>What a function is refused for is said once, not again for its int32 copy.</summary>
+  [Test]
+  public void ARefusedFunction_IsReportedOnce() {
+    var imported = JavaScriptFrontend.Import("refused.mjs", """
+      /** @param {uint8[]} d @param {int32} at @returns {number} */
+      function f(d, at) { const s = d.slice(at & 3, 7); s[0] = 300 + (at & 1); return s[0] + at % 8; }
+      export function run(j) { const l = [1, 2, 3, 4, 5, 6, 7, 8], u = new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]); return f(l, j / 2) + f(u, j) * 1000 + f(l, j); }
+      """);
+    Assert.That(imported.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Line)), Is.EqualTo(new[] { ("PLY1102", 2) }));
+  }
+
 }

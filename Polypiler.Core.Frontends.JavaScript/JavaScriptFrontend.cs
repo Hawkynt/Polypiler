@@ -503,9 +503,9 @@ public static partial class JavaScriptFrontend {
       return Refused(diagnostics.OrderBy(diagnostic => diagnostic.Line).ThenBy(diagnostic => diagnostic.Column).ToList());
 
     var functions = new Dictionary<Candidate, IrFunction>();
-    // A nested function is lowered inside the function it stands in.
+    // A nested function is lowered inside the function it stands in. An int32 copy nothing lowers is not made, and refuses nothing (#3410).
     foreach (var model in models.Where(model => !model.Candidate.IsNested))
-      if (lowering.Function(model, diagnostics) is { } function)
+      if (lowering.Function(model, guardedCopies.ContainsKey(model.Candidate) ? [] : diagnostics) is { } function)
         functions[model.Candidate] = function;
 
     // An int32 copy that lowers to less is called by a guard, which the calls of the module call; any other is dropped (#3410).
