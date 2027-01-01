@@ -469,6 +469,9 @@ public static partial class CppEmitter {
     /// <param name="reference">The object.</param>
     /// <param name="called">The method called or the function that takes a reference to the member; <see langword="null"/> where neither is.</param>
     private string EmitObject(IrExpr reference, string? called = null) {
+      if (this.IsInFrame(reference))
+        return $"{this.EmitAlone(reference)}.";
+
       var isLetGo = called is not null && this._forms.MayBeLetGo(this.FunctionName, reference, called);
       if (!isLetGo && reference is IrCast cast && !CppExceptions.IsException(cast.Type) && cast.Value.Type != IrVariants.RootObjectType)
         return $"{this.EmitObjectCast(cast)}.";
@@ -499,7 +502,7 @@ public static partial class CppEmitter {
     }
 
     /// <summary>Whether a value is known not to be <c>null</c> where it is written: where it stands, or in front of the loop written as one call.</summary>
-    private bool IsPresent(IrExpr value) => this._appending is { } loop ? this._presence.HoldsBefore(loop, value) : this._presence.Holds(value);
+    private bool IsPresent(IrExpr value) => this.IsInFrame(value) || (this._appending is { } loop ? this._presence.HoldsBefore(loop, value) : this._presence.Holds(value));
 
     /// <summary>Whether the class of the object a cast is given is known; a loop written as one call reads in front of what its passes show.</summary>
     private bool IsProven(IrCast cast) => this._appending is null && this._presence.IsProven(cast);

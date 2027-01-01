@@ -38,7 +38,8 @@ public static partial class JavaScriptEmitter {
     /// <c>#name</c> where the level has private names and <c>_name</c> where it has not - the leading
     /// underscores of the source name dropped first - and an overloaded method gets <c>$k</c> appended.
     /// One that code outside its class uses is <c>_name</c> at every level, as <c>#name</c> is out of
-    /// reach there (#4718).
+    /// reach there (#4718). One written <c>_name</c> that a base class or a derived class has as well is
+    /// <c>_name$Class</c>, as both are properties of one object (#4741).
     /// </summary>
     private void NameClasses(IrModule module) {
       var classes = module.Types.OfType<IrClassType>().ToList();
@@ -49,7 +50,7 @@ public static partial class JavaScriptEmitter {
       var opened = this.Native("#private") ? this.UsedOutside(module) : [];
       foreach (var type in classes) {
         var taken = new HashSet<string>();
-        string Named(string name, IrVisibility visibility, object? member = null) {
+        string Named(string name, IrVisibility visibility, object? member = null, string? source = null) {
           // A protected member is reached by the classes derived from its own, which a private name would hide from them.
           if (visibility == IrVisibility.Protected)
             return Named("_" + name.TrimStart('_'), IrVisibility.Public);
@@ -65,6 +66,9 @@ public static partial class JavaScriptEmitter {
           // A record compares its fields in a helper outside the class, which no private name reaches.
           var hidden = this.Native("#private") && !type.IsRecord ? "#" : "_";
           this._underscored |= hidden == "_";
+          if (hidden == "_" && HasNamesake(type, source ?? name, classes))
+            return Named($"{Underscored(name)}${type.Name}", IrVisibility.Public);
+
           var bare = name.TrimStart('_');
           var chosen = hidden + (bare.Length == 0 ? name : bare);
           for (var number = 1; !taken.Add(chosen); ++number)
@@ -88,7 +92,7 @@ public static partial class JavaScriptEmitter {
           var specialisations = group.ToList();
           this._dispatchers[specialisations[^1]] = (this._memberNames[specialisations[0]], specialisations);
           foreach (var specialisation in specialisations)
-            this._memberNames[specialisation] = Named($"{specialisation.Name}${specialisations.IndexOf(specialisation) + 1}", specialisation.Visibility, specialisation);
+            this._memberNames[specialisation] = Named($"{specialisation.Name}${specialisations.IndexOf(specialisation) + 1}", specialisation.Visibility, specialisation, specialisation.Name);
         }
 
         foreach (var global in type.StaticFields) {
@@ -174,16 +178,31 @@ public static partial class JavaScriptEmitter {
     /// object, or the class itself one that is not private and keeps its name.
     /// </summary>
     private static string Opened(IrClassType type, string name, List<IrClassType> classes) {
-      static string Underscored(string name) => "_" + (name.TrimStart('_') is { Length: > 0 } bare ? bare : name);
       var opened = Underscored(name);
-      bool Clashes(IrClassType owner, string other, IrVisibility visibility)
-        => (visibility != IrVisibility.Private || owner != type) && (visibility is IrVisibility.Private or IrVisibility.Protected ? Underscored(other) : other) == opened;
-      return classes.Where(other => other.Lineage.Contains(type) || type.Lineage.Contains(other)).Any(other
-        => other.Fields.Any(field => Clashes(other, other.PropertyOf(field)?.Name ?? field.Name, field.Visibility))
-        || other.Properties.Any(property => Clashes(other, property.Name, property.Visibility))
-        || other.Methods.Any(method => method.Kind == IrMethodKind.Method && Clashes(other, method.Name, method.Visibility)))
-        ? $"{opened}${type.Name}"
-        : opened;
+      return Relatives(type, classes).Any(other => Writes(other, opened, other != type)) ? $"{opened}${type.Name}" : opened;
+    }
+
+    /// <summary>
+    /// Whether a base class or a derived class of <paramref name="type"/> writes a member with the name <c>_name</c>
+    /// of a private member of <paramref name="type"/>, which is then the same property of an object of both (#4741).
+    /// </summary>
+    private static bool HasNamesake(IrClassType type, string name, List<IrClassType> classes)
+      => Relatives(type, classes).Any(other => other != type && Writes(other, Underscored(name), true));
+
+    /// <summary>A name with one underscore in front, whatever number of them the source writes.</summary>
+    private static string Underscored(string name) => "_" + (name.TrimStart('_') is { Length: > 0 } bare ? bare : name);
+
+    /// <summary>The class itself, its base classes and the classes derived from it.</summary>
+    private static IEnumerable<IrClassType> Relatives(IrClassType type, List<IrClassType> classes)
+      => classes.Where(other => other.Lineage.Contains(type) || type.Lineage.Contains(other));
+
+    /// <summary>Whether a class has a member whose property is <paramref name="written"/>; its private members count where <paramref name="privates"/> says so.</summary>
+    private static bool Writes(IrClassType type, string written, bool privates) {
+      bool Is(string name, IrVisibility visibility)
+        => (privates || visibility != IrVisibility.Private) && (visibility is IrVisibility.Private or IrVisibility.Protected ? Underscored(name) : name) == written;
+      return type.Fields.Any(field => Is(type.PropertyOf(field)?.Name ?? field.Name, field.Visibility))
+        || type.Properties.Any(property => Is(property.Name, property.Visibility))
+        || type.Methods.Any(method => method.Kind == IrMethodKind.Method && Is(method.Name, method.Visibility));
     }
 
     /// <summary>

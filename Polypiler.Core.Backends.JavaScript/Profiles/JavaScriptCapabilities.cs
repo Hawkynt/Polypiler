@@ -289,6 +289,26 @@ public sealed class JavaScriptCapabilities {
   /// </summary>
   public int TruthValueBits { get; init; } = 32;
 
+  /// <summary>
+  /// The widest signed division without a remainder a shift and <c>Math.imul</c> are cheaper for - which the optimization
+  /// O0628 asks; 0 for none. The standard table says 32 bits: V8 divides by a reciprocal and corrects the sign. A
+  /// <c>BigInt</c> would have to be cut to 64 bits after the product.
+  /// </summary>
+  public int ExactDivisionBits { get; init; } = 32;
+
+  /// <summary>
+  /// The widest integer a comparison and a choice are cheaper for than a remainder - which the optimization O0625 asks; 0 for
+  /// none. The standard table says 32 bits: V8 divides for a remainder by a variable, and multiplies twice for a constant.
+  /// BigInts were not measured.
+  /// </summary>
+  public int WrapByComparisonBits { get; init; } = 32;
+
+  /// <summary>
+  /// The widest integer a comparison is cheaper for than one of a floating-point number computed from it - which the
+  /// optimization O0613 asks; 0 for none. The standard table says 32 bits: V8 computes in doubles. BigInts were not measured.
+  /// </summary>
+  public int FloatThresholdBits { get; init; } = 32;
+
   /// <summary>The entry of a name.</summary>
   /// <exception cref="ArgumentException">The table has no such entry.</exception>
   public JavaScriptCapability this[string name]

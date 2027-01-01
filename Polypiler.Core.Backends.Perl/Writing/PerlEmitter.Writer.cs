@@ -123,6 +123,8 @@ public static partial class PerlEmitter {
       var exports = codeFunctions
         .Where(f => f.IsPublic && this._functionNames.ContainsKey(f.Name))
         .Select(f => this._functionNames[f.Name])
+        .Concat(module.Constants.Where(constant => constant.IsPublic).Select(constant => "$" + this._constNames[constant]))
+        .Concat(module.Globals.Where(global => global.IsPublic).Select(global => "$" + this._globalNames[global]))
         .Order(StringComparer.Ordinal)
         .ToList();
 
@@ -231,16 +233,24 @@ public static partial class PerlEmitter {
     private void AssignConstantsAndGlobals(IrModule module) {
       var taken = new HashSet<string>(StringComparer.Ordinal);
       foreach (var constant in module.Constants) {
-        var name = PerlNaming.Free("_C_" + PerlNaming.Constant(constant.Name), taken.Contains);
+        // A value the source exports is a package variable of its own name, in @EXPORT_OK (#3783).
+        var name = PerlNaming.Free((constant.IsPublic ? "" : "_C_") + PerlNaming.Constant(constant.Name), taken.Contains);
         taken.Add(name);
         this._constNames[constant] = name;
       }
       foreach (var global in module.Globals) {
-        var name = PerlNaming.Free("_g_" + PerlNaming.Local(global.Name), taken.Contains);
+        var name = PerlNaming.Free(!global.IsPublic ? "_g_" + PerlNaming.Local(global.Name)
+          : global.Mutability != IrGlobalMutability.Mutable || global.Type.IsArray ? PerlNaming.Constant(global.Name) : PerlNaming.Local(global.Name), taken.Contains);
         taken.Add(name);
         this._globalNames[global] = name;
       }
+
+      this._exportedNames.UnionWith(module.Constants.Where(constant => constant.IsPublic).Select(constant => this._constNames[constant]));
+      this._exportedNames.UnionWith(module.Globals.Where(global => global.IsPublic).Select(global => this._globalNames[global]));
     }
+
+    /// <summary>The names of the exported values, package variables without the prefix that keeps the module's own ones apart from locals (#3783).</summary>
+    private readonly HashSet<string> _exportedNames = new(StringComparer.Ordinal);
 
     private void AppendExportTags(StringBuilder text, IrModule module) {
       var publicEnums = module.Types.OfType<IrEnumType>().Where(e => e.IsPublic && e.Members.Count > 0).ToList();
@@ -278,6 +288,9 @@ public static partial class PerlEmitter {
       }
     }
 
+    /// <summary>How a constant is declared: a lexical of the file, or a package variable where the source exports it, which Exporter hands out (#3783).</summary>
+    private static string Scope(IrModuleConst constant) => constant.IsPublic ? "our $" : "my $";
+
     private void AppendConstants(StringBuilder text, IrModule module) {
       if (module.Constants.Count == 0)
         return;
@@ -287,21 +300,21 @@ public static partial class PerlEmitter {
         if (constant.Type.IsArray) {
           var elem = constant.Type.Element!;
           if (elem.Representation == IrType.String) {
-            text.Append("my $").Append(name).Append(" = [")
+            text.Append(Scope(constant)).Append(name).Append(" = [")
               .AppendJoin(", ", constant.Strings.Select(PerlNaming.StringLiteral)).Append("];\n");
           } else if (elem.Representation == IrType.U8 && this._profile.ByteStorage == PerlByteStorage.String) {
             var hex = string.Concat(constant.Values.Select(v => (v & 0xFF).ToString("x2", CultureInfo.InvariantCulture)));
-            text.Append("my $").Append(name).Append(" = \\(my $_b_").Append(name)
+            text.Append(Scope(constant)).Append(name).Append(" = \\(my $_b_").Append(name)
               .Append(" = pack('H*', '").Append(hex).Append("'));\n");
           } else {
-            text.Append("my $").Append(name).Append(" = [")
+            text.Append(Scope(constant)).Append(name).Append(" = [")
               .AppendJoin(", ", constant.Values.Select(v => FormatScalarConstant(elem, v))).Append("];\n");
           }
         } else if (constant.Type.Representation == IrType.String) {
-          text.Append("my $").Append(name).Append(" = ")
+          text.Append(Scope(constant)).Append(name).Append(" = ")
             .Append(PerlNaming.StringLiteral(constant.Strings[0])).Append(";\n");
         } else {
-          text.Append("my $").Append(name).Append(" = ")
+          text.Append(Scope(constant)).Append(name).Append(" = ")
             .Append(FormatScalarConstant(constant.Type, constant.Values[0])).Append(";\n");
         }
       }
@@ -326,7 +339,8 @@ public static partial class PerlEmitter {
       foreach (var local in function.Locals)
         this.CheckType(local.Type, function.Name, isExport: false);
 
-      var taken = new HashSet<string>(StringComparer.Ordinal);
+      // A 'my' of the name of an exported value would hide it from the function (#3783).
+      var taken = new HashSet<string>(this._exportedNames, StringComparer.Ordinal);
       foreach (var parameter in function.Parameters) {
         var name = PerlNaming.Free(PerlNaming.Local(parameter.Name), taken.Contains);
         taken.Add(name);
@@ -575,7 +589,7 @@ public static partial class PerlEmitter {
         return same[0];
       }
 
-      var fresh = "$" + PerlNaming.Free(PerlNaming.Local(local.Name), n => this._locals.Values.Contains("$" + n));
+      var fresh = "$" + PerlNaming.Free(PerlNaming.Local(local.Name), n => this._exportedNames.Contains(n) || this._locals.Values.Contains("$" + n));
       this._locals[local] = fresh;
       return fresh;
     }

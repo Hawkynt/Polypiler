@@ -199,6 +199,8 @@ internal sealed partial class TypeInference {
         return joined is { Kind: JsKind.Conflict, IsDynamic: false } ? JsType.Unknown : joined;
       case BinaryExpression binary:
         return this.Decide(binary.Operator, binary.Left, binary.Right, coercion).Result;
+      case ConditionalExpression when this._scope!.Chosen(node) is { } chosen:
+        return this.Of(chosen);
       case ConditionalExpression choice:
         // The branch that reads what the test proves present reads it present (#1409).
         var proven = this.PresentBranch(choice);
