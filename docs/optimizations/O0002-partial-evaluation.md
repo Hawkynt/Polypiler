@@ -80,11 +80,21 @@ std::vector<std::vector<std::uint32_t>> ply_g_tables_hi = build_table_halves(0);
 constexpr std::array<std::array<std::uint32_t, 256>, 8> ply_g_tables_hi = {{{3542151219u, …   // after
 ```
 
-The function stays where the array or a row of it is written, kept or returned, or is a static field;
-where the computation throws, is seen or takes more than 5 000 000 steps; where a first value changes an
-array declared before it, or is that array or has it as a row; where a row is missing, empty or of another
-length; and where the table has more than 1024 elements and more than the source writes characters of text
-and numbers for it, in its first value, the constants that names and the functions it calls.
+A table with several names is one table (#4807): another variable whose first value it is, and a list of such
+variables, whose rows they are then. A list a function makes of them names them, and a static field of a
+class keeps the variable it was declared with, beside which the table stands:
+
+```cpp
+std::vector<std::vector<double>> sboxes = {ply_g_aria_sb1, ply_g_aria_sb2};                    // before
+static constexpr std::array<std::array<double, 256>, 2> sboxes = {{ply_g_aria_sb1_table, ply_g_aria_sb2_table}};
+```
+
+The function stays where the array or a row of it is written, kept or returned, also through another
+name or a static field, or is a static field itself; where the computation throws, is seen or takes more
+than 5 000 000 steps; where a first value changes an array declared before it, or is that array or has
+it as a row; where a row is missing, empty or of another length; and where the table has more than 1024
+elements and more than the source writes characters of text and numbers for it, in its first value, the
+constants that names and the functions it calls.
 
 ## When it must not fire
 

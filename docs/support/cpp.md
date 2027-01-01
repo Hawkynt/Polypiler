@@ -213,6 +213,8 @@ a table of rows a function is given and only reads, each call one of the same le
 also a table that is searched, `KEY_SIZES.includes(n)` (#4541),
 and one of at most 1024 numbers, or of no more than the source writes characters and numbers for it, a function of the module computes from constants,
 `K = hex32ToDWords("428a2f98…")` (#4656), also one of rows, `T = buildTableHalves(0)`, and one made from another one (#4790),
+a table with a second name, in the list of another table or of a function, `static constexpr std::array<std::array<double, 256>, 4> sboxes = {{sb1, sb2, sb3, sb4}}`,
+and one a static field has a copy of (#4807),
 what a pure function with a loop and a branch computes of a number from 0 to at most 255 where its other arguments are constants,
 `gf256_mul(s0, 2)`, as an element of a `constexpr std::array` of its answers, `ply_c_gf256_mul_2[s0]`, from two such calls on (O0350, #4739),
 a field that only ever holds one table, which nobody writes and which every constructor gives before anything reads it, as a `static constexpr std::array` of its class,

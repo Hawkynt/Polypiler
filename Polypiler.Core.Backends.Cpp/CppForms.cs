@@ -278,6 +278,9 @@ internal sealed partial class CppForms {
 
   private void Initialize(IrGlobal global) {
     this._function = "";
+    // A static field has a copy of a table (#4807), which nobody else holds.
+    if (global.Initializer is IrGlobalRef { Global: var table } && this._tables.Holds(table))
+      return;
     if (global.Initializer is { } value)
       this.Give(value, this.Of(global));
     else

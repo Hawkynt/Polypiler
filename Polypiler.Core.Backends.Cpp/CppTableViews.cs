@@ -93,6 +93,7 @@ internal sealed class CppTableViews {
     var statements = CppTables.Statements(function.Body).ToList();
     var uses = new CppTables.Uses();
     uses.Add(IrTree.Nodes(function.Body));
+    uses.AddUnread(function);
     return new(function, uses, statements.OfType<IrDeclare>().ToLookup(declare => declare.Local), statements.OfType<IrAssign>().Select(assign => assign.Local).ToHashSet(), CppWordFacts.Hidden(function));
   }
 
@@ -130,9 +131,15 @@ internal sealed class CppTableViews {
     this._ofFunctions = this._bodies.ToDictionary(body => body.Key, body => new CppTables.Uses(body.Value.Uses));
     foreach (var body in this._bodies.Values)
       this._ofModule.Add(body.Uses);
+    this._ofModule.AddCopies(this._fields);
     foreach (var (function, value) in this._places.SelectMany(place => this._given[place]))
       foreach (var chosen in Choices(value))
         this.Read(function, chosen);
+
+    foreach (var body in this._bodies.Values)
+      foreach (var list in body.Declared.Where(declares => IsList(body, declares.Key)).SelectMany(declares => declares).Select(declare => declare.Initializer))
+        if (CppTableNames.Rows(list) is not null)
+          this._ofModule.AddReads(list!);
 
     // What a variable that is a reference to a row (#4532) reads is known before the row it is in is counted.
     foreach (var body in this._bodies.Values)
@@ -160,7 +167,11 @@ internal sealed class CppTableViews {
   private bool IsTable(Body body, IrLocal local) => this._ofFunctions[body.Function.Name].OnlyRead(local) && !body.Hidden.Contains(local) && !body.Assigned.Contains(local)
     && (this._rows.Of(body.Function.Name, local) is { } row
       ? this.IsTable(body.Function.Name, row)
-      : body.Declared[local].Any() && body.Declared[local].All(declare => CppTables.Lengths(declare.Initializer) is not null));
+      : IsList(body, local));
+
+  /// <summary>Whether a variable is only ever declared as a list of numbers or rows the source writes down, or of tables of the module (#4807), and only read.</summary>
+  private static bool IsList(Body body, IrLocal local) => !body.Hidden.Contains(local) && !body.Assigned.Contains(local)
+    && body.Declared[local].Any() && body.Declared[local].All(declare => CppTables.ListLengths(declare.Initializer) is not null);
 
   /// <summary>A variable that is a reference to a row stays one where no other place is given it: a reference knows the length of the row.</summary>
   private void LeaveRows() {

@@ -181,3 +181,23 @@ Feature: C++ keeps a table that is only read as a constant
     When it is translated to C++ for "cpp/cpp20" and compiled with g++
     Then the C++ does not contain "constexpr std::array"
     And the program prints "505" for 0
+
+  Scenario Outline: A list of tables is a constant
+    Given the C# class body "static readonly uint[] A = { 7u, 11u }; static readonly uint[] B = { 13u, 17u }; public static uint F(int i) { var rows = new[] { B, A }; return rows[i][1] * 100u + A[i]; }"
+    When it is translated to C++ for "<profile>" and compiled with g++
+    Then the C++ contains "static constexpr std::array<std::array<std::uint32_t, 2>, 2> rows = {{"
+    And the C++ does not contain "std::vector"
+    And the program prints "1111" for 1
+    And the program prints "out of range" for 2
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: A list of arrays one of which is written stays a list of arrays
+    Given the C# class body "static readonly uint[] A = { 7u, 11u }; static readonly uint[] B = { 13u, 17u }; public static uint F(int i) { var rows = new[] { B, A }; A[1] = 5u; return rows[i][1] * 100u + A[i]; }"
+    When it is translated to C++ for "cpp/cpp20" and compiled with g++
+    Then the C++ does not contain "static constexpr"
+    And the program prints "505" for 1

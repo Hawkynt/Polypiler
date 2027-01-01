@@ -99,7 +99,7 @@ public static partial class CppEmitter {
       module = CppViewOwners.Hold(module, (function, construct) => {
         this._currentFunction = function;
         this.ReportUnsupportedConstruct(construct);
-      }, slices.Variables);
+      }, slices.Variables.Concat(CppTables.Views(module)).ToHashSet());
       this._module = module;
       this._joins = [.. CppJoins.Written(module), .. CppElementCopies.Written(module), .. CppFills.Written(module)];
       this._readsOrigins = CppJoins.ReadsOrigins(module);
@@ -533,9 +533,16 @@ public static partial class CppEmitter {
     }
 
     /// <summary>The initializer of a table. A <c>std::array</c> holds an array, whose braces may only be left out around numbers.</summary>
-    private string TableRows(IrExpr written) => CppTables.Elements(written) is { } values
-      ? this.TableElements(written.Type, values)
+    private string TableRows(IrExpr written) => written is IrGlobalRef { Global: var table } ? this._globalNames[table]
+      : CppTables.Elements(written) is { } values ? this.TableElements(written.Type, values)
       : $"{{{{{string.Join(", ", CppTables.Listed(written)!.Select(this.TableRows))}}}}}";
+
+    /// <summary>A copy of a table for a static field, whose type the header has (#4807).</summary>
+    /// <param name="table">The name of the table or the row.</param>
+    /// <param name="type">The type of the field or the row.</param>
+    /// <param name="lengths">The number of its elements, and of the rows in it.</param>
+    private string TableCopy(string table, IrType type, IReadOnlyList<int> lengths) => $"{this.CppType(type, inHeader: false, CppForm.Of(type))}"
+      + (lengths.Count == 1 ? $"({table}.begin(), {table}.end())" : $"{{{string.Join(", ", Enumerable.Range(0, lengths[0]).Select(row => this.TableCopy($"{table}[{row}]", type.Element!, [.. lengths.Skip(1)])))}}}");
 
     private string TableElements(IrType type, IEnumerable<long> values) => $"{{{string.Join(", ", values.Select(value => this.FormatGiven(type.Element!, value)))}}}";
 
