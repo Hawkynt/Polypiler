@@ -78,6 +78,9 @@ internal sealed partial class KotlinLowerer {
     var captures = new List<(string Name, IrLocal Local)>();
     var holdsOuter = false;
     foreach (var read in used.Where(read => !Inherited(read))) {
+      if (this._builders.Count > 0 && this.Scope.Find(read) is null && this.ReadsReceiver(read))
+        throw Refuse(KotlinFrontend.Type, value, $"an object expression that reads '{read}' of the receiver around it is outside the imported subset");
+
       if (this.Scope.Find(read) is { } variable && !this.IsConstructorProperty(read, variable.Local)) {
         if (variable.Mutable)
           throw Refuse(KotlinFrontend.Type, value, $"an object expression that reads the var '{read}', which Kotlin shares with its function, is outside the imported subset");
