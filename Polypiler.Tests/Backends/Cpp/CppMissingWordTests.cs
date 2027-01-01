@@ -283,7 +283,7 @@ public sealed class CppMissingWordTests {
   [Test]
   public void TheCpp_AddsWords() {
     var text = CppEmitter.Emit(Legal(Module(Unsigned(Word(Add(Float(R(_s)), Element(_a, R(_i)))))))).Single(file => file.Path.EndsWith(".cpp", StringComparison.Ordinal)).Content;
-    Assert.That(text, Does.Not.Contain("static_cast<double>").And.Not.Contain("quiet_NaN").And.Contain("(s + ply_at(a, i)) : 0u"));
+    Assert.That(text, Does.Not.Contain("static_cast<double>").And.Not.Contain("quiet_NaN").And.Contain("(s + a[i]) : 0u"));
   }
 
 }

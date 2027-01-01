@@ -29,6 +29,13 @@ public static partial class JvmEmitter {
 
     private string EnsureSpanClass(IrType element) => this.ViewClassOf(element).Name;
 
+    /// <summary>Makes sure that the class of the views a type names exists, those that may be null among them; other types name none.</summary>
+    private void EnsureViewClass(IrType type) {
+      var held = type.IsOptional ? type.Underlying! : type;
+      if (held.IsView || held.IsMemory)
+        this.EnsureSpanClass(held.Element!);
+    }
+
     /// <summary>Writes the class of every kind of view the module's classes name, after all of them.</summary>
     private void EmitViewClasses() {
       foreach (var (name, view) in this._viewClasses)

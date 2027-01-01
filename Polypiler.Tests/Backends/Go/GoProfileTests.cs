@@ -42,7 +42,7 @@ public sealed class GoProfileTests {
   [Test]
   public void Capabilities_SayWhatEachVersionHas() {
     var table = GoCapabilities.Standard;
-    Assert.That(table.Missing(GoProfile.Parse("go1.18")), Is.EqualTo(new[] { GoCapabilities.MinMax, GoCapabilities.Slices, GoCapabilities.Cmp, GoCapabilities.Clear, GoCapabilities.RangeOverInt, GoCapabilities.PerIterationLoopVariables, GoCapabilities.RandomV2, GoCapabilities.RangeOverFunc, GoCapabilities.NewOfValue }));
+    Assert.That(table.Missing(GoProfile.Parse("go1.18")), Is.EqualTo(new[] { GoCapabilities.MinMax, GoCapabilities.Slices, GoCapabilities.Cmp, GoCapabilities.Clear, GoCapabilities.RangeOverInt, GoCapabilities.Concat, GoCapabilities.PerIterationLoopVariables, GoCapabilities.RandomV2, GoCapabilities.RangeOverFunc, GoCapabilities.NewOfValue }));
     Assert.That(table.Missing(GoProfile.Parse("go1.22")), Is.EqualTo(new[] { GoCapabilities.RangeOverFunc, GoCapabilities.NewOfValue }));
     Assert.That(table.Missing(GoProfile.Parse("go1.25")), Is.EqualTo(new[] { GoCapabilities.NewOfValue }));
     Assert.That(table.Missing(GoProfile.Parse("go1.26")), Is.Empty);

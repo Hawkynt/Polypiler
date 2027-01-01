@@ -231,7 +231,7 @@ public sealed partial class PythonCalendarTests {
   internal static void Compile(string source, string path) {
     var assemblies = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
       .Where(file => Path.GetFileName(file).StartsWith("System.", StringComparison.Ordinal) || Path.GetFileName(file) is "netstandard.dll" or "mscorlib.dll")
-      .Select(file => MetadataReference.CreateFromFile(file));
+      .Select(RuntimeReferences.Of);
     var compilation = CSharpCompilation.Create("calendar", [CSharpSyntaxTree.ParseText(source)], assemblies,
       new CSharpCompilationOptions(OutputKind.ConsoleApplication, optimizationLevel: OptimizationLevel.Release));
     var result = compilation.Emit(path);

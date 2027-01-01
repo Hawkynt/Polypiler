@@ -120,7 +120,7 @@ public sealed class ViewTests {
     Assert.That(Body(IrType.Bool, [_w, _x, length], Bin(IrBinaryOp.Equal, first, new IrArrayLoad(Op(IrIntrinsicOp.Slice, Words, R(_w), R(length)), I(0)))),
       Does.Contain("t := x[0]\n"), "a part may trap, and the read before it traps first");
     var sum = Bin(IrBinaryOp.NotEqual, Op(IrIntrinsicOp.ViewEqual, IrType.Bool, R(_w), R(_x)), Op(IrIntrinsicOp.ViewTryCopy, IrType.Bool, R(_w), R(_x)));
-    Assert.That(Body(IrType.Bool, [_w, _x], sum), Does.Contain("t := slices.Equal(w, x)\n"));
+    Assert.That(Body(IrType.Bool, [_w, _x], sum), Does.Contain("return slices.Equal(w, x) != plyTryCopyInt32(w, x)\n"), "two calls");
   }
 
   [Test]

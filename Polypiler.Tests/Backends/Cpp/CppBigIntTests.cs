@@ -121,6 +121,60 @@ public sealed class CppBigIntTests {
     Assert.That(Source(IrType.I32, [_a], new IrConvert(IrType.I32, R(_a), IrConversion.Trap)), Does.Contain("return a.fit<std::int32_t>();"));
   }
 
+  /// <summary>The low bits of <c>big(w) >> count</c> in a type (#4459).</summary>
+  private static IrConvert LowBits(IrType type, IrType word, IrExpr count, IrBinaryOp op = IrBinaryOp.ShiftRight, IrConversion contract = IrConversion.Wrap)
+    => new(type, Bin(op, new IrConvert(IrType.BigInt, R(L("w", word))), count), contract);
+
+  [Test]
+  public void AWordShiftedByAKnownCount_IsAShiftOfTheWord() {
+    var w = L("w", IrType.U64);
+    var source = Source(IrType.U64, [w], LowBits(IrType.U64, IrType.U64, I(8)));
+    Assert.That(source, Does.Contain("return w >> 8;").And.Not.Contain("PlyBigInt"));
+    Assert.That(Source(IrType.U64, [w], LowBits(IrType.U64, IrType.U64, I(63))), Does.Contain("return w >> 63;"));
+    Assert.That(Source(IrType.U8, [w], LowBits(IrType.U8, IrType.U64, I(8))), Does.Contain("return static_cast<std::uint8_t>(w >> 8);"));
+    Assert.That(Source(IrType.U64, [w, _n], LowBits(IrType.U64, IrType.U64, Bin(IrBinaryOp.And, R(_n), I(56)))), Does.Contain("return w >> (n & 56);"), "a mask");
+
+    // The range of a counter: i * 8 is one of 0 to 56.
+    var (i, s) = (L("i", IrType.I32), L("s", IrType.U64));
+    IrModule Loop(int end) => new("M", [Function("f", IrType.U64, [w],
+      new IrDeclare(s, U64(0)),
+      new IrDeclare(i, I(0)),
+      new IrFor(Bin(IrBinaryOp.Less, R(i), I(end)), Block(new IrAssign(s, Bin(IrBinaryOp.Xor, R(s), LowBits(IrType.U64, IrType.U64, Bin(IrBinaryOp.Multiply, R(i), I(8)))))),
+        Block(new IrAssign(i, Bin(IrBinaryOp.Add, R(i), I(1))))),
+      new IrReturn(R(s)))]);
+    Assert.That(Emit(Loop(8)).Source, Does.Contain("w >> (i * 8)").And.Not.Contain("ply_shifted_word"));
+    Assert.That(Emit(Loop(9)).Source, Does.Contain("ply_shifted_word(w, i * 8)"), "64 is out of the word");
+  }
+
+  [Test]
+  public void AWordShiftedByAnyCount_KeepsWhatAnIntegerOfAnySizeGives() {
+    foreach (var type in new[] { IrType.I8, IrType.U8, IrType.I32, IrType.U32, IrType.I64, IrType.U64 }) {
+      var source = Source(IrType.U64, [L("w", type), _n], LowBits(IrType.U64, type, R(_n)));
+      Assert.That(source, Does.Contain("return ply_shifted_word(w, n);").And.Not.Contain("PlyBigInt"), $"{type}");
+    }
+
+    Assert.That(Source(IrType.I32, [L("w", IrType.U64), _n], LowBits(IrType.I32, IrType.U64, R(_n))), Does.Contain("return static_cast<std::int32_t>(ply_shifted_word(w, n));"));
+    foreach (var count in new[] { -1, 64 })
+      Assert.That(Source(IrType.U64, [L("w", IrType.U64)], LowBits(IrType.U64, IrType.U64, I(count))), Does.Contain($"ply_shifted_word(w, {count})"));
+  }
+
+  /// <summary>A signed word is shifted with its sign, by the helper of C++17, where the language does not say so.</summary>
+  [TestCase("cpp/cpp17", "ply_ashr<std::int64_t>(")]
+  [TestCase("cpp/cpp20", " >> 8")]
+  public void ANegativeWord_KeepsItsSign(string profile, string shift) {
+    var source = Emit(new IrModule("M", [Function("f", IrType.U64, [L("w", IrType.I32)], new IrReturn(LowBits(IrType.U64, IrType.I32, I(8))))]), CppProfile.Parse(profile)).Source;
+    Assert.That(source, Does.Contain(shift).And.Contain("std::int64_t").And.Not.Contain("PlyBigInt"));
+  }
+
+  [Test]
+  public void WhatIsNoLowBitsOfAWord_StaysAnIntegerOfAnySize() {
+    var w = L("w", IrType.U64);
+    Assert.That(Source(IrType.U64, [w, _n], LowBits(IrType.U64, IrType.U64, R(_n), IrBinaryOp.ShiftLeft)), Does.Contain("(PlyBigInt(w) << n).low()"));
+    Assert.That(Source(IrType.U64, [w, _n], LowBits(IrType.U64, IrType.U64, R(_n), contract: IrConversion.Trap)), Does.Contain("(PlyBigInt(w) >> n).fit<std::uint64_t>()"));
+    Assert.That(Source(IrType.U64, [_a, _n], new IrConvert(IrType.U64, Bin(IrBinaryOp.ShiftRight, R(_a), R(_n)))), Does.Contain("(a >> n).low()"));
+    Assert.That(Source(IrType.U64, [L("x", IrType.F64), _n], new IrConvert(IrType.U64, Bin(IrBinaryOp.ShiftRight, new IrConvert(IrType.BigInt, R(L("x", IrType.F64)), IrConversion.Trap), R(_n)))), Does.Contain("(PlyBigInt::of_double(x) >> n).low()"));
+  }
+
   [Test]
   public void Type_StandsInTheHeader_OnlyWhereADeclarationNamesIt() {
     var (header, source) = Emit(new IrModule("M", [Function("f", IrType.BigInt, [_a], new IrReturn(Bin(IrBinaryOp.Add, R(_a), Big(1))))]));

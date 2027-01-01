@@ -21,6 +21,15 @@ public sealed record RuleTarget(bool RemainderFromQuotient) {
   /// <summary>A target that has said nothing: every question of cost is answered no, and every operation is native.</summary>
   public static RuleTarget Neutral { get; } = new(false);
 
+  /// <summary>Whether a wrapping 32-bit product and a comparison are cheaper than a remainder by a constant, which the optimization O0627 asks.</summary>
+  public bool DivisibilityByProduct { get; init; }
+
+  /// <summary>Whether one unsigned comparison of a difference is cheaper than two comparisons and what joins them, which the optimization O0633 asks.</summary>
+  public bool RangeByOneComparison { get; init; }
+
+  /// <summary>Where a truth value used as a number is cheaper than a choice between two, which the optimization O0632 asks; <see langword="null"/> means nowhere.</summary>
+  public TruthValueForm? TruthValues { get; init; }
+
   /// <summary>
   /// Whether the target has a native form of an operation, asked with the operation whose operands are
   /// parameters or constants; <see langword="null"/> means every operation is native.
@@ -112,6 +121,15 @@ public sealed record RuleTarget(bool RemainderFromQuotient) {
   }
 
 }
+
+/// <summary>How a target uses a truth value as a number (O0632).</summary>
+/// <param name="WidestBits">The widest integer it is converted to for less than a branch.</param>
+/// <param name="Scaled">
+/// Whether a shift or a negation of it is cheaper than a branch too, in every sum and every operation on bits; else it is only
+/// added to a variable that keeps the sum, <c>n += c</c>, and any other choice stays as it is easier to read.
+/// </param>
+/// <param name="OnlyInLoops">Whether a choice outside every loop stays: a branch that runs once costs nothing and is easier to read.</param>
+public sealed record TruthValueForm(int WidestBits, bool Scaled, bool OnlyInLoops = false);
 
 /// <summary>A block around the statements a rule is asked about.</summary>
 /// <param name="Statements">The statements of the enclosing block.</param>

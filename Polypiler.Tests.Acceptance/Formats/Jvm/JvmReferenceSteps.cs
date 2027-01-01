@@ -41,6 +41,32 @@ public sealed class JvmReferenceSteps {
     this._module = imported.Module;
   }
 
+  /// <summary><c>static int f(int n) { ReadOnlySpan&lt;int&gt; a = …; return Next(ref a) * 10 + a[n]; }</c>, where <c>Next</c> gives the first element and moves the span on by one.</summary>
+  [Given("^a function that reads the first of 3, 5 and 8 through a span passed by reference((?: whose elements are reinterpreted)?)$")]
+  public void Span(string reinterpreted) {
+    var span = IrType.ReadOnlySpan(IrType.I32);
+    var (n, first, a) = (new IrLocal("n", IrType.I32), new IrLocal("first", IrType.I32), new IrLocal("a", span));
+    var reference = a with { Mode = IrLocalMode.Ref };
+    static IrConst I(int value) => new(IrType.I32, value);
+    IrExpr elements = new IrIntrinsic(IrIntrinsicOp.ViewOf, span, [new IrIntrinsic(IrIntrinsicOp.ArrayOf, IrType.Array(IrType.I32), [I(3), I(5), I(8)])]);
+    if (reinterpreted.Length > 0)
+      elements = new IrIntrinsic(IrIntrinsicOp.Reinterpret, span, [elements]);
+
+    var next = new IrFunction("Next", false, IrType.I32, [reference], [first], new([
+      new IrDeclare(first, new IrArrayLoad(new IrRefLoad(reference), I(0))),
+      new IrRefStore(reference, new IrIntrinsic(IrIntrinsicOp.Slice, span, [new IrRefLoad(reference), I(1)])),
+      new IrReturn(new IrLocalRef(first))
+    ]));
+    this._module = new("Refs", [new("f", true, IrType.I32, [n], [a], new([
+      new IrDeclare(a, elements),
+      new IrReturn(new IrBinary(IrBinaryOp.Add, new IrBinary(IrBinaryOp.Multiply, new IrCall("Next", IrType.I32, [new IrRef(new IrLocalRef(a))]), I(10)), new IrArrayLoad(new IrLocalRef(a), new IrLocalRef(n))))
+    ])), next]);
+  }
+
+  [Then("^the JVM backend refuses it: \"(.*)\"$")]
+  public void Refuses(string message)
+    => Assert.That(JvmEmitter.Check(JvmEmitter.Legalize(this._module!, () => PrecomputedImplementations.Module)).Select(problem => problem.Message), Does.Contain(message));
+
   [When("^java runs its translation$")]
   public void RunsTheFixture() => this.Run(_calls);
 

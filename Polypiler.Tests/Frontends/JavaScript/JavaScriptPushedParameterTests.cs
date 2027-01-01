@@ -64,15 +64,16 @@ public sealed class JavaScriptPushedParameterTests {
   public void TheHelper_IsNotedAsAnArrayByCall()
     => Assert.That(_imported.Caveats.Any(caveat => caveat.Id == JavaScriptFrontend.ArrayParameter && caveat.Description.Contains("dropLast(target)")), Is.True);
 
-  /// <summary>Error path: a helper the file passes arrays of numbers and of strings is still refused.</summary>
+  /// <summary>A helper the file passes arrays of numbers and of strings takes arrays of values of either kind (#4159).</summary>
   [Test]
-  public void ArraysOfDifferentKinds_AreRefused() {
+  public void ArraysOfDifferentKinds_AreArraysOfVariants() {
     var result = JavaScriptFrontend.Import("m.mjs", """
       export function appendAll(target, source) { for (let i = 0; i < source.length; i++) target.push(source[i]); return target.length; }
-      /** @returns {number} */
-      export function f() { return appendAll([1], [2]) + appendAll(["a"], ["b"]); }
+      /** @returns {string} */
+      export function f() { const a = [1], b = ["a"]; return appendAll(a, [2]) + appendAll(b, ["b"]) + typeof a[1] + a[1] + typeof b[1] + b[1]; }
       """);
-    Assert.That(result.Diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error && diagnostic.Message.Contains("hold both number and string")), Is.True, string.Join("; ", result.Diagnostics));
+    Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
+    Assert.That(IrInterpreter.Call(result.Module!, "f", []), Is.EqualTo("4number2stringb"));
   }
 
 }

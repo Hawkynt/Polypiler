@@ -43,23 +43,35 @@ internal static class CapabilityWriter {
         ["gateRecords"] = report.GateRecords
       },
       ["states"] = new JsonArray([.. Enum.GetValues<GateState>().Select(state => (JsonNode)GateStates.Name(state))]),
-      ["pairs"] = new JsonArray([.. report.Pairs.Select(pair => (JsonNode)new JsonObject {
-        ["from"] = pair.From,
-        ["sourceProfile"] = pair.SourceProfile,
-        ["to"] = pair.To,
-        ["targetProfile"] = pair.TargetProfile,
-        ["state"] = GateStates.Name(pair.State),
-        ["fixtures"] = pair.Fixtures,
-        ["evidence"] = pair.Evidence,
-        ["fallbackRung"] = pair.FallbackRung is { } rung ? EvidenceNames.Name(rung) : null,
-        ["evidenceClass"] = pair.EvidenceClass is { } evidence ? EvidenceNames.Name(evidence) : null,
-        ["limitations"] = new JsonArray([.. pair.Limitations.Select(limitation => (JsonNode)new JsonObject {
-          ["construct"] = limitation.Construct,
-          ["diagnostic"] = limitation.Diagnostic
-        })])
-      })])
+      ["pairs"] = new JsonArray([.. report.Pairs.Select(pair => (JsonNode)Json(pair))])
     };
     return CanonicalJson.Serialize(root) + "\n";
+  }
+
+  /// <summary>The JSON of a pair; <c>corpus</c> is there only for the record of a corpus run.</summary>
+  private static JsonObject Json(CapabilityPair pair) {
+    var json = new JsonObject {
+      ["from"] = pair.From,
+      ["sourceProfile"] = pair.SourceProfile,
+      ["to"] = pair.To,
+      ["targetProfile"] = pair.TargetProfile,
+      ["state"] = GateStates.Name(pair.State),
+      ["fixtures"] = pair.Fixtures,
+      ["evidence"] = pair.Evidence,
+      ["fallbackRung"] = pair.FallbackRung is { } rung ? EvidenceNames.Name(rung) : null,
+      ["evidenceClass"] = pair.EvidenceClass is { } evidence ? EvidenceNames.Name(evidence) : null,
+      ["limitations"] = new JsonArray([.. pair.Limitations.Select(limitation => (JsonNode)new JsonObject {
+        ["construct"] = limitation.Construct,
+        ["diagnostic"] = limitation.Diagnostic
+      })])
+    };
+    if (pair.Corpus is { } corpus)
+      json["corpus"] = new JsonObject {
+        ["entries"] = corpus.Entries,
+        ["passed"] = corpus.Passed,
+        ["refused"] = corpus.Refused
+      };
+    return json;
   }
 
   /// <summary>The Markdown text of a report.</summary>
@@ -72,6 +84,9 @@ internal static class CapabilityWriter {
     text.Append("the lowest state among the pair's fixtures, `planned` without a valid record. Nothing else can raise a cell. ");
     text.Append("Where the evidence holds manifests, the cell adds in brackets the weakest fallback rung of their functions and the weakest evidence class of their verification chains. ");
     text.Append("[`capabilities.json`](capabilities.json) holds the same pairs with their evidence.\n");
+
+    if (report.Pairs.Any(pair => pair.Corpus is not null))
+      text.Append("\nWhere a corpus was run through a pair, the cell shows the highest state among its entries and, beside it, how many of them pass and how many were refused: `verified` says that some entries of the corpus agree with their oracle, never that everything of the language works.\n");
 
     if (report.Pairs.Count == 0)
       text.Append("\nNo source profile and target profile are specified under `spec/`, so the report has no pair.\n");
@@ -110,10 +125,11 @@ internal static class CapabilityWriter {
     return text.ToString();
   }
 
-  /// <summary>A cell: the state, followed by the weakest rung and evidence class of the pair's manifests where it has any.</summary>
+  /// <summary>A cell: the state, followed by the weakest rung and evidence class of the pair's manifests where it has any, and by how the entries of a corpus fared.</summary>
   private static string State(CapabilityPair pair) {
     var qualifiers = new[] { pair.FallbackRung is { } rung ? EvidenceNames.Name(rung) : null, pair.EvidenceClass is { } evidence ? EvidenceNames.Name(evidence) : null }.OfType<string>().ToList();
-    return qualifiers.Count == 0 ? GateStates.Name(pair.State) : $"{GateStates.Name(pair.State)} ({string.Join(", ", qualifiers)})";
+    var state = qualifiers.Count == 0 ? GateStates.Name(pair.State) : $"{GateStates.Name(pair.State)} ({string.Join(", ", qualifiers)})";
+    return pair.Corpus is { } corpus ? $"{state}: {corpus}" : state;
   }
 
   private static string Limitation(CapabilityLimitation limitation)

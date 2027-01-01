@@ -68,12 +68,24 @@ public static partial class RustEmitter {
         // A copy a view makes is a new array too, `v.slice(0, n)` of a typed array (#3904, asymmetric/hqc.js).
         case IrNewArray or IrIntrinsic { Op: IrIntrinsicOp.ArrayOf or IrIntrinsicOp.ViewToArray } or IrCall or IrMethodCall or IrNull:
           return false;
+        // A copy of part of an array, key.slice(0, n), is a new one (modes/ede.js, #3286).
+        case IrIntrinsic { Op: IrIntrinsicOp.ViewToArray } or IrCollection { Op: IrCollectionOp.ListCopyToArray }:
+          return false;
+        case IrBlockValue { Value: var value }:
+          return this.Diverges(caller, call, value, field, seen);
         case IrConditional choice:
           return this.Diverges(caller, call, choice.WhenTrue, field, seen) || this.Diverges(caller, call, choice.WhenFalse, field, seen);
         case IrLocalRef { Local: var local }:
           if (caller.Parameters.Contains(local) && this.MayDiverge(caller.Name, caller.Parameters.ToList().IndexOf(local), field, seen))
             return true;
-          if (Moves.IsLast(caller.Body, call, local))
+          // Another variable of the caller that names the array, `const b = a;`, may write it, or read what the field writes, after the
+          // call as the argument itself may (#3747).
+          var others = OtherNames(caller, local);
+          if (others.Count > 0 && NamedAfter(caller, call, others)
+              && (this.WrittenAfter(caller, call, array => array is IrLocalRef { Local: var other } && others.Contains(other)) || this.FieldWritten(field)))
+            return true;
+          // At its last use, also where the call reads it before in an argument that runs first (#3170).
+          if (Moves.IsLast(caller.Body, call, local) || Moves.IsLastAfterEarlierArguments(caller.Body, call, local, argument, this.FunctionsByName()))
             return false;
 
           bool Names(IrExpr array) => array is IrLocalRef { Local: var other } && ReferenceEquals(other, local);
@@ -88,6 +100,34 @@ public static partial class RustEmitter {
         default:
           return true;
       }
+    }
+
+    /// <summary>The other variables of a function that are given an array a variable names, or give it theirs, directly or through one another.</summary>
+    private static HashSet<IrLocal> OtherNames(IrFunction function, IrLocal local) {
+      var pairs = IrClosures.Within(function.Body).Select(statement => statement switch {
+        IrDeclare { Local: var declared, Initializer: IrLocalRef { Local: var named } } => (Given: declared, Named: named),
+        IrAssign { Local: var assigned, Value: IrLocalRef { Local: var named } } => (Given: assigned, Named: named),
+        _ => default((IrLocal Given, IrLocal Named)?)
+      }).OfType<(IrLocal Given, IrLocal Named)>().ToList();
+      var names = new HashSet<IrLocal>(ReferenceEqualityComparer.Instance) { local };
+      for (var before = 0; before != names.Count;) {
+        before = names.Count;
+        foreach (var (given, named) in pairs)
+          if (names.Contains(given) || names.Contains(named))
+            names.UnionWith([given, named]);
+      }
+
+      names.Remove(local);
+      return names;
+    }
+
+    /// <summary>Whether a function names one of some variables in a statement after another, or in a loop around it.</summary>
+    private static bool NamedAfter(IrFunction function, IrStmt after, HashSet<IrLocal> locals) {
+      var statements = ArrayOwnership.Statements(function.Body).ToList();
+      var at = statements.FindIndex(statement => ReferenceEquals(statement, after));
+      return at < 0 || statements.Where((statement, index) => index > at
+          || statement is IrWhile or IrDoWhile or IrFor or IrForEachCollection or IrForEachSequence && ArrayOwnership.Statements(new IrBlock([statement])).Contains(after))
+        .Any(statement => IrTree.Nodes(new IrBlock([statement])).Any(node => node is IrLocalRef { Local: var named } && locals.Contains(named)));
     }
 
     /// <summary>
@@ -137,6 +177,13 @@ public static partial class RustEmitter {
     private bool FieldWritten(IrField field) {
       bool Loads(IrExpr array) => array is IrFieldLoad load && load.Field == field;
       return this._module.Functions.Any(function => IrClosures.Within(function.Body).Any(statement => this.WritesArray(statement, Loads)) && this.MayHoldStored(function, field))
+        || this._arrays.Values.Any(facts => facts.FieldAliases.Any(alias => alias.Value.Field == field && facts.MutableLocals.Contains(alias.Key)));
+    }
+
+    /// <summary>Whether any function of the module writes the elements of the arrays a field holds, whatever object it is of.</summary>
+    private bool ElementsWritten(IrField field) {
+      bool Loads(IrExpr array) => array is IrFieldLoad load && load.Field == field;
+      return this._module.Functions.Any(function => IrClosures.Within(function.Body).Any(statement => this.WritesArray(statement, Loads)))
         || this._arrays.Values.Any(facts => facts.FieldAliases.Any(alias => alias.Value.Field == field && facts.MutableLocals.Contains(alias.Key)));
     }
 
@@ -252,16 +299,23 @@ public static partial class RustEmitter {
     private List<IrClassType>? _made;
 
     /// <summary>Whether a statement writes the elements of an array a test names: a store, a step, a fill or a copy into it, a writable view, a call that writes its parameter.</summary>
-    private bool WritesArray(IrStmt statement, Func<IrExpr, bool> names)
-      => statement is IrStore { Array: var stored } && names(stored)
-        || IrTree.Expressions(statement).SelectMany(IrTree.Nodes).Any(node => node switch {
+    private bool WritesArray(IrStmt statement, Func<IrExpr, bool> names) {
+      var nodes = IrTree.Expressions(statement).SelectMany(IrTree.Nodes).ToList();
+      // A view only copied out of, key.slice(0, n) as the copy of a part of the view of the array, writes nothing (modes/ede.js, #3286).
+      var copied = new HashSet<IrExpr>(ReferenceEqualityComparer.Instance);
+      foreach (var copy in nodes.OfType<IrIntrinsic>().Where(node => node.Op == IrIntrinsicOp.ViewToArray))
+        for (var view = copy.Arguments[0]; view is IrIntrinsic { Op: IrIntrinsicOp.ViewOf or IrIntrinsicOp.Slice } part; view = part.Arguments[0])
+          copied.Add(part);
+      return statement is IrStore { Array: var stored } && names(stored)
+        || nodes.Any(node => node switch {
           IrStep { Target: IrArrayLoad load } => names(load.Array),
           IrIntrinsic { Op: IrIntrinsicOp.ArrayCopy } copy => names(copy.Arguments[2]),
           IrIntrinsic { Op: IrIntrinsicOp.ArrayFill or IrIntrinsicOp.ArrayClear or IrIntrinsicOp.StoreLittle or IrIntrinsicOp.StoreBig } fill => names(fill.Arguments[0]),
-          IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Type.IsWritableSequence: true } view => names(view.Arguments[0]),
+          IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Type.IsWritableSequence: true } view => !copied.Contains(view) && names(view.Arguments[0]),
           IrCall call => this._arrays.TryGetValue(call.Function, out var callee) && callee.MutableParameters.Any(index => index < call.Arguments.Count && names(call.Arguments[index])),
           _ => false
         });
+    }
 
   }
 

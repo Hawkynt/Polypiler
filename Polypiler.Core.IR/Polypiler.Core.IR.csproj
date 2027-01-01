@@ -13,9 +13,11 @@
   </ItemGroup>
 
   <!-- The full case mappings, Cased and Case_Ignorable of the Unicode Character Database 16.0.0, which
-       IrCaseMapping builds case-mapping functions from; written by Polypiler.Core.Frontends.Python/Syntax/Unicode/generate.py. -->
+       IrCaseMapping builds case-mapping functions from, and General_Category Letter, which the property
+       escape \p{L} of RegexOperations reads; written by Polypiler.Core.Frontends.Python/Syntax/Unicode/generate.py. -->
   <ItemGroup>
     <EmbeddedResource Include="String\Unicode\casing.txt.gz" LogicalName="Polypiler.Core.IR.String.Unicode.casing.txt.gz" />
+    <EmbeddedResource Include="String\Unicode\categories.txt.gz" LogicalName="Polypiler.Core.IR.String.Unicode.categories.txt.gz" />
   </ItemGroup>
 
   <ItemGroup>

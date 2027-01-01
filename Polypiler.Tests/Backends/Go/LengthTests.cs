@@ -45,9 +45,9 @@ public sealed class LengthTests {
 
   [TestCase(IrBinaryOp.Equal, "=="), TestCase(IrBinaryOp.NotEqual, "!="), TestCase(IrBinaryOp.Less, "<"),
    TestCase(IrBinaryOp.LessOrEqual, "<="), TestCase(IrBinaryOp.Greater, ">"), TestCase(IrBinaryOp.GreaterOrEqual, ">=")]
-  public void ALengthAndAConstant_AreComparedAsTheyAre(IrBinaryOp op, string sign) => Assert.Multiple(() => {
+  public void ALengthAndAConstant_AreComparedAsTheyAre_ButAnEqualityHasTheConstantBehind(IrBinaryOp op, string sign) => Assert.Multiple(() => {
     Assert.That(Text(Bin(op, Len(A), I(16))), Is.EqualTo($"len(a) {sign} 16"));
-    Assert.That(Text(Bin(op, I(16), Len(A))), Is.EqualTo($"16 {sign} len(a)"));
+    Assert.That(Text(Bin(op, I(16), Len(A))), Is.EqualTo(sign is "==" or "!=" ? $"len(a) {sign} 16" : $"16 {sign} len(a)"));
     Assert.That(Text(Bin(op, Len(A), Len(B))), Is.EqualTo($"len(a) {sign} len(b)"));
   });
 
