@@ -207,6 +207,10 @@ internal sealed partial class KotlinLowerer {
       if (!value.Type.IsFloat)
         throw Refuse(KotlinFrontend.Scalar, call, $"{name} of {this.An(value)}: kotlin.math takes Float and Double");
 
+      // java.lang.Math.round, unlike kotlin.math's, gives a Long or an Int: halves go up, NaN is 0 and the rest saturates (#4453).
+      if (name == "round" && mathOnly && call.Callee is KMember { Receiver: KName { Name: "Math" } or KMember { Name: "Math" } })
+        return new IrConvert(value.Type == IrType.F64 ? IrType.I64 : IrType.I32, new IrIntrinsic(IrIntrinsicOp.RoundHalfUp, value.Type, [value]), IrConversion.Saturate);
+
       return new IrIntrinsic(op, value.Type, [value]);
     }
 
@@ -327,6 +331,13 @@ internal sealed partial class KotlinLowerer {
       }
 
     throw Refuse(KotlinFrontend.Function, call, $"no function '{name}' takes these {call.Arguments.Count} arguments");
+  }
+
+  /// <summary>Whether one of the overloads takes the arguments of a call, which are lowered to find out and forgotten.</summary>
+  private bool Takes(List<Signature> overloads, KCall call, IrExpr? receiver) {
+    call = this.Folded(call);
+    return overloads.Any(candidate => candidate.Parameters.Count >= Packed(candidate.Declaration.Parameters, call).Arguments.Count
+      && this.Probe(() => this.Arguments(candidate, call, receiver)) is not null);
   }
 
   /// <summary>

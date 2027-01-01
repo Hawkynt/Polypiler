@@ -1331,9 +1331,10 @@ internal sealed partial class KotlinLowerer {
     }
 
     switch (name, arguments.Count) {
-      case ("isEmpty", 0):
+      // none() and any() without a predicate ask the same (#4805).
+      case ("isEmpty" or "none", 0):
         return new IrBinary(IrBinaryOp.Equal, Count(receiver), Integer(0));
-      case ("isNotEmpty", 0):
+      case ("isNotEmpty" or "any", 0):
         return new IrBinary(IrBinaryOp.NotEqual, Count(receiver), Integer(0));
       case ("contains", 1):
         return this.CollectionContains(receiver, this.Expression(arguments[0], key), arguments[0]);
