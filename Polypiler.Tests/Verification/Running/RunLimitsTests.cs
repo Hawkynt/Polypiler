@@ -22,7 +22,8 @@ public sealed class RunLimitsTests {
   [Test]
   public void TheDefaults_AreTheCeilingsOfTheIssue() {
     var limits = RunLimits.Default;
-    Assert.That(limits.WallTime, Is.EqualTo(TimeSpan.FromSeconds(60)));
+    Assert.That(limits.CpuTime, Is.EqualTo(TimeSpan.FromSeconds(60)));
+    Assert.That(limits.WallTime, Is.EqualTo(TimeSpan.FromSeconds(240)));
     Assert.That(limits.MemoryBytes, Is.EqualTo(1L << 30));
     Assert.That(limits.OutputBytes, Is.EqualTo(16L << 20));
     Assert.That(limits.Processes, Is.EqualTo(64));
@@ -33,8 +34,27 @@ public sealed class RunLimitsTests {
     => Assert.That(RunLimits.Parse(File.ReadAllText(Path.Combine(PrototypeFixture.RepositoryRoot, "tooling", "ci", "runner.yaml"))), Is.EqualTo(RunLimits.Default));
 
   [Test]
-  public void AFile_IsRead_AtTheSmallestValuesAllowed()
-    => Assert.That(RunLimits.Parse(Valid), Is.EqualTo(new RunLimits(TimeSpan.FromMilliseconds(500), 1024, 0, 1)));
+  public void AFile_IsRead_AtTheSmallestValuesAllowed() {
+    Assert.That(RunLimits.Parse(Valid), Is.EqualTo(new RunLimits(TimeSpan.FromMilliseconds(500), 1024, 0, 1)));
+    Assert.That(RunLimits.Parse(Valid).CpuTime, Is.Null);
+  }
+
+  // #3836: the processor-time budget is optional; a file that names it is read with it, from 1 ms up.
+  [TestCase(1L)]
+  [TestCase(60000L)]
+  public void AFileWithAProcessorTimeBudget_IsReadWithIt(long cpu) {
+    var limits = RunLimits.Parse(Valid.Replace("  wallTimeMs: 500", $"  cpuTimeMs: {cpu}\n  wallTimeMs: 500"));
+    Assert.That(limits, Is.EqualTo(new RunLimits(TimeSpan.FromMilliseconds(500), 1024, 0, 1, TimeSpan.FromMilliseconds(cpu))));
+    Assert.That(limits.CpuTime, Is.EqualTo(TimeSpan.FromMilliseconds(cpu)));
+  }
+
+  [TestCase(0L)]
+  [TestCase(-1L)]
+  public void AProcessorTimeBudgetThatIsNotPositive_IsRefused(long cpu) {
+    Assert.That(() => new RunLimits(TimeSpan.FromSeconds(1), 1, 0, 1, TimeSpan.FromMilliseconds(cpu)), Throws.TypeOf<ArgumentOutOfRangeException>().With.Message.Contains("processor time"));
+    Assert.That(() => RunLimits.Parse(Valid.Replace("  wallTimeMs: 500", $"  cpuTimeMs: {cpu}\n  wallTimeMs: 500")),
+      Throws.TypeOf<FormatException>().With.Message.Contains("processor time"));
+  }
 
   [TestCase("", TestName = "An empty file")]
   [TestCase("schema: 2\nlimits: { wallTimeMs: 1, memoryBytes: 1, outputBytes: 1, processes: 1 }", TestName = "Another schema")]

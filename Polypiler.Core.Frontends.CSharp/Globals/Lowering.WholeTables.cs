@@ -93,7 +93,7 @@ internal sealed partial class Lowering {
       return false;
 
     var declared = this._state.First(state => SymbolEqualityComparer.Default.Equals(state.Symbol, field));
-    if (IsComputed(declared.Model, declared.Variable.Initializer!.Value))
+    if (declared.Value is not { } written || IsComputed(declared.Model, written))
       return false;
 
     var (reader, file, semantics) = (this._initializing, path, model);

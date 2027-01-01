@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
@@ -336,6 +338,28 @@ internal sealed class EffectPassTests {
     SameOutcomes(methods, module, result, new PrototypeCall("U", [3]), new PrototypeCall("U", [0]));
   }
 
+  /// <summary>
+  /// The call of another constructor a constructor begins with says how its object is made and stays, also where that
+  /// constructor does nothing (#3455): the base class's, one of a longer line, another of its own, one that writes a
+  /// field. An unused call behind it goes as in any function.
+  /// </summary>
+  [TestCase("class R { } class W : R { public uint V; public W(uint x) { V = x + 1; } }", "R.ctor", 5L)]
+  [TestCase("class Q { } class R : Q { } class W : R { public uint V; public W(uint x) { V = x + 1; } }", "R.ctor", 5L)]
+  [TestCase("class R { } class W : R { public uint V; public W() { } public W(uint x) : this() { V = x + 1; } }", "W.ctor", 5L)]
+  [TestCase("class R { public uint K; public R() { K = 7; } } class W : R { public uint V; public W(uint x) { V = x + K; } }", "R.ctor", 11L)]
+  [TestCase("class R { } class W : R { public uint V; public W(uint x) { Sq(x); V = x + 1; } }", "R.ctor", 5L)]
+  public void DeadCode_KeepsTheConstructorAConstructorBeginsWith(string classes, string chained, long value) {
+    var methods = "static uint Sq(uint x) => x * x; static uint Use(uint x) => Sq(x); " + classes + " public static uint F(uint x) => new W(x).V;";
+    var module = Legalized(methods);
+    var result = new O0005DeadCode().Run(module, _ => true, (_, _) => { });
+    Assert.That(IrVerifier.Verify(result), Is.Empty);
+    var constructor = result.Types.OfType<IrClassType>().Single(type => type.Name == "W").Constructors[^1].Function;
+    var calls = IrTree.Nodes(Function(result, constructor).Body).OfType<IrCall>().Select(call => call.Function).ToList();
+    Assert.That(calls, Is.EqualTo(new[] { chained }), "the chained constructor and nothing else");
+    Assert.That(PrototypeFixture.InterpretedOutcome(result, new PrototypeCall("F", [4U])).Split(" | ")[0], Is.EqualTo(value.ToString(CultureInfo.InvariantCulture)));
+    SameOutcomes(methods, module, result, new PrototypeCall("F", [4U]), new PrototypeCall("F", [uint.MaxValue]));
+  }
+
   /// <summary>A variable an expression binds keeps its declaration though nothing reads it: the binding assigns it.</summary>
   [Test]
   public void DeadCode_KeepsABoundVariable() {
@@ -456,23 +480,20 @@ internal sealed class EffectPassTests {
       yield return new TestCaseData("collections", file, call).SetName($"Fixture_collections_{file}.{call}");
   }
 
-  private static readonly Dictionary<(string, string), (IrModule Before, IrModule After)> _fixtures = [];
+  /// <summary>Every fixture before and after the passes, made once; tests of different fixtures do not wait for each other.</summary>
+  private static readonly ConcurrentDictionary<(string Kind, string File), Lazy<(IrModule Before, IrModule After)>> _fixtures = new();
 
-  private static (IrModule Before, IrModule After) Fixture(string kind, string file) {
-    lock (_fixtures) {
-      if (_fixtures.TryGetValue((kind, file), out var known))
-        return known;
-
-      var imported = kind switch {
-        "functions" => FunctionsFixtures.Imported(file),
-        "exceptions" => ExceptionFixtures.Imported(file),
-        "dispatch" => DispatchFixtures.Imported(file),
-        _ => CollectionFixtures.Imported(file)
+  private static (IrModule Before, IrModule After) Fixture(string kind, string file)
+    => _fixtures.GetOrAdd((kind, file), key => new(() => {
+      var imported = key.Kind switch {
+        "functions" => FunctionsFixtures.Imported(key.File),
+        "exceptions" => ExceptionFixtures.Imported(key.File),
+        "dispatch" => DispatchFixtures.Imported(key.File),
+        _ => CollectionFixtures.Imported(key.File)
       };
       var legalized = CSharpEmitter.Legalize(imported, () => PrecomputedImplementations.Module, CSharpProfile.Default, FloatMode.Accurate);
-      return _fixtures[(kind, file)] = (legalized, Optimized(legalized).Module);
-    }
-  }
+      return (legalized, Optimized(legalized).Module);
+    })).Value;
 
   /// <summary>Test design 7: the optimised module of every fixture computes what the unoptimised one computes, traps included.</summary>
   [TestCaseSource(nameof(FixtureCalls))]

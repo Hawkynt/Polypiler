@@ -32,9 +32,10 @@ public sealed class RustSyntaxTests {
 
   [Test]
   public void CallWithArgumentsWiderThan60Columns_PutsOneOnEachLine() {
-    var arguments = Enumerable.Range(0, 7).Select(index => (RsExpression)P("argument" + index)).ToList();
+    // Wider than a short element, so that they do not fill the lines (rustfmt's mixed tactic, #4092).
+    var arguments = Enumerable.Range(0, 7).Select(index => (RsExpression)P("long_argument" + index)).ToList();
     Assert.That(Function(new RsBlock([], new RsCall(P("g"), arguments))),
-      Is.EqualTo("pub fn f() -> u32 {\n    g(\n" + string.Concat(Enumerable.Range(0, 7).Select(index => $"        argument{index},\n")) + "    )\n}\n"));
+      Is.EqualTo("pub fn f() -> u32 {\n    g(\n" + string.Concat(Enumerable.Range(0, 7).Select(index => $"        long_argument{index},\n")) + "    )\n}\n"));
   }
 
   [Test]
@@ -56,9 +57,9 @@ public sealed class RustSyntaxTests {
 
   [Test]
   public void ChainAfterABrokenRoot_StandsAtTheRootsIndentation() {
-    var root = new RsCall(P("i8::try_from"), [.. Enumerable.Range(0, 7).Select(index => (RsExpression)P("argument" + index))]);
+    var root = new RsCall(P("i8::try_from"), [.. Enumerable.Range(0, 7).Select(index => (RsExpression)P("long_argument" + index))]);
     var text = Function(new RsBlock([], new RsMethodCall(root, "expect", [new RsString("IntegerOverflow")])));
-    Assert.That(text, Does.EndWith("        argument6,\n    )\n    .expect(\"IntegerOverflow\")\n}\n"));
+    Assert.That(text, Does.EndWith("        long_argument6,\n    )\n    .expect(\"IntegerOverflow\")\n}\n"));
   }
 
   [Test]
@@ -175,6 +176,33 @@ public sealed class RustSyntaxTests {
     Assert.That(body.Statements[1], Is.InstanceOf<RsExpressionStatement>().With.Property(nameof(RsExpressionStatement.Expression)).InstanceOf<RsAssign>());
   }
 
+  /// <summary>A statement that starts with an if, goes on with postfix forms and stores through an index reads as rustc reads it: one assignment (#3796).</summary>
+  [Test]
+  public void AStatementThatStartsWithAnIf_ReadsAnIndexAndAnAssignmentAfterItsPostfixForms() {
+    var choice = new RsIf(P("c"), new RsBlock([], new RsCall(P("Some"), [P("a")])), new RsBlockExpression(new RsBlock([], P("None"))));
+    var place = new RsIndex(new RsMethodCall(new RsField(new RsMethodCall(choice, "expect", [new RsString("NullReference")]), "estimate"), "borrow_mut", []), P("i"));
+    var text = Function(new RsBlock([new RsExpressionStatement(new RsAssign(place, "=", L("0.0")))], L("0")));
+    var read = RustSyntaxReader.Read(text);
+    Assert.That(RustPrinter.Print(read), Is.EqualTo(text));
+    Assert.That(read.Items.OfType<RsFunction>().Single().Body.Statements.Single(),
+      Is.InstanceOf<RsExpressionStatement>().With.Property(nameof(RsExpressionStatement.Expression)).InstanceOf<RsAssign>());
+  }
+
+  /// <summary>Each block kind, each first postfix form and each operator after them reads as one statement of the operator's node (#3796).</summary>
+  [TestCase("if c { a } else { b }.f = 1;", typeof(RsAssign))]
+  [TestCase("if c { a } else { b }.f += 1;", typeof(RsAssign))]
+  [TestCase("if c { a } else { b }.len() + 1;", typeof(RsBinary))]
+  [TestCase("if c { a } else { b }? as u32;", typeof(RsCast))]
+  [TestCase("if c { a } else { b }.f..2;", typeof(RsRange))]
+  [TestCase("match x { _ => a }.f = 1;", typeof(RsAssign))]
+  [TestCase("{ a }.f[0] = 1;", typeof(RsAssign))]
+  [TestCase("if c { a } else { b }.f[0];", typeof(RsIndex))]
+  public void AStatementThatStartsWithABlock_ReadsTheOperatorsAfterItsPostfixForms(string statement, Type node) {
+    var body = RustSyntaxReader.Read($"fn f() {{ {statement} }}").Items.OfType<RsFunction>().Single().Body;
+    Assert.That(body.Statements.Single(), Is.InstanceOf<RsExpressionStatement>().With.Property(nameof(RsExpressionStatement.Expression)).InstanceOf(node));
+  }
+
+  [TestCase("fn f() { if c { a } else { b }.f = ; }")]
   [TestCase("fn f( {}")]
   [TestCase("union U {}")]
   [TestCase("fn f() { a b }")]

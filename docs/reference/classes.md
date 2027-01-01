@@ -35,11 +35,16 @@ Related: [repository README](../../README.md) · [value records](records.md) ·
   another module or in itself. A target with nested types writes the type inside the other one, any
   other beside the rest.
 - **One instance.** A class with an `Instance` (`DefineInstance`, #2598) has exactly one object, as a
-  Kotlin `object` has: the global `Instance` names, which the module's initializer makes first, with
-  the constructor that takes nothing, in one of the statements it begins with. Nothing else makes an
-  object of the class or writes the global, so every read of the global is the instance. A backend may
-  write it as a read-only static member of the class and the constructor as private; the others
-  read and write the global as any other.
+  Kotlin `object` has: the global `Instance` names, which one of the statements the module's
+  initializer begins with makes, with the constructor that takes nothing. Nothing else makes an
+  object of the class or writes the global, so every read of the global is the instance. The statement
+  runs where the global is first read and not when the module is loaded (#3967): an instance nothing
+  reads is never made, the constructor itself still finds `null`, and what it throws reaches the first
+  use. The interpreter does so, and C#, which writes the instance as a read-only static member of the
+  class and the constructor as private. For every other target a function of the module makes the
+  instance and each read calls it (`IrInstances.ByFunctions`), except where the constructor only gives
+  its fields values that depend on nothing: no run can tell when that happens, and the initializer
+  makes it. There a constructor that threw is not run again and a later use finds `null`.
 - **Value.** `DefineValue` gives a class the value its source language has (#2599): `Equality`, a
   function `(T, T) → bool` of the module that says whether two objects are equal, with the
   `EqualityFields` of which two equal objects hold the same number (the same bits, or two NaNs),
@@ -95,30 +100,56 @@ holds an object.
 | --- | --- | --- |
 | `sealed class`, a class nothing in the file derives from, `record` / `record class` | `IrClassType` (sealed) | supported |
 | files of such types without a static class | a module named after the first public type, `Rc4Module` ([rules](../architecture/CSHARP-FRONTEND.md#parsing-binding-and-the-import-boundary)) | supported |
-| instance, static and `readonly` fields, field initializers; `const` | fields, owned globals; a constant is folded into every use | supported |
+| a class, a record, an interface or an enum in a class, to any depth (#3667) | a type of the module with its `Nesting`, under its own name or, where another type has that too, with the class around it in front, `Tree_Node` | supported |
+| a struct, a `ref struct`, a delegate, a static class or a generic class in a class (#3667) | as beside it, without `Nesting`; the static class is never the one the module is named after | supported |
+| a class, a record class or a generic class in one or more `partial` parts, in one file or several (#3684) | one `IrClassType` with the members, bases and modifiers of all parts, in the order of the files and, in each, of the text; the initializers run in that order, as the C# compiler has them. A diagnostic names the file of the part | supported |
+| a `partial` struct, interface, method or property | - | `PLY1002`: "a partial struct", "a partial interface", "a partial method", "a partial property" |
+| a private or `protected` member of a class around used by a type nested in it (#3667) | the member is `Internal`, and so are the private types its signature shows, as few targets let a nested type reach it; a virtual member and its overrides are so together | supported |
+| a type nested in a generic class, in an interface or in a struct; a `protected` type | - | `PLY1002`: "a type nested in a generic class", "a type nested in an interface", "a type nested in a struct", "a protected class" |
+| instance, static and `readonly` fields, field initializers, `{ 1, 2 }` without `new int[]` among them; `const` | fields, owned globals; a constant is folded into every use | supported |
 | constructors, overloads, `this(…)` | `IrConstructor`s; the chained call first | supported |
 | `record R { … }` and `record R;` without a parameter list, a copy constructor `R(R other)` (#3608) | the `IrConstructor` without parameters, which stays beside a copy constructor; the copy constructor runs its body and no initializers, as in C# | supported |
 | `record R(int A, int B = 3)` (#3608) | the constant at every `new` that leaves the argument out | supported |
 | `record R(int A) { public int A { get; init; } = A & 7; }`, a member written out in place of a positional parameter (#3608) | a member like any other, whose initializer reads the parameter | supported |
 | `required` properties and fields (#3608) | members as without it: the C# compiler has checked every `new`, and the C# that is written does not repeat the modifier | supported |
 | instance and static methods, overloads | `IrMethod`s (overloads share the name); the function of each further one is `Class.Get2`, with the first number that names no other member of the class (#3070) | supported |
+| a method, static or not, with a `ref`, `out` or `in` parameter that is `private` or `internal` (#3702), or that a member of the source other than itself calls (#4471) | a function of the module, `Cpu_Step`, that takes the object first, and no `IrMethod`; no other module sees it, which the caveat `cs-method-by-reference` says of a `public` or `protected` one; the members and private types it uses are `Internal` ([storage references](storage-references.md#frontends-and-backends)) | supported |
+| `o.M(ref x)` of such a method (#4471) | the call of the function with `o` first; where `o` is `null` the function traps before it does anything, by the field of the object it reads first or by a test in front of its body | supported |
+| `o?.M(ref x)`; a `public` or `protected` method with such a parameter that nothing but itself calls; a virtual or overriding method, one of an interface or of a generic class, and a constructor with one (#2150) | - | `PLY1002`: "ConditionalAccessExpression", "the public method M, which takes a parameter by reference and which nothing in the source calls", `ref`, `out`, `in` |
+| `C[]` of a class, a record class or an interface of the source (#4474): `new C[] { … }`, `[ … ]`, `params C[]`, `a[i]`, `a[i].M()`, `a[i] = o`, `foreach`, `Length`, `Clone()`; `new C[n]` where every element is given before one can be read, by the proof of the rows (#4343) | an array of references; an object of a derived class in a literal is an `IrCast` to `C` | supported |
+| `new C[n]` whose elements may be read while they are `null`; an array of a derived class as one of its base, whose stores .NET checks; `Array.Copy`, `Fill` and `Resize` on one; a static field `C[]`; `C[,]`, `C[][]`, `Span<C>` (#4474) | - | `PLY1002`: "new C[n], an array of objects without its elements, which .NET fills with null", "an array of D as an array of C, whose stores .NET checks", "Array.Copy on an array of objects", "a static field of the type C[]", the type |
+| `base.V()` of a virtual method in a method that is such a function (#3702) | - | `PLY1002`: "a call of the virtual base.V in a method that takes a parameter by reference" |
+| `this[…]` with one or more parameters, `x[i]`, `x[i] = v`, `x[i] op= v` and `x[i]++` (#3955) | methods `GetItem` and `SetItem`, `GetItem2` for a further indexer or where the class has the name; the object and the indices are evaluated once | supported |
+| an indexer that is virtual, abstract, of an interface, an explicit implementation, returns by reference, or has an `init` accessor or a parameter with a modifier or a default value; `x[^1]`, `x[a..b]` and named indices on one; `x[i]++` as a value where C# does not always take it | - | `PLY1002` naming it |
 | auto-properties (`get`/`set`/`init`, initializers), computed properties (blocks, `=>`) | `IrProperty` with a backing field, or accessor methods | supported |
 | `this`, `null`, `==`/`!=`/`is null`/`is not null`/`ReferenceEquals` on references | `IrLocalRef` of the receiver, `IrNull`, `IrReferenceEquals` | supported |
 | `==`, `!=`, `Equals(T)` of a record | `IrStructEquals` | supported |
 | `new C(…) { P = v }` in a declaration, an assignment or a `return` | `IrNew`, then the stores into the object | supported |
+| `f(new C(…) { P = v })`, inside an expression that always makes the object, and makes it before anything that could trap or that it could change (#4079) | a temporary in front of the statement with the `IrNew` and the stores | supported; refused anywhere else |
 | `class B : A`, `abstract class`, `abstract`/`virtual`/`override`/`sealed override` methods | `Base`, `IrMethod.Dispatch` | supported |
 | `interface I { … }` with methods and properties, `class C : A, I`, implicit and explicit implementation, interface inheritance | `IrInterfaceType`, `Interface` calls | supported |
 | `T I.M() …`, `T I.P => …`, `T I.P { get … set … }`: explicit implementations | a public method or property with the name of the member of the interface (#3313) | supported |
+| `T P { get; } = v;` and any other automatic property that implements a property of an interface, implicitly or explicitly (#3651) | a private field `_p` - `_p2` where the class, a base class or a derived class has that name - and accessors with `Implements`: the class itself reads and writes the field, other code calls the accessors; a private setter is none; `init` is a setter | supported |
+| `class B : A, I { }` where members of `A`, which does not name `I`, implement it (#3657) | the member of `A` is `Virtual`; `B` has an override with `Implements`: a method calls it, `base.M(…)`, an accessor returns or writes the field of an automatic property or repeats the code of a written one, whose private members are `Internal` then. An abstract member needs none: the class that overrides it implements the interface | supported |
+| such a member that is a `sealed override`, an iterator, a property whose code names `base` or a private type, or one of a class the file does not declare | - | `PLY1002`: "a sealed override of a base class that implements I.M", "an iterator of a base class that implements a member of an interface", "a property of a base class that implements I.P with 'base' or a private type", "a member of Exception that implements I.Message" |
+| `readonly T[] F;`, `T[] P { get; }` that a constructor may leave without an array, for no statement at the top of its body gives it one (#3680) | a field that is not read-only and may be `null` | supported |
 | an explicit implementation beside a member of its name (for two methods: of the same parameter types), or over or under one in a base class | - | `PLY1002`: "an explicit implementation beside a member of its name, P", "new member hiding" |
 | `base.M(…)`, `: base(…)`, `protected`, `private protected` and `protected internal` (as protected) | `Base` calls, the base constructor first | supported |
 | static abstract methods and properties of an interface | nothing of the module; a [strategy](generics.md#strategies) calls those of its type argument | supported |
 | `x is T`, `x is not T`, `if (x is T t)` with `t` used in the branch, `x as T`, `(T)x`, upcasts | `IrTypeTest`, `IrAsCast`, `IrCast`; an upcast is the value | supported |
-| `string P => …`, `string P { get; }` of an interface, `static string S = "…"`, `string F = "…"`, `string P { get; set; } = ""`, a `string` parameter of a primary constructor (#3616) | a property, a global or a field of the type `str`; in a record only what is no field | supported |
+| `string P => …`, `string P { get; }` of an interface, `static string S = "…"`, `string F = "…"`, `string P { get; set; } = ""`, a `string` parameter of a primary constructor (#3616) | a property, a global or a field of the type `str` | supported |
 | `string F;`, `string P { get; }` that every constructor without `this(…)` assigns, itself or in a tuple, in a statement of its body; in front of it the constructor reads no such field, calls no method and no computed property of the object, hands `this` on nowhere and neither returns nor jumps (#3616) | a field of the type `str` | supported |
-| any other `string F;` or `string P { get; set; }`, which is `null` until it is assigned; a string field or automatic property of a record, which compares it. These are the string fields the last row names | - | `PLY1002`: "a string field that may be null, F"; "a field of the type str" |
+| `static int P => 5`, `static ReadOnlySpan<T> T => [1, 2]` and the other static properties that are constants (#3896) | a constant or a table of the module, `C_P`, as of a static class ([module state](module-state.md)) | supported |
+| `static T P => …`, `static T P { get { … } }` that computes (#4360) | a static `IrMethod` `P` of the class, which every read calls | supported |
+| `static T P { get; set; }`, `static T P { get; } = v;` that is no constant (#4360) | an owned global, as a static field is | supported; a setter with a body is `PLY1002`: "a static property with a setter of its own" |
+| a record with a field or an automatic property of the type `string`, `T[][]`, `bool[]`, `Memory<T>`, a delegate, a tuple of objects, a struct that may be missing, a collection of more than numbers, or another such record (#4406); a record that writes its own `Equals(R)` | a class that is no record of the IR; `==`, `!=` and `Equals(R)` call the function `R_Equals`: the same reference, or both present and every field equal, or the written `Equals`. A public one whose fields compare without an array or a collection names it as its `Equality` | supported. An array, a collection and an object that is no record are compared by the reference, as .NET does; in C# written back, `==` outside the module compares references, `Equals` the values |
+| the comparison of such a record with a field of a delegate, a `Memory<T>`, a tuple of objects, an interface, a struct without an equality or with a `DateTime`; `Contains`, `IndexOf`, a key and `EqualityComparer<R>` of one | - | `PLY1002`: "the equality of R, whose field F has the type T"; "Contains of R, which compares by a function of its own" |
+| any other `string F;` or `string P { get; set; }`, which is `null` until it is assigned (#4346) | a field of the type `str` that starts as `null`; what may be `null` is followed ([strings that may be `null`](optional-values.md#c-strings-that-may-be-null)) | supported |
+| a field of the type `T` of a generic class that is `null` where `T` is `string`; a string field or automatic property of a generic record | - | `PLY1002`: "a string field that may be null, F"; "a field of the type str" |
 | a virtual or interface call on `this` reachable from a constructor | - | `PLY1002`: "a virtual call on 'this' during construction" |
-| `new` or silent member hiding, a default interface method, a static interface member with a body, a generic interface, overriding a member of `object`, a virtual or abstract property, a record in a hierarchy, a base class or interface the file does not declare, a field initializer of a derived class that is not a constant, a conditional of objects of two classes | - | `PLY1002` naming it |
-| a generic method of a class, a generic class in a hierarchy ([generics](generics.md)), an event, an indexer, an operator, a finalizer, a static constructor, a static property, an accessor with its own accessibility, `with`, a string field, an object initializer inside an expression | - | `PLY1002` naming it |
+| `new` or silent member hiding, a default interface method, a static interface member with a body, a generic interface, overriding a member of `object`, a virtual or abstract property, a record in a hierarchy, a base class or interface the file does not declare, a field initializer of a derived class that is not a constant | - | `PLY1002` naming it |
+| `c ? new A() : new B()` and a `switch` expression whose arms are objects of several classes (#3964) | returned, an `if` with a return in each branch; elsewhere the first branch goes through a variable of the common base class or interface | supported |
+| a generic method of a class, a generic class in a hierarchy ([generics](generics.md)), an event, an indexer, an operator, a finalizer, a static constructor of a generic class or one that shows when it runs ([module state](module-state.md), #3737), a static property of a generic class, an accessor with its own accessibility, `with`, a string field, an object initializer inside an expression | - | `PLY1002` naming it |
 
 ## JavaScript frontend
 
@@ -130,6 +161,7 @@ holds an object.
 | `new C(…)`, `this.f`, `this.m(…)`, `C.s(…)`, `o.p = v` through a setter | `IrNew`, field and method nodes | supported |
 | `null`; `===`/`!==` between objects or with `null` | `IrNull`, `IrReferenceEquals` | supported |
 | `class B extends A`, `super(…)` as the first statement, `super.m(…)`, `super.p` of a getter | hierarchy, `Base` calls | supported |
+| `super.m(…)` as a statement where no class of the file above has `m` (#3691) | the arguments, then a call of `$notFunction_m`, which throws node's TypeError `(intermediate value).m is not a function`; refused where node may find something: an accessor of the key or a library class above, a name of `Object.prototype` (of `Function.prototype` in a static method), a static field, a class above that the top level hands on (`Object.assign(B.prototype, …)`) | supported |
 | `B.prototype = Object.create(A.prototype)`, `B.prototype.constructor = B`, `A.call(this, …)` first, `A.prototype.m.call(this, …)` | hierarchy, `Base` calls | supported |
 | `x instanceof C` with a class of the file | `IrTypeTest` | supported |
 | a variable reached by objects of several classes with a common base class | that base class | supported |
@@ -140,11 +172,14 @@ holds an object.
 | `class D extends B { … }` without a constructor (#1369) | a constructor of the parameters of the nearest one up the lineage, calling it with them | supported |
 | `x;`, a field declared without a value (#2375) | a field that holds `undefined` (`null` of an optional type) when the constructor starts, so `this.x === undefined` is a test, not `false`; a field the first statements of the constructor assign before anything else uses `this` keeps its type | supported |
 | a class of its own without a constructor that declares fields, `class S { n = 4; x; }` (#2375) | an empty constructor that starts the fields | supported |
-| `o.k = v` of a key no class of `o`'s lineage declares, outside the constructor, as `this.tests[i].key = k` (#2378) | a field `k` of the nearest class of the lineage with a constructor, which starts it as `undefined`, so an object that never gets the property reads `undefined` | supported |
+| a field that code the constructor runs reads before the constructor assigns it, `this.a = f(this); this.n = n;` with `f` reading `p.n` (#3432) | a field that holds `undefined` when the constructor starts, as a field declared without a value: `p.n - p.k` is `NaN` there. The constructor's statements are followed in order: `this.k = v` assigns `k` once `v` ran, an `if` what both branches assign, `this.m()` as a statement what the method assigns before a statement that may return; once `this` is handed on - as a value, to a method, an accessor or an arrow - a read of the key in any function the statement may call counts, whatever the object. A name the constructor gives `this` to (`let s; s = this`, `const s = this.self()`, an element of `[this]`) reads as `this` does, and the values of declared fields, `r = this.n + 1;`, run before the first statement | supported |
+| `o.k = v` of a key no class of `o`'s lineage declares, outside the constructor, as `this.tests[i].key = k` (#2378) | a field `k` of the nearest class of the lineage with a constructor, which starts it as `undefined`, so an object that never gets the property reads `undefined`; a class made below it for literals or for copied keys (#1388) has no field of its own for the key, and a loop that copies the keys takes it from the objects that got it and leaves the target's own value for the others (#3832, #3834); where the key stands among the others is not kept, so a loop over the keys that does more than copy them and `Object.keys` as a value are refused by name | supported |
+| `delete o.k`, `delete o['k']` as a statement, of a field of the class of `o` or of a class made below it (#3834) | the field holds `undefined` and a field `k$deleted` beside it says the key is gone, which a store gives back; only a field a `delete` reaches has it, as has a field #2378 adds where a loop copies its key into an object with one of its own, which starts gone; a copy of the keys (#1388) leaves a gone key out and the target's own value as it is. A key stored again comes last in JavaScript, so `Object.keys` of such an object as a value and a loop over its keys that does more than copy them are refused by name, as are `delete` as a value, of an element, of an accessor's field, of an object the file freezes, of a `@typedef` and of a class over one of the library | supported |
 | `Array.isArray(o.f)` of a field JSDoc states as `T[]` of a class a required file declares, which only `null` reaches (#2379) | `o.f !== null`: no array reaches the field, and nothing outside the translation makes the class's objects | supported |
+| `b.k` of an object of a class `B` lacks `k`, which unrelated classes below declare alike, as deoxys-ii's `algorithm.SupportedKeySizes` of the `AeadAlgorithm` it states (#2437, #3556) | the object evaluated once, then tested against each nearest declaring class in the order the file declares them and read as the one it is (`IrTypeTest`, `IrCast`); an object of none traps on the last cast, where JavaScript reads `undefined`; a store into the Array it reads, `b.k[0] = 2.5` or `b.k.push(x)`, widens or grows the field of every declaring class | supported where every declaring class gives the property one IR type; two types are `PLY1102` "the property k of B, which the classes below declare as T and U", and `typeof b.k`, `Array.isArray(b.k)` and a test of `b.k` for `undefined` or `null`, which the kind of `k` would decide, are `PLY1102` "…, which only some of the classes below declare" |
 | `m(a, b)` of a derived class over `m(a)` of its base: a method declared again with another number of parameters (#2371) | a method of its own that hides the base's, no override; a call of `m` through the base class stays where no object of the hiding class can reach it - the module neither makes (`new W(…)`) nor exports the hiding class or one below it, or the call is `this.m(…)` in a method every hiding class replaces without `super.m` | supported |
 | a call through the base class that objects of the hiding class may run | - | `PLY1102`: "a call of m through B, whose objects may be W, which takes 2 parameters for its 1", at the call |
-| a method whose parameter JSDoc states as a union of supported types, `@param {string\|uint8[]} data`, that a `typeof`, `Array.isArray` or `ArrayBuffer.isView` test of the body separates (#2744) | one method of the name per alternative, each with the `typeof` tests of the parameter decided and the branches they rule out neither typed nor lowered; the one of the alternative its base class's method takes overrides that method and comes first; a call of the file calls the one of the kind it passes. C# writes overloads (a `null` argument cast to the parameter's type), JavaScript, Python and Perl one method of the name that tests the value with `typeof`, `isinstance` or `ref` and calls the one of its kind, Rust one function per alternative, the one the trait or base class declares under the name and every other after what it takes (`feed` and `feed_str`, or `feed_bytes` beside a string `feed`; a type of no word of its own, or two alternatives of one word, spelled out: `size_i32`) | supported |
+| a method whose parameter JSDoc states as a union of supported types, `@param {string\|uint8[]} data`, that a `typeof`, `Array.isArray` or `ArrayBuffer.isView` test of the body separates (#2744) | one method of the name per alternative, each with the `typeof` tests of the parameter decided and the branches they rule out neither typed nor lowered, those of a `?:` and the rest of a block behind an `if` that leaves it among them (#4759); the one of the alternative its base class's method takes overrides that method and comes first; a call of the file calls the one of the kind it passes. C# writes overloads (a `null` argument cast to the parameter's type), JavaScript, Python and Perl one method of the name that tests the value with `typeof`, `isinstance` or `ref` and calls the one of its kind, Rust one function per alternative, the one the trait or base class declares under the name and every other after what it takes (`feed` and `feed_str`, or `feed_bytes` beside a string `feed`; a type of no word of its own, or two alternatives of one word, spelled out: `size_i32`) | supported |
 | a union no test separates, one of a parameter of a function of the module, of a method a derived class overrides, of an override whose base method takes none of the alternatives, or of two alternatives of one type | - | `PLY1101`: "parameter 'd' of 'C.Size' has no supported JSDoc type": no alternative is picked |
 | specialisations a target's test cannot tell apart: a number and a string in Perl, a double before another alternative in Python, a 64-bit integer in JavaScript | - | the target refuses them by name |
 | `get k()` of one type and `set k(v)` of another, as a setter that copies an Array into the typed array its getter returns (#2376) | getter and setter methods; in C# a getter-only property and a method `set_k(v)`, which an assignment of the property calls | supported |
@@ -158,7 +193,7 @@ holds an object.
 | a call of an overridden method on `this` reachable from a constructor, which a class derived from the one constructed implements | - | `PLY1102`: "a call of an overridden method on 'this' during construction" |
 | a getter or a setter alone over a pair of its base class or over a field of it, an accessor over a field its base class declares in the class body or over a method, `Object.keys` of an object whose class has a field accessors override, members of a frozen object of two shapes, a comparison of them by identity, a write into one, `r[key] = v` of a key `r` lacks where `r` is no `const` of one `new` (#1388), a `return`, `break` or `continue` in a loop over `Object.keys` | - | `PLY1102` naming it |
 | `extends` of anything but a class of the file (`Array`, `Error`, a call), `Object.setPrototypeOf`, a hierarchy that loops, a member of a base class declared again in another kind, a derived class without a constructor whose base constructor takes a rest parameter or that declares a field, a derived constructor that does not begin with the base call | - | `PLY1102` naming it |
-| a computed member name, a static block, prototype mutation, a property added outside the constructor by a compound store or to a class whose lineage has no constructor (`__proto__` among them), `delete`, a method taken from its object, `call`/`apply`/`bind` of a method, `this` outside a method, the class used as a value | - | `PLY1102` naming it |
+| a computed member name, a static block, prototype mutation, a property added outside the constructor by a compound store or to a class whose lineage has no constructor (`__proto__` among them), `delete` as a value, a method taken from its object, `call`/`apply`/`bind` of a method, `this` outside a method, the class used as a value | - | `PLY1102` naming it |
 | a field or a variable that values of two kinds reach, objects of two unrelated classes among them | - | `PLY1105` |
 
 The fields of a class are those it declares and those its constructor assigns through `this`, in the
@@ -212,7 +247,7 @@ helper of its own; `PLY1053` is unreachable.
 | --- | --- | --- | --- |
 | class | `function C(…) { … }` with methods on `C.prototype` | `class C { constructor(…) { … } m() { … } }` | same |
 | instance field | `this.f = default;` first in the constructor, then the initializers | same | `f = default;` class field |
-| private member | property `_name` (not enforced; the header says so) | same | `#name` |
+| private member | property `_name` (not enforced; the header says so); `_name$Class` where a base or derived class has one of that name (#4741) | same | `#name`; `_name` where code outside the class uses it (#4718) |
 | computed property | `Object.defineProperty(C.prototype, "p", { get: …, set: …, configurable: true })` | `get p() {…}` / `set p(v) {…}` | same |
 | auto-property | a field of the property's name | same | same |
 | static method | `C.s = function (…) {…};` | `static s(…) {…}` | same |
@@ -245,6 +280,20 @@ underscore at es5…es2020. The translated program cannot observe the difference
 exported class can, which the header of the file states
 (`// Private members are '_'-prefixed properties at this level.`). A `WeakMap`-based emulation is not
 used: it changes the cost of every field access.
+
+**Decision (private members of one name in a hierarchy, #4741).** The private members of a base class and
+of a derived class are properties of one object below es2022. A private member whose `_name` is written
+by a base class or a derived class too - by a private member of that name, a `protected` one, or a public
+one the source calls `_name` - is therefore `_name$Class`; a member that is not private keeps its name,
+and so does every private member without such a namesake.
+
+**Decision (private members used outside their class, #4718).** JavaScript lets only the class that
+declares `#name` read it, while the IR lets another class of the module use a private member, as an
+inner class at the second level reads the instance around the class it stands in. Such a member - a
+field, a property with accessors or a method - is a property `_name` at es2022 too, and the header
+says so (`// A private member that code outside its class uses is a '_'-prefixed property.`); every
+other private member stays `#name`. Where a base class or a derived class has a member of that name,
+or the class itself one that is not private, it is `_name$Class`, as both are properties of one object.
 
 ## Inheritance, interfaces and dispatch
 
@@ -333,8 +382,8 @@ only the hierarchy can name. Where the source has members called `make` or `cons
 - Arrays of references (`Shape[]`, `int[][]`, `Shape?[]`) are in the IR since #2568: an element may be
   an object, an array, a list or a reference that may be null. A new array of nullable references
   holds `null`; one of objects or arrays holds no valid element until each is stored, which the
-  Kotlin frontend does before the array is read. The C#, JavaScript and Python backends write them;
-  the other backends refuse them. The C# frontend and the dispatch fixtures still pass shapes through
-  parameters of the base class.
+  Kotlin frontend does before the array is read. The C#, C++, Go, JavaScript, JVM, Perl and
+  Python backends write them; Rust refuses them by name. The C# frontend gives every element before one is read, too (#4474); the
+  dispatch fixtures still pass shapes through parameters of the base class.
 - `object` as a static type is refused: a value of any class of the file as `object` waits for the
   common root that generics bring.

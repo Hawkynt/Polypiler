@@ -11,7 +11,24 @@ public static partial class GoEmitter {
   private sealed partial class Writer {
 
     /// <summary>Whether a function may change a list of a type, once it was asked: by the name, the type and whether a written element counts.</summary>
-    private readonly Dictionary<(string Function, IrType List, bool Elements), bool> _changing = [];
+    private Dictionary<(string Function, IrType List, bool Elements, bool IsWalked), bool> _changing = [];
+
+    /// <summary>The operations that change a collection nothing but its own variable can reach yet.</summary>
+    private readonly HashSet<IrExpr> _ownChanges = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>Which collections are none a loop goes over.</summary>
+    private GoApartLists _apart = null!;
+
+    private GoHandedLists _handed = null!;
+
+    /// <summary>While a loop is asked about, the changes in its body of collections it does not go over.</summary>
+    private HashSet<IrExpr> _ofOthers = [];
+
+    /// <summary>While a loop is asked about, the changes functions it calls make of collections it does not go over (#4482).</summary>
+    private HashSet<IrExpr> _ofCalled = [];
+
+    /// <summary>Whether a call of a function value of a number of parameters may change a list of a type.</summary>
+    private Dictionary<(int Parameters, IrType List, bool Elements, bool IsWalked), bool> _changingValues = [];
 
     /// <summary>
     /// The type of a list, <c>*[]T</c>: a list is a reference whose length changes for every holder, and
@@ -24,6 +41,16 @@ public static partial class GoEmitter {
 
     /// <summary>The element of a list at an index: <c>(*l)[i]</c>.</summary>
     private GoIndex Item(GoExpr list, GoExpr index) => this.ElementAt(Items(list), index);
+
+    /// <summary>The element an operation reads or writes: through <c>*plyAt(l, i)</c> where an index outside the list has to be told from one outside an array (#4753).</summary>
+    private GoExpr Item(IrCollection operation, GoExpr list, GoExpr index)
+      => this.IsTold(operation) ? new GoStar(this.At(list, index)) { Type = operation.Arguments[0].Type.Element } : this.Item(list, index);
+
+    /// <summary>The index of an operation as Go takes it; the <c>int</c> of <c>plyAt</c> may have 32 bits, so there it stays the one the IR clamps.</summary>
+    private IrExpr IndexOf(IrCollection operation) => this.IsTold(operation) ? operation.Arguments[1] : this.Unclamped(operation.Arguments[1]);
+
+    /// <summary>The address of the element of a list, which panics outside it.</summary>
+    private GoCall At(GoExpr list, GoExpr index) => new(this.Helper(GoHelpers.At), [list, Position(index)]);
 
     /// <summary>The statement <c>*l = value</c>.</summary>
     private static GoAssign Become(GoExpr list, GoExpr value) => new([Items(list)], "=", [value]);
@@ -47,21 +74,12 @@ public static partial class GoEmitter {
 
     private GoExpr ListValue(IrCollection operation) {
       switch (operation.Op) {
-        case IrCollectionOp.ListNew:
-          return new GoUnary("&", new GoComposite(new GoArrayType(null, this.TypeOf(operation.Type.Element!)), []));
-        case IrCollectionOp.ListOf: {
-          var elements = this.Operands([.. operation.Arguments.Select(argument => this.As(argument, operation.Type.Element!))]);
-          return new GoUnary("&", new GoComposite(new GoArrayType(null, this.TypeOf(operation.Type.Element!)), elements) { PerLine = elements.Length > 8 ? 8 : 0 });
+        case IrCollectionOp.ListNew or IrCollectionOp.ListOf or IrCollectionOp.ListFromArray: {
+          var items = this.MadeItems(operation);
+          return new GoUnary("&", items is GoComposite ? items : this.Hoist(items, operation.Arguments[0].Type));
         }
-        case IrCollectionOp.ListFromArray: {
-          var array = this.Measured(operation.Arguments[0], this.Expression(operation.Arguments[0]));
-          if (array is GoComposite)
-            return new GoUnary("&", array);
-
-          // An array made in place has no other holder.
-          var made = operation.Arguments[0] is IrNewArray or IrCollection { Op: IrCollectionOp.ListCopyToArray } || IsMade(array);
-          return new GoUnary("&", this.Hoist(made ? array : this.Clone(array, operation.Type.Element!), operation.Arguments[0].Type));
-        }
+        case IrCollectionOp.ListCopyToArray when this._handedOver.Contains(operation) && !this._comparedArrays.Contains(operation.Type):
+          return Items(this.Expression(operation.Arguments[0]));
         case IrCollectionOp.ListCopyToArray:
           return this._comparedArrays.Contains(operation.Type)
             ? Append(this.EmptyArray(operation.Type), Items(this.Expression(operation.Arguments[0])), true)
@@ -69,8 +87,8 @@ public static partial class GoEmitter {
         case IrCollectionOp.ListCount:
           return this.Conversion(IrType.I32, Call(Name("len"), Items(this.Expression(operation.Arguments[0]))));
         case IrCollectionOp.ListGet: {
-          var operands = this.ListOperands(operation.Arguments[0], this.Unclamped(operation.Arguments[1]));
-          return this.Item(operands[0], operands[1]);
+          var operands = this.ListOperands(operation.Arguments[0], this.IndexOf(operation));
+          return this.Item(operation, operands[0], operands[1]);
         }
         case IrCollectionOp.ListRemoveLast:
           return this.RemovedLast(operation);
@@ -79,6 +97,18 @@ public static partial class GoEmitter {
         default:
           return this.Inexpressible($"{operation.Op}{(operation.Arguments.Count > 0 ? " of " + operation.Arguments[0].Type : "")}");
       }
+    }
+
+    /// <summary>The slice of a list that is made: a literal, or the copy of an array, which is the array itself where that is made in place and has no other holder.</summary>
+    private GoExpr MadeItems(IrCollection operation) {
+      var element = operation.Type.Element!;
+      if (operation.Op != IrCollectionOp.ListFromArray) {
+        var elements = this.Operands([.. operation.Arguments.Select(argument => this.As(argument, element))]);
+        return new GoComposite(new GoArrayType(null, this.TypeOf(element)), elements) { PerLine = elements.Length > 8 ? 8 : 0 };
+      }
+
+      var array = this.Measured(operation.Arguments[0], this.Expression(operation.Arguments[0]));
+      return operation.Arguments[0] is IrNewArray or IrCollection { Op: IrCollectionOp.ListCopyToArray } ? array : this.Clone(array, element);
     }
 
     /// <summary>Whether an expression makes the slice it gives, which nothing else holds and which is never <c>nil</c>: <c>[]T{…}</c>, <c>make</c>, and an append to one.</summary>
@@ -103,11 +133,11 @@ public static partial class GoEmitter {
       operands = [operands[0], .. operands.Skip(1).Select(operand => this.As(operand, operands[0].Type.Element!))];
       var written = this.Operands(operands);
       var last = operands.Count - 1;
-      while (last > 0 && !this.MayChange(IrTree.Nodes(operands[last]), operands[0].Type, false))
+      while (last > 0 && !this.MayChange(IrTree.Nodes(operands[last]), operands[0].Type, false, false))
         --last;
 
       for (var index = 0; last > 0 && index <= last; ++index)
-        if (written[index] is not GoIdent && !IsConstant(written[index]))
+        if (written[index] is not (GoIdent or GoUnary { Op: "&", Operand: GoIdent }) && !IsConstant(written[index]))
           written[index] = this.Hoist(written[index], operands[index].Type);
 
       return written;
@@ -116,7 +146,7 @@ public static partial class GoEmitter {
     /// <summary>A list a statement names more than once: a variable or a field of one as it is, any other expression in a temporary.</summary>
     private GoExpr Named(GoExpr list, IrType type) {
       static bool IsPlace(GoExpr place) => place is GoIdent || (place is GoSelector field && IsPlace(field.Target));
-      return IsPlace(list) ? list : this.Hoist(list, type);
+      return IsPlace(list) || list is GoUnary { Op: "&", Operand: GoIdent } ? list : this.Hoist(list, type);
     }
 
     /// <summary>A value a statement names more than once: a variable or a literal as it is, any other expression in a temporary.</summary>
@@ -143,22 +173,38 @@ public static partial class GoEmitter {
           return [Counted(list, count, [Shortened(list, count)])];
         }
         case IrCollectionOp.ListInsert when this.Has(GoCapabilities.Slices): {
+          this.TestInsertion(operation, list, operands);
           var position = IsUntyped(operands[1]) ? operands[1] : Call(Name("int"), operands[1]);
           return [Become(list, Call(Member("slices", "Insert"), Items(list), position, this.AsElement(operands[2], operation.Arguments[2], type.Element!)))];
         }
         case IrCollectionOp.ListInsert: {
+          this.TestInsertion(operation, list, operands);
           var position = this.Settled(operands[1], IrType.I32);
           var tail = Append(new GoComposite(new GoArrayType(null, this.TypeOf(type.Element!)), [operands[2]]), new GoSliceExpr(Items(list), position, null), true);
           return [Become(list, Append(new GoSliceExpr(Items(list), null, position), tail, true))];
         }
         case var _ when operation.Arguments[1] is IrConst { Value: 0 }:
-          return [Become(list, new GoSliceExpr(Items(list), new GoInt(1), null))];
+          return [.. this.TestRemoval(operation, list, operands[1]), Become(list, new GoSliceExpr(Items(list), new GoInt(1), null))];
         default: {
           var position = this.Settled(operands[1], IrType.I32);
           var next = operation.Arguments[1] is IrConst { Value: >= 0 } constant ? new GoInt(constant.Value + 1) : (GoExpr)new GoBinary(position, "+", new GoInt(1));
-          return [Become(list, Append(new GoSliceExpr(Items(list), null, position), new GoSliceExpr(Items(list), next, null), true))];
+          return [.. this.TestRemoval(operation, list, position), Become(list, Append(new GoSliceExpr(Items(list), null, position), new GoSliceExpr(Items(list), next, null), true))];
         }
       }
+    }
+
+    /// <summary>The test of the index of a removal, <c>plyAt(l, i)</c>, where a module tells the lists.</summary>
+    private IEnumerable<GoStmt> TestRemoval(IrCollection removal, GoExpr list, GoExpr index) => this.IsTold(removal) ? [new GoExprStmt(this.At(list, index))] : [];
+
+    /// <summary>The test of the index of an insertion, which may be the length, where a module tells the lists: behind the value and in front of the insertion.</summary>
+    private void TestInsertion(IrCollection insertion, GoExpr list, GoExpr[] operands) {
+      if (!this._tellsLists)
+        return;
+
+      operands[2] = this.Settled(operands[2], insertion.Arguments[2].Type);
+      operands[1] = this.Settled(operands[1], IrType.I32);
+      var isOutside = new GoBinary(Position(operands[1]), ">", Call(Name("len"), Items(list)));
+      this._prelude.Add(new GoIf(null, new GoBinary(new GoBinary(operands[1], "<", new GoInt(0)), "||", isOutside), new GoBlock([new GoExprStmt(Call(Name("panic"), new GoString(GoHelpers.ArgumentOutOfRange)))]), null));
     }
 
     /// <summary><c>if n := len(*l); n > 0 { … }</c>.</summary>
@@ -174,7 +220,7 @@ public static partial class GoEmitter {
       var result = Name(this.Temporary());
       var count = Name(this.Fresh("n"));
       GoExpr last = this.Item(list, new GoBinary(count, "-", new GoInt(1)));
-      if (operation.Type.IsOptional)
+      if (operation.Type.Underlying is { } held && IsHeldByPointer(held))
         last = new GoUnary("&", new GoIndex(new GoComposite(new GoArrayType(null, this.TypeOf(type.Element!)), [last]), new GoInt(0)));
 
       this._prelude.Add(new GoVarStmt(new GoValueSpec([result.Name], this.TypeOf(operation.Type), [])));
@@ -188,14 +234,18 @@ public static partial class GoEmitter {
       if (value is IrBinary { Left: IrCollection { Op: IrCollectionOp.ListGet, Arguments: [IrLocalRef read, var at] } } binary && list is IrLocalRef written
         && read == written && at == index && index is IrLocalRef or IrConst && Compound(binary) is { } op && !Calls(binary.Right)
         && binary.Op is not (IrBinaryOp.ShiftLeft or IrBinaryOp.ShiftRight or IrBinaryOp.ShiftRightLogical)) {
-        var place = this.Item(this.Expression(list), this.Expression(index));
+        var place = this.Item(operation, this.Expression(list), this.Expression(index));
         return op is "+" or "-" && binary.Right is IrConst { Value: 1 } && !binary.Type.IsFloat
           ? new GoIncDec(place, op == "+")
           : new GoAssign([place], op + "=", [this.Expression(binary.Right)]);
       }
 
-      var operands = this.ListOperands(list, this.Unclamped(index), value);
-      return new GoAssign([this.Item(operands[0], operands[1])], "=", [operands[2]]);
+      var operands = this.ListOperands(list, this.IndexOf(operation), value);
+      // The index is tested behind the value, as far as that can be told.
+      if (this.IsTold(operation) && (this.Calls(value) || this.DoingOf(value).Ends))
+        operands = [.. operands.Select((operand, at) => this.Settled(operand, operation.Arguments[at].Type))];
+
+      return new GoAssign([this.Item(operation, operands[0], operands[1])], "=", [operands[2]]);
     }
 
     /// <summary>
@@ -254,12 +304,12 @@ public static partial class GoEmitter {
     /// <summary>
     /// A loop over a list. <c>range</c> reads the length once, so it is the loop where nothing the body
     /// does may change it; otherwise a live loop goes by index up to the length at every step. A checked
-    /// loop whose body may change a list traps in the IR by a count of the changes, which a slice has not.
+    /// loop that takes a step behind a change traps in the IR by a count of the changes, which a slice has not.
     /// </summary>
     private IReadOnlyList<GoStmt> ForEachList(IrForEachCollection loop) {
       var type = loop.Collection.Type;
       var isChecked = loop.Mode == EnumerationMode.Checked;
-      var changes = this.MayChange(loop.Body, type, isChecked);
+      var changes = isChecked ? this.MayChangeBeforeAStep(loop, true) : this.MayChange(loop, false);
       if (changes && isChecked)
         this.Refuse(ControlUnsupportedDescriptor, $"control-flow construct 'a checked loop over a {type} whose body may change such a list' cannot be emitted as Go in profile '{profile.Name}'");
 
@@ -297,12 +347,44 @@ public static partial class GoEmitter {
 
     /// <summary>
     /// Whether expressions may change a list of a type, themselves or through a function they call: its
-    /// length, or an element as well where <paramref name="elements"/> counts one. A list of another
-    /// type is another list; of a function value or a method of an interface no class implements nothing is known.
+    /// length, or an element as well where <paramref name="elements"/> counts one; of a map with it what it holds, without it the keys it gets. A list of another
+    /// type is another list; of a function value from outside or a method of an interface no class implements nothing is known.
+    /// Where <paramref name="isWalked"/> says that a loop goes over the list, which it holds itself, a change of a collection nothing but its own variable can reach yet is none of that list.
     /// </summary>
-    private bool MayChange(IEnumerable<IrExpr> nodes, IrType list, bool elements) => nodes.Any(node => node is IrCollection operation
-      ? IrCollections.Invalidates(operation.Op) && operation.Arguments[0].Type == list && (elements || operation.Op != IrCollectionOp.ListSet)
-      : node is IrInvoke || (node is IrMethodCall { Kind: IrMethodCallKind.Interface } && !this.Reached(node).Any()) || (node.Type.IsLazySequence && this.MayChangeBetween(list, elements)) || this.Reached(node).Any(function => this.MayChange(function, list, elements)));
+    private bool MayChange(IEnumerable<IrExpr> nodes, IrType list, bool elements, bool isWalked)
+      => nodes.Any(node => this.ChangesItself(node, list, elements, isWalked, this._ofOthers) || this.Reached(node).Any(function => this.MayChange(function, list, elements, isWalked)) || (node is IrInvoke invoke && this.MayChange(invoke, list, elements, isWalked)));
+
+    /// <summary>Whether the body of a loop may change the collection it goes over.</summary>
+    private bool MayChange(IrForEachCollection loop, bool elements) => this.Beside(loop, () => this.MayChange(loop.Body, loop.Collection.Type, elements, true));
+
+    /// <summary>Asks whether a loop is in the way of a change, those of collections it does not go over left out (#4465): of its own body, and only then of what this calls (#4482).</summary>
+    private bool Beside(IrForEachCollection loop, Func<bool> asks) {
+      var others = this._apart.Beside(loop);
+      return this.Without(others, [], asks) && !(this._apart.Called(loop, this.Reached) is { Count: > 0 } called && !this.Without(others, called, asks));
+    }
+
+    /// <summary>Asks with changes left out: those of the expressions asked about, and those of the functions they run. What is known of a function then is known for this question alone.</summary>
+    private bool Without(HashSet<IrExpr> ofOthers, HashSet<IrExpr> ofCalled, Func<bool> asks) {
+      var before = (this._ofOthers, this._ofCalled, this._changing, this._changingValues);
+      (this._ofOthers, this._ofCalled) = (ofOthers, ofCalled);
+      if (ofCalled.Count + before._ofCalled.Count > 0)
+        (this._changing, this._changingValues) = ([], []);
+
+      var answer = asks();
+      (this._ofOthers, this._ofCalled, this._changing, this._changingValues) = before;
+      return answer;
+    }
+
+    /// <summary>Whether an expression may change a list of a type without a function of the module, or runs what nothing is known of; <paramref name="ofOthers"/> are changes of collections no loop asked about goes over.</summary>
+    private bool ChangesItself(IrExpr node, IrType list, bool elements, bool isWalked, IReadOnlySet<IrExpr> ofOthers) => node is IrCollection operation
+      ? (elements ? IrCollections.Mutates(operation.Op) : IrCollections.Invalidates(operation.Op) && operation.Op != IrCollectionOp.ListSet) && operation.Arguments[0].Type == list && !(isWalked && (this._ownChanges.Contains(operation) || ofOthers.Contains(operation)))
+      : (node is IrInvoke invoke && this.RunBy(invoke) is null) || (node is IrMethodCall { Kind: IrMethodCallKind.Interface } && !this.Reached(node).Any()) || ((node.Type.IsLazySequence || node is IrCursor { Op: IrCursorOp.MoveNext }) && this.MayChangeBetween(list, elements));
+
+    /// <summary>Whether a call of a function value may change a list of a type.</summary>
+    private bool MayChange(IrInvoke invoke, IrType list, bool elements, bool isWalked) {
+      var key = (invoke.Arguments.Count, list, elements, isWalked);
+      return this._changingValues.TryGetValue(key, out var known) ? known : this._changingValues[key] = this.Follow([invoke], list, elements, isWalked);
+    }
 
     /// <summary>The functions of the module an expression itself may run: the one it calls, the constructor, or every body a virtual call or one through an interface may select. The constructor of a library class is none of them.</summary>
     private IEnumerable<string> Reached(IrExpr node) => node switch {
@@ -315,24 +397,32 @@ public static partial class GoEmitter {
     };
 
     /// <summary>Whether a function may change a list of a type; one that calls itself changes what the rest of it changes.</summary>
-    private bool MayChange(string function, IrType list, bool elements) {
-      var key = (function, list, elements);
+    private bool MayChange(string function, IrType list, bool elements, bool isWalked) {
+      var key = (function, list, elements, isWalked);
       if (this._changing.TryGetValue(key, out var known))
         return known;
 
-      var reached = new HashSet<string>(StringComparer.Ordinal) { function };
-      var open = new Queue<string>(reached);
-      var changes = false;
-      while (!changes && open.TryDequeue(out var name)) {
-        var nodes = IrTree.Nodes(this._byName[name].Body).ToList();
-        foreach (var next in nodes.SelectMany(this.Reached).Where(reached.Add))
-          open.Enqueue(next);
+      return this._changing[key] = this.Follow(IrTree.Nodes(this._byName[function].Body), list, elements, isWalked);
+    }
 
-        changes = this.MayChange(nodes.Where(node => !this.Reached(node).Any()), list, elements);
-      }
+    /// <summary>Whether expressions, or anything they run, may change a list of a type: every function and every function value is looked at once.</summary>
+    private bool Follow(IEnumerable<IrExpr> nodes, IrType list, bool elements, bool isWalked) {
+      var (functions, values) = (new HashSet<string>(StringComparer.Ordinal), new HashSet<int>());
+      var open = new Queue<IEnumerable<IrExpr>>([nodes]);
+      while (open.TryDequeue(out var next))
+        foreach (var node in next) {
+          if (!this._ofCalled.Contains(node) && this.ChangesItself(node, list, elements, isWalked, this._apart.Made))
+            return true;
 
-      this._changing[key] = changes;
-      return changes;
+          foreach (var name in this.Reached(node).Where(functions.Add))
+            open.Enqueue(IrTree.Nodes(this._byName[name].Body));
+
+          if (node is IrInvoke invoke && values.Add(invoke.Arguments.Count))
+            foreach (var body in this.RunBy(invoke)!)
+              open.Enqueue(IrTree.Nodes(body));
+        }
+
+      return false;
     }
 
   }

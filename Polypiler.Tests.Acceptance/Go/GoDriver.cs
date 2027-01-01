@@ -86,7 +86,7 @@ internal static class GoDriver {
     		return "trap: integer overflow"
     	case strings.HasPrefix(text, "invalid memory address"):
     		return "trap: null reference"
-    	case text == "integer overflow", text == "divide by zero", text == "invalid operation", text == "index out of range", text == "argument out of range", text == "missing value", text == "invalid cast", text == "null reference", text == "key not found", text == "duplicate key":
+    	case text == "integer overflow", text == "divide by zero", text == "invalid operation", text == "index out of range", text == "argument out of range", text == "missing value", text == "invalid cast", text == "null reference", text == "key not found", text == "duplicate key", text == "collection modified", text == "unsupported operation", text == "invalid format", text == "unknown name":
     		return "trap: " + text
     	}
     	return "exception: " + text
@@ -139,6 +139,45 @@ internal static class GoDriver {
   }
 
   /// <summary>
+  /// Builds one program of several packages, each the translation of a module with a public <c>Run</c>, and runs that of
+  /// each in a fresh directory of its own (#4583).
+  /// </summary>
+  /// <param name="packages">The generated files of each package.</param>
+  /// <param name="prepare">What is done to each directory before the run.</param>
+  /// <param name="inputs">What each is given as standard input; <see langword="null"/> for nothing.</param>
+  /// <returns>Of each package what it wrote and the files it left, each with its bytes in hex.</returns>
+  public static IReadOnlyList<(string Output, IReadOnlyDictionary<string, string> Files)> InDirectories(IReadOnlyList<IReadOnlyList<GeneratedFile>> packages, Action<string>? prepare = null, IReadOnlyList<string>? inputs = null) {
+    var directory = Directory.CreateTempSubdirectory("polypiler-go-packages-").FullName;
+    try {
+      for (var index = 0; index < packages.Count; ++index) {
+        var package = Directory.CreateDirectory(Path.Combine(directory, $"gen{index:d2}")).FullName;
+        foreach (var file in packages[index].Where(file => file.Path.EndsWith(".go", StringComparison.Ordinal)))
+          File.WriteAllText(Path.Combine(package, file.Path), file.Content);
+      }
+
+      var version = packages[0].Single(file => file.Path == "go.mod").Content.Split('\n').Single(line => line.StartsWith("go ", StringComparison.Ordinal));
+      File.WriteAllText(Path.Combine(directory, "go.mod"), $"module polytest\n\n{version}\n");
+      var numbers = Enumerable.Range(0, packages.Count).ToList();
+      File.WriteAllText(Path.Combine(directory, "main.go"), "package main\n\nimport (\n\t\"os\"\n\n" + string.Concat(numbers.Select(index => $"\tgen{index:d2} \"polytest/gen{index:d2}\"\n"))
+        + ")\n\nfunc main() {\n\tswitch os.Args[1] {\n" + string.Concat(numbers.Select(index => $"\tcase \"{index}\":\n\t\tgen{index:d2}.Run()\n")) + "\t}\n}\n");
+      Assert.That(Execute("gofmt", directory, "-l", directory).Output.Trim(), Is.Empty, "gofmt -l lists the generated files");
+      Assert.That(Run(directory, "vet", "./..."), Is.EqualTo((0, "")), "go vet");
+      var program = Path.Combine(directory, OperatingSystem.IsWindows() ? "program.exe" : "program");
+      Assert.That(Run(directory, "build", "-o", program, "."), Is.EqualTo((0, "")), "go build");
+      return [.. numbers.Select(index => {
+        var work = Directory.CreateDirectory(Path.Combine(directory, "work" + index)).FullName;
+        prepare?.Invoke(work);
+        var result = Execute(program, work, new Dictionary<string, string>(), [index.ToString(CultureInfo.InvariantCulture)], inputs?[index]);
+        Assert.That((result.ExitCode, result.Errors), Is.EqualTo((0, "")), result.Output);
+        return (result.Output, (IReadOnlyDictionary<string, string>)Directory.GetFiles(work).Where(file => OperatingSystem.IsWindows() || (File.GetUnixFileMode(file) & UnixFileMode.UserRead) != 0)
+          .ToDictionary(file => Path.GetFileName(file), file => Convert.ToHexStringLower(File.ReadAllBytes(file)), StringComparer.Ordinal));
+      })];
+    } finally {
+      Directory.Delete(directory, true);
+    }
+  }
+
+  /// <summary>
   /// Vets a generated module, builds a program of the test's own on it and runs the program once for each
   /// list of arguments; its streams, its exit status and its environment are the test's.
   /// </summary>
@@ -167,6 +206,24 @@ internal static class GoDriver {
     }
   }
 
+  /// <summary>The functions the compiler inlines calls of while it builds a generated module, by what <c>-gcflags=-m</c> reports.</summary>
+  /// <param name="files">The files of the generated module.</param>
+  /// <returns>The name of every such function, once.</returns>
+  public static IReadOnlyList<string> Inlined(IReadOnlyList<GeneratedFile> files) {
+    const string Report = "inlining call to ";
+    var directory = Directory.CreateTempSubdirectory("polypiler-go-inlined-").FullName;
+    try {
+      foreach (var file in files)
+        File.WriteAllText(Path.Combine(directory, file.Path), file.Content);
+
+      var (exit, output) = Run(directory, "build", "-gcflags=-m", ".");
+      Assert.That(exit, Is.Zero, output);
+      return [.. output.Split('\n').Where(line => line.Contains(Report, StringComparison.Ordinal)).Select(line => line[(line.IndexOf(Report, StringComparison.Ordinal) + Report.Length)..].Trim()).Distinct()];
+    } finally {
+      Directory.Delete(directory, true);
+    }
+  }
+
   /// <summary>Runs a <c>go</c> command in a folder and returns its exit code and output, both streams.</summary>
   public static (int ExitCode, string Output) Run(string directory, params string[] arguments) {
     var result = Execute("go", directory, arguments);
@@ -176,8 +233,8 @@ internal static class GoDriver {
   private static (int ExitCode, string Output, string Errors) Execute(string program, string directory, params string[] arguments)
     => Execute(program, directory, new Dictionary<string, string>(), arguments);
 
-  private static (int ExitCode, string Output, string Errors) Execute(string program, string directory, IReadOnlyDictionary<string, string> environment, string[] arguments) {
-    var start = new ProcessStartInfo(program) { RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8, UseShellExecute = false, WorkingDirectory = directory };
+  private static (int ExitCode, string Output, string Errors) Execute(string program, string directory, IReadOnlyDictionary<string, string> environment, string[] arguments, string? input = null) {
+    var start = new ProcessStartInfo(program) { RedirectStandardInput = true, StandardInputEncoding = new UTF8Encoding(false), RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8, UseShellExecute = false, WorkingDirectory = directory };
     foreach (var (name, value) in environment)
       start.Environment[name] = value;
 
@@ -188,7 +245,7 @@ internal static class GoDriver {
     start.Environment["GOPROXY"] = "off";
     start.Environment["GOFLAGS"] = "-mod=mod";
     start.Environment["CGO_ENABLED"] = "0";
-    var process = ChildProcess.Run(start);
+    var process = ChildProcess.Run(start, null, input);
     var output = process.Stdout;
     var errors = process.Stderr;
     return (process.ExitCode, output, errors);

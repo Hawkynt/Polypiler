@@ -72,7 +72,7 @@ public sealed class CppSingleEvaluationTests {
     return cpp[start..cpp.IndexOf("\n}\n", start, StringComparison.Ordinal)];
   }
 
-  [Test]
+  [Test, Category("Slow")]
   public void AnOperandWithAnEffect_HasItOnce_InEveryStandard() {
     var module = ImportCSharp(Source);
     foreach (var (function, result) in _results)
@@ -95,7 +95,7 @@ public sealed class CppSingleEvaluationTests {
   private static string CppName(string name) => string.Concat(name.Select((unit, index) => char.IsUpper(unit) ? (index > 0 ? "_" : "") + char.ToLowerInvariant(unit) : unit.ToString()));
 
   /// <summary>The array a call makes becomes the copy, without a view; a part of one goes through the helper.</summary>
-  [TestCase("copy_of_none", "std::vector<std::int32_t>(none())")]
+  [TestCase("copy_of_none", "std::vector<std::int32_t> copy = std::vector<std::int32_t>(none());")]
   [TestCase("copy_of_part", "ply_to_vector<std::int32_t>(ply_view_of<")]
   [TestCase("fill_of_view", "ply_fill(*held(), 7)")]
   [TestCase("fill_of_array", "ply_fill(*held(), 6)")]
@@ -139,7 +139,7 @@ public sealed class CppSingleEvaluationTests {
   }
 
   /// <summary>Bounds outside the array throw after one evaluation.</summary>
-  [Test]
+  [Test, Category("Slow")]
   public void BoundsOutsideTheArray_Throw() {
     var module = ImportCSharp("using System; public static class Snippet { private static int _calls; public static int Calls() { return _calls; } private static int[] Made() { ++_calls; return new int[] { 1, 2, 3 }; } public static int Run() { return Made().AsSpan(0, 9).ToArray().Length; } }");
     CompileAndRunAllStandards(module, """

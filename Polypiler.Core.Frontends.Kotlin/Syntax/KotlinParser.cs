@@ -31,6 +31,9 @@ public sealed partial class KotlinParser {
   /// <summary>The subjects of the <c>when</c> being read: the conditions of the innermost one decide on it.</summary>
   private readonly Stack<KExpression> _whenSubjects = new();
 
+  /// <summary>The type aliases the file sees, by name, each to the type it stands for (#3830).</summary>
+  private IReadOnlyDictionary<string, KTypeRef> _aliases = new Dictionary<string, KTypeRef>();
+
   /// <summary>The modifiers of the declaration being read, which name an unsupported one.</summary>
   private List<string> _declModifiers = [];
 
@@ -71,7 +74,16 @@ public sealed partial class KotlinParser {
   /// <param name="source">Which of the sources it is, which every position of the tree carries.</param>
   /// <returns>The tree.</returns>
   /// <exception cref="KotlinSyntaxException">The source is not Kotlin the parser reads.</exception>
-  public static KFile Parse(string text, int source) {
+  public static KFile Parse(string text, int source) => Parse(text, source, new Dictionary<string, KTypeRef>());
+
+  /// <summary>Parses a file that sees type aliases: each type of one of their names is the type it stands for (#3830).</summary>
+  /// <param name="text">The source.</param>
+  /// <param name="source">Which of the sources it is, which every position of the tree carries.</param>
+  /// <param name="aliases">The aliases, by name, each to the type it stands for.</param>
+  /// <returns>The tree.</returns>
+  /// <exception cref="KotlinSyntaxException">The source is not Kotlin the parser reads.</exception>
+  public static KFile Parse(string text, int source, IReadOnlyDictionary<string, KTypeRef> aliases) {
+    ArgumentNullException.ThrowIfNull(aliases);
     IReadOnlyList<KToken> tokens;
     try {
       tokens = KotlinLexer.Tokens(text);
@@ -79,8 +91,28 @@ public sealed partial class KotlinParser {
       throw new KotlinSyntaxException(exception.Reason, exception.At with { Source = source });
     }
 
-    return new KotlinParser(InSource(tokens, source)).ParseFile();
+    // The text of a string holds its templates, which name one too.
+    return new KotlinParser(InSource(tokens, source)) { _aliases = aliases }.ParseFile() with {
+      NamesLinkedHashSet = tokens.Any(token => token.Text.Contains("LinkedHashSet", StringComparison.Ordinal) || token.Text.Contains("linkedSetOf", StringComparison.Ordinal))
+    };
   }
+
+  /// <summary>
+  /// A type as written, or the type its name is an alias of (#3830): nullable where either is, at the
+  /// place it is written. An alias with type arguments written stays as it is, and is refused where it is lowered.
+  /// </summary>
+  private KTypeRef Aliased(KTypeRef type)
+    => type is { Arguments.Count: 0, IsFunction: false } && this._aliases.TryGetValue(type.Name, out var target)
+      ? target with { Nullable = target.Nullable || type.Nullable, At = type.At }
+      : type;
+
+  /// <summary>
+  /// A name as an expression, or the class an alias stands for where the name is called as its constructor (#3830).
+  /// </summary>
+  private KName NameOf(KToken token)
+    => this.Is("(") && this._aliases.TryGetValue(token.Text, out var target) && target is { Arguments.Count: 0, Nullable: false, IsFunction: false }
+      ? new KName(target.Name) { At = token.At, NamedIn = target.NamedIn }
+      : new KName(token.Text) { At = token.At };
 
   /// <summary>The tokens with the source in their positions.</summary>
   private static IReadOnlyList<KToken> InSource(IReadOnlyList<KToken> tokens, int source)
@@ -326,6 +358,13 @@ public sealed partial class KotlinParser {
 
   private bool bang_is_next() => this.Is("!") && this.TokenAt(this.Mark + 1).Text == "is";
 
+  /// <summary>
+  /// Where <c>typealias</c> starts an alias the frontend imports (#3830): a name without type parameters, and
+  /// a type that is no suspending function type.
+  /// </summary>
+  private bool alias_ahead()
+    => this.Is("typealias") && this.TokenAt(this.Mark + 2).Text == "=" && this.TokenAt(this.Mark + 3).Text != "suspend";
+
   /// <summary>Where <c>fun interface</c> starts a functional interface rather than a function.</summary>
   private bool fun_interface_ahead() => this.Is("fun") && this.TokenAt(this.Mark + 1).Text == "interface";
 
@@ -521,9 +560,21 @@ public sealed partial class KotlinParser {
 
   private static List<string> Texts(List<KToken> tokens) => tokens.ConvertAll(token => token.Text);
 
-  private KDeclaration Class(string name, List<string>? typeParameters, PrimaryConstructorParts? constructor, List<KSupertype>? supertypes, ClassBodyParts? body, KPosition at)
-    => new KClass(name, typeParameters ?? [], constructor?.Parameters, supertypes ?? [], body?.Members ?? [], body?.Entries ?? []) {
-      At = at, ConstructorAnnotations = constructor?.Annotations ?? []
+  /// <summary>The names of type parameters, an empty list for none.</summary>
+  private static List<string> Names(List<KTypeParameter>? typeParameters) => typeParameters?.ConvertAll(parameter => parameter.Name) ?? [];
+
+  /// <summary>
+  /// The type parameters of a class with the bounds its <c>where</c> clause writes, as if written in the
+  /// parameters themselves: the first bound of each, so that a class refuses them as it refuses a bound.
+  /// </summary>
+  private static List<KTypeParameter>? Constrained(List<KTypeParameter>? parameters, List<KTypeParameter>? constraints)
+    => parameters is null || constraints is null ? parameters
+      : [.. parameters.Select(parameter => parameter.Bound is null && constraints.FirstOrDefault(constraint => constraint.Name == parameter.Name) is { } constraint
+        ? parameter with { Bound = constraint.Bound } : parameter)];
+
+  private KDeclaration Class(string name, List<KTypeParameter>? typeParameters, PrimaryConstructorParts? constructor, List<KSupertype>? supertypes, ClassBodyParts? body, KPosition at)
+    => new KClass(name, Names(typeParameters), constructor?.Parameters, supertypes ?? [], body?.Members ?? [], body?.Entries ?? []) {
+      At = at, ConstructorAnnotations = constructor?.Annotations ?? [], TypeParameterDeclarations = typeParameters ?? []
     };
 
   /// <summary>A try, which Kotlin requires to have a catch clause or a finally block.</summary>

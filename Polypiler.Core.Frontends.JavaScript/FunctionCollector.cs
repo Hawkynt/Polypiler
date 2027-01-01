@@ -34,6 +34,12 @@ internal sealed class Candidate(string name, Node anchor, IFunction function) {
   /// <summary>The text of the JSDoc comment right before the function, or <see langword="null"/>.</summary>
   public string? Documentation { get; init; }
 
+  /// <summary>
+  /// The JSDoc comment right before a function declaration inside a function, or <see langword="null"/> (#2916): it states no
+  /// contract, as every call is known, and says only what an array holds whose elements no call and no store decides.
+  /// </summary>
+  public string? ArrayHints { get; init; }
+
   /// <summary>Why the function cannot be imported whatever its body is, or <see langword="null"/>.</summary>
   public string? Problem { get; set; }
 
@@ -69,6 +75,12 @@ internal sealed class Candidate(string name, Node anchor, IFunction function) {
 
   /// <summary>The key of a member as the source spells it, with <c>#</c> when it is private.</summary>
   public string Key { get; init; } = "";
+
+  /// <summary>
+  /// The constant key a copy binds a parameter to (#2955): its name and the string every call of the copy passes there, which a
+  /// computed member <c>o[name]</c> of the copy reads as <c>o.key</c>; <see langword="null"/> for a function that is no such copy.
+  /// </summary>
+  public (string Parameter, string Key)? BoundKey { get; init; }
 
   /// <summary>The function a nested function stands in - an arrow, a function expression or a function declaration inside a function - or <see langword="null"/>.</summary>
   public FunctionModel? Parent { get; init; }
@@ -170,6 +182,7 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
 
   public List<Candidate> Collect(Program program) {
     this.Escapes(program, null, null);
+    this._errorNameObserved = ErrorNameObserved(program);
     this._classNames.UnionWith(ClassNames(program));
     this.ReadInFunctions(program, null, false);
     this.ReadByState(program);
@@ -226,11 +239,15 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
     }
 
     this.Initialize(program);
+    this.Early();
     return this._candidates.OrderBy(candidate => candidate.Anchor.Start).ToList();
   }
 
   /// <summary>The statements at the top level that do something when the module is loaded, in source order (#1365).</summary>
   public IReadOnlyList<Statement> Effects { get; private set; } = [];
+
+  /// <summary>The statement at the top level that throws whenever the module is loaded, or <see langword="null"/>: the module never finishes loading (#2822).</summary>
+  public Statement? Throwing { get; private set; }
 
   /// <summary>The function of the effects, which the module runs once when it is loaded, or <see langword="null"/> for a module without any.</summary>
   public Candidate? Initializer { get; private set; }
@@ -240,15 +257,17 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
   /// variable of an object or a computed value - into one function, which the module runs once when it
   /// is loaded: the registration of what it defines, as the Cipher algorithms do. A variable it declares
   /// is a local of that function. A module without variables of its own has no state such statements
-  /// could change for its functions, and they are not looked at, as before.
+  /// could change for its functions, and they are not looked at, as before, but for one that throws: such a
+  /// module never finishes loading (#2822). Nothing behind that statement runs.
   /// </summary>
   private void Initialize(Program program) {
-    if (this._globals.Count == 0)
+    this.Throwing = program.Body.FirstOrDefault(statement => statement is ThrowStatement || statement is BlockStatement { Body: var block } && block.LastOrDefault() is ThrowStatement);
+    if (this._globals.Count == 0 && this.Throwing is null)
       return;
 
-    var held = this._constants.Select(constant => constant.Name).Concat(this._globals.Select(global => global.Name))
+    var held = this._constants.Select(constant => constant.Name).Concat(this._globals.Select(global => global.Name)).Concat(this._aliases.Keys)
       .Concat(this._enums.Select(named => named.Name)).Concat(this._candidates.Select(candidate => candidate.Owner).OfType<string>()).ToHashSet();
-    this.Effects = [.. program.Body.Where(statement => statement switch {
+    this.Effects = [.. program.Body.Where(statement => this._globals.Count > 0 ? this.Throwing is null || statement.Start <= this.Throwing.Start : statement == this.Throwing).Where(statement => statement switch {
       FunctionDeclaration or ClassDeclaration or Directive or EmptyStatement or ImportDeclaration or ExportNamedDeclaration or ExportDefaultDeclaration or ExportAllDeclaration => false,
       VariableDeclaration declaration => !declaration.Declarations.Select(declarator => declarator.Id).OfType<Identifier>().Any(id => held.Contains(id.Name)),
       // A function invoked on the spot that declares no function or class runs as the module loads: it fills a table (#2572).
@@ -292,7 +311,7 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
 
     foreach (var declarator in declaration.Declarations)
       if (declarator is { Id: Identifier { Name: var name }, Init: { } value } && !name.Contains('$') && (ConstantOf(name, value) ?? this.Alias(name, value)) is { } constant)
-        this._constants.Add(constant);
+        this._constants.Add(constant with { Declaration = declarator });
   }
 
   /// <summary>
@@ -321,6 +340,13 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
         continue;
 
       var constant = declaration.Kind == VariableDeclarationKind.Const;
+      // A const that names a const array of the module declared before it, const GF256_BYTE_MUL = GF256_MUL, is that variable:
+      // two names of one array, which a write through either changes for both (#3810).
+      if (constant && !exported && declarator.Init is Identifier { Name: var other } && this.Aliased(other) is { } named) {
+        this._aliases[name] = new(name, named, declarator);
+        continue;
+      }
+
       // A const a function reads that new makes - a parameter set of a class of the file - is state the module makes when it loads (#2752).
       if (constant && !IsArray(declarator.Init) && !this.IsComputed(name, declarator)
           && !(declarator.Init is NewExpression { Callee: Identifier { Name: var made } } && this._classNames.Contains(made) && this._readInFunctions.Contains(name)))
@@ -339,6 +365,25 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
         Problem = exported ? $"the exported variable {name}" : null,
         Spelling = declaration.Declarations.Count == 1 ? JsDoc.TypeSpelling(this.Documentation(statement)) : null
       });
+    }
+  }
+
+  private readonly Dictionary<string, ModuleAlias> _aliases = new(System.StringComparer.Ordinal);
+
+  /// <summary>The const array of the module a name declared so far names: one a const declares with an array, or an alias of one.</summary>
+  private Variable? Aliased(string name)
+    => this._aliases.TryGetValue(name, out var aliased) ? aliased.Variable
+      : this._globals.LastOrDefault(global => global.Name == name) is { IsConstant: true, Initializer: var made } named && IsArray(made) ? named : null;
+
+  /// <summary>
+  /// The consts of the module that name a const array of it declared before them, in source order (#3810). A name that a variable, a
+  /// constant or a function of the module has as well names no alias.
+  /// </summary>
+  public IReadOnlyList<ModuleAlias> Aliases {
+    get {
+      var taken = this.Constants.Select(constant => constant.Name).Concat(this._globals.Select(global => global.Name)).Concat(this._candidates.Select(candidate => candidate.Name)).ToHashSet();
+      var globals = this.Globals;
+      return [.. this._aliases.Values.Where(alias => !taken.Contains(alias.Name) && globals.Contains(alias.Variable)).OrderBy(alias => alias.Declaration.Start)];
     }
   }
 
@@ -585,3 +630,9 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
   }
 
 }
+
+/// <summary>A <c>const</c> of the module that names a <c>const</c> array of it, <c>const GF256_BYTE_MUL = GF256_MUL</c> (#3810).</summary>
+/// <param name="Name">The name.</param>
+/// <param name="Variable">The variable of the array it names.</param>
+/// <param name="Declaration">Its declarator, before which the name has no value yet.</param>
+internal sealed record ModuleAlias(string Name, Variable Variable, Node Declaration);

@@ -112,9 +112,21 @@ public sealed class KotlinCollectionsTests {
   public void Pairs_AreDataClasses(string source, int a, string expected)
     => Assert.That(Run(source, a), Is.EqualTo(expected));
 
-  /// <summary>A list of optional numbers is one of the IR (#2676): a null element falls back, a number is read as it is.</summary>
+  /// <summary>
+  /// A list of optional numbers is one of the IR (#2676): a null element falls back, a number is read as it is;
+  /// getOrNull, firstOrNull and lastOrNull give the element itself, null alike for an absent and a null one (#3826).
+  /// </summary>
   [TestCase("fun f(a: Int): Int { val l: List<Int?> = listOf(null, a); return (l[0] ?: 5) + (l[1] ?: 0) + l.size }", 3, "10")]
   [TestCase("fun f(a: Int): Boolean { val l: List<Int?> = listOf(a, null); return l[1] == null }", 3, "true")]
+  [TestCase("fun f(a: Int): Int { val l: List<Int?> = listOf(null, 7); return l.getOrNull(a) ?: -1 }", 0, "-1")]
+  [TestCase("fun f(a: Int): Int { val l: List<Int?> = listOf(null, 7); return l.getOrNull(a) ?: -1 }", 1, "7")]
+  [TestCase("fun f(a: Int): Int { val l: List<Int?> = listOf(null, 7); return l.getOrNull(a) ?: -1 }", 2, "-1")]
+  [TestCase("fun f(a: Int): Int { val l: List<Int?> = listOf(null, 7); return l.getOrNull(a) ?: -1 }", -1, "-1")]
+  [TestCase("fun f(a: Int): String { val l: List<Int?> = listOf(a, null); return \"${l.getOrNull(0)} ${l.getOrNull(1)} ${l.getOrNull(2)}\" }", 4, "4 null null")]
+  [TestCase("fun f(a: Int): Int { val l: List<Int?> = listOf(null, a); return (l.firstOrNull() ?: -1) + (l.lastOrNull() ?: -10) }", 3, "2")]
+  [TestCase("fun f(a: Int): Int { val l: List<Int?> = if (a > 0) listOf(a) else listOf(); return l.firstOrNull() ?: -1 }", 0, "-1")]
+  [TestCase("fun f(a: Int): Int { val l: List<Int?> = listOf(a, null); return l.lastOrNull() ?: -1 }", 5, "-1")]
+  [TestCase("fun f(a: Int): Int { val size = \"$a 2\".split(' ').map { it.toIntOrNull()?.takeIf { v -> v > 0 } }; return (size.getOrNull(1) ?: 1) * (size.getOrNull(2) ?: 1) }", 3, "2")]
   public void ListsOfOptionalNumbers_AreLists(string source, int a, string expected)
     => Assert.That(Run(source, a), Is.EqualTo(expected));
 
@@ -123,7 +135,7 @@ public sealed class KotlinCollectionsTests {
   [TestCase("fun f(): Int = listOf('a').size", "PLY1640")]
   [TestCase("fun f(a: List<Boolean?>): Int = 0", "PLY1640")]
   [TestCase("fun f(a: Set<Double>): Int = 0", "PLY1640")]
-  [TestCase("data class P(val x: Int)\nfun f(a: Set<P>): Int = 0", "PLY1640")]
+  [TestCase("class Q(val x: Int) {\n  override fun equals(other: Any?): Boolean = other is Q\n  override fun hashCode(): Int = 1\n}\nfun f(a: Int): Int = setOf(Q(a)).size", "PLY1640")]
   [TestCase("fun f(a: HashMap<Int, Int>): Int = 0", "")]
   [TestCase("fun f(): Int = HashSet<Int>().size", "")]
   [TestCase("fun f(): Int = hashMapOf<Int, Int>().size", "")]
@@ -143,14 +155,13 @@ public sealed class KotlinCollectionsTests {
   [TestCase("fun f(): Int { var l = listOf(1); l += 2; return l.size }", "PLY1620")]
   [TestCase("fun f(): Int { val s = setOf(1); s[0] = 1; return 0 }", "PLY1620")]
   [TestCase("fun f(): Int { val m = mutableMapOf(1 to 2); m[1] += 1; return 0 }", "PLY1620")]
-  [TestCase("fun f(): Int = listOf(1).sorted().size", "PLY1620")]
+  [TestCase("fun f(): Int = listOf(1).shuffled().size", "PLY1620")]
   [TestCase("fun f(): Int = setOf(1).get(0)", "PLY1620")]
   [TestCase("fun f(): Int = mapOf(1 to 1).add(0)", "PLY1620")]
   [TestCase("fun f(): Int { val m = mapOf(1 to 1); val k = m.keys; return k.size }", "PLY1620")]
   [TestCase("fun f(): Int { for (e in mapOf(1 to 1)) { }; return 0 }", "PLY1610")]
   [TestCase("fun f(): Boolean = listOf(1) == listOf(1L)", "PLY1640")]
   [TestCase("fun f(): Boolean = 1 in 2", "PLY1610")]
-  [TestCase("fun f(): String = listOf(1.5).toString()", "PLY1620")]
   [TestCase("fun f(a: Map<Int, Set<Int>>): Int = (a[1] ?: setOf()).size", "PLY1640")]
   [TestCase("fun f(a: Foo<Int>): Int = 0", "PLY1640")]
   [TestCase("fun f(): Int = emptyList(1).size", "PLY1630")]

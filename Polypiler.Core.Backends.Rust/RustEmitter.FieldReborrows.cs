@@ -99,6 +99,9 @@ public static partial class RustEmitter {
         return own is not null && IrTree.Expressions(own).SelectMany(IrTree.Nodes).Count(Names) == IrTree.Nodes(function.Body).Count(Names) ? own : null;
       }
 
+      // The loads that declare the variables copied: each is replaced by a copy of the field's array where it stands.
+      var copies = new Dictionary<IrExpr, IrExpr>(ReferenceEqualityComparer.Instance);
+      var declared = statements.OfType<IrDeclare>().Select(declare => declare.Local).ToHashSet(ReferenceEqualityComparer.Instance);
       foreach (var (local, load, scope, used) in candidates) {
         var nodes = IrTree.Nodes(scope).ToList();
         var touches = nodes.Any(node => node is IrFieldLoad other && other.Field == load.Field || node is IrMethodCall or IrInvoke
@@ -114,8 +117,18 @@ public static partial class RustEmitter {
           || usedNodes.Any(node => node is IrInvoke
             || node is IrCall call && stored.TryGetValue(call.Function, out var fields) && chain.Any(fields.Contains)
             || node is IrMethodCall method && Implementations(method, this._classes).Any(name => !stored.TryGetValue(name, out var fields) || chain.Any(fields.Contains)));
-        if (touches && !replaced)
+        // The array of a field of an object a field holds, `this.parts.k1`, has no cell of a variable's object to hold borrowed
+        // for the variable's life: it is read as the field wherever it is named, or where a call may replace the field or an
+        // object on the way, `decipher3.key = k3` of modes/ede.js, copied where neither the variable nor the field's array is
+        // ever written, nor any place the variable gives the array to - the copies then stay alike, as the one array .NET shares (#3286).
+        if ((touches || load.Target is not IrLocalRef) && !replaced)
           aliases[local] = load;
+        else if (load.Target is not IrLocalRef && load.Type.Element is { IsNumeric: true } element && declared.Contains(local)
+            && !(this._arrays.TryGetValue(function.Name, out var facts) && facts.MutableLocals.Contains(local)) && !this.FieldWritten(load.Field)
+            && this.StaysUnwritten(function, local, [])) {
+          var copy = new IrIntrinsic(IrIntrinsicOp.ViewToArray, load.Type, [new IrIntrinsic(IrIntrinsicOp.ViewOf, IrType.Span(element), [load])]);
+          copies[load] = this._arrayNulls.MayBeNull(function.Name, load) ? new IrConditional(new IrIsNull(load), new IrNull(load.Type), copy) : copy;
+        }
       }
 
       var positions = new Dictionary<IrLocal, IrStmt>(ReferenceEqualityComparer.Instance);
@@ -126,6 +139,8 @@ public static partial class RustEmitter {
       }
 
       var given = this.GivenToFields(function, function.Body, stored, captured);
+      if (copies.Count > 0)
+        given = AliasSpecialization.Rewrite(given, expression => copies.GetValueOrDefault(expression, expression));
       if (aliases.Count == 0)
         return ReferenceEquals(given, function.Body) ? function : function with { Body = given };
 
@@ -135,6 +150,47 @@ public static partial class RustEmitter {
         _ => expression
       });
       return function with { Body = body, Locals = [.. function.Locals.Where(local => !aliases.ContainsKey(local)), .. positions.Values.Cast<IrDeclare>().Select(declare => declare.Local)] };
+    }
+
+    /// <summary>
+    /// Whether nothing the function hands a variable's array to can write it: the variable is only read, measured, tested for
+    /// null, walked and copied out of, stored in fields no function writes the arrays of, and given to functions that do no more
+    /// with it. Any other use - given back, given to another variable, a list or a closure - may let somebody write it (#3286).
+    /// </summary>
+    private bool StaysUnwritten(IrFunction function, IrLocal local, HashSet<(string, int)> seen) {
+      bool Names(IrExpr? node) => node is IrLocalRef { Local: var other } && ReferenceEquals(other, local);
+      var statements = IrClosures.Within(function.Body).ToList();
+      var nodes = statements.SelectMany(IrTree.Expressions).SelectMany(IrTree.Nodes).ToList();
+      if (nodes.Any(node => node is IrLambda lambda && lambda.Captures.Contains(local)))
+        return false;
+
+      var copied = nodes.OfType<IrIntrinsic>().Where(node => node.Op == IrIntrinsicOp.ViewToArray).Select(node => node.Arguments[0]).ToHashSet<IrExpr>(ReferenceEqualityComparer.Instance);
+      var harmless = statements.Count(statement => statement is IrFieldStore store && Names(store.Value) && !this.FieldWritten(store.Field)
+        || statement is IrForEachSequence loop && Names(loop.Sequence));
+      foreach (var node in nodes)
+        harmless += node switch {
+          IrArrayLoad load when Names(load.Array) => 1,
+          IrArrayLength length when Names(length.Array) => 1,
+          IrIsNull test when Names(test.Value) => 1,
+          IrIntrinsic { Op: IrIntrinsicOp.ViewOf } view when Names(view.Arguments[0]) && (!view.Type.IsWritableSequence || copied.Contains(view)) => 1,
+          IrCollection { Op: IrCollectionOp.ListFromArray } list when Names(list.Arguments[0]) => 1,
+          IrCall call => Given([call.Function], call.Arguments, 0),
+          IrMethodCall method => Given(Implementations(method, this._classes).Where(name => this.MayRun(method, name, function)), method.Arguments, 1),
+          _ => 0
+        };
+      return harmless == nodes.Count(Names);
+
+      // The arguments that name the variable, where every function the call may run does no more with each than this function may.
+      int Given(IEnumerable<string> callees, IReadOnlyList<IrExpr> arguments, int offset) {
+        var given = Enumerable.Range(0, arguments.Count).Where(index => Names(arguments[index])).Select(index => index + offset).ToList();
+        if (given.Count == 0)
+          return 0;
+
+        var called = callees.Select(name => this._module.Functions.FirstOrDefault(other => other.Name == name)).ToList();
+        return given.All(index => called.All(callee => callee is not null && index < callee.Parameters.Count
+            && !(this._arrays.TryGetValue(callee.Name, out var facts) && facts.MutableParameters.Contains(index))
+            && (!seen.Add((callee.Name, index)) || this.StaysUnwritten(callee, callee.Parameters[index], seen)))) ? given.Count : 0;
+      }
     }
 
     /// <summary>
@@ -153,7 +209,9 @@ public static partial class RustEmitter {
         if (declare is not { Local: { Type.IsArray: true } local, Initializer: IrCollection { Op: IrCollectionOp.ListGet, Arguments: [var list, var index] } element }
             || assigned.Contains(local) || captured.Contains(local) || function.Parameters.Contains(local)
             || binds.Any(bind => ReferenceEquals(bind.Local, local)) || statements.OfType<IrDeclare>().Count(other => ReferenceEquals(other.Local, local)) != 1
-            || list is not (IrLocalRef or IrGlobalRef or IrFieldLoad { Target: IrLocalRef { Type.IsObject: true } }))
+            || list is not (IrLocalRef or IrGlobalRef or IrFieldLoad { Target: IrLocalRef { Type.IsObject: true } }
+              // A row of a list a list of a variable holds, `roundKeys[round][0]` of block/unicorn-a.js (#2852).
+              or IrCollection { Op: IrCollectionOp.ListGet, Arguments: [IrLocalRef, _], Type.IsList: true }))
           continue;
 
         // What follows the declaration up to the last statement that names the variable: what comes after it cannot change what it names.
@@ -195,11 +253,12 @@ public static partial class RustEmitter {
                 && intrinsic.Op is not (IrIntrinsicOp.LoadLittle or IrIntrinsicOp.LoadBig))
             && calls.All(call => effects.Value.Expression(call) is { WritesEverything: false } effect
               && !effect.Writes.Contains(new IrPlace(IrPlaceKind.Elements, element.ToString()))),
-          // An element of a list of numbers that nothing there changes, and no call that may change a collection.
-          IrCollection { Op: IrCollectionOp.ListGet, Arguments: [var items, var at], Type.IsNumeric: true } => Stable(items) && Stable(at)
+          // An element of a list of numbers, or a list a list holds, that nothing there changes, and no call that may change a collection.
+          IrCollection { Op: IrCollectionOp.ListGet, Arguments: [var items, var at] } got when got.Type.IsNumeric || got.Type.IsList => Stable(items) && Stable(at)
             && !nodes.Any(node => node is IrCollection { Op: not (IrCollectionOp.ListGet or IrCollectionOp.ListCount) } other && other.Arguments.Count > 0
               && other.Arguments[0].Type == items.Type)
-            && calls.All(call => effects.Value.Expression(call) is { WritesEverything: false }),
+            // What each call does itself: its operands are nodes of the scope, looked at on their own (#2852).
+            && calls.All(call => effects.Value.Node(call) is { WritesEverything: false }),
           _ => false
         };
         // A position that cannot change the list: no step, no bind, no call of a function value or a method, and no call that may store a field.
@@ -221,7 +280,10 @@ public static partial class RustEmitter {
             || parent is IrCollection { Op: IrCollectionOp.ListGet or IrCollectionOp.ListCount } read && ReferenceEquals(read.Arguments[0], operand)
             || list is IrLocalRef && this.ReadOnlyArgument(parent, operand, [])))
           && ArrayOwnership.Statements(scope).All(statement => IrTree.Expressions(statement).All(root => !root.Equals(list)));
-        if (!Stable(list) || Touched(list) || !readOnly)
+        // A list in a list, or one other places share, may change through another name of it: an element put in, moved or taken out.
+        // Appending moves none.
+        var changed = (list is IrCollection || list.Type.IsList && this.IsSharedCollection(list.Type)) && NamedAfterAChange(scope, list.Type, Names);
+        if (!Stable(list) || Touched(list) || !readOnly || changed)
           continue;
         if (Stable(index)) {
           yield return (local, element, null);
@@ -231,6 +293,32 @@ public static partial class RustEmitter {
           yield return (local, element with { Arguments = [list, new IrLocalRef(position)] }, new IrDeclare(position, index));
         }
       }
+    }
+
+    /// <summary>
+    /// Whether a block may name a variable after it changes a list of a type, an element put in, moved or taken out (#2852). The
+    /// value a list takes is read before the list changes, and what one branch of a condition does the other does not see; any other
+    /// statement that holds both, a loop among them, counts as naming the variable after the change.
+    /// </summary>
+    private static bool NamedAfterAChange(IrBlock block, IrType list, Func<IrStmt, bool> names) {
+      bool IsChange(IrExpr node) => node is IrCollection {
+        Op: IrCollectionOp.ListSet or IrCollectionOp.ListInsert or IrCollectionOp.ListRemoveAt or IrCollectionOp.ListRemoveLast or IrCollectionOp.ListClear,
+        Arguments: [var changed, ..]
+      } && changed.Type == list;
+      var after = false;
+      foreach (var statement in block.Statements) {
+        var named = names(statement);
+        var changes = IrTree.Nodes(new IrBlock([statement])).Count(IsChange);
+        if (named && (after || changes > 0 && !(statement switch {
+          IrIf choice => !IrTree.Nodes(choice.Condition).Any(IsChange) && IrTree.Blocks(choice).All(branch => !NamedAfterAChange(branch, list, names)),
+          IrExprStmt { Expression: var root } => changes == 1 && IsChange(root),
+          _ => false
+        })))
+          return true;
+        after |= changes > 0;
+      }
+
+      return false;
     }
 
     /// <summary>
@@ -277,7 +365,8 @@ public static partial class RustEmitter {
     /// <summary>
     /// Whether <paramref name="parent"/> is a call of a function of the module - a direct call of a method is one once objects are lowered - that is given
     /// <paramref name="argument"/>, a list of arrays, and only reads it: the parameter named only to count the list or to read an
-    /// element of one of its arrays, or handed on to a call that only reads it (#2563).
+    /// element of one of its arrays, or handed on to a call that only reads it (#2563); a row it gives a variable once is read
+    /// the same way.
     /// </summary>
     private bool ReadOnlyArgument(IrExpr parent, IrExpr argument, HashSet<(string, int)> visiting) {
       var (name, index) = parent switch {
@@ -303,12 +392,21 @@ public static partial class RustEmitter {
       var statements = ArrayOwnership.Statements(callee.Body).ToList();
       bool Names(IrExpr expression) => expression is IrLocalRef { Local: var named } && ReferenceEquals(named, parameter);
       bool IsRow(IrExpr expression) => expression is IrCollection { Op: IrCollectionOp.ListGet, Arguments: [var list, _] } && Names(list);
+      // A variable declared once with a row and never given another, `const sbox = octetTables[k];`, reads the row where it is
+      // named (block/darkcrypt-khufu512.js): it is a row read as the row is.
+      var rows = statements.OfType<IrDeclare>().Where(declare => declare.Initializer is { } row && IsRow(row)).Select(declare => declare.Local)
+        .Where(local => statements.Count(statement => statement is IrDeclare other && ReferenceEquals(other.Local, local)) == 1
+          && !statements.Any(statement => statement is IrAssign assign && ReferenceEquals(assign.Local, local))
+          && !nodes.Any(node => node is IrBind bind && ReferenceEquals(bind.Local, local)))
+        .ToHashSet(ReferenceEqualityComparer.Instance);
+      bool IsHeldRow(IrExpr expression) => expression is IrLocalRef { Local: var held } && rows.Contains(held);
+      bool Declares(IrStmt statement, IrExpr root) => statement is IrDeclare { Local: var declared, Initializer: var value } && ReferenceEquals(value, root) && rows.Contains(declared);
       return nodes.All(parent => IrTree.Operands(parent).All(operand =>
           Names(operand) ? parent is IrCollection { Op: IrCollectionOp.ListCount or IrCollectionOp.ListGet } use && ReferenceEquals(use.Arguments[0], operand) || this.ReadOnlyArgument(parent, operand, visiting)
-          : !IsRow(operand) || parent is IrArrayLoad load && ReferenceEquals(load.Array, operand) || parent is IrArrayLength))
-        && !nodes.Any(node => node is IrStep { Target: IrArrayLoad { Array: var stepped } } && IsRow(stepped))
-        && statements.All(statement => statement is not IrStore { Array: var stored } || !IsRow(stored) && !Names(stored))
-        && statements.All(statement => IrTree.Expressions(statement).All(root => !Names(root) && (!IsRow(root) || statement is IrStore)));
+          : !IsRow(operand) && !IsHeldRow(operand) || parent is IrArrayLoad load && ReferenceEquals(load.Array, operand) || parent is IrArrayLength))
+        && !nodes.Any(node => node is IrStep { Target: IrArrayLoad { Array: var stepped } } && (IsRow(stepped) || IsHeldRow(stepped)))
+        && statements.All(statement => statement is not IrStore { Array: var stored } || !IsRow(stored) && !IsHeldRow(stored) && !Names(stored))
+        && statements.All(statement => IrTree.Expressions(statement).All(root => !Names(root) && !IsHeldRow(root) && (!IsRow(root) || statement is IrStore || Declares(statement, root))));
 
       static int IndexOf(IReadOnlyList<IrExpr> arguments, IrExpr argument) {
         for (var at = 0; at < arguments.Count; ++at)
@@ -360,6 +458,12 @@ public static partial class RustEmitter {
         if (reassigned)
           continue;
 
+        if (this.HeldTwiceAndWritten(function, (IrFieldStore)statement, local, scope)) {
+          this._construct = $"the function '{function.Name}'";
+          this.Refuse("an array two places keep that is written after");
+          continue;
+        }
+
         var load = new IrFieldLoad(target, field);
         statements.AddRange(AliasSpecialization.Rewrite(scope, expression => expression is IrLocalRef reference && ReferenceEquals(reference.Local, local) ? load : expression).Statements);
         index += last + 1;
@@ -367,6 +471,57 @@ public static partial class RustEmitter {
       }
 
       return changed ? block with { Statements = statements } : block;
+    }
+
+    /// <summary>
+    /// Whether the array a variable gives to a field is written, in what follows, while a second place keeps it as well: another
+    /// field, or a constructor or a function that stores it, <c>const p = new Parts(a, b, c); p.k3 = a; a[1] = v;</c> (#3747).
+    /// Each place has a vector of its own, so the write would reach only the one the variable is read as. A place that is given
+    /// the array after the last write holds a copy that stays alike, and one given it before the variable was assigned again
+    /// holds another array.
+    /// </summary>
+    private bool HeldTwiceAndWritten(IrFunction function, IrFieldStore store, IrLocal array, IrBlock scope) {
+      var statements = IrClosures.Within(function.Body).ToList();
+      var names = OtherNames(function, array);
+      names.Add(array);
+
+      bool Names(IrExpr value) => value is IrLocalRef { Local: var local } && names.Contains(local);
+      int At(IrStmt statement) => statements.FindIndex(other => ReferenceEquals(other, statement));
+      var writes = IrClosures.Within(scope).Where(statement => this.WritesArray(statement, Names)).Select(At).ToList();
+      if (writes.Count == 0)
+        return false;
+
+      var here = At(store);
+      var last = writes.Max();
+      for (var index = 0; index <= last; ++index) {
+        if (index == here || statements.Where((other, at) => at > index && at < here && other is IrAssign { Local: var assigned } && names.Contains(assigned)).Any())
+          continue;
+
+        if (statements[index] is IrFieldStore { Value: var value } second && Names(value) && second.Field != store.Field && this.FieldRead(second.Field)
+            || IrTree.Expressions(statements[index]).SelectMany(IrTree.Nodes).Any(node => node switch {
+              IrCall call => Kept([call.Function], call.Arguments, 0),
+              IrMethodCall method => Kept(Implementations(method, this._classes).Where(name => this.MayRun(method, name, function)), method.Arguments, 1),
+              _ => false
+            }))
+          return true;
+      }
+
+      return false;
+
+      bool Kept(IEnumerable<string> callees, IReadOnlyList<IrExpr> arguments, int offset)
+        => Enumerable.Range(0, arguments.Count).Where(at => Names(arguments[at])).Any(at => callees.Any(callee => this.KeepsArray(callee, at + offset, [])));
+    }
+
+    /// <summary>Whether a function stores the array it is given at a position in a field somebody reads, itself or through a function it gives the array to.</summary>
+    private bool KeepsArray(string name, int position, HashSet<(string, int)> seen) {
+      if (!seen.Add((name, position)) || this._module.Functions.FirstOrDefault(other => other.Name == name) is not { } function || position >= function.Parameters.Count)
+        return false;
+
+      var parameter = function.Parameters[position];
+      bool Names(IrExpr value) => value is IrLocalRef { Local: var local } && ReferenceEquals(local, parameter);
+      return IrClosures.Within(function.Body).Any(statement => statement is IrFieldStore { Value: var value } store && Names(value) && this.FieldRead(store.Field)
+        || IrTree.Expressions(statement).SelectMany(IrTree.Nodes).Any(node => node is IrCall call
+          && Enumerable.Range(0, call.Arguments.Count).Any(at => Names(call.Arguments[at]) && this.KeepsArray(call.Function, at, seen))));
     }
 
     /// <summary>The statements after a declaration, in the block that holds it; <see langword="null"/> where no block of the body holds it.</summary>

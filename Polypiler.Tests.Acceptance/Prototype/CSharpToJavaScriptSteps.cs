@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
+using Polypiler.Backends.Testing;
 using Polypiler.Core.IR;
 using Polypiler.Prototype.Testing;
 using Polypiler.Tests.Acceptance.Support;
@@ -12,13 +13,49 @@ namespace Polypiler.Tests.Acceptance.Prototype;
 
 /// <summary>
 /// The steps of <c>tests/features/prototype/csharp-to-javascript.feature</c> and
-/// <c>csharp-to-javascript-wide.feature</c>: the generated module is run by <c>node</c>, and the
-/// expected outcome of a call is never computed here but is what the fixture does after the C#
+/// <c>csharp-to-javascript-wide.feature</c>, and the calls of <c>fe-cs-unsafe-members.feature</c> and <c>fe-cs-pointer-steps.feature</c>: the
+/// generated module is run by <c>node</c>, and the expected outcome of a call is never computed here but is what the fixture does after the C#
 /// compiler built it into this assembly, or what the interpreter does with the imported IR.
 /// </summary>
 [Binding]
 [Scope(Feature = "Translate a small C# algorithm to JavaScript")]
 [Scope(Feature = "Translate wider C# to JavaScript")]
+[Scope(Feature = "Unsafe members of classes in C# sources")]
+[Scope(Feature = "Steps of pointers as values in C# sources")]
+[Scope(Feature = "Assignments whose value is used in C# sources")]
+[Scope(Feature = "Buffers and tables written with their values in C# sources")]
+[Scope(Feature = "Memory streams that collect output in C# sources")]
+[Scope(Feature = "Streams in C# sources")]
+[Scope(Feature = "Cloned arrays and scoped parameters in C# sources")]
+[Scope(Feature = "Cursors on the stack in C# sources")]
+[Scope(Feature = "Patterns on scalar values in C# sources")]
+[Scope(Feature = "Sorts in C# sources")]
+[Scope(Feature = "Constructors of structs that compute in C# sources")]
+[Scope(Feature = "Operators of structs in C# sources")]
+[Scope(Feature = "Indexers in C# sources")]
+[Scope(Feature = "List interfaces in C# sources")]
+[Scope(Feature = "Choices between objects of several classes in C# sources")]
+[Scope(Feature = "Dictionaries of references in C# sources")]
+[Scope(Feature = "Lookups in dictionaries in C# sources")]
+[Scope(Feature = "Spans of truth values in C# sources")]
+[Scope(Feature = "Fields that hold collections in C# sources")]
+[Scope(Feature = "Encodings in C# sources")]
+[Scope(Feature = "DateTime and TimeSpan in C# sources")]
+[Scope(Feature = "Object initializers inside expressions in C# sources")]
+[Scope(Feature = "Tuples with a text in C# sources")]
+[Scope(Feature = "Parts of a text in C# sources")]
+[Scope(Feature = "params arrays in C# sources")]
+[Scope(Feature = "ref variables of elements in C# sources")]
+[Scope(Feature = "References that walk an array in C# sources")]
+[Scope(Feature = "Structs that may be missing in C# sources")]
+[Scope(Feature = "Property patterns in C# sources")]
+[Scope(Feature = "Patterns that name the value they test in C# sources")]
+[Scope(Feature = "Copies of records with other values in C# sources")]
+[Scope(Feature = "Ranges with a computed start in C# sources")]
+[Scope(Feature = "Static properties in C# sources")]
+[Scope(Feature = "Constant tables handed on in C# sources")]
+[Scope(Feature = "The types of the fields of a struct in C# sources")]
+[Scope(Feature = "Loops over a variable the body replaces in C# sources")]
 public sealed class CSharpToJavaScriptSteps(PrototypeScenario scenario) {
 
   private PrototypeCall? _call;
@@ -204,11 +241,27 @@ public sealed class CSharpToJavaScriptSteps(PrototypeScenario scenario) {
     Assert.That(Toolchain.NodeOutcomes(this.Output, this.Module, [decode], true).Single(), Is.EqualTo("6 | [2,1,2,3,128,9,255,5] | [1,2,3,9,9,9,0,0]"));
   }
 
-  /// <summary>Takes a class with a constant table and a method that writes to it.</summary>
-  [Given(@"^a class with ""public static readonly uint\[\] (\w+) = \{ 1, 2 \};"" and a method assigning \1\[0\]$")]
-  public void ClassWritingATable(string table) {
+  /// <summary>Takes a class with a public table and a method that writes to it.</summary>
+  [Given(@"^a class with ""public static ((?:readonly )?)uint\[\] (\w+) = \{ 1, 2 \};"" and a method assigning \2\[0\]$")]
+  public void ClassWritingATable(string modifier, string table) {
     this._table = table;
-    scenario.Snippet($"public static readonly uint[] {table} = {{ 1, 2 }}; public static void F() {{ {table}[0] = 3; }}");
+    scenario.Snippet($"public static {modifier}uint[] {table} = {{ 1, 2 }}; public static void F() {{ {table}[0] = 3; }}");
+  }
+
+  /// <summary>The function under the name of the table gives the one array, before and after the method wrote to it; the C# compiler's build has the same elements in the field.</summary>
+  [Then(@"^node gives (\[.*\]) for (\w+)\(\) before F\(\) and (\[.*\]) after it, as \.NET does$")]
+  public void TableShowsTheWrite(string before, string table, string after) {
+    var show = new PrototypeCall(table, []);
+    var write = new PrototypeCall("F", []);
+    string[] expected = [before.Replace(" ", ""), "void", after.Replace(" ", "")];
+    Assert.That(Toolchain.NodeOutcomes(this.Output, this.Module, [show, write, show], true), Is.EqualTo(expected));
+
+    var built = GeneratedCSharp.Compile(File.ReadAllText(scenario.Workspace.Resolve(scenario.Source)), false);
+    var field = built.Type(built.ClassName).GetField(table)!;
+    var array = (uint[])field.GetValue(null)!;
+    Assert.That($"[{string.Join(",", array)}]", Is.EqualTo(expected[0]));
+    built.Method("F").Invoke(null, null);
+    Assert.That($"[{string.Join(",", (uint[])field.GetValue(null)!)}]", Is.EqualTo(expected[2]));
   }
 
 }

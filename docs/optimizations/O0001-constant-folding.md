@@ -39,6 +39,21 @@ uint value = (uint)x;
 return (ushort)((value << 3) | (value >> 13));
 ```
 
+### In C++
+
+`CppClamps` leaves out the clamps of a slice that do nothing ([#4469](https://github.com/Hawkynt/Polypiler/issues/4469)):
+`min(0, n)` is 0 and `max(n, 0)` is `n` where the form of `n` says that it is not negative, as a length, a clamped
+position and what is left behind one.
+
+```cpp
+// a.slice(0, 4), before
+ply_view_of<std::span<const std::uint8_t>>(a, std::min<std::int32_t>(0, static_cast<std::int32_t>(a.size())), std::max<std::int32_t>(…, 0))
+// after
+ply_view_of<std::span<const std::uint8_t>>(a, 0, std::min<std::int32_t>(4, static_cast<std::int32_t>(a.size())))
+```
+
+`a.slice(4, 2)` keeps its `max`: the end may stand in front of the start.
+
 ## When it applies
 
 - Every operand of a unary, binary, conversion or integer intrinsic node is a constant and the result is

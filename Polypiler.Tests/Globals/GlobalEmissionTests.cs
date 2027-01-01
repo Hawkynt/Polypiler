@@ -77,6 +77,27 @@ public sealed class GlobalEmissionTests {
     Assert.That(functions.Select(function => build.Outcome(new(function.Name, []))), Is.EqualTo(functions.Select(function => PrototypeFixture.Show(IrInterpreter.Call(new IrModule("Zeros", functions) { Globals = globals }, function.Name, [])))));
   }
 
+  /// <summary>
+  /// A global of a list, a map or a set without an initializer - one the module's initializer assigns -
+  /// starts at <c>null</c>, as one of an object does; a collection has no literal of zero (#3863). A
+  /// number beside them still starts at zero.
+  /// </summary>
+  [Test]
+  public void CSharp_StartsAReferenceGlobalWithoutInitializerAtNull() {
+    var types = new[] {
+      IrType.List(IrType.I64), IrType.Map(IrType.String, IrType.I32, MapOrder.Insertion), IrType.Set(IrType.I32, MapOrder.Insertion),
+      IrType.I32
+    };
+    var globals = types.Select((type, index) => new IrGlobal("g" + index, type, null) { Mutability = IrGlobalMutability.Mutable }).ToList();
+    var functions = globals.Select(global => new IrFunction("Get" + global.Name, true, global.Type, [], [], new IrBlock([new IrReturn(new IrGlobalRef(global))]))).ToList();
+    var text = CSharp(new IrModule("Holders", functions) { Globals = globals });
+    Assert.Multiple(() => {
+      Assert.That(Enumerable.Range(0, 3).Select(index => text.Contains($"g{index} = null;", StringComparison.Ordinal)), Is.All.True, text);
+      Assert.That(text, Does.Contain("g3 = 0;"));
+      Assert.That(GeneratedCSharp.Compile(text, false).Outcome(new("Getg3", [])), Is.EqualTo("0"));
+    });
+  }
+
   /// <summary>JavaScript backend, test design 11: the global stands after "use strict" and before the functions, in the module, in the CommonJS body or in the function of the script.</summary>
   [TestCase("es5", "cjs", "\"use strict\";\n\nvar _state = 2463534242;\nvar _calls = 0;\n")]
   [TestCase("es5", "iife", "  \"use strict\";\n\n  var _state = 2463534242;\n  var _calls = 0;\n")]

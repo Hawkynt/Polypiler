@@ -21,11 +21,44 @@ public sealed record RuleTarget(bool RemainderFromQuotient) {
   /// <summary>A target that has said nothing: every question of cost is answered no, and every operation is native.</summary>
   public static RuleTarget Neutral { get; } = new(false);
 
+  /// <summary>Whether a wrapping 32-bit product and a comparison are cheaper than a remainder by a constant, which the optimization O0627 asks.</summary>
+  public bool DivisibilityByProduct { get; init; }
+
+  /// <summary>Whether one unsigned comparison of a difference is cheaper than two comparisons and what joins them, which the optimization O0633 asks.</summary>
+  public bool RangeByOneComparison { get; init; }
+
+  /// <summary>Where a truth value used as a number is cheaper than a choice between two, which the optimization O0632 asks; <see langword="null"/> means nowhere.</summary>
+  public TruthValueForm? TruthValues { get; init; }
+
+  /// <summary>
+  /// The widest signed division without a remainder a shift and a wrapping product are cheaper for, which the optimization
+  /// O0628 asks; 0 for none.
+  /// </summary>
+  public int ExactDivisionBits { get; init; }
+
+  /// <summary>
+  /// The widest integer a comparison and a choice are cheaper for than a remainder by a number that is no power of two, which
+  /// the optimization O0625 asks; 0 for none.
+  /// </summary>
+  public int WrapByComparisonBits { get; init; }
+
+  /// <summary>
+  /// The widest integer a comparison is cheaper for than the conversion to a floating-point number, the operations on it and
+  /// their comparison, which the optimization O0613 asks; 0 for none.
+  /// </summary>
+  public int FloatThresholdBits { get; init; }
+
   /// <summary>
   /// Whether the target has a native form of an operation, asked with the operation whose operands are
   /// parameters or constants; <see langword="null"/> means every operation is native.
   /// </summary>
   public Func<IrExpr, bool>? Native { get; init; }
+
+  /// <summary>
+  /// Whether an element of a constant table is cheaper than a switch that only chooses a constant, which the
+  /// optimization O0630 asks; not where the compiler of the target makes that table itself.
+  /// </summary>
+  public bool ValueTables { get; init; }
 
   /// <summary>
   /// The target whose capability set is what the backend's legalization leaves as it is and its check
@@ -113,6 +146,15 @@ public sealed record RuleTarget(bool RemainderFromQuotient) {
 
 }
 
+/// <summary>How a target uses a truth value as a number (O0632).</summary>
+/// <param name="WidestBits">The widest integer it is converted to for less than a branch.</param>
+/// <param name="Scaled">
+/// Whether a shift or a negation of it is cheaper than a branch too, in every sum and every operation on bits; else it is only
+/// added to a variable that keeps the sum, <c>n += c</c>, and any other choice stays as it is easier to read.
+/// </param>
+/// <param name="OnlyInLoops">Whether a choice outside every loop stays: a branch that runs once costs nothing and is easier to read.</param>
+public sealed record TruthValueForm(int WidestBits, bool Scaled, bool OnlyInLoops = false);
+
 /// <summary>A block around the statements a rule is asked about.</summary>
 /// <param name="Statements">The statements of the enclosing block.</param>
 /// <param name="Index">The position of the statement that holds the inner block.</param>
@@ -150,6 +192,7 @@ public sealed class RuleContext {
   private string? _proven;
   private Func<string>? _position;
   private string? _rule;
+  private Func<IRuleFacts?>? _flow;
   private readonly SortedSet<string> _facts = new(StringComparer.Ordinal);
 
   /// <summary>The reason codes of the refusals the rules state in words; a refusal not listed is one of <see cref="RefusalReason.Shape"/>.</summary>
@@ -319,10 +362,15 @@ public sealed class RuleContext {
     return true;
   }
 
+  /// <summary>What the flow of the function says of the values at the place of the attempt; <see langword="null"/> where no host answers.</summary>
+  public IRuleFacts? Flow => this._flow?.Invoke();
+
   /// <summary>Starts a rule attempt, discarding any uncommitted proof report from the previous attempt.</summary>
   /// <param name="position">The path of the statement the attempt is at, computed only when a remark needs it; none outside a pipeline.</param>
   /// <param name="rule">The rule attempting, named in the refusal of a fact it may not use here; none outside a pipeline.</param>
-  public void BeginAttempt(Func<string>? position = null, string? rule = null) {
+  /// <param name="flow">What the flow of the function says at that statement, asked only by a rule that needs it; none outside a pipeline.</param>
+  public void BeginAttempt(Func<string>? position = null, string? rule = null, Func<IRuleFacts?>? flow = null) {
+    this._flow = flow;
     this._proofNote = null;
     this._proof = null;
     this._proven = null;

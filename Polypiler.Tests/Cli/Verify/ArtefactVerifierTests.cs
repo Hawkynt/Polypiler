@@ -343,7 +343,7 @@ public sealed class ArtefactVerifierTests {
 
   [Test]
   public void ABuildOverItsTimeLimit_StaysGenerated_WithoutABuild() {
-    this._node.Answer = plan => plan.Execute.Arguments[0] == "--check" ? ScriptedNode.Ended(RunOutcome.TimedOut, Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, 60000L)) : null;
+    this._node.Answer = plan => plan.Execute.Arguments[0] == "--check" ? ScriptedNode.Ended(RunOutcome.TimedOut, Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, "time", 60000L)) : null;
 
     Assert.That(this.Verify().Reached, Is.EqualTo(ManifestState.Generated));
     Assert.That(this.Codes, Is.EqualTo(new[] { "PLY0031" }));
@@ -353,7 +353,7 @@ public sealed class ArtefactVerifierTests {
   // Row 15: the execution exceeds its time limit.
   [Test]
   public void AnExecutionOverItsTimeLimit_IsABudgetExceeded_AndStaysBuilt() {
-    this._node.Answer = plan => plan.Execute.Arguments[0] == JavaScriptDriver.FileName ? ScriptedNode.Ended(RunOutcome.TimedOut, Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, 60000L)) : null;
+    this._node.Answer = plan => plan.Execute.Arguments[0] == JavaScriptDriver.FileName ? ScriptedNode.Ended(RunOutcome.TimedOut, Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, "time", 60000L)) : null;
 
     Assert.That(this.Verify().Reached, Is.EqualTo(ManifestState.Built));
     Assert.That(this.Codes, Is.EqualTo(new[] { "PLY0031" }));
@@ -559,6 +559,25 @@ public sealed class ArtefactVerifierTests {
       Assert.That(() => new ArtefactVerifier(this._output, "", this._node, null!), Throws.ArgumentNullException);
       Assert.That(new ArtefactVerifier(this._output, this._workspace.Root), Is.Not.Null);
     });
+  }
+
+  /// <summary>Every input that is there is held against its hash (#4569); one that is not there says nothing, nor does one an output replaced.</summary>
+  [Test]
+  public void AnInputThatChanged_StopsTheRun() {
+    var unchanged = this._workspace.Write("src/A.cs", "class A;");
+    this._workspace.Write("src/B.cs", "class Changed;");
+    var output = this._workspace.Manifest.Outputs[0].Path;
+    var hash = ManifestWriter.Sha256(File.ReadAllBytes(unchanged));
+    this._workspace.Manifest = this._workspace.Manifest with { Inputs = [new("../src/A.cs", hash, null), new("../src/B.cs", hash, null), new("../src/Gone.cs", hash, null), new(output, hash, null)] };
+
+    this.Verify();
+    Assert.That(this.Codes, Is.EqualTo(new[] { "PLY0054" }));
+    Assert.That(this.Messages, Does.Contain("the input '../src/B.cs' has the SHA-256"));
+    this.AssertNothingRan();
+
+    File.Copy(unchanged, Path.Combine(this._workspace.Root, "src", "B.cs"), true);
+    this._diagnostics = new DiagnosticBag();
+    Assert.That(this.Verify().Reached, Is.EqualTo(ManifestState.Verified));
   }
 
 }

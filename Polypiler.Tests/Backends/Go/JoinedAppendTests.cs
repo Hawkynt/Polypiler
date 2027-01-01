@@ -30,7 +30,7 @@ public sealed class JoinedAppendTests {
 
   private static readonly IrDeclare New = new(Own, new IrCollection(IrCollectionOp.ListNew, Buffer, []));
 
-  private const string One = "*own = append(*own, d[0], d[1])";
+  private const string One = "own = append(own, d[0], d[1])";
 
   private static IrStmt Add(IrLocal list, IrExpr value) => Add(R(list), value);
 
@@ -52,7 +52,7 @@ public sealed class JoinedAppendTests {
     var h = L("l", Buffer);
     var g = L("v", IrType.U8);
     var text = Emit(new IrModule("M", [
-      Function("f", IrType.Void, [D, P, X], body), Function("g", IrType.U8, [g], new IrReturn(R(g))), Function("h", IrType.Void, [h], Add(h, Byte(1))),
+      Function("f", IrType.Void, [D, P, X], body), Function("g", IrType.U8, [g], new IrReturn(R(g))), Function("h", IrType.Void, [h], Add(h, Byte(1)), new IrGlobalAssign(Log, R(h))),
       Function("k", IrType.U8, [h], Add(h, Byte(1)), new IrReturn(Byte(3)))
     ]) { Globals = [Log] });
     var start = text.IndexOf("func F(", StringComparison.Ordinal);
@@ -64,9 +64,9 @@ public sealed class JoinedAppendTests {
   [Test]
   public void AppendsToAPrivateList_AreOne() => Assert.Multiple(() => {
     Assert.That(Text(New, Add(Own, At(0)), Add(Own, At(1))), Does.Contain(One));
-    Assert.That(Text(New, Add(Own, At(0)), Add(Own, At(1)), Add(Own, R(X)), Add(Own, Byte(7))), Does.Contain("append(*own, d[0], d[1], x, 7)"));
+    Assert.That(Text(New, Add(Own, At(0)), Add(Own, At(1)), Add(Own, R(X)), Add(Own, Byte(7))), Does.Contain("append(own, d[0], d[1], x, 7)"));
     Assert.That(Text(New, While(Add(Own, At(0)), Add(Own, At(1)))), Does.Contain(One), "in a loop behind the declaration");
-    Assert.That(Text(New, Add(Own, Call(R(X))), Add(Own, Call(At(0)))), Does.Contain("append(*own, G(x), G(d[0]))"));
+    Assert.That(Text(New, Add(Own, Call(R(X))), Add(Own, Call(At(0)))), Does.Contain("append(own, G(x), G(d[0]))"));
     Assert.That(Text(New, Add(Own, At(0)), Add(Own, At(1)), Pass(Own)), Does.Contain(One), "what happens afterwards does not matter");
     Assert.That(Text(New, new IrExprStmt(new IrCollection(IrCollectionOp.ListSet, IrType.Void, [R(Own), I(0), R(X)])), Add(Own, At(0)), Add(Own, At(1))), Does.Contain(One));
   });

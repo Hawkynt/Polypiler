@@ -1,0 +1,1 @@
+An 8-bit sum without any licence statement: the import fixture of an undetermined licence (#600).

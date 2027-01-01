@@ -118,6 +118,7 @@ public static partial class RustEmitter {
         if (declare is { Local: var local, Initializer: IrLambda lambda } && statements.Count(statement => statement is IrDeclare other && ReferenceEquals(other.Local, local)) == 1
             && !statements.Any(statement => statement is IrAssign assign && ReferenceEquals(assign.Local, local)))
           this._heldLambdas[local] = lambda;
+      this.ChosenCopies(function, statements);
       foreach (var (alias, load) in this._arrayFacts.FieldAliases) {
         // The borrow lives from the declaration to the end of its block: only what follows it there matters.
         // A plain borrow, of no cell, ends where the variable is read for the last time.
@@ -146,6 +147,36 @@ public static partial class RustEmitter {
         else if (touches)
           this.Refuse("a variable that names a field's array where the function touches the field otherwise while it lives");
       }
+    }
+
+    /// <summary>
+    /// Refuses a variable given the array of the class an object is, <c>const k = b is A ? ((A)b).k : ((B)b).k</c>, which holds a copy
+    /// (#3556), where an element of the fields' arrays may be written while it is read: .NET and JavaScript would see the write through
+    /// the variable. Another choice of two arrays stays the copy it is: a program that reads each element before it writes it is right
+    /// with one, as stream/darkcrypt-isaac.js, and no analysis here tells it from one that is not.
+    /// </summary>
+    private void ChosenCopies(IrFunction function, IReadOnlyList<IrStmt> statements) {
+      foreach (var statement in statements) {
+        var (local, value) = statement switch {
+          IrDeclare { Initializer: IrConditional initial } declare => (declare.Local, initial),
+          IrAssign { Value: IrConditional given } assign => (assign.Local, given),
+          _ => ((IrLocal?)null, (IrConditional?)null)
+        };
+        if (local is not { Type.IsArray: true } || value is not { Condition: IrTypeTest } || !this.HoldsCell(value))
+          continue;
+
+        var following = statement is IrDeclare ? Following(function.Body, local) ?? function.Body.Statements : function.Body.Statements;
+        var last = following.ToList().FindLastIndex(each => IrTree.Nodes(each).Any(node => node is IrLocalRef reference && reference.Local == local));
+        var lived = new IrBlock([.. following.Take(last + 1)]);
+        if (Fields(value).Any(field => this.TouchesField(lived, field) && this.ElementsWritten(field)))
+          this.Refuse("a variable given the array of the class its object is, whose elements may be written while it lives");
+      }
+
+      static IEnumerable<IrField> Fields(IrExpr array) => array switch {
+        IrFieldLoad load => [load.Field],
+        IrConditional choice => Fields(choice.WhenTrue).Concat(Fields(choice.WhenFalse)),
+        _ => []
+      };
     }
 
     /// <summary>Whether a block reads or stores a field, or calls what may; of one variable's struct only, where it is given.</summary>
@@ -184,6 +215,20 @@ public static partial class RustEmitter {
         return false;
 
       var store = following.ToList().FindIndex(statement => statement is IrFieldStore { Target: IrLocalRef target } stored && ReferenceEquals(target.Local, owner) && stored.Field == load.Field);
+      // A direct call of a method of the object that gives the field another array before it touches the field otherwise - a setter,
+      // `this.signature = bytes` in asymmetric/dilithium.js's Verify - stores it as well, where nothing touches the field before.
+      // A method called directly is a call of its function with the object first once objects are lowered.
+      var first = following.ToList().FindIndex(statement => this.TouchesField(new IrBlock([statement]), load.Field));
+      string? method = null;
+      IReadOnlyList<IrExpr> arguments = [];
+      if (first >= 0 && following[first] is IrExprStmt { Expression: IrMethodCall { Kind: IrMethodCallKind.Direct, Target: IrLocalRef { Local: var called } } direct } && ReferenceEquals(called, owner))
+        (method, arguments) = (direct.Method.Function, direct.Arguments);
+      else if (first >= 0 && following[first] is IrExprStmt { Expression: IrCall { Arguments: [IrLocalRef { Local: var receiver }, ..] } lowered } && ReferenceEquals(receiver, owner))
+        (method, arguments) = (lowered.Function, [.. lowered.Arguments.Skip(1)]);
+      if ((store < 0 || first < store) && method is not null && !arguments.Any(argument => this.TouchesField(new IrBlock([new IrExprStmt(argument)]), load.Field))
+          && this._module.Functions.FirstOrDefault(candidate => candidate.Name == method) is { } callee && this.StoresFirst(callee, load.Field))
+        return !ArrayOwnership.Statements(new IrBlock([.. following.Take(first)])).Any(statement => statement is IrAssign assign && ReferenceEquals(assign.Local, owner));
+
       // An object the function makes and keeps to itself, whose field nothing touches once the variable has it: nobody can
       // see the field again, so the variable may take its array (#2563, ecc/parvaresh-vardy-code.js).
       if (store < 0)
@@ -192,6 +237,17 @@ public static partial class RustEmitter {
       var before = new List<IrStmt>(following.Take(store)) { new IrExprStmt(((IrFieldStore)following[store]).Value) };
       return !this.TouchesField(new IrBlock(before), load.Field)
         && !ArrayOwnership.Statements(new IrBlock(before)).Any(statement => statement is IrAssign assign && ReferenceEquals(assign.Local, owner));
+    }
+
+    /// <summary>Whether a method's first statement that touches a field of its object stores the field, with a value that does not touch it.</summary>
+    private bool StoresFirst(IrFunction method, IrField field) {
+      if (method.Parameters.Count == 0)
+        return false;
+
+      var self = method.Parameters[0];
+      var first = method.Body.Statements.FirstOrDefault(statement => this.TouchesField(new IrBlock([statement]), field));
+      return first is IrFieldStore { Target: IrLocalRef { Local: var target }, Value: var value } stored && ReferenceEquals(target, self) && stored.Field == field
+        && !this.TouchesField(new IrBlock([new IrExprStmt(value)]), field);
     }
 
     /// <summary>
@@ -278,7 +334,7 @@ public static partial class RustEmitter {
     private static IReadOnlyList<IrStmt>? Following(IrBlock block, IrLocal local) {
       for (var index = 0; index < block.Statements.Count; ++index) {
         var statement = block.Statements[index];
-        if (statement is IrDeclare { Initializer: IrFieldLoad } declare && declare.Local == local)
+        if (statement is IrDeclare { Initializer: IrFieldLoad or IrConditional } declare && declare.Local == local)
           return [.. block.Statements.Skip(index + 1)];
 
         var inner = statement is IrBlock nested ? [nested] : IrTree.Blocks(statement);

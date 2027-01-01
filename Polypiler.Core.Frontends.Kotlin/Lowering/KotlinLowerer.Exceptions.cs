@@ -147,6 +147,7 @@ internal sealed partial class KotlinLowerer {
   /// </summary>
   private IrClassType CaughtType(KCatch clause)
     => this.TypeNamed(clause.Type.Name)?.Type is { } own ? own
+      : this.SelectedErrors(ExceptionName(clause.Type.Name)) is { } errors ? errors is [var error] ? error : IrExceptionClass.Exception
       : _catchable[ExceptionName(clause.Type.Name)].Selects is [var only] ? only : IrExceptionClass.Exception;
 
   /// <summary>Whether the kind of a caught <c>IoError</c> is one of some kinds.</summary>
@@ -166,10 +167,15 @@ internal sealed partial class KotlinLowerer {
         ? candidate => candidate.DerivesFrom(own)
         : throw Refuse(KotlinFrontend.Type, type, $"a catch of the class {type.Name} of the module, which is no exception class");
 
+    if (this.SelectedErrors(ExceptionName(type.Name)) is { } errors)
+      return candidate => errors.Any(candidate.DerivesFrom);
+
     if (!_catchable.TryGetValue(ExceptionName(type.Name), out var selection))
       throw Refuse(KotlinFrontend.Type, type, $"a catch of {type.Name}, an exception class the imported subset does not have");
 
-    return candidate => selection.Selects.Any(candidate.DerivesFrom) && !selection.Except.Any(candidate.DerivesFrom);
+    // The errors of an initializer are no Exception, only a Throwable (#3968).
+    var errorsToo = ExceptionName(type.Name) == "Throwable";
+    return candidate => selection.Selects.Any(candidate.DerivesFrom) && !selection.Except.Any(candidate.DerivesFrom) && (errorsToo || !this.IsInitializerError(candidate));
   }
 
   /// <summary>The first jump that leaves a block - a return, or a break or continue of a loop outside it - or <see langword="null"/>.</summary>
@@ -193,16 +199,16 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>
   /// <c>runCatching { … }</c> as the <c>try</c> it stands for, which catches every exception: followed by
-  /// <c>getOrNull()</c>, <c>getOrDefault(value)</c> of a value read without an effect, <c>getOrElse { … }</c>,
+  /// <c>getOrNull()</c>, <c>getOrDefault(value)</c> of a value without an effect (<see cref="Effectless"/>), <c>getOrElse { … }</c>,
   /// <c>isSuccess</c> or <c>isFailure</c>; <see langword="null"/> for any other expression.
   /// </summary>
-  private static KTry? Caught(KExpression expression) {
+  private KTry? Caught(KExpression expression) {
     switch (expression) {
       case KCall { Callee: KMember { Receiver: KCall { Callee: KName { Name: "runCatching" }, Arguments: [], Trailing: { Parameters: [] } } run, Name: var name, Safe: false } } call:
         switch (name, call.Arguments, call.Trailing) {
           case ("getOrNull", [], null):
             return Everything(run, "", OneExpression(new KNull { At = call.At }), call);
-          case ("getOrDefault", [var fallback and (KName or KMember or KInteger or KFloat or KBoolean or KString or KNull or KChar or KPrefix { Operator: "-", Operand: KInteger or KFloat })], null):
+          case ("getOrDefault", [var fallback], null) when this.Effectless(fallback):
             return Everything(run, "", OneExpression(fallback), call);
           case ("getOrElse", [], { Parameters.Count: <= 1 } handler):
             return Everything(run, handler.Parameters is [var parameter] ? parameter.Name : "it", new KBlock(handler.Body) { At = handler.At }, call);
@@ -217,6 +223,82 @@ internal sealed partial class KotlinLowerer {
       default:
         return null;
     }
+  }
+
+  /// <summary>
+  /// Whether evaluating a value has no effect and cannot throw - a literal, an empty collection of the library, a name or
+  /// a member that is read where it is stored: then evaluating it only where the block fails, as the <c>catch</c> of
+  /// <see cref="Caught"/> does, is the same as Kotlin's evaluating the argument of <c>getOrDefault</c> always.
+  /// </summary>
+  private bool Effectless(KExpression value) => value switch {
+    KInteger or KFloat or KBoolean or KString or KNull or KChar or KPrefix { Operator: "-", Operand: KInteger or KFloat } => true,
+    KCall { Callee: KName { Name: "emptyList" or "emptySet" or "emptyMap" }, Arguments: [], Trailing: null } => true,
+    KName or KMember => this.ReadsOnly(value),
+    _ => false
+  };
+
+  /// <summary>Whether a name or a member is a stored value: a getter, a lazy or a delegated property is lowered to a call or to statements.</summary>
+  private bool ReadsOnly(KExpression value) {
+    static bool Stored(IrExpr read) => read switch {
+      IrConst or IrStrConst or IrConstRef or IrLocalRef or IrGlobalRef => true,
+      IrFieldLoad field => Stored(field.Target),
+      _ => false
+    };
+    try {
+      return this.Probe(() => {
+        var pending = this._pending.Count;
+        return Stored(this.Expression(value, null)) && this._pending.Count == pending;
+      });
+    } catch (KotlinRefusal) {
+      // A value the subset refuses is refused where it is lowered.
+      return true;
+    }
+  }
+
+  /// <summary>
+  /// <c>runCatching { … }.getOrDefault(value)</c> of a value that may have an effect (#3393): the block and the value
+  /// it falls back to; <see langword="null"/> for any other expression. Kotlin evaluates the value as the argument it
+  /// is, after the block and also where the block succeeds, so <see cref="EagerDefault"/> lowers it on both ways out.
+  /// </summary>
+  private (KCall Run, KExpression Fallback)? Defaulted(KExpression expression)
+    => expression is KCall { Callee: KMember { Receiver: KCall { Callee: KName { Name: "runCatching" }, Arguments: [], Trailing: { Parameters: [] } } run, Name: "getOrDefault", Safe: false }, Arguments: [var fallback and not KNamedArgument], Trailing: null }
+      && !this.Effectless(fallback)
+      ? (run, fallback)
+      : null;
+
+  /// <summary>The number of the <c>getOrDefault</c> lowered by <see cref="EagerDefault"/>, which names its locals apart.</summary>
+  private int _eagerDefaults;
+
+  /// <summary>
+  /// <c>runCatching { body }.getOrDefault(value)</c> where the value may have an effect, as the lambda called where it
+  /// stands of <c>var failed = false; val result: T = try { body } catch (_: Throwable) { failed = true; value };
+  /// if (!failed) { val unused: T = value }; result</c>: the value once on either way out, after the block, and an
+  /// exception it throws leaves the expression, as Kotlin's argument does.
+  /// </summary>
+  private IrExpr EagerDefault(KCall run, KExpression fallback, KCall call, IrType? expected) {
+    var at = call.At;
+    var number = ++this._eagerDefaults;
+    var (failed, result, unused) = ($"runCatching_failed{number}", $"runCatching_result{number}", $"runCatching_unused{number}");
+    KName Name(string name) => new(name) { At = at };
+    var handler = new KBlock([new KAssignment(Name(failed), "=", new KBoolean(true) { At = at }) { At = at }, new KExpressionStatement(fallback) { At = fallback.At }]) { At = at };
+    var attempt = Everything(run, "", handler, call);
+    var type = expected ?? this.BranchType(attempt)
+      ?? throw Refuse(KotlinFrontend.Control, call, "a runCatching whose block always throws has no type for getOrDefault: declare the type of the value");
+    KTypeRef Typed() {
+      var reference = new KTypeRef("defaulted", [], false) { At = at };
+      this._preset[reference] = type;
+      return reference;
+    }
+
+    var check = new KIf(new KPrefix("!", Name(failed)) { At = at }, new KBlock([new KVariable(false, unused, Typed(), fallback) { At = fallback.At }]) { At = at }, null) { At = at };
+    KStatement[] body = [
+      new KVariable(true, failed, new KTypeRef("Boolean", [], false) { At = at }, new KBoolean(false) { At = at }) { At = at },
+      new KVariable(false, result, Typed(), attempt) { At = at },
+      new KExpressionStatement(check) { At = at },
+      new KExpressionStatement(Name(result)) { At = at }
+    ];
+    var function = this.LambdaValue(new KLambda([], body) { At = at }, IrType.Function(new IrFunctionType([], type)));
+    return new IrInvoke(type, function, []);
   }
 
   /// <summary>
@@ -238,11 +320,34 @@ internal sealed partial class KotlinLowerer {
   /// <summary>A block of one expression.</summary>
   private static KBlock OneExpression(KExpression value) => new([new KExpressionStatement(value) { At = value.At }]) { At = value.At };
 
-  /// <summary><c>e.message</c> of an exception: the message it was made with, or the library's text where it was made without one.</summary>
-  private static IrExpr? ExceptionMember(IrExpr receiver, KMember member)
-    => member.Name == "message" && receiver.Type.ClassType is { } type && IrExceptionClass.IsException(type)
-      ? new IrSome(new IrFieldLoad(receiver, IrExceptionClass.Message))
-      : null;
+  /// <summary>
+  /// <c>e.message</c> of an exception: the message it was made with, or the library's text where it was made without one;
+  /// an <c>ExceptionInInitializerError</c> has none (#3968). <c>e.cause</c>: the exception it was made with, or none.
+  /// </summary>
+  private IrExpr? ExceptionMember(IrExpr receiver, KMember member) {
+    if (receiver.Type.ClassType is not { } type || !IrExceptionClass.IsException(type))
+      return null;
+
+    switch (member.Name) {
+      case "message": {
+        if (this._initializerErrors is not { } errors || !errors.Initializer.DerivesFrom(type))
+          return new IrSome(new IrFieldLoad(receiver, IrExceptionClass.Message));
+
+        var none = new IrNone(IrType.Optional(IrType.String));
+        if (ReferenceEquals(type, errors.Initializer))
+          return none;
+
+        var value = this.Once(receiver, "exception");
+        return new IrConditional(new IrTypeTest(value, IrType.Object(errors.Initializer)), none, new IrSome(new IrFieldLoad(value, IrExceptionClass.Message)));
+      }
+      case "cause": {
+        var cause = this.Once(new IrFieldLoad(receiver, IrExceptionClass.InnerException), "cause");
+        return new IrConditional(new IrIsNull(cause), new IrNone(IrType.Optional(cause.Type)), new IrSome(cause));
+      }
+      default:
+        return null;
+    }
+  }
 
   #endregion
 

@@ -16,6 +16,12 @@ namespace Polypiler.Core.Frontends.PowerBasic.Lowering;
 internal static class PbHelpers {
 
   public const string Source = """
+    ' A string the program builds, no longer than n bytes: past it is error 15, "String too long" (#3985)
+    FUNCTION PlyLimit$(BYVAL s AS STRING, BYVAL n AS LONG)
+      IF LEN(s) > n THEN PlyError 15
+      PlyLimit$ = s
+    END FUNCTION
+
     FUNCTION PlyLeft$(BYVAL s AS STRING, BYVAL n AS LONG)
       IF n >= LEN(s) THEN
         PlyLeft$ = s

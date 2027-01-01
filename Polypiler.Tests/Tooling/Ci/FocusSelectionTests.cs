@@ -40,16 +40,97 @@ public sealed class FocusSelectionTests {
 
   private static string[] Fqn(params string[] names) => [.. names.Select(name => "FullyQualifiedName~" + name)];
 
-  /// <summary>Test design 1: a source project selects its test folder in each test project, by its path or by its last name.</summary>
+  /// <summary>Test design 1: a source project selects its test folder in each test project, by its path or by its last name; a frontend also every backend folder.</summary>
   [Test]
   public void SourceProject_SelectsItsTestFolders_AndTheStructuralTerms() {
     using var tree = Tree();
     var result = Select(tree, "Polypiler.Core.Frontends.Kotlin/Lowering/KotlinLowerer.cs");
-    Assert.That(result.Terms, Is.EqualTo(Fqn("Polypiler.Tests.Frontends.Kotlin.", "Polypiler.Tests.Acceptance.Kotlin.", "Polypiler.Tests.Architecture.")));
-    Assert.That(result.Filter, Is.EqualTo("(FullyQualifiedName~Polypiler.Tests.Frontends.Kotlin.|FullyQualifiedName~Polypiler.Tests.Acceptance.Kotlin.|FullyQualifiedName~Polypiler.Tests.Architecture.)" + Tail));
+    Assert.That(result.Terms, Is.EqualTo(Fqn("Polypiler.Tests.Frontends.Kotlin.", "Polypiler.Tests.Acceptance.Kotlin.", "Polypiler.Tests.Backends.", "Polypiler.Tests.Architecture.")));
+    Assert.That(result.Filter, Is.EqualTo("(FullyQualifiedName~Polypiler.Tests.Frontends.Kotlin.|FullyQualifiedName~Polypiler.Tests.Acceptance.Kotlin.|FullyQualifiedName~Polypiler.Tests.Backends.|FullyQualifiedName~Polypiler.Tests.Architecture.)" + Tail));
     Assert.That(result.Notices, Is.Empty);
     Assert.That(() => TestFilter.Parse(result.Filter), Throws.Nothing);
     Assert.That(result.Filter, Does.Not.Contain("Slow"), "the slow tests of the area run");
+  }
+
+  /// <summary>A tree of the JavaScript frontend, whose tests live beside its own folder, the IR and a backend (#3641).</summary>
+  private static CiTree ImportTree() {
+    var tree = new CiTree();
+    tree.Write("tooling/ci/layers/core.yaml", FocusedCore)
+      .Write("Polypiler.Core.Frontends.JavaScript/Polypiler.Core.Frontends.JavaScript.csproj", "")
+      .Write("Polypiler.Core.IR/Polypiler.Core.IR.csproj", "")
+      .Write("Polypiler.Core.Backends.Rust/Polypiler.Core.Backends.Rust.csproj", "")
+      .Write("Polypiler.Tests/Polypiler.Tests.csproj", "")
+      .Write("Polypiler.Tests/Frontends/JavaScript/JavaScriptTests.cs", "using Polypiler.Core.Frontends.JavaScript;\n")
+      .Write("Polypiler.Tests/Objects/JavaScriptAccessorOverFieldTests.cs", "using System;\nusing Polypiler.Core.Frontends.JavaScript;\nusing Polypiler.Core.IR;\n")
+      .Write("Polypiler.Tests/Optional/JavaScriptOptionalTests.cs", "using static Polypiler.Core.Frontends.JavaScript.Inference.JsTypes;\n")
+      .Write("Polypiler.Tests/Collections/Aliased.cs", "using Js = Polypiler.Core.Frontends.JavaScript.JavaScriptFrontend;\n")
+      .Write("Polypiler.Tests/Objects/Deep/Nested.cs", "  using   Polypiler.Core.Frontends.JavaScript.Objects ;\n")
+      .Write("Polypiler.Tests/Frontends/Python/PythonTests.cs", "using Polypiler.Core.Frontends.JavaScriptish;\nnamespace X { class C { void M() { using var x = new System.IO.MemoryStream(); } } }\n")
+      .Write("Polypiler.Tests/Strings/Statement.cs", "class C { void M() { using (var y = new System.IO.MemoryStream()) { } } }\n// using Polypiler.Core.Frontends.JavaScript;\n")
+      .Write("Polypiler.Tests/IR/IrTests.cs", "using Polypiler.Core.IR;\n")
+      .Write("Polypiler.Tests/Integer/IntegerTests.cs", "using Polypiler.Core.IR;\n")
+      .Write("Polypiler.Tests/Backends/Rust/RustTests.cs", "using Polypiler.Core.Backends.Rust;\nusing Polypiler.Core.Frontends.JavaScript;\n")
+      .Write("Polypiler.Tests/Backends/Cpp/CppTests.cs", "")
+      .Write("Polypiler.Tests/RootTests.cs", "using Polypiler.Core.Frontends.JavaScript;\n")
+      .Write("Polypiler.Tests/obj/Generated.cs", "using Polypiler.Core.Frontends.JavaScript;\n")
+      .Write("Polypiler.Tests.Acceptance/Rust/RustLayerTests.cs", "using Polypiler.Core.Backends.Rust.Syntax;\n");
+    return tree;
+  }
+
+  /// <summary>
+  /// #3641, the #3448 case: a change of the JavaScript frontend selects every test folder that imports it, in any form, besides its own
+  /// folder and every backend folder; a lookalike namespace, a using statement, a comment, a root file and build output do not count.
+  /// </summary>
+  [Test]
+  public void Frontend_SelectsTheFoldersThatImportIt_AndEveryBackendFolder() {
+    using var tree = ImportTree();
+    var result = Select(tree, "Polypiler.Core.Frontends.JavaScript/Objects/Classes.cs");
+    Assert.That(result.Terms, Is.EqualTo(Fqn(
+      "Polypiler.Tests.Frontends.JavaScript.", "Polypiler.Tests.Collections.", "Polypiler.Tests.Objects.", "Polypiler.Tests.Optional.",
+      "Polypiler.Tests.Backends.", "Polypiler.Tests.Architecture.")));
+    Assert.That(() => TestFilter.Parse(result.Filter), Throws.Nothing);
+    Assert.That(result.Notices, Is.Empty);
+  }
+
+  /// <summary>#3641: the IR selects its own folder and every backend folder, not the many folders that import it.</summary>
+  [Test]
+  public void Ir_SelectsItsFolder_AndEveryBackendFolder_NotItsImporters() {
+    using var tree = ImportTree();
+    Assert.That(Select(tree, "Polypiler.Core.IR/Nodes/IrNode.cs").Terms, Is.EqualTo(Fqn("Polypiler.Tests.IR.", "Polypiler.Tests.Backends.", "Polypiler.Tests.Architecture.")));
+  }
+
+  /// <summary>
+  /// #4303, a train red in <c>be-vbs-in-place.feature</c> after a change of the IR: a frontend and the IR also select the features of
+  /// every language, which run what the backends emit; a backend and any other project do not.
+  /// </summary>
+  [TestCase("Polypiler.Core.IR/BlockValues/IrBlockValues.cs", true)]
+  [TestCase("Polypiler.Core.Frontends.JavaScript/Lowering.cs", true)]
+  [TestCase("Polypiler.Core.Backends.Rust/RustEmitter.cs", false)]
+  [TestCase("Polypiler.Tests/IR/IrTests.cs", false)]
+  public void FrontendAndIr_SelectTheLanguageFeatures(string path, bool selected) {
+    using var tree = ImportTree();
+    tree.Write("tests/features/lang/vbs/be-vbs-in-place.feature", "@Layer.core\nFeature: x\n");
+    var result = Select(tree, path);
+    Assert.That(result.Terms.Contains("FullyQualifiedName~Polypiler.Tests.Acceptance.Features.Lang."), Is.EqualTo(selected));
+    Assert.That(() => TestFilter.Parse(result.Filter), Throws.Nothing);
+  }
+
+  /// <summary>#3641: a backend selects its folders and the folders that import it, but not every backend folder.</summary>
+  [Test]
+  public void Backend_SelectsItsFoldersAndItsImporters_NotEveryBackendFolder() {
+    using var tree = ImportTree();
+    Assert.That(Select(tree, "Polypiler.Core.Backends.Rust/RustEmitter.cs").Terms,
+      Is.EqualTo(new[] { "FullyQualifiedName~Polypiler.Tests.Backends.Rust.", "FullyQualifiedName~Polypiler.Tests.Acceptance.Rust.", "TestCategory=Layer.rust", "FullyQualifiedName~Polypiler.Tests.Architecture." }));
+  }
+
+  /// <summary>#3641, boundary: without a backend folder in the unit tests a frontend selects no backend term.</summary>
+  [Test]
+  public void Frontend_WithoutABackendFolder_SelectsNoBackendTerm() {
+    using var tree = new CiTree();
+    tree.Write("tooling/ci/layers/core.yaml", FocusedCore)
+      .Write("Polypiler.Core.Frontends.Python/Polypiler.Core.Frontends.Python.csproj", "")
+      .Write("Polypiler.Tests/Frontends/Python/PythonTests.cs", "");
+    Assert.That(Select(tree, "Polypiler.Core.Frontends.Python/Parser.cs").Terms, Is.EqualTo(Fqn("Polypiler.Tests.Frontends.Python.", "Polypiler.Tests.Architecture.")));
   }
 
   /// <summary>Test design 2 and 5: a path of a layer selects its category when its toolchains are here.</summary>
@@ -145,7 +226,7 @@ public sealed class FocusSelectionTests {
   public void ManyPaths_GiveEachTermOnce() {
     using var tree = Tree();
     var result = Select(tree, "Polypiler.Core.Frontends.Kotlin/A.cs", "Polypiler.Core.Frontends.Kotlin/B.cs", " Polypiler.Core.Frontends.Kotlin/A.cs ", "", "Polypiler.Tests/Architecture/X.cs");
-    Assert.That(result.Terms, Is.EqualTo(Fqn("Polypiler.Tests.Frontends.Kotlin.", "Polypiler.Tests.Acceptance.Kotlin.", "Polypiler.Tests.Architecture.")));
+    Assert.That(result.Terms, Is.EqualTo(Fqn("Polypiler.Tests.Frontends.Kotlin.", "Polypiler.Tests.Acceptance.Kotlin.", "Polypiler.Tests.Backends.", "Polypiler.Tests.Architecture.")));
   }
 
   /// <summary>Test design 4: a term below the namespace of another one is left out, wherever it came from.</summary>
@@ -192,7 +273,7 @@ public sealed class FocusSelectionTests {
   public void NoAcceptanceProject_SelectsTheUnitTestsOnly() {
     using var tree = Tree();
     Directory.Delete(Path.Combine(tree.Root, "Polypiler.Tests.Acceptance"), true);
-    Assert.That(Select(tree, "Polypiler.Core.Frontends.Kotlin/A.cs").Terms, Is.EqualTo(Fqn("Polypiler.Tests.Frontends.Kotlin.", "Polypiler.Tests.Architecture.")));
+    Assert.That(Select(tree, "Polypiler.Core.Frontends.Kotlin/A.cs").Terms, Is.EqualTo(Fqn("Polypiler.Tests.Frontends.Kotlin.", "Polypiler.Tests.Backends.", "Polypiler.Tests.Architecture.")));
   }
 
   [Test]

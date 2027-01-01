@@ -121,7 +121,12 @@ internal sealed partial class KotlinLowerer {
   /// bounds and the step are evaluated once, before the loop, the loop variable is a <c>val</c> of
   /// every pass.
   /// </summary>
-  private void For(KFor loop, List<IrStmt> into) {
+  private void For(KFor loop, List<IrStmt> into) => this.Ordered(Operands(loop.Range), () => {
+    this.ForInOrder(loop, into);
+    return 0;
+  });
+
+  private void ForInOrder(KFor loop, List<IrStmt> into) {
     if (loop.Names.Count > 0) {
       this.DestructuringFor(loop, into);
       return;
@@ -138,14 +143,14 @@ internal sealed partial class KotlinLowerer {
     if (this.ForEach(loop, into))
       return;
 
-    var sequence = this.Expression(loop.Range, null);
+    var sequence = this.Value(this.Expression(loop.Range, null));
     if (this.IsProgression(sequence.Type)) {
       this.ProgressionFor(loop, sequence, into);
       return;
     }
 
     if (!sequence.Type.IsArray && !sequence.Type.IsString)
-      throw Refuse(KotlinFrontend.Control, loop.Range, $"a for loop over a {sequence.Type} is outside the imported subset");
+      throw Refuse(KotlinFrontend.Control, loop.Range, $"a for loop over {this.An(sequence)} is outside the imported subset");
 
     var source = this.Once(sequence, sequence.Type.IsString ? "text" : "array");
     this.Flush(into);
@@ -190,7 +195,7 @@ internal sealed partial class KotlinLowerer {
 
       var receiver = this.Expression(indexed.Receiver, null);
       if (!receiver.Type.IsArray && !receiver.Type.IsString && !receiver.Type.IsList)
-        throw Refuse(KotlinFrontend.Control, loop.Range, $"a for loop over withIndex() of a {receiver.Type} is outside the imported subset");
+        throw Refuse(KotlinFrontend.Control, loop.Range, $"a for loop over withIndex() of {this.An(receiver)} is outside the imported subset");
 
       // withIndex() iterates the object it was called on, whatever the body assigns to the name.
       var source = this.Copy(this.Value(receiver), "indexed");
@@ -239,6 +244,9 @@ internal sealed partial class KotlinLowerer {
   /// <summary>A range of a <c>for</c> loop: its first and last element or end, its step and direction, the end inclusive or not.</summary>
   private sealed record CountedRange(KExpression First, KExpression End, bool Inclusive, bool Down, KExpression? Step, KNode At);
 
+  /// <summary>The <c>size</c> <see cref="RangeOf"/> ends <c>indices</c> with, which of a string is its <c>length</c>.</summary>
+  private readonly HashSet<KNode> _indexEnds = new(ReferenceEqualityComparer.Instance);
+
   /// <summary>The range a <c>for</c> loop runs over, where it is one: <c>a..b</c>, <c>a..&lt;b</c>, <c>a until b</c>, <c>a downTo b</c>, each with a <c>step</c>, and <c>array.indices</c>.</summary>
   private CountedRange? RangeOf(KExpression range) {
     switch (range) {
@@ -250,8 +258,11 @@ internal sealed partial class KotlinLowerer {
         return new(binary.Left, binary.Right, false, false, null, binary);
       case KBinary { Operator: "downTo" } binary:
         return new(binary.Left, binary.Right, true, true, null, binary);
-      case KMember { Name: "indices", Receiver: var receiver } member:
-        return new(new KInteger(0, false, false) { At = member.At }, new KMember(receiver, "size", false) { At = member.At }, false, false, null, member);
+      case KMember { Name: "indices", Receiver: var receiver } member: {
+        var size = new KMember(receiver, "size", false) { At = member.At };
+        this._indexEnds.Add(size);
+        return new(new KInteger(0, false, false) { At = member.At }, size, false, false, null, member);
+      }
       default:
         return null;
     }
@@ -261,7 +272,7 @@ internal sealed partial class KotlinLowerer {
     var first = this.Expression(range.First, null);
     var end = this.Expression(range.End, null);
     var type = this.IsChar(first) && this.IsChar(end) ? IrType.U16 : Arithmetic(first.Type, end.Type)
-      ?? throw Refuse(KotlinFrontend.Control, range.At, $"a range from a {first.Type} to a {end.Type} is outside the imported subset");
+      ?? throw Refuse(KotlinFrontend.Control, range.At, $"a range from {this.An(first)} to {this.An(end)} is outside the imported subset");
     if (type.IsFloat)
       throw Refuse(KotlinFrontend.Control, range.At, "a for loop over a range of floating-point numbers is outside the imported subset: Kotlin has no such progression");
 
@@ -272,8 +283,8 @@ internal sealed partial class KotlinLowerer {
       (first, end, type) = (new IrConvert(IrType.I32, first), new IrConvert(IrType.I32, end), IrType.I32);
     }
 
-    var start = this.Once(this.Coerce(first, type, range.First), "first");
-    var last = this.Once(this.Coerce(end, type, range.End), range.Inclusive ? "last" : "end");
+    var start = this.Once(Widen(first, type), "first");
+    var last = this.Once(Widen(end, type), range.Inclusive ? "last" : "end");
     IrExpr? step = null;
     if (range.Step is { } stepExpression) {
       var stepType = type.IsSigned ? (type == IrType.I64 ? IrType.I64 : IrType.I32) : type == IrType.U64 ? IrType.I64 : IrType.I32;
@@ -494,7 +505,7 @@ internal sealed partial class KotlinLowerer {
     }
 
     if (condition is KWhenIs typed)
-      return this.TypeTest(subject, typed.Type, typed.Negated, typed);
+      return this.DomTypeTest(subject, typed.Type, typed.Negated, typed) ?? this.TypeTest(subject, typed.Type, typed.Negated, typed);
 
     return this.Operator(subject, "==", this.Expression(condition, subject.Type), condition);
   }
@@ -507,7 +518,7 @@ internal sealed partial class KotlinLowerer {
   private IrExpr Contains(KExpression range, IrExpr value, KNode at) {
     if (this.RangeOf(range) is not { Step: null } bounds) {
       if (this.RangeOf(range) is not null)
-        return this.ProgressionContains(this.ProgressionValue((KBinary)range), value, at);
+        return this.ProgressionContains(this.ProgressionValue((KBinary)range), value, at, true);
 
       var container = this.Value(this.Expression(range, null));
       if (container.Type.IsCollection)

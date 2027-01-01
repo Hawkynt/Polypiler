@@ -365,7 +365,9 @@ public static class GoPrinter {
           }
 
           this.Write("range ");
+          this._inClause = true;
           this.Expression(range.Over);
+          this._inClause = false;
           this.Write(" ");
           this.Block(range.Body);
           break;
@@ -428,6 +430,7 @@ public static class GoPrinter {
     /// <summary>The clause of <c>if</c>, <c>for</c> and <c>switch</c> as <c>go/printer</c>'s <c>controlClause</c> writes it, with the blank before the brace.</summary>
     private void ControlClause(bool isFor, GoStmt? init, GoExpr? condition, GoStmt? post) {
       this.Write(" ");
+      this._inClause = true;
       var blank = false;
       if (init is null && post is null) {
         if (condition is not null) {
@@ -454,8 +457,25 @@ public static class GoPrinter {
         }
       }
 
+      this._inClause = false;
       if (blank)
         this.Write(" ");
+    }
+
+    /// <summary>
+    /// Whether what is written stands in the clause of <c>if</c>, <c>for</c> or <c>switch</c> with no bracket around it
+    /// there: Go reads a brace behind a type name as the block then (the Go specification, "Composite literals").
+    /// </summary>
+    private bool _inClause;
+
+    /// <summary>Writes what stands between two brackets, where the clause around them says nothing.</summary>
+    private void Enclosed(string open, Action inside, string close) {
+      var outer = this._inClause;
+      this._inClause = false;
+      this.Write(open);
+      inside();
+      this.Write(close);
+      this._inClause = outer;
     }
 
     #endregion
@@ -498,18 +518,14 @@ public static class GoPrinter {
           this.Expression(pair.Value);
           break;
         case GoStar star when UnaryPrecedence < precedence:
-          this.Write("(*");
-          this.Expression(star.Operand);
-          this.Write(")");
+          this.Enclosed("(", () => this.Expression(star), ")");
           break;
         case GoStar star:
           this.Write("*");
           this.Expression(star.Operand);
           break;
         case GoUnary unary when UnaryPrecedence < precedence:
-          this.Write("(");
-          this.Expression(unary);
-          this.Write(")");
+          this.Enclosed("(", () => this.Expression(unary), ")");
           break;
         case GoUnary unary:
           this.Write(unary.Op);
@@ -522,8 +538,7 @@ public static class GoPrinter {
         case GoFuncLit literal:
           this.Write("func");
           this.Signature(literal.Signature);
-          this.Write(" ");
-          this.Block(literal.Body);
+          this.Enclosed(" ", () => this.Block(literal.Body), "");
           break;
         case GoSelector selector:
           this.Expr1(selector.Target, HighestPrecedence, depth);
@@ -531,9 +546,7 @@ public static class GoPrinter {
           break;
         case GoIndex index:
           this.Expr1(index.Target, HighestPrecedence, 1);
-          this.Write("[");
-          this.Expr0(index.Index, depth + 1);
-          this.Write("]");
+          this.Enclosed("[", () => this.Expr0(index.Index, depth + 1), "]");
           break;
         case GoInstance instance:
           this.Expression(instance.Target);
@@ -594,9 +607,7 @@ public static class GoPrinter {
     private void Binary(GoBinary binary, int precedence1, int cutoff, int depth) {
       var precedence = Precedence(binary.Op);
       if (precedence < precedence1) {
-        this.Write("(");
-        this.Expr0(binary, ReduceDepth(depth));
-        this.Write(")");
+        this.Enclosed("(", () => this.Expr0(binary, ReduceDepth(depth)), ")");
         return;
       }
 
@@ -608,7 +619,11 @@ public static class GoPrinter {
 
     private void Slice(GoSliceExpr slice, int depth) {
       this.Expr1(slice.Target, HighestPrecedence, 1);
-      this.Write("[");
+      this.Enclosed("[", () => this.Bounds(slice, depth), "]");
+    }
+
+    /// <summary>The bounds between the brackets of a slice expression.</summary>
+    private void Bounds(GoSliceExpr slice, int depth) {
       GoExpr?[] indices = slice.Max is null ? [slice.Low, slice.High] : [slice.Low, slice.High, slice.Max];
       var blanks = depth <= 1 && indices.Count(index => index is not null) > 1 && indices.Any(index => index is GoBinary);
       for (var position = 0; position < indices.Length; ++position) {
@@ -624,8 +639,6 @@ public static class GoPrinter {
         if (indices[position] is { } index)
           this.Expr0(index, depth + 1);
       }
-
-      this.Write("]");
     }
 
     private void Call(GoCall call, int depth) {
@@ -640,15 +653,16 @@ public static class GoPrinter {
         this.Expr1(call.Callee, HighestPrecedence, depth);
       }
 
-      this.Write("(");
-      this.List(call.Arguments, depth);
-      if (call.Spread)
-        this.Write("...");
-
-      this.Write(")");
+      this.Enclosed("(", () => this.List(call.Arguments, depth), call.Spread ? "...)" : ")");
     }
 
     private void Composite(GoComposite composite, int depth) {
+      // go/parser takes no literal of these types in a clause (its parsePrimaryExpr).
+      var isAmbiguous = this._inClause && composite.LiteralType is (GoIdent or GoSelector or GoIndex or GoInstance);
+      this.Enclosed(isAmbiguous ? "(" : "", () => this.Literal(composite, depth), isAmbiguous ? ")" : "");
+    }
+
+    private void Literal(GoComposite composite, int depth) {
       if (composite.LiteralType is { } type)
         this.Expr1(type, HighestPrecedence, depth);
 

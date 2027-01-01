@@ -18,6 +18,9 @@ internal sealed partial class FunctionCollector {
 
   private readonly List<ClassModel> _classes = [];
 
+  /// <summary>Whether something in the file may see the name an error gives itself (<see cref="ErrorNameObserved"/>).</summary>
+  private bool _errorNameObserved;
+
   /// <summary>The classes of the file, in source order.</summary>
   public IReadOnlyList<ClassModel> Classes => [.. this._classes, .. this.EnumObjects.Select(named => named.Record).OfType<ClassModel>()];
 
@@ -124,7 +127,10 @@ internal sealed partial class FunctionCollector {
 
   /// <summary>An ECMAScript 2015 class: its constructor, methods, accessors, fields and static fields.</summary>
   private void Class(ClassDeclaration declaration, Node statement, bool isPublic) {
-    var owner = new ClassModel(declaration.Id!.Name, declaration) { IsPublic = isPublic, IsHelper = declaration.Location.Start.Line < this.EntryLine };
+    // The name of a class the source writes stands behind the keyword; a class made for a table of tuples starts with its name.
+    var owner = new ClassModel(declaration.Id!.Name, declaration) {
+      IsPublic = isPublic, IsHelper = declaration.Location.Start.Line < this.EntryLine, IsMade = declaration.Id.Start == declaration.Start
+    };
     this._classes.Add(owner);
     this.ClassStatements.Add(statement);
     if (declaration.SuperClass is Identifier { Name: var inherited })
@@ -379,8 +385,33 @@ internal sealed partial class FunctionCollector {
       }
     }
 
+    foreach (var statement in program.Body.Where(statement => !this.ClassStatements.Contains(statement)))
+      this.HandedOn(statement);
+
     this.Hierarchy();
     this.Specialise();
+  }
+
+  /// <summary>
+  /// Notes the classes a statement of the top level hands to other code, or gives a member in a way that declares none: any use
+  /// of <c>C.prototype</c>, <c>C</c> as an argument or under another name, and a store into a property of it. A local of the
+  /// name of a class counts as well, which errs on the safe side.
+  /// </summary>
+  private void HandedOn(Node node) {
+    IEnumerable<Node?> handed = node switch {
+      MemberExpression { Computed: false, Object: var owner, Property: Identifier { Name: "prototype" } } => [owner],
+      CallExpression call => call.Arguments,
+      VariableDeclarator declarator => [declarator.Init],
+      AssignmentExpression { Left: MemberExpression target } assignment => [target.Object, assignment.Right],
+      AssignmentExpression assignment => [assignment.Right],
+      _ => []
+    };
+    foreach (var identifier in handed.OfType<Identifier>())
+      if (this.ClassNamed(identifier.Name) is { } owner)
+        owner.IsHandedOn = true;
+
+    foreach (var child in node.ChildNodes)
+      this.HandedOn(child);
   }
 
   /// <summary>
@@ -463,12 +494,18 @@ internal sealed partial class FunctionCollector {
   /// </summary>
   private void Hierarchy() {
     foreach (var owner in this._classes.Where(owner => owner.BaseName is not null)) {
-      owner.Base = this.ClassNamed(owner.BaseName!) ?? (owner.BaseName == "Error" ? this.Errors?.Error : null);
+      owner.Base = this.ClassNamed(owner.BaseName!) ?? this.Errors?.ByName.GetValueOrDefault(owner.BaseName!);
       if (owner.Base is null)
         owner.Problem ??= $"extends {owner.BaseName}, which is no class of the file";
       else if (owner.Base.Lineage.Contains(owner))
         (owner.Problem, owner.Base) = (owner.Problem ?? "a class that extends itself", null);
     }
+
+    // The name an error gives itself is a field where the file stores and may see it (#3703): a class over a native error
+    // holds the name of that one's prototype, "Error" or "TypeError", from its constructor on, and the stores of this.name and e.name write it.
+    foreach (var owner in this._classes.Where(owner => owner.Base is { IsLibrary: true } && owner.Constructor is not null && this._errorNameObserved))
+      owner.Fields.Insert(0, new ClassField("name", new Variable(ClassModel.IrName("name"), owner.Declaration, false),
+        new StringLiteral(owner.Base!.Name, $"'{owner.Base.Name}'") { Range = owner.Declaration.Range, Location = owner.Declaration.Location }));
 
     // this.key = … of a key the class itself has a setter of is the setter, no field (#1368).
     foreach (var owner in this._classes)
@@ -556,5 +593,84 @@ internal sealed partial class FunctionCollector {
       || member is not ("name" or "length" or "prototype") && !owner.Statics.ContainsKey(member) && !owner.Members.Any(declared => declared.IsStatic && declared.Key == member);
 
   private ClassModel? ClassNamed(string name) => this._classes.FirstOrDefault(owner => owner.Name == name);
+
+
+  /// <summary>
+  /// Whether the file stores the name of an error, <c>x.name = '…'</c>, and something may see it (#3703): a read of a
+  /// property name of anything but <c>this</c>, or the text of a caught error - <c>String(e)</c>, <c>e.toString()</c>, a
+  /// template hole or a concatenation of a catch binding - and, where a name is not the class's own, a throw no
+  /// <c>try</c> of its function catches, which may leave the module uncaught. Where none does, the store changes
+  /// nothing that can be seen, and it is dropped; a class that names itself is named so by every backend.
+  /// </summary>
+  private static bool ErrorNameObserved(Program program) {
+    var nodes = new List<Node>();
+    void Gather(Node node) {
+      nodes.Add(node);
+      foreach (var child in node.ChildNodes)
+        Gather(child);
+    }
+
+    Gather(program);
+    // The classes over Error, by the names they extend.
+    var bases = nodes.OfType<IClass>().Where(type => type.Id is not null && type.SuperClass is Identifier).ToDictionary(type => type.Id!.Name, type => ((Identifier)type.SuperClass!).Name, System.StringComparer.Ordinal);
+    var errors = new HashSet<string>(System.StringComparer.Ordinal);
+    while (bases.Keys.FirstOrDefault(name => !errors.Contains(name) && (bases[name] is "Error" or "RangeError" or "TypeError" || errors.Contains(bases[name]))) is { } found)
+      errors.Add(found);
+
+    nodes.Clear();
+    var renamed = false;
+    var stores = false;
+    void Walk(Node node, string? owner) {
+      nodes.Add(node);
+      if (node is AssignmentExpression { Left: MemberExpression { Computed: false, Property: Identifier { Name: "name" } } stored } store
+          && (stored.Object is not ThisExpression || owner is not null && errors.Contains(owner))) {
+        stores = true;
+        renamed |= stored.Object is not ThisExpression || store.Right is not StringLiteral { Value: var literal } || literal != owner;
+      }
+
+      var inner = node is IClass type ? type.Id?.Name : owner;
+      foreach (var child in node.ChildNodes)
+        Walk(child, inner);
+    }
+
+    Walk(program, null);
+    if (!stores)
+      return false;
+
+    var stored = nodes.OfType<AssignmentExpression>().Select(assignment => assignment.Left).ToHashSet();
+    var caught = nodes.OfType<CatchClause>().Select(clause => clause.Param).OfType<Identifier>().Select(binding => binding.Name).ToHashSet();
+    bool Caught(Node node) => node is Identifier { Name: var name } && caught.Contains(name);
+    return nodes.Any(node => node switch {
+      MemberExpression { Computed: false, Property: Identifier { Name: "name" }, Object: not ThisExpression } read => !stored.Contains(read),
+      ThrowStatement thrown => renamed && !Handled(program, thrown),
+      CallExpression { Callee: Identifier { Name: "String" }, Arguments: [var argument] } => Caught(argument),
+      CallExpression { Callee: MemberExpression { Computed: false, Property: Identifier { Name: "toString" }, Object: var target } } => Caught(target),
+      TemplateLiteral template => template.Expressions.Any(Caught),
+      BinaryExpression { Operator: Operator.Addition } joined => Caught(joined.Left) || Caught(joined.Right),
+      _ => false
+    });
+  }
+
+  /// <summary>Whether a try of the function a throw stands in catches it: the throw is in the block of a try with a catch.</summary>
+  private static bool Handled(Node within, ThrowStatement thrown) {
+    bool Inside(Node node, bool handled) {
+      if (ReferenceEquals(node, thrown))
+        return handled;
+
+      if (node is IFunction && !ReferenceEquals(node, within))
+        handled = false;
+
+      foreach (var child in node.ChildNodes) {
+        if (thrown.Range.Start < child.Range.Start || thrown.Range.End > child.Range.End)
+          continue;
+
+        return Inside(child, handled || node is TryStatement { Handler: not null } attempt && ReferenceEquals(child, attempt.Block));
+      }
+
+      return false;
+    }
+
+    return Inside(within, false);
+  }
 
 }

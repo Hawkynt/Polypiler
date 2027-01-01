@@ -94,7 +94,7 @@ internal sealed partial class Lowering {
     or '\u2028' or '\u2029' or '\u202F' or '\u205F' or '\u3000' or '\uFEFF';
 
   /// <summary>The code units <see cref="IsSpace"/> takes, for the function of the module, which tests them one by one.</summary>
-  private static readonly (int Low, int High)[] Spaces = [(9, 13), (32, 32), (0xA0, 0xA0), (0x1680, 0x1680), (0x2000, 0x200A), (0x2028, 0x2029), (0x202F, 0x202F), (0x205F, 0x205F), (0x3000, 0x3000), (0xFEFF, 0xFEFF)];
+  internal static readonly (int Low, int High)[] Spaces = [(9, 13), (32, 32), (0xA0, 0xA0), (0x1680, 0x1680), (0x2000, 0x200A), (0x2028, 0x2029), (0x202F, 0x202F), (0x205F, 0x205F), (0x3000, 0x3000), (0xFEFF, 0xFEFF)];
 
   /// <summary>
   /// <c>BigInt</c> of a text that is no literal: a call of the function of the module that parses it as <see cref="BigIntOf"/> does,
