@@ -43,6 +43,12 @@ public sealed record RuleTarget(bool RemainderFromQuotient) {
   public Func<IrExpr, bool>? Native { get; init; }
 
   /// <summary>
+  /// Whether an element of a constant table is cheaper than a switch that only chooses a constant, which the
+  /// optimization O0630 asks; not where the compiler of the target makes that table itself.
+  /// </summary>
+  public bool ValueTables { get; init; }
+
+  /// <summary>
   /// The target whose capability set is what the backend's legalization leaves as it is and its check
   /// accepts: an operation is native when legalizing a function that only computes it keeps that function
   /// unchanged and the check accepts the result, and missing when legalizing replaces it, by a library

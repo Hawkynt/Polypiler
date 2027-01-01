@@ -508,6 +508,13 @@ public sealed partial class TranslateCommand : ICliCommand {
   };
 
   /// <summary>
+  /// The targets a table of constants is cheaper for than a switch (O0630): their compilers keep the jumps.
+  /// Those of C++ and Rust make the table themselves, in Go both take the same time, and no other target
+  /// was measured.
+  /// </summary>
+  private static readonly HashSet<string> _valueTables = ["csharp", "javascript", "python"];
+
+  /// <summary>
   /// Runs the pass pipeline on an imported module with the options of the command line; with
   /// <c>--explain-opt</c> every rule application is written to the error stream as a note.
   /// </summary>
@@ -526,7 +533,7 @@ public sealed partial class TranslateCommand : ICliCommand {
       Level = LevelOf(options)!.Value,
       Disabled = disabled,
       // Without a backend the rules see the neutral target, which no target's capabilities narrow.
-      Target = backend is null ? RuleTarget.Neutral : backend.Target with { Native = CapabilityQuery(backend, options).Native },
+      Target = backend is null ? RuleTarget.Neutral : backend.Target with { Native = CapabilityQuery(backend, options).Native, ValueTables = _valueTables.Contains(backend.Name) },
       Contract = ContractOf(options),
       Prover = new Polypiler.Core.Verification.Proofs.SmtRecognitionProver(),
       // A function a rule changed is checked again (#157); a module the frontend left invalid is the backend's to refuse, not a rule's fault.
