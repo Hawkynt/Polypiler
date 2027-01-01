@@ -184,6 +184,8 @@ virtual/override/base dispatch,
 `--object-model moose` (`use Moose;` / `use Moose::Role;`,
 Perl 5.8+),
 or `--object-model inside-out` (blessed opaque scalar references with lexically encapsulated private field hashes that external code cannot access);
+a parameter passed `ref`, `out` or `in` is a reference to a scalar, `_next($data, \$pos)`, `$$pos`
+([storage references](../reference/storage-references.md), #3042), a reference to an element of a list refused;
 unsupported constructs are refused with `PLY1750`–`PLY1783`.
 An `f64` expression of integers converted to an integer or compared is computed with Perl's integers under `use integer`,
 as are the `f64` variables only such expressions write and,

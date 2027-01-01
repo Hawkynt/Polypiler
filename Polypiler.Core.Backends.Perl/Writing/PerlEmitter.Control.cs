@@ -62,6 +62,11 @@ public static partial class PerlEmitter {
             .Append(this.CopyIfStruct(globalAssign.Global.Type, this.EmitExpr(globalAssign.Value))).Append(";\n");
           break;
 
+        case IrRefStore refStore:
+          text.Append(pad).Append('$').Append(this.LocalName(refStore.Reference)).Append(" = ")
+            .Append(this.CopyIfStruct(refStore.Reference.Type, this.EmitExpr(refStore.Value))).Append(";\n");
+          break;
+
         case IrStore store:
           this.EmitStoreStatement(store, text, indent);
           break;
@@ -341,7 +346,8 @@ public static partial class PerlEmitter {
       };
       if (stepDelta is null)
         return false;
-      if (IsLocalModified(@for.Body, iv))
+      // perl reads the bounds of a range once.
+      if (IrTree.Nodes(cmp.Right).OfType<IrLocalRef>().Select(read => read.Local).Append(iv).Any(local => IsLocalModified(@for.Body, local)))
         return false;
 
       var pad = Indent(indent);
@@ -405,6 +411,10 @@ public static partial class PerlEmitter {
       for (var i = 1; i < body.Statements.Count; ++i)
         if (IrTree.Nodes(body.Statements[i]).OfType<IrLocalRef>().Any(r => r.Local == iv))
           return false;
+      // The variable of perl's loop is the element itself: a write of it would be one of the array.
+      if (IsLocalModified(body, first.Local))
+        return false;
+
       elemLocal = first.Local;
       return true;
     }
@@ -656,6 +666,9 @@ public static partial class PerlEmitter {
     }
 
     private static bool IsLocalModified(IrBlock block, IrLocal local) {
+      if (IsPassed(block, local))
+        return true;
+
       foreach (var stmt in AllStatements(block)) {
         if (stmt is IrAssign a && a.Local == local)
           return true;
