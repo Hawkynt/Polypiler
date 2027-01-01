@@ -7,7 +7,8 @@ namespace Polypiler.Core.Backends.Cpp;
 /// <summary>
 /// The variables that only look into a row of an array of arrays (#4075): <c>t = r[1]; t[0] ^= k</c>. C++ makes one a
 /// reference to the row, <c>auto&amp; t = r[1]</c>, which is no second name to count, also where it is passed to a function
-/// that only looks into it (<see cref="CppLookingParameters"/>). The row has to stay where it is for as
+/// that only looks into it (<see cref="CppLookingParameters"/>). The container of a field or a global has such names as
+/// well (#4780), <c>const auto&amp; sizes = this-&gt;key_sizes</c>, so that the place alone owns it. The row has to stay where it is for as
 /// long as the variable lives: nothing behind the declaration, and nothing called there, gives a place on the way to
 /// the row another value, changes the length of a list on it or takes the row out for good (<see cref="CppTakenRows"/>).
 /// </summary>
@@ -35,7 +36,7 @@ internal sealed class CppRowReferences {
     }
   }
 
-  /// <summary>The row a variable is a reference to, or <see langword="null"/>.</summary>
+  /// <summary>The row, the field or the global a variable is a reference to, or <see langword="null"/>.</summary>
   /// <param name="function">The function.</param>
   /// <param name="local">The variable.</param>
   public IrExpr? Of(string function, IrLocal local) => this._rows.GetValueOrDefault((function, local));
@@ -65,7 +66,7 @@ internal sealed class CppRowReferences {
 
   private static IEnumerable<(IrLocal Local, IrExpr Load, IrBlock Behind)> Of(IrBlock block, IReadOnlySet<IrLocal> captured, CppCalledWrites writes, CppLookingParameters looking) {
     for (var index = 0; index < block.Statements.Count; ++index)
-      if (block.Statements[index] is IrDeclare { Local: var local, Initializer: { } load } && CppForm.IsContainer(local.Type) && IsRow(load)) {
+      if (block.Statements[index] is IrDeclare { Local: var local, Initializer: { } load } && CppForm.IsContainer(local.Type) && (IsRow(load) || load is IrFieldLoad or IrGlobalRef)) {
         var rest = new IrBlock([.. block.Statements.Skip(index + 1)]);
         var given = new HashSet<IrLocal>([.. CppLookingParameters.Given(rest), .. captured]);
         if (!given.Contains(local) && looking.OnlyLooks(rest, local) && Stays(load, given, writes.Of(rest.Statements)))
@@ -75,14 +76,17 @@ internal sealed class CppRowReferences {
 
   private static bool IsRow(IrExpr expression) => expression is IrArrayLoad { Array.Type.IsArray: true } or IrCollection { Op: IrCollectionOp.ListGet };
 
-  /// <summary>Whether the way to a row is one of rows, fields, globals and variables, none of which is given another value.</summary>
-  /// <param name="place">The row, or what it is in.</param>
+  /// <summary>
+  /// Whether the way to a row is one of rows, fields, globals and variables, none of which is given another value. What is
+  /// volatile may be given one by another thread, and is read where the source reads it.
+  /// </summary>
+  /// <param name="place">The row, the field or the global, or what it is in.</param>
   /// <param name="given">The variables that are, or that a closure may give one.</param>
   /// <param name="written">Everything else that is.</param>
   public static bool Stays(IrExpr place, IReadOnlySet<IrLocal> given, CppWritten written) => place switch {
     IrLocalRef { Local: var local } => !given.Contains(local),
-    IrGlobalRef { Global: var global } => !written.Globals.Contains(global),
-    IrFieldLoad { Target.Type.IsObject: true } load => !written.Fields.Contains(load.Field) && Stays(load.Target, given, written),
+    IrGlobalRef { Global: var global } => !global.IsVolatile && !written.Globals.Contains(global),
+    IrFieldLoad { Target.Type.IsObject: true } load => !load.Field.IsVolatile && !written.Fields.Contains(load.Field) && Stays(load.Target, given, written),
     _ when CppForm.IsContainer(place.Type) && IsRow(place) && IrTree.Operands(place)[0] is var holder
       => !written.Elements.Contains(place.Type) && !written.Containers.Contains(holder.Type) && !written.Grown.Contains(holder.Type) && Stays(holder, given, written),
     _ => false
