@@ -54,7 +54,9 @@ both as one precomputed module.
 Legalization binds what a module needs: `LibraryLegalization` walks every expression - the global
 initializers included - and asks the backend's rewrite whether the profile writes it; where it does
 not, the node becomes the call of its helper, and the helper, what it calls and the tables it reads are
-copied into the module under names nothing else has (`IrModule.Implementations`). `IntegerLibrary`
+copied into the module under names nothing else has (`IrModule.Implementations`). A global whose
+initializer changes is a new one; where a class has it as a static field, `IrStaticFields.Rebound`
+declares the classes with static fields, and what names them, anew (#4713). `IntegerLibrary`
 says once, for every backend, which helper computes an integer or bit operation for its width and
 signedness: a helper of 32 bits serves the narrow types with the width as an argument, one of 64 bits
 works on `ulong`. The backends only decide where they need it - the C# rows carry `WithLibrary`, the
