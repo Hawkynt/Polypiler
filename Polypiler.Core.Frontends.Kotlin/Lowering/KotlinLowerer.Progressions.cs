@@ -86,7 +86,7 @@ internal sealed partial class KotlinLowerer {
     if (binary.Operator == "step") {
       var progression = this.Expression(binary.Left, null);
       if (this.ProgressionElement(progression.Type) is not { } stepped)
-        throw Refuse(KotlinFrontend.Type, binary.Left, $"a progression of a {Spelled(progression.Type)} is outside the imported subset: an IntProgression and a LongProgression are in it");
+        throw Refuse(KotlinFrontend.Type, binary.Left, $"a progression of {this.An(progression)} is outside the imported subset: an IntProgression and a LongProgression are in it");
 
       var step = this.Coerce(this.Expression(binary.Right, stepped), stepped, binary.Right);
       return new IrCall(this.SteppedHelper(binary, stepped), progression.Type, [progression, step]);
@@ -97,7 +97,7 @@ internal sealed partial class KotlinLowerer {
     var element = first.Type == IrType.I64 || end.Type == IrType.I64 ? IrType.I64 : IrType.I32;
     bool Fits(IrExpr side) => (side.Type == IrType.I32 || side.Type == element) && !this.IsChar(side);
     if (!Fits(first) || !Fits(end))
-      throw Refuse(KotlinFrontend.Type, binary, $"a range from a {Spelled(first.Type)} to a {Spelled(end.Type)} as a value is outside the imported subset: an IntRange and a LongRange are in it");
+      throw Refuse(KotlinFrontend.Type, binary, $"a range from {this.An(first)} to {this.An(end)} as a value is outside the imported subset: an IntRange and a LongRange are in it");
 
     first = Widen(first, element);
     end = Widen(end, element);
@@ -213,7 +213,7 @@ internal sealed partial class KotlinLowerer {
       element = Widen(element, IrType.I64);
 
     if (element.Type != of || this.IsChar(element))
-      throw Refuse(KotlinFrontend.Type, at, $"an in test of a {Spelled(element.Type)} in an {(of == IrType.I64 ? "LongProgression" : "IntProgression")} is outside the imported subset");
+      throw Refuse(KotlinFrontend.Type, at, $"an in test of {this.An(element)} in an {(of == IrType.I64 ? "LongProgression" : "IntProgression")} is outside the imported subset");
 
     var wide = of == IrType.I64 ? IrType.U64 : IrType.I64;
     var helper = this.Helper(ProgressionKey(of, "progression contains"), IrType.Bool, [new IrLocal("progression", progression.Type), new IrLocal("value", of)], parameters => {

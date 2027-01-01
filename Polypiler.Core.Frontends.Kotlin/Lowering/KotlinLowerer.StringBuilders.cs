@@ -86,7 +86,7 @@ internal sealed partial class KotlinLowerer {
         if (this.IsStringBuilder(value.Type))
           return this.NewStringBuilder(this.TextOf(value), call);
 
-        throw Refuse(KotlinFrontend.Function, call, $"StringBuilder of a {Spelled(value.Type)} is outside the imported subset: it takes a capacity or a text");
+        throw Refuse(KotlinFrontend.Function, call, $"StringBuilder of {this.An(value)} is outside the imported subset: it takes a capacity or a text");
       }
       default:
         throw Refuse(KotlinFrontend.Function, call, "StringBuilder takes a capacity, a text or nothing");

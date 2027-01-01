@@ -333,7 +333,7 @@ internal sealed partial class KotlinLowerer {
   /// <summary>The class or interface a type test or a cast names.</summary>
   private IrType TestedType(KTypeRef type) {
     var tested = this.TypeOf(type with { Nullable = false });
-    return tested.IsObject ? tested : throw Refuse(KotlinFrontend.Type, type, $"a type test or a cast to {tested} is outside the imported subset: it tests classes and interfaces");
+    return tested.IsObject ? tested : throw Refuse(KotlinFrontend.Type, type, $"a type test or a cast to {this.An(tested)} is outside the imported subset: it tests classes and interfaces");
   }
 
   /// <summary><c>x is T</c> and <c>x !is T</c>: false for <c>null</c>, unless the type is nullable.</summary>
@@ -344,7 +344,7 @@ internal sealed partial class KotlinLowerer {
       var held = this.Once(value, "tested");
       test = new IrConditional(new IrIsNone(held), new IrConst(IrType.Bool, type.Nullable ? 1 : 0), new IrTypeTest(new IrUnwrap(held), target));
     } else {
-      test = value.Type.IsObject ? new IrTypeTest(value, target) : throw Refuse(KotlinFrontend.Type, at, $"a type test of a {value.Type} is outside the imported subset");
+      test = value.Type.IsObject ? new IrTypeTest(value, target) : throw Refuse(KotlinFrontend.Type, at, $"a type test of {this.An(value)} is outside the imported subset");
     }
 
     return negated ? new IrUnary(IrUnaryOp.LogicalNot, test) : test;
@@ -368,7 +368,7 @@ internal sealed partial class KotlinLowerer {
     var target = this.TestedType(cast.Type);
     var value = this.Expression(cast.Value, null);
     if (!value.Type.IsObject && !(value.Type.IsOptional && value.Type.Underlying!.IsObject))
-      throw Refuse(KotlinFrontend.Type, cast, $"a cast of a {value.Type} is outside the imported subset");
+      throw Refuse(KotlinFrontend.Type, cast, $"a cast of {this.An(value)} is outside the imported subset");
 
     if (!cast.Safe && !cast.Type.Nullable)
       return new IrCast(target, this.Value(value));
