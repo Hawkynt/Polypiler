@@ -38,6 +38,10 @@ internal sealed class JvmWorkerFailure(string message) : Exception(message);
 /// The options of the JVM are those of the start, for every request: a test that needs those of a
 /// <c>java</c> of its own, a larger stack (<c>-Xss64m</c>) or the second compiler, starts its workers with them (#3692).
 /// </para>
+/// <para>
+/// A worker started with the jar of the Kotlin compiler (<see cref="StartKotlinc"/>, #3799) runs nothing but that compiler, whose
+/// classes stay loaded: each request is a <c>K2JVMCompiler</c> of its own, called as its <c>main</c> calls it, without the exit.
+/// </para>
 /// </summary>
 internal sealed class JvmWorker : IDisposable {
 
@@ -67,6 +71,12 @@ internal sealed class JvmWorker : IDisposable {
         Locale display = Locale.getDefault(Locale.Category.DISPLAY);
         Locale format = Locale.getDefault(Locale.Category.FORMAT);
         TimeZone zone = TimeZone.getDefault();
+        if (args.length > 0) {
+          kotlinc = new URLClassLoader(new URL[] { Path.of(args[0]).toUri().toURL() }, ClassLoader.getPlatformClassLoader());
+          // A jar without these ends the worker before its first answer.
+          kotlincMain = kotlinc.loadClass("org.jetbrains.kotlin.cli.common.CLICompiler").getMethod("doMainNoExit", kotlinc.loadClass("org.jetbrains.kotlin.cli.common.CLICompiler"), String[].class);
+          kotlincSetup = kotlinc.loadClass("org.jetbrains.kotlin.cli.jvm.compiler.CompatKt").getMethod("setupIdeaStandaloneExecution");
+        }
         answer(answers, 0, new byte[0], new byte[0]);
         while (true) {
           String type;
@@ -90,7 +100,7 @@ internal sealed class JvmWorker : IDisposable {
             System.setOut(outputText);
             System.setErr(errorText);
             System.setProperty("java.class.path", classpath);
-            Thread main = new Thread(() -> exit[0] = run(type, classpath, parameters, errorText), "main");
+            Thread main = new Thread(() -> exit[0] = kotlinc == null ? run(type, classpath, parameters, errorText) : compile(type, parameters, errorText), "main");
             main.start();
             main.join();
             System.setOut(out);
@@ -105,6 +115,28 @@ internal sealed class JvmWorker : IDisposable {
           errorText.flush();
           answer(answers, exit[0], output.toByteArray(), errors.toByteArray());
         }
+      }
+
+      /** The classes of the Kotlin compiler and of the libraries its manifest names, or null in a worker that runs harnesses. */
+      private static ClassLoader kotlinc;
+      private static Method kotlincMain;
+      private static Method kotlincSetup;
+
+      /** What CLICompiler.doMain does of a new compiler, with its exit code as the result instead of the end of the process. */
+      private static int compile(String type, String[] parameters, PrintStream errors) {
+        try {
+          Thread.currentThread().setContextClassLoader(kotlinc);
+          System.setProperty("java.awt.headless", "true");
+          System.setProperty("kotlin.colors.enabled", "true");
+          kotlincSetup.invoke(null);
+          Object exit = kotlincMain.invoke(null, kotlinc.loadClass(type).getConstructor().newInstance(), parameters);
+          return (Integer)exit.getClass().getMethod("getCode").invoke(exit);
+        } catch (InvocationTargetException problem) {
+          problem.getCause().printStackTrace(errors);
+        } catch (Throwable problem) {
+          problem.printStackTrace(errors);
+        }
+        return 1;
       }
 
       private static int run(String type, String classpath, String[] parameters, PrintStream errors) {
@@ -177,6 +209,9 @@ internal sealed class JvmWorker : IDisposable {
     this._errorReader.Start();
   }
 
+  /// <summary>The process of the worker.</summary>
+  public int ProcessId => this._process.Id;
+
   /// <summary>Whether the worker takes another request.</summary>
   public bool IsAlive => !this._isStopped && !this._process.HasExited;
 
@@ -229,10 +264,23 @@ internal sealed class JvmWorker : IDisposable {
   /// <param name="timeout">How long a request may take; five minutes when not given.</param>
   /// <param name="options">The options of the JVM; <see cref="DefaultOptions"/> when not given.</param>
   /// <exception cref="JvmWorkerFailure">There is no such <c>java</c>, or it has no compiler.</exception>
-  public static JvmWorker Start(string? java = null, TimeSpan? timeout = null, IReadOnlyList<string>? options = null) {
-    java ??= FindTool("java");
+  public static JvmWorker Start(string? java = null, TimeSpan? timeout = null, IReadOnlyList<string>? options = null)
+    => Start(java ?? FindTool("java"), timeout, options ?? DefaultOptions, null, []);
+
+  /// <summary>Starts a worker that runs the Kotlin compiler in process (#3799); its requests are those of <see cref="CompileKotlin"/>.</summary>
+  /// <param name="java">The <c>java</c> to start.</param>
+  /// <param name="compiler">The <c>kotlin-compiler.jar</c> of the distribution, beside the libraries it takes its class path from.</param>
+  /// <param name="directory">The working directory, which the compiler resolves the paths of its arguments against.</param>
+  /// <param name="timeout">How long a request may take.</param>
+  /// <param name="options">The options of the JVM.</param>
+  /// <exception cref="JvmWorkerFailure">There is no such <c>java</c>, or it does not start.</exception>
+  public static JvmWorker StartKotlinc(string java, string compiler, string directory, TimeSpan timeout, IReadOnlyList<string> options)
+    => Start(java, timeout, options, directory, [compiler]);
+
+  private static JvmWorker Start(string java, TimeSpan? timeout, IReadOnlyList<string> options, string? directory, IReadOnlyList<string> arguments) {
     var classes = _classes.GetOrAdd(java, key => new(() => Compile(key))).Value;
-    var start = new ProcessStartInfo(java, [.. options ?? DefaultOptions, "-cp", classes, "JvmWorker"]) {
+    var start = new ProcessStartInfo(java, [.. options, "-cp", classes, "JvmWorker", .. arguments]) {
+      WorkingDirectory = directory ?? "",
       RedirectStandardInput = true,
       RedirectStandardOutput = true,
       RedirectStandardError = true,
@@ -321,6 +369,12 @@ internal sealed class JvmWorker : IDisposable {
   /// <returns>The exit code, 0 where <c>main</c> returned and 1 where it threw, and both outputs.</returns>
   /// <exception cref="JvmWorkerFailure">The worker ended, answered outside of the protocol or not in time; it is stopped.</exception>
   public JvmRun Execute(string mainClass, string classPath, IReadOnlyList<string> arguments) => this.Send(mainClass, classPath, [], arguments);
+
+  /// <summary>Runs the Kotlin compiler of a worker <see cref="StartKotlinc"/> started.</summary>
+  /// <param name="arguments">The arguments of <c>kotlinc</c>.</param>
+  /// <returns>The exit code of the compiler and what it wrote.</returns>
+  /// <exception cref="JvmWorkerFailure">The worker ended, answered outside of the protocol or not in time; it is stopped.</exception>
+  public JvmRun CompileKotlin(IReadOnlyList<string> arguments) => this.Send("org.jetbrains.kotlin.cli.jvm.K2JVMCompiler", "", [], arguments);
 
   private JvmRun Send(string mainClass, string classPath, IReadOnlyList<string> javac, IReadOnlyList<string> arguments) {
     if (!this.IsAlive)

@@ -58,8 +58,8 @@ public sealed record ProjectFile(string Name, IReadOnlyList<string> References) 
 
   /// <summary>
   /// Reads every project file below a directory. The <see cref="SkippedDirectories"/>, directories
-  /// whose name starts with a dot, the fixture tree <c>tests/fixtures</c> and the harness sources of
-  /// <c>tests/support</c> are not searched: what lies there is data, not a project of the repository. A directory that vanishes while the walk
+  /// whose name starts with a dot, the fixture tree <c>tests/fixtures</c>, the harness sources of
+  /// <c>tests/support</c> and the imported corpus <c>corpus/upstream</c> are not searched: what lies there is data, not a project of the repository. A directory that vanishes while the walk
   /// runs is passed over, so the verdict depends only on the projects that stay (#2180): one that is
   /// gone, and one whose listing is denied while it is being deleted - Windows answers "access denied"
   /// for a directory whose delete is pending, and no longer reports it as existing (#2306). A directory
@@ -76,7 +76,7 @@ public sealed record ProjectFile(string Name, IReadOnlyList<string> References) 
   /// <param name="entering">Called with each directory just before the walk lists it.</param>
   /// <param name="list">The project files and the subdirectories of a directory.</param>
   internal static IReadOnlyList<ProjectFile> Discover(string root, Action<string>? entering, Func<string, (string[] Files, string[] Children)> list) {
-    string[] outside = [Path.GetFullPath(Path.Combine(root, "tests", "fixtures")), Path.GetFullPath(Path.Combine(root, "tests", "support"))];
+    string[] outside = [Path.GetFullPath(Path.Combine(root, "tests", "fixtures")), Path.GetFullPath(Path.Combine(root, "tests", "support")), Path.GetFullPath(Path.Combine(root, "corpus", "upstream"))];
     var found = new List<ProjectFile>();
     var pending = new Stack<string>();
     pending.Push(Path.GetFullPath(root));
