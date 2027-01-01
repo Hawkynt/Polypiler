@@ -192,7 +192,12 @@ public static partial class RustEmitter {
     /// </summary>
     private bool WritesPlace(WrittenFields writes, string writer, IrFunction function, FieldPlace place)
       => writes.Held.TryGetValue(writer, out var held) && held.Contains(place.Field)
-        || this._making.Contains(function.Name) && IsSelf(function, place.Target) && writes.Made.TryGetValue(writer, out var made) && made.Contains(place.Field);
+        || this._making.Contains(function.Name) && IsSelf(function, place.Target) && this.MakesOne(writer, function) && writes.Made.TryGetValue(writer, out var made) && made.Contains(place.Field);
+
+    /// <summary>Whether two functions that run while an object is made may make the same one: fields of two classes may be equal, <c>SBOX3</c> of stream/tsc-4.js.</summary>
+    private bool MakesOne(string writer, IrFunction function)
+      => this._module.Functions.FirstOrDefault(other => other.Name == writer)?.Parameters.FirstOrDefault()?.Type.ClassType is not { } other
+        || function.Parameters[0].Type.ClassType is not { } own || own.DerivesFrom(other) || other.DerivesFrom(own);
 
     private static bool IsSelf(IrFunction function, IrExpr? target)
       => target is IrLocalRef { Local: var local } && ReferenceEquals(local, function.Parameters.FirstOrDefault());
