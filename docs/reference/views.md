@@ -56,8 +56,14 @@ as `IrTypeKind.Memory` and `IrTypeKind.ReadOnlyMemory`.
   module makes a value of, a step of a sequence any function; a constructor that fills its own object replaces
   nothing. The array of a view that is an argument is held for the call, `lent_array`, where the call itself replaces
   it. A view a call returns of a field, a global or an element that is replaced while the view is in scope is refused
-  with `PLY1450`, as the caller does not know which array it is. A `Memory<T>` in a field does not hold its array
-  (#3894).
+  with `PLY1450`, as the caller does not know which array it is.
+- **Memories in C++.** A memory may outlive what its array was in, so it is no `std::span` but `PlyMemory<T>`, or
+  `PlyMemory<const T>`: the first element, the length and a `std::shared_ptr` to the array (#3894). An array a memory
+  is made of is held by a `std::shared_ptr`; a slice and a memory of a memory share the same one, and a function may
+  return a memory of an array it made. A span of a memory is a `std::span`, for which the memory is what an array is
+  for any other view. A memory that ends where it is made, `a.AsMemory(1).ToArray()`, is a `std::span` as well, and one
+  of a constant table shares nothing. A caller gives a memory a `std::shared_ptr` of a vector, which it then shares,
+  or a vector or a `std::span`, which the caller has to keep.
 - **Endian access.** `LoadLittle`, `LoadBig`, `StoreLittle` and `StoreBig` take a view of bytes
   wherever they take a `u8[]`. On a view, a value outside it traps with `ArgumentOutOfRange`, as
   `BinaryPrimitives` on a span throws.

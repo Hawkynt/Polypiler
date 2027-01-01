@@ -61,7 +61,7 @@ public static partial class GoEmitter {
 
     /// <summary>Whether Go writes a class: one of the module that derives from nothing but such classes and exceptions of the library.</summary>
     private static bool IsClass(IrTypeDeclaration declaration)
-      => declaration is IrClassType { IsLibrary: false, Builtin: null } type && (type.Base is null || IsLibraryException(type.Base) || IsClass(type.Base));
+      => declaration is IrClassType { IsLibrary: false } type && (type.Base is null || IsLibraryException(type.Base) || IsClass(type.Base));
 
     /// <summary>The topmost class of the module a class derives from, or itself: what an exception of the library is to it, an <c>error</c>, is no struct to embed.</summary>
     private static IrClassType RootOf(IrClassType type) => type.Lineage.Last(ancestor => !IrExceptionClass.IsLibrary(ancestor));
@@ -71,8 +71,6 @@ public static partial class GoEmitter {
 
     /// <summary>Whether a class is one of fields alone that nothing derives from, whose fields are all exported.</summary>
     private bool IsBare(IrTypeDeclaration declaration) => IsPlainClass(declaration) && !this._bases.Contains(declaration);
-
-    private static bool IsExported(string name, IrVisibility visibility) => visibility == IrVisibility.Public && !name.StartsWith('_');
 
     /// <summary>Finds the classes to write and their members.</summary>
     private void FindClasses(IrModule module) {
@@ -425,7 +423,7 @@ public static partial class GoEmitter {
     /// <summary>A call of a generated function on a reference, which is made the first time it is needed.</summary>
     private GoCall ReferenceHelper(string wanted, IrTypeDeclaration from, IrTypeDeclaration to, Func<GoExpr, IReadOnlyList<GoStmt>> body, GoExpr argument) {
       if (!this._references.TryGetValue((wanted, from, to), out var name)) {
-        GoExpr Reference(IrTypeDeclaration type) => type is IrInterfaceType ? Name(this._types[type]) : IrExceptionClass.IsLibrary((IrClassType)type) ? Name("error") : new GoStar(Name(this._types[type]));
+        GoExpr Reference(IrTypeDeclaration type) => type is IrInterfaceType ? Name(this._types[type]) : IsRoot(ReferenceTo(type)) ? Name("any") : IrExceptionClass.IsLibrary((IrClassType)type) ? Name("error") : new GoStar(Name(this._types[type]));
         name = this.TakeHelper(wanted);
         this._references[(wanted, from, to)] = name;
         this._generated.Add(new GoFuncDecl(name, new GoFuncType([new GoField(["o"], Reference(from))], [new GoField([], Reference(to))]), new GoBlock(body(Name("o")))) { IsHelper = true });

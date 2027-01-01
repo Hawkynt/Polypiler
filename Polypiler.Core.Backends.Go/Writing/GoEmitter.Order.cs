@@ -51,7 +51,7 @@ public static partial class GoEmitter {
       var table = IrEffectQuery.Of(this._module);
       var own = this.EffectsOfNode(expression, table);
       return expression is IrBlockValue or IrLambda or IrThrowExpression ? new(own, false)
-        : IrTree.Operands(expression).Aggregate(new Doing(own, expression is IrArrayLoad || !own.MayTrap || (withLists && expression is IrCollection { Op: IrCollectionOp.ListGet })), (doing, operand) => doing.With(this.DoingOf(operand, withoutCalls, withLists)));
+        : IrTree.Operands(expression).Aggregate(new Doing(own, (expression is IrArrayLoad load && !this.IsMissing(load.Array)) || !own.MayTrap || (withLists && expression is IrCollection { Op: IrCollectionOp.ListGet })), (doing, operand) => doing.With(this.DoingOf(operand, withoutCalls, withLists)));
     }
 
     /// <summary>Whether Go writes an expression as the call of a function of the package and nothing behind it: a string may come as a pointer that is read behind the call.</summary>

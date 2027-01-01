@@ -62,7 +62,7 @@ public sealed class JvmWordMethodsTests {
     var target = JvmProfile.Parse(profile);
     var module = Script(Hash);
     var words = Same(module);
-    Assert.That(Copies(words), Is.EquivalentTo(new[] { "absorb$word", "rotl$word" }));
+    Assert.That(Copies(words), Is.EquivalentTo(new[] { "absorb$word", "hash$word", "rotl$word" }));
     Assert.That(Of(words, IrType.U64), Is.SupersetOf(new[] { "absorb$word.m", "rotl$word", "rotl$word.v" }));
     Assert.That(Nodes(words, "absorb$word").Any(node => node.Type.IsBigInt), Is.False);
 
@@ -87,6 +87,7 @@ public sealed class JvmWordMethodsTests {
   /// <summary>Test design 3 to 9: which methods have a copy, and that each keeps the values and exceptions of the interpreter.</summary>
   [TestCase(Step + Run, "", Mixed, "step$word", TestName = "AMethod_CalledOnItsOwnObject")]
   [TestCase(Step, "", "const mixer = new Mixer(); return mixer.step(BigInt(n)).toString() + mixer.count;", "", TestName = "AMethod_CalledOnAnotherObject")]
+  [TestCase(Step, "", "const mixer = new Mixer(); return mixer.step(BigInt(n) & M).toString() + mixer.count;", "step$word", TestName = "AMethod_CalledOnAnObjectTheCallerMade")]
   [TestCase(Step + Run, "class Other extends Mixer { constructor() { super(); } /** @param {bigint} v @returns {bigint} */ step(v) { return v + 1n; } }", "const mixer = new Mixer(), other = new Other(); return mixer.run(n).toString() + other.run(n) + mixer.count + other.count;", "", TestName = "AMethod_ThatIsOverridden")]
   [TestCase(Step + Run, "class Other extends Mixer { constructor() { super(); } /** @param {bigint} v @returns {bigint} */ step(v) { let word = super.step(v & M); word = word ^ 3n; return word & M; } /** @param {number} n @returns {bigint} */ twice(n) { return this.step(BigInt(n) & M); } }", "const mixer = new Other(); return mixer.run(n).toString() + mixer.twice(n) + mixer.count;", "", TestName = "AMethod_ThatCallsTheOneItOverrides")]
   [TestCase("/** @param {bigint} v @returns {bigint} */ static mix(v) { let word = v; word = (word ^ (word >> 9n)) * 5n & M; return word; }", "", "return Mixer.mix(BigInt(n) & M).toString();", "mix$word", TestName = "AStaticMethod")]

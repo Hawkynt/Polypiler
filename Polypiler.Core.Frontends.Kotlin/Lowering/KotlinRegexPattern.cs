@@ -59,16 +59,27 @@ internal sealed class KotlinRegexPattern {
     return (upper, lower);
   });
 
+  /// <summary>
+  /// Where a value of <c>Regex.escape</c> stands in the canonical pattern (#3761): a character the canonical form,
+  /// which escapes every character it matches, never writes itself.
+  /// </summary>
+  public const char Hole = '\uE000';
+
   private readonly string _pattern;
+  private readonly IReadOnlySet<int> _holes;
   private readonly bool _unicodeCase;
   private int _at;
   private bool _ignoreCase;
 
-  private KotlinRegexPattern(string pattern, bool ignoreCase) {
+  private KotlinRegexPattern(string pattern, bool ignoreCase, IReadOnlySet<int> holes) {
     this._pattern = pattern;
+    this._holes = holes;
     this._ignoreCase = ignoreCase;
     this._unicodeCase = ignoreCase;
   }
+
+  /// <summary>The number of holes the translation took as literal text, each a <see cref="Hole"/> in the canonical pattern.</summary>
+  public int Holes { get; private set; }
 
   /// <summary>The number of capturing groups of the pattern.</summary>
   public int Groups { get; private set; }
@@ -82,10 +93,15 @@ internal sealed class KotlinRegexPattern {
   /// <summary>Translates a pattern.</summary>
   /// <param name="pattern">The pattern as <c>java.util.regex.Pattern</c> reads it.</param>
   /// <param name="ignoreCase">Whether <c>RegexOption.IGNORE_CASE</c> is given.</param>
+  /// <param name="holes">
+  /// The positions in <paramref name="pattern"/> of the values of <c>Regex.escape</c>, one character each, which
+  /// the program supplies when it runs; where one stands as an atom it becomes a <see cref="Hole"/> and counts in
+  /// <see cref="Holes"/>; one read as anything else does not count.
+  /// </param>
   /// <returns>The translation.</returns>
   /// <exception cref="ArgumentException">The pattern is outside the subset or no pattern of Java's; the message names what.</exception>
-  public static KotlinRegexPattern Translate(string pattern, bool ignoreCase) {
-    var translation = new KotlinRegexPattern(pattern, ignoreCase);
+  public static KotlinRegexPattern Translate(string pattern, bool ignoreCase, IReadOnlySet<int>? holes = null) {
+    var translation = new KotlinRegexPattern(pattern, ignoreCase, holes ?? new HashSet<int>());
     translation.Canonical = translation.Alternatives();
     if (translation._at < pattern.Length)
       throw new ArgumentException("a ')' without its '('");
@@ -110,9 +126,13 @@ internal sealed class KotlinRegexPattern {
   private string Sequence() {
     var written = new StringBuilder();
     while (!this.AtEnd && this.Peek() is not ('|' or ')')) {
-      var (atom, repeatable) = this.Atom();
+      var hole = this._holes.Contains(this._at);
+      var (atom, repeatable) = hole ? this.Escaped() : this.Atom();
       written.Append(atom);
       var quantifier = this.Quantifier();
+      if (quantifier.Length > 0 && hole)
+        throw new ArgumentException("a quantifier after Regex.escape");
+
       if (quantifier.Length > 0 && !repeatable)
         throw new ArgumentException("a quantifier with nothing to repeat");
 
@@ -191,6 +211,19 @@ internal sealed class KotlinRegexPattern {
 
         return (this.Literal(unit), true);
     }
+  }
+
+  /// <summary>
+  /// A value of <c>Regex.escape</c>: <c>\Q…\E</c>, which matches its text and nothing else, as one sequence; under
+  /// a folded case its letters would fold too, which the program's text, unknown here, cannot be translated for.
+  /// </summary>
+  private (string Atom, bool Repeatable) Escaped() {
+    if (this._ignoreCase)
+      throw new ArgumentException("Regex.escape where case is ignored");
+
+    ++this._at;
+    ++this.Holes;
+    return (Hole.ToString(), true);
   }
 
   /// <summary>Java's <c>$</c>: the end, or before a final line terminator, not between <c>\r</c> and <c>\n</c>.</summary>

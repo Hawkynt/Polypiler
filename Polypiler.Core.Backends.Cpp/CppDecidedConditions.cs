@@ -35,6 +35,17 @@ internal static class CppDecidedConditions {
   private static bool Same<T>(IReadOnlyList<T> left, IReadOnlyList<T> right) where T : class
     => left.Count == right.Count && left.Zip(right).All(pair => ReferenceEquals(pair.First, pair.Second));
 
+  /// <summary>The variables a statement brings into being, those of its blocks aside.</summary>
+  /// <param name="statement">The statement.</param>
+  public static IEnumerable<IrLocal> Declared(IrStmt statement) => statement switch {
+    IrDeclare declaration => [declaration.Local],
+    IrForEachCollection loop => new[] { loop.Element, loop.Value }.OfType<IrLocal>(),
+    IrForEachSequence loop => [loop.Element],
+    IrUsing scope => [scope.Resource],
+    IrTry attempt => attempt.Catches.Select(clause => clause.Local).OfType<IrLocal>(),
+    _ => []
+  };
+
   /// <summary>One function.</summary>
   /// <param name="function">The function.</param>
   private sealed class Walk(IrFunction function) {
@@ -48,15 +59,6 @@ internal static class CppDecidedConditions {
       IrLambda lambda => lambda.Body,
       IrBlockValue value => value.Body,
       _ => null
-    };
-
-    private static IEnumerable<IrLocal> Declared(IrStmt statement) => statement switch {
-      IrDeclare declaration => [declaration.Local],
-      IrForEachCollection loop => new[] { loop.Element, loop.Value }.OfType<IrLocal>(),
-      IrForEachSequence loop => [loop.Element],
-      IrUsing scope => [scope.Resource],
-      IrTry attempt => attempt.Catches.Select(clause => clause.Local).OfType<IrLocal>(),
-      _ => []
     };
 
     /// <summary>A block without the conditions that are constants; the block itself where it has none.</summary>
@@ -74,7 +76,15 @@ internal static class CppDecidedConditions {
       switch (statement) {
         case IrIf conditional when written[0] is IrConst condition:
           return (condition.Value != 0 ? conditional.Then : conditional.Else) is { } taken ? this.Spliced(this.Block(taken)) : [];
+        // What the test does besides goes in front of the branch it takes.
+        case IrIf conditional when written[0] is IrBinary test && CppWideRanges.Answer(test) is { } answer:
+          var effects = new[] { test.Left, test.Right }.Where(operand => !IrPurity.IsPure(operand)).Select(operand => new IrExprStmt(operand) { Origins = statement.Origins });
+          return [.. effects, .. (answer ? conditional.Then : conditional.Else) is { } reached ? this.Spliced(this.Block(reached)) : []];
         case IrWhile or IrFor when written[0] is IrConst { Value: 0 }:
+          return [];
+        // What a decided choice leaves of it, x = x !== undefined ? x : 0, does nothing; a volatile store releases.
+        case IrAssign assign when written[0] is IrLocalRef { Local: var kept } && kept == assign.Local:
+        case IrGlobalAssign store when written[0] is IrGlobalRef { Global: { IsVolatile: false } held } && held == store.Global:
           return [];
       }
 

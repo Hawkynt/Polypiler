@@ -26,6 +26,9 @@ The steps run in this order, and the first error ends the run:
 2. **Hashes.** The SHA-256 of every output the manifest lists is computed again. A file that is missing
    or differs from the recorded hash is `PLY0054`: the artefact on disk is not the one that was
    generated, and nothing is built or run. Files the manifest does not list are ignored.
+   Then the SHA-256 of every input it lists that is still where the manifest says: one that changed since
+   the translation is `PLY0054` too. A generated directory travels without its sources, so an input that
+   is not there says nothing.
 3. **Vectors.** The vector file is one of the oracle framework (`*.vectors.json`, schema 1). One that
    does not exist is `PLY0004`, one that is not a vector file `PLY0017`. No vector file anywhere, one
    without vectors, and one whose values Polypiler produced (`generatedBy: polypiler`, or a file inside

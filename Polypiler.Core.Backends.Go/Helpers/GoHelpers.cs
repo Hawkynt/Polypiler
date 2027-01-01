@@ -103,14 +103,16 @@ internal static partial class GoHelpers {
   public static IReadOnlyList<GoDecl> Declarations(string name)
     => _parsed.GetOrAdd(name, key => [.. GoSyntaxReader.ReadDeclarations(Text(key)).Select(declaration => declaration with { IsHelper = true })]);
 
-  /// <summary>The name of the helper a declaration belongs to: its own, of a method the one of its type; <see langword="null"/> for a declaration that is neither a function nor a type.</summary>
+  /// <summary>The name of the helper a declaration belongs to: its own, of a method the one of its type; <see langword="null"/> for any other declaration.</summary>
   /// <param name="declaration">The declaration.</param>
   /// <returns>The name.</returns>
   public static string? Owner(GoDecl declaration) => declaration switch {
     GoFuncDecl { Receiver.FieldType: GoStar { Operand: GoInstance { Target: GoIdent type } } } => type.Name,
     GoFuncDecl { Receiver.FieldType: GoIdent type } => type.Name,
+    GoFuncDecl { Receiver.FieldType: GoStar { Operand: GoIdent type } } => type.Name,
     GoFuncDecl function => function.Name,
     GoTypeDecl type => type.Name,
+    GoVarDecl variable => variable.Spec.Names[0],
     _ => null
   };
 
@@ -128,7 +130,7 @@ internal static partial class GoHelpers {
   /// <summary>The Go text of a helper, or <see langword="null"/> when none has the name.</summary>
   private static string? Find(string name) {
     ArgumentNullException.ThrowIfNull(name);
-    if (_text.TryGetValue(name, out var written) || _searches.TryGetValue(name, out written) || _numbers.TryGetValue(name, out written))
+    if (_text.TryGetValue(name, out var written) || _searches.TryGetValue(name, out written) || _numbers.TryGetValue(name, out written) || _regexes.TryGetValue(name, out written))
       return written;
 
     if (name == Sign)
@@ -191,10 +193,10 @@ internal static partial class GoHelpers {
     if (BigText(name) is { } big)
       return big;
 
-    if (MapText(name) is { } map)
+    if ((MapText(name) ?? SlotText(name) ?? HashMapText(name) ?? ValueMapText(name)) is { } map)
       return map;
 
-    if (HostText(name) is { } host)
+    if ((HostText(name) ?? FileText(name) ?? StreamText(name)) is { } host)
       return host;
 
     foreach (var type in Integers) {

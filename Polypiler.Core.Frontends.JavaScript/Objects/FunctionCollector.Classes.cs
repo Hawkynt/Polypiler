@@ -127,7 +127,10 @@ internal sealed partial class FunctionCollector {
 
   /// <summary>An ECMAScript 2015 class: its constructor, methods, accessors, fields and static fields.</summary>
   private void Class(ClassDeclaration declaration, Node statement, bool isPublic) {
-    var owner = new ClassModel(declaration.Id!.Name, declaration) { IsPublic = isPublic, IsHelper = declaration.Location.Start.Line < this.EntryLine };
+    // The name of a class the source writes stands behind the keyword; a class made for a table of tuples starts with its name.
+    var owner = new ClassModel(declaration.Id!.Name, declaration) {
+      IsPublic = isPublic, IsHelper = declaration.Location.Start.Line < this.EntryLine, IsMade = declaration.Id.Start == declaration.Start
+    };
     this._classes.Add(owner);
     this.ClassStatements.Add(statement);
     if (declaration.SuperClass is Identifier { Name: var inherited })
@@ -382,8 +385,33 @@ internal sealed partial class FunctionCollector {
       }
     }
 
+    foreach (var statement in program.Body.Where(statement => !this.ClassStatements.Contains(statement)))
+      this.HandedOn(statement);
+
     this.Hierarchy();
     this.Specialise();
+  }
+
+  /// <summary>
+  /// Notes the classes a statement of the top level hands to other code, or gives a member in a way that declares none: any use
+  /// of <c>C.prototype</c>, <c>C</c> as an argument or under another name, and a store into a property of it. A local of the
+  /// name of a class counts as well, which errs on the safe side.
+  /// </summary>
+  private void HandedOn(Node node) {
+    IEnumerable<Node?> handed = node switch {
+      MemberExpression { Computed: false, Object: var owner, Property: Identifier { Name: "prototype" } } => [owner],
+      CallExpression call => call.Arguments,
+      VariableDeclarator declarator => [declarator.Init],
+      AssignmentExpression { Left: MemberExpression target } assignment => [target.Object, assignment.Right],
+      AssignmentExpression assignment => [assignment.Right],
+      _ => []
+    };
+    foreach (var identifier in handed.OfType<Identifier>())
+      if (this.ClassNamed(identifier.Name) is { } owner)
+        owner.IsHandedOn = true;
+
+    foreach (var child in node.ChildNodes)
+      this.HandedOn(child);
   }
 
   /// <summary>

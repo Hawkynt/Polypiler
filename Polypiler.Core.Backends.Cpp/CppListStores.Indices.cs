@@ -1,0 +1,112 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Polypiler.Core.IR;
+
+namespace Polypiler.Core.Backends.Cpp;
+
+/// <summary>
+/// The elements that need no test of their index (#4522). The walk is the one that settles the writes to lists; it looks at arrays
+/// as well, whose length never changes, and changes nothing. C++ leaves the order of operands open, so that
+/// what an access tells holds from the next statement on, and what is known of a value with statements stays in it.
+/// </summary>
+internal sealed partial class CppListStores {
+
+  /// <summary>Takes the elements; <see langword="null"/> in a walk that settles writes.</summary>
+  private CppKnownIndices? _elements;
+
+  /// <summary>Finds the elements of a module whose index is known to be inside.</summary>
+  /// <param name="module">The module as it is written: the nodes asked about are the ones in it.</param>
+  public static CppKnownIndices Known(IrModule module) {
+    var stores = new CppListStores(module) { _elements = new() };
+    foreach (var function in module.Functions)
+      stores.Settle(function);
+    return stores._elements;
+  }
+
+  /// <summary>An index as the number it is, without the conversions that keep one below a length, and the number a constant is.</summary>
+  private IrExpr? NumberOf(IrExpr index, State state) {
+    if (CppLengthTerm.Constant(index) is { } constant)
+      return constant >= int.MinValue && constant <= int.MaxValue ? new IrConst(IrType.I32, (long)constant) : null;
+
+    return this.IndexOf(Bare(index), state) is { } made ? Bare(made) : null;
+  }
+
+  /// <summary>
+  /// A number without its conversions: to a type that holds it, one that traps, or one to at least as many bits and at least 32. The
+  /// last one keeps what is from 0 on and below a length, and makes a number that is no index of every other one; a byte
+  /// of -1 is the index 255 as one without a sign.
+  /// </summary>
+  /// <param name="number">The number.</param>
+  /// <param name="isExact">Whether it has to be the same number whatever it is.</param>
+  private static IrExpr Bare(IrExpr number, bool isExact = false) {
+    while (number is IrConvert { Operand: { Type: { IsInteger: true, IsEnum: false } from } operand, Type: { IsEnum: false } to } convert
+      && (to.Kind == IrTypeKind.F64 || (to.IsInteger && (convert.Contract == IrConversion.Trap || CppRangeWalk.Covers(to, from) || (!isExact && to.Bits >= int.Max(32, from.Bits))))))
+      number = operand;
+    return number;
+  }
+
+  /// <summary>The array, list or view whose length an expression is, <see langword="null"/> for any other one.</summary>
+  private Place? MeasuredBy(IrExpr length, State state) => Bare(length) switch {
+    IrArrayLength { Array: var array } => this.PlaceOf(array, state),
+    IrCollection { Op: IrCollectionOp.ListCount, Arguments: [var list] } => this.PlaceOf(list, state),
+    IrIntrinsic { Op: IrIntrinsicOp.ViewLength, Arguments: [var view] } => this.PlaceOf(view, state),
+    _ => null
+  };
+
+  /// <summary>The places whose length a number with a sign is not above: a length, one less a constant, the smaller of two numbers, or a variable that was given one of these.</summary>
+  private IEnumerable<Place> NotAbove(IrExpr number, State state) {
+    if (this.MeasuredBy(number, state) is { } measured)
+      return [measured];
+
+    // Any other number may be below zero, which a conversion to one without a sign makes a very large one.
+    return Bare(number, isExact: true) switch {
+      IrLocalRef { Local: var local } => state.NotAbove.Where(known => known.Number == local).Select(known => known.List),
+      IrBinary { Op: IrBinaryOp.Subtract, Type: { IsInteger: false } or { IsSigned: true } } less when CppLengthTerm.Constant(less.Right) is { } constant && constant >= 0 && this.MeasuredBy(less.Left, state) is { } from => [from],
+      IrIntrinsic { Op: IrIntrinsicOp.Min, Type: { IsInteger: false } or { IsSigned: true }, Arguments: [var first, var second] } => this.NotAbove(first, state).Concat(this.NotAbove(second, state)),
+      _ => []
+    };
+  }
+
+  /// <summary>Adds the index a comparison shows to be below a length; it is from 0 on as well where the comparison knows no sign.</summary>
+  private void LearnIndex(IrExpr condition, bool holds, State state) {
+    // A bound that writes the index compared the number before that.
+    if (Ordered(condition, holds) is not var (less, than) || !this.ChangesOf(than).IsNone || this.NumberOf(less, state) is not { } index)
+      return;
+
+    if (less.Type is not { IsInteger: true, IsSigned: false }) {
+      foreach (var place in this.NotAbove(than, state).ToList())
+        state.Inside.Add((place, index));
+    } else if (this.MeasuredBy(than, state) is { } place) {
+      state.Inside.Add((place, index));
+      state.Tested.Add((place, index));
+    }
+  }
+
+  /// <summary>Notes what is known of an element where it is read or written, and what the access itself tells.</summary>
+  /// <param name="container">The array or the list.</param>
+  /// <param name="index">The index.</param>
+  /// <param name="isLasting">Whether nothing in the access changes either.</param>
+  /// <param name="state">What is known there.</param>
+  private void Note(IrExpr container, IrExpr index, bool isLasting, State state) {
+    if (this.PlaceOf(container, state) is not { } place) {
+      this._elements!.Add(container, index, false, false, 0);
+      return;
+    }
+
+    var number = this.NumberOf(index, state);
+    var isInside = number is not null && (state.Tested.Contains((place, number)) || (number is IrConst { Value: >= 0 } && state.IsInside(place, number)));
+    var isBelow = number is not null && (state.IsInside(place, number) || (state.Made.TryGetValue(place, out var made) && this.TermOf(index, state) is { } term && state.Below.Contains((term, made))));
+    this._elements!.Add(container, index, isInside, isBelow, state.Least.GetValueOrDefault(place));
+    if (number is not null && isLasting)
+      state.Pending.Add((place, number));
+  }
+
+  /// <summary>What the accesses of a statement tell holds from here on.</summary>
+  private static void Pass(State state) {
+    state.Inside.UnionWith(state.Pending);
+    state.Tested.UnionWith(state.Pending);
+    state.Pending.Clear();
+  }
+
+}

@@ -70,8 +70,8 @@ public sealed class TranslateGoTests {
 
   [Test]
   public void AConstructOutsideTheSubset_IsRefusedWithTheCodeOfTheBackend() {
-    var source = this.Source("def first(n: int) -> int:\n    return next(iter(range(n)))\n", "calc.py");
-    var (exitCode, _, error) = Invoke("translate", source, "--from", "python", "--to", "go", "--output", this._out);
+    var source = this.Source("def steps(n: int):\n    yield n\n\ndef first(n: int) -> int:\n    return next(steps(n))\n", "calc.py");
+    var (exitCode, _, error) = Invoke("translate", source, "--from", "python", "--to", "go", "--profile", "go1.22", "--output", this._out);
     Assert.That(exitCode, Is.EqualTo((int)ExitCode.UnsupportedConstruct));
     Assert.That(error, Does.Contain("PLY2151"));
   }

@@ -17,17 +17,22 @@ public static class GoWordAppends {
   /// The oldest profile written so. <c>AppendUint32</c> is of Go 1.19, but a profile between two of
   /// <see cref="GoProfile.Names"/> writes what the older one does.
   /// </summary>
-  private const int Oldest = 21;
+  internal const int Oldest = 21;
 
   /// <summary>A function that gives the bytes of its parameter.</summary>
   /// <param name="Order">The byte order as <c>encoding/binary</c> names it.</param>
   /// <param name="Count">How many bytes.</param>
   /// <param name="Parameter">The type of the parameter.</param>
   /// <param name="IsPointer">Whether the result is a pointer to the slice.</param>
-  private sealed record Word(string Order, int Count, string Parameter, bool IsPointer) {
+  internal sealed record Word(string Order, int Count, string Parameter, bool IsPointer) {
 
     /// <summary>The type of the word.</summary>
     public string Type => "uint" + (8 * this.Count);
+
+    /// <summary>A slice with the bytes of a value behind it.</summary>
+    /// <param name="list">The slice.</param>
+    /// <param name="value">The value, of the type of the word.</param>
+    public GoCall AppendedTo(GoExpr list, GoExpr value) => new(new GoSelector(new GoSelector(new GoIdent("binary"), this.Order), "AppendUint" + (8 * this.Count)), [list, value]);
 
   }
 
@@ -60,18 +65,25 @@ public static class GoWordAppends {
     if (words.Count == 0)
       return tree;
 
-    var constants = tree.Declarations.OfType<GoConstDecl>().SelectMany(constant => constant.Spec.Names).Concat(_pure).Append("math").ToHashSet(StringComparer.Ordinal);
+    var constants = Constants(tree);
     return tree with { Declarations = [.. tree.Declarations.Select(declaration => declaration is GoFuncDecl function ? new Caller(words, constants, function, applied).Rewritten() : declaration)] };
   }
 
+  /// <summary>The names in a package that may stand in a constant: Go converts none to a type it does not fit.</summary>
+  /// <param name="tree">The package.</param>
+  internal static HashSet<string> Constants(GoFile tree) => tree.Declarations.OfType<GoConstDecl>().SelectMany(constant => constant.Spec.Names).Concat(_pure).Append("math").ToHashSet(StringComparer.Ordinal);
+
   /// <summary>The word a function gives the bytes of; <see langword="null"/> for any other function.</summary>
-  private static Word? Unpacked(GoFuncDecl function) {
+  /// <param name="function">The function.</param>
+  /// <param name="isArray">Whether it gives them as an array, <c>[4]uint8</c>, not as a slice.</param>
+  internal static Word? Unpacked(GoFuncDecl function, bool isArray = false) {
     if (function.Signature.Parameters is not [{ Names: [var name], FieldType: GoIdent { Name: var type } }] || !_widths.TryGetValue(type, out var width))
       return null;
 
     var (result, isPointer) = function.Body.Statements switch {
-      [GoReturn { Results: [var only] }] => Literal(only),
-      [GoAssign { Left: [GoIdent { Name: var written }], Op: "=", Right: [var masked] }, GoReturn { Results: [var only] }] when written == name && Literal(only) is { Bytes: { } bytes } literal && Keeps(masked, name, 8 * bytes.Elements.Count)
+      [GoReturn { Results: [var only] }] => Literal(only, isArray),
+      [GoAssign { Left: [GoIdent { Name: var written }], Op: "=" or "&=", Right: [var masked] } mask, GoReturn { Results: [var only] }] when written == name && Literal(only, isArray) is { Bytes: { } bytes } literal
+        && Keeps(mask.Op == "=" ? masked : new GoBinary(mask.Left[0], "&", masked), name, 8 * bytes.Elements.Count)
         => literal,
       _ => (null, false)
     };
@@ -85,10 +97,10 @@ public static class GoWordAppends {
       : null;
   }
 
-  /// <summary>The new slice of bytes an expression makes, and whether it gives a pointer to it.</summary>
-  private static (GoComposite? Bytes, bool IsPointer) Literal(GoExpr result) => result switch {
-    GoComposite { LiteralType: GoArrayType { Length: null, Element: GoIdent { Name: "uint8" } } } slice => (slice, false),
-    GoUnary { Op: "&", Operand: GoComposite operand } => (Literal(operand).Bytes, true),
+  /// <summary>The new slice or array of bytes an expression makes, and whether it gives a pointer to it.</summary>
+  private static (GoComposite? Bytes, bool IsPointer) Literal(GoExpr result, bool isArray) => result switch {
+    GoComposite { LiteralType: GoArrayType { Length: var length, Element: GoIdent { Name: "uint8" } } } bytes when (isArray ? length is GoInt { Value: var count } && count == bytes.Elements.Count : length is null) => (bytes, false),
+    GoUnary { Op: "&", Operand: GoComposite operand } when !isArray => (Literal(operand, false).Bytes, true),
     _ => (null, false)
   };
 
@@ -150,9 +162,8 @@ public static class GoWordAppends {
         if (word.Parameter != word.Type)
           read = new GoCall(new GoIdent(word.Type), [read]);
 
-        var append = new GoCall(new GoSelector(new GoSelector(new GoIdent("binary"), word.Order), "AppendUint" + (8 * word.Count)), [list, read]);
         output.RemoveRange(at + 1, count - 1);
-        output[at] = new GoAssign([list], "=", [append]) { Leading = moves && call.Leading != GoTrivia.None ? call.Leading : output[at].Leading };
+        output[at] = new GoAssign([list], "=", [word.AppendedTo(list, read)]) { Leading = moves && call.Leading != GoTrivia.None ? call.Leading : output[at].Leading };
         if (moves)
           output.RemoveAt(index);
         else

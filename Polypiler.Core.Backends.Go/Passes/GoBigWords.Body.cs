@@ -16,11 +16,8 @@ public static partial class GoBigWords {
 
     private readonly Calls _calls;
 
-    /// <summary>The function whose parameters are variables of their own from where it assigns them.</summary>
+    /// <summary>The function whose variables of any size are others from where it assigns them (<see cref="_own"/>).</summary>
     private readonly IrFunction _function;
-
-    /// <summary>The parameters by the variables that took their place.</summary>
-    private readonly Dictionary<IrLocal, IrLocal> _own = [];
 
     private readonly Dictionary<IrLocal, Place> _locals;
 
@@ -49,7 +46,7 @@ public static partial class GoBigWords {
       this.IsKept = isKept;
       this._calls = calls;
       var isOfAnySize = IrTree.Nodes(function.Body).Any(node => IsFollowed(node.Type)) || function.Parameters.Concat(function.Locals).Any(local => IsFollowed(local.Type));
-      this._function = isOfAnySize ? this.Split(function) : function;
+      this._function = isOfAnySize ? Split(function, this._own) : function;
       this._locals = this._function.Parameters.Concat(this._function.Locals).Where(local => !local.IsReference && IsFollowed(local.Type)).Distinct().ToDictionary(local => local, _ => new Place());
       this._result = new() { IsPinned = isFixed || !IsFollowed(function.ReturnType) };
       foreach (var parameter in function.Parameters.Where(_ => isFixed))
@@ -57,6 +54,8 @@ public static partial class GoBigWords {
 
       var writes = isOfAnySize ? IrBodies.Writes(this._function.Body) : [];
       this._masks = isOfAnySize ? [.. IrBodies.Statements(this._function.Body).OfType<IrDeclare>().Where(declaration => declaration is { Local.Type.Kind: IrTypeKind.U64, Initializer: IrConst { Value: -1 } } && !writes.ContainsKey(declaration.Local)).Select(declaration => declaration.Local)] : [];
+      if (isOfAnySize)
+        this.Look(writes);
       var blocks = isOfAnySize ? Blocks(this._function.Body).ToList() : [];
       if (isOfAnySize && IrReferences.Bound(this._function).Count == 0 && !IrTree.Nodes(this._function.Body).Any(node => node is IrBlockValue) && blocks.Distinct(ReferenceEqualityComparer.Instance).Count() == blocks.Count)
         this._facts = new(this._function, Budget);
@@ -68,40 +67,27 @@ public static partial class GoBigWords {
 
     public string Name { get; set; }
 
+    /// <summary>The method a copy is, of the class of the one it is made of; <see langword="null"/> for any other body.</summary>
+    public IrMethod? Method { get; set; }
+
+    /// <summary>Whether it is but a call of its copy.</summary>
+    public bool IsShort { get; init; }
+
+    /// <summary>Whether something else than the function it is a copy of calls it.</summary>
+    public bool IsShared { get; set; }
+
     public IEnumerable<Place> Places => this._locals.Values.Concat(this._made.Values).Append(this._result);
 
     /// <summary>Whether a parameter or the result is a word, or an array of such.</summary>
     public bool IsChanged => this._result.Root.IsWord || this.Function.Parameters.Any(this.IsWord);
 
+    /// <summary>Whether all parameters and the result that are of any size are words.</summary>
+    public bool IsOfWords => (this._result.Root.IsWord || !IsFollowed(this.Function.ReturnType)) && this.Function.Parameters.All(parameter => !IsFollowed(parameter.Type) || this.IsWord(parameter));
+
     private bool IsWord(IrLocal local) => this._locals.TryGetValue(local, out var place) && place.Root.IsWord;
 
     private static IEnumerable<IrBlock> Blocks(IrBlock block)
       => block.Statements.SelectMany(statement => statement is IrBlock inner ? [inner] : IrTree.Blocks(statement)).SelectMany(Blocks).Prepend(block);
-
-    /// <summary>
-    /// The function with a variable of its own for every parameter of any size that a statement of its body assigns:
-    /// <c>value = value &amp; mask</c> says nothing about what the callers give, but all about what follows.
-    /// </summary>
-    private IrFunction Split(IrFunction function) {
-      foreach (var parameter in function.Parameters.Where(parameter => parameter is { Type.IsBigInt: true, IsReference: false })) {
-        var statements = function.Body.Statements;
-        var first = statements.TakeWhile(statement => statement is not IrAssign { Local: var assigned } || assigned != parameter).Count();
-        if (first == statements.Count || IrReferences.Bound(function).Contains(parameter)
-          || IrTree.Nodes(function.Body).Any(node => node is IrLambda lambda && lambda.Captures.Contains(parameter))
-          || IrBodies.Writes(new IrBlock([.. statements.Take(first)])).ContainsKey(parameter))
-          continue;
-
-        var own = Named(function.Parameters.Concat(function.Locals), parameter.Name, parameter.Type);
-        this._own.Add(own, parameter);
-        var renaming = new Renaming(new() { [parameter] = own });
-        function = function with {
-          Locals = [.. function.Locals, own],
-          Body = new([.. statements.Take(first), new IrDeclare(own, ((IrAssign)statements[first]).Value) { Origins = statements[first].Origins }, .. statements.Skip(first + 1).Select(renaming.Statement)]) { Origins = function.Body.Origins }
-        };
-      }
-
-      return function;
-    }
 
     /// <summary>A variable of a type under a name none of the others has.</summary>
     private static IrLocal Named(IEnumerable<IrLocal> others, string name, IrType type) {
@@ -122,6 +108,8 @@ public static partial class GoBigWords {
       IrLocalRef reference => this._locals.GetValueOrDefault(reference.Local)?.Root,
       IrBind bind => this._locals.GetValueOrDefault(bind.Local)?.Root,
       IrArrayLoad load => this.PlaceOf(load.Array),
+      IrFieldLoad load => this._calls.Of(load.Field),
+      IrGlobalRef reference => this._calls.Of(reference.Global),
       IrCollection { Op: IrCollectionOp.ListGet or IrCollectionOp.ListRemoveLast, Arguments: [var list, ..] } => this.PlaceOf(list),
       IrCall or IrMethodCall => this._calls.Called(this, expression) is { } called && IsFollowed(called.Function.ReturnType) ? called._result.Root : null,
       IrConditional { Type.IsBigInt: false } choice => this.PlaceOf(choice.WhenTrue),
@@ -154,8 +142,14 @@ public static partial class GoBigWords {
         // What the loop gathers fits, so the statement writes nothing that has to be looked at.
         if (gathered is not null)
           this._gathered.Add(gathered);
+        var (condition, repeated, step) = Loop(statement);
+        var counted = condition is null || step is null ? null : this.Counted(condition, IrBodies.Writes(new(repeated)), step, known);
+        if (counted is { } counter)
+          this._counters.Add(counter.Counter, counter.Range);
         foreach (var body in IrTree.Blocks(statement))
           this.Block(body, isPlain, []);
+        if (counted is { } left)
+          _ = this._counters.Remove(left.Counter);
 
         foreach (var changed in IrBodies.Writes(new([statement])).Keys)
           known.Remove(changed);
@@ -197,6 +191,12 @@ public static partial class GoBigWords {
           return;
         case IrStore store:
           this.Flow(this.PlaceOf(store.Array), store.Value);
+          return;
+        case IrFieldStore store:
+          this.Flow(this._calls.Of(store.Field), store.Value);
+          return;
+        case IrGlobalAssign assignment:
+          this.Flow(this._calls.Of(assignment.Global), assignment.Value);
           return;
         case IrForEachCollection { Element: { } element } loop when this._locals.TryGetValue(element, out var each):
           if (loop.Collection.Type.Element == element.Type && this.PlaceOf(loop.Collection) is { } elements)
@@ -245,6 +245,8 @@ public static partial class GoBigWords {
       if (expression is IrLambda lambda) {
         foreach (var local in lambda.Captures.Concat(lambda.Parameters).Concat(lambda.Locals))
           this.Pin(local);
+        foreach (var place in this._calls.In(lambda.Body))
+          place.IsPinned = true;
         return;
       }
 
@@ -276,6 +278,10 @@ public static partial class GoBigWords {
         case IrCollection { Op: IrCollectionOp.ListAdd or IrCollectionOp.ListSet or IrCollectionOp.ListInsert } when IsArray(operands[0].Type):
           foreach (var stored in operands.Skip(1).Where(operand => IsFollowed(operand.Type)))
             this.Flow(this.PlaceOf(operands[0]), stored);
+          return;
+        // The element that may be missing, a bigint?, is read by nothing the pass follows.
+        case IrCollection { Op: IrCollectionOp.ListRemoveLast, Type.IsOptional: true } when this.PlaceOf(operands[0]) is { } popped:
+          popped.IsPinned = true;
           return;
         case IrArrayLoad or IrArrayLength or IrIsNull:
         case IrCollection { Op: IrCollectionOp.ListCount or IrCollectionOp.ListGet or IrCollectionOp.ListRemoveAt or IrCollectionOp.ListRemoveLast or IrCollectionOp.ListClear }:
@@ -315,10 +321,11 @@ public static partial class GoBigWords {
         this.Note(sum.Right, point);
       }
 
-      if (carried is IrConst || !carried.Type.IsInteger)
+      var isCounter = carried is IrLocalRef { Type.Kind: IrTypeKind.F64 };
+      if (carried is IrConst || !(carried.Type.IsInteger || isCounter))
         return;
 
-      var range = this.Range(carried, point);
+      var range = isCounter ? this._counters.GetValueOrDefault(((IrLocalRef)carried).Local, ValueRange.Unknown) : this.Range(carried, point);
       this._ranges[carried] = this._ranges.TryGetValue(carried, out var known) ? new(Int128.Min(known.Min, range.Min), Int128.Max(known.Max, range.Max)) : range;
     }
 
@@ -328,24 +335,60 @@ public static partial class GoBigWords {
       switch (expression) {
         case IrConst constant:
           return ValueRange.Of(IrOperators.Number(constant.Type, constant.Value));
+        case IrLocalRef { Local: var local } when this._counters.TryGetValue(local, out var counted):
+          return counted;
         case IrArrayLength or IrCollection { Op: IrCollectionOp.ListCount }:
           return new(0, int.MaxValue);
         case IrConvert { Operand: { Type.IsInteger: true } operand }:
           return this.Range(operand, point) is var kept && type.Covers(kept) ? kept : type;
+        // A function of one operator, as `And32(a, b)`, is still a call here.
+        case IrCall call when this._calls.Functions.GetValueOrDefault(call.Function) is { Body.Statements: [IrReturn { Value: { } given }] } function && function.Parameters.All(parameter => !parameter.IsReference) && !IrTree.Nodes(given).Any(node => node is IrCall or IrLambda or IrBlockValue):
+          return this.Range(With(given, function.Parameters.Zip(call.Arguments).ToDictionary(pair => pair.First, pair => pair.Second)), point);
+        // What is declared with its value and never written again is that value, wherever it is read (#4330).
+        case IrLocalRef { Local: var local } when this.Fixed.Remove(local, out var value):
+          var bound = this.Range(value, null);
+          this.Fixed.Add(local, value);
+          return point is not null && this.Found(expression, point) is { } here ? new(Int128.Max(bound.Min, here.Min), Int128.Min(bound.Max, here.Max)) : bound;
         case IrBinary { Op: IrBinaryOp.And } mask:
           var (left, right) = (this.Range(mask.Left, point), this.Range(mask.Right, point));
           return left.Min >= 0 && right.Min >= 0 ? new(0, Int128.Min(left.Max, right.Max)) : right.Min >= 0 ? right with { Min = 0 } : left.Min >= 0 ? left with { Min = 0 } : type;
+        // The analysis does not know the counters.
+        case IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.AddChecked or IrBinaryOp.Subtract or IrBinaryOp.SubtractChecked or IrBinaryOp.Multiply or IrBinaryOp.MultiplyChecked } sum
+          when this._counters.Count > 0 && Computed(sum.Op, this.Range(sum.Left, point), this.Range(sum.Right, point)) is var computed && type.Covers(computed):
+          return computed;
       }
 
+      return this.Found(expression, point) ?? type;
+    }
+
+    /// <summary>An expression with other expressions in the place of its variables.</summary>
+    private static IrExpr With(IrExpr expression, Dictionary<IrLocal, IrExpr> values)
+      => expression is IrLocalRef { Local: var local } ? values.GetValueOrDefault(local, expression)
+        : IrTree.Operands(expression) is { Count: > 0 } operands ? IrTree.With(expression, [.. operands.Select(operand => With(operand, values))]) : expression;
+
+    /// <summary>The interval the range analysis knows at a point; <see langword="null"/> where it knows none.</summary>
+    private ValueRange? Found(IrExpr expression, ProgramPoint? point) {
       if (point is not { } at || this._facts is not { } facts || !IrTree.Nodes(expression).OfType<IrLocalRef>().All(read => facts.Layout.Defined(read.Local, at)))
-        return type;
+        return null;
 
       try {
-        return facts.At(expression, at) is { IsEmpty: false } found && type.Covers(found) ? found : type;
+        return facts.At(expression, at) is { IsEmpty: false } found && ValueRange.Of(expression.Type).Covers(found) ? found : null;
       } catch (FactBudgetException) {
         this._facts = null;
-        return type;
+        return null;
       }
+    }
+
+    private Dictionary<IrLocal, IrExpr>? _fixed;
+
+    /// <summary>The values of the integers one declaration writes and nothing else.</summary>
+    private Dictionary<IrLocal, IrExpr> Fixed => this._fixed ??= FixedOf(this._function);
+
+    private static Dictionary<IrLocal, IrExpr> FixedOf(IrFunction function) {
+      var writes = IrBodies.Writes(function.Body);
+      return IrBodies.Statements(function.Body).OfType<IrDeclare>().GroupBy(declaration => declaration.Local)
+        .Where(group => group.Key is { Type.IsInteger: true, IsReference: false } && !writes.ContainsKey(group.Key) && !function.Parameters.Contains(group.Key) && group.Count() == 1 && group.Single().Initializer is not null)
+        .ToDictionary(group => group.Key, group => group.Single().Initializer!);
     }
 
     /// <summary>The interval of an integer, also of one held in a <c>number</c> or in an integer of any size; <see langword="null"/> where none is known.</summary>
@@ -355,6 +398,7 @@ public static partial class GoBigWords {
       IrConvert { Operand: var operand, Type: var type } => this.RangeOf(operand) is { } kept && IsHeldBy(kept, type) ? kept : type.IsInteger ? ValueRange.Of(type) : null,
       IrCall { Arguments: [var argument] } when !ReferenceEquals(Carried(value, this._calls.Functions), value) => this.RangeOf(argument),
       { Type.IsInteger: true } => this._ranges.TryGetValue(value, out var noted) ? noted : ValueRange.Of(value.Type),
+      IrLocalRef { Type.Kind: IrTypeKind.F64 } => this._ranges.TryGetValue(value, out var counted) && IsHeldBy(counted, IrType.F64) ? counted : null,
       // What whole numbers give below 2^53 is exact.
       IrBinary { Type.Kind: IrTypeKind.F64, Op: IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply } sum when this.RangeOf(sum.Left) is { } left && this.RangeOf(sum.Right) is { } right
         => Computed(sum.Op, left, right) is var range && IsHeldBy(range, IrType.F64) ? range : null,
@@ -366,10 +410,10 @@ public static partial class GoBigWords {
       if (!IsHeldBy(left, IrType.F64) || !IsHeldBy(right, IrType.F64))
         return ValueRange.Unknown;
 
-      if (op == IrBinaryOp.Add)
+      if (op is IrBinaryOp.Add or IrBinaryOp.AddChecked)
         return new(left.Min + right.Min, left.Max + right.Max);
 
-      if (op == IrBinaryOp.Subtract)
+      if (op is IrBinaryOp.Subtract or IrBinaryOp.SubtractChecked)
         return new(left.Min - right.Max, left.Max - right.Min);
 
       Int128[] corners = [left.Min * right.Min, left.Min * right.Max, left.Max * right.Min, left.Max * right.Max];
@@ -446,18 +490,17 @@ public static partial class GoBigWords {
     /// variable is 0 in front of the loop and every pass moves as many bits as <c>next</c> has.
     /// </summary>
     private IrStmt? Gathered(IrStmt statement, Dictionary<IrLocal, BigInteger> known) {
-      var (condition, body, step) = statement switch {
-        IrFor { Step.Statements: [var last] } loop => (loop.Condition, loop.Body.Statements, last),
-        // What a `for` became: a `continue` would leave out the step.
-        IrWhile { Body.Statements: [.., var last] } loop when !loop.Body.Statements.Any(Continues) => (loop.Condition, [.. loop.Body.Statements.SkipLast(1)], last),
-        _ => ((IrExpr?)null, (IReadOnlyList<IrStmt>)[], (IrStmt?)null)
-      };
+      var (condition, body, step) = Loop(statement);
+      // A `continue` in a `while` leaves out the step.
+      if (condition is null || step is null || (statement is IrWhile && body.Any(Continues)))
+        return null;
+
       var writes = IrBodies.Writes(new(body));
-      return condition is null || step is null || Passes(condition, writes, step, known) is not { } passes
+      return this.Counted(condition, writes, step, known) is not { Range: var range }
         ? null
         : body.FirstOrDefault(part => part is IrAssign { Local: var local, Value: IrBinary { Op: IrBinaryOp.Or or IrBinaryOp.Add } joined }
           && known.TryGetValue(local, out var first) && first.IsZero && writes[local] == 1
-          && (this.Gathers(local, joined.Left, joined.Right, passes) || this.Gathers(local, joined.Right, joined.Left, passes)));
+          && (this.Gathers(local, joined.Left, joined.Right, range.Max - range.Min + 1) || this.Gathers(local, joined.Right, joined.Left, range.Max - range.Min + 1)));
     }
 
     /// <summary>Whether a <c>continue</c> in a statement goes on with the loop around it.</summary>
@@ -469,9 +512,9 @@ public static partial class GoBigWords {
     };
 
     /// <summary>Whether <c>value &lt;&lt; count</c> and as many bits, once for every pass, stay below 2^64.</summary>
-    private bool Gathers(IrLocal local, IrExpr moved, IrExpr next, BigInteger passes) {
+    private bool Gathers(IrLocal local, IrExpr moved, IrExpr next, Int128 passes) {
       if (moved is not IrBinary { Op: IrBinaryOp.ShiftLeft, Left: IrLocalRef { Local: var read }, Right: var by } || read != local || next is not (IrBigConst or IrConvert)
-        || this.RangeOf(by) is not { Min: var count, Max: var most } || count <= 0 || count != most || passes * (BigInteger)count > WordBits)
+        || this.RangeOf(by) is not { Min: var count, Max: var most } || count <= 0 || count != most || passes > WordBits / count)
         return false;
 
       // The body has not been walked yet: the types and the masks have to do.
@@ -479,25 +522,10 @@ public static partial class GoBigWords {
       return this.Size(next) <= (int)count;
     }
 
-    /// <summary>How often a loop runs at most whose counter goes by one from a constant to a constant and is written by its step alone; <see langword="null"/> for any other.</summary>
-    private static BigInteger? Passes(IrExpr condition, Dictionary<IrLocal, int> writes, IrStmt step, Dictionary<IrLocal, BigInteger> known) {
-      if (condition is not IrBinary { Left: IrLocalRef { Local: var counter }, Right: IrConst { Type.IsInteger: true } limit } test || !known.TryGetValue(counter, out var start) || writes.ContainsKey(counter))
-        return null;
-
-      var end = IrBigInts.Of(limit.Type, limit.Value);
-      return (test.Op, Direction(step, counter)) switch {
-        (IrBinaryOp.Less, 1) => end - start,
-        (IrBinaryOp.LessOrEqual, 1) => end - start + 1,
-        (IrBinaryOp.Greater, -1) => start - end,
-        (IrBinaryOp.GreaterOrEqual, -1) => start - end + 1,
-        _ => null
-      };
-    }
-
     /// <summary>1 for a step up by one, -1 for one down, 0 for any other statement.</summary>
     private static int Direction(IrStmt step, IrLocal counter) => step switch {
       IrExprStmt { Expression: IrStep { Target: IrLocalRef { Local: var stepped }, Increment: var isUp } } when stepped == counter => isUp ? 1 : -1,
-      IrAssign { Local: var written, Value: IrBinary { Left: IrLocalRef { Local: var read }, Right: IrConst { Type.IsInteger: true, Value: var by }, Op: var op } } when by is 1 or -1 && written == counter && read == counter => op switch {
+      IrAssign { Local: var written, Value: IrBinary { Left: IrLocalRef { Local: var read }, Right: var constant, Op: var op } } when Whole(constant) is { } by && BigInteger.Abs(by).IsOne && written == counter && read == counter => op switch {
         IrBinaryOp.Add or IrBinaryOp.AddChecked => (int)by,
         IrBinaryOp.Subtract or IrBinaryOp.SubtractChecked => -(int)by,
         _ => 0
@@ -507,9 +535,8 @@ public static partial class GoBigWords {
 
     private static BigInteger? Constant(IrExpr value) => value switch {
       IrBigConst constant => constant.Value,
-      IrConst { Type: { IsInteger: true, IsEnum: false } type } constant => IrBigInts.Of(type, constant.Value),
       IrConvert { Type.IsBigInt: true, Operand: { Type.IsInteger: true } operand } => Constant(operand),
-      _ => null
+      _ => Whole(value)
     };
 
   }
