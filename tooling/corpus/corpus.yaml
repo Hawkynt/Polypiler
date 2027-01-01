@@ -1154,6 +1154,18 @@ fixtures:
     determinism: deterministic
     tolerance: exact
     profiles: [net10.0]
+  # #4570: the project file with the projects it references, for `translate <project>.csproj --entry LzrleCompressor`.
+  - id: cwb.project.core
+    repository: Hawkynt/CompressionWorkbench
+    path: Compression.Core/Hawkynt.Compression.Core.csproj
+    export: LzrleCompressor
+    dependencies: [Directory.Build.props, Compression.Registry/Compression.Registry.csproj, Hawkynt.Algorithms.Hashing/Hawkynt.Algorithms.Hashing.csproj, Hawkynt.Algorithms.Hashing/GlobalUsings.cs, Hawkynt.Algorithms.Checksums/Hawkynt.Algorithms.Checksums.csproj, Compression.Core/Dictionary/Lzrle/LzrleCompressor.cs, Compression.Core/Dictionary/Lzrle/LzrleConstants.cs, Compression.Core/Dictionary/Lzrle/LzrleDecompressor.cs, Compression.Core/Dictionary/MatchFinders/HashChainMatchFinder.cs, Compression.Core/Dictionary/MatchFinders/IMatchFinder.cs, Compression.Core/Dictionary/MatchFinders/Match.cs, Compression.Core/Simd/SimdMatchLength.cs]
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0]
   - id: cwb.folder.lzss
     repository: Hawkynt/CompressionWorkbench
     path: Compression.Core/Dictionary/Lzss/LzssEncoder.cs
