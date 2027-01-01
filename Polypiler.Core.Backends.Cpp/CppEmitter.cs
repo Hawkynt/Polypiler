@@ -78,6 +78,9 @@ public static partial class CppEmitter {
   /// <summary>The part of O0140 the legalization runs last (#4714): calls that make a word of consecutive bytes (<see cref="CppWordCalls"/>).</summary>
   public static PassEntry WordCalls { get; } = new("O0140", "endian load from byte loads", PassStage.Target, PassKind.Optional);
 
+  /// <summary>The part of O0350 the legalization runs last (#4739): what a looping function computes of a byte, read from a constant table (<see cref="CppLookupTables"/>).</summary>
+  public static PassEntry LookupTables { get; } = new("O0350", "lookup-table generation", PassStage.Target, PassKind.Optional);
+
   private static bool Runs(PassEntry pass, TargetPassOptions passes) => passes.Level != OptimizationLevel.None && !passes.Disabled.Contains(pass.Id);
 
   /// <summary>
@@ -88,7 +91,7 @@ public static partial class CppEmitter {
   /// <param name="implementations">Supplies the precomputed library module on demand.</param>
   /// <param name="profile">The target C++ profile, or <see langword="null"/> for <see cref="CppProfile.Default"/>.</param>
   /// <param name="floatMode">The floating-point accuracy mode.</param>
-  /// <param name="passes">Whether <see cref="ComputedTables"/>, <see cref="DecidedConditions"/>, <see cref="IntegralFloats"/>, <see cref="OperatorCalls"/>, <see cref="Words"/>, <see cref="Joins"/>, <see cref="ElementCopies"/>, <see cref="Fills"/>, <see cref="Clamps"/>, <see cref="WordCalls"/> and <see cref="ByteAccess"/> run; they do by default.</param>
+  /// <param name="passes">Whether <see cref="ComputedTables"/>, <see cref="DecidedConditions"/>, <see cref="IntegralFloats"/>, <see cref="OperatorCalls"/>, <see cref="Words"/>, <see cref="Joins"/>, <see cref="ElementCopies"/>, <see cref="Fills"/>, <see cref="Clamps"/>, <see cref="WordCalls"/>, <see cref="LookupTables"/> and <see cref="ByteAccess"/> run; they do by default.</param>
   /// <returns>The legalized IR module.</returns>
   public static IrModule Legalize(IrModule module, Func<IrModule> implementations, CppProfile? profile = null, FloatMode floatMode = FloatMode.Accurate, TargetPassOptions? passes = null) {
     // Selection runs first (ADR 0400): until #2195 the chosen part of every alternative.
@@ -162,6 +165,7 @@ public static partial class CppEmitter {
     // Behind all that knows a slice by its clamps.
     legalized = Runs(Clamps, passes ?? TargetPassOptions.Default) ? CppClamps.Run(legalized, counts) : legalized;
     legalized = Runs(WordCalls, passes ?? TargetPassOptions.Default) ? CppWordCalls.Run(legalized) : legalized;
+    legalized = Runs(LookupTables, passes ?? TargetPassOptions.Default) ? CppLookupTables.Run(legalized) : legalized;
     return Runs(ByteAccess, passes ?? TargetPassOptions.Default) ? CppByteAccess.Run(legalized) : legalized;
   }
 
@@ -203,6 +207,11 @@ public static partial class CppEmitter {
     var csharpOnly = IrCollections.CSharpOnlyKeyed(module);
     if (csharpOnly.Count > 0)
       return [.. csharpOnly.Select(item => Diagnostic.Create(UnsupportedConstruct, null, item.Construct) with { Cause = $"in {item.Name}" })];
+
+    // A digest (#2993) has no form here; the C# backend keeps it.
+    var digests = IrHostDigests.Of(module);
+    if (digests.Count > 0)
+      return [.. digests.Select(name => Diagnostic.Create(UnsupportedConstruct, null, "a digest") with { Cause = $"in {name}" })];
 
     var writer = new Writer(profile ?? CppProfile.Default, CppEmitOptions.Default);
     writer.EmitModule(ReferenceLegalization.PlaceForm(module));

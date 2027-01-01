@@ -324,6 +324,7 @@ used by its caller after the construction,
 is used through the field (`o.field[i] = v`),
 and a slice of the caller's array is a new one,
 one whose caller writes it after in any other way is refused rather than copied,
+as is one two fields keep (`p.k2 = p.k1`) that is written while both hold it,
 unless no object the module makes runs the keeping setter where the caller calls it or nothing that runs reads the field (`chc`);
 a catch of every exception around code that may trap as `std::panic::catch_unwind`,
 one that reads the exception with the panic made the exception thrown, or that of its trap's class and message,
