@@ -84,10 +84,10 @@ public static partial class PythonEmitter {
           this._signatures.Add(function);
 
         foreach (var method in contract.Methods)
-          this._memberNames[method] = PythonNaming.Local(method.Name);
+          this._memberNames[method] = MemberWord(method.Name);
 
         foreach (var property in contract.Properties)
-          this._memberNames[property] = PythonNaming.Local(property.Name);
+          this._memberNames[property] = MemberWord(property.Name);
       }
 
       // A class is named after its base, whose names it may not take.
@@ -110,9 +110,7 @@ public static partial class PythonEmitter {
           : new HashSet<string>(["args", "with_traceback", "add_note"], StringComparer.Ordinal);
         taken[type] = names;
         string Named(string name, IrVisibility visibility) {
-          var snake = PythonNaming.Snake(name).Trim('_');
-          // An attribute may have the name of a built-in function: only a keyword takes an underscore.
-          var bare = snake.Length == 0 ? "member" : PythonNaming.Usable(snake) == snake + "_" && !PythonNaming.Keywords.Contains(snake) ? snake : PythonNaming.Usable(snake);
+          var bare = MemberWord(name);
           // A leading underscore marks a member as internal where the source has no visibility (JavaScript's
           // _key beside its accessor key): it stays where a property has the name without it, so that the
           // member does not take the accessor's name.
@@ -123,8 +121,14 @@ public static partial class PythonEmitter {
           return chosen;
         }
 
-        foreach (var field in type.Fields)
-          this._memberNames[field] = Named(type.PropertyOf(field) is { } property ? property.Name : field.Name, type.PropertyOf(field)?.Visibility ?? field.Visibility);
+        // A member that implements one of an interface has the name of the interface's. A field of that name, here
+        // or in a base class, would stand in front of it: it takes the name behind an underscore (#4273, #4403).
+        var fixedNames = this.InterfaceNames(type);
+        foreach (var field in type.Fields) {
+          var property = type.PropertyOf(field);
+          var wanted = property?.Name ?? field.Name;
+          this._memberNames[field] = Named(wanted, fixedNames.Contains(MemberWord(wanted)) ? IrVisibility.Private : property?.Visibility ?? field.Visibility);
+        }
 
         foreach (var property in type.Properties.Where(property => property.BackingField is null))
           this._memberNames[property] = property.Getter?.Overrides is { } overridden && this.PropertyOfMethod(overridden) is { } root && this._memberNames.TryGetValue(root, out var rootName)
@@ -166,10 +170,15 @@ public static partial class PythonEmitter {
           }
         }
 
+      var constructors = module.Types.OfType<IrClassType>().SelectMany(type => type.Constructors).Select(constructor => constructor.Function).ToHashSet(StringComparer.Ordinal);
       foreach (var function in module.Functions)
-        foreach (var statement in Statements(function.Body))
-          if (statement is IrFieldStore { Target.Type.StructType: { } written })
+        foreach (var store in Statements(function.Body).OfType<IrFieldStore>()) {
+          if (store.Target.Type.StructType is { } written)
             this._mutableStructs.Add(written);
+
+          if (!constructors.Contains(function.Name))
+            this._rewrittenFields.Add(store.Field);
+        }
 
       // A struct holding a mutable struct is mutable as well: its copy has to copy the field.
       foreach (var type in module.Types.OfType<IrStructType>())
@@ -193,6 +202,32 @@ public static partial class PythonEmitter {
         foreach (var node in IrTree.Nodes(function.Body))
           if (node.Type is { IsCollection: true } collection && (collection.Key ?? collection.Element)?.Declaration is IrStructType or IrClassType { IsRecord: true, IsLibrary: false })
             this._compared.Add((collection.Key ?? collection.Element)!.Declaration!);
+    }
+
+    /// <summary>
+    /// A name of the source as a member of a Python class: snake_case. An attribute may have the name of a
+    /// built-in function, in an interface as in the classes that implement it (#3681): only a keyword takes
+    /// an underscore.
+    /// </summary>
+    private static string MemberWord(string name) {
+      var snake = PythonNaming.Snake(name).Trim('_');
+      return snake.Length == 0 ? "member" : PythonNaming.Usable(snake) == snake + "_" && !PythonNaming.Keywords.Contains(snake) ? snake : PythonNaming.Usable(snake);
+    }
+
+    /// <summary>The names that the members of a class and of the classes derived from it take from the interfaces they implement, fields aside.</summary>
+    private HashSet<string> InterfaceNames(IrClassType type) {
+      var names = new HashSet<string>(StringComparer.Ordinal);
+      foreach (var member in this._module.Types.OfType<IrClassType>().Where(other => other.Lineage.Contains(type))) {
+        foreach (var property in member.Properties.Where(property => property.BackingField is null))
+          if (this.InterfaceName(member, property) is { } name)
+            names.Add(name);
+
+        foreach (var implemented in member.Methods.SelectMany(method => method.Implements))
+          if (this._memberNames.TryGetValue(implemented, out var name))
+            names.Add(name);
+      }
+
+      return names;
     }
 
     /// <summary>The name of a member that implements a property of an interface, or <see langword="null"/>.</summary>
@@ -694,7 +729,7 @@ public static partial class PythonEmitter {
           this.FieldStore(store, written);
           return true;
         case IrExprStmt { Expression: IrMethodCall { Method.Kind: IrMethodKind.Setter, Target: { } target } call }:
-          var place = this.Place(target);
+          var place = this.HeldObject(target, call.Arguments[0], written);
           written.Add(new PyAssign(new PyAttribute(place, this.MethodName(call.Method)), this.Expression(call.Arguments[0])));
           return true;
         case IrExprStmt { Expression: IrCall call } when IrExceptionClass.ConstructorOf(call.Function) is { } constructor:
@@ -735,15 +770,22 @@ public static partial class PythonEmitter {
     /// and the object is no variable, the object is computed into a variable of its own first.
     /// </summary>
     private void FieldStore(IrFieldStore store, List<PyStatement> written) {
-      var target = this.Place(store.Target);
-      if (!IsPlain(store.Target) && store.Target is not IrFieldLoad { Target: IrLocalRef } && !IsQuiet(store.Value)) {
-        var holder = this.Temporary();
-        written.Add(new PyAssign(Name(holder), target));
-        target = Name(holder);
-      }
-
-      written.Add(new PyAssign(new PyAttribute(target, this.MemberName(store.Field)), this.Expression(store.Value)));
+      written.Add(new PyAssign(new PyAttribute(this.HeldObject(store.Target, store.Value, written), this.MemberName(store.Field)), this.Expression(store.Value)));
     }
+
+    /// <summary>
+    /// The object a field or a property is written of, held where the value would be seen in it. A field of a
+    /// variable is read as it is where only constructors write that field.
+    /// </summary>
+    private PyExpression HeldObject(IrExpr target, IrExpr value, List<PyStatement> written) {
+      var place = this.Place(target);
+      return target is IrFieldLoad { Target: IrLocalRef variable } load && !this._rewrittenFields.Contains(load.Field) && this.IsUndisturbed(variable, value)
+        ? place
+        : this.Held(target, place, value, written);
+    }
+
+    /// <summary>The fields a function other than a constructor writes: a call may give them another object.</summary>
+    private readonly HashSet<IrField> _rewrittenFields = [];
 
     /// <summary>
     /// A struct read where the value is used in place - the object a field is read from or written to,
