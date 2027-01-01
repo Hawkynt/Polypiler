@@ -105,8 +105,11 @@ public sealed class JavaScriptConstructorExitTests {
       return list[0].n + list[0].k + list[0].m;
     }
     class Frozen {
-      /** @param {int32} n @param {Frozen[]} other @param {int32[]} list */
-      constructor(n, other, list) {
+      /** @param {int32} n @param {Frozen[]} other */
+      constructor(n, other) {
+        /** @type {int32[]} */
+        const list = [];
+        Object.freeze(list);
         other.push(this);
         list.push(n);
         /** @type {int32} */
@@ -116,10 +119,7 @@ public sealed class JavaScriptConstructorExitTests {
     export function frozen(n) {
       /** @type {Frozen[]} */
       const other = [];
-      /** @type {int32[]} */
-      const list = [];
-      if (n < 0) Object.freeze(list);
-      try { const made = new Frozen(n, other, list); other.push(made); } catch (e) { }
+      try { const made = new Frozen(n, other); other.push(made); } catch (e) { }
       return other[0].n + 1;
     }
     class Open {
@@ -199,7 +199,8 @@ public sealed class JavaScriptConstructorExitTests {
   [TestCase("branch", -1, double.NaN)]
   [TestCase("listed", 4, 13d)]
   [TestCase("listed", -1, double.NaN)]
-  [TestCase("frozen", 4, 5d)]
+  [TestCase("frozen", 4, double.NaN)]
+  [TestCase("frozen", -1, double.NaN)]
   [TestCase("open", 4, 5d)]
   [TestCase("open", -1, 0d)]
   [TestCase("localList", 4, 5d)]
@@ -229,13 +230,21 @@ public sealed class JavaScriptConstructorExitTests {
     => Assert.That(Field(type, name).IsOptional, Is.EqualTo(optional));
 
   /// <summary>
-  /// A push on an Array that reaches <c>Object.freeze</c> may throw: node gives NaN for <c>frozen(-1)</c>, as the push throws once
-  /// <c>other</c> holds the object, so the field is the type or undefined. The import makes a write to a frozen Array (js-frozen),
-  /// so its push does not throw there; the type is what this checks. The same push on an Array nothing freezes throws on nothing.
+  /// A push on an Array that reaches <c>Object.freeze</c> throws (#3477), here once <c>other</c> holds the object, so the field is the
+  /// type or undefined and node gives NaN for <c>frozen</c>. The same push on an Array nothing freezes throws on nothing.
   /// </summary>
   [Test]
   public void APushOnAnArrayThatMayBeFrozen_MayThrowAndAnOrdinaryOneNot()
     => Assert.That((Field("Frozen", "n").IsOptional, Field("Open", "n").IsOptional), Is.EqualTo((true, false)));
+
+  /// <summary>An Array that is frozen on one path only, or that the caller froze, is refused by name at the push of the constructor (#3477).</summary>
+  [TestCase("if (n < 0) Object.freeze(list);")]
+  [TestCase("Object.freeze(list);")]
+  public void APushOnAParameterTheCallerMayFreeze_IsRefusedByName(string freeze) {
+    var source = "class Held { /** @param {int32} n @param {int32[]} list */ constructor(n, list) { list.push(n); /** @type {int32} */ this.n = n; } } "
+      + "export function f(n) { /** @type {int32[]} */ const list = []; " + freeze + " return new Held(n, list).n; }";
+    Assert.That(JavaScriptFrontend.Import("held.mjs", source).Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("push of an Array that may be frozen"));
+  }
 
   /// <summary>
   /// What holds <c>this</c> past a failed construction (#3449): the base constructor, a setter it runs and a method of the class
