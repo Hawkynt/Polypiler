@@ -1,0 +1,1 @@
+- tests/fixtures/kotlin/golden/trees/kotlin_ObjectProperties.kt.tree.golden: added for #3383, the tree of the new fixture ObjectProperties.kt (source: the generated KotlinParser of kotlin.pgram on this branch, written by KotlinTreeText)

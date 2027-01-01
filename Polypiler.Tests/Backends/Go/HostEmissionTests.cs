@@ -120,26 +120,79 @@ public sealed class HostEmissionTests {
     Assert.That(text, Does.Contain("func Sum(time_, os_ int32) int32 {").And.Contain("return time_ + os_").And.Contain("func rand_() int32 {").And.Not.Contain("import"));
   }
 
-  [TestCase(IrHostOp.Exists)]
-  [TestCase(IrHostOp.Size)]
-  [TestCase(IrHostOp.Remove)]
-  [TestCase(IrHostOp.MakeDirectory)]
-  [TestCase(IrHostOp.RemoveDirectory)]
-  [TestCase(IrHostOp.List)]
-  [TestCase(IrHostOp.IsDirectory)]
-  [TestCase(IrHostOp.Modified)]
-  [TestCase(IrHostOp.WorkingDirectory)]
-  [TestCase(IrHostOp.Rename)]
-  [TestCase(IrHostOp.Input)]
-  public void Files_AreRefusedByName(IrHostOp op) {
-    var operation = IrHost.Of(op, [.. IrHostOperations.OperandsOf(op).Select(_ => new IrStrConst("p"))]);
-    var module = new IrModule("M", [Function("f", IrType.Void, [], new IrExprStmt(operation), new IrReturn(null))]);
-    Assert.That(Problems(module), Has.Some.Contains($"PLY2151: host operation '{IrHostOperations.Name(op)}' cannot be expressed in profile 'go1.27': it has no file system (function 'f')"));
+  [TestCase(IrHostOp.Exists, "plyExists(s)")]
+  [TestCase(IrHostOp.Size, "plyFileSize(s)")]
+  [TestCase(IrHostOp.List, "plyListDirectory(s)")]
+  [TestCase(IrHostOp.IsDirectory, "plyIsDirectory(s)")]
+  [TestCase(IrHostOp.Modified, "plyModified(s)")]
+  [TestCase(IrHostOp.WorkingDirectory, "plyWorkingDirectory()")]
+  [TestCase(IrHostOp.Input, "plyInput()")]
+  public void WhatAPathTells_IsAHelper(IrHostOp op, string expected) {
+    IrLocal[] operands = [.. IrHostOperations.OperandsOf(op).Select(_ => _s)];
+    var operation = IrHost.Of(op, [.. operands.Select(R)]);
+    Assert.That(Value(operation, operands), Does.Contain($"return {expected}\n"));
+    Assert.That(Statement(operation, operands), Does.Contain($"\n\t{expected}\n"), "its value dropped");
+  }
+
+  [TestCase(IrHostOp.Remove, "plyRemove(s)")]
+  [TestCase(IrHostOp.MakeDirectory, "plyMakeDirectory(s)")]
+  [TestCase(IrHostOp.RemoveDirectory, "plyRemoveDirectory(s)")]
+  [TestCase(IrHostOp.Rename, "plyRename(s, s)")]
+  public void ChangeOfADirectory_IsAHelper(IrHostOp op, string expected)
+    => Assert.That(Statement(IrHost.Of(op, [.. IrHostOperations.OperandsOf(op).Select(_ => R(_s))]), _s), Does.Contain($"\n\t{expected}\n"));
+
+  [TestCase(IrHostMode.Read, "os.O_RDONLY")]
+  [TestCase(IrHostMode.Write, "os.O_WRONLY|os.O_CREATE|os.O_TRUNC")]
+  [TestCase(IrHostMode.Append, "os.O_WRONLY|os.O_CREATE|os.O_APPEND")]
+  [TestCase(IrHostMode.Exclusive, "os.O_WRONLY|os.O_CREATE|os.O_EXCL")]
+  public void OpenOfAFile_TakesTheFlagsOfOs(IrHostMode mode, string flags) {
+    Assert.That(Value(IrHost.Open(R(_s), IrFileOpen.Bytes(mode)), _s), Does.Contain($"func F(s string) *plyBinaryFile {{\n\treturn plyOpenBinary(s, {flags})\n}}"));
+    Assert.That(Value(IrHost.Open(R(_s), IrFileOpen.Text(mode)), _s), Does.Contain($"func F(s string) *plyTextFile {{\n\treturn plyOpenText(s, {flags}, \"utf-8\", \"universal\")\n}}"));
+  }
+
+  [TestCase(IrTextEncoding.Utf8Sig, IrNewline.Untranslated, "\"utf-8-sig\", \"\"")]
+  [TestCase(IrTextEncoding.Latin1, IrNewline.Lf, "\"latin-1\", \"\\n\"")]
+  [TestCase(IrTextEncoding.Ascii, IrNewline.Crlf, "\"ascii\", \"\\r\\n\"")]
+  [TestCase(IrTextEncoding.Utf16, IrNewline.Cr, "\"utf-16\", \"\\r\"")]
+  public void OpenOfText_NamesItsEncodingAndNewline(IrTextEncoding encoding, IrNewline newline, string expected)
+    => Assert.That(Value(IrHost.Open(R(_s), IrFileOpen.Text(IrHostMode.Read, encoding, newline)), _s), Does.Contain($"plyOpenText(s, os.O_RDONLY, {expected})"));
+
+  [Test]
+  public void UseOfAFile_IsAMethodOfItsType() {
+    var (text, binary, data) = (L("t", IrHostFiles.TextFileType), L("b", IrHostFiles.BinaryFileType), L("d", IrHostFiles.Bytes));
+    Assert.That(Value(IrHost.Of(IrHostOp.Read, R(text)), text), Does.Contain("func F(t *plyTextFile) string {\n\treturn t.read()\n}"));
+    Assert.That(Value(IrHost.Of(IrHostOp.ReadLine, R(binary)), binary), Does.Contain("func F(b *plyBinaryFile) []uint8 {\n\treturn b.readLine()\n}"));
+    Assert.That(Statement(IrHost.Of(IrHostOp.WriteFile, R(text), R(_s)), text, _s), Does.Contain("\n\tt.write(s)\n"));
+    Assert.That(Statement(IrHost.Of(IrHostOp.WriteFile, R(binary), R(data)), binary, data), Does.Contain("\n\tb.write(d)\n"));
+    Assert.That(Statement(IrHost.Of(IrHostOp.Close, R(binary)), binary), Does.Contain("\n\tb.close()\n"));
+    Assert.That(Statement(IrHost.Of(IrHostOp.WriteFile, R(binary), new IrNull(IrHostFiles.Bytes)), binary), Does.Match(@"b\.write\(plyNotNil\w+\("), "the nil slice would write nothing");
+  }
+
+  [Test]
+  public void AVariableNamedAsAPackageOfTheFiles_KeepsItsNameWithoutFiles() {
+    var sort = new IrFunction("sort", false, IrType.I32, [], [], new IrBlock([new IrReturn(I(1))]));
+    IrModule With(IrStmt first) => new("M", [Function("f", IrType.I32, [_s], first, new IrReturn(new IrCall("sort", IrType.I32, []))), sort]);
+    Assert.That(Emit(With(new IrExprStmt(IrHost.Of(IrHostOp.WriteOutput, R(_s))))), Does.Contain("func sort() int32 {"));
+    var files = Emit(With(new IrExprStmt(IrHost.Of(IrHostOp.List, R(_s)))));
+    Assert.That(files, Does.Contain("func sort2() int32 {").And.Contain("import").And.Contain("\"sort\"").And.Contain("\"syscall\""));
+  }
+
+  [Test]
+  public void AnIoError_WithItsKind_IsAFileError() {
+    var (error, e) = (IrType.Object(IrExceptionClass.IoError), L("e", IrType.Object(IrExceptionClass.IoError)));
+    var made = new IrNew(error, IrExceptionClass.IoErrorOfKind, [R(_s), R(_n)]);
+    var text = Emit(new IrModule("M", [
+      Function("make", error, [_s, _n], new IrReturn(made)),
+      Function("kind", IrType.I32, [e], new IrReturn(new IrFieldLoad(R(e), IrExceptionClass.Kind))),
+      Function("path", IrType.String, [e], new IrReturn(new IrFieldLoad(R(e), IrExceptionClass.Path)))]));
+    Assert.That(text, Does.Contain("return error(&plyFileError{kind: n, err: errors.New(s)})").And.Contain("return plyIoKind(plyNotNilError(e))")
+      .And.Contain("func Path(e error) *string {\n\treturn plyIoPath(plyNotNilError(e))\n}"));
   }
 
   [Test]
   public void EveryOtherOperation_IsWritten() {
-    foreach (var op in Enum.GetValues<IrHostOp>().Where(op => !IrHostOperations.IsFile(op))) {
+    // A digest (#2993) is refused by Go, as HostDigestBackendTests checks.
+    foreach (var op in Enum.GetValues<IrHostOp>().Where(op => !IrHostOperations.IsFile(op) && !IrHostDigests.IsDigest(op))) {
       var operands = IrHostOperations.OperandsOf(op).Select(type => type.IsString ? (IrExpr)new IrStrConst("p") : C(type, 1));
       var module = new IrModule("M", [Function("f", IrType.Void, [], new IrExprStmt(IrHost.Of(op, [.. operands])), new IrReturn(null))]);
       Assert.That(Problems(module), Is.Empty, op.ToString());

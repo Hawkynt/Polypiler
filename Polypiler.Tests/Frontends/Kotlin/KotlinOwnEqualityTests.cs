@@ -79,14 +79,14 @@ public sealed class KotlinOwnEqualityTests {
   }
 
   [TestCase("interface I {\n  override fun equals(other: Any?): Boolean\n}", "the type 'Any' is outside the imported subset")]
-  [TestCase("class C {\n  override fun equals(other: Any?): Int = 1\n}", "the function 'equals' returns i32, where Any's returns bool")]
-  [TestCase("class C {\n  override fun hashCode(): String = \"\"\n}", "the function 'hashCode' returns str, where Any's returns i32")]
+  [TestCase("class C {\n  override fun equals(other: Any?): Int = 1\n}", "the function 'equals' returns Int, where Any's returns Boolean")]
+  [TestCase("class C {\n  override fun hashCode(): String = \"\"\n}", "the function 'hashCode' returns String, where Any's returns Int")]
   [TestCase("class C {\n  override fun equals(other: C?): Boolean = true\n}", "the function 'equals' overrides nothing of a supertype of 'C'")]
   [TestCase("class C {\n  override fun size(): Int = 1\n}", "the function 'size' overrides nothing of a supertype of 'C'")]
   [TestCase("class C(val n: Int) {\n  override fun equals(other: Any?): Boolean = other is C && other.n == n\n}\nfun f(): Int = setOf(C(1), C(1)).size", "which Kotlin compares by equals and hashCode")]
-  [TestCase("interface I\nclass C(val n: Int) : I {\n  override fun equals(other: Any?): Boolean = other is C && other.n == n\n}\nfun f(a: I, b: I): Boolean = a == b", "== of a I, below which a class compares by its own equals")]
+  [TestCase("interface I\nclass C(val n: Int) : I {\n  override fun equals(other: Any?): Boolean = other is C && other.n == n\n}\nfun f(a: I, b: I): Boolean = a == b", "== of an I, below which a class compares by its own equals")]
   [TestCase("object O {\n  override fun toString(): String = \"o\"\n}", "the override function 'toString' of an object")]
-  [TestCase("interface I\nclass C : I {\n  override fun toString(): String = \"c\"\n}\nfun f(a: I): String = \"\" + a", "the text of a I, below which a class writes its own toString")]
+  [TestCase("interface I\nclass C : I {\n  override fun toString(): String = \"c\"\n}\nfun f(a: I): String = \"\" + a", "the text of an I, below which a class writes its own toString")]
   public void WhatKotlinDoesNotAllowOrTheSubsetDoesNotHave_IsRefused(string source, string message)
     => Assert.That(Diagnostics(source), Does.Contain(message));
 

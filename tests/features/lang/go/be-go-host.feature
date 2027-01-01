@@ -22,8 +22,3 @@ Feature: Go backend: the process, the clock and random numbers of the host
     When it is translated to Go for "go1.27" and run
     Then it wrote "drawn true\n" to standard output and "" to standard error
     And its exit status is 0
-
-  Scenario: The files stay refused
-    Given a module that tests whether a file exists
-    When it is checked for Go
-    Then it is refused with PLY2151 and "host operation 'HostExists' cannot be expressed in profile 'go1.27': it has no file system"

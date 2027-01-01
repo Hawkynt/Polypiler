@@ -210,7 +210,7 @@ public sealed class IrTests {
     yield return Case("bits of an integer", Returning(Operation(IrIntrinsicOp.FloatBits, IrType.I32, _one)), "FloatBits with the type i32 is applied to (i32)");
     yield return Case("32 bits as a double", Returning(Operation(IrIntrinsicOp.BitsFloat, IrType.F64, _one)), "BitsFloat with the type f64 is applied to (i32)");
     yield return Case("unsigned bits as a float", Returning(Operation(IrIntrinsicOp.BitsFloat, IrType.F32, Ref(_u))), "BitsFloat with the type f32 is applied to (u32)");
-    yield return Case("conversion from bool", Returning(new IrConvert(IrType.I32, _true)), "a conversion from bool to i32");
+    yield return Case("conversion from bool", Returning(new IrConvert(IrType.F64, _true)), "a conversion from bool to f64");
     yield return Case("conversion to bool", Returning(new IrConvert(IrType.Bool, _one)), "a conversion from i32 to bool");
     yield return Case("conditional on a number", Returning(new IrConditional(_one, _one, _one)), "the condition of a conditional expression has the type i32");
     yield return Case("conditional branches", Returning(new IrConditional(_true, _one, Ref(_u))), "the second branch of a conditional expression has the type u32, expected i32");

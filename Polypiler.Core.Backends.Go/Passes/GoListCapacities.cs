@@ -10,7 +10,8 @@ namespace Polypiler.Core.Backends.Go.Passes;
 /// Slices made with the capacity their appends need (#3900): <c>l := []T{}</c> is <c>l := make([]T, 0, n)</c> where
 /// all appends to the variable stand in the block of its declaration, or in counted loops there. All of the memory is
 /// asked for at once, so an end counts only where something of that length exists or it is a small constant: a number
-/// the program is given may be far above what a loop appends before it panics.
+/// the program is given may be far above what a loop appends before it panics. A loop may count down as well (#4437),
+/// from a constant, or from the last element of what exists.
 /// </summary>
 public static class GoListCapacities {
 
@@ -97,6 +98,7 @@ public static class GoListCapacities {
       // What is declared from here on has no name yet, and what may panic is evaluated only where the first statement does so first.
       var later = statements.SelectMany(GoSyntaxRewriter.DescendantsAndSelf).SelectMany(Declared).ToHashSet(StringComparer.Ordinal);
       var ahead = statements[0] switch {
+        GoFor { Init: GoAssign { Right: [var start] } } when BelowLength(start) is { } length => Plain(length),
         GoFor { Condition: GoBinary { Right: var end } } => Plain(end),
         GoRange range => Length(range.Over),
         _ => null
@@ -177,6 +179,19 @@ public static class GoListCapacities {
             return new(BigInteger.Max(0, last + beyond - from + step - 1) / step, null, 1);
 
           return from.IsZero && beyond == 0 && this.IsBounded(end) && Plain(end) is { } length ? new(0, length, step) : null;
+        case GoFor { Init: GoAssign { Op: ":=", Left: [GoIdent { Name: var counter }], Right: [var start] }, Condition: GoBinary { Op: ">" or ">=", Left: var compared, Right: var end } condition, Post: { } post }:
+          if (Unconverted(compared) is not GoIdent { Name: var falling } || falling != counter || StepOf(post, counter, isDown: true) is not { Sign: > 0 } down
+            || this.Constant(end) is not { } least || GoSyntaxRewriter.DescendantsAndSelf(body).SelectMany(Written).Contains(counter))
+            return null;
+
+          // The least value the counter still has a pass with.
+          if (condition.Op == ">")
+            ++least;
+
+          if (this.Constant(start) is { } most)
+            return new(BigInteger.Max(0, most - least + down) / down, null, 1);
+
+          return least.IsZero && BelowLength(start) is { } above && this.IsBounded(above) && Plain(above) is { } elements ? new(0, elements, down) : null;
         default:
           return null;
       }
@@ -184,12 +199,13 @@ public static class GoListCapacities {
 
     private BigInteger? Constant(GoExpr number) => Unconverted(number) switch {
       GoInt literal => literal.Value,
+      GoUnary { Op: "-", Operand: GoInt literal } => -literal.Value,
       GoIdent { Name: var name } when constants.TryGetValue(name, out var value) => value,
       _ => null
     };
 
     private bool IsSlice(GoExpr value) => value is GoIdent { Name: var name }
-      && (this._slices.Contains(name) || (this._values.TryGetValue(name, out var made) && made is GoComposite { LiteralType: GoArrayType } or GoCall { Callee: GoIdent { Name: "make" }, Arguments: [GoArrayType, ..] }));
+      && (this._slices.Contains(name) || (this._values.TryGetValue(name, out var made) && made is GoComposite { LiteralType: GoArrayType } or GoCall { Callee: GoIdent { Name: "make" }, Arguments: [GoArrayType, ..] } or GoCall { Callee: GoSelector { Target: GoIdent { Name: "utf16" }, Name: "Encode" } }));
 
     /// <summary>Whether a number is not below zero and no more than a small constant or the length of what exists.</summary>
     private bool IsBounded(GoExpr number) => Unconverted(number) switch {
@@ -256,11 +272,14 @@ public static class GoListCapacities {
       _ => []
     };
 
-    private static BigInteger? StepOf(GoStmt post, string counter) => post switch {
-      GoIncDec { Increment: true, Target: GoIdent { Name: var stepped } } when stepped == counter => 1,
-      GoAssign { Op: "+=", Left: [GoIdent { Name: var stepped }], Right: [GoInt { Value: var step }] } when stepped == counter => step,
+    private static BigInteger? StepOf(GoStmt post, string counter, bool isDown = false) => post switch {
+      GoIncDec { Target: GoIdent { Name: var stepped } } unit when stepped == counter && unit.Increment != isDown => 1,
+      GoAssign { Left: [GoIdent { Name: var stepped }], Right: [GoInt { Value: var step }] } several when stepped == counter && several.Op == (isDown ? "-=" : "+=") => step,
       _ => null
     };
+
+    /// <summary>The number one below which a loop starts; <see langword="null"/> where it starts elsewhere.</summary>
+    private static GoExpr? BelowLength(GoExpr start) => Unconverted(start) is GoBinary { Op: "-", Left: var length, Right: GoInt { Value.IsOne: true } } ? length : null;
 
     private static GoExpr Unconverted(GoExpr number) => number is GoCall { Callee: GoIdent { Name: var name }, Arguments: [var inner] } && _integers.Contains(name) ? Unconverted(inner) : number;
 

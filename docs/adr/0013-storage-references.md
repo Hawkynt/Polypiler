@@ -57,7 +57,7 @@ reference that escapes, as an ordinary object of the IR.
 - A **place** is one of:
   - `IrLocalRef` of a local or parameter that is not a reference;
   - `IrGlobalRef`;
-  - `IrArrayLoad`, an element of an array;
+  - `IrArrayLoad`, an element of an array or of a `Span` (#3873); one of a `ReadOnlySpan` is only read, so it is a value;
   - `IrFieldLoad`, a field of an object;
   - a `ListGet` of a list;
   - `IrRefLoad` of another reference, which forwards it.
@@ -160,7 +160,7 @@ parameters, so the place is evaluated once. A local whose reference is passed be
 target already shares between the function and its closures. The box is exact under aliasing: two
 accessors of one place see each other's writes.
 
-The JVM backend writes the box only where it has to (#3104): a reference to a number or truth value that
+The JVM backend writes the box only where it has to (#3104, #4277): a reference to a number, a truth value, an array or an object that
 every call binds to an element of an array, a variable or a value is the array and the index themselves,
 two parameters. That is the runtime pair of decision 6, exact under aliasing, without a closure or an
 object per reference.

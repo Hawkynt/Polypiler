@@ -7,7 +7,7 @@ namespace Polypiler.Tests.Frontends.PowerBasic;
 /// <summary>
 /// <c>FIELD</c>, the bare <c>GET</c> and <c>PUT</c> that move a record through its windows, and <c>SETEOF</c>
 /// (#2352) on the IR interpreter. <c>tests/fixtures/powerbasic/files/FIELDS.BAS</c> checks them against
-/// PB-Compiler's x64 build; these cases hold the boundaries, the scopes and the errors.
+/// PowerBASIC 3.50 PBC.EXE; these cases hold the boundaries, the scopes and the errors.
 /// </summary>
 [TestFixture]
 public sealed class PowerBasicFieldTests {
@@ -29,9 +29,22 @@ public sealed class PowerBasicFieldTests {
 
   [TestCase(5, "[abcde]")]
   [TestCase(6, "[abcdef]")]
-  [TestCase(7, "[abcdef]")]
-  public void AWindow_IsCutAtTheEndOfTheRecord(int width, string expected) {
+  public void AWindow_HoldsItsWidthOfTheRecord(int width, string expected) {
     var program = Open + $"FIELD #1, {width} AS a$\nLSET a$ = \"abcdefgh\"\nPUT #1, 1\nLSET a$ = \"\"\nGET #1, 1\nPRINT \"[\"; a$; \"]\"\n";
+    Assert.That(Run(program), Is.EqualTo(expected));
+  }
+
+  // PowerBASIC 3.50 PBC.EXE under DOSBox-X (#4103): a window past the end of the record is error 50
+  // (Field overflow), and the windows before it in the statement are bound.
+  [TestCase("LEN = 10", "FIELD #1, 10 AS a$", " 0  10  0")]
+  [TestCase("LEN = 10", "FIELD #1, 4 AS a$, 6 AS b$", " 0  4  6")]
+  [TestCase("LEN = 10", "FIELD #1, 11 AS a$", " 50  0  0")]
+  [TestCase("LEN = 10", "FIELD #1, 5 AS a$, 6 AS b$", " 50  5  0")]
+  [TestCase("LEN = 10", "FIELD #1, 0 AS a$", " 0  0  0")]
+  [TestCase("", "FIELD #1, 128 AS a$", " 0  128  0")]
+  [TestCase("", "FIELD #1, 129 AS a$", " 50  0  0")]
+  public void AWindowPastTheEndOfTheRecord_IsError50(string length, string field, string expected) {
+    var program = $"OPEN \"R.DAT\" FOR RANDOM AS #1 {length}\nON ERROR RESUME NEXT\n{field}\nPRINT ERR; LEN(a$); LEN(b$)\n";
     Assert.That(Run(program), Is.EqualTo(expected));
   }
 
@@ -92,7 +105,7 @@ public sealed class PowerBasicFieldTests {
   [TestCase("FIELD #3, 2 AS a$", " 52")]
   [TestCase("FIELD #1, -1 AS a$", " 5")]
   [TestCase("FIELD #1, 32768 AS a$", " 5")]
-  [TestCase("FIELD #1, 32767 AS a$", " 0")]
+  [TestCase("FIELD #1, 32767 AS a$", " 50")]
   [TestCase("SETEOF #3", " 52")]
   public void Errors_ArePowerBasics(string statement, string expected)
     => Assert.That(Run(Open + "ON ERROR RESUME NEXT\n" + statement + "\nPRINT ERR\n"), Is.EqualTo(expected));
@@ -109,6 +122,6 @@ public sealed class PowerBasicFieldTests {
   [Test]
   public void SetEof_OfASequentialFile_DoesNothing() {
     const string program = "OPEN \"S.TXT\" FOR OUTPUT AS #1\nPRINT #1, \"abc\"\nSETEOF #1\nCLOSE #1\nOPEN \"S.TXT\" FOR INPUT AS #1\nPRINT LOF(1)\n";
-    Assert.That(Run(program), Is.EqualTo(" 4"));
+    Assert.That(Run(program), Is.EqualTo(" 5"));
   }
 }

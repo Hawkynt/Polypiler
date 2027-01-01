@@ -6,6 +6,7 @@ using System.Text;
 using NUnit.Framework;
 using Polypiler.Core.Frontends.Cpp;
 using Polypiler.Core.IR;
+using Polypiler.Tests.Backends.Cpp;
 
 namespace Polypiler.Tests.Frontends.Cpp;
 
@@ -66,8 +67,7 @@ public sealed class CppOracleDifferentialTests {
       Assert.That(exec.ExitCode, Is.EqualTo(0), () => $"oracle binary failed:\n{exec.Stderr}");
       return exec.Stdout.Trim();
     } finally {
-      if (Directory.Exists(dir))
-        Directory.Delete(dir, true);
+      CppTestHarness.DeleteFolder(dir);
     }
   }
 

@@ -21,9 +21,15 @@ internal sealed partial class KotlinLowerer {
     if (!value.Type.IsOptional)
       return value;
 
+    if (this._unprovenValues.Contains(value))
+      return this.Tested(value);
+
     var unwrapped = new IrUnwrap(value);
     return this.IsChar(value) ? this.Char(unwrapped) : unwrapped;
   }
+
+  /// <summary>A value where one of a type goes: as it is where the type is nullable, so that a null stays one, else as <see cref="Value"/> gives it.</summary>
+  private IrExpr ValueFor(IrExpr value, IrType type) => type.IsOptional ? value : this.Value(value);
 
   /// <summary>
   /// A value evaluated once where it stands: a local the statement declares, assigned by the node
@@ -39,15 +45,15 @@ internal sealed partial class KotlinLowerer {
   }
 
   /// <summary><c>null</c> as a value of the nullable type expected.</summary>
-  private static IrExpr Null(KNull literal, IrType? expected)
+  private IrExpr Null(KNull literal, IrType? expected)
     => expected is { IsOptional: true } ? new IrNone(expected)
-      : throw Refuse(KotlinFrontend.Type, literal, expected is null ? "null where its nullable type is not known: give the variable a type" : $"null where a {expected} is expected, which is not nullable");
+      : throw Refuse(KotlinFrontend.Type, literal, expected is null ? "null where its nullable type is not known: give the variable a type" : $"null where {this.An(expected)} is expected, which is not nullable");
 
   /// <summary>The nullable type of a value's type: itself where it is one already.</summary>
-  private static IrType Nullable(IrType type, KNode at)
+  private IrType Nullable(IrType type, KNode at)
     => type.IsOptional ? type
       : type.IsOptionalUnderlying ? IrType.Optional(type)
-      : throw Refuse(KotlinFrontend.Type, at, $"a nullable {type} is outside the imported subset");
+      : throw Refuse(KotlinFrontend.Type, at, $"a nullable {this.Spelled(type)} is outside the imported subset");
 
   /// <summary>A value as a value of a nullable type: none where it holds none, the value as one that holds it.</summary>
   private static IrExpr AsNullable(IrExpr value, IrType type) => value.Type == type ? value : new IrSome(value);
@@ -125,9 +131,10 @@ internal sealed partial class KotlinLowerer {
       return this.IsChar(left) ? this.Char(held) : held;
     }
 
-    var fallback = binary.Right is KThrowExpression raise
+    // The statements b needs - the body of an inlined also or let - run only where a holds none (#3991).
+    var fallback = this.Branch(() => binary.Right is KThrowExpression raise
       ? new IrThrowExpression(underlying, this.Expression(raise.Value, null))
-      : this.Expression(binary.Right, expected is { IsOptional: true } ? expected : underlying);
+      : this.Expression(binary.Right, expected is { IsOptional: true } ? expected : underlying));
     // Objects of two classes: the nearest supertype both have (#2921), Movie? ?: Show? an Item?.
     if (fallback is not IrThrowExpression && this.SharedSupertype(left.Type, fallback.Type) is { Underlying: { } common } shared && common != underlying) {
       left = this.Coerce(left, shared, binary.Left);
@@ -136,7 +143,7 @@ internal sealed partial class KotlinLowerer {
     }
 
     if (fallback.Type.IsOptional && fallback.Type != left.Type)
-      throw Refuse(KotlinFrontend.Type, binary, $"the elvis operator of a {left.Type} and a {fallback.Type}, whose common type the imported subset does not have");
+      throw Refuse(KotlinFrontend.Type, binary, $"the elvis operator of {this.An(left)} and {this.An(fallback)}, whose common type the imported subset does not have");
 
     if (!fallback.Type.IsOptional)
       fallback = this.Coerce(fallback, underlying, binary.Right);
@@ -151,8 +158,53 @@ internal sealed partial class KotlinLowerer {
     if (!value.Type.IsOptional)
       return value;
 
-    var result = new IrCoalesce(value, new IrThrowExpression(value.Type.Underlying!, this.NewException(IrExceptionClass.NullReferenceException, new IrStrConst("null"))));
+    var result = this.Tested(value);
     return this.IsChar(value) ? this.Char(result) : result;
+  }
+
+  /// <summary>The value a nullable value holds, or the throw of a <c>NullPointerException</c>.</summary>
+  private IrCoalesce Tested(IrExpr value)
+    => new(value, new IrThrowExpression(value.Type.Underlying!, this.NewException(IrExceptionClass.NullReferenceException, new IrStrConst("null"))));
+
+  /// <summary>
+  /// <c>requireNotNull(x)</c> and <c>checkNotNull(x)</c> (#4266), with or without the message of a trailing lambda: the value
+  /// <c>x</c> holds; where it holds none, the throw of an <c>IllegalArgumentException</c> or an <c>IllegalStateException</c>
+  /// with Kotlin's message <c>Required value was null.</c>, or the lambda's, which only the throw evaluates.
+  /// </summary>
+  private IrExpr RequiredValue(KCall call, IrType? expected) {
+    var value = this.Expression(call.Arguments[0], expected is { IsOptional: false } and not null && expected.IsOptionalUnderlying ? IrType.Optional(expected) : expected);
+    if (!value.Type.IsOptional)
+      return value;
+
+    var result = new IrCoalesce(value, new IrThrowExpression(value.Type.Underlying!, this.RequiredFailure(call)));
+    return this.IsChar(value) ? this.Char(result) : result;
+  }
+
+  /// <summary><c>requireNotNull(x)</c> and <c>checkNotNull(x)</c> whose value nothing reads: the throw where <c>x</c> holds none, after which Kotlin's smart cast holds it to be a value.</summary>
+  private void RequiredStatement(KCall call, List<IrStmt> into) {
+    var value = this.Expression(call.Arguments[0], null);
+    if (!value.Type.IsOptional) {
+      this.Flush(into);
+      if (value is not (IrConst or IrLocalRef or IrStrConst or IrConstRef or IrGlobalRef))
+        into.Add(new IrExprStmt(value));
+      return;
+    }
+
+    var failure = this.RequiredFailure(call);
+    this.Flush(into);
+    into.Add(new IrIf(new IrIsNone(value), new IrBlock([new IrThrow(failure)]), null));
+  }
+
+  /// <summary>The exception of a failed <c>requireNotNull</c> or <c>checkNotNull</c>, with Kotlin's message or the trailing lambda's.</summary>
+  private IrExpr RequiredFailure(KCall call) {
+    var name = ((KName)call.Callee).Name;
+    IrExpr message = new IrStrConst("Required value was null.");
+    if (call.Trailing is { Parameters.Count: 0, Body: [KExpressionStatement { Expression: var text }] })
+      message = this.Text(this.Expression(text, IrType.String), text);
+    else if (call.Trailing is not null)
+      throw Refuse(KotlinFrontend.Function, call, $"the message of {name} is one expression");
+
+    return this.NewException(name == "requireNotNull" ? IrExceptionClass.ArgumentException : IrExceptionClass.InvalidOperationException, message);
   }
 
   /// <summary>
