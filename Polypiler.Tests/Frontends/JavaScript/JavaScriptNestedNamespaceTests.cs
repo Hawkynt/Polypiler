@@ -41,6 +41,7 @@ public sealed class JavaScriptNestedNamespaceTests {
         {{members}}
               {{last}}
             },
+            TABLE: [5, 6, 7],
             Unused: function(a) { return void a; }
           };
           if (typeof module !== 'undefined' && module.exports) {
@@ -94,6 +95,15 @@ public sealed class JavaScriptNestedNamespaceTests {
     var refusal = Import("return Ops.U.broken(1);");
     Assert.That(refusal.Module, Is.Null);
     Assert.That((refusal.Diagnostics[0].File, refusal.Diagnostics[0].Line), Is.EqualTo((At("ops.js"), 8)));
+  }
+
+  /// <summary>Error path: a member of a property that is no object is refused where the entry reads it, and brings in nothing else of the required file.</summary>
+  [Test]
+  public void MemberOfAPropertyThatIsNoObject_IsRefusedInTheEntry() {
+    var refusal = Import("return Ops.TABLE.length;");
+    Assert.That(refusal.Module, Is.Null);
+    Assert.That(refusal.Diagnostics.Select(diagnostic => diagnostic.File), Is.All.EqualTo(At("main.js")));
+    Assert.That(refusal.Diagnostics[0].Message, Does.Contain("Ops.TABLE"));
   }
 
 }
