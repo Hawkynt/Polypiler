@@ -30,7 +30,7 @@ public static class GoNaming {
     "any", "bool", "byte", "comparable", "complex64", "complex128", "error", "float32", "float64", "int", "int8", "int16", "int32",
     "int64", "rune", "string", "uint", "uint8", "uint16", "uint32", "uint64", "uintptr", "true", "false", "iota", "nil",
     "append", "cap", "clear", "close", "complex", "copy", "delete", "imag", "len", "make", "max", "min", "new", "panic", "print",
-    "println", "real", "recover", "big", "binary", "math", "bits", "fmt", "regexp", "strconv", "strings", "slices", "testing", "errors", "utf16", "utf8", "unicode", "os", "rand", "runtime", "time", "_"
+    "println", "real", "recover", "big", "binary", "iter", "math", "bits", "cmp", "fmt", "regexp", "strconv", "strings", "slices", "sync", "testing", "errors", "utf16", "utf8", "unicode", "os", "rand", "runtime", "time", "_"
   };
 
   /// <summary>The initialisms written in one case (Go code review comments, "Initialisms").</summary>
@@ -167,6 +167,10 @@ public static class GoNaming {
     if (name.Length == 0 || char.IsAsciiDigit(name[0]))
       name = "p" + name;
 
+    // A package main is a program, which needs a function main and which nothing can import (#4514).
+    if (name == "main")
+      return name + "_";
+
     // The path of a module without one of its own is this name, and a module "encoding" would hide encoding/binary.
     return elements.Length <= 1 && name is ("encoding" or "crypto") ? name + "_" : Usable(name);
   }
@@ -218,6 +222,11 @@ public static class GoNaming {
         return candidate;
     }
   }
+
+  /// <summary>Whether a name is one the writer gives what the source has no name for: <c>t</c>, <c>t12</c>, <c>spill3</c>.</summary>
+  /// <param name="name">The name of a variable.</param>
+  /// <returns>Whether another name says more.</returns>
+  internal static bool IsTemporary(string name) => name.TrimEnd([.. "0123456789"]) is "t" or "spill";
 
   /// <summary>Whether a text is a valid Go module path of the subset: elements of lower-case letters, digits, <c>-</c>, <c>.</c>, <c>_</c> and <c>~</c>, separated by <c>/</c>, the first with a dot or a single element.</summary>
   /// <param name="path">The path.</param>

@@ -39,6 +39,9 @@ public static partial class GoEmitter {
       /// <summary>The loops and switches around the statement being written, inside the literal.</summary>
       public int Breakables { get; set; }
 
+      /// <summary>Whether the literal is a pass of a loop over a sequence (#3686), which gives whether the loop goes on.</summary>
+      public bool IsPass { get; set; }
+
       /// <summary>What <see cref="Flag"/> holds once a way is taken: its number, or <c>true</c> where there is only one.</summary>
       public GoExpr Taken(Way way) => this.Ways.Count == 1 ? Name("true") : new GoInt(this.Ways.ToList().IndexOf(way) + 1);
 
@@ -52,9 +55,6 @@ public static partial class GoEmitter {
 
     /// <summary>The variable of the exception the clause being written caught.</summary>
     private string? _caught;
-
-    /// <summary>The last statement of the function being written, whose <c>finally</c> block the function itself may defer.</summary>
-    private IrStmt? _last;
 
     /// <summary>The method of Go's <c>error</c>, which gives the message.</summary>
     private const string ErrorMethod = "Error";
@@ -114,7 +114,7 @@ public static partial class GoEmitter {
     private const string ComputedInner = "an inner exception that is computed";
 
     /// <summary>Whether the arguments of a constructor hold an inner exception whose evaluation could be observed: Go keeps none.</summary>
-    private static bool HasComputedInner(IReadOnlyList<IrExpr> arguments) => arguments is [_, not (IrLocalRef or IrNull or IrConst), ..];
+    private static bool HasComputedInner(IReadOnlyList<IrExpr> arguments) => arguments is [_, { Type.IsInteger: false } and not (IrLocalRef or IrNull or IrConst), ..];
 
     /// <summary>Counts the loop or switch a statement is around what is written in it, or takes it away again.</summary>
     private void Within(IrStmt statement, int change) {
@@ -128,7 +128,7 @@ public static partial class GoEmitter {
         enclosed.Breakables += change;
     }
 
-    private static bool IsLoop(IrStmt statement) => statement is IrWhile or IrDoWhile or IrFor or IrForEachCollection;
+    private static bool IsLoop(IrStmt statement) => statement is IrWhile or IrDoWhile or IrFor or IrForEachCollection or IrForEachSequence;
 
     /// <summary>Whether a <c>return</c>, <c>break</c> or <c>continue</c> written here leaves a function literal that stands for a block.</summary>
     private bool Leaves(Way way) => this._enclosed is { } enclosed && way switch {
@@ -138,9 +138,12 @@ public static partial class GoEmitter {
     };
 
     /// <summary>The statements that leave the innermost literal by a way, whose value, if any, the result variable has.</summary>
-    private IEnumerable<GoStmt> Leave(Way way) => this._enclosed!.Flag is { } flag
-      ? [new GoAssign([Name(flag)], "=", [this._enclosed.Taken(way)]), new GoReturn([])]
-      : [new GoReturn([])];
+    private IEnumerable<GoStmt> Leave(Way way) {
+      var enclosed = this._enclosed!;
+      // A break and a continue of a loop over a sequence need no variable: they are what the pass gives.
+      var end = new GoReturn(enclosed.IsPass ? [Name(way == Way.Continue ? "true" : "false")] : []);
+      return enclosed.Flag is { } flag && !(enclosed.IsPass && way != Way.Return) ? [new GoAssign([Name(flag)], "=", [enclosed.Taken(way)]), end] : [end];
+    }
 
     /// <summary>A <c>break</c> or <c>continue</c> where it stands.</summary>
     private IEnumerable<GoStmt> Jump(Way way) => this.Leaves(way) ? this.Leave(way) : [new GoBranch(way == Way.Break ? "break" : "continue")];
@@ -148,7 +151,7 @@ public static partial class GoEmitter {
     /// <summary>A <c>return</c> with a value from inside a literal: the value is stored, then the literal left.</summary>
     private IEnumerable<GoStmt> LeaveWith(IrExpr value) {
       var target = Name(this._enclosed!.Result!);
-      return [.. value is IrConditional choice ? this.AssignChoice(target, choice) : [new GoAssign([target], "=", [this.Expression(value)])], .. this.Leave(Way.Return)];
+      return [.. value is IrConditional choice ? this.AssignChoice(target, choice, choice.Type) : [new GoAssign([target], "=", [this.Expression(value)])], .. this.Leave(Way.Return)];
     }
 
     /// <summary>The ways out of a block, in the order of <see cref="Way"/>.</summary>
@@ -156,7 +159,7 @@ public static partial class GoEmitter {
       var ways = new SortedSet<Way>();
       void Walk(IrStmt statement, bool inLoop, bool inBreakable) {
         switch (statement) {
-          case IrReturn:
+          case IrReturn or IrYield or IrYieldFrom or IrYieldBreak:
             ways.Add(Way.Return);
             return;
           case IrBreak when !inBreakable:
@@ -185,7 +188,7 @@ public static partial class GoEmitter {
 
     /// <summary>Whether a statement may come to its end; <see langword="true"/> where that is not plain to see.</summary>
     private static bool Ends(IrStmt statement) => statement switch {
-      IrReturn or IrThrow or IrRethrow or IrBreak or IrContinue => false,
+      IrReturn or IrYieldBreak or IrThrow or IrRethrow or IrBreak or IrContinue => false,
       IrBlock block => block.Statements.All(Ends),
       IrIf { Else: { } otherwise } branch => Ends(branch.Then) || Ends(otherwise),
       IrTry attempt => Ends(attempt.Body) || attempt.Catches.Any(clause => Ends(clause.Body)),
@@ -234,27 +237,61 @@ public static partial class GoEmitter {
       return enclosed.Flag is null ? [.. enclosed.Ways.SelectMany(Go)] : [.. enclosed.Ways.Select(way => new GoIf(null, enclosed.Took(way), new GoBlock([.. Go(way)]), null))];
     }
 
-    /// <summary>A <c>try</c>: its <c>finally</c> block deferred by the function where nothing of the function follows, otherwise by a literal around it; its body run by <c>plyTry</c>.</summary>
-    private IEnumerable<GoStmt> Try(IrTry attempt) {
+    /// <summary>A <c>try</c>: its <c>finally</c> block deferred by the function or literal around it where nothing of that follows, otherwise by a literal of its own; its body run by <c>plyTry</c>.</summary>
+    private IEnumerable<GoStmt> Try(IrTry attempt, bool ends) {
       if (attempt.Finally is not { Statements.Count: > 0 } final)
-        return attempt.Catches.Count > 0 ? this.Handled(attempt) : this.Produce(attempt.Body);
+        return attempt.Catches.Count > 0 ? this.Handled(attempt) : this.Produce(attempt.Body, ends);
 
-      var handled = attempt with { Finally = null };
-      var deferred = new GoDefer(new GoCall(this.Literal(null, () => this.Statements(final.Statements)), []));
-      if (this._enclosed is null && ReferenceEquals(attempt, this._last))
-        return [deferred, .. attempt.Catches.Count > 0 ? this.Handled(handled) : this.Statements(attempt.Body.Statements)];
+      if (!ends)
+        return this.InLiteral(attempt, [attempt]);
 
+      var deferred = this.Deferred(attempt, final);
+      return [deferred, .. attempt.Catches.Count > 0 ? this.Handled(attempt with { Finally = null }) : this.Statements(attempt.Body.Statements, ends: true)];
+    }
+
+    /// <summary>Statements in a function literal called at once, which defers the <c>finally</c> block of the <c>try</c> they end with.</summary>
+    private List<GoStmt> InLiteral(IrTry attempt, IReadOnlyList<IrStmt> statements) {
       var output = new List<GoStmt>();
-      var enclosed = this.Enclose(WaysOut([attempt.Body, .. attempt.Catches.Select(clause => clause.Body)]), Ends(handled), output);
-      output.Add(new GoExprStmt(new GoCall(this.Literal(enclosed, () => [deferred, .. this.Try(handled)]), [])));
+      var enclosed = this.Enclose(WaysOut([attempt.Body, .. attempt.Catches.Select(clause => clause.Body)]), Ends(attempt with { Finally = null }), output);
+      output.Add(new GoExprStmt(new GoCall(this.Literal(enclosed, () => this.Statements(statements, ends: true)), [])));
       return [.. output, .. this.Behind(enclosed)];
     }
+
+    /// <summary>
+    /// The <c>defer</c> of a <c>finally</c> block: <c>defer r.Close()</c> where it only calls a method of a local
+    /// nothing in the <c>try</c> assigns (#3653), behind <c>if r != nil</c> where it tests one that may be <c>nil</c>;
+    /// a function literal for any other. Go evaluates the receiver at the <c>defer</c>, so an untested <c>nil</c> would panic there.
+    /// </summary>
+    private GoStmt Deferred(IrTry attempt, IrBlock final) {
+      if (GoResourceScopes.CleanupOf(final) is { } cleanup && !this.IsWrittenIn(attempt, cleanup.Resource)) {
+        // Behind its own test the receiver always is an object (#3855); the defer stands in front of it, so what is tested counts.
+        var isObject = this.IsObject(cleanup.Held is { } test ? IrTree.Nodes(test).First(node => node is IrLocalRef read && read.Local == cleanup.Resource) : cleanup.Call.Target!);
+        if (isObject || cleanup.Held is not null) {
+          var held = isObject ? null : this.Expression(cleanup.Held!);
+          if (!isObject)
+            this._objects.Add(cleanup.Resource);
+
+          var direct = new GoDefer(this.MethodCall(cleanup.Call));
+          if (!isObject)
+            this._objects.Remove(cleanup.Resource);
+
+          return held is null ? direct : new GoIf(null, held, new GoBlock([direct]), null);
+        }
+      }
+
+      return new GoDefer(new GoCall(this.Literal(null, () => this.Statements(final.Statements, ends: true)), []));
+    }
+
+    /// <summary>Whether something in a <c>try</c> or its clauses may write a local: an assignment, a closure or what has its address.</summary>
+    private bool IsWrittenIn(IrTry attempt, IrLocal local)
+      => local.IsReference || this._shared.Contains(local) || this._body.Statements.SelectMany(IrTree.Nodes).SelectMany(IrReferences.Passed).Contains(local)
+        || attempt.Catches.Select(clause => clause.Body).Prepend(attempt.Body).Any(body => Reassigns(body, local));
 
     /// <summary>A <c>try</c> with clauses and no <c>finally</c> block: <c>if err := plyTry(func() { … }); err != nil { … }</c>.</summary>
     private IEnumerable<GoStmt> Handled(IrTry attempt) {
       var output = new List<GoStmt>();
       var enclosed = this.Enclose(WaysOut(attempt.Body), Ends(attempt.Body), output);
-      var body = this.Literal(enclosed, () => this.Statements(attempt.Body.Statements));
+      var body = this.Literal(enclosed, () => this.Statements(attempt.Body.Statements, ends: true));
       foreach (var clause in attempt.Catches) {
         if (!ReferenceEquals(clause.Class, IrExceptionClass.Exception) && !this.IsWritten(clause.Class) && !IsAskedFor(clause.Class))
           this.Refuse(ControlUnsupportedDescriptor, $"control-flow construct 'catch of {clause.Class.Name}' cannot be emitted as Go");
@@ -293,13 +330,35 @@ public static partial class GoEmitter {
 
     /// <summary>
     /// Whether a filter gives the same after the <c>finally</c> blocks inside the <c>try</c>: as every target
-    /// has it, and a type test of the exception caught, which has no effect and whose answer no block changes.
+    /// has it, a type test of the exception caught, which has no effect and whose answer no block changes, and
+    /// a field of it that nothing writes once the exception is made (#4466).
     /// </summary>
-    private static bool MayFilterLate(IrTry attempt, IrCatch clause) {
-      IrExpr Decided(IrExpr expression) => expression is IrTypeTest { Value: IrLocalRef tested } && tested.Local == clause.Local
-        ? new IrConst(IrType.Bool, 1)
-        : IrTree.Operands(expression) is { Count: > 0 } operands ? IrTree.With(expression, [.. operands.Select(Decided)]) : expression;
+    private bool MayFilterLate(IrTry attempt, IrCatch clause) {
+      bool IsCaught(IrExpr value) => value is IrLocalRef { Local: var tested } && tested == clause.Local;
+      IrExpr Decided(IrExpr expression) => expression switch {
+        IrTypeTest test when IsCaught(test.Value) => new IrConst(IrType.Bool, 1),
+        IrFieldLoad { Field: var field } load when IsCaught(load.Target) && this.IsWrittenOnlyWhenMade(clause.Class, field) => new IrLocalRef(new IrLocal(field.Name, field.Type)),
+        _ => IrTree.Operands(expression) is { Count: > 0 } operands ? IrTree.With(expression, [.. operands.Select(Decided)]) : expression
+      };
       return IrExceptionFilter.MayRunLate(attempt, clause.Filter is { } filter ? clause with { Filter = Decided(filter) } : clause);
+    }
+
+    /// <summary>
+    /// Whether nothing but the constructors of its class writes a field, each into its own object and with no <c>try</c>
+    /// and no closure, which could write behind a throw of the object itself.
+    /// </summary>
+    private bool IsWrittenOnlyWhenMade(IrClassType type, IrField field) {
+      var constructors = type.OwnerOf(field)!.Constructors.Select(constructor => constructor.Function).ToHashSet(StringComparer.Ordinal);
+      return this._module.Functions.All(function => {
+        var nodes = IrTree.Nodes(function.Body).ToList();
+        if (nodes.Any(node => node is IrStep { Target: IrFieldLoad { Field: var stepped } } && ReferenceEquals(stepped, field) || node is IrRef { Place: IrFieldLoad { Field: var passed } } && ReferenceEquals(passed, field)))
+          return false;
+
+        var statements = AllStatements(function.Body).ToList();
+        var stores = statements.OfType<IrFieldStore>().Where(store => ReferenceEquals(store.Field, field)).ToList();
+        return stores.Count == 0 || (constructors.Contains(function.Name) && !statements.Any(statement => statement is IrTry) && !nodes.Any(node => node is IrLambda)
+          && stores.All(store => store.Target is IrLocalRef { Local: var own } && own == function.Parameters[0]));
+      });
     }
 
     private static bool Reassigns(IrBlock body, IrLocal local)
@@ -421,7 +480,7 @@ public static partial class GoEmitter {
 
       GoExpr thrown;
       if (exception is IrNew created && IsError(created.Type))
-        thrown = this.ErrorOfClass(created.Type.ClassType!, this.Expression(this.MessageOf(created.Type.ClassType!, created.Arguments)));
+        thrown = this.ErrorOfClass(created);
       else if (this.IsOwnError(exception.Type))
         thrown = this.IsObject(exception) ? this.AsError(exception) : Call(this.Helper(GoHelpers.NotNilError), this.AsError(exception));
       else if (IsError(exception.Type))
@@ -442,13 +501,13 @@ public static partial class GoEmitter {
           if (HasComputedInner(created.Arguments))
             return this.Inexpressible(ComputedInner);
 
-          var message = this.Expression(this.MessageOf(created.Type.ClassType!, created.Arguments));
-          return new GoCall(this._asksForClasses ? Name("error") : Member("errors", "New"), [this.ErrorOfClass(created.Type.ClassType!, message)]) { Type = created.Type };
+          return new GoCall(this._asksForClasses || this.IsFileError(created.Type.ClassType!) ? Name("error") : Member("errors", "New"), [this.ErrorOfClass(created)]) { Type = created.Type };
         case IrTypeTest or IrAsCast or IrCast when AskedFor(expression) is { } asked:
           return this.AskForClass(expression, asked);
         case IrFieldLoad load when IsOfLibraryException(load):
           return ReferenceEquals(load.Field, IrExceptionClass.Message)
             ? new GoCall(new GoSelector(this.Expression(load.Target), ErrorMethod), []) { Type = IrType.String }
+            : IsError(load.Target.Type) && this.IsFileError(load.Target.Type.ClassType!) ? this.IoErrorField(load)
             : this.Inexpressible($"{load.Field.Name} of an exception");
         case IrTypeTest test when IsError(test.Value.Type) && test.Target.ClassType is { } target && test.Value.Type.ClassType!.DerivesFrom(target):
           return IsSome(this.Expression(test.Value));

@@ -51,6 +51,23 @@ internal static class CppCounters {
   public static bool Fits(CppStep step, IrExpr condition, IReadOnlyList<IrStmt> pass)
     => LeavesRoom(condition, step) && !pass.Prepend(new IrExprStmt(condition)).Any(statement => Writes(statement, step.Counter));
 
+  /// <summary>The variable the step of a loop steps, or <see langword="null"/> for what is no loop with a step.</summary>
+  /// <param name="statement">The statement.</param>
+  public static IrLocal? CounterOf(IrStmt statement) => statement switch {
+    IrFor { Step.Statements: [var step] } => StepOf(step)?.Counter,
+    IrWhile { Body.Statements: [.., var last] } => StepOf(last)?.Counter,
+    _ => null
+  };
+
+  /// <summary>The loop a statement is with a variable as its counter, a <c>while</c> that ends with the step among them, or <see langword="null"/>.</summary>
+  /// <param name="statement">The statement.</param>
+  /// <param name="counter">The variable.</param>
+  public static IrFor? LoopOf(IrStmt statement, IrLocal counter) => statement switch {
+    IrFor { Step.Statements: [var step] } stepped when StepOf(step)?.Counter == counter => stepped,
+    IrWhile tested when EndsWithStep(tested, counter) => new IrFor(tested.Condition, new IrBlock([.. tested.Body.Statements.SkipLast(1)]), new IrBlock([tested.Body.Statements[^1]])),
+    _ => null
+  };
+
   private static bool IsNumber(IrType type) => type.IsInteger || type.IsFloat;
 
   /// <summary>The number one of a type.</summary>
@@ -81,11 +98,12 @@ internal static class CppCounters {
     if (!amount.Type.IsSigned || amount.Type.IsFloat || amount.Value >= 0)
       return new(local, amount, isUp, traps);
 
-    return amount.Value == Range(amount.Type).Least ? new(local, null, isUp, traps) : new(local, amount with { Value = -amount.Value }, !isUp, traps);
+    return amount.Value == CppWideRanges.Range(amount.Type).Least ? new(local, null, isUp, traps) : new(local, amount with { Value = -amount.Value }, !isUp, traps);
   }
 
   /// <summary>Whether a <c>continue</c> in a statement goes on with the loop around it.</summary>
-  private static bool Continues(IrStmt statement) => statement switch {
+  /// <param name="statement">The statement.</param>
+  public static bool Continues(IrStmt statement) => statement switch {
     IrContinue => true,
     IrWhile or IrDoWhile or IrFor or IrForEachCollection or IrForEachSequence => false,
     _ => IrTree.Blocks(statement).Any(block => block.Statements.Any(Continues))
@@ -93,14 +111,17 @@ internal static class CppCounters {
 
   private static bool LeavesRoom(IrExpr condition, CppStep step) => condition is IrBinary binary && (binary.Op == IrBinaryOp.LogicalAnd
     ? LeavesRoom(binary.Left, step) || LeavesRoom(binary.Right, step)
-    : (IsCounter(binary.Left, step.Counter, false) && LeavesRoom(binary.Op, binary.Right, step))
-      || (IsCounter(binary.Right, step.Counter, false) && LeavesRoom(Turned(binary.Op), binary.Left, step)));
+    : (IsCompared(binary.Left, step.Counter) && LeavesRoom(binary.Op, binary.Right, step))
+      || (IsCompared(binary.Right, step.Counter) && LeavesRoom(Turned(binary.Op), binary.Left, step)));
 
-  /// <summary>Whether a counter that compares so with a bound may be stepped; a bound that is no constant may be any number of its type.</summary>
+  /// <summary>Whether a side of a comparison is the counter, or the counter as an <c>i64</c>, which keeps its value.</summary>
+  private static bool IsCompared(IrExpr side, IrLocal counter) => IsCounter(CppWideRanges.Leaf(side) ?? side, counter, false);
+
+  /// <summary>Whether a counter that compares so with a bound may be stepped; a bound of which nothing is known may be any number of its type.</summary>
   private static bool LeavesRoom(IrBinaryOp op, IrExpr bound, CppStep step) {
-    var (least, most) = Range(step.Counter.Type);
-    var (from, to) = bound is IrConst constant ? (ValueOf(constant), ValueOf(constant)) : (least, most);
-    var amount = ValueOf(step.Amount!);
+    var (least, most) = CppWideRanges.Range(step.Counter.Type);
+    var (from, to) = bound is IrConst constant ? (CppWideRanges.ValueOf(constant), CppWideRanges.ValueOf(constant)) : CppWideRanges.RangeOf(bound) ?? CppWideRanges.Range(bound.Type);
+    var amount = CppWideRanges.ValueOf(step.Amount!);
     return step.IsUp
       ? op switch {
         IrBinaryOp.Less => to - 1 + amount <= most,
@@ -122,17 +143,14 @@ internal static class CppCounters {
     _ => op
   };
 
-  private static Int128 ValueOf(IrConst constant)
-    => constant.Type.IsSigned ? constant.Value : constant.Type.Bits == 64 ? unchecked((ulong)constant.Value) : unchecked((uint)constant.Value);
-
-  private static (Int128 Least, Int128 Most) Range(IrType type)
-    => type.IsSigned ? (-(Int128.One << (type.Bits - 1)), (Int128.One << (type.Bits - 1)) - 1) : (0, (Int128.One << type.Bits) - 1);
-
   /// <summary>Whether a statement writes a variable, in a lambda too. The statements of a value only declare when they are written (<see cref="CppInPlace"/>).</summary>
-  private static bool Writes(IrStmt statement, IrLocal local) => Statements(statement).Any(inner => inner is IrAssign assign && assign.Local == local)
+  /// <param name="statement">The statement.</param>
+  /// <param name="local">The variable.</param>
+  public static bool Writes(IrStmt statement, IrLocal local) => Statements(statement).Any(inner => inner is IrAssign assign && assign.Local == local)
     || IrTree.Nodes(statement).Any(node => node switch {
       IrStep { Target: IrLocalRef target } => target.Local == local,
       IrBind bind => bind.Local == local,
+      IrRef reference => IrReferences.Root(reference.Place) == local,
       IrLambda lambda => Writes(lambda.Body, local),
       _ => false
     });

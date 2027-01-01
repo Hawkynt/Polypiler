@@ -56,4 +56,4 @@ Feature: Value records
   Scenario: Lifted user-defined addition is refused
     Given the C# fixture for lifted value addition
     When I run the C# value addition translation
-    Then the exit code is 3 and the output contains "PLY1002" and "a lifted user-defined addition"
+    Then the exit code is 3 and the output contains "PLY1002" and "a lifted operator of a struct"

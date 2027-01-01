@@ -119,11 +119,9 @@ public sealed class CSharpPrimaryConstructorTests {
   [TestCase("class B(int v) { public int V = v; } public sealed class A(int x) : B(x) { readonly int _a = 5 / x; public int G() => _a; }", "an initializer of a field of a derived class that is not a constant")]
   [TestCase("class B(int v) { public int V = v; } public sealed class A(int x) : B(x) { readonly byte _a = checked((byte)x); public int G() => _a; }", "an initializer of a field of a derived class that is not a constant")]
   [TestCase("class B { protected int V = 1; } public sealed class A(int x) : B { public int G() => x; }", "deriving from B, which is refused")]
-  [TestCase("struct A(int x) { public int V; public int G() => V; }", "a primary constructor of a struct")]
   public void Refused_ByName(string types, string reason) => IsRefused($"public {types}", "var a = new A(n); return a.G();", reason);
 
   /// <summary>Test design 6: parameters no field can hold, or no constructor can take.</summary>
-  [TestCase("class A(string x) { public int G() => x.Length; }", "var a = new A(\"b\"); return a.G();", "a field of the type str")]
   [TestCase("class A(ref int x) { readonly int _y = x; public int G() => _y; }", "var a = new A(ref n); return a.G();", "ref")]
   public void Refused_ByTheParameter(string types, string body, string reason) => IsRefused($"public {types}", body, reason);
 

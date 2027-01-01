@@ -60,7 +60,7 @@ public sealed class ExceptionTests {
     var text = Emit(PrototypeFixture.Import("S.cs", GoExceptionCases.Source));
     var deeper = text.Split("func Deeper(")[1].Split("\n}\n")[0];
     Assert.That(deeper.Split("result = ").Length - 1, Is.EqualTo(1));
-    Assert.That(deeper, Does.Contain("if way3 == 1 {\n\t\t\t\t\t\tway2 = 1\n\t\t\t\t\t\treturn\n").And.Contain("if way2 == 2 {\n\t\t\t\tway = 2\n\t\t\t\treturn\n").And.Contain("\t\tif way == 2 {\n\t\t\tbreak\n\t\t}\n"));
+    Assert.That(deeper, Does.Contain("if way3 == 1 {\n\t\t\t\t\tway2 = 1\n\t\t\t\t\treturn\n").And.Contain("if way2 == 2 {\n\t\t\t\tway = 2\n\t\t\t\treturn\n").And.Contain("\t\tif way == 2 {\n\t\t\tbreak\n\t\t}\n"));
     Assert.That(text.Split("func LeftSwitch(")[1], Does.Contain("\t\t\tif broke {\n\t\t\t\tbreak\n\t\t\t}\n"), "a break of the switch around the try");
     Assert.That(text.Split("func Closed(")[1], Does.Contain("f := func(x int32) int32 {\n\t\tvar result int32"), "a lambda has its own");
   }
@@ -124,10 +124,8 @@ public sealed class ExceptionTests {
     var thrown = new IrThrow(New(IrExceptionClass.Exception));
     IrTry Caught(IrClassType type, IrExpr? filter, params IrStmt[] body) => new(Block(thrown), [new IrCatch(type, null, filter, Block(body))], null);
     IrExprStmt Read(IrExpr value) => new(value);
-    Assert.That(Problems([], Caught(IrExceptionClass.IoError, null)), Has.Some.Contains("PLY2160").And.Contains("catch of IoError"));
     Assert.That(Problems([_k], Caught(IrExceptionClass.Exception, Bin(IrBinaryOp.Equal, Bin(IrBinaryOp.Divide, I(1), R(_k)), I(0)))), Has.Some.Contains("PLY2160").And.Contains("exception filter"));
     Assert.That(Problems([e], Read(new IrFieldLoad(R(e), IrExceptionClass.InnerException))), Has.Some.Contains("InnerException of an exception"));
-    Assert.That(Problems([e], Read(new IrTypeTest(R(e), IrType.Object(IrExceptionClass.IoError)))), Has.Some.Contains("PLY2151"));
     Assert.That(Problems([e, other], Read(new IrReferenceEquals(R(e), R(other)))), Has.Some.Contains("identity of two exceptions"));
     var computed = new IrNew(_exception, IrExceptionClass.Constructor(IrExceptionClass.Exception, 2), [new IrStrConst("a"), New(IrExceptionClass.Exception)]);
     Assert.That(Problems([], Read(computed)), Has.Some.Contains("an inner exception that is computed"));

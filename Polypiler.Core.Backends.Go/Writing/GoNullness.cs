@@ -10,7 +10,7 @@ namespace Polypiler.Core.Backends.Go;
 /// a place of one that may be is a <c>*string</c>; a slice has, but its length is 0 then, where the IR
 /// traps. A place may hold <c>null</c> where it is given <c>null</c> or a value that may be, where the module
 /// tests it, or where a constructor leaves the field of an object unset; the facts are the smallest set
-/// closed under what the module gives where. The methods of a virtual slot share their parameters and their result.
+/// closed under what the module gives where. The methods of a slot (<see cref="GoSlots"/>) share their parameters and their result.
 /// Like the Rust backend's analysis, an exported parameter nothing tests is taken to be given a value.
 /// </summary>
 internal sealed partial class GoNullness {
@@ -35,10 +35,24 @@ internal sealed partial class GoNullness {
     ? new(this.Slot(function), null, number, null)
     : new(function, local, -1, null);
 
-  private Fact ResultOf(string function) => new(this.Slot(function), null, -1, null);
+  /// <summary>The number of a result, which is no parameter.</summary>
+  private const int Result = -1;
+
+  private Fact ResultOf(string function) => new(this.Slot(function), null, Result, null);
 
   /// <summary>A field as itself, a global by its name: a field of a class is one object wherever the module names it.</summary>
   private static Fact Of(object member) => new(null, null, -1, member is IrField field ? new Reference(field) : ((IrGlobal)member).Name);
+
+  /// <summary>A parameter by its number, or the result, of every function value of a type: which function a call runs is not known.</summary>
+  private static Fact Of(IrType signature, int parameter) => new(null, null, parameter, new Signature(signature.ToString()));
+
+  private sealed record Signature(string Text);
+
+  /// <summary>The text of every value of the dynamic type that holds one (#4392): which value it is read from is not known.</summary>
+  private static readonly Fact _texts = new(null, null, -1, typeof(IrVariantOf));
+
+  /// <summary>Whether a value of the dynamic type may hold <c>null</c> as its text.</summary>
+  public bool HoldsNullTexts => this._facts.Contains(_texts);
 
   private sealed class Reference(object value) {
 
@@ -83,6 +97,9 @@ internal sealed partial class GoNullness {
         case IrForEachCollection loop:
           others.UnionWith(new[] { loop.Element, loop.Value }.OfType<IrLocal>());
           break;
+        case IrForEachSequence loop:
+          others.Add(loop.Element);
+          break;
       }
 
     if (declared.Count == 0)
@@ -109,6 +126,7 @@ internal sealed partial class GoNullness {
   /// <param name="value">The expression.</param>
   public bool IsNullable(string function, IrExpr value) => IsTracked(value.Type) && value switch {
     IrNull or IrHost { Op: IrHostOp.Environment } => true,
+    IrFieldLoad { Field: var field } when ReferenceEquals(field, IrExceptionClass.Path) => true,
     IrConditional choice => this.IsNullable(function, choice.WhenTrue) || this.IsNullable(function, choice.WhenFalse),
     IrBlockValue block => this.IsNullable(function, block.Value),
     _ => this.PlaceOf(function, value) is { } fact && this._facts.Contains(fact)
@@ -122,6 +140,9 @@ internal sealed partial class GoNullness {
     _ => this.IsNullable(function, value) && !this._proven.Contains(value)
   };
 
+  /// <summary>Whether a reference to an object (#3855) or an optional value is known not to be <c>null</c> where it is read.</summary>
+  public bool IsProven(IrExpr value) => this._proven.Contains(value);
+
   private Fact? PlaceOf(string function, IrExpr value) => value switch {
     IrLocalRef reference => this.Of(function, reference.Local),
     IrBind bind => this.Of(function, bind.Local),
@@ -130,8 +151,11 @@ internal sealed partial class GoNullness {
     IrGlobalRef global => Of(global.Global),
     IrCall call => this.ResultOf(call.Function),
     IrMethodCall call => this.ResultOf(call.Method.Function),
-    IrArrayLoad load => this.ElementsOf(function, load.Array),
+    IrInvoke { Type.IsArray: true } invoke => Of(invoke.Callee.Type, Result),
+    IrArrayLoad load => this.StoredIn(function, load.Array),
+    IrCollection { Type.IsArray: true, Op: IrCollectionOp.ListGet or IrCollectionOp.MapGet } read => this.HeldIn(function, read.Arguments[0]),
     IrRefLoad load => this.Of(function, load.Reference),
+    IrVariantValue { Tag: IrVariantTag.String } => _texts,
     _ => null
   };
 
@@ -153,16 +177,17 @@ internal sealed partial class GoNullness {
         this._parameters.TryAdd((function.Name, function.Parameters[index]), index);
     }
 
-    foreach (var method in module.Types.OfType<IrClassType>().SelectMany(type => type.Methods))
-      this._slots[method.Function] = method.Root.Function;
+    foreach (var (function, slot) in GoSlots.Of(module))
+      this._slots[function] = slot;
 
     this.JoinArrays(module);
 
     // Every value that enters a place, with the function it stands in.
     var given = new List<(string Function, IrExpr Value, Fact Place)>();
+    var values = new HashSet<(Fact From, Fact To)>();
     foreach (var function in module.Functions) {
       this._proven.Add(function);
-      this.Collect(function, function.Body, false, given);
+      this.Collect(function, function.Body, null, given, values);
     }
 
     foreach (var global in module.Globals)
@@ -172,6 +197,11 @@ internal sealed partial class GoNullness {
 
         foreach (var made in IrTree.Nodes(initializer).OfType<IrIntrinsic>())
           this.GiveElements(Package, made, given);
+
+        foreach (var made in IrTree.Nodes(initializer).OfType<IrCollection>())
+          this.GiveHeld(Package, made, given, values);
+
+        given.AddRange(IrTree.Nodes(initializer).OfType<IrVariantOf>().Where(made => made.Tag == IrVariantTag.String).Select(made => (Package, made.Value!, _texts)));
       }
 
     foreach (var type in module.Types.OfType<IrClassType>())
@@ -191,6 +221,10 @@ internal sealed partial class GoNullness {
       foreach (var (function, value, place) in given)
         if (!this._facts.Contains(place) && this.MayBeNull(function, value))
           changed |= this._facts.Add(place);
+
+      foreach (var (from, to) in values)
+        if (this._facts.Contains(from))
+          changed |= this._facts.Add(to);
     }
   }
 
@@ -206,8 +240,11 @@ internal sealed partial class GoNullness {
     _ => false
   });
 
-  /// <summary>Collects what the statements of a body give to which place, and the places they test.</summary>
-  private void Collect(IrFunction function, IrBlock body, bool isLambda, List<(string, IrExpr, Fact)> given) {
+  /// <summary>
+  /// Collects what the statements of a body give to which place, and the places they test; and for every function value
+  /// made in it that its parameters are given what calls of its type pass, and those its result (#3717).
+  /// </summary>
+  private void Collect(IrFunction function, IrBlock body, IrLambda? closure, List<(string, IrExpr, Fact)> given, HashSet<(Fact, Fact)> values) {
     void Give(IrExpr? value, Fact place) {
       if (value is not null && IsTracked(value.Type))
         given.Add((function.Name, value, place));
@@ -227,9 +264,26 @@ internal sealed partial class GoNullness {
         }
     }
 
+    // Only arrays: a string that may be null is refused where a function value takes or gives it.
+    void Value(IrType signature, IEnumerable<IrLocal> parameters, Func<IrLocal, Fact> place) {
+      foreach (var (parameter, index) in parameters.Select((parameter, index) => (parameter, index)))
+        if (parameter.Type.IsArray)
+          values.Add((Of(signature, index), place(parameter)));
+    }
+
+    void Named(IrType signature, string named, int first) {
+      if (!this._byName.TryGetValue(named, out var target))
+        return;
+
+      Value(signature, target.Parameters.Skip(first), parameter => this.Of(named, parameter));
+      if (target.ReturnType.IsArray)
+        values.Add((this.ResultOf(named), Of(signature, Result)));
+    }
+
     var statements = GoProvenNull.Statements(body).ToList();
-    // The element of a list of strings, a key and a value of a map is never null, so a test of it says nothing about the variable.
-    var elements = statements.OfType<IrForEachCollection>().SelectMany(loop => new[] { loop.Element, loop.Value }).OfType<IrLocal>().Where(element => element.Type.IsString).ToHashSet();
+    // The element of a list or a sequence of strings, a key and a value of a map is never null, so a test of it says nothing about the variable.
+    var elements = statements.OfType<IrForEachCollection>().SelectMany(loop => new[] { loop.Element, loop.Value }).Concat(statements.OfType<IrForEachSequence>().Select(loop => loop.Element)).OfType<IrLocal>().Where(element => element.Type.IsString).ToHashSet();
+    var holes = Holes(function.Name, statements);
     foreach (var statement in statements) {
       switch (statement) {
         case IrDeclare declaration:
@@ -247,11 +301,27 @@ internal sealed partial class GoNullness {
         case IrFieldStore store when IsPlace(store.Field, store.Target.Type):
           Give(store.Value, Of(store.Field));
           break;
-        case IrStore store when this.ElementsOf(function.Name, store.Array) is { } stored:
+        case IrStore store when this.StoredIn(function.Name, store.Array) is { } stored:
           Give(store.Value, stored);
           break;
-        case IrReturn result when !isLambda:
+        // The sequence may go through the rows of an array, or through what a generator gives.
+        case IrForEachSequence { Element: { Type.IsArray: true } element }:
+          values.Add((RowsOf(element.Type), this.Of(function.Name, element)));
+          values.Add((YieldedOf(element.Type), this.Of(function.Name, element)));
+          break;
+        case IrYield { Value: { Type.IsArray: true } yielded }:
+          Give(yielded, YieldedOf(yielded.Type));
+          break;
+        case IrForEachCollection { Collection: var held } loop when this.HeldIn(function.Name, held) is { } arrays:
+          if ((held.Type.IsList ? loop.Element : loop.Value) is { } holds)
+            values.Add((arrays, this.Of(function.Name, holds)));
+
+          break;
+        case IrReturn result when closure is null:
           Give(result.Value, this.ResultOf(function.Name));
+          break;
+        case IrReturn { Value.Type.IsArray: true } result:
+          Give(result.Value, Of(closure.Type, Result));
           break;
       }
 
@@ -278,21 +348,73 @@ internal sealed partial class GoNullness {
           case IrIntrinsic made:
             this.GiveElements(function.Name, made, given);
             break;
+          case IrCollection operation when !holes.Contains(operation):
+            this.GiveHeld(function.Name, operation, given, values);
+            break;
+          case IrVariantOf { Tag: IrVariantTag.String, Value: var text }:
+            Give(text, _texts);
+            break;
           case IrLambda lambda:
-            this.Collect(function, lambda.Body, true, given);
+            Value(lambda.Type, lambda.Parameters, parameter => this.Of(function.Name, parameter));
+            this.Collect(function, lambda.Body, lambda, given, values);
+            break;
+          case IrFunctionRef reference:
+            Named(reference.Type, reference.Function, 0);
+            break;
+          case IrBoundMethod bound:
+            Named(bound.Type, bound.Method.Function, bound.Receiver is null ? 0 : 1);
+            break;
+          case IrInvoke invoke:
+            foreach (var (argument, index) in invoke.Arguments.Select((argument, index) => (argument, index)))
+              if (argument.Type.IsArray)
+                Give(argument, Of(invoke.Callee.Type, index));
+
             break;
         }
     }
   }
 
-  /// <summary>Gives the elements of an array of strings written out to the elements of its class.</summary>
+  /// <summary>Gives the elements of an array of strings or of arrays written out to the elements of its class.</summary>
   private void GiveElements(string function, IrIntrinsic made, List<(string, IrExpr, Fact)> given) {
-    if (made.Op == IrIntrinsicOp.ArrayOf && this.ElementsOf(function, made) is { } elements)
+    if (made.Op == IrIntrinsicOp.ArrayOf && this.StoredIn(function, made) is { } elements)
       given.AddRange(made.Arguments.Select(argument => (function, argument, elements)));
   }
 
+  /// <summary>
+  /// The additions of <c>null</c> that only make a list longer by places the module has yet to store into (#4528), as a new
+  /// array has them: those of the function the JavaScript frontend writes for <c>new Array(n)</c>, whose loop may be
+  /// unrolled, and that of the loop in front of a store behind the end of a list.
+  /// </summary>
+  private static HashSet<IrExpr> Holes(string function, IEnumerable<IrStmt> statements) {
+    var added = function.StartsWith("$nulls", StringComparison.Ordinal) ? statements : statements.OfType<IrWhile>().Where(IsPadding).Select(loop => loop.Body.Statements[0]);
+    return new(added.OfType<IrExprStmt>().Select(statement => statement.Expression).Where(IsNullAdded), ReferenceEqualityComparer.Instance);
+  }
+
+  private static bool IsNullAdded(IrExpr expression) => expression is IrCollection { Op: IrCollectionOp.ListAdd, Arguments: [_, IrNull] };
+
+  /// <summary>Whether a loop does nothing but add to the list whose length it asks for.</summary>
+  private static bool IsPadding(IrWhile loop) => loop is {
+    Condition: IrBinary { Op: IrBinaryOp.Less, Left: IrCollection { Op: IrCollectionOp.ListCount, Arguments: [var counted] } },
+    Body.Statements: [IrExprStmt { Expression: IrCollection { Op: IrCollectionOp.ListAdd, Arguments: [var list, _] } }]
+  } && counted == list;
+
+  /// <summary>Gives what an operation puts into a list or a map of arrays to the arrays it holds, and what a copy takes out of it to the rows of the copy (#4528).</summary>
+  private void GiveHeld(string function, IrCollection operation, List<(string, IrExpr, Fact)> given, HashSet<(Fact, Fact)> values) {
+    var makes = IrCollections.Constructs(operation.Op);
+    if ((makes ? operation : operation.Arguments[0]) is var collection && this.HeldIn(function, collection) is not { } held)
+      return;
+
+    var arrays = collection.Type.Element!;
+    if (operation.Op == IrCollectionOp.ListFromArray)
+      values.Add((RowsOf(arrays), held));
+    else if (operation.Op == IrCollectionOp.ListCopyToArray)
+      values.Add((held, RowsOf(arrays)));
+    else if (operation.Op is IrCollectionOp.ListOf or IrCollectionOp.ListSet or IrCollectionOp.ListAdd or IrCollectionOp.ListInsert or IrCollectionOp.MapPut or IrCollectionOp.MapAdd or IrCollectionOp.MapTryAdd)
+      given.AddRange(operation.Arguments.Skip(makes ? 0 : 1).Where(argument => argument.Type.IsArray).Select(argument => (function, argument, held)));
+  }
+
   private void Test(string function, IrExpr tested, HashSet<IrLocal> elements) {
-    if (!(tested is IrLocalRef { Local: var local } && elements.Contains(local)) && this.PlaceOf(function, tested) is { } place)
+    if (!(tested is IrLocalRef { Local: var local } && elements.Contains(local)) && this.PlaceOf(function, tested) is { } place && place != _texts)
       this._facts.Add(place);
 
     if (tested is IrBind bind)

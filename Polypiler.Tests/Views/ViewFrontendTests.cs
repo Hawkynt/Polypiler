@@ -28,17 +28,15 @@ public sealed class ViewFrontendTests {
   [TestCase("public static int F(int[] a) { ref int r = ref MemoryMarshal.GetReference(a.AsSpan()); return r; }", "MemoryMarshal.GetReference")]
   [TestCase("public static int F(int[] a) { Span<int> s = MemoryMarshal.CreateSpan(ref a[0], 1); return s[0]; }", "MemoryMarshal.CreateSpan")]
   [TestCase("public static int F(int[] a) { ReadOnlySpan<int> s = MemoryMarshal.CreateReadOnlySpan(ref a[0], 1); return s[0]; }", "MemoryMarshal.CreateReadOnlySpan")]
-  [TestCase("public static int F(int[] a) { ref int r = ref a[0]; return r; }", "a ref expression")]
   [TestCase("public static int F(Span<bool> a) => 1;", "System.Span<bool>")]
   [TestCase("public static int F(Span<char> a) => 1;", "System.Span<char>")]
-  [TestCase("public static int F() { Span<int> s = stackalloc int[] { 1, 2 }; return s[0]; }", "stackalloc with an initializer")]
-  [TestCase("public static int F(int[] a) { a.AsSpan().Reverse(); return a[0]; }", "MemoryExtensions.Reverse")]
-  [TestCase("public static int F(int[] a) => a.AsSpan().IndexOf(3);", "MemoryExtensions.IndexOf")]
+  [TestCase("public static unsafe int F() { int* s = stackalloc int[] { 1, 2 }; return s[0]; }", "stackalloc with an initializer")]
+  [TestCase("public static int F(int[] a) { a.AsSpan().Sort(); return a[0]; }", "MemoryExtensions.Sort")]
+  [TestCase("public static int F(int[] a) => a.AsSpan().IndexOfAnyInRange(3, 5);", "MemoryExtensions.IndexOfAnyInRange")]
   [TestCase("public static int F(byte[] a) { Span<uint> w = MemoryMarshal.Cast<byte, uint>(a.AsSpan()); return (int)w[0]; }", "MemoryMarshal.Cast into a writable span")]
   [TestCase("public static int F(byte[] a) => MemoryMarshal.Read<byte>(a);", "MemoryMarshal.Read of u8")]
   [TestCase("public static int F(int[] a) => a.AsSpan(1..2).Length;", "MemoryExtensions.AsSpan of anything but an array, at an int")]
   [TestCase("public static int F(int[] a, int i) => a.AsSpan(i)[1..^1].Length;", "an index from the end of a view that is not a variable")]
-  [TestCase("public static int F(int[] a, int i) { ReadOnlySpan<int> s = a; return s[(i + 1)..(i + 2)].Length; }", "a range whose start is more than a variable or a constant")]
   [TestCase("public static int F(int[] a, int i) => a.AsSpan(i)[^1];", "an index from the end of an expression that is not a variable")]
   [TestCase("public static int F(int[] a) => new Span<int>(ref a[0]).Length;", "new span<i32> of a reference")]
   [TestCase("public static int F(long i) { ReadOnlySpan<int> s = new int[2]; return s[..(int)i].Length + s[(Index)i]; }", "System.Index")]
@@ -54,8 +52,8 @@ public sealed class ViewFrontendTests {
     Assert.That(CSharpViewApi.Find("System.Span<T>", "Slice", 3)!.Ir, Is.EqualTo("Slice"));
     Assert.That(CSharpViewApi.Find("System.Span<T>", "Slice", 4), Is.Null);
     Assert.That(CSharpViewApi.Find("System.Span<T>", "Reverse", 1), Is.Null);
-    Assert.That(CSharpViewApi.Members.Select(member => member.Ir).Distinct(), Is.SubsetOf(IrViews.Operations.Select(op => op.ToString()).Append("LoadLittle").Append("StoreLittle")));
-    Assert.That((CSharpViewApi.Syntax.Count, CSharpViewApi.Diagnosed.Count), Is.EqualTo((19, 12)));
+    Assert.That(CSharpViewApi.Members.Select(member => member.Ir).Distinct(), Is.SubsetOf(IrViews.Operations.Select(op => op.ToString()).Append("LoadLittle").Append("StoreLittle").Append("IrCall")));
+    Assert.That((CSharpViewApi.Syntax.Count, CSharpViewApi.Diagnosed.Count), Is.EqualTo((20, 12)));
   }
 
   /// <summary>Measurement "share of the construct table covered by fixtures": every member and every syntax of the table stands in a fixture.</summary>

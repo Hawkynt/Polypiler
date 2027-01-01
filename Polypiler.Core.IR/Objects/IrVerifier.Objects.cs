@@ -101,6 +101,9 @@ public static partial class IrVerifier {
 
       if (type.Text is { } text)
         Require(Takes(text, 1) && functions[text].ReturnType.Representation == IrType.String, $"the text '{text}' is no function of the module that writes an object of the class");
+
+      if (type.Hash is { } hash)
+        Require(Takes(hash, 1) && functions[hash].ReturnType.Representation == IrType.I32, $"the hash '{hash}' is no function of the module that gives the hash code of an object of the class");
     }
 
     Surface(module, functions, members, diagnostics);
@@ -109,7 +112,7 @@ public static partial class IrVerifier {
   /// <summary>
   /// Checks the classes with one instance (<see cref="IrClassType.Instance"/>): the instance is a global of
   /// the module without an initializer, of the class's own type, which is no abstract class and has a
-  /// constructor that takes nothing; the module's initializer makes it with that constructor in one of the
+  /// constructor that takes nothing; unless functions of the module make it (<see cref="IrModule.InstancesByFunctions"/>), the module's initializer makes it with that constructor in one of the
   /// statements it begins with, each of which makes an instance; and no other statement makes an object of
   /// the class or writes the global.
   /// </summary>
@@ -119,9 +122,7 @@ public static partial class IrVerifier {
       return;
 
     var globals = module.Globals.ToHashSet();
-    var instances = singles.Select(type => type.Instance!).ToHashSet();
-    var initializer = module.Initializer is { } name ? functions.GetValueOrDefault(name) : null;
-    var leading = (initializer?.Body.Statements ?? []).TakeWhile(statement => statement is IrGlobalAssign { Value: IrNew { Arguments.Count: 0 } } assignment && instances.Contains(assignment.Global)).Cast<IrGlobalAssign>().ToList();
+    var leading = IrInstances.Creations(module);
     var all = module.Functions.SelectMany(function => function.Body.Statements.SelectMany(Statements)).ToList();
     foreach (var type in singles) {
       void Require(bool holds, string message) {
@@ -134,6 +135,10 @@ public static partial class IrVerifier {
         $"the instance '{instance.Name}' is no global of the module of the class's type without an initializer");
       Require(!type.IsAbstract && type.Constructors.Any(constructor => functions.GetValueOrDefault(constructor.Function) is { Parameters.Count: 1 }),
         $"the class with one instance is abstract or has no constructor that takes nothing");
+      // Functions of the module make the instances (IrInstances.ByFunctions), which the passes may have inlined since.
+      if (module.InstancesByFunctions)
+        continue;
+
       var made = leading.Where(assignment => assignment.Global == instance).ToList();
       Require(made is [{ Value: IrNew creation }] && creation.Type.ClassType == type, $"the initializer of the module does not make the instance '{instance.Name}' first, once");
       Require(all.OfType<IrGlobalAssign>().Count(assignment => assignment.Global == instance) == 1

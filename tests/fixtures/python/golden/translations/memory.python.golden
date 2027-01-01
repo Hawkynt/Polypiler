@@ -108,34 +108,11 @@ def _ply_list_remove_at(items: list, index: int) -> None:
     items.pop(index)
 
 
-def _ply_read_bytes(array: list, source: str, start: int, count: int) -> bytes:
-    width = struct.calcsize("<" + source)
-    first = start // width
-    data = bytes()
-    for index in range(first, (start + count - 1) // width + 1):
-        data = data + struct.pack("<" + source, array[index])
-    return data[start - first * width:start - first * width + count]
-
-
-def _ply_write_bytes(array: list, source: str, start: int, data: bytes) -> None:
-    width = struct.calcsize("<" + source)
-    first = start // width
-    last = (start + len(data) - 1) // width
-    buffer = bytearray(_ply_read_bytes(array, source, first * width, (last - first + 1) * width))
-    buffer[start - first * width:start - first * width + len(data)] = data
-    for index in range(first, last + 1):
-        at = (index - first) * width
-        array[index] = struct.unpack("<" + source, bytes(buffer[at:at + width]))[0]
-
-
 class _PlyView:
     def __init__(self, array: list, start: int, length: int) -> None:
         self.array = array
         self.start = start
         self.length = length
-        self.code = ""
-        self.source = ""
-        self.size = 1
 
     def __len__(self) -> int:
         return self.length
@@ -143,20 +120,15 @@ class _PlyView:
     def _at(self, index: int) -> int:
         if index < 0 or index >= self.length:
             raise IndexError("index out of range")
-        return self.start + index * self.size
+        return self.start + index
 
     def __getitem__(self, index: int) -> object:
         at = self._at(index)
-        if self.code == "":
-            return self.array[at]
-        return struct.unpack("<" + self.code, _ply_read_bytes(self.array, self.source, at, self.size))[0]
+        return self.array[at]
 
     def __setitem__(self, index: int, value: object) -> None:
         at = self._at(index)
-        if self.code == "":
-            self.array[at] = value
-        else:
-            _ply_write_bytes(self.array, self.source, at, struct.pack("<" + self.code, value))
+        self.array[at] = value
 
     def __iter__(self) -> object:
         for index in range(self.length):
@@ -170,9 +142,7 @@ def _ply_bytes(buffer: object, offset: int, size: int) -> bytes:
         raise IndexError("index out of range")
     if not isinstance(buffer, _PlyView):
         return bytes(buffer[offset:offset + size])
-    if buffer.code == "":
-        return bytes(buffer.array[buffer.start + offset:buffer.start + offset + size])
-    return _ply_read_bytes(buffer.array, buffer.source, buffer.start + offset, size)
+    return bytes(buffer.array[buffer.start + offset:buffer.start + offset + size])
 
 
 def _ply_put_bytes(buffer: object, offset: int, data: bytes) -> None:
@@ -182,10 +152,8 @@ def _ply_put_bytes(buffer: object, offset: int, data: bytes) -> None:
         raise IndexError("index out of range")
     if not isinstance(buffer, _PlyView):
         buffer[offset:offset + len(data)] = data
-    elif buffer.code == "":
-        buffer.array[buffer.start + offset:buffer.start + offset + len(data)] = data
     else:
-        _ply_write_bytes(buffer.array, buffer.source, buffer.start + offset, data)
+        buffer.array[buffer.start + offset:buffer.start + offset + len(data)] = data
 
 
 class ArgumentOutOfRangeError(ValueError):
@@ -1804,7 +1772,7 @@ def _generator_any_all_bound(source: Iterable[int]) -> bool:
   "compiler": {
     "name": "polypiler",
     "version": "0.1.0",
-    "irVersion": 15
+    "irVersion": 16
   },
   "command": [
     "translate",
@@ -1836,7 +1804,7 @@ def _generator_any_all_bound(source: Iterable[int]) -> bool:
   "outputs": [
     {
       "path": "memory.py",
-      "sha256": "44d242d9bfff7a208da5909431508ad31a54d20492beb9c0fe991463236dfa29",
+      "sha256": "95634b4fc5ddf0b8bbfd8f23e6e99653fe0b2b10e1f53cdaaaf8a98c91953d20",
       "role": "source"
     }
   ],
@@ -2620,11 +2588,8 @@ def _generator_any_all_bound(source: Iterable[int]) -> bool:
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.Python/Helpers",
       "callSites": 4,
-      "size": 1096,
-      "dependsOn": [
-        "_ply_read_bytes",
-        "_ply_write_bytes"
-      ]
+      "size": 735,
+      "dependsOn": []
     },
     {
       "symbol": "_float_is_finite_f",
@@ -2655,10 +2620,9 @@ def _generator_any_all_bound(source: Iterable[int]) -> bool:
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.Python/Helpers",
       "callSites": 9,
-      "size": 560,
+      "size": 445,
       "dependsOn": [
-        "_PlyView",
-        "_ply_read_bytes"
+        "_PlyView"
       ]
     },
     {
@@ -2740,19 +2704,10 @@ def _generator_any_all_bound(source: Iterable[int]) -> bool:
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.Python/Helpers",
       "callSites": 6,
-      "size": 576,
+      "size": 465,
       "dependsOn": [
-        "_PlyView",
-        "_ply_write_bytes"
+        "_PlyView"
       ]
-    },
-    {
-      "symbol": "_ply_read_bytes",
-      "license": "MIT",
-      "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.Python/Helpers",
-      "callSites": 3,
-      "size": 364,
-      "dependsOn": []
     },
     {
       "symbol": "_ply_repeat",
@@ -2777,16 +2732,6 @@ def _generator_any_all_bound(source: Iterable[int]) -> bool:
       "callSites": 3,
       "size": 210,
       "dependsOn": []
-    },
-    {
-      "symbol": "_ply_write_bytes",
-      "license": "MIT",
-      "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.Python/Helpers",
-      "callSites": 2,
-      "size": 529,
-      "dependsOn": [
-        "_ply_read_bytes"
-      ]
     }
   ],
   "nativeDependencies": [],

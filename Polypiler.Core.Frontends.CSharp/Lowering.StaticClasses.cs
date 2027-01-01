@@ -23,18 +23,21 @@ internal sealed partial class Lowering {
   /// <summary>The names made for members of the module, none of which is given twice.</summary>
   private readonly HashSet<string> _taken = [];
 
-  /// <summary>Whether a member declares a static class.</summary>
+  /// <summary>Whether a member declares a static class, and says so itself.</summary>
   private static bool IsStaticClass(MemberDeclarationSyntax member) => member is ClassDeclarationSyntax type && type.Modifiers.Any(SyntaxKind.StaticKeyword);
 
+  /// <summary>Whether a part of a class leaves the word <c>static</c> to another one.</summary>
+  private bool IsPartOfStaticClass(MemberDeclarationSyntax member) => member is ClassDeclarationSyntax type && model.GetDeclaredSymbol(type)!.IsStatic;
+
   /// <summary>Whether a method is a function of the module: one of a static class of the files, or a static one of a struct.</summary>
-  private bool IsOwn(IMethodSymbol method) => this._staticClasses.Contains(method.ContainingType) || (method.IsStatic && this._structs.ContainsKey(method.ContainingType));
+  private bool IsOwn(IMethodSymbol method) => this._staticClasses.Contains(method.ContainingType) || (method.IsStatic && (this._structs.ContainsKey(method.ContainingType) || this._cursors.ContainsKey(method.ContainingType)));
 
   /// <summary>The name a member of a static class has in the IR, overloads and type arguments aside.</summary>
   private string BaseName(ISymbol member) => this._qualified.GetValueOrDefault(member.OriginalDefinition) ?? member.Name;
 
   /// <summary>Whether code outside the module sees a method of a static class: a public one of the host, or of a class that is public itself.</summary>
   private bool IsPublic(IMethodSymbol method)
-    => method.DeclaredAccessibility == Accessibility.Public && (!this._qualified.ContainsKey(method.OriginalDefinition) || IsVisible(method.ContainingType));
+    => method.DeclaredAccessibility == Accessibility.Public && (!this._qualified.ContainsKey(method.OriginalDefinition) || this.IsShown(method.ContainingType));
 
   /// <summary>
   /// The static classes a file declares, at its top and nested in one another, with the other types beside
@@ -58,9 +61,15 @@ internal sealed partial class Lowering {
     foreach (var member in members)
       if (member is EnumDeclarationSyntax named) {
         enums.Add(named);
-      } else if (IsStruct(member) || IsClass(member)) {
-        types.Add((TypeDeclarationSyntax)member);
-      } else if (IsStaticClass(member)) {
+      } else if (IsStruct(member) || IsClass(member) && !this.IsPartOfStaticClass(member)) {
+        var type = (TypeDeclarationSyntax)member;
+        types.Add(type);
+        // The types of a struct, of an interface and of a generic class are refused with it.
+        if (!IsStruct(type) && type is not InterfaceDeclarationSyntax && type.TypeParameterList is null) {
+          this._delegates.AddRange(type.Members.OfType<DelegateDeclarationSyntax>().Select(declared => (path, model, declared)));
+          this.Collect(type.Members, classes, types, enums);
+        }
+      } else if (member is ClassDeclarationSyntax) {
         var type = (ClassDeclarationSyntax)member;
         if (type.TypeParameterList is not null)
           throw new UnsupportedException(type.TypeParameterList, "a generic class");
@@ -77,7 +86,9 @@ internal sealed partial class Lowering {
   private List<(string Path, BoundModel Model, ClassDeclarationSyntax Type)> HostLast(IReadOnlyList<(string Path, BoundModel Model, ClassDeclarationSyntax Type)> classes) {
     var symbols = classes.Select(part => part.Model.GetDeclaredSymbol(part.Type)!).ToList();
     this._staticClasses.UnionWith(symbols);
-    this._class = symbols.FirstOrDefault(IsVisible) ?? symbols.FirstOrDefault();
+    // One inside a class that holds objects is a part of that class, and the sorts are nobody's host.
+    var hosts = symbols.Where(symbol => !IsInObject(symbol) && symbol.ToDisplayString() != SortingSource.ClassName).ToList();
+    this._class = hosts.Find(IsVisible) ?? hosts.FirstOrDefault();
     foreach (var symbol in this._staticClasses.Where(symbol => !this.IsHost(symbol)))
       foreach (var group in symbol.GetMembers().Where(member => member is IFieldSymbol or IPropertySymbol or IMethodSymbol { MethodKind: MethodKind.Ordinary }).GroupBy(member => member.Name)) {
         var name = this.Unused($"{symbol.Name}_{group.Key}");

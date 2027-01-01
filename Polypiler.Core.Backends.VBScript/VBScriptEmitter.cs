@@ -73,7 +73,7 @@ public static partial class VBScriptEmitter {
     var floats = FloatLegalization.Rewrite(VBScriptLibrary.WritesFloat);
     var integers = VBScriptLibrary.Rewrite();
     return LibraryLegalization.Lower(
-      SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.None)),
+      SequenceFusion.Run(LowerBlockValues(module)),
       implementations,
       (expression, calls) => floats(expression, calls) ?? integers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
   }
@@ -116,9 +116,9 @@ public static partial class VBScriptEmitter {
       return [.. streams.Select(name => Diagnostic.Create(UnsupportedConstruct, null, "stream") with { Cause = $"in {name}" })];
 
     // A map or a set in the JVM's order (#2777) has no form here; the C# backend keeps it.
-    var javaHashed = IrCollections.JavaHashed(module);
-    if (javaHashed.Count > 0)
-      return [.. javaHashed.Select(name => Diagnostic.Create(UnsupportedConstruct, null, "a map or a set in the JVM's order") with { Cause = $"in {name}" })];
+    var csharpOnly = IrCollections.CSharpOnlyKeyed(module);
+    if (csharpOnly.Count > 0)
+      return [.. csharpOnly.Select(item => Diagnostic.Create(UnsupportedConstruct, null, item.Construct) with { Cause = $"in {item.Name}" })];
 
     // A digest (#2993) has no form here; the C# backend keeps it.
     var digests = IrHostDigests.Of(module);

@@ -52,11 +52,11 @@ internal sealed partial class KotlinLowerer {
   /// </summary>
   private IrExpr Used(KMember member, KLambda lambda) {
     if (member.Safe)
-      throw Refuse(KotlinFrontend.Function, member, "?.use is outside the imported subset");
+      return this.Safe(member.Receiver, receiver => new KCall(member with { Receiver = receiver, Safe = false }, [], lambda) { At = member.At }, null);
 
     var value = this.Value(this.Expression(member.Receiver, null));
     if (!value.Type.IsObject)
-      throw Refuse(KotlinFrontend.Function, member, $"use of a {Spelled(value.Type)}, which is no AutoCloseable of the module, is outside the imported subset");
+      throw Refuse(KotlinFrontend.Function, member, $"use of {this.An(value)}, which is no AutoCloseable of the module, is outside the imported subset");
 
     var resource = this.NewLocal("resource", value.Type);
     this._pending.Add(new IrDeclare(resource, value));

@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
+using Polypiler.Backends.Testing;
 using Polypiler.Core;
 using Polypiler.Core.Backends.Jvm;
 using Polypiler.Core.IR;
@@ -110,7 +111,8 @@ internal static class JvmTestRunner {
 
   /// <summary>
   /// Writes generated <c>.jar</c>/<c>.class</c> files to a temporary directory, compiles <paramref name="harnessSource"/>
-  /// with <c>javac</c>, runs <c>java -Xverify:all</c>, asserts exit code 0, and returns trimmed stdout.
+  /// with <c>javac</c>, runs it with <c>-Xverify:all</c> in a <see cref="JvmWorker"/>, asserts exit code 0, and returns
+  /// trimmed stdout.
   /// </summary>
   public static string RunHarness(IReadOnlyList<GeneratedFile> files, string harnessSource, string harnessClass = "Harness") {
     var dir = Path.Combine(Path.GetTempPath(), "polypiler-jvm-test-" + Guid.NewGuid().ToString("N"));
@@ -129,12 +131,9 @@ internal static class JvmTestRunner {
       File.WriteAllText(harnessFile, harnessSource);
       var cp = string.Join(Path.PathSeparator, classpathEntries);
 
-      var compile = RunProcess("javac", ["-cp", cp, harnessFile], dir);
-      Assert.That(compile.ExitCode, Is.EqualTo(0), $"javac failed:\nSTDOUT:\n{compile.Stdout}\nSTDERR:\n{compile.Stderr}");
-
-      var run = RunProcess("java", ["-Xverify:all", "-cp", cp, harnessClass], dir);
-      Assert.That(run.ExitCode, Is.EqualTo(0), $"java -Xverify:all failed (exit {run.ExitCode}):\nSTDOUT:\n{run.Stdout}\nSTDERR:\n{run.Stderr}");
-      return run.Stdout.Replace("\r\n", "\n").TrimEnd('\n');
+      var run = JvmWorker.Run(harnessClass, cp, "-cp", cp, harnessFile);
+      Assert.That(run.ExitCode, Is.EqualTo(0), $"javac or java -Xverify:all failed (exit {run.ExitCode}):\nSTDOUT:\n{run.Output}\nSTDERR:\n{run.Errors}");
+      return run.Output.Replace("\r\n", "\n").TrimEnd('\n');
     } finally {
       if (Directory.Exists(dir))
         Directory.Delete(dir, true);
@@ -155,30 +154,16 @@ internal static class JvmTestRunner {
     }
   }
 
-  private static string FindJdkTool(string tool) {
-    var exe = OperatingSystem.IsWindows() ? tool + ".exe" : tool;
-    foreach (var envVar in new[] { "JAVA_HOME_21_X64", "JAVA_HOME_21_ARM64", "JAVA_HOME_25_X64", "JAVA_HOME" }) {
-      var home = Environment.GetEnvironmentVariable(envVar);
-      if (string.IsNullOrWhiteSpace(home))
-        continue;
-      var candidate = Path.Combine(home, "bin", exe);
-      if (File.Exists(candidate))
-        return candidate;
-    }
-
-    return tool;
-  }
-
   private static (int ExitCode, string Stdout, string Stderr) RunProcess(string fileName, IReadOnlyList<string> arguments, string workingDir) {
-    var psi = new ProcessStartInfo(FindJdkTool(fileName)) {
+    var psi = new ProcessStartInfo(JvmWorker.FindTool(fileName)) {
       WorkingDirectory = workingDir,
       RedirectStandardOutput = true,
       RedirectStandardError = true,
       UseShellExecute = false
     };
     // No performance data in /tmp/hsperfdata_*: where that file cannot be used the JVM warns on the
-    // standard output the tests compare (#1815). javac passes the option on to its own JVM.
-    psi.ArgumentList.Add(fileName == "javac" ? "-J-XX:-UsePerfData" : "-XX:-UsePerfData");
+    // standard output the tests compare (#1815).
+    psi.ArgumentList.Add("-XX:-UsePerfData");
     foreach (var arg in arguments)
       psi.ArgumentList.Add(arg);
 

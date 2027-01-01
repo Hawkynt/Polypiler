@@ -34,6 +34,9 @@ internal sealed partial class KotlinLowerer {
   /// </summary>
   public HashSet<KPosition> JavaOrdered { get; init; } = [];
 
+  /// <summary>The type aliases that stand for themselves, through others or alone, which are refused (#3830).</summary>
+  public IReadOnlySet<string> CyclicAliases { get; init; } = new HashSet<string>();
+
   /// <summary>Whether the lowering found a declared type of <see cref="JavaOrdered"/> it did not have.</summary>
   public bool FoundJavaOrdered { get; private set; }
 
@@ -42,7 +45,7 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>Notes the declared type a collection in the JVM's order reaches, where it is one written <c>Map</c>, <c>MutableMap</c>, <c>Set</c> or <c>MutableSet</c>.</summary>
   private void NoteJavaOrdered(IrType value, IrType declared) {
-    if (this._declaredCollections.TryGetValue(declared, out var written) && IrCollections.HasJavaHash(value.Key ?? value.Element!) && this.JavaOrdered.Add(written.At))
+    if (this._declaredCollections.TryGetValue(declared, out var written) && this.HasJavaHash(value.Key ?? value.Element!) && this.JavaOrdered.Add(written.At))
       this.FoundJavaOrdered = true;
   }
 

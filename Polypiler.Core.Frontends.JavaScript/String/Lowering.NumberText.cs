@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Linq;
 using Acornima;
 using Acornima.Ast;
 using Polypiler.Core.Frontends.JavaScript.Inference;
@@ -53,6 +55,10 @@ internal sealed partial class Lowering {
       return new IrConditional(again.Type.IsOptional ? new IrIsNone(first) : new IrIsNull(first), absent, this.Written(held, node, role));
     }
 
+    // A BigInt or a Number is written as the member it holds is (#3015).
+    if (value.Expr.Type.IsUnion)
+      return this.Split(value, member => this.Written(member, node, role));
+
     switch (value.Type.Kind) {
       case JsKind.String:
         return value.Expr;
@@ -63,10 +69,63 @@ internal sealed partial class Lowering {
         return this.BigIntRadix(value.Expr, 10);
       case JsKind.Number or JsKind.BigInt:
         return new IrIntrinsic(IrIntrinsicOp.FormatEcma, _str, [value.Expr.Type.IsInteger ? value.Expr : this.Float(value, node)]);
+      case JsKind.Object when TypeInference.IsError(value.Type):
+        return this.ErrorText(value.Expr, value.Type.Class!, node);
       default:
         throw this.Unsupported(node, $"{value.Type.Describe()} as {role}");
     }
   }
+
+  /// <summary>
+  /// The text of an error as Error.prototype.toString writes it (ECMA-262 §20.5.3.4, #3703): the name, a colon and a
+  /// space, and the message; the name alone where the message is empty, the message alone where the name is.
+  /// </summary>
+  private IrExpr ErrorText(IrExpr error, ClassModel owner, Node node) {
+    var message = owner.Field("message")!.Ir!;
+    IrExpr Empty(IrExpr text) => new IrBinary(IrBinaryOp.Equal, new IrIntrinsic(IrIntrinsicOp.StrLength, IrType.I32, [text]), new IrConst(IrType.I32, 0));
+    IrExpr Joined(IrExpr name, IrExpr text) => new IrIntrinsic(IrIntrinsicOp.StrConcat, _str, [new IrIntrinsic(IrIntrinsicOp.StrConcat, _str, [name, new IrStrConst(": ")]), text]);
+    if (this.NamedBelow(owner).Count == 0) {
+      // The name of an error that may be of any native class is a choice, written once (#4717).
+      if (IsAnyError(owner)) {
+        var (tested, kept) = this.Bound(error);
+        var read = new IrFieldLoad(kept, message);
+        return new IrIntrinsic(IrIntrinsicOp.StrConcat, _str, [this.ErrorName(tested, kept, owner, node), new IrConditional(Empty(read), new IrStrConst(""), new IrIntrinsic(IrIntrinsicOp.StrConcat, _str, [new IrStrConst(": "), read]))]);
+      }
+
+      var native = this.ErrorName(error, error, owner, node);
+      var (said, again) = this.Bound(new IrFieldLoad(error, message));
+      return new IrConditional(Empty(said), native, Joined(native, again));
+    }
+
+    var (first, held) = this.Bound(error);
+    var (named, name) = this.Bound(this.ErrorName(first, held, owner, node));
+    var (text, content) = this.Bound(new IrFieldLoad(held, message));
+    return new IrConditional(Empty(named), new IrFieldLoad(held, message), new IrConditional(Empty(text), name, Joined(name, content)));
+  }
+
+  /// <summary>
+  /// The name of an error (#3703): the field a store of it makes - of the class, or by a type test of each class below
+  /// that has one - and otherwise the native class's own: the class the error is known to be of, or by a type test the one
+  /// it is of (#4717). <paramref name="first"/> is the object
+  /// where it is read first, <paramref name="again"/> where it is read again.
+  /// </summary>
+  private IrExpr ErrorName(IrExpr first, IrExpr again, ClassModel owner, Node node) {
+    if (owner.Field("name") is { Ir: { } field })
+      return new IrFieldLoad(first, field);
+
+    var below = this.NamedBelow(owner);
+    IrExpr name = IsAnyError(owner) ? this.NativeName(below.Count == 0 ? first : again, again, node) : new IrStrConst(owner.Lineage.First(ancestor => ancestor.IsLibrary).Name);
+    for (var index = below.Count - 1; index >= 0; --index) {
+      var type = IrType.Object(below[index].Ir);
+      name = new IrConditional(new IrTypeTest(index == 0 ? first : again, type), new IrFieldLoad(new IrCast(type, again), below[index].OwnField("name")!.Ir!), name);
+    }
+
+    return name;
+  }
+
+  /// <summary>The classes below one, or the class itself, that hold the name of an error as a field of their own.</summary>
+  private List<ClassModel> NamedBelow(ClassModel owner)
+    => [.. types.Classes.Values.Distinct().Where(type => type.OwnField("name") is { Ir: not null } && type.Lineage.Contains(owner) && type.Lineage.Any(ancestor => ancestor.IsLibrary))];
 
   /// <summary>A string a parser takes; any other value is refused, which JavaScript would convert to text first.</summary>
   private IrExpr Parsed(Node node, string function) {
@@ -93,6 +152,9 @@ internal sealed partial class Lowering {
         };
       case CallExpression call when this.IsGlobal(call, "Number") && call.Arguments.Count == 1 && types.Of(call.Arguments[0]).Kind == JsKind.String:
         return new IrIntrinsic(IrIntrinsicOp.ParseNumberEcma, IrType.F64, [this.Expression(call.Arguments[0])]);
+      // Number of a BigInt or a Number is the nearest double of the member it holds (#3015).
+      case CallExpression { Arguments: [var either] } call when this.IsGlobal(call, "Number") && types.Of(either).IsBigOrNumber:
+        return this.Split(this.Evaluate(either), member => member.Type.Kind == JsKind.BigInt ? new IrConvert(IrType.F64, member.Expr) : this.Float(member, either));
       case CallExpression { Arguments: [var big] } call when this.IsGlobal(call, "Number") && types.Of(big).Kind == JsKind.BigInt:
         return new IrConvert(types.Of(call).Ir!, this.Expression(big));
       case CallExpression call when this.IsGlobal(call, "parseFloat"):
@@ -104,6 +166,8 @@ internal sealed partial class Lowering {
       case CallExpression { Callee: MemberExpression { Computed: false, Property: Identifier { Name: var method } } callee } call
         when method is "toString" or "toFixed" or "toPrecision" or "toExponential" or "toLocaleString" && types.Of(callee.Object).Kind is JsKind.Number or JsKind.BigInt or JsKind.Boolean:
         return this.NumberMethod(call, callee, method);
+      case CallExpression { Arguments: [], Callee: MemberExpression { Computed: false, Property: Identifier { Name: "toString" } } callee } when TypeInference.IsError(types.Of(callee.Object)):
+        return this.Written(callee.Object, "the object of toString");
       default:
         return null;
     }
@@ -229,18 +293,32 @@ internal sealed partial class Lowering {
     return name;
   }
 
+  /// <summary>
+  /// The receiver of a method that writes a number or a <c>BigInt</c> as text. One that may be null or undefined is unwrapped where the
+  /// method is called (#2996): node throws a TypeError for a method of null or undefined, and the unwrap traps there and nowhere else;
+  /// one a test proved present is unwrapped as tested.
+  /// </summary>
+  private Typed Receiver(Node node) {
+    var value = this.Evaluate(node);
+    if (value is not { Type: { Kind: JsKind.Number or JsKind.BigInt, IsAbsent: true }, Expr.Type.IsOptional: true })
+      return value;
+
+    var tested = value.Expr is IrLocalRef { Local: var local } && this._present.Contains(local);
+    return new Typed(new IrUnwrap(value.Expr) { IsTested = tested }, value.Type.Present);
+  }
+
   /// <summary>A method of a number, a <c>BigInt</c> or a truth value that makes text of it.</summary>
   private IrExpr NumberMethod(CallExpression call, MemberExpression callee, string method) {
     var arguments = call.Arguments;
     var kind = types.Of(callee.Object).Kind;
     switch (method) {
       case "toString" when arguments.Count == 0 || (arguments.Count == 1 && Literal(arguments[0]) == 10):
-        return this.Written(callee.Object, "the receiver of toString");
+        return this.Written(this.Receiver(callee.Object), callee.Object, "the receiver of toString");
       case "toString" when arguments.Count == 1 && kind != JsKind.Boolean:
         if (Literal(arguments[0]) is not { } radix || radix != System.Math.Truncate(radix) || radix is < 2 or > 36)
           throw this.Unsupported(arguments[0], "Number.prototype.toString with a radix that is no integer literal from 2 to 36");
 
-        var value = this.Evaluate(callee.Object);
+        var value = this.Receiver(callee.Object);
         // A literal integer is the integer it is: (255).toString(16).
         if (value.Expr is IrConst { Type.IsFloat: true } constant && IrOperators.Float(constant.Type, constant.Value) is var number
             && number == System.Math.Truncate(number) && System.Math.Abs(number) <= int.MaxValue)

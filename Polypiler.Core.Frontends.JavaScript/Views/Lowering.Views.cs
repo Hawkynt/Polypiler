@@ -246,6 +246,7 @@ internal sealed partial class Lowering {
     var held = this.Once(given, steps);
     var view = this.Once(AsView(held), steps);
     var length = new IrIntrinsic(IrIntrinsicOp.ViewLength, IrType.I32, [view]);
+    this.NoCounterpart("the QuotaExceededError of crypto.getRandomValues");
     var quota = new IrThrow(new IrNew(IrExceptionClass.Reference, IrExceptionClass.Constructor(IrExceptionClass.Exception, 1),
       [new IrStrConst("QuotaExceededError: getRandomValues fills at most 65536 bytes")]));
     steps.Add(new IrIf(new IrBinary(IrBinaryOp.Greater, length, new IrConst(IrType.I32, 65536L)), new IrBlock([quota]), null));
@@ -262,8 +263,12 @@ internal sealed partial class Lowering {
   private static IrExpr AsView(IrExpr sequence)
     => sequence.Type.IsView ? sequence : new IrIntrinsic(IrIntrinsicOp.ViewOf, IrType.Span(sequence.Type.Element!), [sequence]);
 
-  /// <summary>A memory as the span of its elements, through which they are read and written; anything else as it is.</summary>
-  private static IrExpr Spanned(IrExpr value) => value.Type.IsMemory ? AsView(value) : value;
+  /// <summary>
+  /// A memory as the span of its elements, through which they are read and written; one that may be null the span of the memory it
+  /// holds, which traps where it holds none, as JavaScript throws a TypeError (#2848); anything else as it is.
+  /// </summary>
+  private static IrExpr Spanned(IrExpr value)
+    => value.Type.IsMemory ? AsView(value) : value.Type is { IsOptional: true, Underlying.IsMemory: true } ? AsView(new IrUnwrap(value)) : value;
 
   /// <summary>
   /// A view as the memory a field keeps (#1325): the view of a typed array, or of a memory, or a part of

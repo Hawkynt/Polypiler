@@ -55,6 +55,14 @@ public static partial class CSharpCorpusDriver {
       case "perl":
         WriteText(folder, "driver.pl", Perl(source));
         return [KatPerl.Executable, Path.Combine(folder, "driver.pl")];
+      case "go":
+        return WriteGo(folder, source);
+      case "cpp":
+        return WriteCpp(folder, source);
+      case "jvm":
+        return WriteJvm(folder, source);
+      case "javascript":
+        return WriteJavaScript(folder, source);
       default:
         throw new ArgumentException($"no driver for '{language}'", nameof(language));
     }
@@ -189,7 +197,7 @@ public static partial class CSharpCorpusDriver {
 
     """;
 
-  /// <summary>The Python program. A span is a view of the translation: the class <c>_PlyView</c> it brings along.</summary>
+  /// <summary>The Python program. A span is a view of the translation where it brings the class <c>_PlyView</c> along, and a list where it needs none.</summary>
   public static string Python(CSharpCorpusSource source) {
     ArgumentNullException.ThrowIfNull(source);
     var calls = Calls(source, method => PythonNaming.Function(method, true), (parameter, argument) => parameter == CSharpCorpusSource.Span ? $"view({argument})" : $"int({argument})",
@@ -206,7 +214,7 @@ public static partial class CSharpCorpusDriver {
 
       def view(text):
           data = [] if text == "-" else list(bytes.fromhex(text))
-          return translation._PlyView(data, 0, len(data))
+          return translation._PlyView(data, 0, len(data)) if hasattr(translation, "_PlyView") else data
 
 
       def hexadecimal(data):
@@ -282,6 +290,10 @@ public static partial class CSharpCorpusDriver {
     "rust" => KatRustCrate.FirstError(text),
     "python" => KatPython.FirstError(text),
     "perl" => KatPerl.FirstError(text),
+    "go" => KatGo.FirstError(text),
+    "cpp" => KatCpp.FirstError(text),
+    "jvm" => KatJvm.FirstError(text),
+    "javascript" => FirstJavaScriptError(text),
     _ => KatHarness.FirstProblem(text, ": error ")
   };
 

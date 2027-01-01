@@ -48,7 +48,18 @@
               "properties": {
                 "state": { "anyOf": [{ "$ref": "#/$defs/state" }, { "const": "not run" }] },
                 "fixtures": { "type": "integer", "minimum": 0 },
-                "runUrl": { "type": "string", "minLength": 1 }
+                "runUrl": { "type": "string", "minLength": 1 },
+                "corpus": {
+                  "type": "object",
+                  "description": "The entries of a corpus run (#4575); absent where the leg ran single fixtures.",
+                  "required": ["entries", "passed", "refused"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "entries": { "type": "integer", "minimum": 1 },
+                    "passed": { "type": "integer", "minimum": 0 },
+                    "refused": { "type": "integer", "minimum": 0 }
+                  }
+                }
               }
             }
           }

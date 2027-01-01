@@ -46,14 +46,14 @@ public sealed class UnreadLocalTests {
   [Test]
   public void ALoopVariableNothingReads_BesideOneOfItsName_IsNotDeclared() {
     var text = Emit(PrototypeFixture.Import("S.cs", "public static class S { public static int F(byte[] d) { var s = 0; foreach (var x in d) s += x; foreach (var x in d) s += 2; return s; } }"));
-    Assert.That((Count(text, "x := "), Count(text, "_ = d[")), Is.EqualTo((1, 1)), text);
+    Assert.That((Count(text, ":= range d"), Count(text, "for range d")), Is.EqualTo((1, 1)), text);
   }
 
   [Test]
   public void TheFirstOfTwo_IsLeftOutAsTheSecondIs() {
     var text = Emit(PrototypeFixture.Import("S.cs", "public static class S { public static int F(byte[] d) { var s = 0; foreach (var x in d) s += 2; foreach (var x in d) s += x; return s; } }"));
-    Assert.That((Count(text, "x := "), Count(text, "_ = d[")), Is.EqualTo((1, 1)), text);
-    Assert.That(text.IndexOf("_ = d[", System.StringComparison.Ordinal), Is.LessThan(text.IndexOf("x := ", System.StringComparison.Ordinal)));
+    Assert.That((Count(text, ":= range d"), Count(text, "for range d")), Is.EqualTo((1, 1)), text);
+    Assert.That(text.IndexOf("for range d", System.StringComparison.Ordinal), Is.LessThan(text.IndexOf(":= range d", System.StringComparison.Ordinal)));
   }
 
   [Test]
@@ -68,6 +68,16 @@ public sealed class UnreadLocalTests {
     var text = Behind([], new IrIf(Bin(IrBinaryOp.Less, R(_s), I(9)), Block(new IrDeclare(_x, null), new IrAssign(_x, Called), new IrAssign(_x, I(3))), null));
     Assert.That(text, Does.Contain("if s < 9 {\n\t\tNext()\n\t}\n"));
   }
+
+  /// <summary>A variable only another one is made of, which nothing reads, is left out with it (#4434).</summary>
+  [Test]
+  public void AVariableOnlyCopied_IsLeftOutWithItsCopy() => Assert.Multiple(() => {
+    IrLocal a = L("a", IrType.I32), b = L("b", IrType.I32);
+    Assert.That(Behind([a, b], new IrDeclare(a, Called), new IrDeclare(b, R(a))), Does.Contain("\tNext()\n").And.Not.Contain("a := "), "a copy");
+    Assert.That(Behind([a, b, _y], new IrDeclare(a, Called), new IrDeclare(b, R(a)), new IrDeclare(_y, null), new IrAssign(_y, R(b))), Does.Contain("\tNext()\n").And.Not.Contain("a := ").And.Not.Contain("b := "), "a copy of a copy");
+    Assert.That(Behind([a, b], new IrDeclare(a, Called), new IrDeclare(b, R(a)), Adds(a)), Does.Contain("a := Next()").And.Not.Contain("b := "), "read elsewhere");
+    Assert.That(Behind([a, b], new IrDeclare(a, Called), new IrDeclare(b, R(a)), Adds(b)), Does.Contain("a := Next()"), "a copy that is read");
+  });
 
   [Test]
   public void AnAssignmentInsideAnExpression_IsItsValue() {

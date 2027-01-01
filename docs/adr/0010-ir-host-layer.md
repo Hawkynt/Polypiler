@@ -106,6 +106,15 @@ the host reach each language's own exceptions?
      `File.Move` or `Directory.Move` and `Directory.GetCurrentDirectory`, on every profile with the row
      `host files`. JavaScript refuses each once: "host operation '<name>' is not written by the
      JavaScript backend: the status of a path (#2720)".
+   - Files as streams (#2745), for Java's `FileInputStream` and `FileOutputStream`:
+     - `HostStreamOpen(path)`: opens a file for reading as a [stream](../reference/streams.md)
+       `stream<u8, rsl>`, which reads, seeks and knows its length; a missing file is `NotFound`, a
+       directory `IsADirectory`.
+     - `HostStreamCreate(path)`: creates or truncates a file for writing as a `stream<u8, w>`.
+
+     The stream's operations are the IR's own; `StreamClose` closes the file. In C# they are a
+     `FileStream` opened as `HostOpen` opens one, with its failures mapped the same way, on every profile
+     with the row `host files`. Every other backend refuses them with the streams they return.
    - Digests (#2993), for Java's `java.security.MessageDigest`:
      - `HostDigestNew(algorithm)`: a new digest, an object of the opaque class `Digest`, of a constant
        name among `MD5` (RFC 1321) and `SHA-1`, `SHA-256`, `SHA-384`, `SHA-512` (FIPS 180-4); the
@@ -145,11 +154,15 @@ the host reach each language's own exceptions?
        nearest millisecond on Java 8, which would wake too early.
      - Each other operation is refused with `PLY3150`: "host operation '<name>' is not supported by the JVM
        backend".
-   - **Go** has the process, the clock, the zone's type record and random numbers on every profile (#3059),
-     and not the files:
+   - **Go** has the process, the clock, the zone's type record and random numbers (#3059) and the files
+     (#4583), also as streams (#4594), on every profile:
      - `os.Stdout`, `os.Stderr`, `os.Exit`, `os.Args`, `os.LookupEnv`, `os.Executable`, `runtime.GOOS`,
        `time.Now`, `time.Since`, `time.Sleep`, `Zone` and `IsDST` of a `time.Time`, `crypto/rand`, and
        `math/rand/v2` from Go 1.22 on; before, a random number is 53 bits of `crypto/rand`.
+     - `os.OpenFile`, `os.ReadDir`, `os.Mkdir`, `os.Remove`, `os.Rename`, `os.Stat` and `os.Getwd` behind
+       helpers that ask for what Go does not tell: a directory opened to read, removed as a file or in
+       the way of a renaming.
+     - a file as a stream is the `*os.File` as an `io.ReadSeeker` or an `io.Writer`.
    - **Every other backend** has neither until an issue fills its row. A profile without the
      capability refuses each host operation with the backend's own diagnostic for an operation it
      cannot express (its `InexpressibleDescriptor`): "host
@@ -170,6 +183,8 @@ the host reach each language's own exceptions?
      `UnauthorizedAccessException` is `PermissionDenied`, and `IOException` is decided by its
      `HResult`.
    - node: `ENOENT`, `EACCES`/`EPERM`, `EEXIST`, `EISDIR`, `ENOTDIR`, `ENOTEMPTY`.
+   - Go: `errors.Is` with `fs.ErrNotExist`, `fs.ErrPermission`, `fs.ErrExist` and the numbers of
+     `syscall`; on Windows, which reports a file in the path as a missing one, the path is asked.
 
    Each language's semantics table maps the kind onto its own classes:
    - Python: `FileNotFoundError`, `PermissionError`, `FileExistsError`, `IsADirectoryError`,

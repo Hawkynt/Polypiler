@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using Polypiler.Backends.Testing;
@@ -113,6 +114,39 @@ public sealed class KotlinJavaMessageDigestTests {
     Assert.That(compiled.Outcome(new PrototypeCall("f", [])), Is.EqualTo(PrototypeFixture.InterpretedOutcome(module, new PrototypeCall("f", []))));
   }
 
+  private const string Chunks = "fun f(): String {\n  val md = MessageDigest.getInstance(\"SHA-256\")\n  java.io.File(\"ten.bin\").inputStream().use { input ->\n    val buf = ByteArray(4)\n    while (true) {\n      val n = input.read(buf)\n      if (n < 0) break\n      md.update(buf, 0, n)\n    }\n  }\n  return hex(md.digest())\n}";
+
+  // A file of the ten bytes 0, 30, ... 270 hashed in chunks of four, the last one short: the digests and the streams (#2745) of the host together.
+  [Test]
+  public void AFileReadInChunks_HashesAsTheJdk() {
+    var host = new FixedHost([], new Dictionary<string, string>());
+    var ten = host.Open("ten.bin", IrHostMode.Write);
+    ten.Write([.. Enumerable.Range(0, 10).Select(index => (byte)(index * 30))]);
+    ten.Close();
+    Assert.That(IrInterpreter.InstantiateHosted(Import(Chunks), host).Call("f", []), Is.EqualTo("8d204732870ec8e9e96ffacdd02c4eb348e94d16abbbb417c902e1311555b337"));
+  }
+
+  private const string Two = "fun f(): String {\n  val a = MessageDigest.getInstance(\"MD5\")\n  val b = MessageDigest.getInstance(\"MD5\")\n  a.update(bytes(\"abc\"))\n  a.reset()\n  b.update(bytes(\"abc\"))\n  return hex(a.digest()) + \" \" + hex(b.digest()) + \" \" + hex(b.digest())\n}";
+
+  // Two digests of one algorithm keep their own bytes, and a reset whose hash nothing reads still drops them, also in the C#.
+  [Test]
+  public void TwoDigestsOfOneAlgorithm_AreApart() {
+    const string Expected = "d41d8cd98f00b204e9800998ecf8427e 900150983cd24fb0d6963f7d28e17f72 d41d8cd98f00b204e9800998ecf8427e";
+    var compiled = GeneratedCSharp.Compile(LegalizedCSharp.Emit(Import(Two), CSharpProfile.Net100)[0].Content, false);
+    Assert.Multiple(() => {
+      Assert.That(Run(Two), Is.EqualTo(Expected));
+      Assert.That(compiled.Outcome(new PrototypeCall("f", [])), Is.EqualTo(Expected));
+    });
+  }
+
+  // The module format (the files a translation is given with --kotlin-with): a digest of the host is a class of the library, which it writes by its name.
+  [Test]
+  public void TheModuleFormat_KeepsADigest() {
+    var module = Import(Sequence);
+    var read = IrModuleFormat.Read(IrModuleFormat.Write(module));
+    Assert.That(PrototypeFixture.InterpretedOutcome(read, new PrototypeCall("f", [])), Is.EqualTo(Run(Sequence)));
+  }
+
   // A known algorithm the subset lacks; a name the JDK has not; a name not known until the program runs; another member.
   [TestCase("fun f(): Int = MessageDigest.getInstance(\"SHA-224\").digestLength", "the digest 'SHA-224' is outside the imported subset, which has MD5, SHA-1, SHA-256, SHA-384 and SHA-512")]
   [TestCase("fun f(): Int = MessageDigest.getInstance(\"SHA3-256\").digestLength", "the digest 'SHA3-256' is outside the imported subset")]
@@ -126,7 +160,7 @@ public sealed class KotlinJavaMessageDigestTests {
   [TestCase("fun f(): Boolean = MessageDigest.isEqual(ByteArray(1), ByteArray(1))", "MessageDigest.isEqual of 2 arguments is outside the imported subset")]
   [TestCase("fun f(): String = MessageDigest.getInstance(\"MD5\").toString()", "the member 'toString' of java.security.MessageDigest is outside the imported subset")]
   [TestCase("fun f(): String = MessageDigest.getInstance(\"MD5\").provider", "the member 'provider' of java.security.MessageDigest is outside the imported subset")]
-  [TestCase("fun f(): Unit = MessageDigest.getInstance(\"MD5\").update(1)", "update of a i32, which is no ByteArray and no Byte, is outside the imported subset")]
+  [TestCase("fun f(): Unit = MessageDigest.getInstance(\"MD5\").update(1)", "update of a Int, which is no ByteArray and no Byte, is outside the imported subset")]
   public void WhatTheSubsetLacks_IsRefused(string source, string expected)
     => Assert.That(Refusal(source), Does.Contain(expected));
 

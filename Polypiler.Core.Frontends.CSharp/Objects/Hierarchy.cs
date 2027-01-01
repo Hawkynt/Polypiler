@@ -12,7 +12,7 @@ namespace Polypiler.Core.Frontends.CSharp;
 /// methods and properties, <c>abstract</c>, <c>virtual</c>, <c>override</c> and <c>sealed
 /// override</c> methods, implicit and explicit implementations, <c>base.M(…)</c> and
 /// <c>base(…)</c>, and the type tests <c>is</c>, <c>is T t</c>, <c>as</c> and casts. Hiding a member
-/// of a base class, default interface methods, static abstract members, generic interfaces, overriding
+/// of a base class, default interface methods, generic interfaces, overriding
 /// a member of <c>object</c> and a virtual call on the object a constructor is making are refused.
 /// </summary>
 internal sealed partial class Lowering {
@@ -50,10 +50,13 @@ internal sealed partial class Lowering {
       IrClassType? @base = null;
       var interfaces = new List<IrInterfaceType>();
       try {
-        foreach (var listed in type is RecordDeclarationSyntax ? [] : type.BaseList?.Types ?? []) {
+        foreach (var listed in type is RecordDeclarationSyntax ? [] : BasesOf(symbol)) {
           var named = semantics.GetTypeInfo(listed.Type).Type as INamedTypeSymbol;
+          // Two parts of a class may list the same one.
           if (named is { TypeKind: TypeKind.Interface } && this._interfaces.TryGetValue(named, out var contract))
-            interfaces.Add(contract);
+            interfaces.AddRange(interfaces.Contains(contract) ? [] : [contract]);
+          else if (IsLeftOut(named) || (named is { TypeKind: TypeKind.Interface } && StreamClasses.Declares(listed)))
+            continue;
           else if (named is { TypeKind: TypeKind.Interface })
             throw new UnsupportedException(listed, named.IsGenericType ? "a generic interface" : $"the interface {named.Name}, which the file does not declare");
           else
@@ -64,6 +67,7 @@ internal sealed partial class Lowering {
       }
 
       declared.Inherit(@base, interfaces);
+      this.FindLent(symbol);
     }
 
     return [.. declarations.Select(entry => entry.Type).OrderBy(type => depths[type])];
@@ -86,6 +90,9 @@ internal sealed partial class Lowering {
     var bases = new List<IrInterfaceType>();
     foreach (var listed in type.BaseList?.Types ?? []) {
       var named = (INamedTypeSymbol)model.GetTypeInfo(listed.Type).Type!;
+      if (IsLeftOut(named))
+        continue;
+
       bases.Add(this._interfaces.TryGetValue(named, out var inherited)
         ? inherited
         : throw new UnsupportedException(listed, named.IsGenericType ? "a generic interface" : $"the interface {named.Name}, which the file does not declare"));
@@ -105,8 +112,8 @@ internal sealed partial class Lowering {
     };
 
     foreach (var member in type.Members) {
-      if (member.Modifiers.Any(SyntaxKind.StaticKeyword) || member.Modifiers.Any(SyntaxKind.AbstractKeyword))
-        throw new UnsupportedException(member, "a static abstract member");
+      if (RefuseStaticMember(member))
+        continue;
 
       if (member.Modifiers.Count > 0)
         throw new UnsupportedException(member, $"a {member.Modifiers[0].Text} interface member");
@@ -142,7 +149,7 @@ internal sealed partial class Lowering {
   /// A method with the dispatch its modifiers give it - abstract, virtual, an override of the method
   /// of a base class it replaces, or a sealed override - and the methods of interfaces it implements.
   /// </summary>
-  private IrMethod Dispatched(IMethodSymbol symbol, SyntaxNode node, IrMethod method) {
+  private IrMethod Dispatched(IMethodSymbol symbol, MethodDeclarationSyntax node, IrMethod method) {
     this.NotHiding(symbol, node);
     if (symbol.IsStatic)
       return method;
@@ -158,35 +165,55 @@ internal sealed partial class Lowering {
       method = method with { Dispatch = IrDispatch.Abstract };
     } else if (symbol.IsVirtual) {
       method = method with { Dispatch = IrDispatch.Virtual };
+    } else {
+      method = method with { Dispatch = this.DispatchOf(symbol) };
     }
+
+    if (this._lent.Contains(symbol))
+      this._lentMethods[symbol] = (path, model, node);
 
     return method with { Implements = this.InterfaceMembers(symbol) };
   }
 
-  /// <summary>Refuses a member that hides a member of the same name of a base class of the file, with or without <c>new</c>.</summary>
+  /// <summary>
+  /// Refuses a member that hides a member of the same name of a base class of the file, with or without <c>new</c>, and an
+  /// explicit implementation that shares its name with another member (#3313): C# keeps <c>I.M</c> and <c>M</c> apart, but
+  /// both are <c>M</c> in the IR, where a target would call the one for the other.
+  /// </summary>
   private void NotHiding(ISymbol symbol, SyntaxNode node) {
     if (symbol.IsOverride)
       return;
 
+    var name = MemberNames.Of(symbol);
     for (var ancestor = symbol.ContainingType.BaseType; this.ClassOf(ancestor) is not null; ancestor = ancestor!.BaseType)
-      if (ancestor!.GetMembers(symbol.Name).Any(member => !member.IsImplicitlyDeclared))
+      if (ancestor!.GetMembers().Any(member => !member.IsImplicitlyDeclared && MemberNames.Of(member) == name))
         throw new UnsupportedException(node, "new member hiding");
+
+    if (MemberNames.Implemented(symbol) is not null && symbol.ContainingType.GetMembers().Any(member => !SymbolEqualityComparer.Default.Equals(member, symbol)
+        && MemberNames.Of(member) == name && !AreOverloads(member, symbol)))
+      throw new UnsupportedException(node, $"an explicit implementation beside a member of its name, {name}");
   }
 
-  /// <summary>The methods of the interfaces of the file that a method of a class implements, implicitly or explicitly.</summary>
+  /// <summary>Whether two members of one name are methods whose parameters differ, which a call tells apart.</summary>
+  private static bool AreOverloads(ISymbol first, ISymbol second)
+    => first is IMethodSymbol { Parameters: var some } && second is IMethodSymbol { Parameters: var others }
+      && !some.Select(parameter => parameter.Type).SequenceEqual(others.Select(parameter => parameter.Type), SymbolEqualityComparer.Default);
+
+  /// <summary>The methods of the interfaces of the file that a method of a class implements, implicitly or explicitly, or by an override of the abstract method that does.</summary>
   private List<IrMethod> InterfaceMembers(IMethodSymbol? symbol) {
     if (symbol is null)
       return [];
 
     var owner = symbol.ContainingType;
     return [.. owner.AllInterfaces.Where(this._interfaces.ContainsKey).SelectMany(contract => contract.GetMembers().OfType<IMethodSymbol>())
-      .Where(member => SymbolEqualityComparer.Default.Equals(owner.FindImplementationForInterfaceMember(member), symbol))
+      .Where(member => owner.FindImplementationForInterfaceMember(member) is { } made
+        && (SymbolEqualityComparer.Default.Equals(made, symbol) || made.IsAbstract && SymbolEqualityComparer.Default.Equals(made, symbol.OverriddenMethod)))
       .Select(member => this._methods.GetValueOrDefault(member)).OfType<IrMethod>()];
   }
 
   /// <summary>How a call written as an access selects its method: <c>base.</c> statically, a method of an interface through it, a virtual method by the receiver's class.</summary>
   private IrMethodCallKind CallKind(ExpressionSyntax access, IrMethod method)
-    => access is MemberAccessExpressionSyntax { Expression: BaseExpressionSyntax } ? IrMethodCallKind.Base
+    => access is MemberAccessExpressionSyntax { Expression: BaseExpressionSyntax } && !this.IsDirectInLoose(access, method) ? IrMethodCallKind.Base
       : this._signatures.Contains(method) ? IrMethodCallKind.Interface
       : method.IsVirtual ? IrMethodCallKind.Virtual
       : IrMethodCallKind.Direct;
@@ -269,12 +296,15 @@ internal sealed partial class Lowering {
     if (conditional.Condition is not IsPatternExpressionSyntax { Pattern: DeclarationPatternSyntax { Designation: SingleVariableDesignationSyntax name } declaration } pattern)
       return false;
 
-    var target = this.ReferenceOf(model.GetTypeInfo(declaration.Type).Type) ?? throw new UnsupportedException(declaration, "a pattern declaration of a type other than a class or an interface");
+    var isValueTested = this.ValueTested(declaration) is not null;
+    if (this.ReferenceOf(model.GetTypeInfo(declaration.Type).Type) is not { } target)
+      return isValueTested ? false : throw new UnsupportedException(declaration, "a pattern declaration of a type other than a class or an interface");
+
     var symbol = (ILocalSymbol)model.GetDeclaredSymbol(name)!;
     var scope = conditional.Parent!;
     if (scope.DescendantNodes().OfType<IdentifierNameSyntax>().Any(use => use.Identifier.Text == symbol.Name && !conditional.Statement.Contains(use)
         && SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(use).Symbol, symbol)))
-      throw new UnsupportedException(name, "a pattern variable used outside the statement its if guards");
+      return isValueTested ? false : throw new UnsupportedException(name, "a pattern variable used outside the statement its if guards");
 
     var value = this.ObjectValue(pattern.Expression);
     if (value is not IrLocalRef) {
@@ -296,6 +326,9 @@ internal sealed partial class Lowering {
   private void Constructed(IrModule module) {
     // A field initializer of C# runs before the base constructor: no call an override implements is the same in its order (#1402).
     foreach (var (_, call) in IrConstruction.VirtualCalls(module, strict: true)) {
+      if (this.IsLentSlot(call.Method))
+        continue;
+
       var (file, node) = this._sites[call];
       path = file;
       this.Report(new UnsupportedException(node, "a virtual call on 'this' during construction"));

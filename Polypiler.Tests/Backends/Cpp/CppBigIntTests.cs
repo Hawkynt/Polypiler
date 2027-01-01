@@ -40,7 +40,7 @@ public sealed class CppBigIntTests {
   [TestCase(IrBinaryOp.Or, "|")]
   [TestCase(IrBinaryOp.Xor, "^")]
   public void Operator_IsTheOneOfTheType(IrBinaryOp op, string token)
-    => Assert.That(Source(IrType.BigInt, [_a, _b], Bin(op, R(_a), R(_b))), Does.Contain($"PlyBigInt f(PlyBigInt a, PlyBigInt b) {{\n  return (a {token} b);\n}}"));
+    => Assert.That(Source(IrType.BigInt, [_a, _b], Bin(op, R(_a), R(_b))), Does.Contain($"PlyBigInt f(const PlyBigInt& a, const PlyBigInt& b) {{\n  return a {token} b;\n}}"));
 
   [TestCase(IrBinaryOp.Equal, "==")]
   [TestCase(IrBinaryOp.NotEqual, "!=")]
@@ -49,19 +49,19 @@ public sealed class CppBigIntTests {
   [TestCase(IrBinaryOp.Greater, ">")]
   [TestCase(IrBinaryOp.GreaterOrEqual, ">=")]
   public void Comparison_IsTheOneOfTheType(IrBinaryOp op, string token)
-    => Assert.That(Source(IrType.Bool, [_a], Bin(op, R(_a), Big(0))), Does.Contain($"return (a {token} ply_big_0);"));
+    => Assert.That(Source(IrType.Bool, [_a], Bin(op, R(_a), Big(0))), Does.Contain($"return a {token} ply_big_0;"));
 
   [TestCase(IrBinaryOp.ShiftLeft, "<<")]
   [TestCase(IrBinaryOp.ShiftRight, ">>")]
   public void Shift_TakesTheCountAsItIs(IrBinaryOp op, string token) {
-    Assert.That(Source(IrType.BigInt, [_a, _n], Bin(op, R(_a), R(_n))), Does.Contain($"return (a {token} n);"));
-    Assert.That(Source(IrType.BigInt, [_a], Bin(op, R(_a), I(200))), Does.Contain($"return (a {token} 200);"));
+    Assert.That(Source(IrType.BigInt, [_a, _n], Bin(op, R(_a), R(_n))), Does.Contain($"return a {token} n;"));
+    Assert.That(Source(IrType.BigInt, [_a], Bin(op, R(_a), I(200))), Does.Contain($"return a {token} 200;"));
   }
 
   [Test]
   public void UnaryOperators_AreThoseOfTheType() {
-    Assert.That(Source(IrType.BigInt, [_a], new IrUnary(IrUnaryOp.Negate, R(_a))), Does.Contain("return (-a);"));
-    Assert.That(Source(IrType.BigInt, [_a], new IrUnary(IrUnaryOp.BitNot, R(_a))), Does.Contain("return (~a);"));
+    Assert.That(Source(IrType.BigInt, [_a], new IrUnary(IrUnaryOp.Negate, R(_a))), Does.Contain("return -a;"));
+    Assert.That(Source(IrType.BigInt, [_a], new IrUnary(IrUnaryOp.BitNot, R(_a))), Does.Contain("return ~a;"));
   }
 
   [TestCase("0", "ply_big_0(0LL)")]
@@ -84,17 +84,17 @@ public sealed class CppBigIntTests {
   public void Constant_IsMadeOnce_AndTwoWithoutANameStayApart() {
     var text = Source(IrType.BigInt, [_a], Bin(IrBinaryOp.Multiply, Bin(IrBinaryOp.Add, Bin(IrBinaryOp.Add, R(_a), Big(7)), Big(Parse("6364136223846793005"))), Bin(IrBinaryOp.Xor, Big(Parse("-6364136223846793005")), Bin(IrBinaryOp.Add, R(_a), Big(7)))));
     Assert.That(Regex.Count(text, "const PlyBigInt ply_big_7\\("), Is.EqualTo(1));
-    Assert.That(text, Does.Contain("return (((a + ply_big_7) + ply_big_value) * (ply_big_value_2 ^ (a + ply_big_7)));"));
+    Assert.That(text, Does.Contain("return ((a + ply_big_7) + ply_big_value) * (ply_big_value_2 ^ (a + ply_big_7));"));
   }
 
   [Test]
   public void ConstantExpression_IsFolded_UpToTheSizeThatIsWorthItsDigits() {
     Assert.That(Source(IrType.BigInt, [], Bin(IrBinaryOp.Subtract, Bin(IrBinaryOp.ShiftLeft, Big(1), I(1024)), Big(1))), Does.Contain("return ply_big_mask1024;"));
-    Assert.That(Source(IrType.BigInt, [], Bin(IrBinaryOp.ShiftLeft, Big(1), I(1025))), Does.Contain("return (ply_big_1 << 1025);"));
-    Assert.That(Source(IrType.BigInt, [], Bin(IrBinaryOp.ShiftLeft, Big(3), I(1024))), Does.Contain("return (ply_big_3 << 1024);"), "the count is short enough, the value is not");
+    Assert.That(Source(IrType.BigInt, [], Bin(IrBinaryOp.ShiftLeft, Big(1), I(1025))), Does.Contain("return ply_big_1 << 1025;"));
+    Assert.That(Source(IrType.BigInt, [], Bin(IrBinaryOp.ShiftLeft, Big(3), I(1024))), Does.Contain("return ply_big_3 << 1024;"), "the count is short enough, the value is not");
     Assert.That(Source(IrType.BigInt, [], Bin(IrBinaryOp.ShiftRight, Big(-9), I(2))), Does.Contain("return ply_big_minus_3;"));
-    Assert.That(Source(IrType.BigInt, [_n], Bin(IrBinaryOp.ShiftLeft, Big(1), R(_n))), Does.Contain("return (ply_big_1 << n);"));
-    Assert.That(Source(IrType.BigInt, [_a], Bin(IrBinaryOp.ShiftLeft, R(_a), I(1))), Does.Contain("return (a << 1);"));
+    Assert.That(Source(IrType.BigInt, [_n], Bin(IrBinaryOp.ShiftLeft, Big(1), R(_n))), Does.Contain("return ply_big_1 << n;"));
+    Assert.That(Source(IrType.BigInt, [_a], Bin(IrBinaryOp.ShiftLeft, R(_a), I(1))), Does.Contain("return a << 1;"));
     Assert.That(Source(IrType.BigInt, [], new IrUnary(IrUnaryOp.BitNot, Big(4))), Does.Contain("return ply_big_minus_5;"));
     Assert.That(Source(IrType.BigInt, [], new IrConvert(IrType.BigInt, U64(ulong.MaxValue))), Does.Contain("return ply_big_mask64;"));
     Assert.That(Source(IrType.BigInt, [], Big(BigInteger.One << 2048)), Does.Contain("return ply_big_bit2048;"), "a constant of the source stays one, however long");
@@ -103,7 +103,7 @@ public sealed class CppBigIntTests {
   [TestCase(IrBinaryOp.Divide, "/")]
   [TestCase(IrBinaryOp.Remainder, "%")]
   public void ConstantDivisionByZero_StaysWhereItThrows(IrBinaryOp op, string token) {
-    Assert.That(Source(IrType.BigInt, [], Bin(op, Big(1), Big(0))), Does.Contain($"return (ply_big_1 {token} ply_big_0);"));
+    Assert.That(Source(IrType.BigInt, [], Bin(op, Big(1), Big(0))), Does.Contain($"return ply_big_1 {token} ply_big_0;"));
     Assert.That(Source(IrType.BigInt, [], Bin(op, Big(0), Big(1))), Does.Contain("return ply_big_0;"));
   }
 
@@ -115,10 +115,64 @@ public sealed class CppBigIntTests {
     foreach (var type in new[] { IrType.F32, IrType.F64 })
       Assert.That(Source(IrType.BigInt, [L("x", type)], new IrConvert(IrType.BigInt, R(L("x", type)), IrConversion.Trap)), Does.Contain("return PlyBigInt::of_double(x);"));
 
-    Assert.That(Source(IrType.F64, [_a], new IrConvert(IrType.F64, R(_a))), Does.Contain("return (a).to_double();"));
-    Assert.That(Source(IrType.U64, [_a], new IrConvert(IrType.U64, R(_a))), Does.Contain("return (a).low();"));
-    Assert.That(Source(IrType.U8, [_a], new IrConvert(IrType.U8, R(_a))), Does.Contain("return static_cast<std::uint8_t>((a).low());"));
-    Assert.That(Source(IrType.I32, [_a], new IrConvert(IrType.I32, R(_a), IrConversion.Trap)), Does.Contain("return (a).fit<std::int32_t>();"));
+    Assert.That(Source(IrType.F64, [_a], new IrConvert(IrType.F64, R(_a))), Does.Contain("return a.to_double();"));
+    Assert.That(Source(IrType.U64, [_a], new IrConvert(IrType.U64, R(_a))), Does.Contain("return a.low();"));
+    Assert.That(Source(IrType.U8, [_a], new IrConvert(IrType.U8, R(_a))), Does.Contain("return static_cast<std::uint8_t>(a.low());"));
+    Assert.That(Source(IrType.I32, [_a], new IrConvert(IrType.I32, R(_a), IrConversion.Trap)), Does.Contain("return a.fit<std::int32_t>();"));
+  }
+
+  /// <summary>The low bits of <c>big(w) >> count</c> in a type (#4459).</summary>
+  private static IrConvert LowBits(IrType type, IrType word, IrExpr count, IrBinaryOp op = IrBinaryOp.ShiftRight, IrConversion contract = IrConversion.Wrap)
+    => new(type, Bin(op, new IrConvert(IrType.BigInt, R(L("w", word))), count), contract);
+
+  [Test]
+  public void AWordShiftedByAKnownCount_IsAShiftOfTheWord() {
+    var w = L("w", IrType.U64);
+    var source = Source(IrType.U64, [w], LowBits(IrType.U64, IrType.U64, I(8)));
+    Assert.That(source, Does.Contain("return w >> 8;").And.Not.Contain("PlyBigInt"));
+    Assert.That(Source(IrType.U64, [w], LowBits(IrType.U64, IrType.U64, I(63))), Does.Contain("return w >> 63;"));
+    Assert.That(Source(IrType.U8, [w], LowBits(IrType.U8, IrType.U64, I(8))), Does.Contain("return static_cast<std::uint8_t>(w >> 8);"));
+    Assert.That(Source(IrType.U64, [w, _n], LowBits(IrType.U64, IrType.U64, Bin(IrBinaryOp.And, R(_n), I(56)))), Does.Contain("return w >> (n & 56);"), "a mask");
+
+    // The range of a counter: i * 8 is one of 0 to 56.
+    var (i, s) = (L("i", IrType.I32), L("s", IrType.U64));
+    IrModule Loop(int end) => new("M", [Function("f", IrType.U64, [w],
+      new IrDeclare(s, U64(0)),
+      new IrDeclare(i, I(0)),
+      new IrFor(Bin(IrBinaryOp.Less, R(i), I(end)), Block(new IrAssign(s, Bin(IrBinaryOp.Xor, R(s), LowBits(IrType.U64, IrType.U64, Bin(IrBinaryOp.Multiply, R(i), I(8)))))),
+        Block(new IrAssign(i, Bin(IrBinaryOp.Add, R(i), I(1))))),
+      new IrReturn(R(s)))]);
+    Assert.That(Emit(Loop(8)).Source, Does.Contain("w >> (i * 8)").And.Not.Contain("ply_shifted_word"));
+    Assert.That(Emit(Loop(9)).Source, Does.Contain("ply_shifted_word(w, i * 8)"), "64 is out of the word");
+  }
+
+  [Test]
+  public void AWordShiftedByAnyCount_KeepsWhatAnIntegerOfAnySizeGives() {
+    foreach (var type in new[] { IrType.I8, IrType.U8, IrType.I32, IrType.U32, IrType.I64, IrType.U64 }) {
+      var source = Source(IrType.U64, [L("w", type), _n], LowBits(IrType.U64, type, R(_n)));
+      Assert.That(source, Does.Contain("return ply_shifted_word(w, n);").And.Not.Contain("PlyBigInt"), $"{type}");
+    }
+
+    Assert.That(Source(IrType.I32, [L("w", IrType.U64), _n], LowBits(IrType.I32, IrType.U64, R(_n))), Does.Contain("return static_cast<std::int32_t>(ply_shifted_word(w, n));"));
+    foreach (var count in new[] { -1, 64 })
+      Assert.That(Source(IrType.U64, [L("w", IrType.U64)], LowBits(IrType.U64, IrType.U64, I(count))), Does.Contain($"ply_shifted_word(w, {count})"));
+  }
+
+  /// <summary>A signed word is shifted with its sign, by the helper of C++17, where the language does not say so.</summary>
+  [TestCase("cpp/cpp17", "ply_ashr<std::int64_t>(")]
+  [TestCase("cpp/cpp20", " >> 8")]
+  public void ANegativeWord_KeepsItsSign(string profile, string shift) {
+    var source = Emit(new IrModule("M", [Function("f", IrType.U64, [L("w", IrType.I32)], new IrReturn(LowBits(IrType.U64, IrType.I32, I(8))))]), CppProfile.Parse(profile)).Source;
+    Assert.That(source, Does.Contain(shift).And.Contain("std::int64_t").And.Not.Contain("PlyBigInt"));
+  }
+
+  [Test]
+  public void WhatIsNoLowBitsOfAWord_StaysAnIntegerOfAnySize() {
+    var w = L("w", IrType.U64);
+    Assert.That(Source(IrType.U64, [w, _n], LowBits(IrType.U64, IrType.U64, R(_n), IrBinaryOp.ShiftLeft)), Does.Contain("(PlyBigInt(w) << n).low()"));
+    Assert.That(Source(IrType.U64, [w, _n], LowBits(IrType.U64, IrType.U64, R(_n), contract: IrConversion.Trap)), Does.Contain("(PlyBigInt(w) >> n).fit<std::uint64_t>()"));
+    Assert.That(Source(IrType.U64, [_a, _n], new IrConvert(IrType.U64, Bin(IrBinaryOp.ShiftRight, R(_a), R(_n)))), Does.Contain("(a >> n).low()"));
+    Assert.That(Source(IrType.U64, [L("x", IrType.F64), _n], new IrConvert(IrType.U64, Bin(IrBinaryOp.ShiftRight, new IrConvert(IrType.BigInt, R(L("x", IrType.F64)), IrConversion.Trap), R(_n)))), Does.Contain("(PlyBigInt::of_double(x) >> n).low()"));
   }
 
   [Test]
@@ -130,7 +184,7 @@ public sealed class CppBigIntTests {
     var twice = Function("f", IrType.I32, [_n], new IrReturn(new IrConvert(IrType.I32, Bin(IrBinaryOp.Multiply, new IrConvert(IrType.BigInt, R(_n)), Big(2)))));
     (header, source) = Emit(new IrModule("M", [twice]));
     Assert.That(header, Does.Not.Contain("PlyBigInt"));
-    Assert.That(source, Does.Contain("struct PlyBigInt {").And.Contain("return static_cast<std::int32_t>(((PlyBigInt(n) * ply_big_2)).low());"));
+    Assert.That(source, Does.Contain("struct PlyBigInt {").And.Contain("return static_cast<std::int32_t>((PlyBigInt(n) * ply_big_2).low());"));
   }
 
   [Test]
@@ -151,14 +205,14 @@ public sealed class CppBigIntTests {
       Function("h", IrType.BigInt, [], new IrReturn(Bin(IrBinaryOp.Add, new IrGlobalRef(total), new IrGlobalRef(start))))
     ]) { Globals = [total, start] };
     var source = Emit(module).Source;
-    Assert.That(source, Does.Contain("PlyBigInt v = PlyBigInt{};").And.Contain("ply_new_array<PlyBigInt>(n)"));
-    Assert.That(source, Does.Contain("const PlyBigInt ply_big_7(7LL);\nPlyBigInt ply_g_total = PlyBigInt{};\nPlyBigInt ply_g_start = ply_big_7;\n"));
+    Assert.That(source, Does.Contain("PlyBigInt v = {};").And.Contain("ply_new_array<PlyBigInt>(n)"));
+    Assert.That(source, Does.Contain("const PlyBigInt ply_big_7(7LL);\nPlyBigInt ply_g_total = {};\nPlyBigInt ply_g_start = ply_big_7;\n"));
   }
 
   [Test]
   public void EveryOperation_IsEmittedForEveryProfile() {
     foreach (var profile in AllProfiles)
-      Assert.That(Emit(BigIntCases.Module(), profile).Source, Does.Contain("power = (power * ply_big_3);"));
+      Assert.That(Emit(BigIntCases.Module(), profile).Source, Does.Contain("power = power * ply_big_3;"));
   }
 
 }

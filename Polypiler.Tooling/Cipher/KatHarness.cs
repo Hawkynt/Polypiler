@@ -28,8 +28,18 @@ public enum KatStage {
 
 }
 
+/// <summary>What a translation left behind, from which its evidence is made (#4575).</summary>
+/// <param name="Sources">The folder it was written to, with the manifest and, where it was asked for, the IR.</param>
+/// <param name="Log">What polypiler wrote to its two streams.</param>
+public sealed record KatTranslation(string Sources, string Log) {
+
+  /// <summary>The option of <c>polypiler translate</c> that leaves the IR in the folder too.</summary>
+  public const string KeepIr = "--dump-ir";
+
+}
+
 /// <summary>What one target made of one file.</summary>
-/// <param name="Target">The target, <c>csharp</c>, <c>rust</c>, <c>python</c>, <c>perl</c>, <c>powerbasic</c>, <c>go</c>, <c>cpp</c> or <c>jvm</c>.</param>
+/// <param name="Target">The target, <c>csharp</c>, <c>rust</c>, <c>python</c>, <c>perl</c>, <c>powerbasic</c>, <c>go</c>, <c>cpp</c>, <c>jvm</c>, <c>visualbasic</c> or <c>vbscript</c>.</param>
 /// <param name="Stage">How far it got.</param>
 /// <param name="Reason">The first diagnostic of a refusal, the first error of a build, why nothing ran; <see langword="null"/> after a run.</param>
 /// <param name="Passed">The vectors that passed.</param>
@@ -44,6 +54,9 @@ public sealed record KatTargetResult(string Target, KatStage Stage, string? Reas
   /// clippy::needless_borrow at sha3.rs:40</c>; <see langword="null"/> where they found nothing or were not run (#2897).
   /// </summary>
   public string? Lint { get; init; }
+
+  /// <summary>What the translation left behind; <see langword="null"/> for one that was refused.</summary>
+  public KatTranslation? Translation { get; init; }
 
 }
 
@@ -85,6 +98,12 @@ public sealed record KatTarget(string Name, string Language, string? Profile) {
   /// <summary>JVM bytecode, the default profile.</summary>
   public static KatTarget Jvm { get; } = new("jvm", "jvm", null);
 
+  /// <summary>Visual Basic .NET, the last version of the language, on .NET 10.</summary>
+  public static KatTarget VisualBasic { get; } = new("visualbasic", "visualbasic", "vbnet/vb16.9");
+
+  /// <summary>VBScript, the default profile: translated, its vectors not run yet.</summary>
+  public static KatTarget VBScript { get; } = new("vbscript", "vbscript", null);
+
   /// <summary>The targets the command knows, by name.</summary>
   public static IReadOnlyDictionary<string, KatTarget> Known { get; } = new Dictionary<string, KatTarget>(StringComparer.Ordinal) {
     [CSharp.Name] = CSharp,
@@ -94,7 +113,9 @@ public sealed record KatTarget(string Name, string Language, string? Profile) {
     [PowerBasic.Name] = PowerBasic,
     [Go.Name] = Go,
     [Cpp.Name] = Cpp,
-    [Jvm.Name] = Jvm
+    [Jvm.Name] = Jvm,
+    [VisualBasic.Name] = VisualBasic,
+    [VBScript.Name] = VBScript
   };
 
 }
@@ -115,8 +136,33 @@ public sealed partial class KatHarness(IProcessRunner runner, IReadOnlyList<stri
   /// <summary>How long one translation may take.</summary>
   public static readonly TimeSpan TranslateTimeout = TimeSpan.FromMinutes(5);
 
-  /// <summary>How long building and running one test project may take.</summary>
+  /// <summary>
+  /// How long building and running one test project may take: wall-clock time for a build, and for a test run in one process -
+  /// Perl, Python, the JVM, a C++ program - the processor time it uses, user plus system (#3786).
+  /// </summary>
   public static readonly TimeSpan TestTimeout = TimeSpan.FromMinutes(15);
+
+  /// <summary>The wall-clock ceiling of a test run under a processor budget, the guard against a run that hangs without computing (#3786).</summary>
+  public static readonly TimeSpan TestWallCeiling = TestTimeout * 4;
+
+  /// <summary>Runs the tests of one process under the processor budget <see cref="TestTimeout"/> and the ceiling <see cref="TestWallCeiling"/>.</summary>
+  private ProcessResult RunTests(IReadOnlyList<string> argv) => runner.Run(argv, TestTimeout, TestWallCeiling);
+
+  /// <summary>What a run that was killed says: which limit it passed, or that it timed out where the runner does not say (#3786).</summary>
+  /// <param name="run">The run, killed.</param>
+  /// <param name="what">What ran, <c>the tests</c> or <c>the build and the tests</c>.</param>
+  /// <returns>The text.</returns>
+  public static string TimedOut(ProcessResult run, string what = "the tests") {
+    ArgumentNullException.ThrowIfNull(run);
+    return run.Limit switch {
+      ProcessLimit.Cpu => $"{what} used their {TestTimeout.TotalMinutes:0} min of CPU time",
+      ProcessLimit.Wall => $"{what} outlived their {TestWallCeiling.TotalMinutes:0} min wall-clock ceiling (hang guard)",
+      _ => $"{what} timed out"
+    };
+  }
+
+  /// <summary>Whether the translations keep their IR, which evidence of them needs (#4575).</summary>
+  public bool KeepIr { get; init; }
 
   private static readonly JsonSerializerOptions _json = new() { WriteIndented = true, NewLine = "\n", Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
@@ -144,13 +190,20 @@ public sealed partial class KatHarness(IProcessRunner runner, IReadOnlyList<stri
       var argv = new List<string>(polypiler) { "translate", file, "--from", "javascript", "--to", target.Language, "--output", sources };
       if (target.Profile is { } profile)
         argv.AddRange(["--profile", profile]);
+      if (this.KeepIr)
+        argv.Add(KatTranslation.KeepIr);
       return runner.Run(argv, TranslateTimeout);
     }
 
     static string Problem(ProcessResult translated) => FirstProblem(translated.TimedOut ? "the translation timed out" : translated.StandardError + "\n" + translated.StandardOutput, ": error ");
 
+    KatTranslation Left(ProcessResult translated) => new(sources, translated.StandardOutput + translated.StandardError);
+
     var own = Path.Combine(corpus, "algorithms", relative.Replace('/', Path.DirectorySeparatorChar));
-    var entry = this.Entry(folder, relative, checkable);
+    // A DOS program reflects over nothing: its vectors are code, a driver translated with the file (#2821).
+    var entry = target.Language == "powerbasic"
+      ? KatPowerBasic.Write(folder, corpus, [relative, .. checkable.SelectMany(item => item.Vector.Files).Where(other => other != relative).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)], checkable)
+      : this.Entry(folder, relative, checkable);
     var translated = Translate(entry);
     // A file translated together with the files of its vectors' instances that is refused so is still told apart from one refused on its own (#2439).
     if (translated.ExitCode != 0 && entry != own) {
@@ -158,16 +211,16 @@ public sealed partial class KatHarness(IProcessRunner runner, IReadOnlyList<stri
       var alone = Translate(own);
       return alone.ExitCode != 0
         ? new(target.Name, KatStage.Refused, Problem(alone), 0, [])
-        : new(target.Name, KatStage.Translated, $"translated alone; with the files of its instances refused: {together}", 0, []);
+        : new(target.Name, KatStage.Translated, $"translated alone; with the files of its instances refused: {together}", 0, []) { Translation = Left(alone) };
     }
 
     if (translated.ExitCode != 0)
       return new(target.Name, KatStage.Refused, Problem(translated), 0, []);
 
     if (checkable.Count == 0)
-      return new(target.Name, KatStage.Translated, "no known-answer test a translation can be checked on", 0, []);
+      return new(target.Name, KatStage.Translated, "no known-answer test a translation can be checked on", 0, []) { Translation = Left(translated) };
 
-    return target.Language switch {
+    var result = target.Language switch {
       "csharp" => this.RunCSharp(folder, target, checkable),
       "rust" => this.RunRust(folder, target, checkable),
       "python" => this.RunPython(folder, target, checkable),
@@ -175,8 +228,12 @@ public sealed partial class KatHarness(IProcessRunner runner, IReadOnlyList<stri
       "go" => this.RunGo(folder, target, checkable),
       "cpp" => this.RunCpp(folder, target, checkable),
       "jvm" => this.RunJvm(folder, target, checkable),
-      _ => new(target.Name, KatStage.Translated, $"no test project for {target.Name} yet", 0, [])
+      "visualbasic" => this.RunVisualBasic(folder, target, checkable),
+      "vbscript" => this.RunVBScript(folder, target, checkable),
+      "powerbasic" => this.RunPowerBasic(folder, target, checkable),
+      _ => new KatTargetResult(target.Name, KatStage.Translated, $"no test project for {target.Name} yet", 0, [])
     };
+    return result with { Translation = Left(translated) };
   }
 
   /// <summary>
@@ -200,8 +257,11 @@ public sealed partial class KatHarness(IProcessRunner runner, IReadOnlyList<stri
   }
 
   /// <summary>Writes the C# test project around the translation, runs <c>dotnet test</c> on it and reads its results.</summary>
-  private KatTargetResult RunCSharp(string folder, KatTarget target, IReadOnlyList<(KatAlgorithm Algorithm, KatVector Vector)> checkable) {
-    var ids = WriteCSharpProject(folder, checkable);
+  private KatTargetResult RunCSharp(string folder, KatTarget target, IReadOnlyList<(KatAlgorithm Algorithm, KatVector Vector)> checkable)
+    => this.RunDotnetTest(folder, target, WriteCSharpProject(folder, checkable));
+
+  /// <summary>Runs <c>dotnet test</c> on the test project of a folder and reads the outcome of every test, by its name.</summary>
+  private KatTargetResult RunDotnetTest(string folder, KatTarget target, IReadOnlyList<string> ids) {
     var results = Path.Combine(folder, "results");
     var run = runner.Run([
       "dotnet", "test", Path.Combine(folder, "Kat.Tests.csproj"), "-c", "Release", "--nologo",
@@ -230,12 +290,15 @@ public sealed partial class KatHarness(IProcessRunner runner, IReadOnlyList<stri
   /// Writes the test project: the project file, the tests, the vectors as <c>kats.json</c> and a
   /// <c>Directory.Build.props</c> that keeps the repository's own settings out.
   /// </summary>
+  /// <param name="folder">The folder of the project; the translation is in its <c>src</c>.</param>
+  /// <param name="checkable">The vectors.</param>
+  /// <param name="project">The template of the project file: how the tests reach the translation.</param>
   /// <returns>The name of every test, in the order of the vectors.</returns>
-  public static IReadOnlyList<string> WriteCSharpProject(string folder, IReadOnlyList<(KatAlgorithm Algorithm, KatVector Vector)> checkable) {
+  public static IReadOnlyList<string> WriteCSharpProject(string folder, IReadOnlyList<(KatAlgorithm Algorithm, KatVector Vector)> checkable, string project = "Kat.Tests.csproj.txt") {
     Directory.CreateDirectory(folder);
     File.WriteAllText(Path.Combine(folder, "Directory.Build.props"), "<Project />\n");
     File.WriteAllText(Path.Combine(folder, "Directory.Build.targets"), "<Project />\n");
-    File.WriteAllText(Path.Combine(folder, "Kat.Tests.csproj"), Template("Kat.Tests.csproj.txt"));
+    File.WriteAllText(Path.Combine(folder, "Kat.Tests.csproj"), Template(project));
     File.WriteAllText(Path.Combine(folder, "KatTests.cs"), Template("KatTests.cs.txt"));
     var ids = new List<string>();
     var vectors = new JsonArray();

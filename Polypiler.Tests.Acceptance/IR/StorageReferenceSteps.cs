@@ -24,8 +24,13 @@ public sealed class StorageReferenceSteps {
     new("Aliased", [1]), new("Out", [9]), new("Out", [8]), new("In", [5]), new("Outside", [2]), new("Outside", [1])
   ];
 
-  private static readonly Type _compiled = typeof(Polypiler.Fixtures.Prototype.References.StorageReferences);
+  /// <summary>Every call of the fixture of spans (#3873): elements of the stack, of a part of an array and of a slice, and the bounds of each.</summary>
+  private static readonly PrototypeCall[] _spanCalls = [
+    new("Words", [1u]), new("Words", [uint.MaxValue]), new("Same", [int.MaxValue]), new("Part", [7]), new("Sliced", [0]), new("Sliced", [3]), new("Sliced", [5]),
+    new("Model", [5]), new("OutAndIn", [255]), new("OutAndIn", [256]), new("Outside", [-1]), new("Outside", [1]), new("Outside", [2])
+  ];
 
+  private Type _compiled = typeof(Polypiler.Fixtures.Prototype.References.StorageReferences);
   private IrModule? _module;
   private PrototypeCall[] _calls = [];
   private IReadOnlyList<string> _outcomes = [];
@@ -36,7 +41,7 @@ public sealed class StorageReferenceSteps {
   [Given("^the prototype fixture \"(.*)\"$")]
   public void Fixture(string fixture) {
     this._module = PrototypeFixture.Imported(fixture);
-    this._calls = _fixtureCalls;
+    (this._calls, this._compiled) = fixture == "references/SpanElements" ? (_spanCalls, typeof(Polypiler.Fixtures.Prototype.References.SpanElements)) : (_fixtureCalls, this._compiled);
   }
 
   /// <summary>A sub <c>f</c> that returns a string.</summary>
@@ -88,7 +93,20 @@ public sealed class StorageReferenceSteps {
   /// <summary>Every outcome is the one of the fixture as the C# compiler built it.</summary>
   [Then("^every call has the outcome of the compiled fixture$")]
   public void AsCompiled()
-    => Assert.That(this._outcomes, Is.EqualTo(this._calls.Select(call => PrototypeFixture.InvokedOutcome(_compiled.GetMethod(call.Method)!, call))));
+    => Assert.That(this._outcomes, Is.EqualTo(CompiledOutcomes(this._calls, this._compiled)));
+
+  /// <summary>Guards the compiled fixture, whose <c>Static</c> writes a static field that every scenario shares (#2718).</summary>
+  private static readonly object _compiledLock = new();
+
+  /// <summary>
+  /// The outcomes of calls of the fixture as the C# compiler built it, one caller at a time: the
+  /// scenarios run in parallel and share the fixture's static field, so two callers at once would race
+  /// on it (#2718).
+  /// </summary>
+  internal static IReadOnlyList<string> CompiledOutcomes(IEnumerable<PrototypeCall> calls, Type compiled) {
+    lock (_compiledLock)
+      return [.. calls.Select(call => PrototypeFixture.InvokedOutcome(compiled.GetMethod(call.Method)!, call))];
+  }
 
   /// <summary>The target's <c>f()</c> is perl's, and so is the interpreter's.</summary>
   [Then("^f gives \"(.*)\"$")]

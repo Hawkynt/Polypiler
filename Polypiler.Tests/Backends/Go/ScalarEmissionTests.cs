@@ -62,6 +62,25 @@ public sealed class ScalarEmissionTests {
     Assert.That(Body(IrType.U32, [_ua], Bin(IrBinaryOp.Divide, R(_ua), C(IrType.U32, 0))), Does.Contain("return plyDivUint32(a, 0)"));
   }
 
+  /// <summary>A constant of the module is a divisor as its number is (#3539), one of 0 or -1 included.</summary>
+  [Test]
+  public void DivisionByAConstantOfTheModule_IsGosOwn() {
+    string Of(IrType type, IrLocal left, long value, IrType? of = null) {
+      var constant = new IrModuleConst("words", of ?? type, [value]);
+      IrExpr divisor = new IrConstRef(constant);
+      return Emit(Returning(type, [left], Bin(IrBinaryOp.Remainder, R(left), of is null ? divisor : new IrConvert(type, divisor))) with { Constants = [constant] });
+    }
+
+    Assert.Multiple(() => {
+      Assert.That(Of(IrType.I32, _a, 4), Does.Contain("return a % words"));
+      Assert.That(Of(IrType.I64, _la, 4, IrType.I32), Does.Contain("return a % 4"), "widened");
+      Assert.That(Of(IrType.I32, _a, 4, IrType.U32), Does.Contain("plyRemInt32("), "may change its sign");
+      Assert.That(Of(IrType.I32, _a, 0), Does.Contain("return plyRemInt32(a, words)"));
+      Assert.That(Of(IrType.I32, _a, -1), Does.Contain("return plyRemInt32(a, words)"));
+      Assert.That(Of(IrType.U32, _ua, 0), Does.Contain("return plyRemUint32(a, words)"), "Go refuses to divide by a constant 0");
+    });
+  }
+
   [TestCase(IrBinaryOp.AddChecked, "plyAddCheckedInt32")]
   [TestCase(IrBinaryOp.SubtractChecked, "plySubCheckedInt32")]
   [TestCase(IrBinaryOp.MultiplyChecked, "plyMulCheckedInt32")]
@@ -255,12 +274,23 @@ public sealed class ScalarEmissionTests {
     Assert.That(Body(IrType.String, [], new IrStrConst("😀")), Does.Contain("😀"));
   }
 
+  // #4561: the mode is the function of Go that rounds to an integer.
+  [TestCase(FloatOperations.RoundToEven, "RoundToEven")]
+  [TestCase(FloatOperations.RoundAwayFromZero, "Round")]
+  [TestCase(FloatOperations.RoundToZero, "Trunc")]
+  [TestCase(FloatOperations.RoundToNegativeInfinity, "Floor")]
+  [TestCase(FloatOperations.RoundToPositiveInfinity, "Ceil")]
+  public void RoundingToDigits_TakesTheFunctionOfTheMode(int mode, string function) {
+    IrLocal x = L("x", IrType.F64), y = L("y", IrType.F32);
+    Assert.That(Emit(Returning(IrType.F64, [x, _a], new IrIntrinsic(IrIntrinsicOp.RoundDigits, IrType.F64, [R(x), R(_a), I(mode)]))), Does.Contain($"return plyRoundDigits(x, a, math.{function})").And.Contain("digits > 15"));
+    Assert.That(Emit(Returning(IrType.F32, [y], new IrIntrinsic(IrIntrinsicOp.RoundDigits, IrType.F32, [R(y), I(2), I(mode)]))), Does.Contain($"return plyRoundDigits32(y, 2, math.{function})").And.Contain("digits > 6"));
+  }
+
   [Test]
-  public void TypesAndOperationsWithoutAGoForm_AreRefused() {
-    var variant = L("a", IrType.Variant);
-    Assert.That(Problems(Returning(IrType.Variant, [variant], R(variant))), Has.Some.Contains("PLY2150"));
-    Assert.That(Problems(Returning(IrType.String, [_a], new IrIntrinsic(IrIntrinsicOp.FormatVisualBasic, IrType.String, [F64(1.5), I(46)]))), Has.Some.Contains("PLY2151"));
-    Assert.That(() => GoEmitter.Emit(Returning(IrType.Variant, [variant], R(variant))), Throws.ArgumentException.With.Message.Contains("PLY2150").Or.Message.Contains("no Go representation"));
+  public void OperationsWithoutAGoForm_AreRefused() {
+    var module = Returning(IrType.F64, [_a], new IrIntrinsic(IrIntrinsicOp.Sin, IrType.F64, [F64(1.5)]));
+    Assert.That(Problems(module), Has.Some.Contains("PLY2151"));
+    Assert.That(() => GoEmitter.Emit(module), Throws.ArgumentException.With.Message.Contains("cannot be emitted as Go"));
   }
 
   [Test]
@@ -287,7 +317,7 @@ public sealed class ScalarEmissionTests {
     var value = Bin(IrBinaryOp.Xor, Wide(new IrArrayLoad(R(bytes), I(0))), Wide(new IrConditional(R(flag), new IrArrayLoad(R(bytes), I(1)), C(IrType.U8, 0))));
     var body = Body(IrType.U8, [bytes, flag], new IrConvert(IrType.U8, value));
     Assert.That(body.Split("a[0]").Length - 1, Is.EqualTo(1), "a value computed twice leaves a variable nothing reads, which Go refuses");
-    Assert.That(body, Does.Contain("t2 := a[0]").Or.Contain("t := a[0]"));
+    Assert.That(body, Does.Contain("return a[0] ^ t"));
   }
 
   [Test]

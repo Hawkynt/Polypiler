@@ -13,6 +13,18 @@ internal sealed partial class KotlinLowerer {
   /// <summary>The local functions lowered so far, by their declaration: a body lowered twice, in a probe and for real, declares one function.</summary>
   private readonly Dictionary<KFunction, LocalFunction> _localFunctions = new(ReferenceEqualityComparer.Instance);
 
+  /// <summary>The names of the parameters of a local function of a member of a class, by the local holding it: a call may name its arguments (#4305).</summary>
+  private readonly Dictionary<IrLocal, IReadOnlyList<string>> _parameterNames = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>The local functions of members of classes, by the local holding each: a callable reference names one (#3759).</summary>
+  private readonly Dictionary<IrLocal, KFunction> _memberFunctions = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>
+  /// The defaults of the parameters of a local function of a member (#4333), by its function value: each parameter's default
+  /// or <see langword="null"/>, and the variables the defaults read as the declaration sees them, which a call must still see.
+  /// </summary>
+  private readonly Dictionary<IrLocal, (IReadOnlyList<KExpression?> Defaults, IReadOnlyList<(string Name, Variable? Seen)> Reads)> _parameterDefaults = new(ReferenceEqualityComparer.Instance);
+
   /// <summary>The parameters a local function takes by reference, by its signature: the names of the values of its function it assigns.</summary>
   private readonly Dictionary<Signature, IReadOnlySet<string>> _referenceParameters = new(ReferenceEqualityComparer.Instance);
 
@@ -48,6 +60,16 @@ internal sealed partial class KotlinLowerer {
 
       captured.Add((name, variable));
     }
+
+    // A local function of a builder's lambda that adds to it takes the builders around it (#2835); while
+    // the element types are found out, it is not declared.
+    if (this.UsesBuilder(function) && this._builders.Any(builder => builder.Collection is null))
+      throw Refuse(KotlinFrontend.Type, function, $"the local function '{function.Name}' of a builder whose elements are not known");
+
+    if (this.UsesBuilder(function))
+      foreach (var builder in this._builders)
+        if (this.Scope.Find(builder.Hidden) is { } held && !captured.Any(capture => capture.Name == builder.Hidden))
+          captured.Add((builder.Hidden, held));
 
     // A local function declared before, called here: what it reads is read here too, and passed on.
     var calls = KotlinAstWalker.Descendants(function).Select(pair => pair.Node).OfType<KCall>()
@@ -97,12 +119,24 @@ internal sealed partial class KotlinLowerer {
   /// A local function of a member of a class (#2709): a function value of the member, an <c>IrLambda</c>
   /// declared where the function stands, which captures the instance and the variables around by
   /// reference - an assignment it makes is the member's - and whose plain <c>return</c> returns from it.
-  /// Its result is declared, inferred from an expression body, or <c>Unit</c>. One that calls itself,
-  /// or has a default or a <c>vararg</c>, which a function value cannot take, is refused.
+  /// Its result is declared, inferred from an expression body, or <c>Unit</c>. A default is evaluated at each call that
+  /// leaves its parameter out (#4333). One that calls itself, or has a <c>vararg</c>, which a function value cannot take, is refused.
   /// </summary>
   private void MemberLocalFunction(KFunction function, List<IrStmt> into) {
-    if (function.Parameters.FirstOrDefault(parameter => parameter.Default is not null || parameter.Vararg || parameter.Type is null) is { } parameter)
-      throw Refuse(KotlinFrontend.Function, parameter, $"the parameter '{parameter.Name}' of the local function '{function.Name}' of a member of a class, with a default or a vararg, is outside the imported subset");
+    if (function.Parameters.FirstOrDefault(parameter => parameter.Vararg || parameter.Type is null) is { } parameter)
+      throw Refuse(KotlinFrontend.Function, parameter, $"the parameter '{parameter.Name}' of the local function '{function.Name}' of a member of a class, {(parameter.Vararg ? "with a vararg" : "without a type")}, is outside the imported subset");
+
+    // A default is evaluated at the call (#4333): one that reads a parameter has nothing to read there.
+    var own = function.Parameters.Select(each => each.Name).ToHashSet();
+    var reads = new List<(string Name, Variable? Seen)>();
+    foreach (var each in function.Parameters)
+      if (each.Default is { } fallback)
+        foreach (var name in KotlinAstWalker.Descendants(fallback).Select(pair => pair.Node).Prepend(fallback).OfType<KName>().Select(read => read.Name).Distinct()) {
+          if (own.Contains(name))
+            throw Refuse(KotlinFrontend.Function, fallback, $"the default of '{each.Name}' of the local function '{function.Name}' reads the parameter '{name}', which is outside the imported subset");
+
+          reads.Add((name, this.Scope.Find(name)));
+        }
 
     if (KotlinAstWalker.Descendants(function).Any(pair => pair.Node is KCall { Callee: KName { Name: var called } } && called == function.Name))
       throw Refuse(KotlinFrontend.Function, function, $"the recursive local function '{function.Name}' of a member of a class is outside the imported subset");
@@ -116,6 +150,10 @@ internal sealed partial class KotlinLowerer {
     var type = IrType.Function(new IrFunctionType(types, result));
     var value = this.LambdaValue(lambda, type, localFunction: true);
     var local = this.NewLocal(function.Name, type);
+    this._memberFunctions[local] = function;
+    this._parameterNames[local] = [.. function.Parameters.Select(parameter => parameter.Name)];
+    if (function.Parameters.Any(each => each.Default is not null))
+      this._parameterDefaults[local] = ([.. function.Parameters.Select(each => each.Default)], reads);
     this.Flush(into);
     into.Add(new IrDeclare(local, value));
     this.Scope.Add(function.Name, new Variable(local, false));
@@ -132,7 +170,9 @@ internal sealed partial class KotlinLowerer {
   /// <summary>A call of a local function: its own arguments, then the values it reads, by name.</summary>
   private IrExpr LocalCall(LocalFunction local, KCall call) {
     var captures = local.Captures.Select(capture => (KExpression)new KNamedArgument(capture.Parameter, new KName(capture.Argument) { At = call.At }) { At = call.At });
-    var folded = call.Trailing is { } trailing ? call with { Arguments = [.. call.Arguments, trailing], Trailing = null } : call;
+    // The captures are the last parameters: a trailing lambda is the argument of the one before them (#4353).
+    var own = local.Signature.Declaration.Parameters.Take(local.Signature.Declaration.Parameters.Count - local.Captures.Count).ToList();
+    var folded = call.Trailing is { } trailing ? call with { Arguments = Trailed(own, call.Arguments, trailing), Trailing = null } : call;
     var lowered = this.UserCall(local.Signature.Name, [local.Signature], folded with { Arguments = [.. folded.Arguments, .. captures] }, null);
     if (local.ByReference.Count == 0)
       return lowered;

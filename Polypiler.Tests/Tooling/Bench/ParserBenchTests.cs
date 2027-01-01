@@ -147,18 +147,61 @@ public sealed class ParserBenchTests {
     Assert.That(Assert.Throws<InvalidOperationException>(() => this.Run(broken, "--language", "toy", "--corpus", "c"))!.Message, Is.EqualTo("broken"));
   }
 
-  /// <summary>Test design 4: the parsers of this build - Go, Java, Kotlin, Python, Rust and classic Visual Basic - run on their fixtures.</summary>
-  [TestCase("go", "go/syntax", 1)]
+  /// <summary>Every file of the corpus, for a corpus that is meant to parse completely (#3732).</summary>
+  private const int Every = -1;
+
+  /// <summary>
+  /// Test design 4: the parsers of this build - C, Go, Java, Kotlin, Python, Rust, classic Visual Basic and x86
+  /// assembler text - run on their fixtures. A corpus meant to parse completely expects every file it holds, so a new fixture
+  /// needs no edit here, and a file the parser refuses is named (#3732). The Java corpus holds javac's
+  /// refusals too (BadOctal.java, CaseOutsideSwitch.java, ...) and the C corpus clang's (ErrWhileParen.c, ...),
+  /// so each keeps the count it accepts.
+  /// </summary>
+  [TestCase("c", "c/syntax", 20)]
+  [TestCase("go", "go/syntax", Every)]
   [TestCase("java", "java/syntax", 50)]
-  [TestCase("kotlin", "kotlin", 76)]
-  [TestCase("python", "python/syntax", 1)]
-  [TestCase("rust", "prototype/rust", 19)]
-  [TestCase("visualbasic", "visualbasic/classic", 8)]
+  [TestCase("kotlin", "kotlin", Every)]
+  [TestCase("python", "python/syntax", Every)]
+  [TestCase("rust", "prototype/rust", Every)]
+  [TestCase("visualbasic", "visualbasic/classic", Every)]
+  [TestCase("x86-asm", "x86-asm/accept", Every)]
   public void TheBuildsParsers_Run(string language, string corpus, int accepted) {
     var folder = Path.Combine(PrototypeFixture.RepositoryRoot, "tests", "fixtures", corpus);
-    var report = ParserBenchCommand.Measure(ParserBenchLanguages.All[language], folder, 0);
+    var bench = ParserBenchLanguages.All[language];
+    var report = ParserBenchCommand.Measure(bench, folder, 0);
     IsValid(report);
-    Assert.That(report["verdicts"]!["accepted"]!.AsObject().Single().Value!.GetValue<int>(), Is.EqualTo(accepted));
+    var measured = report["verdicts"]!["accepted"]!.AsObject().Single().Value!.GetValue<int>();
+    if (accepted != Every) {
+      Assert.That(measured, Is.EqualTo(accepted));
+      return;
+    }
+
+    var files = CorpusFiles(bench, folder);
+    Assert.That(files, Is.Not.Empty, $"the corpus {corpus} holds no {bench.Extension} file");
+    Assert.That(Refused(bench, files).Select(file => Path.GetRelativePath(folder, file).Replace('\\', '/')), Is.Empty, $"{corpus}: every file parses");
+    Assert.That(measured, Is.EqualTo(files.Count));
+  }
+
+  /// <summary>The files of a corpus, found as <see cref="ParserBenchCommand.Measure"/> finds them.</summary>
+  private static List<string> CorpusFiles(ParserBenchLanguage language, string folder)
+    => [.. Directory.EnumerateFiles(folder, "*" + language.Extension, SearchOption.AllDirectories).Order(StringComparer.Ordinal)];
+
+  /// <summary>The files the language's first parser refuses.</summary>
+  private static IEnumerable<string> Refused(ParserBenchLanguage language, IEnumerable<string> files)
+    => files.Where(file => !language.Parsers[0].Accepts(File.ReadAllBytes(file)));
+
+  /// <summary>A corpus expected to parse completely names the file its parser refuses, and an empty one is no pass (#3732).</summary>
+  [Test]
+  public void ACompleteCorpus_NamesWhatIsRefused_AndIsNeverEmpty() {
+    var folder = this._folder.Path;
+    Assert.That(CorpusFiles(_toy, folder), Is.Empty);
+    this.Source("a.toy", "x");
+    this.Source("deep/b.toy", "x");
+    this.Source("c.other", "x");
+    Assert.That(CorpusFiles(_toy, folder).Select(file => Path.GetRelativePath(folder, file).Replace('\\', '/')), Is.EqualTo(new[] { "a.toy", "deep/b.toy" }));
+    var refusing = new ParserBenchLanguage("toy", ".toy", [new("hand", bytes => bytes.Length > 1)]);
+    this.Source("deep/b.toy", "xy");
+    Assert.That(Refused(refusing, CorpusFiles(refusing, folder)).Select(file => Path.GetFileName(file)), Is.EqualTo(new[] { "a.toy" }));
   }
 
   /// <summary>A Python source that is no valid encoding, or does not parse, is refused; Go's nesting limit is a refusal.</summary>
@@ -166,6 +209,8 @@ public sealed class ParserBenchTests {
   [TestCase("python", "# coding: bogus\nx = 1\n", false)]
   [TestCase("python", "x = 1\n", true)]
   [TestCase("go", "package p\nfunc f() { x := }\n", false)]
+  [TestCase("c", "int x;\n", true)]
+  [TestCase("c", "int x\n", false)]
   [TestCase("java", "class A { }\n", true)]
   [TestCase("java", "class A {\n", false)]
   [TestCase("visualbasic", "Public Sub S()\nEnd Sub\n", true)]
@@ -176,6 +221,8 @@ public sealed class ParserBenchTests {
   [TestCase("visualbasic", "Public Function F(ParamArray a())\nEnd Function\n", false)]
   [TestCase("rust", "fn f() {}\n", true)]
   [TestCase("rust", "fn f( {\n", false)]
+  [TestCase("x86-asm", "nop\n", true)]
+  [TestCase("x86-asm", "movq qx, qy\n", false)]
   public void TheBuildsParsers_GiveVerdicts(string language, string source, bool accepted)
     => Assert.That(ParserBenchLanguages.All[language].Parsers[0].Accepts(System.Text.Encoding.UTF8.GetBytes(source)), Is.EqualTo(accepted));
 

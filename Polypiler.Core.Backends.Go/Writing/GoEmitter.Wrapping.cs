@@ -17,7 +17,7 @@ public static partial class GoEmitter {
     /// </summary>
     /// <param name="conversion">A conversion to an integer type no wider than that of its operand.</param>
     /// <returns>The computation on the type itself, or on the unsigned one of the width it has with the conversion around it; the conversion where neither saves one.</returns>
-    private static IrExpr Fewest(IrConvert conversion) {
+    private IrExpr Fewest(IrConvert conversion) {
       var to = conversion.Type;
       var operand = Unmasked(conversion.Operand, to);
       IrExpr best = conversion with { Operand = operand };
@@ -26,14 +26,27 @@ public static partial class GoEmitter {
         best = direct;
 
       var unsigned = new IrConvert(to, LowBits(operand, operand.Type.Bits switch { 64 => IrType.U64, 32 => IrType.U32, 16 => IrType.U16, _ => IrType.U8 }));
-      return Conversions(unsigned) < Conversions(best) ? unsigned : best;
+      if (Conversions(unsigned) < Conversions(best))
+        best = unsigned;
+
+      // The conversion that is left may be one from further inside, with a computation of its own in it. Each time there are fewer.
+      return best is IrConvert { Contract: IrConversion.Wrap, Operand: { Type.IsInteger: true } inner } left && !ReferenceEquals(inner, operand) && to.Bits <= inner.Type.Bits ? this.Fewest(left) : best;
     }
 
-    /// <summary>An expression of a type with the low bits of a value that is no narrower.</summary>
-    private static IrExpr LowBits(IrExpr value, IrType type) {
+    /// <summary>An expression of a type with the low bits of a value that is no narrower. A checked operation that always fits (#3920) is the one that wraps.</summary>
+    private IrExpr LowBits(IrExpr value, IrType type) {
       value = Unmasked(value, type);
       if (value.Type == type)
         return value;
+
+      if (this._fitting.ContainsKey(value))
+        value = value switch {
+          IrConvert checkedConversion => checkedConversion with { Contract = IrConversion.Wrap },
+          IrBinary { Op: IrBinaryOp.AddChecked } sum => sum with { Op = IrBinaryOp.Add },
+          IrBinary { Op: IrBinaryOp.SubtractChecked } difference => difference with { Op = IrBinaryOp.Subtract },
+          IrBinary { Op: IrBinaryOp.MultiplyChecked } product => product with { Op = IrBinaryOp.Multiply },
+          _ => value
+        };
 
       var sameWidth = value.Type.Bits == type.Bits;
       switch (value) {
@@ -75,10 +88,6 @@ public static partial class GoEmitter {
       IrBinary { Op: IrBinaryOp.ShiftRightLogical, Type.IsSigned: true } => 2,
       _ => 0
     });
-
-    /// <summary>The length of a slice without its conversion to <c>int32</c>, where another to an integer no wider follows.</summary>
-    private static GoExpr Length(GoExpr value)
-      => value is GoCall { Callee: GoIdent { Name: "int32" }, Arguments: [GoCall { Callee: GoIdent { Name: "len" } } length] } ? length : value;
 
   }
 

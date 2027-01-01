@@ -30,8 +30,8 @@ public sealed class CppStepTests {
     var x = L("x", type);
     Assert.That(Returned(x, new IrStep(R(x), true, true, false)), Is.EqualTo("x++"));
     Assert.That(Returned(x, new IrStep(R(x), false, true, false)), Is.EqualTo("x--"));
-    Assert.That(Returned(x, new IrStep(R(x), true, false, false)), Is.EqualTo("(++x)"));
-    Assert.That(Returned(x, new IrStep(R(x), false, false, false)), Is.EqualTo("(--x)"));
+    Assert.That(Returned(x, new IrStep(R(x), true, false, false)), Is.EqualTo("++x"));
+    Assert.That(Returned(x, new IrStep(R(x), false, false, false)), Is.EqualTo("--x"));
   }
 
   [TestCaseSource(nameof(_byHelper))]
@@ -47,7 +47,7 @@ public sealed class CppStepTests {
   public void AStepOfAnElement_HasTheSameForms() {
     var (bytes, words) = (L("bytes", IrType.Array(IrType.U8)), L("words", IrType.Array(IrType.I32)));
     Assert.That(Returned(bytes, new IrStep(Element(bytes, I(1)), true, true, false)), Is.EqualTo("ply_at(bytes, 1)++"));
-    Assert.That(Returned(bytes, new IrStep(Element(bytes, I(1)), false, false, false)), Is.EqualTo("(--ply_at(bytes, 1))"));
+    Assert.That(Returned(bytes, new IrStep(Element(bytes, I(1)), false, false, false)), Is.EqualTo("--ply_at(bytes, 1)"));
     Assert.That(Returned(words, new IrStep(Element(words, I(1)), true, true, false)), Is.EqualTo("ply_post_inc(ply_at(words, 1))"));
     Assert.That(Returned(words, new IrStep(Element(words, I(1)), false, false, false)), Is.EqualTo("ply_pre_dec(ply_at(words, 1))"));
   }
@@ -56,7 +56,7 @@ public sealed class CppStepTests {
   public void ACheckedStep_ExchangesTheVariable() {
     var x = L("x", IrType.I32);
     Assert.That(Returned(x, new IrStep(R(x), true, true, true)), Is.EqualTo("std::exchange(x, ply_checked_add<std::int32_t>(x, 1))"));
-    Assert.That(Returned(x, new IrStep(R(x), false, false, true)), Is.EqualTo("(x = ply_checked_sub<std::int32_t>(x, 1))"));
+    Assert.That(Returned(x, new IrStep(R(x), false, false, true)), Is.EqualTo("x = ply_checked_sub<std::int32_t>(x, 1)"));
   }
 
   [Test]
@@ -64,7 +64,58 @@ public sealed class CppStepTests {
     var x = L("x", IrType.Enum(_flags));
     const string next = "static_cast<Flags>(static_cast<std::int32_t>(static_cast<std::uint32_t>(x) + 1u))";
     Assert.That(Returned(x, new IrStep(R(x), true, true, false)), Is.EqualTo($"std::exchange(x, {next})"));
-    Assert.That(Returned(x, new IrStep(R(x), true, false, false)), Is.EqualTo($"(x = {next})"));
+    Assert.That(Returned(x, new IrStep(R(x), true, false, false)), Is.EqualTo($"x = {next}"));
+  }
+
+  /// <summary>A step of a static field or of a variable of the module (#4371) is one of its name.</summary>
+  [Test]
+  public void AStepOfAGlobal_HasTheFormsOfAVariable() {
+    Assert.That(Returned(IrType.U32, true, true, false), Is.EqualTo("ply_g_count++"));
+    Assert.That(Returned(IrType.F64, false, false, false), Is.EqualTo("--ply_g_count"));
+    Assert.That(Returned(IrType.I32, true, false, false), Is.EqualTo("ply_pre_inc(ply_g_count)"));
+    Assert.That(Returned(IrType.I64, false, true, false), Is.EqualTo("ply_post_dec(ply_g_count)"));
+    Assert.That(Returned(IrType.I32, true, true, true), Is.EqualTo("std::exchange(ply_g_count, ply_checked_add<std::int32_t>(ply_g_count, 1))"));
+    Assert.That(Returned(IrType.I32, false, false, true), Is.EqualTo("ply_g_count = ply_checked_sub<std::int32_t>(ply_g_count, 1)"));
+    Assert.That(Returned(IrType.Enum(_flags), true, false, false),
+      Is.EqualTo("ply_g_count = static_cast<Flags>(static_cast<std::int32_t>(static_cast<std::uint32_t>(ply_g_count) + 1u))"));
+  }
+
+  /// <summary>Steps of globals beside reads of them, over the ends of their type, and one that traps, which leaves its global as it was (#4371).</summary>
+  [Test, Category("Slow")]
+  public void StepsOfGlobals_ComputeTheValuesOfDotNet([Values] CppStandard standard) {
+    const string source = """
+      public static class Counts {
+        private static int _n;
+        private static uint _u = uint.MaxValue;
+        private static uint _w;
+        private static byte _b = 255;
+        private static double _d = 0.5;
+        private static int _top = int.MaxValue;
+        private static int Next() => ++_n;
+        public static int First(int n) => Next() * 10 + n;
+        public static int Between(int n) { _n = n; return _n * 100 + _n++ * 10 + _n; }
+        public static uint Own(int n) { _w = (uint)n; _w = _w++; return _w; }
+        public static uint Twice(int n) { _w = (uint)n; _w = 2 * --_w; return _w; }
+        public static uint Sum(int n) { _w = (uint)n; _w += ++_w; return _w; }
+        public static uint Over(int n) => _u++ + _u + (uint)n;
+        public static int Narrow(int n) => _b++ * 1000 + _b + n;
+        public static double Part(int n) => _d-- * 10 + _d + n;
+        public static int Top(int n) { try { return checked(_top++) + n; } catch (System.OverflowException) { return _top - n; } }
+        public static int Around(int n) => unchecked(++_top) + n;
+      }
+      """;
+    var profile = AllProfiles.Single(candidate => candidate.Standard == standard);
+    var output = CompileAndRun(Legalize(ImportCSharp(source), profile), profile, """
+      #include "counts.hpp"
+      #include <iostream>
+
+      int main() {
+        std::cout << counts::first(3) << ' ' << counts::first(3) << ' ' << counts::between(4) << ' ' << counts::own(7) << ' ' << counts::twice(7) << ' ' << counts::sum(7) << ' '
+          << counts::over(2) << ' ' << counts::narrow(2) << ' ' << counts::part(2) << ' ' << counts::top(7) << ' ' << counts::around(1) << '\n';
+      }
+      """, flags: ["-O0", "-fsanitize=undefined", "-fsanitize-trap=undefined"]);
+    // What the program of the C# compiler prints on .NET 10 for the same calls in the same order.
+    Assert.That(output.Trim(), Is.EqualTo("13 23 445 7 12 15 1 255002 6.5 2147483640 -2147483647"));
   }
 
   /// <summary>Steps of elements over the ends of their type: the value and the element afterwards.</summary>
@@ -160,7 +211,17 @@ public sealed class CppStepTests {
   private static string Returned(IrLocal parameter, IrExpr value) {
     var module = new IrModule("Steps", [Function("f", value.Type, [parameter], new IrReturn(value))]) { Types = [_flags] };
     var source = CppEmitter.Emit(module, CppProfile.Cpp20).Single(file => file.Path.EndsWith(".cpp", StringComparison.Ordinal)).Content;
-    return source.Split('\n').Last(line => line.StartsWith("  return ", StringComparison.Ordinal))["  return ".Length..^1];
+    return ReturnedBy(source);
   }
+
+  /// <summary>The C++ of the value of a function that returns a step of a global.</summary>
+  private static string Returned(IrType type, bool increment, bool postfix, bool trap) {
+    var count = new IrGlobal("count", type, C(type, 0));
+    var module = new IrModule("Steps", [Function("f", type, [], new IrReturn(new IrStep(new IrGlobalRef(count), increment, postfix, trap)))]) { Types = [_flags], Globals = [count] };
+    Assert.That(IrVerifier.Verify(module), Is.Empty);
+    return ReturnedBy(CppEmitter.Emit(module, CppProfile.Cpp20).Single(file => file.Path.EndsWith(".cpp", StringComparison.Ordinal)).Content);
+  }
+
+  private static string ReturnedBy(string source) => source.Split('\n').Last(line => line.StartsWith("  return ", StringComparison.Ordinal))["  return ".Length..^1];
 
 }

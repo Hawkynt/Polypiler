@@ -16,11 +16,20 @@ internal static partial class CppHelpers {
   public const string IntDiv = "ply_div";
   public const string IntRem = "ply_rem";
   public const string ArithShiftRight = "ply_ashr";
+  public const string ShiftedWord = "ply_shifted_word";
   public const string CheckedConv = "ply_checked_conv";
   public const string FloatToInt = "ply_float_to_int";
   public const string ToInt32 = "ply_to_int32";
   public const string RoundHalfUp = "ply_round_half_up";
   public const string ParseIntEcma = "ply_parse_int_ecma";
+  public const string DecimalEnd = "ply_decimal_end";
+  public const string DecimalValue = "ply_decimal_value";
+  public const string ParseRealEcma = "ply_parse_real_ecma";
+  public const string ParseNumberEcma = "ply_parse_number_ecma";
+  public const string ParseFloatEcma = "ply_parse_float_ecma";
+  public const string NetNumber = "ply_net_number";
+  public const string ParseNet = "ply_parse_net";
+  public const string ParseRealNet = "ply_parse_real_net";
   public const string FloatMin = "ply_fmin";
   public const string FloatMax = "ply_fmax";
   public const string IntAbs = "ply_abs";
@@ -35,7 +44,15 @@ internal static partial class CppHelpers {
   public const string ByteSwap = "ply_byteswap";
   public const string LoadEndian = "ply_load_endian";
   public const string StoreEndian = "ply_store_endian";
+  public const string LoadView = "ply_load_view";
+  public const string StoreView = "ply_store_view";
   public const string NewArray = "ply_new_array";
+
+  /// <summary>Makes an array of a length and a value for its elements.</summary>
+  public const string FilledArray = "ply_filled_array";
+
+  /// <summary>Makes a <c>std::array</c> of one value.</summary>
+  public const string FilledFrame = "ply_filled_frame";
   public const string ArrayAt = "ply_at";
   public const string ArrayCopy = "ply_array_copy";
   public const string TableCopy = "ply_table_copy";
@@ -44,12 +61,14 @@ internal static partial class CppHelpers {
   public const string Deref = "ply_deref";
   public const string Cast = "ply_cast";
   public const string ScopeGuard = "ply_finally";
+  public const string ThrowingGuard = "ply_finally_throwing";
   public const string StrCodeUnitAt = "ply_str_at";
   public const string StrFromCodeUnits = "ply_str_from_units";
   public const string StrOfCodeUnits = "ply_str_of_units";
   public const string StrToCodeUnits = "ply_str_to_units";
   public const string StrRepeat = "ply_str_repeat";
   public const string StrSubstring = "ply_str_sub";
+  public const string StrView = "ply_str_view";
   public const string StrCompare = "ply_str_cmp";
   public const string StrIndexOf = "ply_str_index_of";
   public const string StrLastIndexOf = "ply_str_last_index_of";
@@ -67,14 +86,21 @@ internal static partial class CppHelpers {
   public const string ListRemoveLast = "ply_list_pop";
   public const string ListInsert = "ply_list_insert";
   public const string ListRemoveAt = "ply_list_remove_at";
+  public const string ValueEquals = "ply_equals";
   public const string ListIndexOf = "ply_list_index_of";
+  public const string ListIndexOfEquals = "ply_list_index_of_equals";
   public const string GenericCompare = "ply_compare";
   public const string FormatFloat = "ply_format_float";
   public const string ToFixed = "ply_to_fixed";
+  public const string FixedNet = "ply_fixed_net";
   public const string ToRadix = "ply_to_radix";
   public const string ToUtf16 = "ply_to_u16";
+  public const string ToUtf8 = "ply_to_utf8";
+  public const string Widen = "ply_widen";
+  public const string NumberText = "ply_number_text";
   public const string PlyTask = "PlyTask";
   public const string PlySpan = "PlySpan";
+  public const string PlyMemory = "PlyMemory";
   public const string PlyMap = "PlyMap";
   public const string PlySet = "PlySet";
   public const string WhenAll = "ply_when_all_list";
@@ -95,6 +121,8 @@ internal static partial class CppHelpers {
   public const string Pdep = "ply_pdep";
   public const string ListRemoveLastRef = "ply_list_pop_ref";
   public const string UnionAs = "ply_union_as";
+  public const string PlyVariant = "PlyVariant";
+  public const string AnyObject = "ply_any_object";
   public const string HostRandom = "ply_random";
   public const string HostSecureBytes = "ply_secure_bytes";
   public const string HostWallClock = "ply_wall_clock";
@@ -103,21 +131,21 @@ internal static partial class CppHelpers {
   public sealed record HelperSpec(string Code, string[] Headers);
 
   public static IReadOnlyList<string> Order { get; } = [
-    PlyBigInt, PlyTask, PlySpan, PlyMap, PlySet,
-    CheckedAdd, CheckedSub, CheckedMul, CheckedNeg, IntDiv, IntRem, ArithShiftRight,
+    PlyBigInt, PlyTask, PlySpan, PlyMemory, PlyMap, PlySet, PlyVariant,
+    CheckedAdd, CheckedSub, CheckedMul, CheckedNeg, IntDiv, IntRem, ArithShiftRight, ShiftedWord,
     PostIncrement, PostDecrement, PreIncrement, PreDecrement,
-    CheckedConv, FloatToInt, ToInt32, RoundHalfUp, ParseIntEcma, FloatMin, FloatMax, IntAbs, FloatSign, IntSign,
+    CheckedConv, FloatToInt, ToInt32, RoundHalfUp, NumberText, ParseIntEcma, ShortDigits, ParseInt, ParseInt32, DecimalEnd, DecimalValue, ParseRealEcma, ParseNumberEcma, ParseFloatEcma, NetNumber, ParseNet, ParseRealNet, FloatMin, FloatMax, Clamp, RoundDigits, IntAbs, FloatSign, IntSign,
     BitCast17, Rotl17, Rotr17, Clz17, Ctz17, PopCount17, ByteSwap, Pext, Pdep,
-    LoadEndian, StoreEndian, NewArray, ArrayAt, ArrayCopy, TableCopy,
-    Unwrap, NonNull, Deref, NonNullFn, Cast, UnionAs, ScopeGuard, WhenAll,
+    LoadEndian, StoreEndian, LoadView, StoreView, NewArray, FilledArray, FilledFrame, ArrayAt, ListItem, ArrayCopy, TableCopy, Append, AppendItems, AppendAll, Join,
+    Unwrap, NonNull, Deref, NonNullFn, Cast, UnionAs, AnyObject, ScopeGuard, ThrowingGuard, WhenAll,
     ViewOf, ViewSlice, ViewCopy, ViewTryCopy, ViewEqual, ViewReinterpret, ToVector, Fill,
     Pin, PtrLoad, PtrStore, PtrAdd,
-    StrCodeUnitAt, StrFromCodeUnits, StrOfCodeUnits, StrToCodeUnits, StrRepeat, StrSubstring,
+    StrCodeUnitAt, StrFromCodeUnits, StrOfCodeUnits, StrToCodeUnits, StrRepeat, StrSubstring, StrView,
     StrCompare, StrIndexOf, StrLastIndexOf, StrStartsWith, StrEndsWith,
     StrReplaceAll, StrReplaceFirst, StrSplit, StrJoin, StrTrim, StrPad,
     AllUnits, AnyUnit, RegexTest,
-    ListRemoveLast, ListRemoveLastRef, ListInsert, ListRemoveAt, ListIndexOf,
-    GenericCompare, FormatFloat, ToFixed, ToRadix, ToUtf16,
+    ListRemoveLast, ListRemoveLastRef, ListInsert, ListRemoveAt, ListTake, ListFront, Kept, ValueEquals, ListIndexOf, ListIndexOfEquals,
+    GenericCompare, FormatFloat, ToFixed, FixedNet, ToRadix, Widen, ToUtf16, ToUtf8,
     HostRandom, HostSecureBytes, HostWallClock, HostMonotonicClock
   ];
 
@@ -128,6 +156,18 @@ internal static partial class CppHelpers {
     [PostDecrement] = StepOf(PostDecrement, '-', isPostfix: true),
     [PreIncrement] = StepOf(PreIncrement, '+', isPostfix: false),
     [PreDecrement] = StepOf(PreDecrement, '-', isPostfix: false),
+    [Append] = AppendSpec,
+    [AppendItems] = AppendItemsSpec,
+    [AppendAll] = AppendAllSpec,
+    [Join] = JoinSpec,
+    [ListTake] = ListTakeSpec,
+    [ListFront] = ListFrontSpec,
+    [Kept] = KeptSpec,
+    [ShortDigits] = ShortDigitsSpec,
+    [ParseInt] = ParseIntSpec,
+    [ParseInt32] = ParseInt32Spec,
+    [Clamp] = ClampSpec,
+    [RoundDigits] = RoundDigitsSpec,
 
     [CheckedAdd] = new("""
       template <typename T>
@@ -236,6 +276,21 @@ internal static partial class CppHelpers {
       }
       """, ["<cstdint>", "<type_traits>"]),
 
+    // The low 64 bits of a number of any size: beyond the word stands its sign, and a negative count goes the other way.
+    [ShiftedWord] = new("""
+      template <typename T>
+      std::uint64_t ply_shifted_word(T value, std::int32_t count) {
+        const std::uint64_t word = static_cast<std::uint64_t>(value);
+        if (count < 0)
+          return count > -64 ? word << -count : 0u;
+        if constexpr (std::is_signed_v<T>) {
+          if (value < 0)
+            return count < 64 ? ~(~word >> count) : ~std::uint64_t{0};
+        }
+        return count < 64 ? word >> count : 0u;
+      }
+      """, ["<cstdint>", "<type_traits>"]),
+
     [CheckedConv] = new("""
       template <typename Dst, typename Src>
       Dst ply_checked_conv(Src value) {
@@ -257,31 +312,28 @@ internal static partial class CppHelpers {
       }
       """, ["<limits>", "<stdexcept>", "<type_traits>"]),
 
+    // Between the limits the cast of C++ cuts the fraction off itself; outside of them it is undefined.
     [FloatToInt] = new("""
       template <typename Dst, bool Trap, typename Src>
       Dst ply_float_to_int(Src value) {
-        if (std::isnan(value)) {
-          if constexpr (Trap)
-            throw std::overflow_error("integer overflow");
-          return Dst{0};
-        }
-        const double t = std::trunc(static_cast<double>(value));
         constexpr int bits = static_cast<int>(sizeof(Dst) * 8);
         constexpr double lo = std::is_signed_v<Dst> ? -static_cast<double>(1ULL << (bits - 1)) : 0.0;
         constexpr double hi_excl = std::is_signed_v<Dst>
           ? static_cast<double>(1ULL << (bits - 1))
           : (bits == 64 ? 18446744073709551616.0 : static_cast<double>(1ULL << bits));
-        if (t < lo) {
-          if constexpr (Trap)
-            throw std::overflow_error("integer overflow");
-          return std::numeric_limits<Dst>::min();
+        const double number = static_cast<double>(value);
+        if (number >= lo && number < hi_excl)
+          return static_cast<Dst>(number);
+        if constexpr (Trap) {
+          // Only the fraction is below the least value: -0.5 is 0.
+          if (number < lo && number > lo - 1.0)
+            return std::numeric_limits<Dst>::min();
+          throw std::overflow_error("integer overflow");
+        } else {
+          if (std::isnan(number))
+            return Dst{0};
+          return number < lo ? std::numeric_limits<Dst>::min() : std::numeric_limits<Dst>::max();
         }
-        if (t >= hi_excl) {
-          if constexpr (Trap)
-            throw std::overflow_error("integer overflow");
-          return std::numeric_limits<Dst>::max();
-        }
-        return static_cast<Dst>(t);
       }
       """, ["<cmath>", "<limits>", "<stdexcept>", "<type_traits>"]),
 
@@ -312,8 +364,8 @@ internal static partial class CppHelpers {
     // conversion rounds as the whole number would. For the radices ECMA-262 leaves open the runs of 32-bit products
     // are V8's (NumberTextOperations.Approximated). A decimal text is digits alone, which no locale changes.
     [ParseIntEcma] = new("""
-      double ply_parse_int_ecma(const std::string& text, std::int32_t radix) {
-        const auto digit = [&text](std::size_t i) -> std::int32_t {
+      double ply_parse_int_ecma(std::string_view text, std::int32_t radix) {
+        const auto digit = [text](std::size_t i) -> std::int32_t {
           const auto c = static_cast<unsigned char>(text[i]);
           if (c >= '0' && c <= '9')
             return c - '0';
@@ -361,7 +413,7 @@ internal static partial class CppHelpers {
           if (dropped > 0)
             value = std::ldexp(value, dropped * bits);
         } else if (base == 10) {
-          value = std::strtod(text.substr(at, end - at).c_str(), nullptr);
+          value = std::strtod(std::string(text.substr(at, end - at)).c_str(), nullptr);
         } else {
           while (at < end && text[at] == '0')
             ++at;
@@ -378,7 +430,188 @@ internal static partial class CppHelpers {
         }
         return negative ? -value : value;
       }
-      """, ["<cmath>", "<cstddef>", "<cstdint>", "<cstdlib>", "<limits>", "<string>"]),
+      """, ["<cmath>", "<cstddef>", "<cstdint>", "<cstdlib>", "<limits>", "<string>", "<string_view>"]),
+
+    // Behind the longest decimal literal without a sign from a position on, or the position itself without one: ECMA-262's
+    // StrUnsignedDecimalLiteral without Infinity, and with Groups the one of .NET, whose digits in front of the point take commas.
+    [DecimalEnd] = new("""
+      template <bool Groups>
+      std::size_t ply_decimal_end(std::string_view text, std::size_t at) {
+        const auto digits = [text](std::size_t from) {
+          while (from < text.size() && text[from] >= '0' && text[from] <= '9')
+            ++from;
+          return from;
+        };
+        const std::size_t whole = digits(at);
+        std::size_t end = whole;
+        if constexpr (Groups)
+          while (end > at && end < text.size() && text[end] == ',')
+            end = digits(end + 1);
+        if (end < text.size() && text[end] == '.') {
+          const std::size_t fraction = digits(end + 1);
+          if (whole == at && fraction == end + 1)
+            return at;
+          end = fraction;
+        }
+        if (end > at && end < text.size() && (text[end] == 'e' || text[end] == 'E')) {
+          std::size_t mark = end + 1;
+          if (mark < text.size() && (text[mark] == '+' || text[mark] == '-'))
+            ++mark;
+          const std::size_t exponent = digits(mark);
+          if (exponent > mark)
+            end = exponent;
+        }
+        return end;
+      }
+      """, ["<cstddef>", "<string_view>"]),
+
+    // The number nearest to a decimal literal with an optional sign. Without its point it reads the same in every locale;
+    // std::from_chars would need none of this, but libc++ has it for floating-point types from LLVM 20 on.
+    [DecimalValue] = new("""
+      template <typename T>
+      T ply_decimal_value(std::string_view literal) {
+        std::string digits;
+        std::int64_t exponent = 0;
+        bool fraction = false;
+        std::size_t at = 0;
+        for (; at < literal.size() && literal[at] != 'e' && literal[at] != 'E'; ++at) {
+          if (literal[at] == '.') {
+            fraction = true;
+          } else if (literal[at] != ',') {
+            digits += literal[at];
+            if (fraction)
+              --exponent;
+          }
+        }
+        if (at < literal.size()) {
+          ++at;
+          const bool negative = literal[at] == '-';
+          if (negative || literal[at] == '+')
+            ++at;
+          std::int64_t written = 0;
+          for (; at < literal.size(); ++at)
+            if (written < 1000000000000)
+              written = written * 10 + (literal[at] - '0');
+          exponent += negative ? -written : written;
+        }
+        digits.append(1, 'e').append(std::to_string(exponent));
+        if constexpr (std::is_same_v<T, float>)
+          return std::strtof(digits.c_str(), nullptr);
+        else
+          return std::strtod(digits.c_str(), nullptr);
+      }
+      """, ["<cstddef>", "<cstdint>", "<cstdlib>", "<string>", "<string_view>", "<type_traits>"]),
+
+    // The longest prefix that is a number of ECMA-262 without a radix, and its length; a NaN and 0 without one.
+    [ParseRealEcma] = new("""
+      std::pair<double, std::size_t> ply_parse_real_ecma(std::string_view text) {
+        const std::size_t start = !text.empty() && (text[0] == '+' || text[0] == '-') ? 1 : 0;
+        if (text.substr(start, 8) == "Infinity")
+          return {text[0] == '-' ? -std::numeric_limits<double>::infinity() : std::numeric_limits<double>::infinity(), start + 8};
+        const std::size_t end = ply_decimal_end<false>(text, start);
+        if (end == start)
+          return {std::numeric_limits<double>::quiet_NaN(), 0};
+        return {ply_decimal_value<double>(text.substr(0, end)), end};
+      }
+      """, ["<cstddef>", "<limits>", "<string_view>", "<utility>"]),
+
+    // ECMA-262's StringToNumber: Number(s) and +s.
+    [ParseNumberEcma] = new("""
+      double ply_parse_number_ecma(std::string_view text) {
+        constexpr std::string_view space = "\t\n\v\f\r \xA0";
+        const std::size_t first = text.find_first_not_of(space);
+        if (first == std::string_view::npos)
+          return 0.0;
+        text = text.substr(first, text.find_last_not_of(space) + 1 - first);
+        if (text.size() > 2 && text[0] == '0') {
+          const char mark = static_cast<char>(text[1] | 0x20);
+          const std::int32_t radix = mark == 'x' ? 16 : mark == 'o' ? 8 : mark == 'b' ? 2 : 0;
+          if (radix != 0) {
+            constexpr std::string_view digits = "0123456789abcdefABCDEF";
+            text.remove_prefix(2);
+            if (text.find_first_not_of(radix == 16 ? digits : digits.substr(0, static_cast<std::size_t>(radix))) != std::string_view::npos)
+              return std::numeric_limits<double>::quiet_NaN();
+            return ply_parse_int_ecma(text, radix);
+          }
+        }
+        const auto [value, length] = ply_parse_real_ecma(text);
+        return length == text.size() ? value : std::numeric_limits<double>::quiet_NaN();
+      }
+      """, ["<cstddef>", "<cstdint>", "<limits>", "<string_view>"]),
+
+    // ECMA-262's parseFloat.
+    [ParseFloatEcma] = new("""
+      double ply_parse_float_ecma(std::string_view text) {
+        text.remove_prefix(std::min(text.size(), text.find_first_not_of("\t\n\v\f\r \xA0")));
+        return ply_parse_real_ecma(text).first;
+      }
+      """, ["<algorithm>", "<string_view>"]),
+
+    // The sign and the digits of a text .NET parses with the invariant culture, by NumberStyles.Integer or by Float and
+    // AllowThousands, whose end digits_end finds: without the white space around them and the NUL units at the end; empty for a text of another form.
+    [NetNumber] = new("""
+      template <typename End>
+      std::string_view ply_net_number(std::string_view text, End digits_end) {
+        const auto space = [](char c) { return c == ' ' || (c >= '\t' && c <= '\r'); };
+        std::size_t first = 0;
+        while (first < text.size() && space(text[first]))
+          ++first;
+        const std::size_t digits = first < text.size() && (text[first] == '-' || text[first] == '+') ? first + 1 : first;
+        const std::size_t last = digits_end(text, digits);
+        std::size_t end = last;
+        while (end < text.size() && space(text[end]))
+          ++end;
+        while (end < text.size() && text[end] == '\0')
+          ++end;
+        return last > digits && end == text.size() ? text.substr(first, last - first) : std::string_view{};
+      }
+      """, ["<cstddef>", "<string_view>"]),
+
+    // .NET's Parse of an integer: the form of the text is checked before the range of the type.
+    [ParseNet] = new("""
+      template <typename T>
+      T ply_parse_net(std::string_view text) {
+        std::string_view number = ply_net_number(text, [](std::string_view all, std::size_t at) {
+          while (at < all.size() && all[at] >= '0' && all[at] <= '9')
+            ++at;
+          return at;
+        });
+        if (number.empty())
+          throw std::invalid_argument("invalid format");
+        const bool negative = number[0] == '-';
+        if (number[0] == '+' || (std::is_unsigned_v<T> && negative))
+          number.remove_prefix(1);
+        T value{};
+        const bool inside = std::from_chars(number.data(), number.data() + number.size(), value).ec == std::errc{};
+        if (!inside || (std::is_unsigned_v<T> && negative && value != 0))
+          throw std::overflow_error("integer overflow");
+        return value;
+      }
+      """, ["<charconv>", "<cstddef>", "<stdexcept>", "<string_view>", "<system_error>", "<type_traits>"]),
+
+    // .NET's Parse of a floating-point number: digits, or a name in any case between the white space of Unicode.
+    [ParseRealNet] = new("""
+      template <typename T>
+      T ply_parse_real_net(std::string_view text) {
+        const std::string_view number = ply_net_number(text, ply_decimal_end<true>);
+        if (!number.empty())
+          return ply_decimal_value<T>(number);
+        constexpr std::string_view space = "\t\n\v\f\r \x85\xA0";
+        text.remove_prefix(std::min(text.size(), text.find_first_not_of(space)));
+        text = text.substr(0, text.find_last_not_of(space) + 1);
+        const bool negative = !text.empty() && text[0] == '-';
+        if (negative || (!text.empty() && text[0] == '+'))
+          text.remove_prefix(1);
+        const auto is = [text](std::string_view name) {
+          return std::equal(text.begin(), text.end(), name.begin(), name.end(), [](char unit, char letter) { return (unit | 0x20) == letter; });
+        };
+        if (is("infinity"))
+          return negative ? -std::numeric_limits<T>::infinity() : std::numeric_limits<T>::infinity();
+        if (is("nan"))
+          return std::numeric_limits<T>::quiet_NaN();
+        throw std::invalid_argument("invalid format");
+      }
+      """, ["<algorithm>", "<limits>", "<stdexcept>", "<string_view>"]),
 
     [FloatMin] = new("""
       template <typename T>
@@ -415,7 +648,7 @@ internal static partial class CppHelpers {
       template <typename T>
       std::int32_t ply_fsign(T a) {
         if (std::isnan(a))
-          throw std::domain_error("NaN has no sign");
+          throw std::runtime_error("NaN has no sign");
         return a < T{0} ? -1 : (a > T{0} ? 1 : 0);
       }
       """, ["<cmath>", "<cstdint>", "<stdexcept>"]),
@@ -523,18 +756,17 @@ internal static partial class CppHelpers {
       }
       """, ["<cstddef>", "<type_traits>"]),
 
+    // One address and constant indices: g++ and clang++ make one access of the bytes, with a swap for the other byte order (#4691).
+    // The throw is a function of its own: with it inside, g++ -O2 calls the access instead of writing it in place (#4714).
     [LoadEndian] = new("""
-      template <typename T, bool Little, typename Buf>
-      T ply_load_endian(const Buf& buf, std::int32_t offset) {
-        if (offset < 0 || static_cast<std::size_t>(offset) + sizeof(T) > buf.size())
-          throw std::out_of_range("index out of range");
+      [[noreturn]] void ply_throw_load() {
+        throw std::out_of_range("index out of range");
+      }
+      template <typename T, bool Little, std::size_t... I>
+      inline T ply_load_bytes(const std::uint8_t* from, std::index_sequence<I...>) {
         using U = std::conditional_t<sizeof(T) == 2, std::uint16_t,
                   std::conditional_t<sizeof(T) == 4, std::uint32_t, std::uint64_t>>;
-        U bits = 0;
-        for (std::size_t i = 0; i < sizeof(T); ++i) {
-          const std::size_t idx = static_cast<std::size_t>(offset) + (Little ? i : (sizeof(T) - 1 - i));
-          bits = static_cast<U>(bits | (static_cast<U>(buf[idx]) << (i * 8)));
-        }
+        const U bits = static_cast<U>((... | (static_cast<U>(from[I]) << ((Little ? I : sizeof(T) - 1 - I) * 8))));
         if constexpr (std::is_floating_point_v<T>) {
           T result{};
           std::memcpy(&result, &bits, sizeof(T));
@@ -543,13 +775,26 @@ internal static partial class CppHelpers {
           return static_cast<T>(bits);
         }
       }
-      """, ["<cstddef>", "<cstdint>", "<cstring>", "<stdexcept>", "<type_traits>"]),
+      template <typename T, bool Little, typename Buf>
+      inline T ply_load_endian(const Buf& buf, std::int32_t offset) {
+        if (offset < 0 || static_cast<std::size_t>(offset) + sizeof(T) > buf.size())
+          ply_throw_load();
+        return ply_load_bytes<T, Little>(buf.data() + offset, std::make_index_sequence<sizeof(T)>{});
+      }
+      """, ["<cstddef>", "<cstdint>", "<cstring>", "<stdexcept>", "<type_traits>", "<utility>"]),
 
     [StoreEndian] = new("""
+      [[noreturn]] void ply_throw_store() {
+        throw std::out_of_range("index out of range");
+      }
+      template <bool Little, typename U, std::size_t... I>
+      inline void ply_store_bytes(std::uint8_t* to, U bits, std::index_sequence<I...>) {
+        ((to[I] = static_cast<std::uint8_t>(bits >> ((Little ? I : sizeof(U) - 1 - I) * 8))), ...);
+      }
       template <typename T, bool Little, typename Buf>
-      void ply_store_endian(Buf&& buf, std::int32_t offset, T value) {
+      inline void ply_store_endian(Buf&& buf, std::int32_t offset, T value) {
         if (offset < 0 || static_cast<std::size_t>(offset) + sizeof(T) > buf.size())
-          throw std::out_of_range("index out of range");
+          ply_throw_store();
         using U = std::conditional_t<sizeof(T) == 2, std::uint16_t,
                   std::conditional_t<sizeof(T) == 4, std::uint32_t, std::uint64_t>>;
         U bits = 0;
@@ -557,12 +802,28 @@ internal static partial class CppHelpers {
           std::memcpy(&bits, &value, sizeof(T));
         else
           bits = static_cast<U>(value);
-        for (std::size_t i = 0; i < sizeof(T); ++i) {
-          const std::size_t idx = static_cast<std::size_t>(offset) + (Little ? i : (sizeof(T) - 1 - i));
-          buf[idx] = static_cast<std::uint8_t>((bits >> (i * 8)) & U{0xFF});
-        }
+        ply_store_bytes<Little>(buf.data() + offset, bits, std::make_index_sequence<sizeof(T)>{});
       }
-      """, ["<cstddef>", "<cstdint>", "<cstring>", "<stdexcept>", "<type_traits>"]),
+      """, ["<cstddef>", "<cstdint>", "<cstring>", "<stdexcept>", "<type_traits>", "<utility>"]),
+
+    // An access outside of a view is an argument out of range, one outside of an array an index (#4694).
+    [LoadView] = new("""
+      template <typename T, bool Little, typename View>
+      T ply_load_view(const View& view, std::int32_t offset) {
+        if (offset < 0 || static_cast<std::size_t>(offset) + sizeof(T) > view.size())
+          throw std::out_of_range("slice out of range");
+        return ply_load_endian<T, Little>(view, offset);
+      }
+      """, ["<cstddef>", "<cstdint>", "<stdexcept>"]),
+
+    [StoreView] = new("""
+      template <typename T, bool Little, typename View>
+      void ply_store_view(const View& view, std::int32_t offset, T value) {
+        if (offset < 0 || static_cast<std::size_t>(offset) + sizeof(T) > view.size())
+          throw std::out_of_range("slice out of range");
+        ply_store_endian<T, Little>(view, offset, value);
+      }
+      """, ["<cstddef>", "<cstdint>", "<stdexcept>"]),
 
     [NewArray] = new("""
       template <typename T>
@@ -573,17 +834,38 @@ internal static partial class CppHelpers {
       }
       """, ["<cstddef>", "<cstdint>", "<stdexcept>", "<vector>"]),
 
+    [FilledArray] = new("""
+      template <typename T>
+      std::vector<T> ply_filled_array(std::int32_t length, const T& value) {
+        if (length < 0)
+          throw std::overflow_error("negative array length");
+        return std::vector<T>(static_cast<std::size_t>(length), value);
+      }
+      """, ["<cstddef>", "<cstdint>", "<stdexcept>", "<vector>"]),
+
+    [FilledFrame] = new("""
+      template <typename A>
+      A ply_filled_frame(const typename A::value_type& value) {
+        A filled{};
+        filled.fill(value);
+        return filled;
+      }
+      """, ["<array>"]),
+
     [ArrayAt] = new("""
+      [[noreturn]] void ply_throw_index() {
+        throw std::out_of_range("index out of range");
+      }
       template <typename C>
-      auto ply_at(C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
+      inline auto ply_at(C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
         if (index < 0 || static_cast<std::size_t>(index) >= arr.size())
-          throw std::out_of_range("index out of range");
+          ply_throw_index();
         return arr[static_cast<std::size_t>(index)];
       }
       template <typename C>
-      auto ply_at(const C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
+      inline auto ply_at(const C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
         if (index < 0 || static_cast<std::size_t>(index) >= arr.size())
-          throw std::out_of_range("index out of range");
+          ply_throw_index();
         return arr[static_cast<std::size_t>(index)];
       }
       """, ["<cstddef>", "<cstdint>", "<stdexcept>"]),
@@ -635,31 +917,37 @@ internal static partial class CppHelpers {
       """, ["<memory>", "<optional>", "<stdexcept>"]),
 
     [NonNull] = new("""
+      [[noreturn]] void ply_throw_null() {
+        throw std::runtime_error("null reference");
+      }
       template <typename T>
-      const std::shared_ptr<T>& ply_nonnull(const std::shared_ptr<T>& ptr) {
+      inline const std::shared_ptr<T>& ply_nonnull(const std::shared_ptr<T>& ptr) {
         if (!ptr)
-          throw std::runtime_error("null reference");
+          ply_throw_null();
         return ptr;
       }
       """, ["<memory>", "<stdexcept>"]),
 
     [Deref] = new("""
+      [[noreturn]] void ply_throw_absent() {
+        throw std::runtime_error("null reference");
+      }
       template <typename T>
-      T& ply_deref(const std::shared_ptr<T>& held) {
+      inline T& ply_deref(const std::shared_ptr<T>& held) {
         if (held == nullptr)
-          throw std::runtime_error("null reference");
+          ply_throw_absent();
         return *held;
       }
       template <typename T>
-      const T& ply_deref(const std::optional<T>& held) {
+      inline const T& ply_deref(const std::optional<T>& held) {
         if (!held.has_value())
-          throw std::runtime_error("null reference");
+          ply_throw_absent();
         return *held;
       }
       template <typename T>
-      T ply_deref(std::optional<T>&& held) {
+      inline T ply_deref(std::optional<T>&& held) {
         if (!held.has_value())
-          throw std::runtime_error("null reference");
+          ply_throw_absent();
         return *std::move(held);
       }
       """, ["<memory>", "<optional>", "<stdexcept>", "<utility>"]),
@@ -685,6 +973,17 @@ internal static partial class CppHelpers {
       }
       """, ["<cstddef>", "<typeinfo>", "<variant>"]),
 
+    // Its text is that of the kinds a module uses.
+    [PlyVariant] = new("", ["<array>", "<cstddef>", "<cstdint>", "<typeinfo>", "<utility>", "<variant>"]),
+
+    // A class and an interface of one object are at one address then.
+    [AnyObject] = new("""
+      template <typename T>
+      std::shared_ptr<void> ply_any_object(const std::shared_ptr<T>& object) {
+        return {object, dynamic_cast<void*>(object.get())};
+      }
+      """, ["<memory>"]),
+
     [ScopeGuard] = new("""
       template <typename F>
       struct PlyScopeGuard {
@@ -696,6 +995,22 @@ internal static partial class CppHelpers {
       };
       template <typename F>
       PlyScopeGuard<F> ply_finally(F f) { return PlyScopeGuard<F>(std::move(f)); }
+      """, ["<utility>"]),
+
+    // A destructor must not throw while an exception unwinds the stack: a handler runs the block then (#4171).
+    [ThrowingGuard] = new("""
+      template <typename F>
+      struct PlyThrowingGuard {
+        F fn;
+        bool is_armed = true;
+        explicit PlyThrowingGuard(F f) : fn(std::move(f)) {}
+        ~PlyThrowingGuard() noexcept(false) { if (is_armed) fn(); }
+        void run() { is_armed = false; fn(); }
+        PlyThrowingGuard(const PlyThrowingGuard&) = delete;
+        PlyThrowingGuard& operator=(const PlyThrowingGuard&) = delete;
+      };
+      template <typename F>
+      PlyThrowingGuard<F> ply_finally_throwing(F f) { return PlyThrowingGuard<F>(std::move(f)); }
       """, ["<utility>"]),
 
     [StrCodeUnitAt] = new("""
@@ -757,6 +1072,15 @@ internal static partial class CppHelpers {
         return s.substr(static_cast<std::size_t>(start), static_cast<std::size_t>(length));
       }
       """, ["<cstddef>", "<cstdint>", "<stdexcept>", "<string>"]),
+
+    // A part of a text that lives until it is read (#4675).
+    [StrView] = new("""
+      std::string_view ply_str_view(std::string_view s, std::int32_t start, std::int32_t length) {
+        if (start < 0 || length < 0 || static_cast<std::size_t>(start) + static_cast<std::size_t>(length) > s.size())
+          throw std::out_of_range("index out of range");
+        return s.substr(static_cast<std::size_t>(start), static_cast<std::size_t>(length));
+      }
+      """, ["<cstddef>", "<cstdint>", "<stdexcept>", "<string_view>"]),
 
     [StrCompare] = new("""
       std::int32_t ply_str_cmp(const std::string& a, const std::string& b) {
@@ -869,17 +1193,12 @@ internal static partial class CppHelpers {
       """, ["<cstddef>", "<string>", "<type_traits>", "<vector>"]),
 
     [StrTrim] = new("""
-      std::string ply_str_trim(const std::string& s, bool trim_start, bool trim_end) {
-        auto is_ws = [](unsigned char c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\v' || c == '\f'; };
-        std::size_t first = 0;
-        std::size_t last = s.size();
-        while (trim_start && first < last && is_ws(static_cast<unsigned char>(s[first])))
-          ++first;
-        while (trim_end && last > first && is_ws(static_cast<unsigned char>(s[last - 1])))
-          --last;
-        return s.substr(first, last - first);
+      std::string ply_str_trim(const std::string& s, std::string_view space, bool trim_start, bool trim_end) {
+        const std::size_t first = trim_start ? std::min(s.find_first_not_of(space), s.size()) : 0;
+        const std::size_t last = trim_end ? s.find_last_not_of(space) + 1 : s.size();
+        return last > first ? s.substr(first, last - first) : std::string();
       }
-      """, ["<cstddef>", "<string>"]),
+      """, ["<algorithm>", "<cstddef>", "<string>", "<string_view>"]),
 
     [StrPad] = new("""
       std::string ply_str_pad(const std::string& s, std::int32_t length, const std::string& filler, bool at_start) {
@@ -1007,21 +1326,34 @@ internal static partial class CppHelpers {
       }
       """, ["<cstddef>", "<cstdint>", "<stdexcept>", "<vector>"]),
 
-    [ListIndexOf] = new("""
+    // Numbers, optional ones and objects as Equals compares them: a NaN is a NaN, an object is what its fields are.
+    [ValueEquals] = new("""
       template <typename T>
-      std::int32_t ply_list_index_of(const std::vector<T>& list, const T& value) {
-        for (std::size_t i = 0; i < list.size(); ++i) {
-          if constexpr (std::is_floating_point_v<T>) {
-            if (list[i] == value || (std::isnan(list[i]) && std::isnan(value)))
-              return static_cast<std::int32_t>(i);
-          } else {
-            if (list[i] == value)
-              return static_cast<std::int32_t>(i);
-          }
-        }
-        return -1;
+      bool ply_equals(const T& left, const T& right) {
+        if constexpr (std::is_floating_point_v<T>)
+          return left == right || (std::isnan(left) && std::isnan(right));
+        else if constexpr (std::is_constructible_v<bool, T>)
+          return left == right || (left && right && ply_equals(*left, *right));
+        else
+          return left == right;
       }
-      """, ["<cmath>", "<cstddef>", "<cstdint>", "<type_traits>", "<vector>"]),
+      """, ["<cmath>", "<type_traits>"]),
+
+    [ListIndexOf] = new("""
+      template <typename List, typename T>
+      std::int32_t ply_list_index_of(const List& list, const T& value) {
+        const auto at = std::find(list.begin(), list.end(), value);
+        return at == list.end() ? -1 : static_cast<std::int32_t>(at - list.begin());
+      }
+      """, ["<algorithm>", "<cstdint>"]),
+
+    [ListIndexOfEquals] = new("""
+      template <typename List, typename T>
+      std::int32_t ply_list_index_of_equals(const List& list, const T& value) {
+        const auto at = std::find_if(list.begin(), list.end(), [&](const T& element) { return ply_equals(element, value); });
+        return at == list.end() ? -1 : static_cast<std::int32_t>(at - list.begin());
+      }
+      """, ["<algorithm>", "<cstdint>"]),
 
     [GenericCompare] = new("""
       template <typename T>
@@ -1101,6 +1433,18 @@ internal static partial class CppHelpers {
       }
       """, ["<charconv>", "<cmath>", "<string>"]),
 
+    [FixedNet] = new("""
+      std::string ply_fixed_net(double value, int digits) {
+        if (std::isnan(value))
+          return "NaN";
+        if (std::isinf(value))
+          return value < 0 ? "-Infinity" : "Infinity";
+        // A sign, the 309 digits of the largest double, the point and 15 digits.
+        char text[326];
+        return std::string(text, std::to_chars(text, text + sizeof(text), value, std::chars_format::fixed, digits).ptr);
+      }
+      """, ["<charconv>", "<cmath>", "<string>"]),
+
     [ToRadix] = new("""
       template <int Radix, std::size_t Digits = 1, bool Upper = false, typename T>
       std::string ply_to_radix(T value) {
@@ -1156,6 +1500,48 @@ internal static partial class CppHelpers {
         return out;
       }
       """, ["<cstddef>", "<cstdint>", "<string>"]),
+
+    [Widen] = new("""
+      std::u16string ply_widen(std::string_view ascii) {
+        return std::u16string(ascii.begin(), ascii.end());
+      }
+      """, ["<string>", "<string_view>"]),
+
+    // UTF-8 of a text; half of a surrogate pair is written as three bytes ply_to_u16 reads back, or as U+FFFD, which every program can read.
+    [ToUtf8] = new("""
+      template <bool IsExact>
+      std::string ply_to_utf8(std::u16string_view text) {
+        std::string out;
+        out.reserve(text.size());
+        for (std::size_t i = 0; i < text.size(); ++i) {
+          std::uint32_t point = text[i];
+          if ((point & 0xFC00u) == 0xD800u && i + 1 < text.size() && (text[i + 1] & 0xFC00u) == 0xDC00u)
+            point = 0x10000u + ((point & 0x3FFu) << 10) + (text[++i] & 0x3FFu);
+          else if (!IsExact && (point & 0xF800u) == 0xD800u)
+            point = 0xFFFDu;
+          if (point < 0x80u) {
+            out.push_back(static_cast<char>(point));
+            continue;
+          }
+          const int rest = point < 0x800u ? 1 : point < 0x10000u ? 2 : 3;
+          out.push_back(static_cast<char>((0xFF00u >> (rest + 1)) | (point >> (6 * rest))));
+          for (int shift = 6 * (rest - 1); shift >= 0; shift -= 6)
+            out.push_back(static_cast<char>(0x80u | ((point >> shift) & 0x3Fu)));
+        }
+        return out;
+      }
+      """, ["<cstddef>", "<cstdint>", "<string>", "<string_view>"]),
+
+    // A text as the parsers of numbers read it, a unit per byte: white space above U+00FF is a no-break space, any other unit there a character of no number.
+    [NumberText] = new("""
+      std::string ply_number_text(std::u16string_view text, std::u16string_view space) {
+        std::string out;
+        out.reserve(text.size());
+        for (const char16_t unit : text)
+          out.push_back(unit <= 0xFF ? static_cast<char>(unit) : space.find(unit) != std::u16string_view::npos ? '\xA0' : '?');
+        return out;
+      }
+      """, ["<string>", "<string_view>"]),
 
     [PlyTask] = new("""
       template <typename T>
@@ -1250,6 +1636,38 @@ internal static partial class CppHelpers {
         PlySpan subspan(std::size_t offset, std::size_t count) const { return PlySpan(this->data_ + offset, count); }
       };
       """, ["<cstddef>", "<type_traits>", "<vector>"]),
+
+    // The elements of an array and the array itself, which it shares; a range a caller gives stays the caller's.
+    [PlyMemory] = new("""
+      template <typename T>
+      struct PlyMemory {
+        T* data_ = nullptr;
+        std::size_t size_ = 0;
+        std::shared_ptr<const void> array_;
+
+        PlyMemory() = default;
+        template <typename Range, typename = std::enable_if_t<std::is_convertible_v<decltype(std::declval<const Range&>().data()), T*>>>
+        PlyMemory(const Range& range) : data_(range.data()), size_(range.size()) {}
+        template <typename U, typename = std::enable_if_t<std::is_convertible_v<U*, T*>>>
+        PlyMemory(std::vector<U>& range) : data_(range.data()), size_(range.size()) {}
+        template <typename U, typename = std::enable_if_t<std::is_convertible_v<U*, T*>>>
+        PlyMemory(const PlyMemory<U>& other) : data_(other.data_), size_(other.size_), array_(other.array_) {}
+        template <typename U, typename = std::enable_if_t<std::is_convertible_v<U*, T*>>>
+        PlyMemory(const std::shared_ptr<std::vector<U>>& array) : data_(array ? array->data() : nullptr), size_(array ? array->size() : 0), array_(array) {}
+
+        T* data() const { return this->data_; }
+        std::size_t size() const { return this->size_; }
+        bool empty() const { return this->size_ == 0; }
+        T* begin() const { return this->data_; }
+        T* end() const { return this->data_ + this->size_; }
+        PlyMemory subspan(std::size_t offset, std::size_t count) const {
+          PlyMemory part(*this);
+          part.data_ += offset;
+          part.size_ = count;
+          return part;
+        }
+      };
+      """, ["<cstddef>", "<memory>", "<type_traits>", "<utility>", "<vector>"]),
 
     [PlyMap] = new("""
       template <typename K, typename V, bool SlotReuse>
@@ -1669,7 +2087,14 @@ internal static partial class CppHelpers {
       """, ["<chrono>", "<cstdint>"])
   };
 
+  /// <summary>The code of <see cref="ArrayAt"/> for a module with an index of 64 bits: as a number without a sign one below 0 is past every length.</summary>
+  public static string WideArrayAt { get; } = _specs[ArrayAt].Code.Replace("std::int32_t index", "std::int64_t index", StringComparison.Ordinal)
+    .Replace("index < 0 || static_cast<std::size_t>(index) >=", "static_cast<std::uint64_t>(index) >=", StringComparison.Ordinal);
+
   /// <summary>Returns the helper specification for a helper name.</summary>
-  public static HelperSpec Get(string name) => _specs[name];
+  /// <summary>The definition of a helper.</summary>
+  /// <param name="name">Its name.</param>
+  /// <param name="isWide">Whether the strings of the module are <c>std::u16string</c>.</param>
+  public static HelperSpec Get(string name, bool isWide = false) => name == ListItem ? ListItemSpec(_specs[ArrayAt]) : isWide ? Wide(name, _specs[name]) : _specs[name];
 
 }

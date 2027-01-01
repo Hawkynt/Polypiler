@@ -3,6 +3,7 @@ using System.Linq;
 using Acornima;
 using Acornima.Ast;
 using Polypiler.Core.Frontends.JavaScript.Inference;
+using Polypiler.Core.Frontends.JavaScript.Semantics;
 using Polypiler.Core.IR;
 
 namespace Polypiler.Core.Frontends.JavaScript;
@@ -52,6 +53,9 @@ internal sealed partial class Lowering {
     if (attempt.Handler is { } handler) {
       if (handler.Param is not (null or Identifier))
         throw this.Unsupported(handler.Param, "a destructuring catch binding");
+
+      if (handler.Param is not null && this._model.Refused.TryGetValue(handler.Param, out var refused))
+        throw this.Unsupported(handler.Param, refused);
 
       var variable = handler.Param is Identifier caught ? (Variable)this._model.Bindings[caught] : null;
       IrLocal? local = null;
@@ -167,6 +171,10 @@ internal sealed partial class Lowering {
       case NewExpression creation when types.Names.ClassNamed(creation.Callee) is { IsLibrary: true } library:
         // A RangeError and a TypeError are the exceptions of the library they stand for (#2499), with the message and cause given.
         var arguments = this.ErrorArguments(creation, creation.Arguments);
+        // The throw that stands for the call of a global nothing defines is node's ReferenceError.
+        if (UndefinedGlobals.IsThrown(creation))
+          this.NoCounterpart($"the ReferenceError '{((StringLiteral)creation.Arguments[0]).Value}'");
+
         return new IrNew(IrType.Object(library.Ir), IrExceptionClass.Constructor(library.Ir, arguments.Count), arguments);
       case BinaryExpression { Operator: Operator.InstanceOf, Right: Identifier { Name: var name } } test
           when ErrorLibrary.Others.Contains(name) && !this._model.Bindings.ContainsKey(test.Right):
@@ -187,6 +195,16 @@ internal sealed partial class Lowering {
       => [this.Value(message, IrType.String), this.Value(cause, IrExceptionClass.Reference)],
     _ => throw this.Unsupported(call, "the arguments of an Error other than a message and { cause }")
   };
+
+  /// <summary>
+  /// The constructor of a class that forwards to a native error (#3677) for the arguments of a <c>new</c> or a <c>super(…)</c>,
+  /// and what it hands on: the message - "" of none, as <c>new Error()</c> has - or the message and <c>{ cause }</c>, as
+  /// <c>super(...args)</c> would.
+  /// </summary>
+  private (IrConstructor Constructor, List<IrExpr> Arguments) Forwarded(ClassModel created, Node call, IReadOnlyList<Node> arguments) {
+    var given = this.ErrorArguments(call, arguments);
+    return (created.CreatorOf(given.Count), given);
+  }
 
   /// <summary>The call of the constructor of a native error a class of the file extends: <c>super(m)</c> or <c>super(m, { cause })</c>.</summary>
   private IrCall LibraryConstructor(BaseReference reference, Node node, IrLocalRef self) {

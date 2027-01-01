@@ -82,11 +82,11 @@ public sealed class CppInPlaceTests {
   /// <summary>Test design 3: what only the lambda captures stays a variable, what a closure keeps does not.</summary>
   [Test]
   public void OnlyAVariableAClosureCaptures_IsShared() {
-    Assert.That(Source(Script(Choice)), Does.Contain(" : [&]() -> std::int32_t {\n      i = (i + 1.0);\n      return 0;\n    }()").And.Not.Contain("std::shared_ptr").And.Not.Contain("make_shared").And.Not.Contain("ply_nonnull_fn").And.Not.Contain("std::function"));
+    Assert.That(Source(Script(Choice)), Does.Contain(" : [&]() -> std::int32_t {\n      i += 1ULL;\n      return 0;\n    }()").And.Not.Contain("std::shared_ptr").And.Not.Contain("make_shared").And.Not.Contain("ply_nonnull_fn").And.Not.Contain("std::function"));
     Assert.That(Source(Script("""
       /** @param {number} n @returns {number} */
       export function kept(n) { let x = n; const add = (/** @type {number} */ d) => { x = x + d; return x; }; const r = n + (n > 2 ? (x = 4, x) : 0); return r + add(1); }
-      """)), Does.Contain("std::make_shared<double>").And.Contain("[&]() -> double {"));
+      """)), Does.Contain("std::make_shared<double>").And.Contain("[&]() { (*x) = 4.0; return (*x); }()"));
   }
 
   /// <summary>Test design 4: a statement that runs first stands in front.</summary>
@@ -135,7 +135,9 @@ public sealed class CppInPlaceTests {
     var got = new IrAwait(new IrAsync(IrAsyncOp.FromResult, IrType.Async(IrType.I32), [Bin(IrBinaryOp.Add, R(_x), I(1))]));
     var block = new IrBlockValue(new IrBlock([new IrAssign(_x, got)]), R(_x));
     IEnumerable<string> Refusals(IrExpr result) => IrBlockValues.Refusals(Legalize(new IrModule("Later", [Function("Run", IrType.Async(IrType.I32), [_x], new IrReturn(result))]), CppProfile.Default), "cpp").Select(refusal => refusal.Code);
-    Assert.That(Refusals(Bin(IrBinaryOp.Add, R(_x), block)), Is.EqualTo(new[] { "PLY0102" }));
+    Assert.That(Refusals(new IrConditional(Bin(IrBinaryOp.Equal, R(_x), I(0)), block, I(1))), Is.EqualTo(new[] { "PLY0102" }));
+    // After an operand, a temporary holds the operand and the statement runs in front (#4303).
+    Assert.That(Refusals(Bin(IrBinaryOp.Add, R(_x), block)), Is.Empty);
     Assert.That(Refusals(Bin(IrBinaryOp.Add, block, R(_x))), Is.Empty);
   }
 

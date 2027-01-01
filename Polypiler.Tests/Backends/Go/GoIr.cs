@@ -39,6 +39,12 @@ internal static class GoIr {
         return;
       }
 
+      if (statement is IrForEachSequence { Element: var element } && !declared.Contains(element))
+        declared.Add(element);
+
+      if (statement is IrForEachCollection { Element: { } item } && !declared.Contains(item))
+        declared.Add(item);
+
       if (statement is IrTry attempt)
         declared.AddRange(attempt.Catches.Select(clause => clause.Local).OfType<IrLocal>());
 

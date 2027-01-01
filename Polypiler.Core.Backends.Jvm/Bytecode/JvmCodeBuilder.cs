@@ -208,14 +208,7 @@ internal sealed partial class JvmCodeBuilder {
       return;
 
     var effectiveType = slot == 0 && this._thisUninitialized ? VType.UninitializedThis : type;
-    var (baseOp, compactBase) = effectiveType.Tag switch {
-      VType.IntegerTag => (JvmOpcode.Iload, JvmOpcode.Iload0),
-      VType.LongTag => (JvmOpcode.Lload, JvmOpcode.Lload0),
-      VType.FloatTag => (JvmOpcode.Fload, JvmOpcode.Fload0),
-      VType.DoubleTag => (JvmOpcode.Dload, JvmOpcode.Dload0),
-      _ => (JvmOpcode.Aload, JvmOpcode.Aload0)
-    };
-    this.Append(MakeLocalInstruction(baseOp, compactBase, slot));
+    this.Append(LoadOf(slot, effectiveType));
     this.Push(effectiveType);
   }
 
@@ -225,14 +218,7 @@ internal sealed partial class JvmCodeBuilder {
       return;
 
     this.Pop(1);
-    var (baseOp, compactBase) = type.Tag switch {
-      VType.IntegerTag => (JvmOpcode.Istore, JvmOpcode.Istore0),
-      VType.LongTag => (JvmOpcode.Lstore, JvmOpcode.Lstore0),
-      VType.FloatTag => (JvmOpcode.Fstore, JvmOpcode.Fstore0),
-      VType.DoubleTag => (JvmOpcode.Dstore, JvmOpcode.Dstore0),
-      _ => (JvmOpcode.Astore, JvmOpcode.Astore0)
-    };
-    this.Append(MakeLocalInstruction(baseOp, compactBase, slot));
+    this.Append(StoreOf(slot, type));
   }
 
   /// <summary>Emits <c>iinc</c>, which adds a constant to an <c>int</c> in a slot, in its <c>wide</c> form where a byte cannot hold the slot or the constant (#3308).</summary>
@@ -260,6 +246,28 @@ internal sealed partial class JvmCodeBuilder {
     var top = this._stack[^1];
     this.Append(Instruction.Op(top.Slots == 2 ? JvmOpcode.Dup2 : JvmOpcode.Dup));
     this.Push(top);
+  }
+
+  /// <summary>Emits <c>dup2</c> for the two values on top, each of one slot, such as an array and an index (#3530).</summary>
+  public void EmitDupPair() {
+    if (!this._reachable)
+      return;
+
+    var (below, top) = (this._stack[^2], this._stack[^1]);
+    this.Append(Instruction.Op(JvmOpcode.Dup2));
+    this.Push(below);
+    this.Push(top);
+  }
+
+  /// <summary>Copies the top value below the two one-slot values under it (#3530): <c>dup_x2</c>, or <c>dup2_x2</c> where it has two slots.</summary>
+  public void EmitDupBelowPair() {
+    if (!this._reachable)
+      return;
+
+    var top = this._stack[^1];
+    this.Append(Instruction.Op(top.Slots == 2 ? JvmOpcode.Dup2X2 : JvmOpcode.DupX2));
+    this._stack.Insert(this._stack.Count - 3, top);
+    this.UpdateMaxStack();
   }
 
   /// <summary>Emits <c>pop</c> (1-slot top value) or <c>pop2</c> (2-slot top value).</summary>
@@ -612,6 +620,22 @@ internal sealed partial class JvmCodeBuilder {
     else
       this.Append(Instruction.U2(JvmOpcode.LdcW, index));
   }
+
+  private static Instruction LoadOf(ushort slot, VType type) => type.Tag switch {
+    VType.IntegerTag => MakeLocalInstruction(JvmOpcode.Iload, JvmOpcode.Iload0, slot),
+    VType.LongTag => MakeLocalInstruction(JvmOpcode.Lload, JvmOpcode.Lload0, slot),
+    VType.FloatTag => MakeLocalInstruction(JvmOpcode.Fload, JvmOpcode.Fload0, slot),
+    VType.DoubleTag => MakeLocalInstruction(JvmOpcode.Dload, JvmOpcode.Dload0, slot),
+    _ => MakeLocalInstruction(JvmOpcode.Aload, JvmOpcode.Aload0, slot)
+  };
+
+  private static Instruction StoreOf(ushort slot, VType type) => type.Tag switch {
+    VType.IntegerTag => MakeLocalInstruction(JvmOpcode.Istore, JvmOpcode.Istore0, slot),
+    VType.LongTag => MakeLocalInstruction(JvmOpcode.Lstore, JvmOpcode.Lstore0, slot),
+    VType.FloatTag => MakeLocalInstruction(JvmOpcode.Fstore, JvmOpcode.Fstore0, slot),
+    VType.DoubleTag => MakeLocalInstruction(JvmOpcode.Dstore, JvmOpcode.Dstore0, slot),
+    _ => MakeLocalInstruction(JvmOpcode.Astore, JvmOpcode.Astore0, slot)
+  };
 
   private static Instruction MakeLocalInstruction(JvmOpcode baseOp, JvmOpcode compactBase, ushort slot)
     => slot <= 3

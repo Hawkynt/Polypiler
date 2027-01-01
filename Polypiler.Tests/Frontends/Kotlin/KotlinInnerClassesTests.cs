@@ -25,6 +25,10 @@ public sealed class KotlinInnerClassesTests {
 
   // The members of the outer class, its own of a name first, a lambda, two instances, two levels,
   // a property of the source named like the hidden one, defaults and named arguments, a superclass.
+  // The arguments for a base class read the instance around before the inner one holds it: a class of the module, one of the library, two levels.
+  [TestCase("open class Base(val k: Int) { open fun v() = \"$k\" }\nclass M(val b: Int) { inner class I : Base(b + 1) { override fun v() = super.v() + b }; fun go() = I().v() }\nfun f(a: Int): String = M(a).go()", 4, "54")]
+  [TestCase("class M(val b: Int) { inner class E : IllegalStateException(\"no $b\"); fun go(): Int { throw E() } }\nfun f(a: Int): String = try { \"\" + M(a).go() } catch (e: IllegalStateException) { \"\" + e.message }", 4, "no 4")]
+  [TestCase("open class Base(val k: Int)\nclass A(val x: Int) { inner class B(val y: Int) { inner class D : Base(this@A.x * 10 + y) }; fun go() = B(3).D().k }\nfun f(a: Int): Int = A(a).go()", 4, "43")]
   [TestCase("class C1(val k: Int) { inner class I { fun g() = k * 2 }; fun h() = I().g() }\nfun f(a: Int): Int = C1(a).h()", 0, "0")]
   [TestCase("class C1(val k: Int) { inner class I { fun g() = k * 2 }; fun h() = I().g() }\nfun f(a: Int): Int = C1(a).h()", 3, "6")]
   [TestCase("class C1(val k: Int) { inner class I { fun g() = k * 2 }; fun h() = I().g() }\nfun f(a: Int): Int = C1(a).h()", -2, "-4")]

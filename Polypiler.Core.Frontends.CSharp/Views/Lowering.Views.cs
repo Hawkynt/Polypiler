@@ -55,22 +55,35 @@ internal sealed partial class Lowering {
   private static IrExpr ToView(IrExpr value, IrType view)
     => value.Type == view ? value : new IrIntrinsic(IrIntrinsicOp.ViewOf, view, [value]);
 
+  /// <summary>
+  /// <c>(ReadOnlySpan&lt;T&gt;)x</c> and the casts to the other view types (#3403): the view that <c>x</c> converted
+  /// without a cast is. A table of the module stays a constant under a read-only one.
+  /// </summary>
+  private IrExpr ViewCast(ExpressionSyntax source, IrType view)
+    => this.LiteralView(source, view)
+       ?? (view.Kind is IrTypeKind.ReadOnlySpan or IrTypeKind.ReadOnlyMemory && this.TableOf(source) is { } table ? ToView(table, view) : this.ViewOfArray(this.Value(source), source, view));
+
   /// <summary>An expression as a view of its elements: a view, an array as a writable view of the whole of it, or a table of the module as a read-only one.</summary>
   private IrExpr AsView(ExpressionSyntax expression) {
     if (model.GetTypeInfo(expression).ConvertedType is IArrayTypeSymbol && this.TableOf(expression) is { } table)
       return Viewed(table);
 
     var value = this.Value(expression);
-    return value.Type.IsArray ? ToView(value, IrType.Span(value.Type.Element!)) : value;
+    return value.Type.IsArray ? this.ViewOfArray(value, expression, IrType.Span(value.Type.Element!)) : value;
   }
 
-  /// <summary><c>stackalloc T[n]</c> made a view: a run of zeros the length of <c>n</c>. An initializer is refused.</summary>
-  private IrExpr StackAlloc(StackAllocArrayCreationExpressionSyntax creation, ITypeSymbol? converted) {
-    if (creation.Initializer is not null || creation.Type is not ArrayTypeSyntax { RankSpecifiers: [{ Sizes: [var size] }] } || size is OmittedArraySizeExpressionSyntax)
-      throw new UnsupportedException(creation, "stackalloc with an initializer");
-
+  /// <summary>
+  /// <c>stackalloc T[n]</c> made a view: a run of zeros the length of <c>n</c>, or with an initializer an array of
+  /// its values (#3895), which is refused into a pointer.
+  /// </summary>
+  private IrExpr StackAlloc(ExpressionSyntax creation, ITypeSymbol? converted) {
     // Into a pointer (#1331) the result is the pointer to the first of the zeros.
     var view = this.PointerType(converted, creation) ?? this.ViewType(converted, creation)!;
+    if (creation is not StackAllocArrayCreationExpressionSyntax { Initializer: null, Type: ArrayTypeSyntax { RankSpecifiers: [{ Sizes: [var size] }] } })
+      return view.IsPointer
+        ? throw new UnsupportedException(creation, "stackalloc with an initializer")
+        : ToView(this.ArrayOf(IrType.Array(view.Element!), creation), view);
+
     return new IrIntrinsic(IrIntrinsicOp.StackAlloc, view.IsPointer ? view : IrType.Span(view.Element!), [this.Index(size)]);
   }
 
@@ -82,12 +95,12 @@ internal sealed partial class Lowering {
   private IrExpr Range(ElementAccessExpressionSyntax access, RangeExpressionSyntax range, IrType type) {
     var source = this.Read(access.Expression);
     var view = source.Type.IsArray ? ToView(source, IrType.ReadOnlySpan(source.Type.Element!)) : source;
-    var start = range.LeftOperand is null ? new IrConst(IrType.I32, 0) : this.Bound(range.LeftOperand, view);
+    // The length of the part reads the start again.
+    var from = range.LeftOperand is null ? new IrConst(IrType.I32, 0) : this.Bound(range.LeftOperand, view);
+    var (start, again) = range.RightOperand is null ? (from, from) : from is IrLocalRef { Local: var variable } && this.EffectsOf(range.RightOperand).Variables.Contains(variable) ? this.Kept(from) : this.Bound(from);
     IrExpr slice = range.RightOperand is null
       ? new IrIntrinsic(IrIntrinsicOp.Slice, view.Type, [view, start])
-      : new IrIntrinsic(IrIntrinsicOp.Slice, view.Type, [view, start, new IrBinary(IrBinaryOp.Subtract, this.Bound(range.RightOperand, view), start)]);
-    if (range.LeftOperand is not null && range.RightOperand is not null && !IsSimple(start))
-      throw new UnsupportedException(range, "a range whose start is more than a variable or a constant");
+      : new IrIntrinsic(IrIntrinsicOp.Slice, view.Type, [view, start, new IrBinary(IrBinaryOp.Subtract, this.Bound(range.RightOperand, view), again)]);
 
     return type.IsArray ? new IrIntrinsic(IrIntrinsicOp.ViewToArray, type, [slice]) : slice;
   }
@@ -122,7 +135,7 @@ internal sealed partial class Lowering {
     if (model.GetTypeInfo(arguments[0]).Type is not IArrayTypeSymbol)
       throw new UnsupportedException(creation, $"new {type} of a reference");
 
-    return new IrIntrinsic(IrIntrinsicOp.ViewOf, type, [this.Written(arguments[0]), .. arguments.Skip(1).Select(this.Index)]);
+    return this.ViewOfArray(this.Written(arguments[0]), arguments[0], type, [.. arguments.Skip(1).Select(this.Index)]);
   }
 
   /// <summary>
@@ -142,6 +155,9 @@ internal sealed partial class Lowering {
     if (method.ReducedFrom is not null || (!method.IsStatic && receiver is not null))
       arguments.Insert(0, receiver!);
 
+    if (arguments.Select(argument => model.GetTypeInfo(argument)).Any(info => IsTruthSpan(info.Type) || IsTruthSpan(info.ConvertedType)) || IsTruthSpan(method.ReturnType))
+      throw new UnsupportedException(invocation, $"{name} of a span of bool");
+
     if (CSharpViewApi.Find(declaring, method.Name, arguments.Count) is null)
       throw new UnsupportedException(invocation, name);
 
@@ -154,7 +170,7 @@ internal sealed partial class Lowering {
         // A part of a table of the module is viewed where it is only read: the writable view C# makes first is never seen.
         return model.GetTypeInfo(invocation).ConvertedType is var expected && IsReadOnlyView(expected) && this.TableOf(arguments[0]) is { } table
           ? Node(IrIntrinsicOp.ViewOf, this.ViewType(expected, invocation)!, [table, .. arguments.Skip(1).Select(this.Index)])
-          : Node(IrIntrinsicOp.ViewOf, type, [this.Written(arguments[0]), .. arguments.Skip(1).Select(this.Index)]);
+          : this.ViewOfArray(this.Written(arguments[0]), arguments[0], type, [.. arguments.Skip(1).Select(this.Index)]);
       case "Slice":
         return Node(IrIntrinsicOp.Slice, type, [this.Value(arguments[0]), .. arguments.Skip(1).Select(this.Index)]);
       case "CopyTo":
@@ -169,6 +185,12 @@ internal sealed partial class Lowering {
         return Node(IrIntrinsicOp.ViewFill, IrType.Void, cleared, Zero(cleared.Type.Element!));
       case "SequenceEqual":
         return Node(IrIntrinsicOp.ViewEqual, IrType.Bool, this.AsView(arguments[0]), this.AsView(arguments[1]));
+      case "StartsWith" or "EndsWith" when method.OriginalDefinition.Parameters[^1].Type is INamedTypeSymbol sought && ViewKind(sought) is not null:
+        return this.ViewEnds(arguments[0], arguments[1], method.Name == "StartsWith");
+      case "StartsWith" or "EndsWith":
+        throw new UnsupportedException(invocation, $"{name} of one value");
+      case "IndexOf" or "LastIndexOf" or "IndexOfAny" or "IndexOfAnyExcept" or "Contains" or "CommonPrefixLength":
+        return this.ViewSearch(invocation, method, type, arguments);
       case "ToArray":
         return Utf8(arguments[0]) is { } bytes ? BytesOf(type, bytes) : Node(IrIntrinsicOp.ViewToArray, type, this.Value(arguments[0]));
       case "Cast" or "AsBytes":
@@ -214,6 +236,6 @@ internal sealed partial class Lowering {
     => reference.Expression is InvocationExpressionSyntax call && model.GetSymbolInfo(call).Symbol is IMethodSymbol method
        && method.ContainingType.ToDisplayString() == Marshal
       ? new UnsupportedException(reference, $"MemoryMarshal.{method.Name}")
-      : new UnsupportedException(reference, "a ref expression");
+      : new UnsupportedException(reference, reference.Parent is AssignmentExpressionSyntax ? "a ref variable that names another place" : "a ref expression");
 
 }

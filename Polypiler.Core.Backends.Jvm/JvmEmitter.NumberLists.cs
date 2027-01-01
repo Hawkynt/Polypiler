@@ -18,6 +18,9 @@ public static partial class JvmEmitter {
     /// <summary>The list classes a checked loop runs over: only there does a write of an element count as a change.</summary>
     private readonly HashSet<string> _checkedNumberLists = new(StringComparer.Ordinal);
 
+    /// <summary>The arrays a list may keep (#3699), looked for when the first list is made of an array.</summary>
+    private readonly Lazy<JvmOwnArrays> _ownArrays;
+
     /// <summary>Writes the class of every kind of list of numbers the module's classes name, after all of them.</summary>
     private void EmitNumberListClasses() {
       foreach (var (element, name) in this._names.NumberLists)
@@ -469,9 +472,6 @@ public static partial class JvmEmitter {
         }
       }
 
-      /// <summary>Whether an array has no other name yet, so that a list may keep it.</summary>
-      private static bool IsFresh(IrExpr array) => array is IrNewArray or IrCollection { Op: IrCollectionOp.ListCopyToArray };
-
       /// <summary>Emits an operation on a list of numbers, held by the class <paramref name="list"/>.</summary>
       private void EmitNumberList(IrCollection operation, IrType type, string list) {
         var args = operation.Arguments;
@@ -505,7 +505,7 @@ public static partial class JvmEmitter {
           this.EmitExpr(argument);
         switch (operation.Op) {
           case IrCollectionOp.ListFromArray:
-            this.Code.EmitInvoke(JvmOpcode.Invokestatic, list, IsFresh(args[0]) ? "of" : "copyOf", factory, 1, this.VTypeOf(type));
+            this.Code.EmitInvoke(JvmOpcode.Invokestatic, list, this._owner._ownArrays.Value.Keeps(operation) ? "of" : "copyOf", factory, 1, this.VTypeOf(type));
             break;
           case IrCollectionOp.ListCount:
             this.CallNumberList(list, "size", "()I", 0, IrType.I32);
@@ -602,12 +602,12 @@ public static partial class JvmEmitter {
         this.Code.EmitLoad(slot, listType);
         this.CallNumberList(list, "size", "()I", 0, IrType.I32);
         this.Code.EmitBranch(JvmOpcode.IfIcmpge, end);
-        this.EmitStoreLocalValue(loop.Element!, () => {
+        this.EmitBegin(loop.Element!, () => {
           this.Code.EmitLoad(slot, listType);
           this.Code.EmitLoad(index, VType.Int);
           this.CallNumberList(list, "get", $"(I){this.Names.Descriptor(type.Element!)}", 1, type.Element!);
         });
-        this._controls.Push((end, next, this._finallyBlocks.Count));
+        this._controls.Push((end, next, this._tries.Count));
         this.EmitStmt(loop.Body);
         this._controls.Pop();
         this.Code.MarkLabel(next);

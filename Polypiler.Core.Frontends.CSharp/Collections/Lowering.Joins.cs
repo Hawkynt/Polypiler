@@ -28,7 +28,7 @@ internal sealed partial class Lowering {
 
   /// <summary>Makes a collection of spreads and elements in front of the statement that begins with <paramref name="root"/>, where C# always makes it.</summary>
   private void JoinInFront(CollectionExpressionSyntax collection, ExpressionSyntax root, List<IrStmt> into) {
-    var type = this.Map(model.GetTypeInfo(collection).ConvertedType, collection);
+    var type = this.Map(this.CollectionType(collection), collection);
     if ((type.IsArray || type.IsView || type.IsList) && this.RunsFirst(collection, root, this.EffectsOf(collection)))
       this._stepped[collection] = this.Join(collection, type, into);
   }
@@ -147,6 +147,9 @@ internal sealed partial class Lowering {
   /// <param name="into">The statements the return is added to.</param>
   /// <param name="convert">What the conditional expressions around it are converted to as a whole, one after the other, or <see langword="null"/>.</param>
   private void Return(ExpressionSyntax returned, List<IrStmt> into, Func<IrExpr, IrExpr>? convert = null) {
+    if (this.ReturnObjectChoice(returned, into, convert))
+      return;
+
     if (Bare(returned) is ConditionalExpressionSyntax choice && Arms(choice).Any(arm => IsJoined(arm) || this.TakesStep(arm))) {
       var converted = this.Map(model.GetTypeInfo(returned).ConvertedType, returned);
       this.StepsInFront(choice.Condition, into);

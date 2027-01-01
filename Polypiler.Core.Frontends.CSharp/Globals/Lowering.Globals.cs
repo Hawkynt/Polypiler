@@ -10,7 +10,7 @@ namespace Polypiler.Core.Frontends.CSharp;
 /// <summary>
 /// The static fields of the class that hold state: a <c>static</c> field, and a <c>static readonly</c>
 /// one whose value is no constant or whose array is written or handed on (<see cref="FindHandedOnTables"/>). Each becomes a global of the
-/// module. The class is initialised as .NET initialises one without a static constructor - in some
+/// module. The initializers run as .NET runs them for a class without a static constructor - in some
 /// order before its first use - which is not the order a JavaScript module runs its declarations in;
 /// so an initializer may read only constants and fields declared before it and call only methods that
 /// touch no static field, and then the order cannot be seen.
@@ -24,7 +24,7 @@ internal sealed partial class Lowering {
   private readonly Dictionary<ISymbol, IrGlobal> _globals = new(SymbolEqualityComparer.Default);
 
   /// <summary>The fields that become globals, in source order, with the file and the model they are read with.</summary>
-  private readonly List<(string Path, BoundModel Model, VariableDeclaratorSyntax Variable, IFieldSymbol Symbol, IrType Type)> _state = [];
+  private readonly List<(string Path, BoundModel Model, ExpressionSyntax? Value, ISymbol Symbol, IrType Type)> _state = [];
 
   /// <summary>The globals in source order, each with its initializer in the source.</summary>
   private readonly List<(IrGlobal Global, string Path, ExpressionSyntax? Value)> _initialized = [];
@@ -33,7 +33,7 @@ internal sealed partial class Lowering {
   private readonly HashSet<ISymbol> _writtenArrays = new(SymbolEqualityComparer.Default);
 
   /// <summary>The field whose initializer is being lowered.</summary>
-  private IFieldSymbol? _initializing;
+  private ISymbol? _initializing;
 
   /// <summary>Whether the initializers are being lowered, not the functions behind them.</summary>
   private bool _isInitializing;
@@ -65,7 +65,7 @@ internal sealed partial class Lowering {
         when semantics.GetSymbolInfo(call).Symbol is IMethodSymbol { ContainingType: { Name: "Array" or "Buffer", ContainingNamespace.Name: "System" } } method:
         var position = list.Arguments.IndexOf(argument);
         return method.Name switch {
-          "Fill" or "Clear" or "CopyTo" => position == 0,
+          "Fill" or "Clear" or "CopyTo" or "Reverse" => position == 0,
           "Copy" or "BlockCopy" => position == (method.Parameters.Length == 3 ? 1 : 2),
           _ => false
         };
@@ -83,7 +83,7 @@ internal sealed partial class Lowering {
     if (!field.Modifiers.Any(SyntaxKind.ReadOnlyKeyword))
       return true;
 
-    if (variable.Initializer?.Value is not { } initializer)
+    if (variable.Initializer?.Value is not { } initializer || this._givenByConstructors.Contains(symbol))
       return true;
 
     // Rows are arrays of their own, which no list of constants holds.
@@ -93,7 +93,7 @@ internal sealed partial class Lowering {
     if (symbol.Type is not IArrayTypeSymbol)
       return !model.GetConstantValue(initializer).HasValue;
 
-    return this._writtenArrays.Contains(symbol) || (this._handedOnTables.Contains(symbol) && !this.IsExported(symbol)) || IsComputed(model, initializer);
+    return this._writtenArrays.Contains(symbol) || this._handedOnTables.Contains(symbol) || IsComputed(model, initializer);
   }
 
   /// <summary>Whether the initializer of an array is anything but a list of constants the copy of a UTF-8 literal, or bytes decoded from a constant text.</summary>
@@ -105,32 +105,46 @@ internal sealed partial class Lowering {
     return elements is null || !elements.All(element => semantics.GetConstantValue(element).HasValue);
   }
 
-  /// <summary>Whether code outside the module can name a field.</summary>
-  private bool IsExported(IFieldSymbol symbol)
-    => (!this._qualified.ContainsKey(symbol) || IsVisible(symbol.ContainingType)) && symbol.DeclaredAccessibility is Accessibility.Public or Accessibility.Protected or Accessibility.ProtectedOrInternal;
+  /// <summary>Whether code outside the module can name a field or a property.</summary>
+  private bool IsExported(ISymbol symbol)
+    => (!this._qualified.ContainsKey(symbol) || this.IsShown(symbol.ContainingType)) && symbol.DeclaredAccessibility is Accessibility.Public or Accessibility.Protected or Accessibility.ProtectedOrInternal;
 
   /// <summary>
-  /// Takes note of a field that holds state. A public one is refused: JavaScript code that imports a
-  /// module cannot assign what it exports, and the field made private would no longer be what the
-  /// class shows. A struct is not state yet.
+  /// Takes note of a field or an automatic property that holds state. A public one that may be written is
+  /// refused: JavaScript code that imports a module cannot assign what it exports, and the field made private
+  /// would no longer be what the class shows. A public array nothing replaces is shown by a function
+  /// (<see cref="Show"/>), and a struct nothing replaces is a constant (<see cref="StructConstant"/>); any other is not state yet.
   /// </summary>
-  private void State(FieldDeclarationSyntax field, VariableDeclaratorSyntax variable, IFieldSymbol symbol, IrType type, bool owned = false) {
-    var readOnly = field.Modifiers.Any(SyntaxKind.ReadOnlyKeyword);
-    if (!owned && this.IsExported(symbol) && (!readOnly || type.IsArray))
-      throw new UnsupportedException(variable, $"a public mutable static field {symbol.Name}");
+  private void State(SyntaxNode node, ExpressionSyntax? value, ISymbol symbol, IrType type, bool readOnly, bool owned) {
+    var isShown = !owned && this.IsExported(symbol);
+    if (isShown && !readOnly)
+      throw new UnsupportedException(node, $"a public mutable static field {symbol.Name}");
 
-    if ((type.Element ?? type).IsStruct)
-      throw new UnsupportedException(variable, $"a static field of the type {type}");
+    if (type.IsStruct && readOnly && value is not null && !this._givenByConstructors.Contains(symbol) && IsPlain(type)) {
+      this.StructConstant(symbol, value, type);
+      return;
+    }
 
-    if (type.IsArray && variable.Initializer is null)
-      throw new UnsupportedException(variable, $"an array field without an initializer, {symbol.Name}");
+    // A global of the IR holds one object or a collection of them, no array of them.
+    if ((type.Element ?? type).IsStruct || type.IsArray && this.IsObjectOfSource(type.Element!))
+      throw new UnsupportedException(node, $"a static field of the type {type}");
+
+    var isGiven = value is not null || this._firstValues.ContainsKey(symbol);
+    if (type.IsArray && !isGiven)
+      throw new UnsupportedException(node, $"an array field without an initializer, {symbol.Name}");
 
     // A string field without an initializer holds null, which no string of the IR is.
-    if (type.IsString && variable.Initializer is null)
-      throw new UnsupportedException(variable, $"a string field without an initializer, {symbol.Name}");
+    if (type.IsString && !isGiven)
+      throw new UnsupportedException(node, $"a string field without an initializer, {symbol.Name}");
+
+    if (!isGiven)
+      this.RefuseDefault(type, node);
+
+    if (isShown && (type.IsArray || symbol is IPropertySymbol))
+      this.Show(symbol);
 
     this._stateFields.Add(symbol);
-    this._state.Add((path, model, variable, symbol, type));
+    this._state.Add((path, model, value, symbol, type));
   }
 
   /// <summary>Lowers the initializers of the fields that hold state, in source order: each may read the ones before it.</summary>
@@ -144,17 +158,23 @@ internal sealed partial class Lowering {
   }
 
   /// <summary>Lowers the initializer of one field that holds state and adds its global.</summary>
-  private void Global((string Path, BoundModel Model, VariableDeclaratorSyntax Variable, IFieldSymbol Symbol, IrType Type) field) {
-    var (file, semantics, variable, symbol, type) = field;
+  private void Global((string Path, BoundModel Model, ExpressionSyntax? Value, ISymbol Symbol, IrType Type) field) {
+    var (file, semantics, value, symbol, type) = field;
     path = file;
     model = semantics;
     this._initializing = symbol;
+    if (this._firstValues.TryGetValue(symbol, out var first))
+      (path, model, value) = (first.Path, first.Model, first.Assignment.Right);
+
     try {
       // A static field of a class is named after its class, so that two classes may each have one of a name.
-      var name = this._staticOwners.TryGetValue(symbol, out var owner) ? $"{owner.Name}.{symbol.Name}" : this.BaseName(symbol);
-      var global = new IrGlobal(name, type, variable.Initializer is { } initializer ? this.Initial(initializer.Value, type, name) : null);
+      var name = this._staticOwners.TryGetValue(symbol, out var owner) ? $"{owner.Name}.{symbol.Name}" : this._shown.GetValueOrDefault(symbol) ?? this.BaseName(symbol);
+      var global = new IrGlobal(name, type, value is null ? null : this.Initial(value, type, name));
+      if (first.Assignment is not null && global.Initializer is { } initial && IrTree.Nodes(initial).Any(node => node is IrGlobalRef))
+        throw new UnsupportedException(value!, $"a value of the field {symbol.Name} that reads a static field");
+
       this._globals[symbol] = global;
-      this._initialized.Add((global, file, variable.Initializer?.Value));
+      this._initialized.Add((global, path, value));
     } catch (UnsupportedException unsupported) {
       this.Report(unsupported);
     }
@@ -162,12 +182,14 @@ internal sealed partial class Lowering {
 
   /// <summary>
   /// Refuses an initializer that calls a method that reads or writes a static field, directly or
-  /// through the methods it calls: what it saw would depend on the order of initialisation.
+  /// through the methods it calls - of a virtual call every override of it - or hands to one that runs
+  /// them: what it saw would depend on the order of initialisation.
   /// </summary>
   private void CheckInitializers(string name, IReadOnlyList<IrFunction> functions) {
     var impure = IrVerifier.Impure(new IrModule(name, functions));
+    var selects = functions.Any(function => RunsValue(function) || CallsSlot(function));
     foreach (var (global, file, value) in this._initialized) {
-      if (global.Initializer is null || IrTree.Nodes(global.Initializer).OfType<IrCall>().FirstOrDefault(call => impure.Contains(call.Function)) is not { } call)
+      if (global.Initializer is null || IrTree.Nodes(global.Initializer).OfType<IrCall>().FirstOrDefault(call => impure.Contains(call.Function) || selects && this.MayTouch(impure, functions, call)) is not { } call)
         continue;
 
       path = file;
@@ -176,6 +198,20 @@ internal sealed partial class Lowering {
         : $"an initializer that calls {call.Function}, which reads or writes a static field"));
     }
   }
+
+  /// <summary>Whether a call may read or write a static field; a function value that is only kept is harmless.</summary>
+  private bool MayTouch(HashSet<string> impure, IReadOnlyList<IrFunction> functions, IrCall call) {
+    var block = new IrBlock([new IrExprStmt(call)]);
+    return this.Reached(functions, block, this.Reached(functions, block).Any(RunsValue)).Any(function => impure.Contains(function.Name));
+  }
+
+  /// <summary>Whether a function runs a function value: it calls one, or hands one to an operation on a sequence.</summary>
+  private static bool RunsValue(IrFunction function)
+    => IrTree.Nodes(function.Body).Any(node => node is IrInvoke || node is IrSequence sequence && sequence.Arguments.Any(argument => argument.Type.Signature is not null));
+
+  /// <summary>Whether a function calls a method that the object selects, the <c>Dispose</c> of a resource among them.</summary>
+  private static bool CallsSlot(IrFunction function)
+    => IrTree.Nodes(function.Body).Any(node => node is IrMethodCall { Kind: IrMethodCallKind.Virtual or IrMethodCallKind.Interface }) || Disposed(function.Body).Any();
 
   /// <summary>
   /// The global a name or a member access reads, <c>field</c> or <c>Class.field</c>, or

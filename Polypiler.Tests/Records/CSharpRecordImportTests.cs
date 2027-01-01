@@ -104,26 +104,17 @@ public sealed class CSharpRecordImportTests {
   /// <summary>Test design 10: what the construct table refuses, by name and with nothing written.</summary>
   [TestCase("public struct S { public int X; public int Get() => ++X; }", "the method Get of a struct, which writes the struct")]
   [TestCase("public struct S { public int X { get => 1; set { } } }", "the property X of a struct")]
-  [TestCase("public struct S { public int X = 1; public S() { } }", "a field initializer of a struct")]
-  [TestCase("public struct S { public int X; public S(int x) { X = x * 2; } }", "a constructor with logic beyond giving each field a parameter or a constant")]
-  [TestCase("public struct S { public int X; public S(int x) { X = x; X = x; } }", "a constructor that assigns the field X twice")]
-  [TestCase("public struct S { public int X; public int Y; public S(int x) { X = x; Y = 0; } public S(long x) { X = 0; } }", "a constructor that does not assign every field")]
-  [TestCase("public struct S { public int X; public S(int x) : this() { X = x; } }", "a constructor that calls another and does more")]
   [TestCase("public struct S { public int X; static S() { } }", "a static constructor")]
   [TestCase("public struct S { public int X; public S(ref int x) { X = x; } }", "a constructor parameter with a modifier")]
-  [TestCase("public struct S { public int X; public S(int x) { int y = x; X = y; } }", "a constructor with logic beyond giving each field a parameter or a constant")]
-  [TestCase("public struct S { public static int operator +(S value) => 0; }", "an operator of a struct")]
-  [TestCase("public struct S { public static int operator +(S a, S b) => 0; public static int operator checked +(S a, S b) => 1; }", "an operator of a struct")]
-  [TestCase("public struct S { public static implicit operator int(S value) => 0; }", "an operator of a struct")]
+  [TestCase("public struct S { public static int operator +(S a, S b) => 0; public static int operator checked +(S a, S b) => 1; }", "a checked operator of a struct")]
   [TestCase("public struct S { public static extern S operator +(S left, S right); }", "an operator of a struct without a body")]
   [TestCase("public struct S { public static S operator +(S left, S right) { decimal ignored = 0m; return left; } }", "decimal")]
   [TestCase("public struct S { public static int X; }", "a public mutable static field X")]
   [TestCase("public struct S { public struct T { } }", "a type nested in a struct")]
   [TestCase("public struct S { public int X; public event System.Action E; }", "a EventFieldDeclaration of a struct")]
-  [TestCase("public ref struct S { public int X; }", "ref struct")]
   [TestCase("public partial struct S { public int X; }", "a partial struct")]
   [TestCase("public struct S<T> { public int X; }", "a generic struct")]
-  [TestCase("public struct S : System.IComparable { public int X; public int CompareTo(object o) => 0; }", "a struct that implements an interface")]
+  [TestCase("public struct S : System.IComparable { public int X; public int CompareTo(object o) => 0; }", "the interface IComparable, which the file does not declare")]
   [TestCase("[System.Serializable] public struct S { public int X; }",
     "the attribute System.Serializable")]
   [TestCase("public record struct S(in int X);", "a positional parameter with a modifier or an attribute")]
@@ -134,11 +125,9 @@ public sealed class CSharpRecordImportTests {
     => Assert.That(Refusal(declaration + " public static class C { public static int F() => 0; }").Message, Is.EqualTo($"'{what}' is not supported yet"));
 
   /// <summary>A struct that is refused is named once, at its declaration, whatever creates it (#2983).</summary>
-  [TestCase("public ref struct R { public int A; public R(int a) { A = a; } }", "ref struct")]
-  [TestCase("public struct R { public int A; public R(int a) { A = a + 1; } }", "a constructor with logic beyond giving each field a parameter or a constant")]
-  [TestCase("public struct R { public int A; public R(int a) { this = default; A = a; } }", "a constructor with logic beyond giving each field a parameter or a constant")]
-  [TestCase("public readonly record struct R(int A) { public static readonly R Zero = new(0); }", "a static field of the type R")]
-  [TestCase("public struct R { public int A; public R(int a) { a = 1; A = a; } }", "a constructor with logic beyond giving each field a parameter or a constant")]
+  [TestCase("public ref struct R : System.IDisposable { public int A; public R(int a) { A = a; } public void Dispose() { } }", "a ref struct that implements an interface")]
+  [TestCase("public struct R { public int A; public R(int a) { this = default; A = a; } }", "this assigned as a whole")]
+  [TestCase("public readonly record struct R(int A) { internal static R Zero = new(0); }", "a static field of the type R")]
   public void CreationOfARefusedStruct_ReportsTheStructAlone(string declaration, string what) {
     foreach (var body in new[] { "{ var r = new R(x); return 0; }", "{ R r = new(x); return 0; }", "{ G(new R(x)); return 0; }" }) {
       var result = CSharpFrontend.Import("Snippet.cs", declaration + " public static class C { private static void G(R r) { } public static int F(int x) " + body + " }");
@@ -150,8 +139,8 @@ public sealed class CSharpRecordImportTests {
   /// <summary>What is refused in the arguments of such a creation is reported beside the struct.</summary>
   [Test]
   public void CreationOfARefusedStruct_ReportsItsArguments() {
-    var result = CSharpFrontend.Import("Snippet.cs", "public ref struct R { public int A; public R(int a) { A = a; } } public static class C { public static int F(int x) { var r = new R((int)(decimal)x); return 0; } }");
-    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Is.EqualTo(new[] { "'ref struct' is not supported yet", "'decimal' is not supported yet" }));
+    var result = CSharpFrontend.Import("Snippet.cs", "public partial struct R { public int A; public R(int a) { A = a; } } public static class C { public static int F(int x) { var r = new R((int)(decimal)x); return 0; } }");
+    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Is.EqualTo(new[] { "'a partial struct' is not supported yet", "'decimal' is not supported yet" }));
   }
 
   [TestCase("public static int F() => (new S(20) + new S(22)).Value;", 42)]
@@ -177,8 +166,7 @@ public sealed class CSharpRecordImportTests {
     Assert.That(IrInterpreter.Call(module, "F", []), Is.EqualTo(49));
   }
 
-  [TestCase("public static S? F(S? left, S? right) => left + right;", "a lifted user-defined addition")]
-  [TestCase("public static S F(S left, S right) { left += right; return left; }", "compound assignment with a user-defined addition")]
+  [TestCase("public static S? F(S? left, S? right) => left + right;", "a lifted operator of a struct")]
   public void UnsupportedAddition_IsRefusedAtTheUse(string method, string construct) {
     var diagnostic = Refusal(Addition + " public static class C { " + method + " }");
     Assert.That(diagnostic.Code, Is.EqualTo(CSharpFrontend.Unsupported));
@@ -206,18 +194,15 @@ public sealed class CSharpRecordImportTests {
   }
 
   /// <summary>Test design 10: the uses of a struct the construct table refuses.</summary>
-  [TestCase("public static Vec F(Vec v) => v with { X = 1 };", "a with expression", "Vec")]
   [TestCase("public static void F(Vec v) { v.ToString(); }", "ValueType.ToString", "Vec")]
   [TestCase("public static void F(R r) { r.ToString(); }", "R.ToString", "R")]
   [TestCase("public static int F(Vec v) => v.GetHashCode();", "ValueType.GetHashCode", "Vec")]
   [TestCase("public static int F(R r) => r.GetHashCode();", "R.GetHashCode", "R")]
   [TestCase("public static bool F(R r) => r.Equals((object)r);", "R.Equals", "R")]
   [TestCase("public static bool F(Vec v) => v.Equals(v);", "ValueType.Equals", "Vec")]
-  [TestCase("public static double F(ref Vec v) => v.X;", "ref", "Vec")]
-  [TestCase("public static double F(in Vec v) => v.X;", "in", "Vec")]
-  [TestCase("public static double F(Vec v) => v.X++;", "a step of a field whose value is used", "Vec")]
+  [TestCase("public static double F(Vec v) => v.X + v.X++;", "a step of a field whose value is used", "Vec")]
   [TestCase("public static Vec F() => new Vec { X = 1, Y = { } };", "a nested object initializer", "Vec")]
-  [TestCase("private static readonly Vec Origin = new Vec(); public static double F() => Origin.X;", "a static field of the type Vec", "Vec")]
+  [TestCase("private static Vec Origin = new Vec(); public static double F() => Origin.X;", "a static field of the type Vec", "Vec")]
   [TestCase("public static double F() => new B().D.Length;", "the default value of B, which has a field of an array type", "B")]
   [TestCase("public static int F() => new B[1].Length;", "the default value of B, which has a field of an array type", "B")]
   [TestCase("public static int F() => new B { }.D.Length;", "an object initializer that leaves an array field without a value", "B")]
@@ -243,13 +228,11 @@ public sealed class CSharpRecordImportTests {
     Assert.That(refusal.Message, Does.StartWith("CS0019"));
   }
 
-  /// <summary>A file of two structs of one name, or of nothing but structs, is refused.</summary>
+  /// <summary>A file of two structs of one name is refused.</summary>
   [Test]
-  public void File_OfTwoStructsOfOneNameOrWithoutAClass_IsRefused() {
-    Assert.That(Refusal("public struct S { public int X; } public static class C { public struct S { public int Y; } public static int F() => 0; }").Message,
+  public void File_OfTwoStructsOfOneName_IsRefused()
+    => Assert.That(Refusal("public struct S { public int X; } public static class C { public struct S { public int Y; } public static int F() => 0; }").Message,
       Is.EqualTo("'a second struct named S' is not supported yet"));
-    Assert.That(Refusal("public struct S { public int X; }").Message, Is.EqualTo("'a file that is not exactly one static class' is not supported yet"));
-  }
 
   /// <summary>Test design 3: a field of every type a field can have; equality of a record struct is IrStructEquals, negated for !=.</summary>
   [Test]

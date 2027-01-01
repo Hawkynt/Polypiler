@@ -83,6 +83,44 @@ which has no schema for it.
 ## Module format and backends
 
 A stream type is written as its kind, its element type and its capabilities; a module without streams is
-unchanged. Every backend refuses a function that uses a stream, naming it: none has a target form yet
-(C# `Stream`, Rust `Read`/`Write`, a callback pair in C, a file handle in Perl), which the backends' runtime
-mapping adds.
+unchanged.
+
+The C# backend writes a byte stream, `stream<u8, …>` of any capabilities, as `System.IO.Stream` on every
+profile (#2745): `StreamRead` is `Stream.Read`, `StreamWrite` `Stream.Write`, `StreamSeek` a store of
+`Position`, `StreamPos` and `StreamLen` `Position` and `Length` as `ulong`, `StreamFlush` and `StreamClose`
+`Flush` and `Close`, `StreamRestrict` the stream itself. `StreamReadExact` is a helper that loops over
+short reads and throws `InvalidOperationException` when the data ends first. A view is a span where the
+profile has spans and an `ArraySegment<byte>` where it has none, with helpers for the segment forms. The
+streams it reaches are the host's: `HostStreamOpen(path)` opens a file for reading as a
+`stream<u8, rsl>`, `HostStreamCreate(path)` creates or truncates one for writing as a `stream<u8, w>`
+([ADR 0010](../adr/0010-ir-host-layer.md)). It still refuses a stream of another element type and
+`StreamOver`, which no frontend makes yet, naming the function.
+
+The Go backend writes a byte stream as the interface of `io` its capabilities name, `io.Reader`, `io.Writer`,
+`io.ReadSeeker`, and each operation as a helper (#4594,
+[Go backend](../architecture/GO-BACKEND.md#streams)); it refuses the same two. Every other backend refuses a
+function that uses a stream, naming it: none has a target form yet (Rust `Read`/`Write`, a callback pair in
+C, a file handle in Perl), which the backends' runtime mapping adds.
+
+## Streams of a C# source
+
+The C# frontend does not use the type: only the C# and the Go backend have a form for it, and a codec has to run in
+every target. A source that names `Stream`, or does more with a `MemoryStream` than collect output in it
+([collections](collections.md)), is imported with both as classes of the module (#3950): one array of
+bytes, a length and a position, declared in C# in `Streams/StreamClasses.cs` and lowered like any class of
+the source, without a virtual member. The members are
+
+- `new MemoryStream()`, `(int capacity)`, `(byte[])`, `(byte[], bool writable)`: an array is the stream's
+  own, which does not grow;
+- `ReadByte`, `Read` and `ReadExactly` of a span and of a part of an array, `ReadAtLeast`, `WriteByte`,
+  `Write` of a span and of a part of an array;
+- `Position`, `Length`, `Seek`, `SetLength`, `CopyTo`, `WriteTo`, `ToArray`, `CanRead`, `CanSeek`,
+  `CanWrite`; `Flush`, `Close`, `Dispose` and the end of a `using`, which are nothing.
+
+The module holds those its source uses, and always `MemoryStream()`, `Write` of a span, `Position` and
+`ToArray`, with which a caller makes a stream, fills it and takes its bytes. A capacity is checked and not
+kept: many targets tell constructors apart by their number of parameters. The caveat `cs-memory-stream` says that every stream
+is one in memory, that a closed one goes on working, and that `NotSupportedException` stands for .NET's
+`IOException` (a seek in front of the beginning, a stream too long). A source that uses anything else - a
+class derived from `Stream`, an asynchronous member, a `BinaryReader`, a file - is refused with
+`System.IO.Stream`.

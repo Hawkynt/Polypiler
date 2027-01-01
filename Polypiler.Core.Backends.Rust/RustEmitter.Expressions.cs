@@ -93,6 +93,14 @@ public static partial class RustEmitter {
 
     private static bool IsBitwise(string op) => op is "<<" or ">>" or "&" or "^" or "|";
 
+    /// <summary>Whether a value is a constant with every bit of an integer type's width set: -1 of a signed type, the largest value of an unsigned one.</summary>
+    private static bool AllOnes(IrExpr value, IrType type) {
+      if (value is not IrConst constant || type.Bits == 0)
+        return false;
+      var mask = type.Bits == 64 ? ulong.MaxValue : (1UL << type.Bits) - 1;
+      return ((ulong)constant.Value & mask) == mask;
+    }
+
     private static bool IsLogical(string op) => op is "&&" or "||";
 
     private static bool IsComparison(string op) => RustPrinter.Precedence(op) == 5;
@@ -114,6 +122,7 @@ public static partial class RustEmitter {
       IrIntrinsic operation when RegexOperations.IsRegex(operation.Op) => this.RegexTest(operation),
       IrLocalRef reference when this._shared.Contains(reference.Local) => this.SharedRead(reference.Local),
       IrLocalRef { Type.IsBigInt: true } reference => this.BigValue(reference),
+      IrLocalRef { Type: { IsOptional: true, Underlying.IsBigInt: true } } reference => new RsMethodCall(new RsPath(this._locals[reference.Local]), "clone", []) { Type = reference.Type },
       IrBigConst constant => this.BigLiteral(constant.Value),
       IrLocalRef { Type.IsFunction: true } reference when this._nested.ContainsKey(reference.Local) => this.FunctionValue(reference),
       IrLocalRef reference when IsBuffer(reference.Type) => this.BufferValue(reference),
@@ -327,6 +336,15 @@ public static partial class RustEmitter {
           return (left.Value != 0) == (binary.Op == IrBinaryOp.Equal) ? this.Expression(binary.Right) : this.Not(binary.Right);
       }
 
+      // A mask with every bit of the operand's width set is the other operand (clippy's identity_op): OpCodes.ToQWord's
+      // x & 0xFFFFFFFFFFFFFFFFn once x is a u64.
+      if (binary.Op == IrBinaryOp.And && operandType.IsInteger && !operandType.IsEnum) {
+        if (AllOnes(binary.Right, operandType))
+          return this.Expression(binary.Left);
+        if (AllOnes(binary.Left, operandType))
+          return this.Expression(binary.Right);
+      }
+
       // The bitwise operators of an enum work on its integer; equality is the newtype's own.
       if (operandType.IsEnum && binary.Op is IrBinaryOp.And or IrBinaryOp.Or or IrBinaryOp.Xor)
         return this.Wrapped(type, this.Binary(this.Inner(binary.Left), binary.Op switch { IrBinaryOp.And => "&", IrBinaryOp.Or => "|", _ => "^" }, this.Inner(binary.Right), operandType.EnumType!.Underlying));
@@ -444,7 +462,7 @@ public static partial class RustEmitter {
         return this.Binary(lazy);
 
       // A choice in the second branch is an else if (clippy's collapsible_else_if); a branch that leaves is a statement of its block.
-      static RsBlock Branch(RsExpression value) => value is RsReturn or RsBreak or RsContinue || value is RsCall { Callee: RsPath { Name: "ply_unhandled" } }
+      static RsBlock Branch(RsExpression value) => value is RsReturn or RsBreak or RsContinue || value is RsCall { Callee: RsPath { Name: "ply_unhandled" or "ply_uncaught" or "ply_thrown" } }
         ? new RsBlock([new RsExpressionStatement(value)], null) : new RsBlock([], value);
       var otherwise = this.Expression(choice.WhenFalse);
       return new RsIf(this.Expression(choice.Condition), Branch(this.Expression(choice.WhenTrue)),

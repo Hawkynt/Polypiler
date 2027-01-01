@@ -9,10 +9,10 @@ namespace Polypiler.Core.Backends.Go.Passes;
 /// <summary>
 /// The part of O0005 the Go backend runs over every function (#3113): a condition that is a constant
 /// truth value - what a frontend gives for a test the types decide, <c>if (!this.buffer)</c> of a buffer that is
-/// always there - is not tested, and what it switches off is left out. It runs in front of the
+/// always there - is not tested, and what it switches off is left out, as is what stands behind a throw or a jump. It runs in front of the
 /// legalization and once more in front of the writer, whose analyses see only what is left: Go refuses a variable nothing reads.
 /// </summary>
-public static class GoDecidedConditions {
+public static partial class GoDecidedConditions {
 
   /// <summary>The module without the conditions that are constants.</summary>
   /// <param name="module">The module.</param>
@@ -47,11 +47,15 @@ public static class GoDecidedConditions {
 
   /// <summary>Whether a block never runs to its end.</summary>
   private static bool Leaves(IReadOnlyList<IrStmt> statements) => statements.Count > 0 && statements[^1] switch {
-    IrReturn or IrThrow or IrRethrow or IrBreak or IrContinue => true,
+    IrReturn or IrYieldBreak or IrThrow or IrRethrow or IrBreak or IrContinue => true,
     IrBlock block => Leaves(block.Statements),
     IrIf { Else: { } otherwise } conditional => Leaves(conditional.Then.Statements) && Leaves(otherwise.Statements),
     _ => false
   };
+
+  /// <summary>Whether a statement yields a value of the iterator around it.</summary>
+  private static bool Yields(IrStmt statement)
+    => statement is IrYield or IrYieldBreak or IrYieldFrom || (statement is IrBlock block ? block.Statements : IrTree.Blocks(statement).SelectMany(inner => inner.Statements)).Any(Yields);
 
   /// <summary>One function, or the initializer of a global.</summary>
   /// <param name="parameters">The parameters of the function.</param>
@@ -73,6 +77,7 @@ public static class GoDecidedConditions {
     private static IEnumerable<IrLocal> Declared(IrStmt statement) => statement switch {
       IrDeclare declaration => [declaration.Local],
       IrForEachCollection loop => new[] { loop.Element, loop.Value }.OfType<IrLocal>(),
+      IrForEachSequence loop => [loop.Element],
       IrTry attempt => attempt.Catches.Select(clause => clause.Local).OfType<IrLocal>(),
       _ => []
     };
@@ -80,11 +85,12 @@ public static class GoDecidedConditions {
     /// <summary>A block without the conditions that are constants; the block itself where it has none.</summary>
     public IrBlock Block(IrBlock block) {
       var output = new List<IrStmt>();
-      foreach (var statement in block.Statements) {
-        var kept = this.Statement(statement, out var decided);
+      for (var at = 0; at < block.Statements.Count; ++at) {
+        var kept = this.Statement(block.Statements[at], out var decided);
         output.AddRange(kept);
-        // What stands behind a branch that always leaves was reachable by the text of the source alone.
-        if (decided && Leaves(kept))
+        // What stands behind a branch that always leaves was reachable by the text of the source alone, what stands
+        // behind any other end not even so, and go vet reports it (#4562). A yield there still makes its function an iterator.
+        if (Leaves(kept) && (decided || !block.Statements.Skip(at + 1).Any(Yields)))
           break;
       }
 
@@ -140,16 +146,21 @@ public static class GoDecidedConditions {
     }
 
     /// <summary>What an operator on constants is, its operands decided already; <see langword="null"/> where it has to be computed.</summary>
-    private static IrExpr? Decided(IrExpr expression) => expression switch {
+    public static IrExpr? Decided(IrExpr expression) => expression switch {
       IrUnary { Op: IrUnaryOp.LogicalNot, Operand: IrConst operand } => operand with { Value = operand.Value == 0 ? 1 : 0 },
       // 1 == 0 of an argument that is always 1.
       IrBinary { Op: >= IrBinaryOp.Equal and <= IrBinaryOp.GreaterOrEqual, Left: IrConst, Right: IrConst } => O0001ConstantFolding.Fold(expression),
+      // k === null of an argument that is always null (#4124).
+      IrIsNull { Value: IrNull } or IrReferenceEquals { Left: IrNull, Right: IrNull } or IrIntrinsic { Op: IrIntrinsicOp.StrEquals, Arguments: [IrNull, IrNull] } => new IrConst(IrType.Bool, 1),
       IrConditional { Condition: IrConst condition } choice => condition.Value != 0 ? choice.WhenTrue : choice.WhenFalse,
       // true && x and false || x are x, false && x and true || x the constant.
       IrBinary { Op: IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr, Left: IrConst left } logical => (left.Value != 0) == (logical.Op == IrBinaryOp.LogicalAnd) ? logical.Right : left,
       IrBinary { Op: IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr, Right: IrConst right } logical when (right.Value != 0) == (logical.Op == IrBinaryOp.LogicalAnd) => logical.Left,
       // x && false and x || true still run an x that does something.
       IrBinary { Op: IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr, Right: IrConst right } logical when IrPurity.IsPure(logical.Left) => right,
+      IrBinary { Op: IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr } logical => Answered(logical),
+      IrIntrinsic { Op: IrIntrinsicOp.StrEquals, Arguments: [var text, IrStrConst { Value: var other }] } => Compared(text, other),
+      IrIntrinsic { Op: IrIntrinsicOp.StrEquals, Arguments: [IrStrConst { Value: var other }, var text] } => Compared(text, other),
       _ => null
     };
 

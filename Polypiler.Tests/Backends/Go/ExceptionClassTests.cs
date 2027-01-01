@@ -43,7 +43,7 @@ public sealed class ExceptionClassTests {
   [Test]
   public void AClassWithAField_StoresItBehindTheMessage() {
     var text = Text(Coded, "public static void F(int k) { throw new Coded(\"a\", k); }");
-    Assert.That(text, Does.Contain("type Coded struct {\n\tmessage string\n\tCode    int32\n}").And.Contain("\tcoded := &Coded{}\n\tcoded.message = m\n\tcoded.Code = c\n\treturn coded\n"));
+    Assert.That(text, Does.Contain("type Coded struct {\n\tmessage string\n\tCode    int32\n}").And.Contain("\treturn &Coded{message: m, Code: c}\n"));
   }
 
   // .NET words the message of an exception made without one: Exception with the class of the object, any other class of the library with its own text.
@@ -147,7 +147,7 @@ public sealed class ExceptionClassTests {
     => Assert.That(Text(Named, "public static string F(Named n) => n.Message;"), Does.Contain("return n.Error()\n"));
 
   [TestCase(Coded, "public static int F(int k) { try { return G(k); } catch (Coded e) when (e.Message == (k > 1 ? \"a\" : \"b\")) { return 2; } }", "PLY2160", "needs statements", TestName = "Go exception class: a filter that needs statements")]
-  [TestCase(Coded, "public static int F(int k) { try { return G(k); } catch (Coded e) when (e.Code > 3) { return 2; } }", "PLY2160", "exception filter", TestName = "Go exception class: a filter that reads a field")]
+  [TestCase(Coded, "public static void Set(Coded e) { e.Code = 1; } public static int F(int k) { try { return G(k); } catch (Coded e) when (e.Code > 3) { return 2; } }", "PLY2160", "exception filter", TestName = "Go exception class: a filter that reads a field a method writes")]
   [TestCase("public class A : System.Exception { } public sealed class B : A { } ", "public static void F() { throw new B(); }", "PLY2151", "the message of an object made without one", TestName = "Go exception class: a message only the object knows")]
   [TestCase("public sealed class A : System.Exception { public A(string m) : base(m, new System.Exception(\"b\")) { } } ", "public static void F() { throw new A(\"a\"); }", "PLY2151", "an inner exception that is computed", TestName = "Go exception class: an inner exception that is computed")]
   [TestCase(Plain, "public static bool F(Plain p) => p.InnerException == null;", "PLY2151", "InnerException of an exception", TestName = "Go exception class: the inner exception read")]

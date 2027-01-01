@@ -53,8 +53,30 @@ Feature: Go backend: handlers of exceptions
       | go1.18  |
       | go1.27  |
 
+  Scenario Outline: An index checked to be an int panics where .NET throws
+    Given the C# indexes checked to be an int
+    When they are translated to Go for "<profile>"
+    Then every call gives what .NET gives
+    And the package contains "a[at]"
+    And the package contains "a[len(a)-1]"
+
+    Examples:
+      | profile |
+      | go1.18  |
+      | go1.27  |
+
+  Scenario: A module that tells an overflow from an index outside keeps the check
+    Given the C# source "public static class S { public static int F(int[] a, long k) { try { return a[checked((int)k)]; } catch (System.OverflowException) { return -1; } } }"
+    When it is translated to Go for "go1.27"
+    Then the package contains "a[plyConvInt64ToInt32(k)]"
+
   Scenario: A filter that tests another exception is refused
     Given the C# source "public static class S { public static int F(System.Exception o, int k) { try { return 1 / k; } catch (System.Exception) when (o is System.FormatException) { return 2; } } }"
+    When it is checked for Go
+    Then it is refused with "PLY2160"
+
+  Scenario: A filter that reads a field a method writes is refused
+    Given the C# source "public class Coded : System.Exception { public int Code; public Coded(int c) { this.Code = c; } } public static class S { public static void Set(Coded e) { e.Code = 1; } public static int F(int k) { try { if (k > 3) throw new Coded(k); return k; } catch (Coded e) when (e.Code > 5) { return 2; } } }"
     When it is checked for Go
     Then it is refused with "PLY2160"
 

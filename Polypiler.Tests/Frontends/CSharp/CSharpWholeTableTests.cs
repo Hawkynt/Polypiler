@@ -69,6 +69,7 @@ public sealed class CSharpWholeTableTests {
   [TestCase("return MemoryMarshal.Read<int>(T);")]
   [TestCase("byte[] a = [.. T]; return Sum(a) + T[n];")]
   [TestCase("var a = new List<byte>(); a.AddRange(T); return a.Count + a[n];")]
+  [TestCase("return new List<byte>(T)[n];")]
   [TestCase("ArgumentNullException.ThrowIfNull(T); return T[n] + nameof(T).Length;")]
   [TestCase("var s = 0; foreach (var x in T) s += x; return s + T.Length + T[^1] + n;")]
   public void ReadOnlyUse_LeavesTheTableAConstant(string body) {
@@ -89,7 +90,6 @@ public sealed class CSharpWholeTableTests {
   [TestCase("return T.Count(x => x > n);")]
   [TestCase("return T.Contains((byte)n) ? 1 : 0;")]
   [TestCase("return Array.IndexOf(T, (byte)n);")]
-  [TestCase("return new List<byte>(T)[n];")]
   [TestCase("Span<byte> t = T; return t[n];")]
   [TestCase("var t = T.AsSpan(n); return t[0];")]
   [TestCase("return Pass(T) + Sum(T) + T.ToArray()[n] + T[n] + T.Length;")]
@@ -168,12 +168,6 @@ public sealed class CSharpWholeTableTests {
   }
 
   /// <summary>Test design 7: what stays refused, by name.</summary>
-  [TestCase("public static readonly int[] T = [1]; private static int G(int[] v) => v[0]; public static int F() => G(T);", "the static readonly array 'T' used as a value")]
-  [TestCase("public static readonly int[] T = [1]; public static int F() { Span<int> t = T; return t[0]; }", "the static readonly array 'T' used as a value")]
-  [TestCase("public static readonly int[] T = [1]; public static int F() => T.AsSpan()[0];", "a write to the static readonly array 'T'")]
-  [TestCase("public static readonly int[] T = [1]; public static int F() => T.Count(x => x > 0);", "the static readonly array 'T' used as a value")]
-  [TestCase("public static readonly byte[] T = [1, 2]; public static void F(byte[] a) { a.CopyTo(T.AsSpan()); }", "a write to the static readonly array 'T'")]
-  [TestCase("public static readonly byte[] T = [1, 2]; public static void F(short x) { BinaryPrimitives.WriteInt16LittleEndian(T, x); }", "BinaryPrimitives.WriteInt16LittleEndian on the static readonly array 'T'")]
   [TestCase("private static readonly int[][] Rows = [T]; private static readonly int[] T = [1]; public static int F() => 1;", "an initializer that reads the field T, which is not initialised before it")]
   public void WhatIsLeftOut_IsRefusedByName(string members, string what) {
     var result = CSharpFrontend.Import("Snippet.cs", Source(members));

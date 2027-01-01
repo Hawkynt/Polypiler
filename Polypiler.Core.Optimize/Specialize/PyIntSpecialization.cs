@@ -26,6 +26,8 @@ namespace Polypiler.Core.Optimize.Specialize;
 /// low bits of their operands (the lemma of demanded-bits narrowing). A right shift, a division, a
 /// remainder and a call inside the mask are not low-bit closed: what they compute stays exact, or is
 /// computed in a fixed width only where its own range proves that exact.</item>
+/// <item>A conversion that wraps to an integer of at most 64 bits is a mask too: its operand is computed
+/// modulo 2^32 or 2^64 where it is one of those operations (#3326).</item>
 /// </list>
 /// Everything else stays arbitrary precision, so nothing is ever truncated (PRD §6.2). The pass is
 /// required: it runs at every optimization level unless <c>--disable-opt O0062</c> switches it off.
@@ -138,8 +140,8 @@ public static class PyIntSpecialization {
     /// <summary>
     /// The variables written otherwise than by a declaration or an assignment of the function - a binding
     /// expression, the element or value of a loop over a collection or a sequence, an assignment in a
-    /// lambda that captures them, a reference or a variable bound to one (ADR 0013) - whose writes no range of
-    /// <see cref="Definitions"/> follows: each may hold any value.
+    /// lambda that captures them, a reference or a variable bound to one (ADR 0013), a statement of a block value (#4394) - whose
+    /// writes no range of <see cref="Definitions"/> follows: each may hold any value.
     /// </summary>
     private readonly HashSet<IrLocal> _opaque = Opaque(function);
 
@@ -160,6 +162,8 @@ public static class PyIntSpecialization {
       }).ToHashSet();
       // A reference, and a variable one is bound to, keeps its type: the binding needs the type of the reference.
       pinned.UnionWith(this._bound);
+      // The statements of a block value are not rewritten, so what they name keeps its type (#4394).
+      pinned.UnionWith(IrBlockValues.Named(function.Body));
       foreach (var local in function.Locals.Where(local => local.Type.IsBigInt && !pinned.Contains(local))) {
         var range = this._ranges.GetValueOrDefault(local, Range.Unbounded);
         if (TypeFor(range) is { } type) {
@@ -238,6 +242,7 @@ public static class PyIntSpecialization {
     private static HashSet<IrLocal> Opaque(IrFunction function) {
       var opaque = IrPassSupport.Nodes(function.Body).OfType<IrBind>().Select(bind => bind.Local).ToHashSet();
       opaque.UnionWith(IrReferences.Bound(function));
+      opaque.UnionWith(IrBlockValues.Named(function.Body));
       foreach (var statement in IrPassSupport.Statements(function.Body))
         if (statement is IrForEachCollection collection)
           opaque.UnionWith(new[] { collection.Element, collection.Value }.OfType<IrLocal>());
@@ -402,6 +407,10 @@ public static class PyIntSpecialization {
           when this.RangeOf(conversion.Operand) is var range && TypeFor(range) is { } from
             && (conversion.Contract == IrConversion.Wrap || range.Within(Range.Of(conversion.Type))):
           return Converted(conversion.Type, this.Lower(conversion.Operand, from));
+        case IrConvert { Operand: { Type.IsBigInt: true } cut, Type: { IsInteger: true, Bits: <= 64 }, Contract: IrConversion.Wrap } conversion when IsLowBitClosed(cut):
+          var width = conversion.Type.Bits <= 32 ? IrType.U32 : IrType.U64;
+          this.Report($"applied: a conversion to {conversion.Type} -> {width} [wrap] [proof: range-facts]");
+          return Converted(conversion.Type, this.Low(cut, width));
         case IrConvert { Operand.Type.IsBigInt: true, Type.IsFloat: true } conversion when TypeFor(this.RangeOf(conversion.Operand)) is { } from:
           return new IrConvert(conversion.Type, this.Lower(conversion.Operand, from));
         default:
@@ -519,6 +528,14 @@ public static class PyIntSpecialization {
 
       return TypeFor(this.RangeOf(expression)) is { } exact ? Converted(type, this.Lower(expression, exact)) : Converted(type, this.Rewrite(expression));
     }
+
+    /// <summary>Whether the low bits of an operation depend only on the low bits of its operands, so that <see cref="Low"/> computes it in a fixed width.</summary>
+    private static bool IsLowBitClosed(IrExpr expression) => expression switch {
+      IrUnary => true,
+      IrBinary { Op: IrBinaryOp.ShiftLeft, Right: IrConst { Value: >= 0 } } => true,
+      IrBinary binary => binary.Op is IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply or IrBinaryOp.And or IrBinaryOp.Or or IrBinaryOp.Xor,
+      _ => false
+    };
 
     /// <summary>The operator of the arbitrary-precision type that is not low-bit closed: a right shift, a division or a remainder.</summary>
     private static string Symbol(IrBinaryOp op) => op switch {

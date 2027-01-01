@@ -150,6 +150,7 @@ public sealed class CppHeldReceiverTests {
   [TestCase(Places, 728394655)]
   [TestCase(Ways, 756)]
   [TestCase(Getter, 81)]
+  [Category("Slow")]
   public void AMethod_RunsOnItsObjectToTheEnd(string source, int expected) {
     var module = Import(source);
     var function = module.Functions.Single(candidate => candidate.IsPublic && candidate.Parameters.Count == 0 && candidate.Name.Split('.')[^1] is "run" or "Run" && !candidate.Name.Contains("Holder", StringComparison.Ordinal)).Name;
@@ -163,10 +164,11 @@ public sealed class CppHeldReceiverTests {
 
   /// <summary>Test design 1 to 5: the copy that keeps the object, which no run without a sanitizer is sure to miss.</summary>
   [TestCase(Places, "ply_nonnull(std::shared_ptr<Tree>(this->tree))->drop(")]
-  [TestCase(Places, "ply_nonnull(std::shared_ptr<Tree>(ply_at(list, 0)))->clear(list)")]
+  // list[0] of a list of objects is read in range or as null since #3372; the receiver is still held.
+  [TestCase(Places, "ply_nonnull(std::shared_ptr<Tree>(!list.empty() ? list[0] : nullptr))->clear(list)")]
   [TestCase(Places, "ply_nonnull(std::shared_ptr<Tree>(ply_g_root))->retire()")]
-  [TestCase(Places, "ply_nonnull(std::shared_ptr<Tree>((*tree)))->during(")]
-  [TestCase(Places, "ply_nonnull_fn(std::function<double()>(ply_nonnull(bell)->ring))()")]
+  [TestCase(Places, "ply_nonnull(std::shared_ptr<Tree>(*tree))->during(")]
+  [TestCase(Places, "ply_nonnull_fn(std::function<double()>(bell->ring))()")]
   [TestCase(Ways, "->leaf))->fall(")]
   [TestCase(Ways, "ply_nonnull(std::shared_ptr<State>(this->state))->next(")]
   [TestCase(Getter, "ply_nonnull(std::shared_ptr<Part>(this->")]
@@ -175,14 +177,14 @@ public sealed class CppHeldReceiverTests {
   /// <summary>Test design 6: no copy is made that nobody could see.</summary>
   [TestCase("ply_nonnull(this->tree)->look()")]
   [TestCase("ply_nonnull(this->fixed)->drop(")]
-  [TestCase("ply_nonnull(own)->drop(")]
+  [TestCase("own->drop(")]
   [TestCase("this->look()")]
   [TestCase("->count)()")]
   public void AnObject_IsCalledThroughItsPlaceWhereNothingReplacesIt(string call)
     => Assert.That(Source(Import(Kept)), Does.Contain(call).And.Not.Contain("ply_nonnull(std::shared_ptr").And.Not.Contain("ply_nonnull_fn(std::function"));
 
   /// <summary>Test design 8: the null reference is still found, before the method runs.</summary>
-  [Test]
+  [Test, Category("Slow")]
   public void AHeldObject_IsStillTestedForNull() {
     var module = Import(Getter.Replace("shelf.First = new Part(8, shelf); ", "", StringComparison.Ordinal));
     CompileAndRunAllStandards(module, """

@@ -80,6 +80,7 @@ use supported syntax or helpers; they do not receive calls to APIs their framewo
 | The record of a structural shape ([records](../reference/records.md), #1588) | a `public sealed class` with a public field per key, made by `new`; every profile |
 | A closed tagged union `union<…>` ([unions](../reference/unions.md), #1596) | a struct beside the class named after its members (`Int32OrString`): a `byte` field `Tag`, a field `Value<i>` per member, a private constructor, a factory `Of<i>(v)` and an accessor `As<i>()` per member that throws `InvalidCastException` on another member; the tag `(int)u.Tag`, a tested payload `u.Value<i>`; `operator ==`, `!=`, `Equals(object)` and `GetHashCode()` (the tag) where the module compares the union, an object member by identity; `readonly struct` from C# 7.2, a plain struct before; every profile. `==` of a union with a struct member is refused (`PLY1052`) |
 | The dynamic type `variant` ([variants](../reference/variants.md)) | `object`: `null` for `Empty`, `System.DBNull.Value` for `Null`, a currency the `decimal` of its amount, a date the nested `VariantDate` of its days, an object reference itself, a decimal, a sequence, a map, a function, a big integer, `undefined` and an object that is none the nested `VariantBox` of tag and payload (#1583, read by `VariantTagWide`, `VariantObject` and `VariantBoxed`), the payload boxed as its own type; arrays `object[]`; the tag by `VariantTag`, the type of the box; a payload by the unboxing cast, through `VariantPayload` where the frontend has not tested the tag; every profile |
+| The XML of the IR, `xml.document` and `xml.node` ([XML](../reference/xml.md)) | the nested `XmlTree` and its `Node`, a parse by `System.Xml` copied into a tree that never changes, the bytes of a text written and read back by the code pages of the six charsets; from .NET Framework 4.6 on, the older profiles refusing the operations (#2746) |
 
 The detailed per-family forms are in [records](../reference/records.md),
 [classes](../reference/classes.md), [optional values](../reference/optional-values.md),
@@ -154,7 +155,9 @@ are mapped by their type, never by their message. A read or write of a closed fi
 (#2720) is in `HostFile` too: `IsDirectory` is `Directory.Exists`, `Modified` the time of the last write
 in nanoseconds since 1970 (`NotFound` where nothing is there), `Rename` `File.Move` or `Directory.Move`
 after the checks POSIX's `rename` makes, removing a file or an empty directory it replaces, and
-`WorkingDirectory()` `Directory.GetCurrentDirectory()`.
+`WorkingDirectory()` `Directory.GetCurrentDirectory()`. `StreamOpen(path)` and `StreamCreate(path)` (#2745) open
+the same `FileStream` as `Open` for reading or writing and hand it back as a `System.IO.Stream`, the type
+of every IR byte stream ([streams](../reference/streams.md)).
 A digest (#2993) is `System.Security.Cryptography.IncrementalHash`: `HostDigestNew` is
 `IncrementalHash.CreateHash` of the `HashAlgorithmName`, `HostDigestFinish` `GetHashAndReset()`, and
 `HostDigestUpdate` the nested `HostDigest.Update`, which throws `IndexOutOfRangeException` for a range

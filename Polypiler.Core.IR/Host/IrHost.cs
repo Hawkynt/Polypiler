@@ -162,6 +162,21 @@ public enum IrHostOp {
   WorkingDirectory,
 
   /// <summary>
+  /// Opens the file its one string operand names for reading as a stream of bytes (#2745, ADR 0010): a
+  /// <see cref="IrHostFiles.ReadStreamType"/>, <c>stream&lt;u8, rsl&gt;</c>, whose position is set and read
+  /// and whose length is the file's; a position past the end reads nothing. It raises
+  /// <see cref="IrExceptionClass.IoError"/> where <see cref="Open"/> to read would.
+  /// </summary>
+  StreamOpen,
+
+  /// <summary>
+  /// Creates the file its one string operand names, or empties it, as a stream of bytes written in order
+  /// (#2745): a <see cref="IrHostFiles.WriteStreamType"/>, <c>stream&lt;u8, w&gt;</c>. It raises
+  /// <see cref="IrExceptionClass.IoError"/> where <see cref="Open"/> to write would.
+  /// </summary>
+  StreamCreate,
+
+  /// <summary>
   /// A new digest (#2993) of the algorithm its one string operand names, a constant of
   /// <see cref="IrHostDigests.Algorithms"/>: an object of <see cref="IrHostDigests.DigestType"/> that has
   /// hashed nothing yet.
@@ -232,6 +247,8 @@ public static class IrHostOperations {
     IrHostOp.DigestNew => IrHostDigests.DigestType,
     IrHostOp.WallClock or IrHostOp.LocalOffset or IrHostOp.MonotonicClock or IrHostOp.Modified => IrType.I64,
     IrHostOp.Open or IrHostOp.Input => IrHostFiles.TextFileType,
+    IrHostOp.StreamOpen => IrHostFiles.ReadStreamType,
+    IrHostOp.StreamCreate => IrHostFiles.WriteStreamType,
     _ => IrType.Void
   };
 
@@ -244,10 +261,10 @@ public static class IrHostOperations {
 
   /// <summary>Whether an operation is one of the files (#1760), which a target without a file system cannot express.</summary>
   /// <param name="op">The operation.</param>
-  /// <returns><see langword="true"/> for the open, read, write, close, test and removal of a file, for standard input, which is read as one, for the operations on directories, and for the status, the renaming and the working directory (#2720).</returns>
+  /// <returns><see langword="true"/> for the open, read, write, close, test and removal of a file, for standard input, which is read as one, for the operations on directories, for the status, the renaming and the working directory (#2720), and for a file opened or created as a stream (#2745).</returns>
   public static bool IsFile(IrHostOp op) => op is IrHostOp.Open or IrHostOp.Read or IrHostOp.ReadLine or IrHostOp.WriteFile or IrHostOp.Close
     or IrHostOp.Exists or IrHostOp.Remove or IrHostOp.Input or IrHostOp.MakeDirectory or IrHostOp.RemoveDirectory or IrHostOp.List or IrHostOp.Size
-    || IsFileStatus(op);
+    or IrHostOp.StreamOpen or IrHostOp.StreamCreate || IsFileStatus(op);
 
   /// <summary>Whether an operation is one of the status of a path (#2720), which a host may have files without: the test of a directory, the time of the last change, the renaming and the working directory.</summary>
   /// <param name="op">The operation.</param>

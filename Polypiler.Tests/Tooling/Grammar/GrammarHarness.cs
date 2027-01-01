@@ -7,6 +7,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Polypiler.Core.Syntax;
 using Polypiler.Core.Syntax.Generator;
+using Polypiler.Prototype.Testing;
 using GrammarProfile = Polypiler.Core.Syntax.Generator.GrammarProfile;
 
 namespace Polypiler.Tests.Tooling.Grammar;
@@ -140,8 +141,8 @@ internal static class GrammarHarness {
     }
 
     var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
-      .Select(path => MetadataReference.CreateFromFile(path)).Cast<MetadataReference>().ToList();
-    references.Add(MetadataReference.CreateFromFile(typeof(ParserBase<,>).Assembly.Location));
+      .Select(RuntimeReferences.Of).ToList();
+    references.Add(RuntimeReferences.Of(typeof(ParserBase<,>).Assembly.Location));
     var compilation = CSharpCompilation.Create("Grammars" + Guid.NewGuid().ToString("N"), trees, references,
       new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
     using var image = new MemoryStream();

@@ -243,10 +243,10 @@ internal sealed class MemoryTests {
     return string.Join("\n", result.Diagnostics.Select(diagnostic => diagnostic.ToString()));
   }
 
-  /// <summary>Test design 14 for the memory types: members the table does not list, a field of a record, a static field, a memory of char.</summary>
+  /// <summary>Test design 14 for the memory types: members the table does not list, a field of a generic record, a static field, a memory of char.</summary>
   [TestCase("public static class P { public static int F(byte[] a, byte[] b) { a.AsMemory().CopyTo(b.AsMemory()); return 0; } }", "Memory.CopyTo")]
   [TestCase("public static class P { public static bool F(byte[] a) => a.AsMemory().Equals(a.AsMemory()); }", "Memory.Equals")]
-  [TestCase("public sealed record R(ReadOnlyMemory<byte> M); public static class P { public static int F(byte[] a) => new R(a).M.Length; }", "in a record")]
+  [TestCase("public sealed record R<T>(ReadOnlyMemory<byte> M, T V); public static class P { public static int F(byte[] a) => new R<int>(a, 1).M.Length; }", "in a record")]
   [TestCase("public sealed class C { public static Memory<byte> M; } public static class P { public static int F() => C.M.Length; }", "a static field of the type System.Memory<byte>")]
   [TestCase("public static class P { public static int F(Memory<char> m) => m.Length; }", "System.Memory<char>")]
   [TestCase("public static class P { public static int F(Memory<bool> m) => m.Length; }", "System.Memory<bool>")]
@@ -363,6 +363,15 @@ internal sealed class MemoryTests {
     var script = $"export class H {{ /** @param {{uint8[]}} d @param {{uint16[]}} w */ constructor(d, w) {{ {body} }} }}";
     var refused = string.Join("\n", JavaScriptFrontend.Import("h.mjs", script).Diagnostics);
     Assert.That(refused, Does.Contain("PLY1105").And.Contain(named));
+  }
+
+  /// <summary>A field that a view and the typed array it views reach is the memory of a view, the whole array a view of all of it (#2839).</summary>
+  [Test]
+  public void FieldOfAViewAndItsArray_IsMemory() {
+    var module = JavaScriptFrontend.Import("h.mjs", "export class H { /** @param {uint8[]} d */ constructor(d) { let v = d.subarray(1); v = d; this.v = v; } }").Module;
+    Assert.That(module, Is.Not.Null);
+    Assert.That(Verified(module!), Is.Empty);
+    Assert.That(module!.Types.OfType<IrClassType>().Single().Fields.Select(field => field.Type), Is.All.EqualTo(_memory));
   }
 
   /// <summary>A for…of over a Float32Array yields its elements as the doubles JavaScript reads.</summary>

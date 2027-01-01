@@ -31,7 +31,7 @@ internal sealed partial class KotlinLowerer {
   private IrType? JavaIoTypeNamed(KTypeRef type) => type.Arguments.Count > 0 ? null : type.Name switch {
     "java.io.File" => this.JavaFileType(type),
     "File" when this.ImportsJavaIo("File") => this.JavaFileType(type),
-    _ => null
+    _ => this.JavaStreamTypeNamed(type)
   };
 
   /// <summary>The class of the files: the normalised path.</summary>
@@ -64,7 +64,7 @@ internal sealed partial class KotlinLowerer {
     if (arguments.Count == 1) {
       var path = this.Value(this.Expression(arguments[0], IrType.String));
       if (!path.Type.IsString)
-        throw Refuse(KotlinFrontend.Function, arguments[0], $"File of a {Spelled(path.Type)}, which is no String, is outside the imported subset");
+        throw Refuse(KotlinFrontend.Function, arguments[0], $"File of {this.An(path)}, which is no String, is outside the imported subset");
 
       return this.NewJavaFile(new IrCall(this.FileNormalized(), IrType.String, [path]), call);
     }
@@ -79,7 +79,7 @@ internal sealed partial class KotlinLowerer {
     var optional = IrType.Optional(IrType.String);
     var type = parent.Type.IsOptional ? parent.Type.Underlying! : parent.Type;
     if (!type.IsString && !this.IsJavaFile(type))
-      throw Refuse(KotlinFrontend.Function, at, $"the parent of File, a {Spelled(parent.Type)}, is outside the imported subset: it is a String or a File");
+      throw Refuse(KotlinFrontend.Function, at, $"the parent of File, {this.An(parent)}, is outside the imported subset: it is a String or a File");
 
     if (!parent.Type.IsOptional)
       return new IrSome(type.IsString ? parent : this.PathOf(parent));
@@ -190,7 +190,7 @@ internal sealed partial class KotlinLowerer {
       case ("renameTo", 1): {
         var target = this.Value(this.Expression(arguments[0], receiver.Type));
         if (!this.IsJavaFile(target.Type))
-          throw Refuse(KotlinFrontend.Function, arguments[0], $"renameTo of a {Spelled(target.Type)}, which is no File, is outside the imported subset");
+          throw Refuse(KotlinFrontend.Function, arguments[0], $"renameTo of {this.An(target)}, which is no File, is outside the imported subset");
 
         return new IrCall(this.FileRename(), IrType.Bool, [Path(), this.PathOf(target)]);
       }
@@ -203,10 +203,12 @@ internal sealed partial class KotlinLowerer {
       case ("writeBytes", 1): {
         var bytes = this.Value(this.Expression(arguments[0], IrType.Array(IrType.I8)));
         if (bytes.Type != IrType.Array(IrType.I8))
-          throw Refuse(KotlinFrontend.Function, arguments[0], $"writeBytes of a {Spelled(bytes.Type)}, which is no ByteArray, is outside the imported subset");
+          throw Refuse(KotlinFrontend.Function, arguments[0], $"writeBytes of {this.An(bytes)}, which is no ByteArray, is outside the imported subset");
 
         return new IrCall(this.FileWriteBytes(), IrType.Void, [Path(), bytes]);
       }
+      case ("inputStream" or "outputStream", 0):
+        return this.FileStreamCall(Path(), member.Name, call);
       case ("toString", 0):
         return Path();
       case ("hashCode", 0):
@@ -245,7 +247,7 @@ internal sealed partial class KotlinLowerer {
       "IOException" when call.Trailing is null && call.Arguments.Count <= 1 => call.Arguments is [var message]
         ? this.NewException(IrExceptionClass.IoError, this.Text(this.Expression(message, IrType.String), message))
         : new IrNew(IrType.Object(IrExceptionClass.IoError), IrExceptionClass.Constructor(IrExceptionClass.IoError, 0), []),
-      _ => this.JavaIoException(member.Name, call)
+      _ => this.NewJavaStream(member.Name, call) ?? this.JavaIoException(member.Name, call)
     };
   }
 
@@ -456,7 +458,7 @@ internal sealed partial class KotlinLowerer {
       if (index == 0) {
         var file = this.Value(this.Expression(targetArgument, receiver.Type));
         if (!this.IsJavaFile(file.Type))
-          throw Refuse(KotlinFrontend.Function, targetArgument, $"copyTo of a {Spelled(file.Type)}, which is no File, is outside the imported subset");
+          throw Refuse(KotlinFrontend.Function, targetArgument, $"copyTo of {this.An(file)}, which is no File, is outside the imported subset");
 
         target = this.Once(file, "target");
       } else if (index == 1) {
@@ -574,18 +576,22 @@ internal sealed partial class KotlinLowerer {
   }
 
   /// <summary><c>hashCode()</c> of a file on Unix: the path's <c>String.hashCode</c> xor 1234321.</summary>
-  private string FileHash() => this.Helper("java file hash", IrType.I32, [new IrLocal("path", IrType.String)], parameters => {
-    var path = Local(parameters[0]);
+  private string FileHash() => this.Helper("java file hash", IrType.I32, [new IrLocal("path", IrType.String)], parameters =>
+    [new IrReturn(Binary(IrBinaryOp.Xor, new IrCall(this.StringHash(), IrType.I32, [Local(parameters[0])]), Integer(1234321)))]);
+
+  /// <summary><c>String.hashCode()</c> as the JDK specifies it: <c>s[0]*31^(n-1) + … + s[n-1]</c> over the UTF-16 code units, wrapping at 32 bits; 0 for the empty string.</summary>
+  private string StringHash() => this.Helper("java string hash", IrType.I32, [new IrLocal("text", IrType.String)], parameters => {
+    var text = Local(parameters[0]);
     var hash = new IrLocal("hash", IrType.I32);
     var index = new IrLocal("index", IrType.I32);
     return [
       new IrDeclare(hash, Integer(0)),
       new IrDeclare(index, Integer(0)),
-      new IrWhile(Binary(IrBinaryOp.Less, Local(index), TextLength(path)), new IrBlock([
-        new IrAssign(hash, Binary(IrBinaryOp.Add, Binary(IrBinaryOp.Multiply, Local(hash), Integer(31)), CodeAt(path, Local(index)))),
+      new IrWhile(Binary(IrBinaryOp.Less, Local(index), TextLength(text)), new IrBlock([
+        new IrAssign(hash, Binary(IrBinaryOp.Add, Binary(IrBinaryOp.Multiply, Local(hash), Integer(31)), CodeAt(text, Local(index)))),
         Increment(index)
       ])),
-      new IrReturn(Binary(IrBinaryOp.Xor, Local(hash), Integer(1234321)))
+      new IrReturn(Local(hash))
     ];
   });
 

@@ -104,6 +104,13 @@ JavaScript (`JavaScriptAsyncApi`), refused with **PLY1102**:
 | `Completed` / `FromResult(v)` | left out (`None` as a value) / `v` |
 | `WhenAll` | `await asyncio.gather(…)`, a `list` |
 
+| IR | Go go1.18 … go1.27 |
+| --- | --- |
+| async function | `func f(…) T`, an ordinary function |
+| `IrAwait` | the call |
+| `Completed` / `FromResult(v)` | left out / `v` |
+| `WhenAll` | `[]T{f(…), g(…)}`, or one call after the other without results |
+
 - **C#.** `async`/`await` needs C# 5 and the builders of .NET Framework 4.5. net2.0 and net3.5 are
   refused: a task type of the class's own would be no API a .NET caller recognises. A function
   declared as a `ValueTask` is written as `Task` below netstandard2.1, and the header of the file
@@ -119,6 +126,11 @@ JavaScript (`JavaScriptAsyncApi`), refused with **PLY1102**:
   to its end before the next starts, so the first fault in time is the first in argument order, as
   `Task.WhenAll`'s. The acceptance tests run the C# fixture under CPython and compare every call with
   .NET.
+- **Go.** A Go function blocks, and its caller decides whether to run it in a goroutine; an async function
+  is therefore one without a task (#3725), and a fault is a panic. The calls of a `WhenAll` run in argument
+  order, as in .NET, and the first that faults panics. .NET evaluates the arguments of the later calls
+  though an earlier one has faulted, and throws what they throw: where that can happen, the arguments
+  stand in variables in front of the calls. An argument there that writes more than a local is **PLY2170**.
 - **JavaScript.** ECMAScript 5 has neither `Promise` nor a queue of jobs: a helper would have to
   schedule with `setTimeout`, a host API outside the profile, or synchronously, the order of .NET. No
   faithful form exists, so it is refused. `$async` (ECMA-262 §27.7.5, AsyncFunctionStart and Await)

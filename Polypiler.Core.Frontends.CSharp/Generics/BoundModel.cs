@@ -26,13 +26,18 @@ internal sealed class BoundModel {
 
   private readonly IReadOnlyDictionary<ITypeParameterSymbol, ITypeSymbol> _arguments;
 
+  /// <summary>The models of the trees of the compilation asked for so far, which keep what they have bound.</summary>
+  private readonly Dictionary<SyntaxTree, SemanticModel> _models;
+
   /// <summary>The model of a tree as the compiler bound it.</summary>
   /// <param name="inner">The semantic model.</param>
-  public BoundModel(SemanticModel inner) : this(inner, new Dictionary<ITypeParameterSymbol, ITypeSymbol>(SymbolEqualityComparer.Default)) { }
+  public BoundModel(SemanticModel inner) : this(inner, new Dictionary<ITypeParameterSymbol, ITypeSymbol>(SymbolEqualityComparer.Default), []) { }
 
-  private BoundModel(SemanticModel inner, IReadOnlyDictionary<ITypeParameterSymbol, ITypeSymbol> arguments) {
+  private BoundModel(SemanticModel inner, IReadOnlyDictionary<ITypeParameterSymbol, ITypeSymbol> arguments, Dictionary<SyntaxTree, SemanticModel> models) {
     this.Inner = inner;
     this._arguments = arguments;
+    this._models = models;
+    models[inner.SyntaxTree] = inner;
   }
 
   /// <summary>The semantic model as the compiler bound it, open types and all.</summary>
@@ -49,45 +54,104 @@ internal sealed class BoundModel {
     foreach (var (parameter, argument) in arguments)
       all[parameter] = argument;
 
-    return new(this.Inner, all);
+    return new(this.Inner, all, this._models);
   }
 
   /// <summary>The same instantiation in the model of another tree of the compilation.</summary>
   /// <param name="tree">The tree.</param>
   /// <returns>Its model with the type arguments of this one.</returns>
-  public BoundModel Of(SyntaxTree tree) => new(this.Compilation.GetSemanticModel(tree), this._arguments);
+  public BoundModel Of(SyntaxTree tree)
+    => tree == this.Inner.SyntaxTree ? this : new(this._models.GetValueOrDefault(tree) ?? this.Compilation.GetSemanticModel(tree), this._arguments, this._models);
+
+  /// <summary>The semantic model of the tree a node stands in: a class of several parts may have one in each file.</summary>
+  private SemanticModel For(SyntaxNode node) => this.Of(node.SyntaxTree).Inner;
+
+  /// <summary>
+  /// The symbol of a name or a predefined type written in an expression - <c>A</c> in <c>new A(…)</c>, <c>short</c> in a
+  /// cast - bound alone, or <see langword="null"/> for any other node (#3683). The compiler keeps no answer for such a
+  /// type and binds the whole statement or initializer again for each, which a big table of objects does not survive.
+  /// </summary>
+  private ISymbol? Written(SyntaxNode node) {
+    if (node is not (NameSyntax or PredefinedTypeSyntax))
+      return null;
+
+    // The last part of a qualified name means nothing without the others.
+    var whole = (TypeSyntax)node;
+    while (whole.Parent is QualifiedNameSyntax qualified && qualified.Right == whole || whole.Parent is AliasQualifiedNameSyntax aliased && aliased.Name == whole)
+      whole = (TypeSyntax)whole.Parent;
+
+    SyntaxNode type = whole;
+    while (type.Parent is QualifiedNameSyntax or GenericNameSyntax or TypeArgumentListSyntax or ArrayTypeSyntax or NullableTypeSyntax or TupleElementSyntax or TupleTypeSyntax)
+      type = type.Parent;
+
+    return type.Parent is ObjectCreationExpressionSyntax or ArrayCreationExpressionSyntax or DefaultExpressionSyntax or TypeOfExpressionSyntax or SizeOfExpressionSyntax
+        || type.Parent is CastExpressionSyntax cast && cast.Type == type
+      ? this.For(node).GetSpeculativeSymbolInfo(node.SpanStart, whole, SpeculativeBindingOption.BindAsTypeOrNamespace).Symbol
+      : null;
+  }
 
   public BoundType GetTypeInfo(SyntaxNode node) {
-    var info = ModelExtensions.GetTypeInfo(this.Inner, node);
+    if (this.Written(node) is ITypeSymbol written)
+      return new(this.Close(written), this.Close(written));
+
+    var info = ModelExtensions.GetTypeInfo(this.For(node), node);
     return new(this.Close(info.Type), this.Close(info.ConvertedType));
   }
 
-  public BoundSymbol GetSymbolInfo(SyntaxNode node) => new(this.Close(ModelExtensions.GetSymbolInfo(this.Inner, node).Symbol));
+  public BoundSymbol GetSymbolInfo(SyntaxNode node) {
+    var symbol = this.Close(this.Written(node) ?? ModelExtensions.GetSymbolInfo(this.For(node), node).Symbol);
+    return new(this.OfArgument(node, symbol) ?? symbol);
+  }
 
-  public Optional<object?> GetConstantValue(SyntaxNode node) => this.Inner.GetConstantValue(node);
+  /// <summary>
+  /// The member of the type argument that a member of an interface of the source means where it is reached through
+  /// a type parameter (#3479): a static one, <c>T.M</c>, of any argument, and one of a value whose argument is a
+  /// struct, which is neither boxed nor dispatched; <see langword="null"/> for anything else.
+  /// </summary>
+  private ISymbol? OfArgument(SyntaxNode node, ISymbol? symbol) {
+    if (this._arguments.Count == 0 || symbol is not { ContainingType: { TypeKind: TypeKind.Interface, DeclaringSyntaxReferences.IsEmpty: false } })
+      return null;
 
-  public INamedTypeSymbol? GetDeclaredSymbol(BaseTypeDeclarationSyntax node) => (INamedTypeSymbol?)this.Close(this.Inner.GetDeclaredSymbol(node));
+    var access = node switch {
+      InvocationExpressionSyntax invocation => invocation.Expression,
+      SimpleNameSyntax { Parent: MemberAccessExpressionSyntax parent } name when parent.Name == name => parent,
+      _ => node
+    };
+    if (access is not MemberAccessExpressionSyntax { Expression: var owner })
+      return null;
 
-  public IMethodSymbol? GetDeclaredSymbol(BaseMethodDeclarationSyntax node) => (IMethodSymbol?)this.Close(this.Inner.GetDeclaredSymbol(node));
+    var reached = symbol.IsStatic ? ModelExtensions.GetSymbolInfo(this.For(owner), owner).Symbol : ModelExtensions.GetTypeInfo(this.For(owner), owner).Type;
+    return reached is ITypeParameterSymbol parameter && this._arguments.TryGetValue(parameter, out var argument) && (symbol.IsStatic || argument.IsValueType)
+      ? argument.FindImplementationForInterfaceMember(symbol)
+      : null;
+  }
 
-  public IPropertySymbol? GetDeclaredSymbol(PropertyDeclarationSyntax node) => (IPropertySymbol?)this.Close(this.Inner.GetDeclaredSymbol(node));
+  public Optional<object?> GetConstantValue(SyntaxNode node) => this.For(node).GetConstantValue(node);
 
-  public ISymbol? GetDeclaredSymbol(VariableDeclaratorSyntax node) => this.Close(this.Inner.GetDeclaredSymbol(node));
+  public INamedTypeSymbol? GetDeclaredSymbol(BaseTypeDeclarationSyntax node) => (INamedTypeSymbol?)this.Close(this.For(node).GetDeclaredSymbol(node));
 
-  public ISymbol? GetDeclaredSymbol(SingleVariableDesignationSyntax node) => this.Close(this.Inner.GetDeclaredSymbol(node));
+  public IMethodSymbol? GetDeclaredSymbol(BaseMethodDeclarationSyntax node) => (IMethodSymbol?)this.Close(this.For(node).GetDeclaredSymbol(node));
 
-  public ILocalSymbol? GetDeclaredSymbol(ForEachStatementSyntax node) => this.Inner.GetDeclaredSymbol(node);
+  public IPropertySymbol? GetDeclaredSymbol(PropertyDeclarationSyntax node) => (IPropertySymbol?)this.Close(this.For(node).GetDeclaredSymbol(node));
 
-  public ILocalSymbol? GetDeclaredSymbol(CatchDeclarationSyntax node) => this.Inner.GetDeclaredSymbol(node);
+  public IPropertySymbol? GetDeclaredSymbol(IndexerDeclarationSyntax node) => (IPropertySymbol?)this.Close(this.For(node).GetDeclaredSymbol(node));
 
-  public INamedTypeSymbol? GetDeclaredSymbol(DelegateDeclarationSyntax node) => (INamedTypeSymbol?)this.Close(this.Inner.GetDeclaredSymbol(node));
+  public ISymbol? GetDeclaredSymbol(VariableDeclaratorSyntax node) => this.Close(this.For(node).GetDeclaredSymbol(node));
 
-  public IMethodSymbol? GetDeclaredSymbol(LocalFunctionStatementSyntax node) => (IMethodSymbol?)this.Close(this.Inner.GetDeclaredSymbol(node));
+  public ISymbol? GetDeclaredSymbol(SingleVariableDesignationSyntax node) => this.Close(this.For(node).GetDeclaredSymbol(node));
+
+  public ILocalSymbol? GetDeclaredSymbol(ForEachStatementSyntax node) => this.For(node).GetDeclaredSymbol(node);
+
+  public ILocalSymbol? GetDeclaredSymbol(CatchDeclarationSyntax node) => this.For(node).GetDeclaredSymbol(node);
+
+  public INamedTypeSymbol? GetDeclaredSymbol(DelegateDeclarationSyntax node) => (INamedTypeSymbol?)this.Close(this.For(node).GetDeclaredSymbol(node));
+
+  public IMethodSymbol? GetDeclaredSymbol(LocalFunctionStatementSyntax node) => (IMethodSymbol?)this.Close(this.For(node).GetDeclaredSymbol(node));
 
   /// <summary>Whether the compiler bound a type written in the source to a type parameter, which the instantiation replaces.</summary>
   /// <param name="node">The type as written, or an expression of it.</param>
   /// <returns><see langword="true"/> for a type parameter.</returns>
-  public bool IsTypeParameter(SyntaxNode node) => ModelExtensions.GetTypeInfo(this.Inner, node).Type is ITypeParameterSymbol;
+  public bool IsTypeParameter(SyntaxNode node) => ModelExtensions.GetTypeInfo(this.For(node), node).Type is ITypeParameterSymbol;
 
   /// <summary>A type with every type parameter replaced by its type argument.</summary>
   /// <param name="type">The type.</param>

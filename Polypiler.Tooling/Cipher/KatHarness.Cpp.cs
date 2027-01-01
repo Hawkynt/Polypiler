@@ -18,8 +18,8 @@ public sealed partial class KatHarness {
       return new(target.Name, KatStage.BuildFailed, build.TimedOut ? "the build timed out" : KatCpp.FirstError(build.StandardError + "\n" + build.StandardOutput), 0, []);
 
     var results = Path.Combine(folder, KatCpp.Results);
-    var run = runner.Run([Path.Combine(folder, KatCpp.Program), Path.Combine(folder, KatCpp.Vectors), results], TestTimeout);
-    var stop = run.TimedOut ? "the tests timed out" : KatCpp.Stop(run.ExitCode, run.StandardError);
+    var run = this.RunTests([Path.Combine(folder, KatCpp.Program), Path.Combine(folder, KatCpp.Vectors), results]);
+    var stop = run.TimedOut ? TimedOut(run) : KatCpp.Stop(run.ExitCode, run.StandardError);
     // The driver makes the file before its first test: without it the translation did not load.
     if (!File.Exists(results))
       return new(target.Name, KatStage.BuildFailed, stop ?? "the tests wrote no result", 0, []);

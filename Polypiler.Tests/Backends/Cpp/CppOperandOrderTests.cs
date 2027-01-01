@@ -196,7 +196,7 @@ public sealed class CppOperandOrderTests {
   [Test]
   public void AConditionalOperand_IsALambdaInPlace()
     => Assert.That(Written("return Above(5) && Weigh(Next(), Next()) > 0 ? 1 : 0;"),
-      Does.Contain("(above(5) && [&]() -> bool { std::int32_t ply_held1 = next(); return (weigh(ply_held1, next()) > 0); }())"));
+      Does.Contain("(above(5) && [&]() -> bool { std::int32_t ply_held1 = next(); return weigh(ply_held1, next()) > 0; }())"));
 
   /// <summary>Test design 8 and 9: an array is not copied, only the index it is read by is held.</summary>
   [Test]
@@ -208,7 +208,7 @@ public sealed class CppOperandOrderTests {
   /// <summary>Test design 13: the array of a view is held where nothing else keeps it, as a std::span of a temporary dangles.</summary>
   [Test]
   public void AViewOfANewArray_IsHeldWithTheArray()
-    => Assert.That(Written("return Seen(Counted().AsSpan(1), Next());"), Does.Match(@"std::vector<std::int32_t> held_1 = counted\(\);\n  std::span<const std::int32_t> held_2 = .*\(held_1, 1\)"));
+    => Assert.That(Written("return Seen(Counted().AsSpan(1), Next());"), Does.Match(@"std::array<std::int32_t, 3> held_1 = counted\(\);\n  std::span<const std::int32_t> held_2 = .*\(held_1, 1\)"));
 
   /// <summary>Test design 10: braces, whose elements C++ evaluates in order, only where the order matters.</summary>
   [Test]
@@ -219,7 +219,7 @@ public sealed class CppOperandOrderTests {
   /// <summary>Test design 12: the receiver is held in front of the arguments, tested, and only when one of them is held or replaces it.</summary>
   [Test]
   public void AReceiver_IsTestedBeforeItsArguments() {
-    Assert.That(Written("var c = new Counter(); return c.Inner.Weigh(Next(), Next());"), Does.Match(@"receiver_\d+ = ply_nonnull\(ply_nonnull\(c\)->inner\);\n  std::int32_t held_\d+ = next\(\);"));
+    Assert.That(Written("var c = new Counter(); return c.Inner.Weigh(Next(), Next());"), Does.Match(@"receiver_\d+ = ply_nonnull\(c->inner\);\n  std::int32_t held_\d+ = next\(\);"));
     Assert.That(Written("var c = new Counter(); return c.Weigh(1, Next());"), Does.Not.Contain("receiver_"));
   }
 

@@ -1,29 +1,71 @@
 # C# corpus: Hawkynt/PNGCrushCS
 
-Classes of `Hawkynt/PNGCrushCS` at `9d8117695e12457bf0c1158d1fc6ebccc53acc45`, translated from C# and held
+Classes of `Hawkynt/PNGCrushCS` at `9d8117695e12457bf0c1158d1fc6ebccc53acc45` and `Hawkynt/PNGCrushCS` at `796200bc722db6774477102c183015a259bf4d52`, translated from C# and held
 against the unmodified original compiled and run by `dotnet` on the same inputs (#2886): published values, which
 the original has to reproduce first, and generated ones. Written by
-`polypiler-tooling corpus csharp --repository Hawkynt/PNGCrushCS --targets csharp,rust,python,perl --report <file>` from
+`polypiler-tooling corpus csharp --repository Hawkynt/PNGCrushCS --targets csharp,rust,python,perl,go,cpp,jvm --report <file>` from
 `tooling/corpus/csharp.yaml`.
 
 ## Summary
 
 | Target | Entries | Translated | Built and run | Every case passes |
 | --- | ---: | ---: | ---: | ---: |
-| csharp | 8 | 8 | 8 | 8 |
-| rust | 8 | 8 | 7 | 7 |
-| python | 8 | 8 | 8 | 8 |
-| perl | 8 | 8 | 8 | 6 |
+| csharp | 47 | 47 | 47 | 47 |
+| rust | 47 | 25 | 25 | 25 |
+| python | 47 | 46 | 46 | 46 |
+| perl | 47 | 38 | 38 | 31 |
+| go | 47 | 47 | 47 | 47 |
+| cpp | 47 | 47 | 47 | 47 |
+| jvm | 47 | 47 | 47 | 47 |
 
 ## Entries
 
-| Entry | Class | Methods | Published / all cases | csharp | rust | python | perl |
-| --- | --- | --- | ---: | --- | --- | --- | --- |
-| `image.ccitt-fill-order` | `CcittFillOrder` | `Reverse` | 0 / 36 | 36 / 36 pass | 36 / 36 pass | 36 / 36 pass | 36 / 36 pass |
-| `image.frame-blend` | `FrameBlend` | `Average` | 0 / 36 | 36 / 36 pass | 36 / 36 pass | 36 / 36 pass | 36 / 36 pass |
-| `image.samcoupe-palette` | `SamCoupePalette` | `ToRgb`, `FromRgb`, `ToRgbTriplets` | 0 / 548 | 548 / 548 pass | 548 / 548 pass | 548 / 548 pass | 548 / 548 pass |
-| `image.channel-scaling` | `ChannelScaling` | `Expand2`, `Expand3`, `Expand4`, `Expand5`, `Expand6`, `Reduce16` | 0 / 384 | 384 / 384 pass | 384 / 384 pass | 384 / 384 pass | 384 / 384 pass |
-| `image.gray-ramp` | `IndexedPalette` | `GrayRamp` | 5 / 69 | 69 / 69 pass | 69 / 69 pass | 69 / 69 pass | 69 / 69 pass |
-| `image.superhires-layout` | `SuperHiresLayout` | `SpriteOffset`, `ColumnSpriteOffset` | 0 / 128 | 128 / 128 pass | 128 / 128 pass | 128 / 128 pass | 128 / 128 pass |
-| `image.wsq-marker` | `WsqMarker` | `ReadUInt16BE` | 3 / 67 | 67 / 67 pass | 67 / 67 pass | 67 / 67 pass | 63 / 67 pass; ReadUInt16BE(ffa0, 0): expected 65440, got 24217528365244416 |
-| `video.hap-snappy-encode` | `HapSnappyEncoder` | `Compress` | 1 / 37 | 37 / 37 pass | does not build: E0308: mismatched types | 37 / 37 pass | 6 / 37 pass; Compress(05e89340): expected 040c05e89340, got ! IndexOutOfRange: offset 0  |
+| Entry | Class | Methods | Published / all cases | csharp | rust | python | perl | go | cpp | jvm |
+| --- | --- | --- | ---: | --- | --- | --- | --- | --- | --- | --- |
+| `image.ccitt-fill-order` | `CcittFillOrder` | `Reverse` | 0 / 36 | 36 / 36 pass | 36 / 36 pass | 36 / 36 pass | 36 / 36 pass | 36 / 36 pass | 36 / 36 pass | 36 / 36 pass |
+| `image.frame-blend` | `FrameBlend` | `Average` | 0 / 36 | 36 / 36 pass | 36 / 36 pass | 36 / 36 pass | 36 / 36 pass | 36 / 36 pass | 36 / 36 pass | 36 / 36 pass |
+| `image.samcoupe-palette` | `SamCoupePalette` | `ToRgb`, `FromRgb`, `ToRgbTriplets` | 0 / 548 | 548 / 548 pass | 548 / 548 pass | 548 / 548 pass | 548 / 548 pass | 548 / 548 pass | 548 / 548 pass | 548 / 548 pass |
+| `image.channel-scaling` | `ChannelScaling` | `Expand2`, `Expand3`, `Expand4`, `Expand5`, `Expand6`, `Reduce16` | 0 / 384 | 384 / 384 pass | 384 / 384 pass | 384 / 384 pass | 384 / 384 pass | 384 / 384 pass | 384 / 384 pass | 384 / 384 pass |
+| `image.gray-ramp` | `IndexedPalette` | `GrayRamp` | 5 / 69 | 69 / 69 pass | 69 / 69 pass | 69 / 69 pass | 69 / 69 pass | 69 / 69 pass | 69 / 69 pass | 69 / 69 pass |
+| `image.superhires-layout` | `SuperHiresLayout` | `SpriteOffset`, `ColumnSpriteOffset` | 0 / 128 | 128 / 128 pass | 128 / 128 pass | 128 / 128 pass | 128 / 128 pass | 128 / 128 pass | 128 / 128 pass | 128 / 128 pass |
+| `image.wsq-marker` | `WsqMarker` | `ReadUInt16BE` | 3 / 67 | 67 / 67 pass | 67 / 67 pass | 67 / 67 pass | 63 / 67 pass; ReadUInt16BE(ffa0, 0): expected 65440, got 24136736257671168 | 67 / 67 pass | 67 / 67 pass | 67 / 67 pass |
+| `video.hap-snappy-encode` | `HapSnappyEncoder` | `Compress` | 1 / 37 | 37 / 37 pass | 37 / 37 pass | 37 / 37 pass | 6 / 37 pass; Compress(05e89340): expected 040c05e89340, got ! IndexOutOfRange: offset 0  | 37 / 37 pass | 37 / 37 pass | 37 / 37 pass |
+| `image.packbits` | `PackBits` | `Pack`, `Unpack` | 2 / 203 | 203 / 203 pass | 203 / 203 pass | 203 / 203 pass | 203 / 203 pass | 203 / 203 pass | 203 / 203 pass | 203 / 203 pass |
+| `image.lz4-block` | `Lz4Block` | `PackLiteralOnly`, `Unpack` | 3 / 204 | 204 / 204 pass | refused: PLY1550: 'reference to storage' cannot be expressed in Rust profile 'rust2024' (in function DecodeInto) | 204 / 204 pass | refused: PLY1751: operation 'reference to storage' cannot be emitted as Perl | 204 / 204 pass | 204 / 204 pass | 204 / 204 pass |
+| `image.pcx-rle` | `PcxRleCompressor` | `Compress`, `Decompress` | 3 / 205 | 205 / 205 pass | 205 / 205 pass | 205 / 205 pass | 205 / 205 pass | 205 / 205 pass | 205 / 205 pass | 205 / 205 pass |
+| `image.tiff-packbits` | `PackBitsCompressor` | `Compress`, `Decompress` | 2 / 203 | 203 / 203 pass | 203 / 203 pass | 203 / 203 pass | 203 / 203 pass | 203 / 203 pass | 203 / 203 pass | 203 / 203 pass |
+| `image.ilbm-byterun1` | `ByteRun1Compressor` | `Encode`, `Decode` | 2 / 203 | 203 / 203 pass | 203 / 203 pass | 203 / 203 pass | 203 / 203 pass | 203 / 203 pass | 203 / 203 pass | 203 / 203 pass |
+| `image.rla-rle` | `RlaRleCompressor` | `Compress`, `Decompress` | 2 / 203 | 203 / 203 pass | 203 / 203 pass | 203 / 203 pass | 203 / 203 pass | 203 / 203 pass | 203 / 203 pass | 203 / 203 pass |
+| `image.dr-halo-rle` | `DrHaloRleCompressor` | `CompressScanline`, `DecompressScanline` | 3 / 205 | 205 / 205 pass | 205 / 205 pass | 205 / 205 pass | 205 / 205 pass | 205 / 205 pass | 205 / 205 pass | 205 / 205 pass |
+| `image.wbmp-integer` | `WbmpMultiByteInt` | `Encode` | 6 / 70 | 70 / 70 pass | refused: PLY1550: 'reference to storage' cannot be expressed in Rust profile 'rust2024' (in function Decode) | refused: PLY1851: 'ref or out parameter of an exported function' cannot be expressed in Python profile 'py3.14' | refused: PLY1751: operation 'reference to storage' cannot be emitted as Perl | 70 / 70 pass | 70 / 70 pass | 70 / 70 pass |
+| `image.adam7` | `Adam7` | `XStart`, `YStart`, `XStep`, `YStep` | 8 / 264 | 264 / 264 pass | 264 / 264 pass | 264 / 264 pass | 264 / 264 pass | 264 / 264 pass | 264 / 264 pass | 264 / 264 pass |
+| `image.zx-spectrum` | `ZxSpectrumGraphics` | `LineOffset`, `Attribute` | 5 / 133 | 133 / 133 pass | refused: PLY1550: 'a view of Intrinsic' cannot be expressed in Rust profile 'rust2024' (in the function 'ChooseCell') | 133 / 133 pass | 133 / 133 pass | 133 / 133 pass | 133 / 133 pass | 133 / 133 pass |
+| `video.vqa-format80` | `VqaFormat80` | `CompressLiterals`, `DecompressRelative` | 3 / 127 | 127 / 127 pass | 127 / 127 pass | 127 / 127 pass | 127 / 127 pass | 127 / 127 pass | 127 / 127 pass | 127 / 127 pass |
+| `video.hap-snappy-decode` | `HapSnappyDecoder` | `Decompress` | 2 / 89 | 89 / 89 pass | refused: PLY1550: 'reference to storage' cannot be expressed in Rust profile 'rust2024' (in function Decompress) | 89 / 89 pass | refused: PLY1751: operation 'reference to storage' cannot be emitted as Perl | 89 / 89 pass | 89 / 89 pass | 89 / 89 pass |
+| `image.fun-painter-rle` | `FunPainterRle` | `ChooseEscape`, `Pack`, `Unpack` | 3 / 442 | 442 / 442 pass | refused: PLY1550: 'a view of Intrinsic' cannot be expressed in Rust profile 'rust2024' (in the function 'ChooseEscape') | 442 / 442 pass | 442 / 442 pass | 442 / 442 pass | 442 / 442 pass | 442 / 442 pass |
+| `image.public-painter-rle` | `PublicPainterCompressor` | `ChooseEscape`, `Compress`, `Decompress` | 2 / 441 | 441 / 441 pass | refused: PLY1550: 'a view of Intrinsic' cannot be expressed in Rust profile 'rust2024' (in the function 'ChooseEscape') | 441 / 441 pass | 441 / 441 pass | 441 / 441 pass | 441 / 441 pass | 441 / 441 pass |
+| `image.tga-rle` | `TgaRleCompressor` | `Compress`, `Decompress` | 2 / 570 | 570 / 570 pass | 570 / 570 pass | 570 / 570 pass | 570 / 570 pass | 570 / 570 pass | 570 / 570 pass | 570 / 570 pass |
+| `image.icns-rle` | adapter `IcnsPlanes` with `IcnsRleCompressor` | `Compress`, `Decompress` | 2 / 218 | 218 / 218 pass | refused: PLY1550: 'an array of u8[]' cannot be expressed in Rust profile 'rust2024' (in the function 'IcnsRleCompressor_Decompress') | 218 / 218 pass | 218 / 218 pass | 218 / 218 pass | 218 / 218 pass | 218 / 218 pass |
+| `image.jxl-bits` | adapter `JxlBits` with `JxlBitWriter` | `Fields`, `Numbers` | 1 / 209 | 209 / 209 pass | 209 / 209 pass | 209 / 209 pass | 209 / 209 pass | 209 / 209 pass | 209 / 209 pass | 209 / 209 pass |
+| `image.bmp-rle` | adapter `BmpRle` with `MicrosoftRle` | `Decode` | 5 / 149 | 149 / 149 pass | refused: PLY1550: 'reference to storage' cannot be expressed in Rust profile 'rust2024' (in function MicrosoftRle_Decode) | 149 / 149 pass | refused: PLY1751: operation 'reference to storage' cannot be emitted as Perl | 149 / 149 pass | 149 / 149 pass | 149 / 149 pass |
+| `image.msp-rle` | adapter `MspScanline` with `MspRleCompressor` | `Compress`, `Decompress` | 3 / 204 | 204 / 204 pass | refused: PLY1550: 'an array of the form ThrowExpression' cannot be expressed in Rust profile 'rust2024' (in the function 'MspRleCompressor_Decompress') | 204 / 204 pass | 204 / 204 pass | 204 / 204 pass | 204 / 204 pass | 204 / 204 pass |
+| `image.palm-rle` | adapter `PalmRows` with `PalmRleCompressor` | `Compress`, `Decompress` | 2 / 436 | 436 / 436 pass | 436 / 436 pass | 436 / 436 pass | 436 / 436 pass | 436 / 436 pass | 436 / 436 pass | 436 / 436 pass |
+| `image.crackart-rle` | adapter `CrackArtScreen` with `CrackArtCompressor` | `Compress`, `Decompress` | 2 / 203 | 203 / 203 pass | refused: PLY1550: 'a view of Intrinsic' cannot be expressed in Rust profile 'rust2024' (in the function 'CrackArtCompressor_Compress') | 203 / 203 pass | 203 / 203 pass | 203 / 203 pass | 203 / 203 pass | 203 / 203 pass |
+| `image.fli-byte-run` | adapter `FliByteRun` with `FliDeltaDecoder` | `Decode` | 1 / 145 | 145 / 145 pass | 145 / 145 pass | 145 / 145 pass | 145 / 145 pass | 145 / 145 pass | 145 / 145 pass | 145 / 145 pass |
+| `image.amiga-rgb-runs` | adapter `AmigaRuns` with `AmigaRgbRuns` | `Pack`, `Unpack` | 3 / 375 | 375 / 375 pass | 375 / 375 pass | 375 / 375 pass | 375 / 375 pass | 375 / 375 pass | 375 / 375 pass | 375 / 375 pass |
+| `codec.refpack-decompress` | adapter `RefPackStream` with `RefPack` | `Decompress` | 4 / 91 | 91 / 91 pass | refused: PLY1550: 'reference to storage' cannot be expressed in Rust profile 'rust2024' (in function RefPack_Decompress) | 91 / 91 pass | refused: PLY1751: operation 'reference to storage' cannot be emitted as Perl | 91 / 91 pass | 91 / 91 pass | 91 / 91 pass |
+| `checksum.basis-crc16` | `BasisCrc16` | `Compute` | 1 / 65 | 65 / 65 pass | 65 / 65 pass | 65 / 65 pass | 65 / 65 pass | 65 / 65 pass | 65 / 65 pass | 65 / 65 pass |
+| `checksum.mpeg2-crc32` | adapter `MpegCrc` with `MpegSystemsTools` | `Compute` | 1 / 37 | 37 / 37 pass | 37 / 37 pass | 37 / 37 pass | 37 / 37 pass | 37 / 37 pass | 37 / 37 pass | 37 / 37 pass |
+| `image.xbox-swizzle` | adapter `XboxTexture` with `XboxSwizzle` | `Swizzle`, `Unswizzle` | 2 / 866 | 866 / 866 pass | 866 / 866 pass | 866 / 866 pass | 866 / 866 pass | 866 / 866 pass | 866 / 866 pass | 866 / 866 pass |
+| `image.bc-blocks` | adapter `BcImages` with `Bc1Decoder`, `Bc2Decoder`, `Bc3Decoder`, `Bc4Decoder`, `Bc5Decoder` | `Bc1`, `Bc2`, `Bc3`, `Bc4`, `Bc5` | 3 / 543 | 543 / 543 pass | refused: PLY1550: 'reference to storage' cannot be expressed in Rust profile 'rust2024' (in function Bc1Decoder_DecodeBlock) | 543 / 543 pass | refused: PLY1751: operation 'reference to storage' cannot be emitted as Perl | 543 / 543 pass | 543 / 543 pass | 543 / 543 pass |
+| `image.bc6h` | adapter `Bc6Halves` with `Bc6HFloatDecoder` | `Decode` | 0 / 216 | 216 / 216 pass | refused: PLY1550: 'reference to storage' cannot be expressed in Rust profile 'rust2024' (in function Bc6HFloatDecoder_DecodeBlock) | 216 / 216 pass | refused: PLY1751: operation 'reference to storage' cannot be emitted as Perl | 216 / 216 pass | 216 / 216 pass | 216 / 216 pass |
+| `image.pvrtc` | adapter `PvrtcTexture` with `PvrtcDecoder` | `Decode4`, `Decode2`, `Size` | 2 / 466 | 466 / 466 pass | refused: PLY1550: 'a view of Intrinsic' cannot be expressed in Rust profile 'rust2024' (in the function 'PvrtcDecoder__Decode') | 466 / 466 pass | 242 / 466 pass; Decode4(3c47f290e96000fa4d151c5c30d7c04e… 32 bytes, 8, 8): expected 77ad90e5e5960aacf3a900c367c690e5… 256 bytes, got ! IndexOutOfRange: offset 0  | 466 / 466 pass | 466 / 466 pass | 466 / 466 pass |
+| `image.h264-transform` | adapter `H264Residual` with `H264Transform`, `H264ForwardTransform` | `Forward`, `Quantize`, `Inverse`, `Block`, `ChromaQp` | 5 / 357 | 357 / 357 pass | refused: PLY1550: 'a view of Intrinsic' cannot be expressed in Rust profile 'rust2024' (in the function 'H264Transform_DecodeBlock_readonly_span_i32_i32_bool_i32_readonly_span_u8_span_i32') | 357 / 357 pass | 82 / 357 pass; Forward(01000100010001000100010001000100… 34 bytes): expected 10000000000000000000000000000000… 64 bytes, got ! IndexOutOfRange: offset 2  | 357 / 357 pass | 357 / 357 pass | 357 / 357 pass |
+| `video.vmd-lz` | adapter `VmdChunk` with `VmdLzDecoder`, `VmdLzEncoder` | `Encode`, `EncodePlain`, `Decode`, `DecodeAtMost` | 3 / 327 | 327 / 327 pass | refused: PLY1550: 'reference to storage' cannot be expressed in Rust profile 'rust2024' (in function VmdLzDecoder_Decode) | 327 / 327 pass | refused: PLY1751: operation 'reference to storage' cannot be emitted as Perl | 327 / 327 pass | 327 / 327 pass | 327 / 327 pass |
+| `video.vividas-cipher` | adapter `VividasBlocks` with `VividasCipher` | `Key`, `WithKey`, `Apply`, `Number` | 2 / 300 | 300 / 300 pass | 300 / 300 pass | 300 / 300 pass | 300 / 300 pass | 300 / 300 pass | 300 / 300 pass | 300 / 300 pass |
+| `video.vas-plane-rle` | adapter `VasPlane` with `VasPlaneRle` | `Decode` | 3 / 334 | 334 / 334 pass | refused: PLY1550: 'reference to storage' cannot be expressed in Rust profile 'rust2024' (in function VasPlaneRle_Decode) | 334 / 334 pass | refused: PLY1751: operation 'reference to storage' cannot be emitted as Perl | 334 / 334 pass | 334 / 334 pass | 334 / 334 pass |
+| `video.hap-bc4-encode` | adapter `HapAlpha` with `HapBc4Encoding` | `Compress` | 2 / 38 | 38 / 38 pass | refused: PLY1550: 'a view of Intrinsic' cannot be expressed in Rust profile 'rust2024' (in the function 'HapBc4Encoding_Compress') | 38 / 38 pass | 38 / 38 pass | 38 / 38 pass | 38 / 38 pass | 38 / 38 pass |
+| `video.mpeg-inverse-dct` | adapter `MpegBlock` with `MpegInverseDct` | `Transform` | 1 / 37 | 37 / 37 pass | refused: PLY1550: 'a view of Intrinsic' cannot be expressed in Rust profile 'rust2024' (in the function 'MpegInverseDct_Transform') | 37 / 37 pass | 0 / 37 pass; Transform(8000): expected 01000100010001000100010001000100… 128 bytes, got ! IndexOutOfRange: index 8  | 37 / 37 pass | 37 / 37 pass | 37 / 37 pass |
+| `video.vp9-forward-transform` | adapter `Vp9Lossless` with `Vp9ForwardTransform` | `Transform` | 0 / 36 | 36 / 36 pass | refused: PLY1550: 'a view of Intrinsic' cannot be expressed in Rust profile 'rust2024' (in the function 'Vp9ForwardTransform_WalshHadamard4x4') | 36 / 36 pass | 0 / 36 pass; Transform(-): expected 00000000000000000000000000000000… 64 bytes, got ! ContractViolation: A VP9 4x4 transform needs sixteen input samples. (Parameter 'input')  | 36 / 36 pass | 36 / 36 pass | 36 / 36 pass |
+| `video.h261-loop-filter` | adapter `H261Block` with `H261LoopFilter` | `Apply` | 1 / 37 | 37 / 37 pass | refused: PLY1550: 'a view of Intrinsic' cannot be expressed in Rust profile 'rust2024' (in the function 'H261LoopFilter_Apply') | 37 / 37 pass | 37 / 37 pass | 37 / 37 pass | 37 / 37 pass | 37 / 37 pass |
+| `audio.crh` | adapter `CrhBlock` with `CrhAudioDecoder` | `Decode` | 1 / 109 | 109 / 109 pass | refused: PLY1560: exception region in the function 'CrhAudioDecoder_Decode' cannot be emitted under the trap policy 'panic': 'a public function that lets an exception out, called inside the module' is not supported by the Rust backend | 109 / 109 pass | 58 / 109 pass; Decode(0a00030402, 1): expected 0a001a001a041a06, got 38fc48fc48004802 | 109 / 109 pass | 109 / 109 pass | 109 / 109 pass |

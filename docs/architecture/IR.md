@@ -530,7 +530,8 @@ a read or write of a closed file traps `FileClosed`, one its mode does not allow
 `UnsupportedOperation`. The host opens, reads and writes bytes (`IIrHostFile`); the interpreter
 decodes, encodes and translates the text (`IrFileText`), so every host reads the same text. A
 `FixedHost` holds its files in memory: the directory `.`, the directories added to it, and paths
-that may be denied. `tests/fixtures/ir/host/files.json` is the oracle's input: CPython's outcome of
+that may be denied. `/` and the folders above its working directory exist and list the way to it, but
+nothing can be made directly in them, as for a Linux user without rights there (#3801). `tests/fixtures/ir/host/files.json` is the oracle's input: CPython's outcome of
 every step, on a host of each line separator, is sealed beside it, and the interpreter, C# and node
 must give it. C# has the row `host files` in every profile and nests the classes `HostFile` and
 `IoError`; JavaScript has `fs` on the `node` host through `process.getBuiltinModule`; every other
@@ -669,6 +670,39 @@ The structural fixture `tests/fixtures/ir/interp/Structural.cs` has a hand-writt
 form; `Structural.expected.json` is what `lli` prints running it, and the interpreter's run of every
 case must agree with it.
 
+## The text form
+
+`IrPrinter.Print(module)` in `Polypiler.Core.IR` writes a module as stable text (#3429), and
+`polypiler translate <file> --from <language> --to <target> --output <dir> --dump-ir` writes it as
+`<dir>/<file>.ir.txt`: the IR the backend receives, after its legalization and the passes over the
+legalized module, next to the target's files. Without `--to`, `--dump-ir` writes the IR after the shared
+passes, on the neutral target, and nothing else. A module whose neutral IR text did not change enters
+every target's legalization alike, so one diff of the neutral dump over a corpus tells which files a change
+to a frontend or to the shared passes can affect on any target; a change to a target's legalization, its
+passes or its backend needs that target's dump or output diff ([pipeline](PIPELINE.md)).
+
+- **Order** - the module's own: its header (name, caveats, semantics, aliasing, initializer, sources,
+  implementations, inlined and scope functions, clones), then the declarations, constants, globals, foreign
+  functions and functions, each a block after an empty line, and the generic templates the functions name
+  once at the end in the order they are first named. The calls of a template are sorted by name.
+- **Names** - the IR's own: a local is `%name`, a global `@name`, a constant of the module `#name`, a
+  function, a method or a constructor its function's name. No hash code, object identity, address or
+  time is written, so a function's lines stay as they are when an unrelated function changes.
+- **Nodes** - a statement is a line, the blocks it holds indented by two spaces below it (`if`, `else`,
+  `while`, `do`, `for` ... `step`, `switch` with its `case` lines, `try`, `catch`, `finally`, `using`,
+  `monitor`, `foreach`); an expression is its kind, its attributes in brackets and its operands in parentheses:
+  `Binary[Add i32](%i, Const[i32 1])`. A lambda and a block value write their statements on the lines
+  below, closed by `}`.
+- **Types and constants** - types as the IR spells them (`union<i32, str>`, `list<u8>`, `i32?`); an
+  integer in decimal, a `u64` unsigned, a truth value as `true` or `false`, a float as its shortest
+  round-trip text and its bits (`Const[f64 -0 0x8000000000000000]`), a BigInt in decimal, a string in
+  quotes with every code unit outside printable ASCII as `\uXXXX`.
+- **Left out** - the origins of the nodes in the source, which move whenever a line above them changes;
+  they change no backend's code.
+- **Completeness** - every node kind has a form; a node of a kind the printer does not know is an
+  `UnreachableException` that names it, and a test holds one node of each kind the IR assembly defines,
+  so a new kind cannot be skipped silently.
+
 ## Source locations and provenance
 
 What exists today, on the prototype's tree IR (`Polypiler.Core.IR`), where an instruction is a
@@ -731,6 +765,25 @@ never from a declared list. The tree IR has no opcode table, so the mapping live
 | an async function, `IrAwait`, `IrAsync` | `async-await` |
 
 The body of a lambda is walked like the body of its function.
+
+## Monitors and volatile fields
+
+`IrMonitor(Target, Body)` (`Polypiler.Core.IR/Threads`, #2362) is Kotlin's `@Synchronized`, C#'s `lock` and Java's
+`synchronized`: it evaluates the target, an object, enters its monitor, runs the body and leaves the monitor on every way
+out of the body, an exception included. A monitor is re-entrant. `IrField.IsVolatile` and `IrGlobal.IsVolatile` mark a
+field or global whose every load acquires and every store releases (Kotlin's `@Volatile`).
+
+The IR runs on one thread. The verifier requires an object as the target and checks the body as any block; the
+interpreter traps on a `null` target (`NullReference`, as C# and the JVM throw) and otherwise runs the body; it ignores
+the volatile mark. The effect summaries treat a monitor as the worst statement, so nothing moves across it, and
+an access of a volatile field or global as a volatile access of its place ([ADR 0012](../adr/0012-ir-effect-model.md)): a
+read and a write that no pass drops, repeats or forwards. The binary
+module format writes the monitor under its own tag, a volatile field as a bit beside its visibility and a volatile global
+as a byte before its type; a plain field or global keeps the bytes it always had.
+
+A backend states whether it writes threads. C# does (`lock`, `volatile`, `Volatile.Read`/`Write`); for every other target
+`translate` rewrites each monitor as the evaluation of its target followed by its body (`IrThreads.Unlocked`), leaves the
+volatile marks unread and writes the note `single-threaded`, which the manifest of the translation lists as a caveat.
 
 ## Pass contract and invariants
 

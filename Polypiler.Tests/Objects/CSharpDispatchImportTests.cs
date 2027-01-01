@@ -170,7 +170,7 @@ public sealed class CSharpDispatchImportTests {
   [TestCase("public class A { private int _v; public int V() => _v; } public sealed class B : A { private int _v; public int W() => _v; }", "new member hiding")]
   [TestCase("public interface I { int M() => 1; }", "a default interface method")]
   [TestCase("public interface I { int P { get => 1; } }", "a default interface method")]
-  [TestCase("public interface I { static abstract int M(); }", "a static abstract member")]
+  [TestCase("public interface I { static int M() => 1; }", "a static interface member with a body")]
   [TestCase("public interface I<T> { T M(); }", "a generic interface")]
   [TestCase("public interface I { int M<T>(); }", "a generic method")]
   [TestCase("public interface I { event System.Action E; }", "an event")]
@@ -182,13 +182,9 @@ public sealed class CSharpDispatchImportTests {
   [TestCase("public sealed class D : System.IEquatable<D> { public bool Equals(D other) => true; }", "a generic interface")]
   [TestCase("public sealed class D { public override string ToString() => \"d\"; }", "overriding the object member ToString")]
   [TestCase("public class A { public virtual int P => 1; }", "a virtual, abstract or overriding property")]
-  [TestCase("public interface I { int P { get; } } public sealed class D : I { int I.P => 1; }", "an explicit implementation of a property")]
-  [TestCase("public interface I { int P { get; } } public sealed class D : I { public int P { get; } }", "an auto-property that implements a property of an interface")]
   [TestCase("public record A(int X); public sealed record B(int X) : A(X);", "a record in a hierarchy")]
   [TestCase("public class A { } public sealed class B : A { public int V = Next(); private static int Next() => 1; }", "an initializer of a field of a derived class that is not a constant")]
   [TestCase("public class A { } public static class C { public static int F(object o) => o is A ? 1 : 0; }", "object")]
-  [TestCase("public class A { } public sealed class B : A { } public sealed class D : A { } public static class C { public static int F(bool b) { A a = b ? (A)new B() : new D(); return 0; } }",
-    "a conditional expression whose branches are objects of two classes")]
   public void Construct_IsRefusedByName(string declarations, string what) {
     var source = declarations.Contains("static class C") ? declarations : declarations + " public static class C { public static int F() => 0; }";
     Assert.That(Refusal(source), Is.EqualTo($"'{what}' is not supported yet"));
@@ -197,7 +193,8 @@ public sealed class CSharpDispatchImportTests {
   /// <summary>A pattern variable used outside its if, and a pattern elsewhere than the condition of an if, are refused.</summary>
   [TestCase("public static int F(A a) { if (!(a is B b)) return 0; return b.V; }", "a pattern declaration outside the condition of an if")]
   [TestCase("public static int F(A a) { if (a is B b) { } else { return 0; } return b.V; }", "a pattern variable used outside the statement its if guards")]
-  [TestCase("public static int F(int x) { if (x is int y) return y; return 0; }", "a pattern declaration of a type other than a class or an interface")]
+  [TestCase("public static int F(int x) { if (x is int y) return y; return 0; }", "a pattern that names a value of the type i32, which is never missing")]
+  [TestCase("public static int F(int[] x) { if (x is object y) return 1; return 0; }", "a pattern declaration of a type other than a class or an interface")]
   [TestCase("public static int F(int x) { return x is A ? 1 : 0; }", "a type test or a cast of a value of the type i32")]
   public void Pattern_IsRefusedWhereItCannotStand(string method, string what)
     => Assert.That(Refusal("public class A { } public sealed class B : A { public int V; } public static class C { " + method + " }"), Is.EqualTo($"'{what}' is not supported yet"));
