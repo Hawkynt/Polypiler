@@ -29,7 +29,8 @@ public sealed class KotlinCompareToTests {
     new TestCaseData("fun f(a: Int): String = \"${'a'.compareTo('d')} ${'d'.compareTo('a')} ${\"xy\"[0].compareTo('x')}\"", "-1 1 0").SetArgDisplayNames("compareTo of Char"),
     new TestCaseData("fun g(x: Int?): Int? = x?.compareTo(4)\n\nfun f(a: Int): String = \"${g(a)} ${g(null)} ${g(9)}\"", "-1 null 1").SetArgDisplayNames("compareTo of a nullable"),
     new TestCaseData("var n = 1\nfun s(x: Int): Int { n += x; return n }\n\nfun f(a: Int): String { var x = 3; val l = mutableListOf(5); return \"${s(x).compareTo(x++)} ${(x + 1).compareTo(x++)} ${l[0].compareTo(7.also { l[0] = 9 })} ${s(1).compareTo(s(1).also { n = 0 })} $x $n\" }", "1 1 -1 -1 5 0").SetArgDisplayNames("operands held"),
-    new TestCaseData("fun f(a: Int): String { val b: Byte = 5; val u: UByte = 200u; return \"${b.compareTo(5)} ${b.compareTo(6L)} ${u.compareTo(7u)} ${u.compareTo(300uL)} ${1.compareTo(b)} ${1L.compareTo(a)} ${1f.compareTo(a)} ${16777217.compareTo(16777216f)}\" }", "0 -1 1 -1 -1 0 0 0").SetArgDisplayNames("narrow and literals")
+    new TestCaseData("fun f(a: Int): String { val b: Byte = 5; val u: UByte = 200u; return \"${b.compareTo(5)} ${b.compareTo(6L)} ${u.compareTo(7u)} ${u.compareTo(300uL)} ${1.compareTo(b)} ${1L.compareTo(a)} ${1f.compareTo(a)} ${16777217.compareTo(16777216f)}\" }", "0 -1 1 -1 -1 0 0 0").SetArgDisplayNames("narrow and literals"),
+    new TestCaseData("var n = 0\nfun k(): Int { n += 10; return 3 }\nfun h(x: Int?): String = \"${x?.compareTo(k())} $n \"\nfun w(a: Int): Boolean = a > 0 && a.compareTo(k()) > 0\n\nfun f(a: Int): String = h(null) + h(5) + w(-a) + n + w(4) + n", "null 0 1 10 false10true20").SetArgDisplayNames("the argument of a null receiver")
   ];
 
   private static IrModule Import(string source) {

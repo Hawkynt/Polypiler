@@ -38,7 +38,9 @@ public sealed class KotlinSortedMapOrdersTests {
     new TestCaseData("fun g(m: Map<Int, Int>): Map<Int, Int> = m.toSortedMap(compareByDescending { it })\n\nfun f(a: Int): String { val m = g(mapOf(2 to a, 7 to 2)); return \"$m ${g(m + (4 to 4))} ${m.toSortedMap()} ${m.toMap()}\" }", "{7=2, 2=1} {7=2, 4=4, 2=1} {2=1, 7=2} {7=2, 2=1}").SetArgDisplayNames("a copy of a sorted one"),
     new TestCaseData("open class A(val n: Int)\nclass B(n: Int) : A(n)\nfun g(m: Map<Int, B>): Map<Int, A> = m.toSortedMap()\n\nfun f(a: Int): String = g(mapOf(2 to B(a), 1 to B(5))).mapValues { (k, v) -> k * 10 + v.n }.toString()", "{1=15, 2=21}").SetArgDisplayNames("a wider value type"),
     new TestCaseData("object O {\n  private val m = mapOf(\"b\" to 1, \"a\" to 2)\n  val s: Map<String, Int> get() = m.toSortedMap()\n  val t: Map<String, Int> = m.toSortedMap(compareByDescending { it })\n}\n\nfun f(a: Int): String = \"${O.s} ${O.t} ${O.t[\"a\"]}\"", "{a=2, b=1} {b=1, a=2} 2").SetArgDisplayNames("a getter and an object"),
-    new TestCaseData("fun f(a: Int): String { val w = mapOf(\"x\" to 3, \"y\" to a, \"z\" to 2); return \"${mapOf(\"x\" to 1, \"y\" to 2, \"z\" to 3).toSortedMap(compareBy { w[it] })}\" }", "{y=2, z=3, x=1}").SetArgDisplayNames("a selector from a variable")
+    new TestCaseData("fun f(a: Int): String { val w = mapOf(\"x\" to 3, \"y\" to a, \"z\" to 2); return \"${mapOf(\"x\" to 1, \"y\" to 2, \"z\" to 3).toSortedMap(compareBy { w[it] })}\" }", "{y=2, z=3, x=1}").SetArgDisplayNames("a selector from a variable"),
+    new TestCaseData("class C(private val m: Map<Int, Int>) {\n  val s: Map<Int, Int>\n    get() {\n      if (m.size > 2) return m\n      return m.toSortedMap(compareByDescending { it })\n    }\n}\n\nfun f(a: Int): String = \"${C(mapOf(2 to a, 7 to 2)).s}\"", "{7=2, 2=1}").SetArgDisplayNames("a getter with a body"),
+    new TestCaseData("var n = 0\nfun c(): Comparator<Int> { n++; return Comparator { x, y -> y - x } }\nfun g(m: Map<Int, Int>?): String = \"${m?.toSortedMap(c())} $n\"\n\nfun f(a: Int): String = g(null) + g(mapOf(1 to a, 2 to 2))", "null 0{2=2, 1=1} 1").SetArgDisplayNames("the comparator of a null map")
   ];
 
   private static IrModule Import(string source) {
@@ -60,6 +62,8 @@ public sealed class KotlinSortedMapOrdersTests {
   [TestCase("fun g(m: Map<String, Int>): MutableMap<String, Int> = m.toSortedMap()\n\nfun f(a: Int): String = \"${g(mapOf(\"b\" to a))}\"", "where a write could reach it")]
   [TestCase("fun g(m: Map<String, Int>): java.util.SortedMap<String, Int> { return m.toSortedMap() }\n\nfun f(a: Int): String = \"${g(mapOf(\"b\" to a))}\"", "where a write could reach it")]
   [TestCase("fun f(a: Int): String { val m = mapOf(\"bb\" to a, \"a\" to 2); val s: MutableMap<String, Int> = m.toSortedMap(); return \"$s\" }", "where a write could reach it")]
+  [TestCase("fun g(m: Map<String, Int>): Map<String, Int> {\n  listOf(1).forEach { return m.toSortedMap() }\n  return m\n}\n\nfun f(a: Int): String = \"${g(mapOf(\"b\" to a))}\"", "where a write could reach it")]
+  [TestCase("class C(private val m: Map<String, Int>) {\n  val s: MutableMap<String, Int>\n    get() { return m.toSortedMap() }\n  val t: MutableMap<String, Int> get() = m.toSortedMap()\n}\n\nfun f(a: Int): String = \"${C(mapOf(\"b\" to a)).s}\"", "where a write could reach it")]
   [TestCase("fun f(a: Int): String { val m = mapOf(\"bb\" to a, \"a\" to 2); return listOf(1).map { return@map m.toSortedMap() }.toString() }", "where a write could reach it")]
   [TestCase("fun f(a: Int): String { val m = mapOf(\"bb\" to a, \"a\" to 2); val s = m.toSortedMap(compareBy { it.length }); return \"${s[\"b\"]}\" }", "a key looked up in")]
   [TestCase("fun f(a: Int): String { val m = mapOf(\"bb\" to a, \"a\" to 2); return \"${\"b\" in m.toSortedMap(compareBy { it.length })}\" }", "a key looked up in")]
