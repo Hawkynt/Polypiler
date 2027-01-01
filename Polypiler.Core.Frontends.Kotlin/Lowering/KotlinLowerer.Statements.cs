@@ -185,6 +185,9 @@ internal sealed partial class KotlinLowerer {
     }
 
     var value = this.Expression(variable.Initializer, declared);
+    if (this.IsUnit(value))
+      throw Refuse(KotlinFrontend.Function, variable, "Unit as a value is outside the imported subset");
+
     var local = this.NewLocal(variable.Name, declared ?? value.Type);
     this.RememberRegexLocal(local, value, variable.Mutable);
     value = this.Coerce(value, local.Type, variable.Initializer);
@@ -251,13 +254,16 @@ internal sealed partial class KotlinLowerer {
             if (statement is KVariable variable)
               this.Declare(variable, []);
 
-        return this.Expression(last, null).Type;
+        return this.GivenType(last);
       }));
       found.Add(type);
 
       // Branches of objects have the nearest supertype they share (#2921); other branches the first one's type.
-      if (!type.IsObject && !(type.IsOptional && type.Underlying!.IsObject))
+      if (!type.IsObject && !(type.IsOptional && type.Underlying!.IsObject)) {
+        // A later branch may still be null where the first is not (#4639).
+        nullable |= !type.IsOptional && branches.SkipWhile(other => !ReferenceEquals(other, branch)).Skip(1).Any(other => this.BranchMayGiveNull(value, other));
         break;
+      }
     }
 
     if (found.Count == 0)
@@ -271,6 +277,21 @@ internal sealed partial class KotlinLowerer {
     var optional = found.FirstOrDefault(type => type.IsOptional);
     var result = optional is null ? common : optional.Underlying == common ? optional : IrType.Optional(common, optional.Missing);
     return nullable && !result.IsOptional ? Nullable(result, value) : result;
+  }
+
+  /// <summary>Whether a branch of a branching value, taken alone, may give <c>null</c>; one whose type waits for that of another tells nothing.</summary>
+  private bool BranchMayGiveNull(KExpression value, KNode branch) {
+    var nothing = new KBlock([new KBreak(null) { At = value.At }]) { At = value.At };
+    KExpression alone = value switch {
+      KIf conditional => conditional with { Then = branch, Else = nothing },
+      KWhen choice => choice with { Entries = [.. choice.Entries.Where(entry => ReferenceEquals(entry.Body, branch))] },
+      _ => (KTry)value with { Body = nothing, Catches = [(KCatch)branch] }
+    };
+    try {
+      return this.BranchType(alone) is { IsOptional: true };
+    } catch (KotlinRefusal) {
+      return false;
+    }
   }
 
   /// <summary>Whether an expression always throws: <c>throw e</c>, <c>error(message)</c>.</summary>

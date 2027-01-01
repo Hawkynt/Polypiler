@@ -50,9 +50,9 @@ internal sealed partial class KotlinLowerer {
   /// ended, returned or jumped; where it threw, the handler closes, drops what <c>close()</c> throws and
   /// rethrows the block's exception, as Kotlin's <c>closeFinally</c> adds it as suppressed.
   /// </summary>
-  private IrExpr Used(KMember member, KLambda lambda) {
+  private IrExpr Used(KMember member, KLambda lambda, KCall call) {
     if (member.Safe)
-      return this.Safe(member.Receiver, receiver => new KCall(member with { Receiver = receiver, Safe = false }, [], lambda) { At = member.At }, null);
+      return this.Safe(member.Receiver, receiver => this.Moved(call, new KCall(member with { Receiver = receiver, Safe = false }, [], lambda) { At = member.At }), null);
 
     var value = this.Value(this.Expression(member.Receiver, null));
     if (!value.Type.IsObject)
@@ -63,7 +63,7 @@ internal sealed partial class KotlinLowerer {
     // What the statement needed so far waits outside the probe of the block's type, which flushes.
     var saved = this._pending.ToList();
     this._pending.Clear();
-    var type = this.InferResult(lambda, [value.Type], "use");
+    var type = ReferenceEquals(call, this._discarded) ? IrType.Void : this.InferResult(lambda, [value.Type], "use");
 
     var statements = new List<IrStmt>();
     var result = type == IrType.Void ? null : this.NewLocal("used", type);
