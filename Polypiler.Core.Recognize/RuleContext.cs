@@ -37,6 +37,12 @@ public sealed record RuleTarget(bool RemainderFromQuotient) {
   public int ExactDivisionBits { get; init; }
 
   /// <summary>
+  /// The widest integer a comparison and a choice are cheaper for than a remainder by a number that is no power of two, which
+  /// the optimization O0625 asks; 0 for none.
+  /// </summary>
+  public int WrapByComparisonBits { get; init; }
+
+  /// <summary>
   /// Whether the target has a native form of an operation, asked with the operation whose operands are
   /// parameters or constants; <see langword="null"/> means every operation is native.
   /// </summary>

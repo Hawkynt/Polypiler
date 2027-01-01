@@ -117,6 +117,9 @@ public sealed class RangeAnalysis : TreeDataflow<ValueRange>, IFactProvider<Valu
       IrBinaryOp.Greater => new ValueRange(bound.Min + 1, Int128.MaxValue),
       IrBinaryOp.GreaterOrEqual => new ValueRange(bound.Min, Int128.MaxValue),
       IrBinaryOp.Equal => bound,
+      // A value that is not the least or the greatest one leaves the rest.
+      IrBinaryOp.NotEqual when bound.Min == bound.Max && this.Evaluate(variable, state) is var known =>
+        known.Min == bound.Min ? new ValueRange(bound.Min + 1, Int128.MaxValue) : known.Max == bound.Max ? new ValueRange(Int128.MinValue, bound.Max - 1) : ValueRange.Unknown,
       _ => ValueRange.Unknown
     };
     if (bound.IsEmpty || allowed.IsUnknown)

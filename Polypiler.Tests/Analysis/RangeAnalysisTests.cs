@@ -257,4 +257,14 @@ public sealed class RangeAnalysisTests {
     Assert.That(new RangeAnalysis(function).At(R(_i), ProgramPoint.Entry(holds ? then : otherwise)), Is.EqualTo(new ValueRange(min, max)));
   }
 
+  /// <summary>A value that is not one end of its range is within the rest of it; one that is not a number in the middle may be any other.</summary>
+  [TestCase(0, 1, 7)]
+  [TestCase(7, 0, 6)]
+  [TestCase(3, 0, 7)]
+  public void AValueThatIsNotAnEnd_IsWithinTheRest(int other, int min, int max) {
+    var then = new IrBlock([new IrReturn(K(1))]);
+    var function = Function([X, _i, C], new IrIf(Op(IrBinaryOp.LessOrEqual, R(X), K(7)), new IrBlock([new IrIf(Op(IrBinaryOp.NotEqual, R(X), K((uint)other)), then, null)]), null), new IrReturn(K(2)));
+    Assert.That(new RangeAnalysis(function).At(R(X), ProgramPoint.Entry(then)), Is.EqualTo(new ValueRange(min, max)));
+  }
+
 }
