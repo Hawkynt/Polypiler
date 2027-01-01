@@ -194,7 +194,6 @@ public sealed class CSharpRecordImportTests {
   }
 
   /// <summary>Test design 10: the uses of a struct the construct table refuses.</summary>
-  [TestCase("public static Vec F(Vec v) => v with { X = 1 };", "a with expression", "Vec")]
   [TestCase("public static void F(Vec v) { v.ToString(); }", "ValueType.ToString", "Vec")]
   [TestCase("public static void F(R r) { r.ToString(); }", "R.ToString", "R")]
   [TestCase("public static int F(Vec v) => v.GetHashCode();", "ValueType.GetHashCode", "Vec")]

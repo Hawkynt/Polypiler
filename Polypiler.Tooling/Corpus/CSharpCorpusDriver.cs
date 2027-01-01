@@ -61,6 +61,8 @@ public static partial class CSharpCorpusDriver {
         return WriteCpp(folder, source);
       case "jvm":
         return WriteJvm(folder, source);
+      case "javascript":
+        return WriteJavaScript(folder, source);
       default:
         throw new ArgumentException($"no driver for '{language}'", nameof(language));
     }
@@ -291,6 +293,7 @@ public static partial class CSharpCorpusDriver {
     "go" => KatGo.FirstError(text),
     "cpp" => KatCpp.FirstError(text),
     "jvm" => KatJvm.FirstError(text),
+    "javascript" => FirstJavaScriptError(text),
     _ => KatHarness.FirstProblem(text, ": error ")
   };
 
