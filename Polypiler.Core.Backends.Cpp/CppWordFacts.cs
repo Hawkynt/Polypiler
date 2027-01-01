@@ -76,6 +76,15 @@ internal sealed class CppWordFacts {
   /// <summary>The results others than the module get too, which keep their type: what is known of them is only their values.</summary>
   private readonly HashSet<Place> _seen = [];
 
+  /// <summary>
+  /// The variables a counted loop takes apart, <c>low = word &amp; 255; word = word &gt;&gt; 8</c>, with the low bits that are
+  /// still those of the number in its last pass, as a word has nothing to move down from above bit 64, and the statement that moves them.
+  /// </summary>
+  private readonly Dictionary<Place, (int Left, IrStmt Move)> _apart = [];
+
+  /// <summary>The variables each loop of the function that is looked at takes apart, with the statements that do and by how many bits, where its passes are few enough.</summary>
+  private Dictionary<IrStmt, List<(IrLocal Local, IrStmt Move, int Count)>> _takes = [];
+
   /// <summary>The counters of the loops around what is looked at, and the counts of the shifts.</summary>
   private readonly CppWordCounters _counters;
 
@@ -114,6 +123,7 @@ internal sealed class CppWordFacts {
     foreach (var function in module.Functions) {
       this._hidden = Hidden(function);
       this._counters.Begin(function, this._hidden, arguments.GetValueOrDefault(function.Name) ?? []);
+      this._takes = this.Takes(function);
       this.Collect(function.Name, function.Body, true);
     }
 
@@ -132,6 +142,11 @@ internal sealed class CppWordFacts {
   /// <param name="function">The function the variable is of.</param>
   /// <param name="local">The variable.</param>
   public bool Holds(string function, IrLocal local) => this.Holds(this.PlaceOf(function, local));
+
+  /// <summary>Whether a variable held in a <c>u64</c> is one a counted loop takes apart, whose reads need no bit its word does not have.</summary>
+  /// <param name="function">The function the variable is of.</param>
+  /// <param name="local">The variable.</param>
+  public bool IsTakenApart(string function, IrLocal local) => this.Holds(function, local) && this._apart.ContainsKey(Place.Of(function, local));
 
   /// <summary>Whether the elements of the arrays an expression of a function gives are held in <c>u64</c>.</summary>
   /// <param name="function">The function the expression stands in.</param>
@@ -350,8 +365,10 @@ internal sealed class CppWordFacts {
           break;
       }
 
-      if (Written(statement) is ( { } local, { } written))
+      if (Written(statement) is ( { } local, { } written)) {
         this.Written(function, Place.Of(function, local), written);
+        this._counters.Hold(local, written);
+      }
 
       if (Given(statement) is ( { } cell, var given)) {
         this.Forget(known, statement);
@@ -363,15 +380,25 @@ internal sealed class CppWordFacts {
       }
 
       var blocks = IrTree.Blocks(statement);
-      if (blocks.Count > 0 && CppCounters.CounterOf(statement) is { } counter && CppCounters.LoopOf(statement, counter) is { } loop
-        && known.TryGetValue(new(counter, null), out var start) && this._counters.Of(loop, counter, start) is var (least, most, passes)) {
+      var counted = blocks.Count > 0 && CppCounters.CounterOf(statement) is { } stepped && CppCounters.LoopOf(statement, stepped) is { } stepping && known.TryGetValue(new(stepped, null), out var first) ? (stepped, stepping, first) : default((IrLocal, IrFor, BigInteger)?);
+      if (counted is var (counter, loop, start) && this._counters.Of(loop, counter, start) is var (least, most, passes)) {
+        foreach (var (taken, move, count) in this._takes.GetValueOrDefault(statement) ?? [])
+          if (64 - (passes - 1) * count is > 0 and var left)
+            this._apart[Place.Of(function, taken)] = ((int)left, move);
+
         this._counters.Enter(counter, (least, most));
         this.CollectPass(function, loop.Body, returns, this.Gathers(function, loop.Condition, loop.Body, passes, known));
         this._counters.Leave(counter);
         this.Collect(function, loop.Step, returns, []);
-      } else
+      } else {
+        var rising = counted is var (up, risen, from) && from.Sign >= 0 && CppWordCounters.Rises(risen, up) ? up : null;
+        if (rising is not null)
+          this._counters.Enter(rising);
         foreach (var nested in blocks)
           this.Collect(function, nested, returns, []);
+        if (rising is not null)
+          this._counters.Leave(rising);
+      }
 
       this.Forget(known, statement);
     }
@@ -388,6 +415,38 @@ internal sealed class CppWordFacts {
         this.Collect(function, new IrBlock([statement]), returns, known);
       }
   }
+
+  /// <summary>
+  /// What the loops of a function take apart: a variable their body moves down by a constant once, which is given a whole
+  /// number in front of the loop each time the loop is reached, and which nothing reads but the statements of the body in
+  /// front of that move.
+  /// </summary>
+  private Dictionary<IrStmt, List<(IrLocal Local, IrStmt Move, int Count)>> Takes(IrFunction function) {
+    var takes = new Dictionary<IrStmt, List<(IrLocal, IrStmt, int)>>(ReferenceEqualityComparer.Instance);
+    Dictionary<IrLocal, int>? reads = null;
+    void Block(IrBlock block, HashSet<IrLocal> given) {
+      foreach (var statement in block.Statements) {
+        if (CppCounters.CounterOf(statement) is { } counter && CppCounters.LoopOf(statement, counter) is { Body: var body })
+          foreach (var (at, move) in body.Statements.Index())
+            if (move is IrAssign { Local: var local, Value: IrBinary { Op: IrBinaryOp.ShiftRight, Left: IrLocalRef { Type.IsBigInt: true, Local: var moved }, Right: var by } } && moved == local
+              && Constant(by) is { } count && count > 0 && count <= 64 && given.Contains(local) && !this._hidden.Contains(local) && Assigned(body)[local] == 1
+              && Reads(body.Statements.Take(at)).GetValueOrDefault(local) + 1 == (reads ??= Reads(function.Body.Statements))[local])
+              (takes.TryGetValue(statement, out var known) ? known : takes[statement] = []).Add((local, move, (int)count));
+        // A block of its own, as JavaScript has one around a loop with its counter, is reached with what stands in front of it.
+        foreach (var inner in statement is IrBlock same ? [same] : IrTree.Blocks(statement))
+          Block(inner, inner == statement ? [.. given] : []);
+        if (Written(statement) is ( { } written, not null))
+          given.Add(written);
+      }
+    }
+
+    Block(function.Body, [.. function.Parameters]);
+    return takes;
+  }
+
+  /// <summary>How often statements read each variable.</summary>
+  private static Dictionary<IrLocal, int> Reads(IEnumerable<IrStmt> statements)
+    => statements.SelectMany(IrTree.Nodes).OfType<IrLocalRef>().GroupBy(read => read.Local).ToDictionary(reads => reads.Key, reads => reads.Count());
 
   /// <summary>Notes a value that an array is given, as an element.</summary>
   private void Element(string function, IrExpr array, IrExpr value) {
@@ -430,12 +489,19 @@ internal sealed class CppWordFacts {
     return [.. body.Statements.Where(statement => statement is IrAssign or IrFieldStore && Given(statement) is ( { } cell, IrBinary { Op: IrBinaryOp.Or or IrBinaryOp.Add } joined)
       && known.TryGetValue(cell, out var first) && first.IsZero && IsWrittenOnce(cell)
       && (Moved(joined.Left, cell) ?? Moved(joined.Right, cell)) is { } count
-      && this.Unread(function, Moved(joined.Left, cell) is null ? joined.Left : joined.Right) is { } bits && bits <= count && passes * count <= 64)
+      && this.Unread(function, Moved(joined.Left, cell) is null ? joined.Left : joined.Right, body.Statements.TakeWhile(before => before != statement), writes) is { } bits && bits <= count && passes * count <= 64)
       .Select(statement => Given(statement).Cell!.Value)];
   }
 
-  /// <summary>The bits a value has by its types and masks alone, while the places are still being collected.</summary>
-  private int? Unread(string function, IrExpr value) => IrTree.Nodes(value).Any(node => Read(function, node) is not null) ? null : this.Bits(function, value);
+  /// <summary>
+  /// The bits a value has by its types and masks alone, while the places are still being collected and none is known to be
+  /// a word; of a variable those of the value a pass declares it with in front.
+  /// </summary>
+  private int? Unread(string function, IrExpr value, IEnumerable<IrStmt> before, Dictionary<IrLocal, int> writes) {
+    IrExpr Given(IrExpr read) => read is IrLocalRef { Local: var local } && writes.GetValueOrDefault(local) == 1 && !this._hidden.Contains(local)
+      && before.OfType<IrDeclare>().FirstOrDefault(declaration => declaration.Local == local) is { Initializer: { } given } ? given : read;
+    return this.Bits(function, value is IrConvert conversion ? conversion with { Operand = Given(conversion.Operand) } : Given(value));
+  }
 
   private static long? Moved(IrExpr value, Cell cell)
     => value is IrBinary { Op: IrBinaryOp.ShiftLeft, Left: var moved, Right: IrConst { Value: > 0 and <= 64 and var count } }
@@ -559,6 +625,10 @@ internal sealed class CppWordFacts {
 
   private void Read(string function, IrBlock block, bool returns) {
     foreach (var statement in block.Statements) {
+      // What moves the next bits of a variable down reads none of them itself. A function and its copy may share it.
+      if (statement is IrAssign { Local: var taken } && this._apart.TryGetValue(Place.Of(function, taken), out var apart) && ReferenceEquals(apart.Move, statement))
+        continue;
+
       var value = statement switch {
         IrStore store when this.HoldsElements(function, store.Array) => store.Value,
         IrFieldStore store when this.Holds(store.Field) => store.Value,
@@ -576,7 +646,7 @@ internal sealed class CppWordFacts {
 
   /// <summary>Goes through the reads of an expression, of which <paramref name="needed"/> low bits are needed; <see langword="null"/> for the whole value.</summary>
   private void Read(string function, IrExpr expression, int? needed) {
-    if (needed is not <= 64 && Read(function, expression) is { } place)
+    if (Read(function, expression) is { } place && !(needed <= (this._apart.TryGetValue(place, out var apart) ? apart.Left : 64)))
       this._low.Remove(place);
 
     var operands = IrTree.Operands(expression);
