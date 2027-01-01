@@ -113,8 +113,11 @@ internal static partial class ModuleState {
       while (pending.TryPeek(out var next) && next.Variable.Declaration.Start < before) {
         var global = pending.Dequeue().Variable.Global!;
         // The array a listed array global holds is filled, element by element, and a computed one with a copy of the computed
-        // array's elements (#2660): it is never replaced.
-        if (next.Value is IrIntrinsic { Op: IrIntrinsicOp.ArrayOf } listed)
+        // array's elements (#2660), unless a statement replaces it (#3938): then the declaration replaces it as well, as the
+        // variable may hold another array by now, which a function the module ran before gave it.
+        if (global.Type.IsArray && lowering.IsReplaced(global))
+          statements.Add(new IrGlobalAssign(global, next.Value));
+        else if (next.Value is IrIntrinsic { Op: IrIntrinsicOp.ArrayOf } listed)
           statements.AddRange(listed.Arguments.Select((element, index) => new IrStore(new IrGlobalRef(global), new IrConst(IrType.I32, index), element)));
         else if (global.Type.IsArray)
           statements.Add(new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ArrayCopy, IrType.Void, [next.Value, new IrConst(IrType.I32, 0), new IrGlobalRef(global), new IrConst(IrType.I32, 0), ((IrNewArray)global.Initializer!).Length])));

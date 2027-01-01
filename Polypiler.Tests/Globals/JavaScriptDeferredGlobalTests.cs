@@ -133,7 +133,7 @@ public sealed class JavaScriptDeferredGlobalTests {
 
   /// <summary>
   /// Error path: an Array the module computes otherwise than by listing its elements, of a length that may depend on what the module
-  /// ran before, is refused by name: an array global is never replaced (#2660).
+  /// ran before, is refused by name: the module's initializer fills an array global, it does not replace it (#2660).
   /// </summary>
   [Test]
   public void AnArrayComputedWhenTheModuleLoads_IsRefused()

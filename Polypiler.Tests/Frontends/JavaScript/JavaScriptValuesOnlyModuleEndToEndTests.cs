@@ -22,6 +22,9 @@ public sealed class JavaScriptValuesOnlyModuleEndToEndTests {
 
   private const string Cjs = "\"use strict\";\nconst T = Object.freeze([1, 2, 3]);\nconst N = 5;\nmodule.exports = { T, N };\n";
 
+  /// <summary>A statement gives the exported variable another array before it is handed out (#3938).</summary>
+  private const string Replaced = "\"use strict\";\nlet T = [1, 2];\nT = [7, 8, 9];\nmodule.exports = { T };\n";
+
   private string _directory = "";
 
   [SetUp]
@@ -69,6 +72,7 @@ public sealed class JavaScriptValuesOnlyModuleEndToEndTests {
 
   [TestCase(Cjs, "T,N")]
   [TestCase(JavaScriptValuesOnlyModuleTests.Umd, "B,S")]
+  [TestCase(Replaced, "T")]
   public void CSharp_ReadsTheValuesAsNodeDoes(string source, string names) {
     var expected = this.Expected(source, names.Split(','));
     var output = this.Translate("csharp");
@@ -98,6 +102,7 @@ public sealed class JavaScriptValuesOnlyModuleEndToEndTests {
 
   [TestCase(Cjs, "T,N")]
   [TestCase(JavaScriptValuesOnlyModuleTests.Umd, "B,S")]
+  [TestCase(Replaced, "T")]
   public void Python_ReadsTheValuesAsNodeDoes(string source, string names) {
     var expected = this.Expected(source, names.Split(','));
     var output = this.Translate("python");

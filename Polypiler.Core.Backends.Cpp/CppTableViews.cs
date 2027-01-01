@@ -161,12 +161,15 @@ internal sealed class CppTableViews {
       ? this.IsTable(body.Function.Name, row)
       : body.Declared[local].Any() && body.Declared[local].All(declare => CppTables.Lengths(declare.Initializer) is not null));
 
-  /// <summary>A variable that is a reference to a row stays one where no other place is given it: a reference knows the length of the row.</summary>
+  /// <summary>
+  /// A variable that is a reference to a row stays one where no other place is given it: a reference knows the length of the
+  /// row. One that is a whole table of the module needs no name of its own (<see cref="_names"/>).
+  /// </summary>
   private void LeaveRows() {
     HashSet<Place> passed;
     do
       passed = [.. this._places.SelectMany(place => this._given[place]).SelectMany(given => Choices(given.Value).OfType<IrLocalRef>().Select(value => new Place(given.Function, value.Local)))];
-    while (this._places.RemoveWhere(place => !passed.Contains(place) && this._rows.Of(place.Function, place.Local) is not null) > 0);
+    while (this._places.RemoveWhere(place => !passed.Contains(place) && this._rows.Of(place.Function, place.Local) is not (null or IrGlobalRef)) > 0);
   }
 
   /// <summary>Writes a function with its views.</summary>
