@@ -39,7 +39,9 @@ internal sealed partial class Lowering {
     if (method == "fill" && call != this._statement)
       return this.FillValue(call, types.Of(call).Ir);
 
-    var source = this.Expression(member.Object);
+    // A view that may be null is unwrapped: the call traps where it is none, as a method of null throws a TypeError (#4792).
+    var held = this.Expression(member.Object);
+    var source = Spanned(held);
     var element = source.Type.Element!;
     // No view is made of arbitrary-precision integers: slice() copies the whole array (#2383), slice with positions copies the
     // part as a list does (#2453), fill of the whole array stores element by element as fill as a value does (#2428, #2485), and the
@@ -67,14 +69,20 @@ internal sealed partial class Lowering {
 
         // An Array whose elements are of the typed array's element type gives them as they are (ECMA-262 §23.2.3.26.1), a list
         // through a copy of them (#2653).
-        var copied = this.Expression(arguments[0]);
+        var copied = Spanned(this.Expression(arguments[0]));
         if (copied.Type is { IsList: true } listed && listed.Element == element)
           copied = ListOp(IrCollectionOp.ListCopyToArray, listed, copied);
         if (copied.Type.Element != element || !(copied.Type.IsSequence || copied.Type.IsMemory))
           throw this.Unsupported(arguments[0], $"set of {types.Of(arguments[0]).Describe()} into {receiver.Describe()}");
 
+        // The copy reads its source first, but a method of null throws before its arguments run: such a view is unwrapped in front.
+        var steps = new List<IrStmt>();
+        if (held.Type.IsOptional)
+          view = this.Once(view, steps);
+
         IrExpr target = arguments.Count == 1 ? view : new IrIntrinsic(IrIntrinsicOp.Slice, view.Type, [view, Word(this.Position(arguments[1]))]);
-        return new IrIntrinsic(IrIntrinsicOp.ViewCopy, IrType.Void, [AsView(copied), target]);
+        var written = new IrIntrinsic(IrIntrinsicOp.ViewCopy, IrType.Void, [AsView(copied), target]);
+        return steps.Count == 0 ? written : new IrBlockValue(new IrBlock(steps), written);
       case "fill":
         if (arguments.Count is < 1 or > 3)
           throw this.Unsupported(call, $"fill with {arguments.Count} arguments");
@@ -383,6 +391,8 @@ internal sealed partial class Lowering {
     // Math.min and Math.max of such positions, which read nothing but them (#2687).
     IrIntrinsic { Op: IrIntrinsicOp.Min or IrIntrinsicOp.Max } bound => bound.Arguments.All(Repeatable),
     IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Arguments: [var whole] } => Repeatable(whole),
+    // The view an optional memory holds, which traps at the first read or at none (#4792).
+    IrUnwrap { Value: var kept } => Repeatable(kept),
     _ => false
   };
 

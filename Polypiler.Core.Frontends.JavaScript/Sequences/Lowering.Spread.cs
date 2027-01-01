@@ -57,7 +57,8 @@ internal sealed partial class Lowering {
     if (held.Kind != JsKind.Array)
       throw this.Unsupported(spread, $"a spread of {held.Describe()}");
 
-    var source = this.Expression(spread.Argument);
+    // A view that may be null is unwrapped: a spread of none traps, as JavaScript throws a TypeError (#4792).
+    var source = Spanned(this.Expression(spread.Argument));
     IrExpr copy;
     if (source.Type.IsList) {
       // A list of what no array holds is the element of a list literal, which refuses a spread before.

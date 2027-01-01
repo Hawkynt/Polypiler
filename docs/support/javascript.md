@@ -295,7 +295,8 @@ and a view stored into a field of a class is a `Memory` (not a typed array over 
 which reads in the host's byte order);
 a view goes where JSDoc states a typed array (#2839),
 and one that may be null is an optional memory,
-which the Rust backend refuses (#2848);
+which `Array.from`, a spread and the methods of a view unwrap as an element read does (#4792),
+and which the Rust backend refuses (#2848);
 a `const` table of rows that mix strings with other values,
 read at constant positions,
 is rows of a class (#2847),
