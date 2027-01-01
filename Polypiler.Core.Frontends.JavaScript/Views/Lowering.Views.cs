@@ -39,7 +39,11 @@ internal sealed partial class Lowering {
     if (method == "fill" && call != this._statement)
       return this.FillValue(call, types.Of(call).Ir);
 
+    // A typed array that may be null is the view of the memory it holds, which traps where it holds none (#3842).
     var source = this.Expression(member.Object);
+    if (source.Type.IsOptional)
+      source = Spanned(source);
+
     var element = source.Type.Element!;
     // No view is made of arbitrary-precision integers: slice() copies the whole array (#2383), slice with positions copies the
     // part as a list does (#2453), fill of the whole array stores element by element as fill as a value does (#2428, #2485), and the
@@ -370,6 +374,8 @@ internal sealed partial class Lowering {
     IrLocalRef or IrConst or IrConstRef or IrGlobalRef { Type.IsArray: true } => true,
     // A field of an object in a variable, which nothing between the reads writes.
     IrFieldLoad { Target: IrLocalRef } => true,
+    // The value of one that may be null, which traps at its first read or never (#3842).
+    IrUnwrap { Value: var held } => Repeatable(held),
     // An element of such an array or list at such a position, which nothing between the reads stores (#2829): a read again reads the same one.
     IrArrayLoad { Array: var array, Index: var index } => Repeatable(array) && Repeatable(index),
     IrCollection { Op: IrCollectionOp.ListGet or IrCollectionOp.ListCount } element => element.Arguments.All(Repeatable),
