@@ -6,6 +6,7 @@ using Polypiler.Core.Backends.PowerBasic.Printing;
 using Polypiler.Core.Backends.PowerBasic.Syntax;
 using Polypiler.Core.IR;
 using Polypiler.Core.Legalize;
+using Polypiler.Core.Optimize;
 using Polypiler.Core.Optimize.Target;
 
 namespace Polypiler.Core.Backends.PowerBasic;
@@ -119,9 +120,12 @@ public static partial class PowerBasicEmitter {
     if (Check(module, profile).FirstOrDefault() is { } problem)
       throw new ArgumentException($"The module '{module.Name}' cannot be emitted: {problem.Message}.", nameof(module));
 
-    var writer = new Writer(profile);
+    var release = PowerBasicTargetPasses.RegionRelease;
+    var writer = new Writer(profile) { Releases = passes.Level != OptimizationLevel.None && !passes.Disabled.Contains(release.Id) };
     var tree = writer.Module(SequenceFusion.Run(module));
-    return (PowerBasicTargetPasses.Pipeline.Run(tree, profile, passes), writer.Helpers);
+    var result = PowerBasicTargetPasses.Pipeline.Run(tree, profile, passes);
+    IReadOnlyList<TargetPassApplication> regions = [.. writer.RegionReport.Select(line => new TargetPassApplication(release.Id, release.Name, line))];
+    return (result with { Applications = [.. regions, .. result.Applications] }, writer.Helpers);
   }
 
   /// <summary>Says why a module cannot be emitted for a profile.</summary>

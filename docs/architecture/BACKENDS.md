@@ -257,6 +257,7 @@ with which the passes share one namespace of numbers. A pass never prints and ne
 | [O0500](../optimizations/O0500-target-helper-inlining.md) | helper inlining | a call of a single-expression helper becomes its body where the cost rule says so |
 | [O0501](../optimizations/O0501-target-unused-declaration-removal.md) | unused declaration removal | a helper or private constant nothing names any more is removed; in Python also an `import` nothing uses; in Kotlin a helper function |
 | [O0502](../optimizations/O0502-target-mask-simplification.md) | mask simplification | Python: under a mask `& (2^n - 1)` a signed conversion or a mask that keeps the low `n` bits of `+ - * & \| ^ ~` or of what `<<` shifts is dropped |
+| [O0503](../optimizations/O0503-target-region-release.md) | region release | PowerBASIC: a procedure whose allocations all die with its call sets the tops of the pools back at every exit; the writer does it while it builds the tree, from `AllocationEscape` |
 
 The emitter declares only the helpers the code calls (and those they call); a function legalization
 copied in from the library is a helper to these passes as well. O0501 removes what later passes made
