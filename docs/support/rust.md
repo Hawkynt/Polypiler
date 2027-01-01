@@ -301,7 +301,8 @@ maps and sets a field,
 a global or another collection holds as `Rc<RefCell<Vec<T>>>`,
 lists of objects and of arrays;
 strings,
-array fields and optional fields that may be null as `Option`;
+array fields and optional fields that may be null as `Option`,
+and arrays of strings the module stores null in or tests an element of for it as `Vec<Option<Vec<u16>>>` where none is joined, split or held in a collection;
 a method of a struct that passes its object on with `self: Rc<Self>`;
 the Cipher checksum files `adler`,
 `check-digit` and `isbn`,
@@ -335,6 +336,7 @@ ECMA-262's `parseInt` as the helper `ply_parse_int_ecma`,
 its `toFixed` as `ply_fixed_ecma` (a tie away from zero,
 the shortest text from 1e21 on);
 a parameter given a new array where nothing that may hold the caller's array is written as a borrowed slice the function copies;
+one written and given back where every caller takes the result back into the variable it passes, the array's only holder, as the vector moved in and out;
 a collection parameter a function changes and gives back as a `Vec<T>` moved in and out;
 a copy of a global array (`slice()`) taken under its lock,
 a list that names a global array and whose rows are only read,

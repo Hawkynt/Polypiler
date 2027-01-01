@@ -34,7 +34,7 @@ public static partial class RustEmitter {
       => facts.Result == ArrayHolder.Borrowed && facts.ResultParameters.All(facts.MutableParameters.Contains);
 
     /// <summary>The Rust type of the elements of an array type; refused for any but a scalar.</summary>
-    private string ElementType(IrType array) => array.Element is { } element && (TypeName(element) is not null || element.IsStruct && !IsBuffer(element) || element.IsEnum || element.IsString || element.IsFunction || element.IsBigInt) ? this.Type(element) : ((RsPath)this.Refuse($"an array of {array.Element}")).Name;
+    private string ElementType(IrType array) => this._stringNulls.ElementsMayBeNull(array) ? NullableString : array.Element is { } element && (TypeName(element) is not null || element.IsStruct && !IsBuffer(element) || element.IsEnum || element.IsString || element.IsFunction || element.IsBigInt) ? this.Type(element) : ((RsPath)this.Refuse($"an array of {array.Element}")).Name;
 
     /// <summary>
     /// The lifetime the result of a function borrows with, where Rust cannot elide it - more than one parameter
@@ -63,6 +63,9 @@ public static partial class RustEmitter {
         return this.CollectionParameterType(function, index);
       if (!parameter.Type.IsArray)
         return this.Type(parameter.Type);
+      // A parameter moved in and given back (#3165): the vector itself.
+      if (this._arrayFacts.MovedParameters.Contains(index))
+        return this.IsNullableArray(parameter) ? this.NullableArrayType(parameter.Type, false) : $"Vec<{this.ElementType(parameter.Type)}>";
       if (this.IsNullableArray(parameter))
         return this._arrayFacts.MutableParameters.Contains(index) ? $"Option<&mut [{this.ElementType(parameter.Type)}]>"
           : $"Option<&{(this._arrayFacts.ResultParameters.Contains(index) ? this.Lifetime(function, this._arrayFacts) : "")}[{this.ElementType(parameter.Type)}]>";
@@ -144,7 +147,7 @@ public static partial class RustEmitter {
 
     /// <summary>Whether an array variable is a reference already: a parameter, or a local that borrows.</summary>
     private bool IsReference(IrLocal local)
-      => !this._owned.Contains(local) && this._arrayParameters.TryGetValue(local, out var position) ? !(this._reassigned.Contains(local) && this._arrayFacts.CopiedParameters.Contains(position))
+      => !this._owned.Contains(local) && this._arrayParameters.TryGetValue(local, out var position) ? !(this._reassigned.Contains(local) && this._arrayFacts.CopiedParameters.Contains(position)) && !this._arrayFacts.MovedParameters.Contains(position)
         : this._arrayFacts.Locals.GetValueOrDefault(local) == ArrayHolder.Borrowed;
 
     /// <summary>The value a local of an array type is given: the vector itself, or a borrow.</summary>
@@ -196,7 +199,7 @@ public static partial class RustEmitter {
         case IrIntrinsic { Op: IrIntrinsicOp.ArrayOf, Arguments.Count: 0 }:
           return new RsCall(new RsPath("Vec::new"), []) { Type = array.Type };
         case IrIntrinsic { Op: IrIntrinsicOp.ArrayOf } literal:
-          return new RsMacro("vec", [new RsArray([.. literal.Arguments.Select(this.ElementValue)])]) { Bracketed = true, Type = array.Type };
+          return new RsMacro("vec", [new RsArray([.. literal.Arguments.Select(argument => this.ElementValue(argument, array.Type))])]) { Bracketed = true, Type = array.Type };
         case IrLocalRef { Local: var local } when !this.IsReference(local):
           var vector = new RsPath(this._locals[local]) { Type = array.Type };
           return move ? vector : new RsMethodCall(vector, "clone", []) { Type = array.Type };
@@ -273,7 +276,7 @@ public static partial class RustEmitter {
         case IrConstRef table when this._constants.TryGetValue(table.Constant.Name, out var name):
           return new RsReference(false, new RsPath(name) { Type = array.Type }) { Type = array.Type };
         case IrIntrinsic { Op: IrIntrinsicOp.ArrayOf } literal:
-          return new RsReference(mutable, new RsArray([.. literal.Arguments.Select(argument => Suffixed(this.Expression(argument)))]) { Type = array.Type }) { Type = array.Type };
+          return new RsReference(mutable, new RsArray([.. literal.Arguments.Select(argument => this.LiteralElement(argument, literal.Type))]) { Type = array.Type }) { Type = array.Type };
         case IrNewArray { Length: IrConst } creation when creation.Type.Element!.IsNumeric || creation.Type.Element == IrType.Bool:
           // A new array of a constant length of values lent for the statement is an array of Rust, no vector (clippy's useless_vec,
           // #2549); one of elements that are not Copy, a BigInt's, is a vector, as [x; n] needs Copy.
@@ -308,7 +311,7 @@ public static partial class RustEmitter {
       IrFieldLoad { Target.Type.IsObject: true } load => this.FieldArray(load, mutable),
       IrFieldLoad { Target.Type.IsStruct: true } load => this.Place(load, mutable),
       IrConstRef table when this._constants.TryGetValue(table.Constant.Name, out var name) => new RsPath(name) { Type = array.Type },
-      IrIntrinsic { Op: IrIntrinsicOp.ArrayOf } literal when !mutable => new RsArray([.. literal.Arguments.Select(argument => Suffixed(this.Expression(argument)))]) { Type = array.Type },
+      IrIntrinsic { Op: IrIntrinsicOp.ArrayOf } literal when !mutable => new RsArray([.. literal.Arguments.Select(argument => this.LiteralElement(argument, literal.Type))]) { Type = array.Type },
       IrCall => this.Expression(array),
       IrNewArray or IrIntrinsic { Op: IrIntrinsicOp.ViewToArray } => this.Vector(array),
       // A listing of an enum only read is an array, not a vector (clippy's useless_vec).
@@ -400,7 +403,7 @@ public static partial class RustEmitter {
     /// </summary>
     private void Store(IrStore store, List<RsStatement> into) {
       if (this.ZippedElement(store.Array, store.Index) is { } zipped) {
-        into.Add(new RsExpressionStatement(new RsAssign(zipped, "=", this.ElementValue(store.Value))));
+        into.Add(new RsExpressionStatement(new RsAssign(zipped, "=", this.ElementValue(store.Value, store.Array.Type))));
         return;
       }
 
@@ -428,7 +431,7 @@ public static partial class RustEmitter {
       // The value of an element of a field or of a shared list first, so that it holds no borrow of either when the element is written.
       if (bound && store.Value is not (IrLocalRef or IrConst or IrConstRef)) {
         var name = this.Temporary("value");
-        into.Add(new RsLet(name, false, null, this.ElementValue(store.Value)));
+        into.Add(new RsLet(name, false, null, this.ElementValue(store.Value, store.Array.Type)));
         into.Add(new RsExpressionStatement(new RsAssign(this.Element(target, index, store.Value.Type, true), "=", new RsPath(name))));
         return;
       }
@@ -448,7 +451,7 @@ public static partial class RustEmitter {
         return;
       }
 
-      into.Add(new RsExpressionStatement(new RsAssign(element, "=", this.ElementValue(store.Value))));
+      into.Add(new RsExpressionStatement(new RsAssign(element, "=", this.ElementValue(store.Value, store.Array.Type))));
     }
 
     /// <summary>
@@ -504,7 +507,12 @@ public static partial class RustEmitter {
     }
 
     /// <summary>The value an element of an array is given: a string as a vector of its own.</summary>
-    private RsExpression ElementValue(IrExpr value) => value.Type.IsString ? this.StringValue(value) : this.Argument(value);
+    private RsExpression ElementValue(IrExpr value, IrType? array = null) => value.Type.IsString
+      ? array is not null && this._stringNulls.ElementsMayBeNull(array) ? this.NullableStringValue(value) : this.StringValue(value)
+      : this.Argument(value);
+
+    /// <summary>An element of a literal lent for a statement: an <c>Option</c> of a string where the array holds such ones (#3317).</summary>
+    private RsExpression LiteralElement(IrExpr value, IrType array) => this._stringNulls.ElementsMayBeNull(array) ? this.NullableStringValue(value) : Suffixed(this.Expression(value));
 
     /// <summary>Whether two expressions are the same variable, table or constant.</summary>
     private static bool Same(IrExpr first, IrExpr second) => (first, second) switch {
@@ -897,6 +905,12 @@ public static partial class RustEmitter {
 
         if (argument.Type.IsString) {
           arguments.Add(this.TakesNullString(call.Function, index) ? this.NullableStringValue(argument) : this.StringArgument(argument));
+          continue;
+        }
+
+        // A variable moved in, which the call gives back to it (#3165).
+        if (callee.MovedParameters.Contains(index) && argument is IrLocalRef { Local: var moved }) {
+          arguments.Add(new RsPath(this._locals[moved]) { Type = argument.Type });
           continue;
         }
 
