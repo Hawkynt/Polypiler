@@ -1,3 +1,7 @@
+using System.Collections.Generic;
+using System.Linq;
+using Polypiler.Core.Backends.Python.Syntax;
+
 namespace Polypiler.Core.Backends.Python;
 
 internal static partial class PythonHelpers {
@@ -181,5 +185,68 @@ internal static partial class PythonHelpers {
         else:
             _ply_write_bytes(buffer.array, buffer.source, buffer.start + offset, data)
     """;
+
+  /// <summary>The fields of a view that say how it reads the bytes of another type: the format it reads, the one of the list and the size of an element.</summary>
+  private static readonly HashSet<string> _reinterpretation = ["code", "source", "size"];
+
+  /// <summary>
+  /// A helper for a module whose views all have the type of their list: the format of a view is always
+  /// empty there and an element is one of the list, so the fields that say otherwise, the tests on them
+  /// and the branches for the bytes of another type are left out.
+  /// </summary>
+  private static PyStatement WithoutReinterpretation(PyStatement declaration) => declaration switch {
+    PyFunctionDef function => function with { Body = Folded(function.Body) },
+    PyClassDef { Name: View } type => type with { Body = Folded(type.Body) },
+    _ => declaration
+  };
+
+  private static List<PyStatement> Folded(IReadOnlyList<PyStatement> statements) {
+    var folded = new List<PyStatement>();
+    foreach (var statement in statements)
+      switch (statement) {
+        case PyAssign { Target: PyAttribute { Name: var field } } when _reinterpretation.Contains(field):
+          break;
+        case PyIf { Test: PyCompare { Operands: [PyAttribute { Name: "code" }, PyString { Value: "" }], Operators: ["=="] } } own:
+          folded.AddRange(Folded(own.Body));
+          // What follows a branch that returned was for the other views.
+          if (own.Body[^1] is PyReturn)
+            return folded;
+
+          break;
+        case PyIf conditional:
+          folded.Add(WithoutSize(conditional) with { Body = Folded(conditional.Body), Else = Folded(conditional.Else) });
+          break;
+        case PyFunctionDef function:
+          folded.Add(function with { Body = Folded(function.Body) });
+          break;
+        default:
+          folded.Add(WithoutSize(statement));
+          break;
+      }
+
+    return folded;
+  }
+
+  /// <summary>The statement without the products with the size of an element, which is one.</summary>
+  private static T WithoutSize<T>(T statement) where T : PyStatement
+    => PythonSyntaxRewriter.Rewrite(statement, node => node is PyBinary { Operator: "*", Left: var index, Right: PyAttribute { Name: "size" } } ? index : node);
+
+  /// <summary>
+  /// The helpers of a module, the class of a view without the members nothing in it can reach: the
+  /// write to an element where nothing writes to an element of anything, and the iterator where
+  /// nothing walks one - without it Python still walks a view by its indexes, up to the first the view
+  /// refuses.
+  /// </summary>
+  /// <param name="helpers">The declarations of the helpers.</param>
+  /// <param name="module">The other declarations of the module.</param>
+  /// <returns>The helpers.</returns>
+  public static IEnumerable<PyStatement> Reachable(IReadOnlyList<PyStatement> helpers, IEnumerable<PyStatement> module) {
+    var nodes = helpers.Where(helper => helper is not PyClassDef { Name: View }).Concat(module).SelectMany(PythonSyntaxRewriter.DescendantsAndSelf).ToList();
+    var writes = nodes.Any(node => node is PyAssign { Target: PySubscript { Index: not PySlice } });
+    var walks = nodes.Any(node => node is PyFor { Iterable: not PyCall { Callee: PyName { Name: "range" } } } or PyCall { Callee: PyName { Name: "list" } });
+    return helpers.Select(helper => helper is PyClassDef { Name: View } view
+      ? view with { Body = [.. view.Body.Where(member => member is not PyFunctionDef { Name: var name } || (name != "__setitem__" || writes) && (name != "__iter__" || walks))] }
+      : helper);
+  }
 
 }

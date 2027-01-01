@@ -24,6 +24,9 @@ namespace Polypiler.Core.IR;
 /// </param>
 public sealed record IrGlobal(string Name, IrType Type, IrExpr? Initializer) {
 
+  /// <summary>Whether every load of the global acquires and every store releases (#2362), as <see cref="IrField.IsVolatile"/>.</summary>
+  public bool IsVolatile { get; init; }
+
   /// <summary>
   /// Whether the source writes the global after its initializer (#2601): a variable, a value it never
   /// writes again, or a constant of the language whose initializer is a number, a truth value or a

@@ -107,4 +107,73 @@ public sealed class IntegralFloatTests {
     Assert.That(Body(IrType.I32, [_a, _b], new IrConvert(IrType.I32, Bin(IrBinaryOp.Add, Wide(_a), Wide(_b)), IrConversion.Trap)), Does.Contain("return plyConvInt64ToInt32(int64(a) + int64(b))"));
   }
 
+  private static IrExpr Number(IrExpr integer) => new IrConvert(IrType.F64, integer);
+
+  private static IrExpr F(double value) => new IrConst(IrType.F64, BitConverter.DoubleToInt64Bits(value));
+
+  /// <summary>The package of a function that returns the ECMA-262 text of a number.</summary>
+  private static string TextOf(IrExpr number, params IrLocal[] parameters)
+    => Emit(LegalizedModule(Returning(IrType.String, parameters, new IrIntrinsic(IrIntrinsicOp.FormatEcma, IrType.String, [number]))));
+
+  private static readonly TestCaseData[] _wholeTexts = [
+    new TestCaseData(Bin(IrBinaryOp.Add, Number(R(_a)), F(1)), "strconv.FormatInt(int64(a)+1, 10)").SetArgDisplayNames("sum"),
+    new TestCaseData(Bin(IrBinaryOp.Subtract, Number(R(_a)), Number(R(_u))), "strconv.FormatInt(int64(a)-int64(u), 10)").SetArgDisplayNames("difference"),
+    new TestCaseData(new IrUnary(IrUnaryOp.Negate, Number(R(_a))), "strconv.FormatInt(-int64(a), 10)").SetArgDisplayNames("negation, which may be -0"),
+    new TestCaseData(Number(R(_u)), "strconv.FormatInt(int64(u), 10)").SetArgDisplayNames("u32"),
+    // 2^32 * 2097151 is below 2^53.
+    new TestCaseData(Bin(IrBinaryOp.Multiply, Number(R(_u)), F(2097151)), "strconv.FormatInt(int64(u)*2097151, 10)").SetArgDisplayNames("product below 2^53")
+  ];
+
+  /// <summary>The text of a number that can only be whole is that of the integer (#4025).</summary>
+  [TestCaseSource(nameof(_wholeTexts))]
+  public void TheTextOfAWholeNumber_IsThatOfTheInteger(IrExpr number, string written)
+    => Assert.That(TextOf(number, _a, _u), Does.Contain(written).And.Not.Contain("plyFormatEcma").And.Not.Contain("float64"));
+
+  private static readonly TestCaseData[] _otherTexts = [
+    new TestCaseData(Bin(IrBinaryOp.Multiply, Number(R(_u)), F(2097153))).SetArgDisplayNames("product beyond 2^53"),
+    new TestCaseData(Bin(IrBinaryOp.Add, Number(R(_a)), F(1.5))).SetArgDisplayNames("fraction"),
+    new TestCaseData(Bin(IrBinaryOp.Add, Number(R(_a)), F(double.NaN))).SetArgDisplayNames("NaN"),
+    new TestCaseData(Bin(IrBinaryOp.Add, Number(R(_a)), F(double.PositiveInfinity))).SetArgDisplayNames("infinity"),
+    new TestCaseData(Bin(IrBinaryOp.Divide, Number(R(_a)), F(2))).SetArgDisplayNames("quotient"),
+    new TestCaseData(Number(R(L("w", IrType.I64)))).SetArgDisplayNames("i64"),
+    new TestCaseData(R(L("x", IrType.F64))).SetArgDisplayNames("f64")
+  ];
+
+  /// <summary>The text of any other number is the helper's, and the number is computed as before.</summary>
+  [TestCaseSource(nameof(_otherTexts))]
+  public void TheTextOfAnyOtherNumber_IsTheHelpers(IrExpr number)
+    => Assert.That(TextOf(number, _a, _u, L("w", IrType.I64), L("x", IrType.F64)), Does.Contain("return plyFormatEcma(").And.Not.Contain("strconv.FormatInt("));
+
+  [TestCase("const k = (n & 7) * 3; const m = k + 1; return 'n' + m;", false)]
+  [TestCase("let k = (n & 7) * 3; for (const c of [1, 2]) k = k + c; return 'n' + k;", true)]
+  public void AVariableOfWholeNumbers_IsAnIntegerForItsText(string body, bool grows) {
+    var module = JavaScriptFrontend.Import("Count.mjs", "export function count(n) { " + body + " }").Module!;
+    Assert.That(string.Join("\n", GoFixtures.Translate(module).Files!.Select(file => file.Content)), grows ? Does.Contain("+ plyFormatEcma(k)") : Does.Contain("strconv.FormatInt(").And.Not.Contain("plyFormatEcma").And.Not.Contain("float64"));
+  }
+
+  [Test]
+  public void DotNetsTextOfAWholeNumber_KeepsTheSignOfItsZero()
+    => Assert.That(Emit(LegalizedModule(Returning(IrType.String, [_a], new IrIntrinsic(IrIntrinsicOp.FormatDotNet, IrType.String, [new IrUnary(IrUnaryOp.Negate, Number(R(_a)))])))), Does.Contain("return plyFormatDotNet("));
+
+  [Test]
+  public void TheTextOfAWholeNumber_IsSwitchedOffWithO0030() {
+    var module = Returning(IrType.String, [_a], new IrIntrinsic(IrIntrinsicOp.FormatEcma, IrType.String, [Bin(IrBinaryOp.Add, Number(R(_a)), F(1))]));
+    IrType Written(TargetPassOptions? passes) => LegalizedModule(module, passes).Functions[0].Body.Statements.SelectMany(IrTree.Expressions).OfType<IrIntrinsic>().Single().Arguments[0].Type;
+    Assert.That(Written(null), Is.EqualTo(IrType.I64));
+    Assert.That(Written(TargetPassOptions.None), Is.EqualTo(IrType.F64));
+    Assert.That(Written(new TargetPassOptions { Disabled = new HashSet<string> { "O0030" } }), Is.EqualTo(IrType.F64));
+  }
+
+  /// <summary>The text of a number the program itself cuts to an integer is not mistaken for one the pass asked for.</summary>
+  [TestCase(IrConversion.Trap)]
+  [TestCase(IrConversion.Saturate)]
+  public void TheTextOfACutNumber_StaysThatOfTheCutNumber(IrConversion contract) {
+    var x = L("x", IrType.F64);
+    var texts = new IrIntrinsic(IrIntrinsicOp.StrConcat, IrType.String, [
+      new IrIntrinsic(IrIntrinsicOp.FormatEcma, IrType.String, [new IrConvert(IrType.I64, R(x), contract)]),
+      new IrIntrinsic(IrIntrinsicOp.FormatEcma, IrType.String, [R(x)])
+    ]);
+    Assert.That(Emit(LegalizedModule(Returning(IrType.String, [x], texts))), Does.Match(@"strconv\.FormatInt\(plyFloatToInt64\w+\(x\), 10\) \+ plyFormatEcma\(x\)"));
+  }
+
 }

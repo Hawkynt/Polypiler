@@ -64,6 +64,15 @@ public sealed class PowerBasicExceptionTests {
     Assert.That(text, Does.Contain("PlyClass = PlyErrClass\n  PlyCode = PlyErrCode\n  PlyText = PlyErrText\n  PlyState = 0\n  GOSUB PlyFinally\n  PlyErrClass = PlyClass"));
   }
 
+  /// <summary>A method, a constructor or a function value a finally block calls may catch too (#3744): the exception in flight is held across it.</summary>
+  [TestCase("private sealed class Quiet { public int Get(int k) => Check(k); } private static readonly Quiet _quiet = new Quiet();", "s += _quiet.Get(-k);")]
+  [TestCase("private sealed class Made { public Made(int k) { Check(k); } }", "new Made(-k);")]
+  [TestCase("private static System.Func<int, int> Quiet(int k) => x => x + k;", "s += Quiet(k)(-k);")]
+  public void Finally_ThatCallsWhatMayCatch_HoldsTheExceptionInFlight(string members, string call) {
+    var text = Emitted(Thrower + members + "public static int F(int k) { var s = 0; try { s = Check(k); } finally { " + call + " } return s; }");
+    Assert.That(text, Does.Contain("PlyClass = PlyErrClass\n  PlyCode = PlyErrCode\n  PlyText = PlyErrText\n  PlyState = 0\n  GOSUB PlyFinally\n  PlyErrClass = PlyClass"));
+  }
+
   [Test]
   public void Finally_WithATryOfItsOwn_IsWrittenInPlace() {
     var text = Emitted(Thrower + "public static int F(int k) { var s = 0; try { s = Check(k); } finally { try { s += Check(-k); } catch (System.ArgumentException) { s = -1; } } return s; }");

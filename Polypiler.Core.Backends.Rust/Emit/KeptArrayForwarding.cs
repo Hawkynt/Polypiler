@@ -12,7 +12,9 @@ namespace Polypiler.Core.Backends.Rust.Emit;
 /// vector; with every later use going through the field there is one vector left, and the variable is given away at the
 /// construction. Only where the constructor stores the parameter into the field as one of its own statements, nothing
 /// else in the module stores the field, the variable is declared in the block of the construction and neither it nor the
-/// object's variable is assigned again or captured by a closure.
+/// object's variable is assigned again or captured by a closure. An array the block gives to another place as well, another
+/// field or a list, and writes from there on stays the variable's: each place has a vector of its own, so a write through the
+/// one field would not reach the other, and the writer refuses it by name (#3747).
 /// </summary>
 internal static class KeptArrayForwarding {
 
@@ -65,7 +67,7 @@ internal static class KeptArrayForwarding {
       foreach (var (position, field) in positions) {
         if (position >= arguments.Count || arguments[position] is not IrLocalRef { Local: var array } || array.Type != field.Type
             || !statements.Take(index).Any(statement => statement is IrDeclare { Local: var declared } && ReferenceEquals(declared, array))
-            || !Steady(function, array) || !Steady(function, owner))
+            || !Steady(function, array) || !Steady(function, owner) || GivenElsewhereAndWritten(statements.Skip(index + 1), array, field))
           continue;
 
         var through = new IrFieldLoad(new IrLocalRef(owner), field);
@@ -82,5 +84,50 @@ internal static class KeptArrayForwarding {
   private static bool Steady(IrFunction function, IrLocal local)
     => !IrClosures.Within(function.Body).Any(statement => statement is IrAssign { Local: var assigned } && ReferenceEquals(assigned, local)
       || IrTree.Expressions(statement).SelectMany(IrTree.Nodes).Any(node => node is IrLambda lambda && lambda.Captures.Contains(local)));
+
+  /// <summary>
+  /// Whether statements give an array to a second place that keeps it - a field, a row, a variable of the module or a
+  /// collection, itself or through a variable that names it - and write it there or later, as <c>p.k3 = a; a[1] = v;</c> after
+  /// <c>const p = new Parts(a, b, c)</c> does (#3747). A use that is no plain read may write.
+  /// </summary>
+  private static bool GivenElsewhereAndWritten(IEnumerable<IrStmt> later, IrLocal array, IrField field) {
+    var names = new HashSet<IrLocal>(ReferenceEqualityComparer.Instance) { array };
+    bool Names(IrExpr? value) => value is IrLocalRef { Local: var local } && names.Contains(local) || value is IrFieldLoad load && load.Field == field
+      || value is IrConditional choice && (Names(choice.WhenTrue) || Names(choice.WhenFalse)) || value is IrBlockValue { Value: var inner } && Names(inner);
+
+    var given = false;
+    foreach (var statement in later) {
+      var inside = IrClosures.Within(statement).ToList();
+      foreach (var naming in inside)
+        if (naming is IrDeclare { Local: var declared, Initializer: var initial } && Names(initial))
+          names.Add(declared);
+        else if (naming is IrAssign { Local: var assigned, Value: var value } && Names(value))
+          names.Add(assigned);
+
+      given |= inside.Exists(one => one is IrFieldStore { Value: var kept } && Names(kept) || one is IrStore { Value: var row } && Names(row)
+        || one is IrGlobalAssign { Value: var global } && Names(global)
+        || IrTree.Expressions(one).SelectMany(IrTree.Nodes).Any(node => node is IrCollection collection && collection.Arguments.Any(Names)
+          || node is IrIntrinsic { Op: IrIntrinsicOp.ArrayOf } row && row.Arguments.Any(Names)));
+      if (given && inside.Exists(one => MayWrite(one, Names)))
+        return true;
+    }
+
+    return false;
+  }
+
+  /// <summary>Whether a statement uses an array a test names other than to read it, to give it to a place or to name it.</summary>
+  private static bool MayWrite(IrStmt statement, Func<IrExpr?, bool> names) {
+    var nodes = IrTree.Expressions(statement).SelectMany(IrTree.Nodes).ToList();
+    return statement is IrStore { Array: var stored } && names(stored)
+      || nodes.Exists(node => node switch {
+        IrStep { Target: IrArrayLoad load } => names(load.Array),
+        IrIntrinsic { Op: not (IrIntrinsicOp.ArrayOf or IrIntrinsicOp.ViewOf) } intrinsic => intrinsic.Arguments.Any(names),
+        IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Type.IsWritableSequence: true } view => names(view.Arguments[0]),
+        IrCall call => call.Arguments.Any(names),
+        IrMethodCall method => method.Arguments.Any(names),
+        IrNew creation => creation.Arguments.Any(names),
+        _ => false
+      });
+  }
 
 }

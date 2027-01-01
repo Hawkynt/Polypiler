@@ -9,13 +9,13 @@ using Reqnroll;
 namespace Polypiler.Tests.Acceptance.Cpp;
 
 /// <summary>
-/// The steps of <c>tests/features/lang/cpp/be-cpp-lent-values.feature</c> (#3226, #3350, #3578): <c>polypiler translate</c>, then the
+/// The steps of <c>tests/features/lang/cpp/be-cpp-lent-values.feature</c> (#3226, #3350, #3578, #3751): <c>polypiler translate</c>, then the
 /// pinned g++ with every warning an error - on Linux with the sanitizers, which end a program that reads freed storage.
 /// </summary>
 [Binding, Scope(Feature = "A C++ parameter keeps what it was passed")]
 public sealed class CppLentValueSteps : IDisposable {
 
-  /// <summary>node v22 gives 3, 41, 11, 45, 1024, 7, 7, 9 and 5 for the nine functions.</summary>
+  /// <summary>node v22 gives 3, 41, 11, 45, 1024, 7, 7, 9, 5, 13, 52 and 7 for the twelve functions.</summary>
   private const string Script = """
     export class Node {
       /** @param {string} name */
@@ -55,7 +55,9 @@ public sealed class CppLentValueSteps : IDisposable {
     /** @returns {int32} */
     export function digits() { const words = [1n << 700n]; return Number(clearFirst(words, words[0]) >> 690n); }
     /** @returns {int32} */
-    export function word() { const words = [5n, 2n]; return Number(addWords(clearFirst(words, words[0]), words[0] + words[1])); }
+    export function word() { const words = [-5n, 12n]; return Number(addWords(clearFirst(words, words[0]), words[0] + words[1])); }
+    /** @returns {int32} */
+    export function unsigned64() { const words = [5n, 2n]; return Number(addWords(clearFirst(words, words[0]), words[0] + words[1])); }
     export class Link {
       /** @param {int32} size @param {Link|null} next */
       constructor(size, next) { /** @type {int32} */ this.size = size; /** @type {Link|null} */ this.next = next; }
@@ -86,6 +88,32 @@ public sealed class CppLentValueSteps : IDisposable {
     export function unlinked() { return new Chain().unlinked(); }
     /** @returns {int32} */
     export function hooked() { return new Chain().hooked(); }
+    export class Rows {
+      constructor() { /** @type {int32[][]} */ this.rows = [[5, 2], [3, 4]]; /** @type {int32[]} */ this.key = [6, 7]; }
+      /** @param {int32[]} seen @returns {int32} */
+      sum(seen) { const out = []; for (let i = 0; i < 2; i++) out.push(seen[i]); return out[0] + out[1]; }
+      /** @param {int32[]} seen @returns {int32} */
+      shrink(seen) { this.rows.pop(); this.rows.pop(); this.rows.push([9, 9]); return seen[0] * 10 + seen[1]; }
+      /** @param {int32[]} seen @returns {int32} */
+      last(seen) { return seen[1]; }
+      /** @returns {int32} */
+      summed() { return this.sum(this.key); }
+      /** @returns {int32} */
+      shrunk() { return this.shrink(this.rows[0]); }
+      /** @returns {int32} */
+      ended() { return this.last(this.key); }
+    }
+    export class LateRows extends Rows {
+      constructor() { super(); }
+      /** @param {int32[]} seen @returns {int32} */
+      last(seen) { this.key = [1, 1]; return seen[1]; }
+    }
+    /** @returns {int32} */
+    export function summed() { return new Rows().summed(); }
+    /** @returns {int32} */
+    export function shrunk() { return new Rows().shrunk(); }
+    /** @returns {int32} */
+    export function ended() { return new LateRows().ended(); }
     """;
 
   private readonly string _folder = Directory.CreateTempSubdirectory("polypiler-cpp-lent-").FullName;

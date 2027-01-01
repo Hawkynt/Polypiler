@@ -26,6 +26,9 @@ public static partial class GoEmitter {
     /// <summary>What code that runs beside a suspended iterator may change, by the list and whether an element counts.</summary>
     private readonly Dictionary<(IrType List, bool Elements), bool> _changedBetween = [];
 
+    /// <summary>Whether a function of the module opens or steps a cursor, once it was asked.</summary>
+    private bool? _stepsCursors;
+
     /// <summary>The type of a sequence: <c>iter.Seq[T]</c>, and below Go 1.23 the function type that is.</summary>
     private GoExpr SequenceTypeOf(IrType element) => this.Has(GoCapabilities.RangeOverFunc)
       ? new GoInstance(Member("iter", "Seq"), [this.TypeOf(element)])
@@ -157,11 +160,12 @@ public static partial class GoEmitter {
     private GoExpr SliceOf(IrExpr array) => this.Measured(array, this.Expression(array));
 
     /// <summary>Whether a block may change a list of a type: itself, in what it calls, or in what runs while it waits for the next value or for its consumer.</summary>
-    private bool MayChange(IrBlock block, IrType list, bool elements) => (IrSequences.Suspends(block) && this.MayChangeBetween(list, elements)) || this.MayChange(IrTree.Nodes(block), list, elements);
+    private bool MayChange(IrBlock block, IrType list, bool elements, bool isWalked) => (IrSequences.Suspends(block) && this.MayChangeBetween(list, elements)) || this.MayChange(IrTree.Nodes(block), list, elements, isWalked);
 
     /// <summary>
     /// Whether what runs beside a suspended iterator of the module may change a list of a type: the body of any loop over
-    /// a sequence, or of any iterator. An append to a list nothing else can reach yet changes none that is looped over.
+    /// a sequence, or of any iterator, and everything where the module steps cursors, which stay open between two statements
+    /// of any function. A list no other variable can reach yet is changed by its own function alone, which waits.
     /// </summary>
     private bool MayChangeBetween(IrType list, bool elements) {
       if (this._changedBetween.TryGetValue((list, elements), out var known))
@@ -169,12 +173,14 @@ public static partial class GoEmitter {
 
       // All of it is asked here: a sequence inside it adds nothing.
       this._changedBetween[(list, elements)] = false;
-      return this._changedBetween[(list, elements)] = this._module.Functions.Any(function => {
+      this._stepsCursors ??= this._module.Functions.Any(function => IrTree.Nodes(function.Body).Any(node => node is IrCursor));
+      // Another run of the function the loop is in may hold the very list as its own: nothing is left out for the loop.
+      var changes = this.Without([], [], () => this._module.Functions.Any(function => {
         var statements = AllStatements(function.Body).ToList();
-        IEnumerable<IrStmt> beside = IrSequences.IsIterator(function) ? statements : statements.OfType<IrForEachSequence>().SelectMany(loop => AllStatements(loop.Body));
-        var appends = GoPrivateLists.Appends(function);
-        return this.MayChange(beside.Where(statement => !appends.Contains(statement)).SelectMany(IrTree.Expressions).SelectMany(IrTree.Nodes), list, elements);
-      });
+        IEnumerable<IrStmt> beside = this._stepsCursors.Value || IrSequences.IsIterator(function) ? statements : statements.OfType<IrForEachSequence>().SelectMany(loop => AllStatements(loop.Body));
+        return this.MayChange(beside.SelectMany(IrTree.Expressions).SelectMany(IrTree.Nodes), list, elements, true);
+      }));
+      return this._changedBetween[(list, elements)] = changes;
     }
 
     /// <summary>Every statement of a block, those of the closures in it as well.</summary>

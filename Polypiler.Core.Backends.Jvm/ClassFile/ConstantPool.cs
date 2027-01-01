@@ -40,6 +40,7 @@ internal sealed class ConstantPool(JvmLongTexts? longTexts = null) {
   private readonly Dictionary<long, ushort> _longs = [];
   private readonly Dictionary<long, ushort> _doubles = [];
   private readonly Dictionary<ushort, ushort> _classes = [];
+  private readonly Dictionary<ushort, string> _classNames = [];
   private readonly Dictionary<ushort, ushort> _strings = [];
   private readonly Dictionary<(ushort, ushort), ushort> _nameAndTypes = [];
   private readonly Dictionary<(ushort, ushort), ushort> _fieldrefs = [];
@@ -132,8 +133,12 @@ internal sealed class ConstantPool(JvmLongTexts? longTexts = null) {
     BinaryPrimitives.WriteUInt16BigEndian(entry.AsSpan(1, 2), nameIndex);
     var index = this.Append(entry, 1);
     this._classes[nameIndex] = index;
+    this._classNames[index] = internalName;
     return index;
   }
+
+  /// <summary>The internal name or the array descriptor of a <c>CONSTANT_Class_info</c> entry.</summary>
+  public string ClassName(ushort index) => this._classNames[index];
 
   /// <summary>Adds or retrieves a <c>CONSTANT_String_info</c> entry.</summary>
   public ushort AddString(string value) {
