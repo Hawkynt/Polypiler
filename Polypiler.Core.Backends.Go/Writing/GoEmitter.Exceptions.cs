@@ -325,13 +325,11 @@ public static partial class GoEmitter {
 
     /// <summary>
     /// Whether a filter gives the same after the <c>finally</c> blocks inside the <c>try</c>: as every target
-    /// has it, a type test of the exception caught, which has no effect and whose answer no block changes, and
-    /// a field of it that nothing writes once the exception is made (#4466).
+    /// has it, and where it reads a field of the exception caught that nothing writes once the exception is made (#4466).
     /// </summary>
     private bool MayFilterLate(IrTry attempt, IrCatch clause) {
       bool IsCaught(IrExpr value) => value is IrLocalRef { Local: var tested } && tested == clause.Local;
       IrExpr Decided(IrExpr expression) => expression switch {
-        IrTypeTest test when IsCaught(test.Value) => new IrConst(IrType.Bool, 1),
         IrFieldLoad { Field: var field } load when IsCaught(load.Target) && this.IsWrittenOnlyWhenMade(clause.Class, field) => new IrLocalRef(new IrLocal(field.Name, field.Type)),
         _ => IrTree.Operands(expression) is { Count: > 0 } operands ? IrTree.With(expression, [.. operands.Select(Decided)]) : expression
       };

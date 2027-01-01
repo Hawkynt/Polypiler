@@ -40,6 +40,22 @@ Feature: Exceptions and traps
     When it is translated with "--to csharp --profile net3.5" or "--to javascript"
     Then the exit code is 3 and the output contains "PLY1053" or "PLY1152" respectively and "runs before finally blocks"
 
+  Scenario Outline: A filter that tests the class of the exception runs after the catch
+    Given the fixture "exceptions/Filters.cs"
+    When it is translated with "--to <to> --profile <profile>"
+    Then Listed, Others, OverFinally and Each return for k = 0 to 8 what .NET returns
+
+    Examples:
+      | to         | profile |
+      | csharp     | net2.0  |
+      | javascript | es5     |
+      | javascript | es2022  |
+
+  Scenario: A type test of another variable stays refused
+    Given the C# method "public static int F(System.Exception o) { try { throw new System.Exception(\"x\"); } catch (System.Exception) when (o is System.FormatException) { return 2; } }"
+    When I run the translate command with "--to javascript"
+    Then the exit code is 3 and the output contains "PLY1152" and "runs before finally blocks"
+
   Scenario: JavaScript errors become C# exceptions
     Given the fixture "exceptions/errors.js" with "class X extends Error { constructor(m) { super(m); this.name = 'X'; } } export function f(k) { k = k | 0; try { if (k === 0) throw new X('x'); return BigInt.asIntN(64, 10n / BigInt((k - k) | 0)) > 0n ? 1 : 0; } catch (e) { if (e instanceof X) return 1; if (e instanceof RangeError) return 2; throw e; } }"
     When it is translated to C# with "--profile net10.0"

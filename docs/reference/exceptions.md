@@ -357,7 +357,9 @@ a module that casts, `e instanceof TypeError` otherwise; one for `ArgumentExcept
 **The filter rule** (`IrExceptionFilter.MayRunLate`): a target without exception filters - C# below 6,
 JavaScript at every level - can only catch first and test after, when the `finally` blocks inside the
 try have already run. That gives the same result exactly when the filter has no effect, cannot trap
-and reads no variable such a `finally` block writes; the clauses after it are still tried, since one
+and reads no variable such a `finally` block writes. The message of the exception caught and a test of
+its class, `e is FormatException || e is OverflowException`, are such filters (#3219), since no block
+changes either; a type test of anything else is not. The clauses after it are still tried, since one
 catch block tests them all in order. Any other filter is refused with "the exception filter … runs
 before finally blocks; it cannot be expressed in profile '{profile}'" - `PLY1053` in C#, `PLY1152` in
 JavaScript. The emulation that would catch and rethrow runs the `finally` block first ("F,W,C" in node

@@ -28,7 +28,7 @@ public static class IrExceptionFilter {
     return !IrTree.Nodes(filter).OfType<IrLocalRef>().Any(reference => written.Contains(reference.Local));
   }
 
-  /// <summary>Whether a node of a filter has no effect and cannot trap: constants, variables, arithmetic that wraps, comparisons, the message of the exception caught, string comparisons.</summary>
+  /// <summary>Whether a node of a filter has no effect and cannot trap: constants, variables, arithmetic that wraps, comparisons, the message and the class of the exception caught, string comparisons.</summary>
   private static bool Pure(IrExpr node, IrLocal? caught) => node switch {
     IrConst or IrStrConst or IrLocalRef or IrConditional => true,
     IrConstRef reference => !reference.Type.IsArray,
@@ -38,6 +38,8 @@ public static class IrExceptionFilter {
     // The fields of an exception are read-only: no finally block can change what the filter reads of them.
     IrFieldLoad { Target: IrLocalRef reference } load => reference.Local == caught && IrExceptionClass.Exception.Owns(load.Field),
     IrReferenceEquals or IrIsNull => true,
+    // No finally block changes the class of an object; of another variable it may change the object.
+    IrTypeTest { Value: IrLocalRef reference } => reference.Local == caught,
     IrIntrinsic intrinsic => intrinsic.Op is IrIntrinsicOp.StrEquals or IrIntrinsicOp.StrStartsWith or IrIntrinsicOp.StrEndsWith or IrIntrinsicOp.StrContains or IrIntrinsicOp.StrLength,
     _ => false
   };
