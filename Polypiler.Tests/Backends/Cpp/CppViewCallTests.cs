@@ -66,8 +66,8 @@ public sealed class CppViewCallTests {
   public void AnArrayTheCallItselfReplaces_IsHeldForTheCall(string members) => Assert.That(Emitted(members), Does.Contain("lent_array = "));
 
   /// <summary>Where the operands need variables to keep their order, the array has one already.</summary>
-  [TestCase("static int Other(Box b) { b.Buf = Make(4); return 1; } public static int F(int n) { var b = new Box(); Span<byte> p = b.Buf.AsSpan(Other(b)); return Sum(p) + n; }", "held_1 = b->buf;", TestName = "a function in the value of the view")]
-  [TestCase("static int Use(int k, ReadOnlySpan<byte> x, int m) => Sum(x) + k + m; static int Renewed(Box b) { b.Renew(4); return 1; } public static int F(int n) { var b = new Box(); return Use(n, b.Buf, Renewed(b)); }", "held_1_array = b->buf;", TestName = "a later argument replaces it")]
+  [TestCase("static int Other(Box b) { b.Buf = Make(4); return 1; } public static int F(int n) { var b = new Box(); Span<byte> p = b.Buf.AsSpan(Other(b)); return Sum(p) + n; }", "held_1 = b.buf;", TestName = "a function in the value of the view")]
+  [TestCase("static int Use(int k, ReadOnlySpan<byte> x, int m) => Sum(x) + k + m; static int Renewed(Box b) { b.Renew(4); return 1; } public static int F(int n) { var b = new Box(); return Use(n, b.Buf, Renewed(b)); }", "held_1_array = b.buf;", TestName = "a later argument replaces it")]
   public void AnArrayReplacedWhileTheOperandsAreEvaluated_IsHeld(string members, string held) => Assert.That(Emitted(members), Does.Contain(held));
 
   [TestCase("public static int F(int n) { var b = new Box(); var p = b.Tail(1); b.Renew(n); return Sum(p); }", TestName = "of a method")]
@@ -94,7 +94,7 @@ public sealed class CppViewCallTests {
   [TestCase("static Span<byte> Of(byte[] a) => a; public static int F(int n) => Sum(Of(new byte[] { (byte)n, 2 }));", "of(ply_kept(std::array<std::uint8_t, 2>{", TestName = "of an array with its elements")]
   [TestCase("static ReadOnlySpan<byte> Of(byte[] a) { a[0] = 3; return a; } public static int F(int n) => Sum(Of(Make(n)));", "of(ply_kept(make(n)))", TestName = "a view that is only read")]
   [TestCase("static Span<byte> Of(byte[] a, int n) => a.AsSpan(n); public static int F(int n) => Sum(Of(Of(Make(n), 1).ToArray(), 1));", "of(ply_kept(make(n)), 1)", TestName = "in the argument of another one")]
-  [TestCase("sealed class Tool { public Span<byte> Of(byte[] a) { a[0] = 3; return a; } } public static int F(int n) { var t = new Tool(); return Sum(t.Of(Make(n))); }", "t->of(ply_kept(make(n)))", TestName = "of a method of an object")]
+  [TestCase("sealed class Tool { public Span<byte> Of(byte[] a) { a[0] = 3; return a; } } public static int F(int n) { var t = new Tool(); return Sum(t.Of(Make(n))); }", "t.of(ply_kept(make(n)))", TestName = "of a method of an object")]
   public void ANewArrayACallReturnsAViewOf_LastsAsLongAsTheExpression(string members, string written)
     => Assert.That(Emitted(members), Does.Contain(written).And.Not.Contain("ply_arg"));
 
