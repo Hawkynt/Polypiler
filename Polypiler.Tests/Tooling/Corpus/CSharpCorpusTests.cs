@@ -481,8 +481,9 @@ public sealed class CSharpCorpusTests {
     var root = PrototypeFixture.RepositoryRoot;
     var manifest = CorpusManifest.Load(Path.Combine(root, CorpusManifest.RepositoryPath));
     var report = File.ReadAllText(Path.Combine(root, path)).ReplaceLineEndings("\n");
-    var entries = CSharpCorpusList.Load(root).Entries.Where(entry => manifest.Fixture(entry.Fixture)!.Repository == repository).Select(entry => entry.Id);
-    Assert.That(report.Split('\n').Where(line => line.StartsWith("| `", StringComparison.Ordinal)).Select(line => line.Split('`')[1]), Is.EqualTo(entries), $"write it again: polypiler-tooling corpus csharp --repository {repository} --report {path}");
+    var list = CSharpCorpusList.Load(root);
+    var entries = list.Entries.Concat(list.Folders!).Where(entry => manifest.Fixture(entry.Fixture)!.Repository == repository).Select(entry => entry.Id);
+    Assert.That(report.Split('\n').Where(line => line.StartsWith("| `", StringComparison.Ordinal)).Select(line => line.Split('`')[1]), Is.EqualTo(entries), $"write it again: polypiler-tooling corpus csharp --repository {repository} --report {path}, and --folders for the whole folders");
     Assert.That(report, Does.Contain($"`{repository}` at `{manifest.Repository(repository)!.Commit}`"));
   }
 
@@ -514,10 +515,10 @@ public sealed class CSharpCorpusTests {
     Assert.That(run.Error, Does.Contain("PLY0026").And.Contain("there is no entry 'mini.other'"));
   }
 
-  [TestCase("", "needs one of the entries to check, '--all' and '--repository'")]
-  [TestCase("--all mini.mixer", "needs one of the entries to check, '--all' and '--repository'")]
-  [TestCase("--all --repository mini/csharp", "needs one of the entries to check, '--all' and '--repository'")]
-  [TestCase("mini.mixer --repository mini/csharp", "needs one of the entries to check, '--all' and '--repository'")]
+  [TestCase("", "needs one of the entries to check, '--all', '--folders' and '--repository'")]
+  [TestCase("--all mini.mixer", "needs one of the entries to check, '--all', '--folders' and '--repository'")]
+  [TestCase("--all --repository mini/csharp", "needs one of the entries to check, '--all', '--folders' and '--repository'")]
+  [TestCase("mini.mixer --repository mini/csharp", "needs one of the entries to check, '--all', '--folders' and '--repository'")]
   [TestCase("--repository", "option '--repository' requires a value")]
   [TestCase("--all --what", "unknown option '--what'")]
   [TestCase("--all --targets", "option '--targets' requires a value")]
