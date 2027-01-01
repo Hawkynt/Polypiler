@@ -72,7 +72,7 @@ public static partial class PerlEmitter {
     /// struct itself is a copy.
     /// </summary>
     private string EmitStruct(IrExpr target)
-      => target is IrArrayLoad or IrFieldLoad && !this._held.Contains(target) && IsInPlace(target) ? $"${{{this.EmitReference(target)}}}" : this.EmitExpr(target);
+      => target is IrArrayLoad or IrFieldLoad && !this._held.Contains(target) && IsInPlace(target) ? $"${{{Deref(this.EmitReference(target))}}}" : this.EmitExpr(target);
 
     /// <summary>Whether a struct lies in an array, an object or a variable, and not in a list or in a value a call returns.</summary>
     private static bool IsInPlace(IrExpr place) => place switch {

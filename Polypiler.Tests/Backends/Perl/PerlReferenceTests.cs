@@ -252,6 +252,29 @@ public sealed class PerlReferenceTests {
     Assert.That(Problems(module).Single(), Does.Contain("PLY1751: operation 'reference to an element of a list' cannot be emitted as Perl"));
   }
 
+  /// <summary>
+  /// Test design, equivalence: a field of a struct in an array, and of a struct in a field, is read and written where the struct
+  /// lies, and a struct an operand reads whole is copied as a whole (#3227).
+  /// </summary>
+  [Test]
+  public void AFieldOfAStruct_IsReadAndWrittenInPlace() {
+    var (inner, outer) = (new IrStructType("Inner"), new IrStructType("Outer"));
+    inner.Define([new IrField("X", IrType.I32, false)]);
+    outer.Define([new IrField("In", IrType.Struct(inner), false), new IrField("N", IrType.I32, false)]);
+    var all = L("all", IrType.Array(IrType.Struct(outer)));
+    var copy = L("copy", IrType.Struct(outer));
+    IrFieldLoad In(IrExpr at) => new(new IrArrayLoad(R(all), at), outer.Fields[0]);
+    IrExpr Hundred(IrExpr high, IrExpr low) => Add(Bin(IrBinaryOp.Multiply, high, I(100)), low);
+    var module = Module(Function("F", IrType.I32, [_k],
+      new IrDeclare(all, new IrNewArray(all.Type, I(2))),
+      new IrFieldStore(In(R(_k)), inner.Fields[0], I(5)),
+      new IrFieldStore(new IrArrayLoad(R(all), Add(R(_k), I(0))), outer.Fields[1], I(6)),
+      new IrDeclare(copy, new IrArrayLoad(R(all), Add(R(_k), I(0)))),
+      new IrExprStmt(Next(new IrFieldLoad(In(R(_k)), inner.Fields[0]))),
+      new IrReturn(Hundred(Hundred(new IrFieldLoad(In(R(_k)), inner.Fields[0]), new IrFieldLoad(new IrArrayLoad(R(all), R(_k)), outer.Fields[1])), new IrFieldLoad(R(copy), outer.Fields[1]))))) with { Types = [inner, outer] };
+    Assert.That(Run(module, "print M::f(1);"), Is.EqualTo("60606"));
+  }
+
   /// <summary>Test design, boundary: a mask in a variable a call may write is no mask.</summary>
   [Test]
   public void AMaskThatIsPassed_IsNoConstant() {
@@ -297,7 +320,7 @@ public sealed class PerlReferenceTests {
   };
 
   /// <summary>What a script prints that uses the legalized module; a warning, or an end other than the script's, fails the test.</summary>
-  private static string Run(IrModule module, string script, PerlProfile? profile = null) {
+  internal static string Run(IrModule module, string script, PerlProfile? profile = null) {
     Assert.That(IrVerifier.Verify(module), Is.Empty);
     var lowered = PerlEmitter.Legalize(module, () => Polypiler.Cli.PrecomputedImplementations.Module, profile);
     Assert.That(Problems(lowered, profile), Is.Empty);

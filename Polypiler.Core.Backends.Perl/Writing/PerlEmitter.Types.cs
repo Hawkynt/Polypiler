@@ -33,7 +33,7 @@ public static partial class PerlEmitter {
     }
 
     private string CopyIfStruct(IrType type, string expr)
-      => type.IsStruct ? $"{{ %{{{expr}}} }}" : expr;
+      => type.IsStruct ? $"{{ %{{{Deref(expr)}}} }}" : expr;
 
     /// <summary>The copy of a struct as the value of a <c>do</c> block, where perl would read a bare brace as a block of its own.</summary>
     private string CopyInBlock(IrType type, string expr)

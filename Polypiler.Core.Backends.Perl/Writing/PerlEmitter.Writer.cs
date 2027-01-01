@@ -613,7 +613,7 @@ public static partial class PerlEmitter {
 
     private static string Indent(int level) => new(' ', level * 4);
 
-    private sealed record LoopFrame(string Label, string? ContinueLabel, int TryDepth, bool IsSequence = false);
+    private sealed record LoopFrame(string Label, string? ContinueLabel, int TryDepth, bool IsSequence = false, bool IsSwitch = false);
 
     private sealed record TryFrame(string? ReturnFlag, string? ReturnValue, string? BreakFlag, string? ContinueFlag);
 
