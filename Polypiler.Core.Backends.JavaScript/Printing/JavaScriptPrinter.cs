@@ -285,6 +285,9 @@ public static class JavaScriptPrinter {
         case JsImport imported:
           this._text.Append("import * as ").Append(imported.Name).Append(" from \"").Append(JavaScriptLiterals.Escape(imported.Source)).Append("\";");
           break;
+        case JsExportName named:
+          this._text.Append("export { ").Append(named.Name).Append(" as ").Append(named.Exported).Append(" };");
+          break;
         default:
           this._text.Append("export ");
           this.Bare(((JsExport)statement).Declaration, depth);

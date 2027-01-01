@@ -76,7 +76,7 @@ public sealed class JavaScriptInitializerCallTests {
     return imported.Module!;
   }
 
-  private static double Run(IrModule module, double i) {
+  private static double Run(IrModule module, object i) {
     var compiled = GeneratedCSharp.Compile(LegalizedCSharp.Emit(module, CSharpProfile.Default)[0].Content, false);
     var expected = System.Convert.ToDouble(IrInterpreter.Call(module, "f", [i]));
     Assert.That(System.Convert.ToDouble(compiled.Method("f").Invoke(null, [i])), Is.EqualTo(expected));
@@ -195,9 +195,9 @@ public sealed class JavaScriptInitializerCallTests {
     => Assert.That(Refusals(source + "export function f() { return X; }\n"), Has.Some.Contains("a use of B, a class the module declares after X"));
 
   /// <summary>Boundary (#3839): the class made for the rows of a table of tuples (#2843) is none of the source, so the table makes its objects.</summary>
-  [TestCase(0.0, 19.0)]
-  [TestCase(1.0, 28.0)]
-  public void ATableOfTuplesBesideAComputedVariable_IsAssignedWhenTheModuleLoads(double i, double node)
+  [TestCase(0, 19.0)]
+  [TestCase(1, 28.0)]
+  public void ATableOfTuplesBesideAComputedVariable_IsAssignedWhenTheModuleLoads(int i, double node)
     => Assert.That(Run(Imported("let k = 2;\nfunction g() { return k * 4; }\nconst X = g();\nconst T = [['a', 1], ['b', k]];\nk = 3;\n"
       + "/** @param {int32} i @returns {number} */\nexport function f(i) { return T[i][1] * 10 + T[i][0].length + X - i * 1; }\n"), i), Is.EqualTo(node));
 

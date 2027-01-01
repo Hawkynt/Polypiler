@@ -27,9 +27,11 @@ internal sealed record CppCopyLoop(IrLocal Copy, IrLocal Source, IrLocal At, IrT
   /// <summary>The loop that starts at a statement, or <see langword="null"/>.</summary>
   /// <param name="statements">The statements.</param>
   /// <param name="first">The index of the one that makes the array.</param>
-  public static CppCopyLoop? Find(IReadOnlyList<IrStmt> statements, int first) {
+  /// <param name="named">The length of a container that is in a variable when the loop starts (<see cref="LengthIn"/>).</param>
+  public static CppCopyLoop? Find(IReadOnlyList<IrStmt> statements, int first, (IrLocal Length, IrLocal Source)? named = null) {
+    IrLocal? MeasuredBy(IrExpr length) => named is { } known && Is(length, known.Length) ? known.Source : Measured(length);
     if (first + Length > statements.Count
-        || statements[first] is not IrDeclare { Local: var copy, Initializer: IrNewArray { Length: var length } } || Measured(length) is not { } source
+        || statements[first] is not IrDeclare { Local: var copy, Initializer: IrNewArray { Length: var length } } || MeasuredBy(length) is not { } source
         || statements[first + 1] is not IrDeclare { Local: var at, Initializer: IrConst { Value: 0 } })
       return null;
 
@@ -38,12 +40,16 @@ internal sealed record CppCopyLoop(IrLocal Copy, IrLocal Source, IrLocal At, IrT
       IrWhile { Body.Statements: [IrStore before, var last] } open => (open.Condition, before, last),
       _ => (null, null, null)
     };
-    return condition is IrBinary { Op: IrBinaryOp.Less, Left: var tested, Right: var end } && Is(tested, at) && Measured(end) == source
+    return condition is IrBinary { Op: IrBinaryOp.Less, Left: var tested, Right: var end } && Is(tested, at) && MeasuredBy(end) == source
       && step is IrAssign { Local: var stepped, Value: IrBinary { Op: IrBinaryOp.Add, Left: var from, Right: IrConst { Value: 1 } } } && stepped == at && Is(from, at)
       && Is(store!.Array, copy) && Is(store.Index, at)
       && Widened(store.Value is IrConvert { Operand: var operand } ? operand : store.Value) is var element && Read(element) is var (container, index) && Is(container, source) && Is(index, at)
       ? new(copy, source, at, element.Type, store.Value) : null;
   }
+
+  /// <summary>The variable a statement declares as the length of an array, a list or a view, and the variable that one is in.</summary>
+  /// <param name="statement">The statement.</param>
+  public static (IrLocal Length, IrLocal Source)? LengthIn(IrStmt statement) => statement is IrDeclare { Local: var length, Initializer: { } value } && Measured(value) is { } source ? (length, source) : null;
 
   /// <summary>The loop that is all a function does, which gives back the copy of its only parameter; <see langword="null"/> for any other function.</summary>
   /// <param name="function">The function.</param>

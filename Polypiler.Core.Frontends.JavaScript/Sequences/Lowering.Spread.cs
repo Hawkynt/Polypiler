@@ -57,8 +57,7 @@ internal sealed partial class Lowering {
     if (held.Kind != JsKind.Array)
       throw this.Unsupported(spread, $"a spread of {held.Describe()}");
 
-    // A view that may be null is unwrapped: a spread of none traps, as JavaScript throws a TypeError (#4792).
-    var source = Spanned(this.Expression(spread.Argument));
+    var source = this.Expression(spread.Argument);
     IrExpr copy;
     if (source.Type.IsList) {
       // A list of what no array holds is the element of a list literal, which refuses a spread before.
@@ -70,7 +69,10 @@ internal sealed partial class Lowering {
       // No view holds variants, so the elements are copied one by one (#4159).
       copy = this.Copy(source);
     } else {
-      copy = new IrIntrinsic(IrIntrinsicOp.ViewToArray, IrType.Array(source.Type.Element!), [AsView(source)]);
+      // A typed array that may be null is the view of the memory it holds, which traps where it holds none, as JavaScript throws a
+      // TypeError (#3842).
+      var view = AsView(Spanned(source));
+      copy = new IrIntrinsic(IrIntrinsicOp.ViewToArray, IrType.Array(view.Type.Element!), [view]);
     }
 
     return copy.Type == type ? copy : new IrCall(this.Widened(copy.Type, type, held.Element!, spread), type, [copy]);

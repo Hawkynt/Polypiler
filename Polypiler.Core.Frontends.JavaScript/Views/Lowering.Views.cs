@@ -39,7 +39,8 @@ internal sealed partial class Lowering {
     if (method == "fill" && call != this._statement)
       return this.FillValue(call, types.Of(call).Ir);
 
-    // A view that may be null is unwrapped: the call traps where it is none, as a method of null throws a TypeError (#4792).
+    // A typed array that may be null is the view of the memory it holds, which traps where it holds none, as a method of null throws a
+    // TypeError (#3842, #4792).
     var held = this.Expression(member.Object);
     var source = Spanned(held);
     var element = source.Type.Element!;
@@ -375,6 +376,8 @@ internal sealed partial class Lowering {
     IrLocalRef or IrConst or IrConstRef or IrGlobalRef { Type.IsArray: true } => true,
     // A field of an object in a variable, which nothing between the reads writes.
     IrFieldLoad { Target: IrLocalRef } => true,
+    // The value of one that may be null, which traps at its first read or never (#3842).
+    IrUnwrap { Value: var held } => Repeatable(held),
     // An element of such an array or list at such a position, which nothing between the reads stores (#2829): a read again reads the same one.
     IrArrayLoad { Array: var array, Index: var index } => Repeatable(array) && Repeatable(index),
     IrCollection { Op: IrCollectionOp.ListGet or IrCollectionOp.ListCount } element => element.Arguments.All(Repeatable),
@@ -391,8 +394,6 @@ internal sealed partial class Lowering {
     // Math.min and Math.max of such positions, which read nothing but them (#2687).
     IrIntrinsic { Op: IrIntrinsicOp.Min or IrIntrinsicOp.Max } bound => bound.Arguments.All(Repeatable),
     IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Arguments: [var whole] } => Repeatable(whole),
-    // The view an optional memory holds, which traps at the first read or at none (#4792).
-    IrUnwrap { Value: var kept } => Repeatable(kept),
     _ => false
   };
 
