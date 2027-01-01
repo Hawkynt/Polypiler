@@ -1121,6 +1121,50 @@ fixtures:
     determinism: deterministic
     tolerance: exact
     profiles: [net10.0, rust2024, py3.14]
+  - id: cwb.folder.lz4
+    repository: Hawkynt/CompressionWorkbench
+    path: Compression.Core/Dictionary/Lz4/Lz4BlockCompressor.cs
+    export: Lz4BlockCompressor
+    dependencies: ["Compression.Core/Dictionary/Lz4/*.cs", Hawkynt.Algorithms.Hashing/Checksums/XxHash32.cs, Compression.Registry/AlgorithmFamily.cs, Compression.Registry/IBuildingBlock.cs]
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0]
+  - id: cwb.folder.snappy
+    repository: Hawkynt/CompressionWorkbench
+    path: Compression.Core/Dictionary/Snappy/SnappyCompressor.cs
+    export: SnappyCompressor
+    dependencies: ["Compression.Core/Dictionary/Snappy/*.cs", Compression.Registry/AlgorithmFamily.cs, Compression.Registry/IBuildingBlock.cs]
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0]
+  - id: cwb.folder.lzrle
+    repository: Hawkynt/CompressionWorkbench
+    path: Compression.Core/Dictionary/Lzrle/LzrleCompressor.cs
+    export: LzrleCompressor
+    dependencies: ["Compression.Core/Dictionary/Lzrle/*.cs", Compression.Core/Dictionary/MatchFinders/HashChainMatchFinder.cs, Compression.Core/Dictionary/MatchFinders/IMatchFinder.cs, Compression.Core/Dictionary/MatchFinders/Match.cs, Compression.Core/Simd/SimdMatchLength.cs, Compression.Registry/AlgorithmFamily.cs, Compression.Registry/IBuildingBlock.cs]
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0]
+  - id: cwb.folder.lzss
+    repository: Hawkynt/CompressionWorkbench
+    path: Compression.Core/Dictionary/Lzss/LzssEncoder.cs
+    export: LzssEncoder
+    dependencies: ["Compression.Core/Dictionary/Lzss/*.cs", Compression.Core/Dictionary/MatchFinders/HashChainMatchFinder.cs, Compression.Core/Dictionary/MatchFinders/IMatchFinder.cs, Compression.Core/Dictionary/MatchFinders/Match.cs, Compression.Core/Simd/SimdMatchLength.cs, Compression.Core/DataStructures/SlidingWindow.cs, Compression.Registry/AlgorithmFamily.cs, Compression.Registry/IBuildingBlock.cs]
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0]
   - id: cwb.dictionary.xpress
     repository: Hawkynt/CompressionWorkbench
     path: Compression.Core/Dictionary/Xpress/XpressCompressor.cs

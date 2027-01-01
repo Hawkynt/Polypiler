@@ -18,3 +18,14 @@ fixtures:
     determinism: deterministic
     tolerance: exact
     profiles: []
+  - id: mini.folder
+    repository: mini/csharp
+    path: src/folder/RunCodec.cs
+    export: RunCodec
+    dependencies: ['src/folder/*.cs']
+    run: [dotnet, build, '{file}']
+    vectors: { kind: embedded, source: 'three times 7' }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: []
