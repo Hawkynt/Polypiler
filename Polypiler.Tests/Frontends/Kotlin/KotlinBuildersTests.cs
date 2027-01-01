@@ -39,6 +39,7 @@ public sealed class KotlinBuildersTests {
   [TestCase("type arguments", "fun f(): String = \"\" + buildMap<String, Int> { putAll(mapOf(\"k\" to 1, \"l\" to 2)); put(\"j\", 3); remove(\"k\") }", "{l=2, j=3}")]
   [TestCase("expected type", "fun f(): String { val m: Map<String, Long> = buildMap { put(\"a\", 1) }; val l: List<Long> = buildList { add(2) }; return \"\" + m + l }", "{a=1}[2]")]
   [TestCase("set addAll", "fun f(): String { var e = \"\"; val s = buildSet { e += isEmpty(); e += addAll(setOf(3, 1)); e += addAll(listOf(1)); addAll(listOf(1, 2)) }; return e + s }", "truetruefalse[3, 1, 2]")]
+  [TestCase("addAll of an array", "fun f(): String = \"\" + buildList<Int> { addAll(arrayOf(1)) } + buildSet<Int> { addAll(arrayOf(2, 2)) }", "[1][2]")]
   [TestCase("list addAll result", "fun f(): String { var e = \"\"; val l = buildList { e += addAll(listOf<Int>()); e += addAll(setOf(1)); addAll(this.toList()) }; return e + l }", "falsetrue[1, 1]")]
   [TestCase("remove and isNotEmpty", "fun f(): String = \"\" + buildList { add(\"a\"); add(\"b\"); remove(\"a\"); if (isNotEmpty()) add(\"c\"); add(get(0) + last()) }", "[b, c, bc]")]
   [TestCase("shadowed by a variable", "fun f(): String { val size = 7; return \"\" + buildList { add(size) } }", "[7]")]
@@ -71,10 +72,9 @@ public sealed class KotlinBuildersTests {
   [TestCase("parameter", "fun f(): String = \"\" + buildList<Int> { x -> add(1) }", "buildList with these arguments is outside the imported subset")]
   [TestCase("two arguments", "fun f(): String = \"\" + buildList<Int>(1, 2) { add(1) }", "buildList with these arguments is outside the imported subset")]
   [TestCase("named capacity", "fun f(): String = \"\" + buildList<Int>(capacity = 1) { add(1) }", "buildList with these arguments is outside the imported subset")]
-  [TestCase("addAll of an array", "fun f(): String = \"\" + buildList<Int> { addAll(arrayOf(1)) }", "addAll of a")]
-  [TestCase("addAll of other elements", "fun f(): String { val xs = listOf(\"a\"); return \"\" + buildList<Long> { addAll(xs) } }", "addAll of a")]
+  [TestCase("addAll of other elements", "fun f(): String { val xs = listOf(\"a\"); return \"\" + buildList<Long> { addAll(xs) } }", "whose elements are of another type")]
   [TestCase("putAll of other entries", "fun f(): String { val m = mapOf(\"a\" to 1); return \"\" + buildMap<Int, Int> { putAll(m) } }", "putAll of a")]
-  [TestCase("addAll of a map", "fun f(): String = \"\" + buildSet<Int> { addAll(mapOf(1 to 1)) }", "addAll of a")]
+  [TestCase("addAll of a map", "fun f(): String = \"\" + buildSet<Int> { addAll(mapOf(1 to 1)) }", "takes a collection, an array or a progression")]
   public void ABuilderOutsideTheSubset_IsRefused(string name, string source, string expected)
     => Assert.That(Diagnostics(source), Does.Contain(expected), name);
 

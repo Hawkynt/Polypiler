@@ -1,8 +1,6 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
 using NUnit.Framework;
-using Polypiler.Core;
 using Polypiler.Core.Backends.Jvm;
 using Polypiler.Core.IR;
 using Polypiler.Tests.Acceptance.Infra;
@@ -19,7 +17,6 @@ public sealed class JvmTextBuildingSteps {
   private IrModule? _module;
   private Func<string, string> _argument = text => $"\"{text}\"";
   private string _output = "";
-  private IReadOnlyList<Diagnostic> _diagnostics = [];
 
   private static IrModule Module(IrType parameter, Func<IrExpr, IrExpr> body) {
     var value = new IrLocal("value", parameter);
@@ -48,12 +45,6 @@ public sealed class JvmTextBuildingSteps {
     this._argument = number => number;
   }
 
-  [Given("^a module that writes a double with two fixed digits as .NET does$")]
-  public void WritesFixedOfDotNet() => this._module = Module(IrType.F64, value => NumberTextOperations.Fixed(IrIntrinsicOp.FixedDotNet, value, 2));
-
-  [When("^it is checked for the JVM$")]
-  public void Checked() => this._diagnostics = JvmEmitter.Check(this._module!);
-
   [When("^it is translated to JVM bytecode and run by java on \"(.*)\"$")]
   public void Run(string value) {
     new RequiresToolchainAttribute("jdk").Check(Environment.GetEnvironmentVariable(ToolchainLocator.RequireVariable));
@@ -81,11 +72,5 @@ public sealed class JvmTextBuildingSteps {
 
   [Then("^java printed \"(.*)\"$")]
   public void Printed(string text) => Assert.That(this._output, Is.EqualTo(text));
-
-  [Then("^it is refused with (PLY\\d+) and \"(.*)\"$")]
-  public void Refused(string code, string what) {
-    Assert.That(this._diagnostics, Has.Count.EqualTo(1));
-    Assert.That((this._diagnostics[0].Code, this._diagnostics[0].Message), Is.EqualTo((code, $"{what} is not supported by the JVM backend")));
-  }
 
 }

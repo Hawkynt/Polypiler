@@ -3,6 +3,12 @@
 <!-- status: planned -->
 > **Status: planned.** Not implemented yet — tracked in [#502](https://github.com/Hawkynt/Polypiler/issues/502). Once implemented it is switched off with `--disable-opt O0015`.
 
+The C++ backend has a part of it of its own ([#4128](https://github.com/Hawkynt/Polypiler/issues/4128),
+[#4522](https://github.com/Hawkynt/Polypiler/issues/4522),
+[#4589](https://github.com/Hawkynt/Polypiler/issues/4589),
+[#4692](https://github.com/Hawkynt/Polypiler/issues/4692),
+[#4763](https://github.com/Hawkynt/Polypiler/issues/4763)), described in [C++](#c).
+
 ## What it does
 
 Safe source languages check every index; C targets and assembly check none. Translating C# to C must not
@@ -33,6 +39,58 @@ loop:
   %v = Load.u8[inbounds #1] %src, %i        // #1: 0 <= %i < %n = Length(%src)
   Store.u8[inbounds #2] %dst, %i, %v        // #2: 0 <= %i < %n <= Length(%dst)
 ```
+
+## C++
+
+`CppListStores` walks every function once and tells of each element whether `i < length` holds: by a condition, also against a
+variable that was given the length or the smaller of two, by an access in an earlier statement, and by the length the container was made with.
+`CppProvenRanges` tells whether `0 <= i`, unless a comparison without a sign or the earlier access says so. Where both hold,
+the element is a subscript of its `std::vector`, which g++ can read several at a time; anywhere else it is `ply_at`, which throws.
+
+```cpp
+// before
+for (std::int32_t i = 0; i < static_cast<std::int32_t>(a.size()); ++i) {
+  ply_at(r, i) = static_cast<std::uint8_t>(ply_at(a, i) ^ ply_at(b, i));
+}
+// after
+for (std::int32_t i = 0; i < static_cast<std::int32_t>(a.size()); ++i) {
+  r[i] = static_cast<std::uint8_t>(a[i] ^ ply_at(b, i));
+}
+```
+
+An array keeps its length, so only a write of the variable, field or global that holds it ends what is known; a list loses it where one of its type
+may get shorter as well. A view, `std::span`, has one length until its variable is given another view, and a table of the module has one
+whatever runs. The order of the operands of C++ is open: of `a[n] * a[n]` both keep the test. So does `i <= a.Length`,
+an index only known to be below the length, `if (n < a.Length) a[n]`, and `a[i + 1]` below `i < a.Length`.
+A test of `(int)n` with an `n` of 64 bits tells of its low 32 bits alone: the subscript stays `a[static_cast<std::int32_t>(n)]`, unless
+the range of `n` is known to fit.
+The check of a number read from bytes counts for each of them: behind `ply_load_endian<std::uint32_t, true>(a, n)` the elements `a[n]` to
+`a[n + 3]` are subscripts ([#4714](https://github.com/Hawkynt/Polypiler/issues/4714)).
+
+A number read or written at the start of a part of a buffer is read at the offset of the part, so that one check is left of two:
+
+```
+ReadUInt32LittleEndian(data[pos..])     ply_load_endian<std::uint32_t, true>(ply_view_slice(data, pos), 0)     before
+                                        ply_load_endian<std::uint32_t, true>(data, pos)                        after
+```
+
+The check that is left finds every offset the other one does, with the same exception. A part with a length counts where that is the
+length of the number, `data[8..12]`: a longer one may not fit where the number does. A write keeps its part where the value may trap or
+write, as the part is checked before the value is computed. `--disable-opt O0015` switches this part off.
+
+A test of an index against the length is a constant where the same facts answer it ([#4763](https://github.com/Hawkynt/Polypiler/issues/4763)).
+JavaScript ignores a write behind the end of a typed array, so its frontend tests the index of each:
+
+```
+result = new Uint8Array(16)             std::uint8_t t4 = v;                                                   before
+result[15] = v                          if (result.size() > 15u) { result[15] = t4; }
+                                        result[15] = v;                                                        after
+```
+
+The index has to be from 0 on and below the length where the test stands. So the test stays for `result[16]`, for a counter that may
+reach 16, for an array that one path replaces by a shorter one, and for an array somebody else made. The variable `t4` of the frontend goes
+where nothing else reads it; it stays where its value reads an element, unless the length the array was made with is the proof, as C++ leaves
+open which side of an assignment is looked up first. `--disable-opt O0015` switches this part off.
 
 ## When it applies
 

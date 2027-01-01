@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Polypiler.Core.Frontends.Kotlin.Syntax;
@@ -85,7 +86,7 @@ internal sealed partial class KotlinLowerer {
         if (this.IsStringBuilder(value.Type))
           return this.NewStringBuilder(this.TextOf(value), call);
 
-        throw Refuse(KotlinFrontend.Function, call, $"StringBuilder of a {Spelled(value.Type)} is outside the imported subset: it takes a capacity or a text");
+        throw Refuse(KotlinFrontend.Function, call, $"StringBuilder of {this.An(value)} is outside the imported subset: it takes a capacity or a text");
       }
       default:
         throw Refuse(KotlinFrontend.Function, call, "StringBuilder takes a capacity, a text or nothing");
@@ -295,15 +296,8 @@ internal sealed partial class KotlinLowerer {
       throw Refuse(KotlinFrontend.Function, call, "buildString with these arguments is outside the imported subset: it takes a capacity and a lambda without parameters");
 
     this.RefuseEscapedBuilder(name, lambda);
-    // Its statements go before the statement it stands in. What Kotlin evaluates earlier there would come after them, so
-    // then the call is a lambda called where it stands, as a try inside an expression is.
-    if (!(this._earlierOperands.TryGetValue(call, out var earlier) && earlier.All(this.IsSettled)) && this._inPlace.Add(call))
-      try {
-        var body = new KLambda([], [new KExpressionStatement(call) { At = call.At }]) { At = call.At };
-        return new IrInvoke(IrType.String, this.LambdaValue(body, IrType.Function(new IrFunctionType([], IrType.String))), []);
-      } finally {
-        this._inPlace.Remove(call);
-      }
+    if (this.CalledInPlace(call, _ => IrType.String) is { } inPlace)
+      return inPlace;
 
     var saved = this._pending.ToList();
     this._pending.Clear();
@@ -327,23 +321,61 @@ internal sealed partial class KotlinLowerer {
     return this.TextOf(new IrLocalRef(builder));
   }
 
-  /// <summary>An operand evaluated before a <c>buildString</c> in its statement, as a value or as the receiver of a call.</summary>
+  /// <summary>
+  /// A call whose inlined statements would go before the statement it stands in, as a lambda called where it stands, as a
+  /// <c>try</c> inside an expression is, where Kotlin evaluates something earlier in the statement that they could change or
+  /// that has an effect; <see langword="null"/> where nothing is, and for the call inside that lambda.
+  /// </summary>
+  private IrExpr? CalledInPlace(KCall call, Func<KLambda, IrType> resultOf) {
+    if (this._earlierOperands.TryGetValue(call, out var earlier) && earlier.All(this.IsSettled) || !this._inPlace.Add(call))
+      return null;
+
+    try {
+      var body = new KLambda([], [new KExpressionStatement(call) { At = call.At }]) { At = call.At };
+      var result = resultOf(body);
+      return new IrInvoke(result, this.LambdaValue(body, IrType.Function(new IrFunctionType([], result))), []);
+    } finally {
+      this._inPlace.Remove(call);
+    }
+  }
+
+  /// <summary>
+  /// A call whose lowering needs statements, with them kept where it stands as a block value (#4303) wherever Kotlin
+  /// evaluates something earlier in the statement that they could change or that has an effect; a body that leaves by
+  /// a jump goes in front of the statement, as a block value may not hold one, after what is evaluated before it
+  /// (<see cref="Ordered{T}"/>).
+  /// </summary>
+  private IrExpr InPlace(KCall call, Func<IrExpr> lower) {
+    if (!this._earlierOperands.TryGetValue(call, out var earlier) || earlier.All(this.IsSettled))
+      return lower();
+
+    var before = this._pending.Count;
+    var value = lower();
+    var needed = this._pending.Skip(before).ToList();
+    if (needed.Count == 0 || needed.Any(IrBlockValue.Leaves))
+      return value;
+
+    this._pending.RemoveRange(before, needed.Count);
+    var block = new IrBlockValue(new IrBlock(needed), value);
+    return this.IsChar(value) ? this.Char(block) : block;
+  }
+
+  /// <summary>An operand evaluated before a call in its statement, as a value or as the receiver of a call.</summary>
   private readonly record struct EarlierOperand(KExpression Value, bool IsReceiver);
 
-  /// <summary>The calls of <c>buildString</c>, each with what Kotlin evaluates before it in the statement it stands in.</summary>
+  /// <summary>The calls, each with what Kotlin evaluates before it in the statement it stands in.</summary>
   private readonly Dictionary<KNode, IReadOnlyList<EarlierOperand>> _earlierOperands = new(ReferenceEqualityComparer.Instance);
 
   /// <summary>The calls of <c>buildString</c> being lowered as the body of a lambda called where they stand.</summary>
   private readonly HashSet<KNode> _inPlace = new(ReferenceEqualityComparer.Instance);
 
-  /// <summary>Finds the operands before every <c>buildString</c> below a node, <paramref name="earlier"/> being those before the node.</summary>
+  /// <summary>Finds the operands before every call below a node, <paramref name="earlier"/> being those before the node.</summary>
   private void FindEarlierOperands(KNode node, IReadOnlyList<EarlierOperand> earlier) {
     switch (node) {
       case KCall call: {
-        if (call.Callee is KName { Name: "buildString" })
-          this._earlierOperands[call] = earlier;
-
+        this._earlierOperands[call] = earlier;
         var receiver = call.Callee switch { KMember member => member.Receiver, KName => null, var callee => callee };
+
         if (receiver is not null) {
           this.FindEarlierOperands(receiver, earlier);
           earlier = [.. earlier, new(receiver, true)];
@@ -359,6 +391,11 @@ internal sealed partial class KotlinLowerer {
           this.FindEarlierOperands(otherwise, earlier);
 
         break;
+      // The right of an elvis runs only where the left is null, so the elvis itself, never settled, stands before it.
+      case KBinary { Operator: "?:" } elvis:
+        this.FindEarlierOperands(elvis.Left, earlier);
+        this.FindEarlierOperands(elvis.Right, [.. earlier, new(elvis, false)]);
+        break;
       case KAssignment { Operator: "=", Target: KName } assignment:
         this.FindEarlierOperands(assignment.Value, []);
         break;
@@ -371,6 +408,26 @@ internal sealed partial class KotlinLowerer {
       case KWhen or KWhenEntry:
         foreach (var child in KotlinAstWalker.Children(node))
           this.FindEarlierOperands(child, earlier);
+
+        break;
+      // The walker does not enter a class or an object: their parts are walked here, one by one (#4303).
+      case KClass type:
+        foreach (var value in (type.Constructor ?? []).Select(parameter => parameter.Default).OfType<KExpression>())
+          this.FindEarlierOperands(value, []);
+
+        foreach (var arguments in type.Supertypes.Select(super => super.Arguments ?? []).Concat(type.Entries.Select(entry => entry.Arguments)))
+          this.FindInOrder(arguments, []);
+
+        foreach (var member in type.Members)
+          this.FindEarlierOperands(member, []);
+
+        break;
+      case KObject single:
+        foreach (var super in single.Supertypes)
+          this.FindInOrder(super.Arguments ?? [], []);
+
+        foreach (var member in single.Members)
+          this.FindEarlierOperands(member, []);
 
         break;
       default:
@@ -390,7 +447,7 @@ internal sealed partial class KotlinLowerer {
   }
 
   /// <summary>
-  /// Whether an operand has no effect and nothing a <c>buildString</c> after it does changes what it is: a literal, a
+  /// Whether an operand has no effect and nothing a call after it does changes what it is: a literal, a
   /// <c>val</c> of the function that holds a number, a character or a string, or as a receiver any object, and a text of those.
   /// </summary>
   private bool IsSettled(EarlierOperand operand) => operand.Value switch {

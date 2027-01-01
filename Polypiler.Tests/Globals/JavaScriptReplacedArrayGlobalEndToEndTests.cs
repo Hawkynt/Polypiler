@@ -22,7 +22,16 @@ namespace Polypiler.Tests.Globals;
 public sealed class JavaScriptReplacedArrayGlobalEndToEndTests {
 
   private const string Source = "let N = [1, 2];\nexport function alias() { const A = N; A[0] = 9; return N[0]; }\n"
-    + "export function swap() { const A = N; N = [7]; return A[0] * 10 + N.length; }\n";
+    + "export function swap() { const A = N; N = [7]; return A[0] * 10 + N.length; }\n"
+    + "function next() { M = [7, 8]; c = 5; return 1; }\nlet M = [1, 2, 3];\nlet c = 1;\nfunction add(a, b) { return a * 10 + b; }\nfunction first(a, b) { return a[0] * 10 + b; }\n"
+    + "export function taken() { M = [1, 2, 3]; return M[next()]; }\n"
+    + "export function store() { M = [1, 2, 3]; const A = M; M[next()] = 40; return A[1] * 100 + M[1]; }\n"
+    + "export function handed() { M = [1, 2, 3]; return first(M, next()); }\n"
+    + "export function counted() { c = 1; return add(c, next()); }\n"
+    + "export function chosen(k) { M = [1, 2, 3]; return first(k > 1 ? [4] : M, next()); }\n";
+
+  /// <summary>The calls of the module, in order: what a function replaces is read before it runs (#3938).</summary>
+  private static readonly string[] _calls = ["alias()", "swap()", "taken()", "store()", "handed()", "counted()", "chosen(1)"];
 
   private string _directory = "";
 
@@ -37,7 +46,7 @@ public sealed class JavaScriptReplacedArrayGlobalEndToEndTests {
   public void DeleteWorkingDirectory() => Directory.Delete(this._directory, true);
 
   private double[] Expected() {
-    File.WriteAllText(Path.Combine(this._directory, "oracle.mjs"), "import * as m from './m.mjs';\nconsole.log(m.alias());\nconsole.log(m.swap());\n");
+    File.WriteAllText(Path.Combine(this._directory, "oracle.mjs"), "import * as m from './m.mjs';\n" + string.Concat(_calls.Select(call => $"console.log(m.{call});\n")));
     return Numbers(Run("node", this._directory, "oracle.mjs"));
   }
 
@@ -82,9 +91,12 @@ public sealed class JavaScriptReplacedArrayGlobalEndToEndTests {
     var context = new AssemblyLoadContext("replaced", true);
     try {
       var type = context.LoadFromStream(image).GetTypes().Single(candidate => candidate.GetMethod("swap", BindingFlags.Public | BindingFlags.Static) is not null);
-      double Call(string name) => Convert.ToDouble(type.GetMethod(name, BindingFlags.Public | BindingFlags.Static)!.Invoke(null, []), CultureInfo.InvariantCulture);
-      var alias = Call("alias");
-      Assert.That(new[] { alias, Call("swap") }, Is.EqualTo(this.Expected()), text);
+      double Call(string call) {
+        var method = type.GetMethod(call[..call.IndexOf('(')], BindingFlags.Public | BindingFlags.Static)!;
+        return Convert.ToDouble(method.Invoke(null, [.. method.GetParameters().Select(parameter => Convert.ChangeType(1, parameter.ParameterType, CultureInfo.InvariantCulture))]), CultureInfo.InvariantCulture);
+      }
+
+      Assert.That(_calls.Select(Call).ToArray(), Is.EqualTo(this.Expected()), text);
       Assert.That(text, Does.Contain("private static int[] N"), "the replaced global is not readonly");
     } finally {
       context.Unload();
@@ -131,7 +143,7 @@ public sealed class JavaScriptReplacedArrayGlobalEndToEndTests {
   public void JavaScript_ReplacesTheArrayAsNodeDoes() {
     var output = this.Translate("javascript");
     var file = Path.GetFileName(Single(output, "*.mjs"));
-    File.WriteAllText(Path.Combine(output, "run.mjs"), $"import * as m from './{file}';\nconsole.log(m.alias());\nconsole.log(m.swap());\n");
+    File.WriteAllText(Path.Combine(output, "run.mjs"), $"import * as m from './{file}';\n" + string.Concat(_calls.Select(call => $"console.log(m.{call});\n")));
     Assert.That(Numbers(Run("node", output, "run.mjs")), Is.EqualTo(this.Expected()), File.ReadAllText(Path.Combine(output, file)));
   }
 
@@ -139,7 +151,7 @@ public sealed class JavaScriptReplacedArrayGlobalEndToEndTests {
   public void Python_ReplacesTheArrayAsNodeDoes() {
     var output = this.Translate("python");
     var module = Path.GetFileNameWithoutExtension(Single(output, "*.py"));
-    var script = $"import sys\nsys.path.insert(0, '.')\nimport {module} as m\nprint(m.alias())\nprint(m.swap())\n";
+    var script = $"import sys\nsys.path.insert(0, '.')\nimport {module} as m\n" + string.Concat(_calls.Select(call => $"print(m.{call})\n"));
     Assert.That(Numbers(Run("python3", output, "-I", "-c", script)), Is.EqualTo(this.Expected()), File.ReadAllText(Single(output, "*.py")));
   }
 
@@ -149,7 +161,7 @@ public sealed class JavaScriptReplacedArrayGlobalEndToEndTests {
     var file = Single(output, "*.pm");
     var text = File.ReadAllText(file);
     var package = Regex.Match(text, @"^package ([\w:]+);", RegexOptions.Multiline).Groups[1].Value;
-    var script = $"require './{Path.GetRelativePath(output, file).Replace('\\', '/')}';\nprint {package}::alias(), \"\\n\";\nprint {package}::swap(), \"\\n\";\n";
+    var script = $"require './{Path.GetRelativePath(output, file).Replace('\\', '/')}';\n" + string.Concat(_calls.Select(call => $"print {package}::{call}, \"\\n\";\n"));
     Assert.That(Numbers(Run(Backends.Perl.PerlTool.Executable, output, "-e", script)), Is.EqualTo(this.Expected()), text);
   }
 

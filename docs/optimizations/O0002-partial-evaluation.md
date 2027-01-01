@@ -1,7 +1,7 @@
 # O0002 — Evaluate pure calls with constant arguments at compile time
 
 <!-- status: implemented (prototype) -->
-> **Status: implemented (prototype).** `O0002CallEvaluation` runs among the passes over the legalized module ([#1361](https://github.com/Hawkynt/Polypiler/issues/1361)), after [O0001](O0001-constant-folding.md), and looks at every function. It evaluates calls with an integer or truth-value result; an array result as a read-only table, floating point by the exact-folding rules of [#154](https://github.com/Hawkynt/Polypiler/issues/154) and a memory budget stay with [#162](https://github.com/Hawkynt/Polypiler/issues/162), its target state. Switched off with `--disable-opt O0002`.
+> **Status: implemented (prototype).** `O0002CallEvaluation` runs among the passes over the legalized module ([#1361](https://github.com/Hawkynt/Polypiler/issues/1361)), after [O0001](O0001-constant-folding.md), and looks at every function. It evaluates calls with an integer or truth-value result; an array result as a read-only table, floating point by the exact-folding rules of [#154](https://github.com/Hawkynt/Polypiler/issues/154) and a memory budget stay with [#162](https://github.com/Hawkynt/Polypiler/issues/162), its target state. Switched off with `--disable-opt O0002`. The C++ backend runs a part of its own over the first values of a module ([#4656](https://github.com/Hawkynt/Polypiler/issues/4656)), see [below](#tables-of-c).
 
 ## What it does
 
@@ -59,6 +59,24 @@ public static int G40() => Fib(40);
 budget, `O0002 compile-time evaluation: 'G40' keeps its call of 'Fib': its evaluation needs more than
 10000 steps or nests calls deeper than 128`. `Fib` is recursive, so its summary says it may not end;
 the budget, not the summary, bounds the evaluation.
+
+
+## Tables of C++
+
+`CppComputedTables` computes the arrays and lists of numbers a module makes when it is loaded by calling
+its own functions, and writes them down where every use only reads them, so that each is a
+`constexpr std::array`. A chain of such tables is computed in order; a function or a table nothing names
+any longer is not written.
+
+```cpp
+std::vector<std::uint32_t> ply_g_k = hex32_to_d_words(std::string("428a2f98") + "71374491");  // before
+constexpr std::array<std::uint32_t, 2> ply_g_k = {1116352408u, 1899447441u};                   // after
+```
+
+The function stays where the array is written, kept or returned, or is a static field; where the
+computation throws, is seen or takes more than 5 000 000 steps; where a first value changes an array
+declared before it, or is given one of its own type, which it might return; and where the table has more
+than 1024 elements and more than its texts have characters.
 
 ## When it must not fire
 

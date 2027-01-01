@@ -31,6 +31,11 @@ Feature: Sandboxed cross-language runner
       | alloc 512       | 60000 | 128    | 1048576 | MemoryExceeded | PLY0032 |
       | spew 2097152    | 60000 | 1024   | 1048576 | OutputExceeded | PLY0033 |
 
+  Scenario: A step that has just started is not charged with its launcher's memory
+    Given a launcher that holds 256 MiB
+    When it starts 2000 short programs and looks each up in the process table at once
+    Then none of them is shown with 128 MiB or more
+
   Scenario: Output is truncated at the limit
     Given the probe invoked as "spew 2097152" with an output limit of 1048576 bytes
     When the plan runs as trusted

@@ -155,3 +155,53 @@ internal static class Runs {
   }
 
 }
+
+/// <summary>An object that writes to a stream (#4042): each byte as the step from the one before, and their sum at the end.</summary>
+public sealed class StepWriter(Stream output) {
+
+  private byte _last;
+  private byte _sum;
+
+  public void Write(byte value) {
+    output.WriteByte((byte)(value - this._last));
+    this._last = value;
+    this._sum += value;
+  }
+
+  public void Write(ReadOnlySpan<byte> values) {
+    foreach (var value in values)
+      this.Write(value);
+  }
+
+  public void Finish() => output.WriteByte(this._sum);
+
+}
+
+/// <summary>What <see cref="StepWriter"/> wrote, from a stream or from bytes.</summary>
+public static class StepReader {
+
+  public static byte[] Read(Stream input) {
+    using var output = new MemoryStream();
+    byte last = 0;
+    byte sum = 0;
+    var step = input.ReadByte();
+    while (step >= 0) {
+      var next = input.ReadByte();
+      if (next < 0) {
+        if (step != sum)
+          throw new InvalidDataException("the sum is another");
+        return output.ToArray();
+      }
+
+      last += (byte)step;
+      sum += last;
+      output.WriteByte(last);
+      step = next;
+    }
+
+    throw new InvalidDataException("the stream has no sum");
+  }
+
+  public static byte[] Read(ReadOnlySpan<byte> data) => Read(new MemoryStream(data.ToArray()));
+
+}

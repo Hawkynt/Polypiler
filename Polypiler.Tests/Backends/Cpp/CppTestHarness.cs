@@ -1,14 +1,17 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text;
 using NUnit.Framework;
 using Polypiler.Cli;
 using Polypiler.Core;
 using Polypiler.Core.Backends.Cpp;
 using Polypiler.Core.Frontends.CSharp;
 using Polypiler.Core.IR;
+using Polypiler.Core.Verification.Running;
 
 namespace Polypiler.Tests.Backends.Cpp;
 
@@ -210,8 +213,21 @@ internal static class CppTestHarness {
       // The text mode of Windows writes "\r\n" for each "\n" of the program.
       return run.StdOut.Replace("\r\n", "\n", StringComparison.Ordinal);
     } finally {
-      if (Directory.Exists(dir))
-        Directory.Delete(dir, true);
+      DeleteFolder(dir);
+    }
+  }
+
+  /// <summary>
+  /// Deletes the folder of a test. Windows holds an executable for a moment after its process ended, so the deletion is tried again;
+  /// a folder that stays held is named in the output, as the clean-up has no say in the result of the test (#4651).
+  /// </summary>
+  /// <param name="folder">The folder; one that does not exist is no error.</param>
+  /// <param name="log">Where a folder that stays is named; the output of the test if null.</param>
+  public static void DeleteFolder(string folder, TextWriter? log = null) {
+    try {
+      RunDirectory.Delete(folder);
+    } catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) {
+      (log ?? TestContext.Out).WriteLine($"The folder {folder} is left behind: {exception.Message}");
     }
   }
 
@@ -224,11 +240,53 @@ internal static class CppTestHarness {
     }
   }
 
+  /// <summary>Compares functions of a number, by the interpreter and by C++, with .NET; AddressSanitizer reports their use of freed storage.</summary>
+  /// <param name="program">The C# source of one static class.</param>
+  /// <param name="name">The name of its header and namespace.</param>
+  /// <param name="dotNet">What .NET gives: a line for each function, its name, a colon and a value for each number.</param>
+  /// <param name="numbers">The numbers each function is called with.</param>
+  /// <param name="standard">The C++ standard.</param>
+  public static void GivesTheValuesOfDotNet(string program, string name, string dotNet, int[] numbers, CppStandard standard) {
+    var profile = AllProfiles.Single(candidate => candidate.Standard == standard);
+    var module = Legalize(ImportCSharp(program), profile);
+    var expected = dotNet.ReplaceLineEndings("\n");
+    var (calls, interpreted) = (new StringBuilder(), new StringBuilder());
+    foreach (var function in expected.Split('\n').Select(line => line.Split(':')[0])) {
+      calls.Append(CultureInfo.InvariantCulture, $"  show(\"{function}\", {name}::{CppNaming.Snake(function)});\n");
+      interpreted.Append(function).Append(':');
+      foreach (var n in numbers)
+        interpreted.Append(' ').Append(Eval(module, function, n));
+      interpreted.Append('\n');
+    }
+
+    var output = CompileAndRun(module, profile, $$"""
+      #include "{{name}}.hpp"
+      #include <iostream>
+
+      void show(const char* name, std::int32_t (*call)(std::int32_t)) {
+        std::cout << name << ':';
+        for (std::int32_t n : {{{string.Join(", ", numbers)}}})
+          std::cout << ' ' << call(n);
+        std::cout << '\n';
+      }
+
+      int main() {
+      {{calls}}}
+      """, flags: OperatingSystem.IsLinux() ? ["-fsanitize=address,undefined", "-fno-sanitize-recover=all"] : []);
+    Assert.Multiple(() => {
+      Assert.That(interpreted.ToString().TrimEnd(), Is.EqualTo(expected));
+      Assert.That(output.TrimEnd(), Is.EqualTo(expected));
+    });
+  }
+
   private static (int ExitCode, string StdOut, string StdErr) RunProcess(string fileName, string[] arguments, string workingDir) {
     var psi = new ProcessStartInfo(fileName) {
       WorkingDirectory = workingDir,
       RedirectStandardOutput = true,
       RedirectStandardError = true,
+      // The programs write UTF-8; without this, Windows reads it with the code page of the console.
+      StandardOutputEncoding = Encoding.UTF8,
+      StandardErrorEncoding = Encoding.UTF8,
       UseShellExecute = false
     };
     foreach (var arg in arguments)

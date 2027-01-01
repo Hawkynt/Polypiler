@@ -1,0 +1,175 @@
+# The syntax of the Intel-syntax x86 assembler text Polypiler reads - the NASM language (NASM manual,
+# chapter 3, "The NASM Language": 3.1 the layout of a source line, 3.2 pseudo-instructions, 3.3
+# effective addresses, 3.4 constants, 3.5 expressions; chapter 8 for BITS, SECTION, ORG, GLOBAL and
+# EXTERN) for the accepted subset, over the line-aware lexer of AsmLexer.cs. The actions build the
+# nodes of AsmAst.cs through the helpers of X86AsmGrammarParser.cs, the hand-written half; nasm
+# -Werror is the oracle of every verdict (tests/fixtures/x86-asm/verdicts.json).
+#
+# How the grammar reads:
+#   - A file is a sequence of logical lines, each ended by EOL; a backslash at the end of a physical
+#     line joins the next one, before the comment is stripped, as NASM does. A line is
+#     "label: statement ; comment", every part optional; a label may go without its colon where a
+#     statement follows it on the line (NASM's label-orphan rule refuses a lone label without one).
+#   - Mnemonics, registers, size keywords and directives are names told apart by the half (MNEMONIC,
+#     REGISTER, SIZE, PREFIX, REFUSED; REFUSED_WORD is a refused directive or keyword, not a refused
+#     register, so that "movaps xmm0" names its mnemonic) and matched without regard to case; NAME is a name none of
+#     them is, a symbol, whose case matters.
+#   - A memory operand's brackets hold an expression whose registers the half puts in the normal
+#     form base + index*scale + displacement (NASM manual 3.3), refusing what no x86 address
+#     encodes.
+#   - The constructs outside the subset are refused by name: a preprocessor directive (%define,
+#     %macro, %rep, ...: a % at the start of a line), the directives REFUSED lists, the register
+#     files of the FPU and the vector units, section attributes, and a macro expansion line of a
+#     listing.
+#   - The first error ends the parse: a forced item (&&) that is missing is "expected ..., found ...".
+#   - A listing (nasm -l) reads the columns the lexer holds - the line number, the address, the
+#     machine bytes - before the source of each line.
+# Regenerate X86AsmGrammarParser.g.cs with: polypiler-tooling grammar generate <this file>
+
+@class X86AsmGrammarParser
+@namespace "Polypiler.Core.Frontends.X86.Asm.Syntax"
+@token_type AsmToken
+@token_kind AsmTokenKind
+@start "Source Listing"
+@tokens """
+END End
+EOL Eol
+NUMBER Number
+STRING String
+PREPROC Preprocessor
+LINENO LineNumber
+ADDRESS Address
+BYTES Bytes
+NAME - Symbol AsmToken
+ANYNAME - AnyName AsmToken
+REGISTER - Register AsmToken
+MNEMONIC - Mnemonic AsmToken
+PREFIX - Prefix AsmToken
+SIZE - Size AsmToken
+REFUSED - Refused AsmToken
+REFUSED_WORD - RefusedWord AsmToken
+HERE ~ Here AsmToken
+"""
+
+# ---------------------------------------------------------------- Files and lines (manual 3.1)
+
+Source[AsmListing]: lines=SourceLine* &&(END) { this.Listing(lines) }
+
+Listing[AsmListing]: lines=ListingLine* &&(END) { this.Listing(lines) }
+
+ListingLine[AsmLine]: !END n=&&(LINENO) a=[ADDRESS] b=[BYTES] l=&&(SourceLine) { this.Columns(l, n, a, b) }
+
+SourceLine[AsmLine]:
+    | p=PREPROC { throw this.Outside(p) }
+    | !END h=HERE l=[LabelDef] s=[Body] &&(EOL) { this.Line(h, l, s) }
+
+LabelDef[AsmToken]:
+    | n=NAME ':' { n }
+    | n=NAME &BodyStart { n }
+
+BodyStart: MNEMONIC | PREFIX | DataWord | ReserveWord | 'equ' | 'times' | REFUSED_WORD
+
+Body[AsmStatement]:
+    | Directive
+    | Data
+    | Times
+    | Instruction
+    | k='equ' e=&&(Expression) { new AsmEqu(At(k), e) }
+    | n=REFUSED { throw this.Outside(n) }
+    | n=ANYNAME { throw this.UnknownMnemonic(n) }
+
+# ---------------------------------------------------------------- Directives (manual 3.2, chapter 8)
+
+Directive[AsmStatement]:
+    | k='bits' n=&&(NUMBER) { this.Bits(k, n) }
+    | k='org' e=&&(Expression) { new AsmOrg(At(k), e) }
+    | k=SectionWord n=ANYNAME a=ANYNAME { throw this.Outside(a, "section attribute") }
+    | k=SectionWord n=&&(ANYNAME) { new AsmSection(At(k), n.Text) }
+    | k=SymbolsWord n=&&(NameList) { new AsmSymbols(At(k), Lower(k), Names(n)) }
+    | k='align' e=&&(Expression) f=[',' x=&&(TimesBody) { x }] { new AsmAlign(At(k), e, f) }
+
+SectionWord[AsmToken]: 'section' | 'segment'
+SymbolsWord[AsmToken]: 'global' | 'extern'
+NameList[List<AsmToken>]: ','.NAME+
+
+Data[AsmStatement]:
+    | k=DataWord first=&&(DataItem) rest=DataItemNext* t=[',' &EOL] { new AsmData(At(k), Lower(k), Cons(first, rest)) }
+    | k=ReserveWord e=&&(Expression) { new AsmReserve(At(k), Lower(k), e) }
+
+# NASM ignores a comma that ends a data list.
+DataItemNext[AsmExpression]: ',' !EOL x=&&(DataItem) { x }
+DataItem[AsmExpression]:
+    | s=STRING &(',' | EOL) { this.Characters(s) }
+    | Expression
+DataWord[AsmToken]: 'db' | 'dw' | 'dd' | 'dq'
+ReserveWord[AsmToken]: 'resb' | 'resw' | 'resd' | 'resq'
+
+Times[AsmStatement]: k='times' n=&&(Expression) b=&&(TimesBody) { new AsmTimes(At(k), n, b) }
+# The statement times repeats, and the one align pads with (NASM manual 3.2.5, 5.10.1).
+TimesBody[AsmStatement]: Data | Instruction
+
+# ---------------------------------------------------------------- Instructions and operands (manual 3.1, 3.3)
+
+Instruction[AsmStatement]:
+    | h=HERE p=PREFIX* m=MNEMONIC o=[Operands] { this.Instruction(h, p, m, o) }
+    | p=PREFIX+ { this.Instruction(p[0], p, null, null) }
+
+Operands[List<AsmOperand>]: first=Operand rest=OperandNext* { Cons(first, rest) }
+OperandNext[AsmOperand]: ',' x=&&(Operand) { x }
+
+Operand[AsmOperand]:
+    | s=SIZE p=['ptr'] m=Memory { m with { Size = Lower(s), At = At(s) } }
+    | m=Memory { m }
+    | d=Distance e=&&(Expression) { new AsmImmediate(At(d), null, Lower(d), this.Immediate(e)) }
+    | s=SIZE p=['ptr'] e=&&(Expression) { new AsmImmediate(At(s), Lower(s), null, this.Immediate(e)) }
+    | r=REGISTER { this.RegisterOperand(r) }
+    | e=Expression { new AsmImmediate(e.At, null, null, this.Immediate(e)) }
+    | n=REFUSED { throw this.Outside(n) }
+
+Distance[AsmToken]: 'short' | 'near'
+
+Memory[AsmMemory]: o='[' r=['rel'] s=[SegmentOverride] e=&&(Expression) c=&&']' { this.Memory(o, r, s, e) }
+SegmentOverride[AsmToken]: r=REGISTER ':' { r }
+
+# ---------------------------------------------------------------- Expressions (manual 3.5, lowest first)
+
+Expression[AsmExpression]: OrExpression
+
+# Each level is its operand and the operations that follow it, folded to the left by the half:
+# 1 - 2 - 3 is (1 - 2) - 3. A loop rather than left recursion, so that no level grows its seed
+# through the memo.
+OrExpression[AsmExpression]: l=XorExpression r=OrOperation* { Fold(l, r) }
+OrOperation[AsmOperation]: o='|' r=&&(XorExpression) { new(o, r) }
+
+XorExpression[AsmExpression]: l=AndExpression r=XorOperation* { Fold(l, r) }
+XorOperation[AsmOperation]: o='^' r=&&(AndExpression) { new(o, r) }
+
+AndExpression[AsmExpression]: l=ShiftExpression r=AndOperation* { Fold(l, r) }
+AndOperation[AsmOperation]: o='&' r=&&(ShiftExpression) { new(o, r) }
+
+ShiftExpression[AsmExpression]: l=Additive r=ShiftOperation* { Fold(l, r) }
+ShiftOperation[AsmOperation]: o=ShiftOperator r=&&(Additive) { new(o, r) }
+ShiftOperator[AsmToken]: '<<' | '>>'
+
+Additive[AsmExpression]: l=Multiplicative r=AdditiveOperation* { Fold(l, r) }
+AdditiveOperation[AsmOperation]: o=AdditiveOperator r=&&(Multiplicative) { new(o, r) }
+AdditiveOperator[AsmToken]: '+' | '-'
+
+Multiplicative[AsmExpression]: l=Unary r=MultiplicativeOperation* { Fold(l, r) }
+MultiplicativeOperation[AsmOperation]: o=MultiplicativeOperator r=&&(Unary) { new(o, r) }
+MultiplicativeOperator[AsmToken]: '*' | '//' | '/' | '%%' | '%'
+
+Unary[AsmExpression]:
+    | o=UnaryOperator e=&&(Unary) { new AsmUnary(At(o), o.Text, e) }
+    | Primary
+
+UnaryOperator[AsmToken]: '-' | '+' | '~' | '!'
+
+Primary[AsmExpression]:
+    | n=NUMBER { this.Number(n) }
+    | s=STRING { this.Characters(s) }
+    | r=REGISTER { new AsmRegisterReference(At(r), Lower(r)) }
+    | n=NAME { new AsmSymbolReference(At(n), SymbolName(n)) }
+    | d='$$' { new AsmHere(At(d), true) }
+    | d='$' { new AsmHere(At(d), false) }
+    | '(' e=&&(Expression) &&')' { e }
