@@ -41,7 +41,9 @@ from sampling the process tree every 20 ms - on Linux by following the tree's ch
 that a sample costs what the tree holds and not what the machine runs - and, on Linux, from the
 kernel's account of the step once it ends. That account covers a program the runner started itself;
 inside bubblewrap it covers bubblewrap alone, which does not wait for the program's namespace, so
-there both figures are what the samples saw. Both are therefore lower bounds for a program of a few
+there both figures are what the samples saw. A program that still runs in the runner's own address space,
+because the system has not replaced it yet, is counted with no memory: what it shows there is the
+runner's ([#4766](https://github.com/Hawkynt/Polypiler/issues/4766)). Both are therefore lower bounds for a program of a few
 milliseconds, and a program that ends before the first sample may record 0: the numbers are recorded,
 never judged.
 

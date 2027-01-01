@@ -581,6 +581,13 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
     _ => false
   };
 
+  /// <summary>Whether statements never reach what follows them: they never complete (<see cref="Terminates"/>), or end with a jump of a loop or an <c>if</c> whose both branches leave.</summary>
+  private static bool Leaves(IReadOnlyList<IrStmt> statements) => Terminates(statements) || statements.Count > 0 && statements[^1] switch {
+    IrBreak or IrContinue => true,
+    IrIf { Else: { } otherwise } conditional => Leaves(conditional.Then.Statements) && Leaves(otherwise.Statements),
+    _ => false
+  };
+
   /// <summary>Whether a loop body has a break of the loop itself: one outside every nested loop and switch.</summary>
   private static bool Breaks(IrStmt statement) => statement switch {
     IrBreak => true,
