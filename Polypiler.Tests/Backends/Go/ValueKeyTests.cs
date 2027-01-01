@@ -75,6 +75,13 @@ public sealed class ValueKeyTests {
     Assert.That(text, Does.Contain(expected).And.Not.Contain(absent + "["));
   }
 
+  // A raw string has the line ends of its source file (#4802).
+  [TestCase("\n")]
+  [TestCase("\r\n")]
+  public void TheTableOfTheJvm_ComparesItsKeysWhateverTheLineEndsOfItsText(string lineEnd)
+    => Assert.That(GoHelpers.ByValue(GoHelpers.Text(GoHelpers.HashMap).ReplaceLineEndings(lineEnd)),
+      Is.EqualTo(GoHelpers.Text(GoHelpers.ValueHashMap)).And.Contain("\tequal func(K, K) bool\n\tsize    int\n").And.Contain("!m.equal(e.key, key)").And.Not.Contain("\r"));
+
   [Test]
   public void TheHashOfAKey_IsThatOfKotlin()
     => Assert.That(OfKotlin("data class I(val x: Long)\ndata class P(val a: Int, val b: String?, val i: I?)\nfun f(p: P): Int { val s = HashSet<P>(); s.add(p); var n = 0; for (k in s) n++; return n }"),
