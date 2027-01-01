@@ -70,7 +70,8 @@ internal static class PowerBasicDriver {
   /// <param name="names">The PowerBASIC name of each function.</param>
   /// <param name="calls">The calls, each of which <see cref="Crosses"/>.</param>
   /// <param name="profile">The profile, which names the dialect.</param>
-  public static IReadOnlyList<string> Outcomes(PowerBasicRunner runner, IReadOnlyList<GeneratedFile> files, IrModule module, IReadOnlyDictionary<string, string> names, IReadOnlyList<PrototypeCall> calls, string profile) {
+  /// <param name="passes">The target passes the files were written with, which a program cut to a batch is written with again; all by default.</param>
+  public static IReadOnlyList<string> Outcomes(PowerBasicRunner runner, IReadOnlyList<GeneratedFile> files, IrModule module, IReadOnlyDictionary<string, string> names, IReadOnlyList<PrototypeCall> calls, string profile, TargetPassOptions? passes = null) {
     var functions = calls.Select(call => module.Functions.First(function => function.Name == call.Method)).ToList();
     var outcomes = new string[calls.Count];
     var pending = new Stack<IrFunction[]>(functions.Distinct().Chunk(ProceduresPerProgram).Reverse());
@@ -81,7 +82,7 @@ internal static class PowerBasicDriver {
       // PB-Compiler builds a standalone program into one 64 KiB segment, and a large module fills it.
       var pruned = Pruned(module, batch);
       var (batchFiles, batchNames) = pruned.Functions.Count == module.Functions.Count ? (files, names)
-        : (PowerBasicEmitter.Emit(pruned, dialect, TargetPassOptions.Default).Files, PowerBasicEmitter.FunctionNames(pruned, dialect));
+        : (PowerBasicEmitter.Emit(pruned, dialect, passes ?? TargetPassOptions.Default).Files, PowerBasicEmitter.FunctionNames(pruned, dialect));
       var lines = Run(runner, batchFiles, batch, batchNames, [.. indexes.Select(index => calls[index])], [.. indexes.Select(index => functions[index])], profile);
       if (lines is null) {
         // Too large a program to run: its procedures go into two programs.
@@ -97,11 +98,15 @@ internal static class PowerBasicDriver {
     return outcomes;
   }
 
+  /// <summary>The functions nodes call or take as values (#3744).</summary>
+  private static IEnumerable<string> Callees(IEnumerable<IrExpr> nodes)
+    => nodes.Select(node => node switch { IrCall call => call.Function, IrFunctionRef reference => reference.Function, _ => null }).OfType<string>();
+
   /// <summary>The module with only the functions the procedures of a batch, the initializers of its globals and its initializer call, directly or not.</summary>
   internal static IrModule Pruned(IrModule module, IEnumerable<IrFunction> batch) {
     var byName = module.Functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
     var roots = batch.Select(function => function.Name)
-      .Concat(module.Globals.Where(global => global.Initializer is not null).SelectMany(global => IrTree.Nodes(global.Initializer!).OfType<IrCall>().Select(call => call.Function)))
+      .Concat(module.Globals.Where(global => global.Initializer is not null).SelectMany(global => Callees(IrTree.Nodes(global.Initializer!))))
       .Concat(module.Initializer is { } initializer ? [initializer] : [])
       // The members of a class or an interface, which the module declares whether a procedure calls them or not.
       .Concat(module.Types.OfType<IrClassType>().SelectMany(type => type.Functions))
@@ -110,8 +115,8 @@ internal static class PowerBasicDriver {
     var pending = new Stack<string>(roots);
     while (pending.TryPop(out var name))
       if (byName.TryGetValue(name, out var function) && kept.Add(name))
-        foreach (var call in IrTree.Nodes(function.Body).OfType<IrCall>())
-          pending.Push(call.Function);
+        foreach (var callee in Callees(IrTree.Nodes(function.Body)))
+          pending.Push(callee);
 
     return module with {
       Functions = [.. module.Functions.Where(function => kept.Contains(function.Name))],
@@ -399,7 +404,8 @@ internal static class PowerBasicDriver {
       var size = StorageOf(type.Element!)!.Value.Size;
       var element = shown?.GetElementType();
       var values = Enumerable.Range(0, bytes.Length / size).Select(index => Value(type.Element!, bytes[(index * size)..((index + 1) * size)], element)).ToArray();
-      var array = Array.CreateInstance(element ?? values.FirstOrDefault()?.GetType() ?? typeof(object), values.Length);
+      // An empty array shows the .NET type of its elements too, the one a value of them has.
+      var array = Array.CreateInstance(element ?? Value(type.Element!, new byte[size], null)!.GetType(), values.Length);
       for (var index = 0; index < values.Length; ++index)
         array.SetValue(values[index], index);
       return array;

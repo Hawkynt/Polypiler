@@ -38,13 +38,20 @@ public sealed class VBScriptCallSteps(ScenarioWorkspace workspace) {
     this._module = imported.Module;
   }
 
-  [Given("^an async function that awaits in statements after an operand$")]
-  public void AnAsyncFunction() {
+  [Given("^an async function of x that returns x plus an awaited assignment of ten times x to x$")]
+  public void AnAsyncFunctionThatAwaitsAfterAnOperand() => this.Async((x, awaited) => new IrBinary(IrBinaryOp.Add, x, awaited));
+
+  [Given("^an async function that awaits in statements of a branch$")]
+  public void AnAsyncFunctionThatAwaitsInABranch()
+    => this.Async((x, awaited) => new IrConditional(new IrBinary(IrBinaryOp.Equal, x, new IrConst(IrType.I32, 0)), awaited, x));
+
+  /// <summary>An async function of x returning what <paramref name="result"/> makes of x and of <c>(x = await x * 10, x)</c>.</summary>
+  private void Async(Func<IrExpr, IrExpr, IrExpr> result) {
     var x = new IrLocal("x", IrType.I32);
     var read = new IrLocalRef(x);
-    var got = new IrAwait(new IrAsync(IrAsyncOp.FromResult, IrType.Async(IrType.I32), [read]));
-    var sum = new IrBinary(IrBinaryOp.Add, read, new IrBlockValue(new IrBlock([new IrAssign(x, got)]), read));
-    this._module = new IrModule("Later", [new IrFunction("F", true, IrType.Async(IrType.I32), [x], [], new IrBlock([new IrReturn(sum)]))]);
+    var got = new IrAwait(new IrAsync(IrAsyncOp.FromResult, IrType.Async(IrType.I32), [new IrBinary(IrBinaryOp.Multiply, read, new IrConst(IrType.I32, 10))]));
+    var awaited = new IrBlockValue(new IrBlock([new IrAssign(x, got)]), read);
+    this._module = new IrModule("Later", [new IrFunction("F", true, IrType.Async(IrType.I32), [x], [], new IrBlock([new IrReturn(result(read, awaited))]))]);
   }
 
   [When("^it is translated to VBScript$")]
@@ -61,12 +68,15 @@ public sealed class VBScriptCallSteps(ScenarioWorkspace workspace) {
   [When("^it is translated to VBScript and called with (\\d+) under cscript$")]
   public void Called(string argument) => this.Run(argument);
 
-  private void Run(string argument) {
+  [When("^it is translated to VBScript and its task for (\\d+) is awaited under cscript$")]
+  public void Awaited(string argument) => this.Run(argument, "ply_task_await(F({0}))");
+
+  private void Run(string argument, string call = "F({0})") {
     this.Translated();
     Assert.That(this._refusals, Is.Empty);
     if (!OperatingSystem.IsWindows() && !Array.Exists((Environment.GetEnvironmentVariable("PATH") ?? "").Split(System.IO.Path.PathSeparator), folder => System.IO.File.Exists(System.IO.Path.Combine(folder, "wine"))))
       Assert.Ignore("No cscript runs on this host.");
-    var run = CScriptHost.Run(workspace.Write("t.vbs", this._script + $"\nWScript.Echo F({argument})\n"));
+    var run = CScriptHost.Run(workspace.Write("t.vbs", this._script + $"\nWScript.Echo {string.Format(call, argument)}\n"));
     Assert.That((run.TimedOut, run.ExitCode, run.Stderr), Is.EqualTo((false, 0, "")));
     this._output = run.Stdout.Trim();
   }

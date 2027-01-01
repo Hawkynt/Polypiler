@@ -1,0 +1,1 @@
+- tests/fixtures/kotlin/golden/trees/kotlin_Charsets.kt.tree.golden: the same bytes as on main; the branch of #3761 contains the commits that recorded it, which #3780 landed as part of a squash (source: the generated KotlinParser of kotlin.pgram, recorded for #3374, see 3374-kotlin-charset-values.md)

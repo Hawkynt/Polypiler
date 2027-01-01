@@ -107,7 +107,7 @@ public sealed class CSharpTruthArrayTests {
   /// <summary>Test design 7: what the IR has no operation for is refused by name, never written wrong.</summary>
   [TestCase("Array.Copy(a, b, 2);", "Array.Copy of bool[]"), TestCase("Array.Copy(a, 0, b, 1, 2);", "Array.Copy of bool[]"), TestCase("a.CopyTo(b, 0);", "Array.CopyTo of bool[]"), TestCase("Buffer.BlockCopy(a, 0, b, 0, 1);", "Buffer.BlockCopy of bool[]")]
   [TestCase("Array.Clear(a, 0, 1);", "Array.Clear of a part of bool[]"), TestCase("Array.Fill(a, true, 0, 1);", "Array.Fill of a part of bool[]"), TestCase("Array.Fill(value: true, array: a);", "InvocationExpression"), TestCase("Span<bool> s = a; s[0] = true;", "System.Span<bool>")]
-  [TestCase("a.AsSpan().Clear();", "System.Span<bool>"), TestCase("var g = new bool[2, 2]; Array.Clear(g, 0, 2);", "Array.Clear of a part of bool[]")]
+  [TestCase("a.AsSpan().Clear();", "MemoryExtensions.AsSpan of a span of bool"), TestCase("var g = new bool[2, 2]; Array.Clear(g, 0, 2);", "Array.Clear of a part of bool[]")]
   public void Operation_WithoutAForm_IsRefusedByName(string statement, string construct) {
     var import = CSharpFrontend.Import("Snippet.cs", Source($"public static int F(int n) {{ var a = new bool[3]; var b = new bool[3]; {statement} return Bits(b); }}"));
     Assert.Multiple(() => {

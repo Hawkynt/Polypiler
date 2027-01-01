@@ -301,11 +301,12 @@ public sealed class IrClassType : IrTypeDeclaration {
 
   /// <summary>
   /// The global that holds the one instance of the class, as a Kotlin <c>object</c> has one (#2598);
-  /// <see langword="null"/> for a class whose objects any caller makes. The module's initializer makes the
-  /// instance, with the constructor that takes nothing, before it computes anything else, and nothing else
-  /// makes an object of the class or writes the global, so every read of it is the instance. A target may
-  /// write the global as a read-only static member of the class, made where it is first read, and the
-  /// constructor as one only the class can call.
+  /// <see langword="null"/> for a class whose objects any caller makes. The module's initializer
+  /// begins with the statement that makes the instance, with the constructor that takes nothing, and nothing
+  /// else makes an object of the class or writes the global, so every read of it is the instance. The
+  /// statement runs where the global is first read, not when the module is loaded (<see cref="IrInstances"/>,
+  /// #3967). A target may write the global as a read-only static member of the class, made where it is first
+  /// read, and the constructor as one only the class can call.
   /// </summary>
   public IrGlobal? Instance { get; private set; }
 
@@ -369,6 +370,21 @@ public sealed class IrClassType : IrTypeDeclaration {
     this.Text = text;
     this.Hash = hash;
     this.HasValue = true;
+  }
+
+  /// <summary>
+  /// Adds a method to a class whose members are defined: one a frontend makes only where it is first called, as the
+  /// specialization of a generic method for its type arguments (#2565).
+  /// </summary>
+  /// <param name="method">The method.</param>
+  /// <exception cref="InvalidOperationException">The members have not been defined yet, or the class has the method already.</exception>
+  public void AddMethod(IrMethod method) {
+    if (!this.HasMembers)
+      throw new InvalidOperationException($"The members of '{this.Name}' are not defined yet.");
+    if (this.Methods.Contains(method))
+      throw new InvalidOperationException($"'{this.Name}' has the method '{method.Function}' already.");
+
+    this.Methods = [.. this.Methods, method];
   }
 
   /// <summary>The names of the functions of the module that are bodies of the class: constructors and methods.</summary>

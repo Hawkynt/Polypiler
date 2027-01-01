@@ -39,8 +39,8 @@ public sealed class FloatCounterTests {
 
   private static IrAssign Step(IrLocal local, double by) => new(local, Add(R(local), F64(by)));
 
-  /// <summary><c>s = s * 3 + i</c>, which tells the order and the values of the passes.</summary>
-  private static IrAssign Sum(IrExpr value) => new(_s, Add(Bin(IrBinaryOp.Multiply, R(_s), I(3)), Index(value)));
+  /// <summary><c>s = s * 3 + i</c>, which tells the order and the values of the passes. The conversion lets every number through: a check would bound it (#3908).</summary>
+  private static IrAssign Sum(IrExpr value) => new(_s, Add(Bin(IrBinaryOp.Multiply, R(_s), I(3)), new IrConvert(IrType.I32, value, IrConversion.Saturate)));
 
   private static IrModule Module(params IrStmt[] body)
     => new("M", [Function("f", IrType.I32, [_n, _x], [new IrDeclare(_s, I(0)), .. body, new IrReturn(R(_s))])]);
@@ -98,7 +98,7 @@ public sealed class FloatCounterTests {
   [TestCase(IrBinaryOp.LessOrEqual, 0, 1, true)]
   [TestCase(IrBinaryOp.Greater, 9, -1, true)]
   [TestCase(IrBinaryOp.GreaterOrEqual, 9, -1, true)]
-  [TestCase(IrBinaryOp.NotEqual, 0, 1, false)]
+  [TestCase(IrBinaryOp.NotEqual, -30, 17, false)]
   public void EitherSideOfAComparison_Bounds(IrBinaryOp op, double first, double by, bool integer) => Assert.Multiple(() => {
     var turned = op switch { IrBinaryOp.Less => IrBinaryOp.Greater, IrBinaryOp.LessOrEqual => IrBinaryOp.GreaterOrEqual, IrBinaryOp.Greater => IrBinaryOp.Less, IrBinaryOp.GreaterOrEqual => IrBinaryOp.LessOrEqual, _ => op };
     var type = integer ? IrType.I32 : IrType.F64;
@@ -109,7 +109,7 @@ public sealed class FloatCounterTests {
 
   [Test]
   public void AConditionThatNeedNotHold_BoundsNothing()
-    => Assert.That(Counter(F64(0), Bin(IrBinaryOp.LogicalOr, Less(R(_i), F64(4)), Less(R(_s), I(9))), Step(_i, 1), Sum(R(_i))), Is.EqualTo(IrType.F64));
+    => Assert.That(Counter(F64(0), Bin(IrBinaryOp.LogicalOr, Less(R(_i), F64(4)), Less(R(_s), I(9))), Step(_i, 16), Sum(R(_i))), Is.EqualTo(IrType.F64));
 
   /// <summary>An array is read behind <c>&amp;&amp;</c> where the first part holds.</summary>
   [Test]
@@ -157,7 +157,7 @@ public sealed class FloatCounterTests {
     Assert.Multiple(() => {
       Assert.That(Converted(Index(next)), Is.InstanceOf<IrConvert>().With.Property("Contract").EqualTo(IrConversion.Trap).And.Property("Operand").Property("Type").EqualTo(IrType.I64));
       Assert.That(Converted(new IrIntrinsic(IrIntrinsicOp.ToInt32, IrType.I32, [next])), Is.InstanceOf<IrConvert>().With.Property("Contract").EqualTo(IrConversion.Wrap).And.Property("Operand").Property("Type").EqualTo(IrType.I64));
-      Assert.That(Converted(new IrConvert(IrType.I32, next, IrConversion.Saturate)), Is.InstanceOf<IrConvert>().With.Property("Operand").Property("Type").EqualTo(IrType.F64), "a saturation is a float's");
+      Assert.That(Converted(new IrConvert(IrType.I32, next, IrConversion.Saturate)), Is.InstanceOf<IrConvert>().With.Property("Operand").Property("Type").EqualTo(IrType.I64), "a saturation is of the integer");
       Assert.That(Converted(new IrConvert(IrType.I32, Bin(IrBinaryOp.Multiply, R(_i), F64(0)), IrConversion.Saturate)), Is.InstanceOf<IrConvert>().With.Property("Operand").Property("Type").EqualTo(IrType.I64), "one that fits is not");
       Assert.That(Converted(Index(Add(next, R(_x)))), Is.InstanceOf<IrConvert>().With.Property("Operand").Property("Type").EqualTo(IrType.F64), "with a float");
     });
@@ -171,12 +171,12 @@ public sealed class FloatCounterTests {
     yield return Case("from NaN", F64(double.NaN), bound, Step(_i, 1));
     yield return Case("from 2^53", F64(9007199254740992.0), bound, Step(_i, 1));
     yield return Case("from -0", F64(-0.0), bound, Step(_i, 1));
-    yield return Case("a parameter as the bound", F64(0), Less(R(_i), R(_x)), Step(_i, 1), Sum(R(_i)));
+    yield return Case("a parameter as the bound", F64(0), Less(R(_i), R(_x)), Step(_i, 16), Sum(R(_i)));
     yield return Case("from a parameter", R(_x), bound, Step(_i, 1));
     yield return Case("halved", F64(3), Bin(IrBinaryOp.Greater, R(_i), F64(1)), new IrAssign(_i, Bin(IrBinaryOp.Divide, R(_i), F64(2))));
-    yield return Case("a condition that compares nothing", F64(0), new IrUnary(IrUnaryOp.LogicalNot, Bin(IrBinaryOp.GreaterOrEqual, R(_i), F64(4))), Step(_i, 1), Sum(R(_i)));
-    yield return Case("a second write", F64(0), bound, Step(_i, 1), Step(_i, 1));
-    yield return Case("the other bound", F64(3), Bin(IrBinaryOp.LogicalAnd, bound, Bin(IrBinaryOp.Greater, Add(R(_i), F64(0)), F64(0))), Step(_i, -1));
+    yield return Case("a condition that compares nothing", F64(0), new IrUnary(IrUnaryOp.LogicalNot, Bin(IrBinaryOp.GreaterOrEqual, R(_i), F64(4))), Step(_i, 16), Sum(R(_i)));
+    yield return Case("a second write", F64(0), bound, Step(_i, 1), new IrIf(Less(R(_s), I(9)), Block(Step(_i, 1)), null));
+    yield return Case("the other bound", F64(3), Bin(IrBinaryOp.LogicalAnd, bound, Bin(IrBinaryOp.Greater, Bin(IrBinaryOp.Multiply, R(_i), F64(1)), F64(0))), Step(_i, -1));
     yield return Case("a write in a value", F64(0), bound, new IrAssign(_s, new IrBlockValue(Block(Step(_i, 1)), I(1))));
     yield return Case("-0 of a product", F64(1), bound, new IrAssign(_i, Bin(IrBinaryOp.Multiply, Add(R(_i), F64(3)), Bin(IrBinaryOp.Multiply, F64(0), Add(Float(new IrBinary(IrBinaryOp.And, R(_n), I(0))), F64(-1))))), new IrIf(Bin(IrBinaryOp.Equal, R(_i), F64(0)), Block(new IrBreak()), null));
     yield return Case("bound in an expression", F64(0), Less(new IrBind(_i, Add(R(_i), F64(1))), F64(4)), new IrAssign(_s, Add(R(_s), I(1))));
@@ -192,7 +192,7 @@ public sealed class FloatCounterTests {
   /// <summary>The product of a counter and a counter that reaches 2^53 is no whole number any more.</summary>
   [Test]
   public void AnIntervalThatReachesTheLimit_IsNone() {
-    IrModule To(double factor) => Module(new IrDeclare(_j, Bin(IrBinaryOp.Multiply, Float(new IrArrayLength(new IrNewArray(_a.Type, I(1)))), F64(factor))), new IrDeclare(_i, F64(0)), For(Less(R(_i), R(_j)), Step(_i, 1), Sum(R(_i))));
+    IrModule To(double factor) => Module(new IrDeclare(_j, Bin(IrBinaryOp.Multiply, Float(new IrArrayLength(new IrNewArray(_a.Type, I(1)))), F64(factor))), new IrDeclare(_i, F64(0)), For(Less(R(_i), R(_j)), Step(_i, 16), Sum(R(_i))));
     Assert.Multiple(() => {
       Assert.That(Counter(To(4)), Is.EqualTo(IrType.I64));
       Assert.That(Lowered(To(4194304)).Locals.Single(local => local.Name == "i").Type, Is.EqualTo(IrType.I64), "(2^31 - 1) * 2^22");
@@ -368,13 +368,13 @@ public sealed class FloatCounterTests {
   /// <summary>The passes of loops in one another multiply; those outside the declaration do not count.</summary>
   [Test]
   public void ThePassesOfNestedLoops_Multiply() {
-    IrFor Inner(IrExpr bound) => For(Less(R(_k), bound), Next(), Sum(R(_j)), Step(_j, 1));
-    IrModule Nested(IrExpr outer, IrExpr inner) => Module(new IrDeclare(_j, F64(0)), new IrDeclare(_i, F64(0)), For(Less(R(_i), outer), Step(_i, 1), Block(new IrDeclare(_k, I(0)), Inner(inner))));
+    IrFor Inner(IrExpr bound, double by = 1) => For(Less(R(_k), bound), Next(), Sum(R(_j)), Step(_j, by));
+    IrModule Nested(IrExpr outer, IrExpr inner, double by = 1) => Module(new IrDeclare(_j, F64(0)), new IrDeclare(_i, F64(0)), For(Less(R(_i), outer), Step(_i, 1), Block(new IrDeclare(_k, I(0)), Inner(inner, by))));
     IrModule Fresh(IrExpr outer) => Module(new IrDeclare(_i, F64(0)), For(Less(R(_i), outer), Step(_i, 1), Block(new IrDeclare(_j, F64(0)), new IrDeclare(_k, I(0)), Inner(R(_n)))));
     Assert.Multiple(() => {
       Assert.That(Stepped(Nested(F64(16), I(8))), Is.EqualTo(IrType.I32));
       Assert.That(Stepped(Nested(F64(16), R(_n))), Is.EqualTo(IrType.I64));
-      Assert.That(Stepped(Nested(Float(R(_n)), R(_n))), Is.EqualTo(IrType.F64), "2^62 passes");
+      Assert.That(Stepped(Nested(Float(R(_n)), R(_n), 16)), Is.EqualTo(IrType.F64), "2^62 passes");
       Assert.That(Stepped(Fresh(Float(R(_n)))), Is.EqualTo(IrType.I32), "declared anew in each pass");
     });
   }
@@ -399,27 +399,31 @@ public sealed class FloatCounterTests {
       Assert.That(Stepped(Walk(F64(0), For(Less(R(_k), R(_n)), Next(), Sum(Stepping(true))))), Is.EqualTo(IrType.I32), "below an i32");
       // The step behind the comparison in the same condition: what was compared is the value from before it.
       var behind = Bin(IrBinaryOp.LogicalAnd, Less(R(_j), F64(4)), Less(Index(Stepping(false)), I(9)));
-      Assert.That(Stepped(Walk(F64(0), For(behind, Next(), Sum(R(_j))))), Is.EqualTo(IrType.F64), "in the condition of a loop");
+      Assert.That(Stepped(Walk(F64(0), For(behind, Next(), Sum(R(_j))))), Is.EqualTo(IrType.I64), "in the condition of a loop, once more than its passes");
       var inside = Bin(IrBinaryOp.LogicalAnd, Less(R(_j), F64(4)), Bin(IrBinaryOp.Equal, Add(Bin(IrBinaryOp.Multiply, Stepping(true), F64(0)), R(_j)), F64(4)));
       Assert.That(Stepped(Walk(F64(0), For(Less(R(_k), I(5)), Next(), new IrIf(inside, Block(Sum(F64(7))), null), Sum(Stepping(true))))), Is.EqualTo(IrType.I32), "a comparison the step ends");
-      Assert.That(Stepped(Walk(F64(0), Block(new IrDeclare(_i, F64(0)), For(Less(R(_i), F64(6)), Step(_i, 1), Sum(Stepping(true, _i)), Sum(R(_j)), Step(_j, 1))))), Is.EqualTo(IrType.F64), "a counter stepped twice bounds nothing");
+      Assert.That(Stepped(Walk(F64(0), Block(new IrDeclare(_i, F64(0)), For(Less(R(_i), F64(6)), Step(_i, 1), Sum(Stepping(true, _i)), Sum(R(_j)), Step(_j, 16))))), Is.EqualTo(IrType.F64), "a counter stepped twice bounds nothing");
     });
   }
 
+  /// <summary>A bound of at most five the pass does not know: a sum with a mask is a number since #4367.</summary>
+  private static IrIntrinsic Open => new(IrIntrinsicOp.Min, IrType.I32, [R(_n), I(5)]);
+
   private static IEnumerable<TestCaseData> Unbounded() {
     var below = Less(R(_k), I(5));
-    IrStmt[] body = [Sum(R(_j)), Step(_j, 1)];
+    // By 16 the time bounds it no more (#3919).
+    IrStmt[] body = [Sum(R(_j)), Step(_j, 16)];
     TestCaseData Case(string name, IrModule module) => new TestCaseData(module).SetName($"AWayNothingBounds_StaysAFloat({name})");
     yield return Case("a parameter as the bound", Module(new IrDeclare(_j, F64(0)), new IrDeclare(_i, F64(0)), For(Less(R(_i), R(_x)), Step(_i, 1), body)));
-    yield return Case("a counter that may wrap", Walk(F64(0), For(Less(R(_k), Add(I(5), Bin(IrBinaryOp.And, R(_n), I(0)))), Next(2), body)));
-    yield return Case("up to the largest", Walk(F64(0), For(Bin(IrBinaryOp.LessOrEqual, R(_k), Add(I(5), Bin(IrBinaryOp.And, R(_n), I(0)))), Next(), body)));
+    yield return Case("a counter that may wrap", Walk(F64(0), For(Less(R(_k), Open), Next(2), body)));
+    yield return Case("up to the largest", Walk(F64(0), For(Bin(IrBinaryOp.LessOrEqual, R(_k), Open), Next(), body)));
     yield return Case("a counter written twice", Walk(F64(0), For(below, Next(), [.. body, new IrIf(Bin(IrBinaryOp.Equal, R(_k), I(2)), Block(Next()), null)])));
     yield return Case("a counter that turns away", Walk(F64(0), For(Bin(IrBinaryOp.LogicalAnd, Less(R(_k), I(5)), Bin(IrBinaryOp.Greater, R(_j), F64(-1))), Next(0), [.. body, new IrIf(Bin(IrBinaryOp.Greater, R(_j), F64(3)), Block(new IrBreak()), null)])));
     yield return Case("a while with continue", Walk(F64(0), new IrWhile(below, Block([.. body, new IrIf(Bin(IrBinaryOp.LessOrEqual, R(_j), F64(3)), Block(new IrContinue()), null), Next()]))));
     yield return Case("a while that steps in some passes", Walk(F64(0), new IrWhile(below, Block([.. body, new IrIf(Bin(IrBinaryOp.Greater, R(_j), F64(2)), Block(Next()), null)]))));
     yield return Case("a counter stepped in an expression", Walk(F64(0), For(below, Next(), [.. body, new IrAssign(_s, Add(R(_s), new IrStep(R(_k), true, true, false)))])));
     yield return Case("a do", Walk(F64(0), new IrDoWhile(Block([.. body, Next()]), below)));
-    yield return Case("a step in the condition", Walk(F64(0), For(Bin(IrBinaryOp.LogicalAnd, below, new IrBlockValue(Block(Step(_j, 1)), C(IrType.Bool, 1))), Next(), Sum(R(_j)))));
+    yield return Case("a step in the condition", Walk(F64(0), For(Bin(IrBinaryOp.LogicalAnd, below, new IrBlockValue(Block(Step(_j, 16)), C(IrType.Bool, 1))), Next(), Sum(R(_j)))));
     yield return Case("a step of a half", Walk(F64(0), For(below, Next(), Step(_j, 0.5), Sum(new IrBinary(IrBinaryOp.Multiply, R(_j), F64(2))))));
     yield return Case("from a parameter", Walk(R(_x), For(below, Next(), body)));
     yield return Case("doubled", Walk(F64(1), For(below, Next(), Sum(R(_j)), new IrAssign(_j, Add(R(_j), R(_j))))));
@@ -627,7 +631,7 @@ public sealed class FloatCounterTests {
   public void AnotherTest_StaysAsItIs(IrExpr condition) {
     var module = Module([.. Array, new IrDeclare(_i, F64(0)), For(Less(R(_i), Float(R(_n))), Step(_i, 2), Mix(new IrConditional(condition, I(1), I(2))))]);
     Assert.That(Counter(module, 0, 1, 5, 9), Is.EqualTo(IrType.I64));
-    Assert.That(IrTree.Nodes(IrTree.Nodes(Lowered(module).Body).OfType<IrConditional>().Single().Condition).OfType<IrConvert>().Any(node => node.Contract == IrConversion.Saturate), Is.True);
+    Assert.That(IrTree.Nodes(IrTree.Nodes(Lowered(module).Body).OfType<IrConditional>().Single().Condition).Any(node => node is IrConvert { Contract: IrConversion.Saturate } or IrIntrinsic { Op: IrIntrinsicOp.Min }), Is.True, "still saturates");
   }
 
   /// <summary>What a condition says of a variable holds in the branch it chooses, up to the write of the variable.</summary>

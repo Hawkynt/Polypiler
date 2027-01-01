@@ -34,10 +34,16 @@ internal static partial class ModuleState {
     var known = new Dictionary<IrGlobal, IrGlobal>(ReferenceEqualityComparer.Instance);
     var deferred = lowering.Deferred.ToDictionary(each => each.Variable, each => each);
     var readers = IrVerifier.GlobalsReached(new IrModule("", [.. functions.Values]));
+    var read = GlobalsRead(functions.Values, lowering);
+    var declared = state.ToDictionary(variable => variable.Name, variable => variable.Declaration.Start);
     foreach (var variable in state) {
       var global = variable.Global!;
       var (value, locals) = deferred.TryGetValue(variable, out var assigned) ? (assigned.Value, assigned.Locals) : (global.Initializer, []);
       if (value is null)
+        continue;
+
+      // One that reads a variable declared after it throws in JavaScript, also where a folded case label is all that reads it (#4129).
+      if (IrTree.Nodes(value).OfType<IrCall>().Any(call => read.GetValueOrDefault(call.Function, []).Any(name => declared.GetValueOrDefault(name) > variable.Declaration.Start)))
         continue;
 
       var impure = IrTree.Nodes(value).OfType<IrCall>().Any(call => readers.GetValueOrDefault(call.Function, []).Count > 0);

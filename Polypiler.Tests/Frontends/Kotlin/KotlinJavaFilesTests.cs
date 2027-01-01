@@ -165,6 +165,15 @@ public sealed class KotlinJavaFilesTests {
     Assert.That((host.IsDirectory("a/b/c"), host.IsDirectory("/fixed/a/b")), Is.EqualTo((true, true)));
   }
 
+  /// <summary>The root and the working directory exist, and a user without rights makes nothing beside the latter (#3801).</summary>
+  [TestCase("/", "true true false")]
+  [TestCase("/fixed", "true true false")]
+  [TestCase("/fixed/a/b", "false false true")]
+  [TestCase("/other", "false false false")]
+  [TestCase("/other/a", "false false false")]
+  public void AnAbsoluteFolder_IsAsOnLinux(string path, string expected)
+    => Assert.That(Run("fun f(p: String): String = \"${File(p).isDirectory} ${File(p).exists()} ${File(p).mkdirs()}\"", path), Is.EqualTo(expected));
+
   [Test]
   public void AListing_IsInOrdinalOrder() {
     var host = new FixedHost([], _none);
@@ -225,12 +234,12 @@ public sealed class KotlinJavaFilesTests {
   [TestCase("fun f(p: String): String = File(p).canonicalPath", "the member 'canonicalPath' of java.io.File is outside the imported subset")]
   [TestCase("fun f(p: String): Boolean = File(p).setReadOnly()", "the member 'setReadOnly' of java.io.File is outside the imported subset")]
   [TestCase("fun f(p: String): String = File(p, \"a\", \"b\").path", "File of 3 arguments is outside the imported subset")]
-  [TestCase("fun f(p: Int): String = File(p).path", "File of a i32, which is no String, is outside the imported subset")]
-  [TestCase("fun f(p: Int): String = File(p, \"a\").path", "the parent of File, a i32, is outside the imported subset")]
-  [TestCase("fun f(p: String): Boolean = File(p).renameTo(p)", "renameTo of a str, which is no File, is outside the imported subset")]
-  [TestCase("fun f(p: String): Unit = File(p).writeBytes(p)", "writeBytes of a str, which is no ByteArray, is outside the imported subset")]
+  [TestCase("fun f(p: Int): String = File(p).path", "File of an Int, which is no String, is outside the imported subset")]
+  [TestCase("fun f(p: Int): String = File(p, \"a\").path", "the parent of File, an Int, is outside the imported subset")]
+  [TestCase("fun f(p: String): Boolean = File(p).renameTo(p)", "renameTo of a String, which is no File, is outside the imported subset")]
+  [TestCase("fun f(p: String): Unit = File(p).writeBytes(p)", "writeBytes of a String, which is no ByteArray, is outside the imported subset")]
   [TestCase("fun f(p: String): Int = setOf(File(p)).size", "which Kotlin compares by equals and hashCode as the translated code does not")]
-  [TestCase("fun f(p: String): File = File(p).copyTo(p)", "copyTo of a str, which is no File, is outside the imported subset")]
+  [TestCase("fun f(p: String): File = File(p).copyTo(p)", "copyTo of a String, which is no File, is outside the imported subset")]
   [TestCase("fun f(p: String): File = File(p).copyTo(File(p), bufferSize = 0)", "copyTo with a bufferSize but a positive constant")]
   [TestCase("fun f(p: String, n: Int): File = File(p).copyTo(File(p), false, n)", "copyTo with a bufferSize but a positive constant")]
   [TestCase("fun f(p: String): File = File(p).copyTo(File(p), overwrite = true, overwrite = false)", "copyTo takes a target, overwrite and bufferSize, each once")]

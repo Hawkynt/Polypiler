@@ -216,6 +216,9 @@ public static partial class PythonEmitter {
       if (last > Big(IrOperators.Maximum(type)) || last < Big(IrOperators.Minimum(type)))
         return null;
 
+      if (amount == 1 && !inclusive && this.ElementLoop(declaration, bound, statements) is { } elements)
+        return elements;
+
       var start = this.Expression(declaration.Initializer!);
       var limitExpression = this.Expression(bound);
       PyExpression stop = !inclusive ? limitExpression
@@ -236,6 +239,29 @@ public static partial class PythonEmitter {
         this._nonNegative.Remove(counter);
 
       return new PyFor(name, new PyCall(Name("range"), arguments), body);
+    }
+
+    /// <summary>
+    /// A counted loop over a whole span as <c>for element in span</c>: it counts from zero to the length
+    /// of the span, its body begins by reading the element at the counter into a variable of its own, and
+    /// nothing else reads the counter. A write to the span in the loop is seen by the passes that follow,
+    /// as it is through the index. <see langword="null"/> for any other loop.
+    /// </summary>
+    private PyFor? ElementLoop(IrDeclare declaration, IrExpr bound, IReadOnlyList<IrStmt> statements) {
+      if (bound is not IrIntrinsic { Op: IrIntrinsicOp.ViewLength, Arguments: [IrLocalRef { Local: var view }] } || declaration.Initializer is not IrConst { Value: 0 })
+        return null;
+
+      var body = Flattened(statements);
+      if (body.Count == 0 || body[0] is not IrDeclare { Local: var element, Initializer: IrArrayLoad { Array: IrLocalRef { Local: var read }, Index: IrLocalRef { Local: var index } } })
+        return null;
+
+      if (read != view || index != declaration.Local || element.Type.IsStruct || this.IsCell(element))
+        return null;
+
+      if (body.Skip(1).SelectMany(IrTree.Nodes).Any(node => node is IrLocalRef { Local: var other } && other == index))
+        return null;
+
+      return new PyFor(this.LocalName(element), this.Read(view), this.Inside(new LoopFrame(null, null), body[1..]));
     }
 
     /// <summary>
@@ -295,6 +321,7 @@ public static partial class PythonEmitter {
       IrLocalRef { Local: var local } => local != counter && !writes.Contains(local),
       IrArrayLength { Array: IrConstRef } => true,
       IrArrayLength { Array: IrLocalRef { Local: var array } } => !writes.Contains(array),
+      IrIntrinsic { Op: IrIntrinsicOp.ViewLength, Arguments: [IrLocalRef { Local: var view }] } => !writes.Contains(view),
       // A conversion of an invariant value: the first test evaluates it, so one that traps does so before the first pass either way.
       IrConvert { Operand: var operand } => Invariant(operand, writes, counter),
       _ => false

@@ -76,11 +76,12 @@ public sealed class InterfaceTests {
   [Test]
   public void AReceiver_IsCheckedInFrontOfArgumentsThatCall_AndBehindTheValueOfASetter() {
     var text = Of("public interface P { int V { get; set; } int M(int x); } public sealed class Q : P { public int V { get { return 1; } set { } } public int M(int x) => x; } public static class S { static P Make() => new Q(); static int Count(int x) => x + 1; "
-      + "public static int F(P p, int x) { p.V = Count(x); Make().V = Count(x); p.V = x; return p.M(Count(x)) + p.M(x); } public static int Known(int x) => new Q().M(Count(x)); }");
+      + "public static int F(P p, int x) { p.V = Count(x); Make().V = Count(x); p.V = x; return p.M(Count(x)) + p.M(x); } public static int First(P q, int x) => q.M(Count(x)); public static int Known(int x) => new Q().M(Count(x)); }");
     Assert.Multiple(() => {
       Assert.That(text, Does.Contain("t := count(x)\n\tp.SetV(t)\n"));
       Assert.That(text, Does.Match(@"var (t\d) P = make_\(\)\n\t(t\d) := count\(x\)\n\t\1\.SetV\(\2\)\n"));
-      Assert.That(text, Does.Contain("p.SetV(x)\n").And.Contain("plyNotNilP(p).M(count(x)) + p.M(x)"));
+      Assert.That(text, Does.Contain("p.SetV(x)\n").And.Contain("return p.M(count(x)) + p.M(x)"), "the setter has shown the object (#3855)");
+      Assert.That(text, Does.Contain("return plyNotNilP(q).M(count(x))"));
       Assert.That(text, Does.Contain("func plyNotNilP(o P) P {\n\t_ = o.M\n\treturn o\n}"));
     });
   }

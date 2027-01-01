@@ -7,7 +7,7 @@ the page then describes what the code does rather than what is planned. The fami
 "Loop transformations" on are borrowed from PB-Compiler; the [catalog](pb-compiler-catalog.md)
 maps every one of its optimization documents to the page here that covers it.
 
-**39 of 297 implemented** - in the pass pipeline of `translate` (#1307), in its DataFlow stage over DIR (#2212), among the passes over the legalized module that optimise the helpers (#1353), specialise functions for the lambdas passed to them (#1360) and evaluate, merge and remove calls by the effect summaries of their functions (#1361), in legalization (#1358) and among the target passes of the backends (#1336). Each page records its implemented scope and verification. O0102, O0103, O0105, O0106, O0108, O0110, O0120, O0121, O0122 and O0125 require SMT proofs of the actual tree-IR candidate; they count once because all ten already had prototype implementations. O0104 (de Bruijn bit scans) is new and also requires an SMT proof, its constant table included. O0126 (reciprocal division) is new and is accepted on an exact certificate rather than a solver run.
+**43 of 300 implemented** - in the pass pipeline of `translate` (#1307), in its DataFlow stage over DIR (#2212), among the passes over the legalized module that optimise the helpers (#1353), specialise functions for the lambdas passed to them (#1360) and evaluate, merge and remove calls by the effect summaries of their functions (#1361), in legalization (#1358) and among the target passes of the backends (#1336). Each page records its implemented scope and verification. O0102, O0103, O0105, O0106, O0108, O0110, O0120, O0121, O0122 and O0125 require SMT proofs of the actual tree-IR candidate; they count once because all ten already had prototype implementations. O0104 (de Bruijn bit scans) is new and also requires an SMT proof, its constant table included. O0126 (reciprocal division) is new and is accepted on an exact certificate rather than a solver run, as is O0627 (divisibility by an inverse); O0632 (truth values added as numbers) and O0633 (range tests) require SMT proofs. O0627 and O0633 run for JavaScript alone, O0632 for JavaScript and C++.
 
 ## General passes
 
@@ -263,6 +263,9 @@ maps every one of its optimization documents to the page here that covers it.
 - [ ] [O0376](O0376-overflow-check-coalescing.md) — Replace the overflow checks of a straight-line chain of operations by one test of their combined flags (P3)
 - [x] [O0602](O0602-equality-saturation.md) — Saturate pure expression regions in an e-graph and extract the cheapest form under the profile's cost model (P2)
 - [x] [O0603](O0603-dead-block-parameter-removal.md) — Remove block parameters nothing needs, with the instructions that only compute their arguments (P2)
+- [x] [O0627](O0627-divisibility-by-inverse.md) — Test divisibility by a constant with one multiplication (P2)
+- [x] [O0632](O0632-truth-value-as-number.md) — Use a comparison as the number 0 or 1 instead of choosing between two constants (P2)
+- [x] [O0633](O0633-range-test-with-one-comparison.md) — Test a value against two constant bounds with one unsigned comparison (P2)
 
 ## Interprocedural
 
@@ -359,3 +362,4 @@ it ([backends](../architecture/BACKENDS.md)); their numbers share the namespace 
 - [x] [O0500](O0500-target-helper-inlining.md) — Inline single-expression helpers into their call sites in the target syntax tree (P2)
 - [x] [O0501](O0501-target-unused-declaration-removal.md) — Remove helpers and private constants that nothing in the target syntax tree references (P2)
 - [x] [O0502](O0502-target-mask-simplification.md) — Drop the conversions and masks a wider mask makes redundant in Python (P2)
+- [x] [O0503](O0503-target-region-release.md) — Release a call's allocations when it returns, where none of them outlives it, in PowerBASIC (P2)

@@ -56,6 +56,55 @@ jobs:
       # report; a second run under the collector here would only repeat it.
       coverage: false
 
+  # The Release build of the solution, made once per operating system and shared by every job that tests
+  # it: some two dozen jobs of a train run built the same commit, two to four minutes each. The action
+  # .github/actions/shared-build unpacks it. Warnings are errors here, so the jobs need no build of their
+  # own. layer-native builds for itself - an Arch Linux container and macOS, neither of which has this
+  # build's paths - and so do the coverage shards, which measure a Debug build, and the jobs that check
+  # the build or only need the tooling.
+  shared-build:
+    name: shared build ${{ matrix.os == 'windows-2025' && 'windows-latest' || matrix.os }}
+    if: ${{ inputs.tier != 'push' || inputs.layers != '[]' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+      DOTNET_NOLOGO: 'true'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      # global.json holds every dotnet to the SDK the lock pins, whichever others the runner has; it
+      # travels with the build to the jobs that use it.
+      - name: pinned SDK
+        run: |
+          sdk=$(awk '/^  dotnet-sdk:$/{found=1} found && /version:/{gsub(/"/, "", $2); print $2; exit}' tooling/toolchains.lock)
+          printf '{ "sdk": { "version": "%s", "rollForward": "disable" } }\n' "$sdk" > global.json
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: build
+        run: dotnet build Polypiler.slnx -c Release -warnaserror
+      # The same assemblies lie in the output of several projects; the 128 MB window finds them again,
+      # which is why the pack is zstd's and the artifact is not compressed a second time.
+      - name: pack
+        run: tar -cf - global.json */bin */obj | zstd -T0 -3 --long=27 -q -o shared-build.tar.zst
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shared-build-${{ runner.os }}
+          path: shared-build.tar.zst
+          compression-level: 0
+          if-no-files-found: error
+          # Long enough for a second attempt of a failed job.
+          retention-days: 3
+
   # The documents generated from the specifications must match them: the error catalogue docs/errors
   # is what spec/diagnostics.yaml and the notes of docs/errors/notes give (PLY0091 otherwise), and the
   # capability report docs/capabilities.{json,md} claims no pair above its gate records (PLY0061) and
@@ -251,6 +300,7 @@ jobs:
     # Keep the Windows check names required by main's branch protection.
     name: layer-core ${{ matrix.os == 'windows-2025' && 'windows-latest' || matrix.os }} ${{ matrix.part }}
     if: ${{ inputs.tier != 'push' && (inputs.layers == '' || contains(fromJSON(inputs.layers || '[]'), 'core')) }}
+    needs: shared-build
     strategy:
       fail-fast: false
       matrix:
@@ -283,21 +333,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
-      # global.json holds every later dotnet to the SDK the lock pins, whichever others the runner has.
+      - uses: ./.github/actions/shared-build
       - name: ci env
         id: env
         run: |
-          dotnet build Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -warnaserror
           $TOOLING ci env --layer core > "$RUNNER_TEMP/toolchains.env"
           tee -a "$GITHUB_OUTPUT" < "$RUNNER_TEMP/toolchains.env"
-          sdk=$(sed -n 's/^dotnet-sdk=//p' "$RUNNER_TEMP/toolchains.env")
-          printf '{ "sdk": { "version": "%s", "rollForward": "disable" } }\n' "$sdk" > global.json
-      - uses: actions/setup-dotnet@v4
-        with:
-          global-json-file: global.json
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ steps.env.outputs.node }}
@@ -310,8 +351,6 @@ jobs:
         run: |
           $TOOLING toolchains validate
           $TOOLING toolchains probe --only dotnet-sdk,node,cmd,ilverify
-      - name: build
-        run: dotnet build Polypiler.slnx -c Release -warnaserror
       - name: format
         if: runner.os == 'Linux' && matrix.part == 'acceptance'
         # The fixtures are inputs whose exact text the tests read; tests/fixtures/infra/ci/core holds
@@ -352,16 +391,21 @@ jobs:
   # the runners of the layer, the build with warnings as errors, the format check, spec validation and
   # the CI audit as in layer-core, then instead of the whole layer the focused selection that
   # `polypiler-tooling test focus --layer core` makes of the branch: the tests of the changed areas,
-  # slow ones included, and always the structural tests that tooling/ci/layers/core.yaml names.
+  # slow ones included, and always the structural tests that tooling/ci/layers/core.yaml names. Each OS
+  # runs it as two parts side by side, the backend tests and every other one, about half of the work
+  # each. On Linux it leaves out the fast tier, which the job smoke of the same Smoke run has on the same
+  # commit and the same OS; on Windows nothing else runs those tests before the train.
   core-focus:
-    name: core focus ${{ matrix.os == 'windows-2025' && 'windows-latest' || matrix.os }}
+    name: core focus ${{ matrix.os == 'windows-2025' && 'windows-latest' || matrix.os }} ${{ matrix.part }}
     if: ${{ inputs.tier == 'push' && contains(fromJSON(inputs.layers || '[]'), 'core') }}
+    needs: shared-build
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-2025]
+        part: [backends, rest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 35
+    timeout-minutes: 30
     permissions:
       contents: read
     env:
@@ -376,21 +420,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
-      # global.json holds every later dotnet to the SDK the lock pins, as in layer-core.
+      - uses: ./.github/actions/shared-build
       - name: ci env
         id: env
         run: |
-          dotnet build Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -warnaserror
           $TOOLING ci env --layer core > "$RUNNER_TEMP/toolchains.env"
           tee -a "$GITHUB_OUTPUT" < "$RUNNER_TEMP/toolchains.env"
-          sdk=$(sed -n 's/^dotnet-sdk=//p' "$RUNNER_TEMP/toolchains.env")
-          printf '{ "sdk": { "version": "%s", "rollForward": "disable" } }\n' "$sdk" > global.json
-      - uses: actions/setup-dotnet@v4
-        with:
-          global-json-file: global.json
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ steps.env.outputs.node }}
@@ -402,30 +437,37 @@ jobs:
         run: |
           $TOOLING toolchains validate
           $TOOLING toolchains probe --only dotnet-sdk,node,cmd,ilverify
-      - name: build
-        run: dotnet build Polypiler.slnx -c Release -warnaserror
       - name: format
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && matrix.part == 'backends'
         run: dotnet format Polypiler.slnx --verify-no-changes --no-restore --exclude tests/fixtures
       - name: focus
+        env:
+          PART: ${{ matrix.part }}
         run: |
           $TOOLING test focus --base origin/main --layer core --print-filter > "$RUNNER_TEMP/filter.txt"
-          echo "filter: $(cat "$RUNNER_TEMP/filter.txt")"
+          backends="FullyQualifiedName~Polypiler.Tests.Backends.|FullyQualifiedName~Polypiler.Tests.Recognize."
+          others="FullyQualifiedName!~Polypiler.Tests.Backends.&FullyQualifiedName!~Polypiler.Tests.Recognize."
+          slow="TestCategory=Slow|TestCategory=EndToEnd|TestCategory=OsIntegration|TestCategory=ExternalInterop|TestCategory=PolyglotInterop|TestCategory=Performance"
+          filter="($(cat "$RUNNER_TEMP/filter.txt"))"
+          if [ "$PART" = backends ]; then filter="$filter&($backends)"; else filter="$filter&$others"; fi
+          if [ "$RUNNER_OS" = Linux ]; then filter="$filter&($slow)"; fi
+          echo "$filter" > "$RUNNER_TEMP/filter.txt"
+          echo "filter: $filter"
       - name: test
         run: dotnet test Polypiler.slnx -c Release --no-build --filter "$(cat "$RUNNER_TEMP/filter.txt")" --logger "trx;LogFileName=tests.trx"
       - name: spec validate
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && matrix.part == 'backends'
         run: $TOOLING spec validate
       - name: spec feature-names --check
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && matrix.part == 'backends'
         run: $TOOLING spec feature-names --check
       - name: ci audit
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && matrix.part == 'backends'
         run: $TOOLING ci audit
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
-          name: test-results-core-focus-${{ matrix.os }}
+          name: test-results-core-focus-${{ matrix.os }}-${{ matrix.part }}
           path: '**/TestResults/*.trx'
           if-no-files-found: ignore
 
@@ -440,6 +482,7 @@ jobs:
   target-sweep:
     name: target sweep ${{ matrix.part }}
     if: ${{ inputs.tier != 'push' }}
+    needs: shared-build
     strategy:
       fail-fast: false
       matrix:
@@ -459,11 +502,7 @@ jobs:
       DOTNET_NOLOGO: 'true'
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
-      - name: build
-        run: dotnet build ${{ matrix.project }} -c Release -warnaserror
+      - uses: ./.github/actions/shared-build
       - name: test
         env:
           PART: ${{ matrix.part }}
@@ -543,6 +582,7 @@ jobs:
   cipher-kat:
     name: cipher kat sample
     if: ${{ inputs.tier != 'push' }}
+    needs: shared-build
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -550,11 +590,7 @@ jobs:
       FRAMEWORK: corpus/upstream/Hawkynt/Hawkynt.github.io@48928fc1013dc7d3d42f76b05d0f200dbae23dd1/Cipher/AlgorithmFramework.js
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
-      - name: Build
-        run: dotnet build Polypiler.slnx -c Release
+      - uses: ./.github/actions/shared-build
       - name: Import the pinned corpus
         run: dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release --no-build -- corpus import --fixture cipher.algorithms
       - name: Check the golden files of the sample against node
@@ -588,12 +624,13 @@ jobs:
   layer-basic:
     name: layer-basic ${{ matrix.os }}
     if: ${{ inputs.layers == '' || contains(fromJSON(inputs.layers || '[]'), 'basic') }}
+    needs: shared-build
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     permissions:
       contents: read
     env:
@@ -606,20 +643,12 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
+      - uses: ./.github/actions/shared-build
       - name: ci env
         id: env
         run: |
-          dotnet build Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -warnaserror
           $TOOLING ci env --layer basic > "$RUNNER_TEMP/toolchains.env"
           tee -a "$GITHUB_OUTPUT" < "$RUNNER_TEMP/toolchains.env"
-          sdk=$(sed -n 's/^dotnet-sdk=//p' "$RUNNER_TEMP/toolchains.env")
-          printf '{ "sdk": { "version": "%s", "rollForward": "disable" } }\n' "$sdk" > global.json
-      - uses: actions/setup-dotnet@v4
-        with:
-          global-json-file: global.json
       - name: corpus import
         run: $TOOLING corpus import --fixture pb.dos.arith
       - uses: actions/cache@v4
@@ -633,8 +662,6 @@ jobs:
           echo "PCBASIC_HOME=$HOME/basic-cache/pcbasic-${{ steps.env.outputs.pcbasic }}" >> "$GITHUB_ENV"
       - name: toolchains
         run: $TOOLING toolchains probe --only dotnet-sdk,git,pb-compiler,dosbox-x,llvm,vice,vice-x128,vice-xvic,petcat,xvfb-run,pcbasic,cc65,nasm
-      - name: build
-        run: dotnet build Polypiler.Tests.Acceptance/Polypiler.Tests.Acceptance.csproj -c Release -warnaserror
       - name: test
         run: dotnet test Polypiler.Tests.Acceptance/Polypiler.Tests.Acceptance.csproj -c Release --no-build --filter "TestCategory=Layer.basic" --logger "console;verbosity=normal"
       - name: oracle availability
@@ -660,6 +687,7 @@ jobs:
   layer-js:
     name: layer-js ${{ matrix.os }}
     if: ${{ inputs.layers == '' || contains(fromJSON(inputs.layers || '[]'), 'js') }}
+    needs: shared-build
     strategy:
       fail-fast: false
       matrix:
@@ -678,21 +706,12 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
-      # global.json holds every later dotnet to the SDK the lock pins, as in layer-core.
+      - uses: ./.github/actions/shared-build
       - name: ci env
         id: env
         run: |
-          dotnet build Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -warnaserror
           $TOOLING ci env --layer js > "$RUNNER_TEMP/toolchains.env"
           tee -a "$GITHUB_OUTPUT" < "$RUNNER_TEMP/toolchains.env"
-          sdk=$($TOOLING ci env --layer core | sed -n 's/^dotnet-sdk=//p')
-          printf '{ "sdk": { "version": "%s", "rollForward": "disable" } }\n' "$sdk" > global.json
-      - uses: actions/setup-dotnet@v4
-        with:
-          global-json-file: global.json
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ steps.env.outputs.node }}
@@ -716,8 +735,6 @@ jobs:
         run: |
           $TOOLING corpus import --fixture bitperm.page
           node tooling/bitperm/run-tests.mjs --page "$PAGE" --audit tests/fixtures/bitperm-audit/audit.json --json artifacts/bitperm-tests.json
-      - name: build
-        run: dotnet build Polypiler.Tests.Acceptance/Polypiler.Tests.Acceptance.csproj -c Release -warnaserror
       - name: test
         run: dotnet test Polypiler.Tests.Acceptance/Polypiler.Tests.Acceptance.csproj -c Release --no-build --filter "TestCategory=Layer.js" --logger "trx;LogFileName=layer-js.trx" --logger "console;verbosity=detailed" --results-directory artifacts
       - uses: actions/upload-artifact@v4
@@ -736,6 +753,7 @@ jobs:
   layer-corpus:
     name: layer-corpus ${{ matrix.os }}
     if: ${{ inputs.layers == '' || contains(fromJSON(inputs.layers || '[]'), 'corpus') }}
+    needs: shared-build
     strategy:
       fail-fast: false
       matrix:
@@ -754,21 +772,12 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
-      # global.json holds every later dotnet to the SDK the lock pins, as in layer-core.
+      - uses: ./.github/actions/shared-build
       - name: ci env
         id: env
         run: |
-          dotnet build Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -warnaserror
           $TOOLING ci env --layer corpus > "$RUNNER_TEMP/toolchains.env"
           tee -a "$GITHUB_OUTPUT" < "$RUNNER_TEMP/toolchains.env"
-          sdk=$($TOOLING ci env --layer core | sed -n 's/^dotnet-sdk=//p')
-          printf '{ "sdk": { "version": "%s", "rollForward": "disable" } }\n' "$sdk" > global.json
-      - uses: actions/setup-dotnet@v4
-        with:
-          global-json-file: global.json
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ steps.env.outputs.node }}
@@ -784,8 +793,6 @@ jobs:
         run: |
           $TOOLING licenses scan --mode corpus --report artifacts/licenses/report.json
           $TOOLING integrity check
-      - name: build
-        run: dotnet build Polypiler.slnx -c Release -warnaserror
       - name: test
         run: dotnet test Polypiler.Tests.Acceptance/Polypiler.Tests.Acceptance.csproj -c Release --no-build --filter "TestCategory=Layer.corpus" --logger "trx;LogFileName=layer-corpus.trx" --logger "console;verbosity=detailed" --results-directory artifacts
       - name: report capabilities --check
@@ -822,6 +829,7 @@ jobs:
   layer-jvm:
     name: layer-jvm ${{ matrix.os }}
     if: ${{ inputs.layers == '' || contains(fromJSON(inputs.layers || '[]'), 'jvm') }}
+    needs: shared-build
     strategy:
       fail-fast: false
       matrix:
@@ -840,13 +848,10 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
+      - uses: ./.github/actions/shared-build
       - name: ci env
         id: env
         run: |
-          dotnet build Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -warnaserror
           $TOOLING ci env --layer jvm > "$RUNNER_TEMP/toolchains.env"
           tee -a "$GITHUB_OUTPUT" < "$RUNNER_TEMP/toolchains.env"
           jdk=$(sed -n 's/^jdk=//p' "$RUNNER_TEMP/toolchains.env")
@@ -860,7 +865,7 @@ jobs:
         env:
           KOTLINC: ${{ steps.env.outputs.kotlinc }}
         run: |
-          curl -fsSL -o "$RUNNER_TEMP/kotlinc.zip" "https://github.com/JetBrains/kotlin/releases/download/v$KOTLINC/kotlin-compiler-$KOTLINC.zip"
+          curl -fsSL --retry 3 --retry-delay 5 --retry-all-errors -o "$RUNNER_TEMP/kotlinc.zip" "https://github.com/JetBrains/kotlin/releases/download/v$KOTLINC/kotlin-compiler-$KOTLINC.zip"
           sudo unzip -q "$RUNNER_TEMP/kotlinc.zip" -d /opt
           echo /opt/kotlinc/bin >> "$GITHUB_PATH"
       - name: install junit
@@ -868,14 +873,12 @@ jobs:
           JUNIT: ${{ steps.env.outputs.junit }}
         run: |
           sudo mkdir -p /opt/junit/bin
-          sudo curl -fsSL -o /opt/junit/junit-platform-console-standalone.jar "https://repo1.maven.org/maven2/org/junit/platform/junit-platform-console-standalone/$JUNIT/junit-platform-console-standalone-$JUNIT.jar"
+          sudo curl -fsSL --retry 3 --retry-delay 5 --retry-all-errors -o /opt/junit/junit-platform-console-standalone.jar "https://repo1.maven.org/maven2/org/junit/platform/junit-platform-console-standalone/$JUNIT/junit-platform-console-standalone-$JUNIT.jar"
           printf '#!/bin/sh\nexec "$JAVA_HOME/bin/java" -jar "$(dirname "$0")/../junit-platform-console-standalone.jar" "$@"\n' | sudo tee /opt/junit/bin/junit > /dev/null
           sudo chmod +x /opt/junit/bin/junit
           echo JUNIT_HOME=/opt/junit >> "$GITHUB_ENV"
       - name: toolchains
         run: $TOOLING toolchains probe --only jdk,junit,kotlinc
-      - name: build
-        run: dotnet build Polypiler.Tests.Acceptance -c Release -warnaserror
       - name: test
         run: dotnet test Polypiler.Tests.Acceptance -c Release --no-build --filter "TestCategory=Layer.jvm" --logger "console;verbosity=normal" --logger trx --results-directory artifacts
       - uses: actions/upload-artifact@v4
@@ -906,7 +909,7 @@ jobs:
           - os: windows-latest
     runs-on: ${{ matrix.os }}
     container: ${{ matrix.container }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     permissions:
       contents: read
     env:
@@ -1103,6 +1106,7 @@ jobs:
   layer-pyperl:
     name: layer-pyperl ${{ matrix.os }}
     if: ${{ inputs.layers == '' || contains(fromJSON(inputs.layers || '[]'), 'pyperl') }}
+    needs: shared-build
     strategy:
       fail-fast: false
       matrix:
@@ -1121,20 +1125,11 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
-      # The layer names no .NET toolchain of its own; the SDK is the one the core layer pins.
+      - uses: ./.github/actions/shared-build
       - name: ci env
         id: env
         run: |
-          dotnet build Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -warnaserror
           $TOOLING ci env --layer pyperl | tee -a "$GITHUB_OUTPUT"
-          sdk=$($TOOLING ci env --layer core | sed -n 's/^dotnet-sdk=//p')
-          printf '{ "sdk": { "version": "%s", "rollForward": "disable" } }\n' "$sdk" > global.json
-      - uses: actions/setup-dotnet@v4
-        with:
-          global-json-file: global.json
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ steps.env.outputs.python }}
@@ -1147,11 +1142,52 @@ jobs:
           ruby-version: ${{ steps.env.outputs.ruby }}
       - name: perl distribution
         run: |
-          curl -sSfL -o "$RUNNER_TEMP/perl.tar.gz" "https://www.cpan.org/src/5.0/perl-${{ steps.env.outputs.perl }}.tar.gz"
+          curl -sSfL --retry 3 --retry-delay 5 --retry-all-errors -o "$RUNNER_TEMP/perl.tar.gz" "https://www.cpan.org/src/5.0/perl-${{ steps.env.outputs.perl }}.tar.gz"
           echo "1137740985837b5cdf15f0cfab932279dcb4352f912fed6fc144e8b4f0823627  $RUNNER_TEMP/perl.tar.gz" | sha256sum -c -
           mkdir -p "$RUNNER_TEMP/perl-dist"
           tar xzf "$RUNNER_TEMP/perl.tar.gz" -C "$RUNNER_TEMP/perl-dist" --strip-components=1
           echo "POLYPILER_PERL_DIST=$RUNNER_TEMP/perl-dist" >> "$GITHUB_ENV"
+      # The PHP runner (#727): php 8.5.12 built from the php.net tarball with every extension the
+      # runner, Composer and PHPUnit need compiled in (the runner starts php with -n, so no ini file and
+      # no shared extension is read), installed outside the home folder the sandbox hides; Composer
+      # next to it; and the Composer cache of tooling/ci/php/composer.lock (phpunit, php-parser), which
+      # PhpRunner.RunTests installs from read-only with the network disabled.
+      - name: php prefix
+        run: sudo install -d -o "$USER" /opt/polypiler-php
+      - name: php cache
+        id: php-cache
+        uses: actions/cache@v4
+        with:
+          path: /opt/polypiler-php
+          key: php-8.5.12-composer-2.11.4-${{ hashFiles('tooling/ci/php/composer.lock') }}
+      - name: php
+        if: steps.php-cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends libxml2-dev libssl-dev zlib1g-dev
+          curl -sSfL -o "$RUNNER_TEMP/php.tar.xz" https://www.php.net/distributions/php-8.5.12.tar.xz
+          echo "08bc2eba2a588654ade1357174aa646b761556c862dda0678345ee29ed481209  $RUNNER_TEMP/php.tar.xz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/php-src"
+          tar xJf "$RUNNER_TEMP/php.tar.xz" -C "$RUNNER_TEMP/php-src" --strip-components=1
+          cd "$RUNNER_TEMP/php-src"
+          ./configure --prefix=/opt/polypiler-php --disable-all --disable-cgi --disable-phpdbg --enable-cli \
+            --with-config-file-path=/nonexistent --enable-ctype --enable-dom --enable-filter --enable-mbstring \
+            --disable-mbregex --enable-phar --enable-tokenizer --enable-xml --enable-xmlwriter --enable-simplexml \
+            --with-libxml --with-openssl --with-zlib > configure.log
+          make -j"$(nproc)" > make.log
+          make install > install.log
+          curl -sSfL -o /opt/polypiler-php/bin/composer https://getcomposer.org/download/2.11.4/composer.phar
+          echo "564e8ef1c09f08d3e3244b652e61379ee5153a8ea014debce0490ac9f81ec8de  /opt/polypiler-php/bin/composer" | sha256sum -c -
+          chmod +x /opt/polypiler-php/bin/composer
+          mkdir -p /opt/polypiler-php/artifacts
+          cp -r "$GITHUB_WORKSPACE/tooling/ci/php" "$RUNNER_TEMP/php-artifacts"
+          cd "$RUNNER_TEMP/php-artifacts"
+          PATH=/opt/polypiler-php/bin:$PATH COMPOSER_CACHE_DIR=/opt/polypiler-php/artifacts composer install --no-interaction --no-progress --no-scripts
+          cp vendor/composer/installed.json /opt/polypiler-php/artifacts/installed.json
+      - name: php environment
+        run: |
+          echo /opt/polypiler-php/bin >> "$GITHUB_PATH"
+          echo "POLYPILER_PHP_ARTIFACTS=/opt/polypiler-php/artifacts" >> "$GITHUB_ENV"
       - name: py65
         run: |
           python -m venv "$RUNNER_TEMP/py65"
@@ -1163,9 +1199,7 @@ jobs:
           "$RUNNER_TEMP/mpmath/bin/pip" install --quiet --disable-pip-version-check "mpmath==${{ steps.env.outputs.mpmath }}"
           echo "MPMATH_HOME=$RUNNER_TEMP/mpmath" >> "$GITHUB_ENV"
       - name: toolchains
-        run: $TOOLING toolchains probe --only python,perl,py65,ruby,minitest,mpmath
-      - name: build
-        run: dotnet build Polypiler.Tests.Acceptance/Polypiler.Tests.Acceptance.csproj -c Release -warnaserror
+        run: $TOOLING toolchains probe --only python,perl,py65,ruby,minitest,php,composer,phpunit,php-parser,mpmath
       - name: test
         run: dotnet test Polypiler.Tests.Acceptance/Polypiler.Tests.Acceptance.csproj -c Release --no-build --filter "TestCategory=Layer.pyperl" --logger "trx;LogFileName=layer-pyperl.trx" --logger "console;verbosity=detailed" --results-directory artifacts
       - uses: actions/upload-artifact@v4
@@ -1182,6 +1216,7 @@ jobs:
   python-interop-windows:
     name: python interop windows-latest
     if: ${{ inputs.layers == '' || contains(fromJSON(inputs.layers || '[]'), 'pyperl') }}
+    needs: shared-build
     runs-on: windows-latest
     timeout-minutes: 20
     permissions:
@@ -1196,26 +1231,16 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
+      - uses: ./.github/actions/shared-build
       - name: ci env
         id: env
         run: |
-          dotnet build Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -warnaserror
           $TOOLING ci env --layer pyperl | tee -a "$GITHUB_OUTPUT"
-          sdk=$($TOOLING ci env --layer core | sed -n 's/^dotnet-sdk=//p')
-          printf '{ "sdk": { "version": "%s", "rollForward": "disable" } }\n' "$sdk" > global.json
-      - uses: actions/setup-dotnet@v4
-        with:
-          global-json-file: global.json
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ steps.env.outputs.python }}
       - name: toolchains
         run: $TOOLING toolchains probe --only python
-      - name: build
-        run: dotnet build Polypiler.Tests.Acceptance/Polypiler.Tests.Acceptance.csproj -c Release -warnaserror
       - name: test
         run: dotnet test Polypiler.Tests.Acceptance/Polypiler.Tests.Acceptance.csproj -c Release --no-build --filter "FullyQualifiedName~PythonInteropTests" --logger "trx;LogFileName=python-interop-windows.trx" --logger "console;verbosity=detailed" --results-directory artifacts
       - uses: actions/upload-artifact@v4
@@ -1230,6 +1255,7 @@ jobs:
   layer-go:
     name: layer-go ${{ matrix.os }}
     if: ${{ inputs.layers == '' || contains(fromJSON(inputs.layers || '[]'), 'go') }}
+    needs: shared-build
     strategy:
       fail-fast: false
       matrix:
@@ -1248,13 +1274,10 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
+      - uses: ./.github/actions/shared-build
       - name: ci env
         id: env
         run: |
-          dotnet build Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -warnaserror
           $TOOLING ci env --layer go | tee -a "$GITHUB_OUTPUT"
       - uses: actions/setup-go@v5
         with:
@@ -1262,8 +1285,6 @@ jobs:
           cache: false
       - name: toolchains
         run: $TOOLING toolchains probe --only go
-      - name: build
-        run: dotnet build Polypiler.Tests.Acceptance/Polypiler.Tests.Acceptance.csproj -c Release -warnaserror
       - name: test
         run: dotnet test Polypiler.Tests.Acceptance/Polypiler.Tests.Acceptance.csproj -c Release --no-build --filter "TestCategory=Layer.go" --logger "trx;LogFileName=layer-go.trx" --logger "console;verbosity=detailed" --results-directory artifacts
       - uses: actions/upload-artifact@v4
@@ -1280,6 +1301,7 @@ jobs:
   layer-rust:
     name: layer-rust ${{ matrix.os }}
     if: ${{ inputs.layers == '' || contains(fromJSON(inputs.layers || '[]'), 'rust') }}
+    needs: shared-build
     strategy:
       fail-fast: false
       matrix:
@@ -1301,13 +1323,10 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
+      - uses: ./.github/actions/shared-build
       - name: ci env
         id: env
         run: |
-          dotnet build Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -warnaserror
           $TOOLING ci env --layer rust | tee -a "$GITHUB_OUTPUT"
       # The stable toolchain becomes rustup's default, so `cargo` is the pinned one; the nightly is
       # named by its channel only where Miri runs. RUST_MIRI_HOME is the nightly's sysroot, where the
@@ -1325,8 +1344,6 @@ jobs:
           echo "MIRI_SYSROOT=$(cargo +"$NIGHTLY" miri setup --print-sysroot)" >> "$GITHUB_ENV"
       - name: toolchains
         run: $TOOLING toolchains probe --only rust,rust-miri
-      - name: build
-        run: dotnet build Polypiler.Tests.Acceptance/Polypiler.Tests.Acceptance.csproj -c Release -warnaserror
       - name: test
         run: >-
           dotnet test Polypiler.Tests.Acceptance/Polypiler.Tests.Acceptance.csproj -c Release --no-build
@@ -1347,6 +1364,7 @@ jobs:
   layer-visualbasic:
     name: layer-visualbasic ${{ matrix.os }}
     if: ${{ inputs.layers == '' || contains(fromJSON(inputs.layers || '[]'), 'visualbasic') }}
+    needs: shared-build
     strategy:
       fail-fast: false
       matrix:
@@ -1365,26 +1383,16 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
+      - uses: ./.github/actions/shared-build
       - name: ci env
         id: env
         run: |
-          dotnet build Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -warnaserror
           $TOOLING ci env --layer visualbasic > "$RUNNER_TEMP/toolchains.env"
           tee -a "$GITHUB_OUTPUT" < "$RUNNER_TEMP/toolchains.env"
-          sdk=$(sed -n 's/^dotnet-sdk=//p' "$RUNNER_TEMP/toolchains.env")
-          printf '{ "sdk": { "version": "%s", "rollForward": "disable" } }\n' "$sdk" > global.json
-      - uses: actions/setup-dotnet@v4
-        with:
-          global-json-file: global.json
       - name: install libreoffice
         run: tooling/ci/visualbasic/install.sh "${{ steps.env.outputs.libreoffice }}"
       - name: toolchains
         run: $TOOLING toolchains probe --only libreoffice,dotnet-sdk
-      - name: build
-        run: dotnet build Polypiler.Tests.Acceptance/Polypiler.Tests.Acceptance.csproj -c Release -warnaserror
       - name: test
         run: dotnet test Polypiler.Tests.Acceptance/Polypiler.Tests.Acceptance.csproj -c Release --no-build --filter "TestCategory=Layer.visualbasic" --logger "trx;LogFileName=layer-visualbasic.trx" --logger "console;verbosity=detailed" --results-directory artifacts
       - uses: actions/upload-artifact@v4
@@ -1523,6 +1531,7 @@ jobs:
     name: wake merge train
     if: ${{ always() && github.ref_name == 'merge-train' }}
     needs:
+      - shared-build
       - ci
       - generated-docs
       - licence-fence

@@ -57,6 +57,9 @@ internal sealed class Variable(string name, Node declaration, bool isParameter) 
   /// </summary>
   public int Shadow { get; init; }
 
+  /// <summary>Whether the variable is one a <c>for (var …)</c> header declares that is used outside the loops of its name (#3685).</summary>
+  public bool Outlives { get; set; }
+
   /// <summary>The spelling of the type a <c>@type</c> tag states before the declaration of a local, or <see langword="null"/> (#1416).</summary>
   public string? Spelling { get; set; }
 
@@ -246,6 +249,9 @@ internal enum FlowKind {
   /// <summary>The node is an assignment to an element of the array a field holds, the field <see cref="Flow.Source"/> reads (#2438).</summary>
   FieldElement,
 
+  /// <summary>The node steps an element of the array a field holds, the field <see cref="Flow.Source"/> reads (#4394).</summary>
+  FieldStepElement,
+
   /// <summary>The node is a <c>return</c>.</summary>
   Return,
 
@@ -260,6 +266,9 @@ internal enum FlowKind {
 
   /// <summary>The node steps a field of an object.</summary>
   FieldStep,
+
+  /// <summary>The node is <c>delete o.k</c>: the field of the key may hold undefined and lack the key from then on (#3834).</summary>
+  Delete,
 
   /// <summary>The node is an argument of a call of a method on an object, whose class decides the method.</summary>
   MethodArgument,
@@ -368,6 +377,18 @@ internal sealed class FunctionModel(Candidate candidate) {
   /// <summary>The declarations that the scoping rules refuse, each with what it is.</summary>
   public Dictionary<Node, string> Refused { get; } = [];
 
+  /// <summary>The names the var declarations of the body declare (#3685).</summary>
+  public VarNames Vars { get; set; } = VarNames.None;
+
+  /// <summary>
+  /// Whether a var of the function, or of one around it, declares a name (#3685). Where the scope has no such variable, the
+  /// name still is that of the var, whose value is not followed there, and none of the module.
+  /// </summary>
+  public bool IsVar(string name) => this.Vars.Declares(name) || this.Candidate.Parent?.IsVar(name) == true;
+
+  /// <summary>The names of var declarations that declare a variable again, which are assignments to it or nothing (#3685).</summary>
+  public HashSet<Identifier> Redeclared { get; } = [];
+
   /// <summary>How values reach the variables, the result and the parameters of called functions.</summary>
   public List<Flow> Flows { get; } = [];
 
@@ -393,13 +414,19 @@ internal sealed class FunctionModel(Candidate candidate) {
   /// <summary>The functions of the file the body calls, each once.</summary>
   public List<Candidate> Callees { get; } = [];
 
+  /// <summary>The classes of the file the body makes objects of with <c>new</c> (#2931).</summary>
+  public HashSet<ClassModel> Made { get; } = [];
+
   /// <summary>The functions nested in the body - arrows, function expressions, function declarations - by their node.</summary>
   public Dictionary<Node, Candidate> Nested { get; } = [];
 
   /// <summary>The names of functions of the file the body uses as values, by the identifier or the member expression of an object of functions.</summary>
   public Dictionary<Node, Candidate> FunctionValues { get; } = [];
 
-  /// <summary>The type JSDoc states for the result, or <see langword="null"/>.</summary>
+  /// <summary>The assignments of <c>null</c> another assignment takes its value from, <c>b = null</c> of <c>a = b = null</c>: their value is <c>null</c>, whatever the place holds (#3711).</summary>
+  public HashSet<Node> NullLinks { get; } = [];
+
+  /// <summary>The type JSDoc states for the result, one for all methods of a slot, or <see langword="null"/>.</summary>
   public IrType? DeclaredResult { get; set; }
 
   /// <summary>
@@ -411,6 +438,12 @@ internal sealed class FunctionModel(Candidate candidate) {
 
   /// <summary>The type of every value the function returns; undefined when it returns none.</summary>
   public JsType Result { get; set; } = JsType.Unknown;
+
+  /// <summary>
+  /// The type of what the function's own <c>return</c>s give, without what the overrides of its slot join into <see cref="Result"/>:
+  /// a getter that gives another type than the one it replaces leaves the slot by it (#4158).
+  /// </summary>
+  public JsType Returned { get; set; } = JsType.Unknown;
 
   /// <summary>
   /// Whether the function returns an Array no element had reached, which a caller stored into a place its elements are stored
