@@ -69,7 +69,10 @@ internal sealed partial class Lowering {
       // No view holds variants, so the elements are copied one by one (#4159).
       copy = this.Copy(source);
     } else {
-      copy = new IrIntrinsic(IrIntrinsicOp.ViewToArray, IrType.Array(source.Type.Element!), [AsView(source)]);
+      // A typed array that may be null is the view of the memory it holds, which traps where it holds none, as JavaScript throws a
+      // TypeError (#3842).
+      var view = AsView(Spanned(source));
+      copy = new IrIntrinsic(IrIntrinsicOp.ViewToArray, IrType.Array(view.Type.Element!), [view]);
     }
 
     return copy.Type == type ? copy : new IrCall(this.Widened(copy.Type, type, held.Element!, spread), type, [copy]);

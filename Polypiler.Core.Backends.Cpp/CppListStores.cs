@@ -526,6 +526,8 @@ internal sealed partial class CppListStores {
     if (this._elements is not null) {
       if (expression is IrArrayLoad load)
         this.Note(load.Array, load.Index, true, state);
+      else if (CppDecidedSizes.TestOf(expression) is var (index, length, _))
+        this.NoteTest(index, length, state);
       else if (expression is IrCollection { Op: IrCollectionOp.ListGet or IrCollectionOp.ListSet, Arguments: var element })
         this.Note(element[0], element[1], element.Skip(2).All(value => this.ChangesOf(value).IsNone), state);
       else if (expression is IrIntrinsic { Op: IrIntrinsicOp.LoadLittle or IrIntrinsicOp.LoadBig } word)

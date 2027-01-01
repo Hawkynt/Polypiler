@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -95,10 +96,13 @@ public sealed class CSharpFunctions {
   public IReadOnlyList<CSharpFunction> Needing(IEnumerable<(string File, int Line, int Column)> places) {
     ArgumentNullException.ThrowIfNull(places);
     var declared = places.SelectMany(this.DeclaredAt).ToHashSet<ISymbol>(SymbolEqualityComparer.Default);
-    return declared.Count == 0 ? [] : [.. this.All.AsParallel().AsOrdered().Where(function => {
-      var needed = Reachability.Of(this._models, [function.Symbol]);
-      return declared.Any(needed.Needs);
-    })];
+    if (declared.Count == 0)
+      return [];
+
+    var needing = new bool[this.All.Count];
+    // A loop its caller works in too: a parallel query would only wait, and many questions at once then hold every thread of the pool.
+    Parallel.For(0, needing.Length, index => needing[index] = declared.Any(Reachability.Of(this._models, [this.All[index].Symbol]).Needs));
+    return [.. this.All.Where((_, index) => needing[index])];
   }
 
   /// <summary>What the innermost declaration around a place declares.</summary>

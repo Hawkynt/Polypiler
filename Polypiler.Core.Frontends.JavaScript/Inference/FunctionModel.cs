@@ -220,6 +220,12 @@ internal sealed class Variable(string name, Node declaration, bool isParameter) 
   /// <summary>Why a variable of the module cannot be imported, whoever uses it, or <see langword="null"/>.</summary>
   public string? Problem { get; set; }
 
+  /// <summary>
+  /// Whether the module exports the variable (#3783) - where it declares it, by name, or as a name of what a CommonJS or UMD module hands
+  /// out - so that it is a member of the translation, read or not.
+  /// </summary>
+  public bool IsExported { get; set; }
+
   /// <summary>The global in the IR, once the variable of the module is lowered.</summary>
   public IrGlobal? Global { get; set; }
 
@@ -392,17 +398,25 @@ internal sealed class FunctionModel(Candidate candidate) {
   /// <summary>How values reach the variables, the result and the parameters of called functions.</summary>
   public List<Flow> Flows { get; } = [];
 
-  /// <summary>The branch each <c>if</c> of a specialisation takes that a test of its own parameter decides (#2744): the other never runs.</summary>
-  public Dictionary<IfStatement, bool> Taken { get; } = new(ReferenceEqualityComparer.Instance);
+  /// <summary>The branch each <c>if</c> and each <c>?:</c> of a specialisation takes that a test of its own parameter decides (#2744, #4759): the other never runs.</summary>
+  public Dictionary<Node, bool> Taken { get; } = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>The <c>if</c> statements of <see cref="Taken"/> whose branch leaves the block, so that what stands behind them in it never runs (#4759).</summary>
+  public HashSet<Statement> Closing { get; } = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>The branch of a <c>?:</c> that always runs, as a test of the parameter of a specialisation decides it; <see langword="null"/> for any other node.</summary>
+  public Expression? Chosen(Node node)
+    => node is ConditionalExpression choice && this.Taken.TryGetValue(choice, out var decided) ? decided ? choice.Consequent : choice.Alternate : null;
 
   /// <summary>The variables that stand alone as the test of an <c>if</c>, a <c>while</c>, a <c>do</c> or a <c>for</c>: only whether they are zero is read there.</summary>
   public HashSet<Identifier> Tests { get; } = [];
 
   /// <summary>
   /// The counters of the <c>for</c> loops of the body, by their update (#2398): <c>for (let i = s; i &lt; b; i++)</c>
-  /// and the forms that count down, whose variable nothing but the update writes.
+  /// and the forms that count down, whose variable nothing but the update writes, and <c>i += c</c> or <c>i -= c</c> by a
+  /// positive integer literal (#3196).
   /// </summary>
-  public Dictionary<UpdateExpression, LoopCounter> Counters { get; } = [];
+  public Dictionary<Expression, LoopCounter> Counters { get; } = [];
 
   /// <summary>
   /// The element reads of the array destructuring declarations of the body (#2524), by the name each declares:
@@ -480,10 +494,12 @@ internal sealed class FunctionModel(Candidate candidate) {
 
 /// <summary>
 /// The counter of a <c>for</c> loop (#2398): the variable its declaration starts at <paramref name="Start"/>,
-/// its test bounds by <paramref name="Bound"/> before every pass and its update alone steps by one.
+/// its test bounds by <paramref name="Bound"/> before every pass and its update alone steps by <paramref name="By"/>.
 /// </summary>
 /// <param name="Start">The value the declaration gives the counter.</param>
 /// <param name="Bound">The other operand of the test.</param>
 /// <param name="Up">Whether the update increments; the test is then <c>&lt;</c> or <c>&lt;=</c>, otherwise <c>&gt;</c> or <c>&gt;=</c>.</param>
 /// <param name="Inclusive">Whether the test admits the bound itself: <c>&lt;=</c> or <c>&gt;=</c>.</param>
-internal sealed record LoopCounter(Expression Start, Expression Bound, bool Up, bool Inclusive);
+/// <param name="Variable">The counter.</param>
+/// <param name="By">The amount of a step: 1 for <c>++</c> and <c>--</c>, the literal of <c>+=</c> or <c>-=</c> (#3196).</param>
+internal sealed record LoopCounter(Expression Start, Expression Bound, bool Up, bool Inclusive, Variable Variable, long By);

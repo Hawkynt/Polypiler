@@ -107,6 +107,9 @@ internal sealed partial class Lowering {
         return this.Logical(logical);
       case BinaryExpression binary:
         return this.Binary(binary.Operator, binary.Left, binary.Right, coercion, binary).Expr;
+      // The branch a specialisation's test of its own parameter rules out is not lowered, nor the test (#4759).
+      case ConditionalExpression when this._model.Chosen(node) is { } chosen:
+        return this.Expression(chosen, coercion);
       case ConditionalExpression choice:
         return this.Conditional(choice);
       case MemberExpression member:
@@ -906,17 +909,18 @@ internal sealed partial class Lowering {
       return this.ShapedCall(call, callee.Name, target);
 
     var given = System.Math.Min(call.Arguments.Count, target.Parameters.Count);
+    var handed = new HandOver(call, [.. call.Arguments], target);
     var arguments = new List<IrExpr>();
     if (call.Arguments is [.., SpreadElement spread]) {
       for (var index = 0; index < call.Arguments.Count - 1; ++index)
-        arguments.Add(this.Argument(call.Arguments[index], target.Parameters[index]));
+        arguments.Add(this.Argument(call.Arguments[index], target.Parameters[index], call: handed));
 
       arguments.AddRange(this.Spread(spread, target.Parameters.Skip(call.Arguments.Count - 1).ToList()));
       return new IrCall(callee.Name, target.ReturnType, arguments);
     }
 
     for (var index = 0; index < given; ++index)
-      arguments.Add(this.Argument(call.Arguments[index], target.Parameters[index]));
+      arguments.Add(this.Argument(call.Arguments[index], target.Parameters[index], call: handed));
 
     // A parameter no argument is given for is undefined.
     arguments.AddRange(this.Missing(call, target, given));
@@ -1421,7 +1425,7 @@ internal sealed partial class Lowering {
   /// reads only under <c>ToInt32</c> or <c>ToUint32</c> any integer of up to 32 bits wrapped into it,
   /// which leaves the low 32 bits those coercions see as they are.
   /// </summary>
-  private IrExpr Argument(Node argument, Variable parameter, IrType? stated = null) {
+  private IrExpr Argument(Node argument, Variable parameter, IrType? stated = null, HandOver? call = null) {
     var type = stated ?? parameter.Parameter?.Type ?? this.Storable(parameter.Entry, argument);
     // A view passed for an array of the same elements that the function only reads is a copy of the view: nobody writes the copy,
     // so nobody sees it is one (#2839).
@@ -1430,12 +1434,25 @@ internal sealed partial class Lowering {
       return new IrIntrinsic(IrIntrinsicOp.ViewToArray, type, [view]);
 
     // So is each view of an array literal passed for arrays of those elements that the function only reads, and their arrays (#2839).
-    if (type is { IsArray: true } or { IsList: true } && type.Element is { IsArray: true, Element: { } parts } inner && argument is ArrayExpression ofViews
-        && ofViews.Elements.All(item => item is not null and not SpreadElement) && ofViews.Elements.Any(item => types.Of(item!).IsView)
-        && types.OnlyReadsElements(parameter)) {
-      var made = new IrIntrinsic(IrIntrinsicOp.ArrayOf, IrType.Array(inner), ofViews.Elements.Select(item => types.Of(item!).IsView
-        && Spanned(this.Expression(item!)) is { Type.IsView: true, Type.Element: var part } partView && part == parts
-        ? new IrIntrinsic(IrIntrinsicOp.ViewToArray, inner, [partView]) : this.Value(item!, inner)).ToList());
+    // Rows that are lists, where a plain Array reaches them as well, take each typed array and view as the list of its elements (#3131);
+    // a literal with a row that may be null is copied below, which keeps the null (#3827).
+    if (type is { IsArray: true } or { IsList: true } && type.Element is { IsArray: true } or { IsList: true } && type.Element.Element is { } parts && argument is ArrayExpression ofViews
+        && ofViews.Elements.All(item => item is not null and not SpreadElement) && types.OnlyReadsElements(parameter)
+        && (type.Element.IsArray || ofViews.Elements.All(item => !types.Of(item!).IsAbsent))
+        && ofViews.Elements.Where(item => types.Of(item!) is { IsView: true } || type.Element.IsList && types.Of(item!) is { Kind: JsKind.Array, IsPlain: false }).ToList() is { Count: > 0 } copies
+        && this.RowsStay(ofViews, copies!, call)) {
+      var inner = type.Element;
+      IrExpr Row(Node item) {
+        if (types.Of(item) is { IsView: true } && Spanned(this.Expression(item)) is { Type.IsView: true, Type.Element: var part } partView && part == parts) {
+          var copied = new IrIntrinsic(IrIntrinsicOp.ViewToArray, IrType.Array(parts), [partView]);
+          return inner.IsList ? ListOp(IrCollectionOp.ListFromArray, inner, copied) : copied;
+        }
+
+        return inner.IsList && types.Of(item) is { Kind: JsKind.Array, IsPlain: false, IsView: false } && this.Expression(item) is { Type: { IsArray: true, Element: var element } } typed && element == parts
+          ? ListOp(IrCollectionOp.ListFromArray, inner, typed) : this.Value(item, inner);
+      }
+
+      var made = new IrIntrinsic(IrIntrinsicOp.ArrayOf, IrType.Array(inner), ofViews.Elements.Select(item => Row(item!)).ToList());
       return type.IsList ? ListOp(IrCollectionOp.ListFromArray, type, made) : made;
     }
 

@@ -15,7 +15,7 @@ namespace Polypiler.Tests.Acceptance.Cpp;
 [Binding, Scope(Feature = "C++ keeps a table that is only read as a constant"), Scope(Feature = "C++ keeps a small array of a function in its frame"), Scope(Feature = "C++ names a row by a reference"),
  Scope(Feature = "C++ passes a row by the reference that names it"), Scope(Feature = "C++ methods of one slot write into the array of the caller"),
  Scope(Feature = "C++ keeps the fields and the base class of an exception class"), Scope(Feature = "C++ selects the clause of the source for every exception"),
- Scope(Feature = "C++ throws the exception of a finally block"),
+ Scope(Feature = "C++ throws the exception of a finally block"), Scope(Feature = "C++ tests no index against a length that is known"),
  Scope(Feature = "C++ reads what a function computes of a byte from a constant table"),
  Scope(Feature = "C++ exchanges two values with std::swap"), Scope(Feature = "C++ makes a new array with the value the next statement fills it with"),
  Scope(Feature = "C++ reads and writes an element whose index is proven by its subscript"), Scope(Feature = "C++ divides by a constant with its operator"),
@@ -26,7 +26,8 @@ namespace Polypiler.Tests.Acceptance.Cpp;
  Scope(Feature = "C++ tests the type of an object without counting a reference"), Scope(Feature = "C++ passes and returns an array by value beside one that may be missing"),
  Scope(Feature = "C++ moves an array that is given away for the last time"), Scope(Feature = "C++ moves an array out of a variable that gets another one next"),
  Scope(Feature = "C++ moves the half a round keeps"), Scope(Feature = "C++ reads and writes a number in a buffer with one access"),
- Scope(Feature = "C++ ends a section of a switch once"), Scope(Feature = "C++ reads a word a function makes of consecutive bytes with one load")]
+ Scope(Feature = "C++ ends a section of a switch once"), Scope(Feature = "C++ reads a word a function makes of consecutive bytes with one load"),
+  Scope(Feature = "C++ keeps an object that never leaves its function in the frame")]
 public sealed class CppConstantTableSteps : IDisposable {
 
   private readonly string _folder = Directory.CreateTempSubdirectory("polypiler-cpp-tables-").FullName;

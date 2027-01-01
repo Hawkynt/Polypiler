@@ -278,6 +278,10 @@ internal sealed partial class Lowering(TypeInference types) {
           guarded.Add(present);
         }
 
+        // Nor does what follows the branch a specialisation takes, where that one leaves (#4759).
+        if (this._model.Closing.Contains(statement))
+          break;
+
         // What follows a call of no value is never run (#1389).
         if (this._diverged) {
           this._diverged = false;
@@ -525,6 +529,8 @@ internal sealed partial class Lowering(TypeInference types) {
   /// branch, as if it were spelt with <c>if</c> and <c>else</c>; no value of either arm is made.
   /// </summary>
   private IrStmt Choice(ConditionalExpression choice) {
+    if (this._model.Chosen(choice) is { } chosen)
+      return this.Dropped(chosen);
     if (this.FeatureBranch(choice.Test, has => this.Dropped(has ? choice.Consequent : choice.Alternate)) is { } feature)
       return feature;
 
@@ -566,7 +572,7 @@ internal sealed partial class Lowering(TypeInference types) {
   };
 
   /// <summary>Whether a branch never runs to its end: it leaves by a jump, or every path returns or throws.</summary>
-  private static bool Ends(Statement branch) => Leaves(branch) || !Completes.MayComplete([branch]);
+  internal static bool Ends(Statement branch) => Leaves(branch) || !Completes.MayComplete([branch]);
 
   /// <summary>Whether a node or anything inside it, other than a function, matches.</summary>
   internal static bool Contains(Node node, Func<Node, bool> matches)
@@ -973,8 +979,10 @@ internal sealed partial class Lowering(TypeInference types) {
     }
 
     try {
-      // A variable a nested function writes is copied as well: the value may call that function.
-      foreach (var part in links.SelectMany(link => Parts(link.Left)).Where(part => !this.Settled(part))) {
+      // A variable a nested function writes is copied as well: the value may call that function; and so is a variable of the module
+      // the file assigns, where the value runs code (#3938).
+      var runs = Contains(links[^1].Right, part => part is CallExpression or NewExpression or AssignmentExpression or UpdateExpression or AwaitExpression or YieldExpression or TaggedTemplateExpression);
+      foreach (var part in links.SelectMany(link => Parts(link.Left)).Where(part => !this.Settled(part, runs))) {
         var read = this.Expression(part);
         var copy = new IrLocal($"$t{this._locals.Count}", read.Type);
         this._locals.Add(copy);
@@ -1025,15 +1033,16 @@ internal sealed partial class Lowering(TypeInference types) {
 
   /// <summary>
   /// Whether an expression reads only what nothing evaluated after it can change (#2424): a variable no nested
-  /// function writes, <c>this</c>, a literal, and arithmetic of them.
+  /// function writes, <c>this</c>, a literal, and arithmetic of them; where what follows <paramref name="runs"/> code, no variable of
+  /// the module the file assigns.
   /// </summary>
-  private bool Settled(Node node) => node switch {
-    Identifier name => this._model.Bindings.GetValueOrDefault(name) is Variable variable && !this.WrittenInside(variable),
+  private bool Settled(Node node, bool runs) => node switch {
+    Identifier name => this._model.Bindings.GetValueOrDefault(name) is Variable variable && !this.WrittenInside(variable) && !(runs && variable.IsGlobal && types.IsReassigned(variable)),
     ThisExpression or Acornima.Ast.Literal => true,
-    BinaryExpression binary => this.Settled(binary.Left) && this.Settled(binary.Right),
+    BinaryExpression binary => this.Settled(binary.Left, runs) && this.Settled(binary.Right, runs),
     // ++ and -- are unary expressions of the parser too, and they write.
     UpdateExpression => false,
-    UnaryExpression unary => this.Settled(unary.Argument),
+    UnaryExpression unary => this.Settled(unary.Argument, runs),
     _ => false
   };
 
@@ -1063,6 +1072,14 @@ internal sealed partial class Lowering(TypeInference types) {
           throw this.Unsupported(assignment, $"an assignment to the constant {name}");
 
         var place = Read(variable);
+        // The counter of a for loop steps by its literal inside its 32 bits, which the test proves, as one stepped by ++ does (#3196).
+        if (compound is { } counted && place.Type == IrType.I32 && types.Counts(this._model, assignment)) {
+          var by = new IrConst(IrType.I32, (long)((NumericLiteral)assignment.Right).Value);
+          this._assigned = [.. this._assigned, variable];
+          into.Add(Write(variable, new IrBinary(counted == Operator.Addition ? IrBinaryOp.Add : IrBinaryOp.Subtract, place, by)));
+          break;
+        }
+
         // undefined from a call of a function that returns nothing: the call, then the value (#1593).
         if (compound is null && this.UndefinedOf(assignment.Right, place.Type, into) is { } undefined) {
           this._assigned = [.. this._assigned, variable];
@@ -1241,8 +1258,8 @@ internal sealed partial class Lowering(TypeInference types) {
   /// anything more than a variable or a constant goes into a temporary.
   /// </summary>
   private IrExpr Once(IrExpr expression, List<IrStmt> into) {
-    // An array of the module is one array for good; any other variable of the module may change meanwhile.
-    if (expression is IrLocalRef or IrConst or IrGlobalRef { Type.IsArray: true })
+    // An array of the module no statement replaces is one array for good; any other variable of the module may change meanwhile.
+    if (expression is IrLocalRef or IrConst || this.IsOneArray(expression))
       return expression;
 
     return this.Kept(expression, into);

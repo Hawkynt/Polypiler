@@ -405,7 +405,7 @@ jobs:
         os: [ubuntu-latest, windows-2025]
         part: [backends, rest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       contents: read
     env:

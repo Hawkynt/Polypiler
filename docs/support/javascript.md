@@ -39,6 +39,7 @@ a union of them,
 that a `typeof` test of a method separates makes a method per alternative,
 C# overloads and in JavaScript,
 Python and Perl one method that tests the value (#2744)) states the contract of a parameter,
+a setter stated as a `BigInt` that turns a Number into one gets a method of a Number beside the property, and in JavaScript tests for it itself (#4775),
 and a literal default (`f(a = 1)`) is what a call that leaves it out passes,
 any other default (`f(a, n = a.length)`) what the function starts the parameter with where the argument is `undefined`,
 in parameter order (#2422),
@@ -184,12 +185,19 @@ a UMD factory,
 a wrapper that assigns `module.exports` or a CommonJS file is imported with the files it requires (`require` relative to it),
 of which only what it reaches;
 what only probes the environment is folded away,
-and what a module with state does at its top level runs once when it is loaded ([module state](../reference/module-state.md)).
+and what a module does at its top level,
+with state or without,
+runs once when it is loaded,
+but for a call of a name it declares nowhere,
+`Register(f)`,
+which is the host's and which the import names as `js-host-call` (#3710)
+([module state](../reference/module-state.md)).
 A store to the `name` or the `length` of a class or a function that nothing reads throws node's `TypeError` where strict code runs it,
 at the top level when the module is loaded,
 and does nothing in a sloppy script (#2822).
 What the Cipher framework writes ([#1365](../corpus/cipher.md)):
 a function a required file declares is a helper whose parameters take what the graph passes;
+what the file does not reach of a required file is left out, of an object inside an exported object as well (`Ops.Inner.f`, #4768);
 a string that may be `null` and an optional number as a field;
 a getter or setter a derived class declares again overrides the base class's,
 and `this.key = …` calls the inherited setter;
@@ -258,8 +266,17 @@ where `[]` for an array the JSDoc of a nested declaration states holds its eleme
 numeric and table constants of the enclosing scope;
 `let`,
 `var` and written `const` arrays at the top level of a module as [module state](../reference/module-state.md) that its functions share,
-typed like locals from every value that reaches them (an exported variable,
-a statement at the top level of a module with state and an initializer that reads a later variable or calls a function with state are refused);
+typed like locals from every value that reaches them (a statement at the top level of a module and an initializer that reads a later variable or calls a function with state are refused);
+an exported variable,
+read or not,
+and a value a CommonJS or UMD module hands out through `module.exports`,
+`exports.X` or its factory's result as a public member of the C#, JavaScript, Python, Perl and Rust translation (C++, Go and Kotlin keep it private, #4098),
+a value computed in the export as a constant where the export stands;
+an exported Array of numbers that is not frozen and that the module writes holds doubles,
+since an importer may store any number;
+a handed-out value no member holds,
+or a copy of a variable the module changes later,
+is the warning PLY1108 (#3783);
 typed arrays,
 array literals,
 `new Array(n)`;
@@ -296,6 +313,13 @@ which reads in the host's byte order);
 a view goes where JSDoc states a typed array (#2839),
 and one that may be null is an optional memory,
 which the Rust backend refuses (#2848);
+a view a variable holds that a field keeps is that memory where the view is made,
+also through the constructor of a class the module exports (#2851);
+views in an array literal passed where JSDoc states an array of typed arrays the function only reads,
+in place or by handing the rows on,
+are copies,
+and so is a typed array among rows that are lists,
+the list of its elements (#3131);
 a `const` table of rows that mix strings with other values,
 read at constant positions,
 is rows of a class (#2847),
@@ -550,7 +574,8 @@ private to the module in every format,
 a 64-bit one as a `BigInt` or the pair of its halves;
 a class as an ES2015 `class` (a constructor function with prototype methods and `Object.defineProperty` accessors in ES5),
 its fields as ES2022 class fields and `#private` names (assignments in the constructor and `_`-prefixed properties before,
-which the header states; a private member that code outside its class uses is `_`-prefixed at every level, #4718),
+which the header states; a private member that code outside its class uses is `_`-prefixed at every level, #4718;
+such a property is `_name$Class` where a base or derived class has one of that name, #4741),
 static fields as `static` fields (assignments after the class before),
 several constructors chosen by the number of arguments,
 a record's equality as a null-safe `$equals_T` helper,
@@ -744,6 +769,9 @@ and a write to it once frozen throws node's `TypeError` where the freeze is know
 while one that only an Array outside code passes in could make throw is made as written with the warning PLY1109 on a target that does not type the frozen boundary read-only (#3753);
 `Array.from(a)` of an array,
 a list or a typed array the copy `[...a]` makes (#2343),
+which of a typed array that may be `null` is a copy of what it holds and traps where it holds none (#3842),
+as do its `slice`,
+`subarray` and `fill`,
 and `Array.from({ length: n }, (_, i) => …)` the array of what the callback returns at every index (#2392);
 an Array and a typed array of one element type share a place (#2344),
 and `slice` of it is such a place too;
@@ -754,7 +782,9 @@ refused at the call where one can (#2371);
 `++` and `--` of a local JSDoc states an integer are `x += 1` and `x -= 1`,
 checked (#2394);
 the counter of a `for` loop whose test bounds it by an int32 and that only the update writes is an `int32` (#2398),
-and so is one stepped by `++` up to the length of an array wherever the array lives,
+stepped by `++`,
+`--` or by `+=` and `-=` of a positive integer literal (#3196),
+and so is one stepped by one up to the length of an array wherever the array lives,
 an array variable of the module as much as a constant table,
 whatever the body does to the array (#3844);
 test vectors written as object literals of different keys are objects of the classes made for their own keys (#2406);
@@ -779,7 +809,8 @@ a chain `a = b = null` gives each place the null of its type,
 and the value of a store of `null` is `null` where a place or a test takes it (#3711);
 a field declared without a value reads `undefined`,
 and a class of its own without a constructor gets the empty one (#2375),
-as does a field that code the constructor runs reads before the constructor assigns it (#3432);
+as does a field that code the constructor runs reads before the constructor assigns it (#3432),
+or that the constructor may end without (#3449);
 a table of strings written as `+` of literals is a constant,
 and a top-level `const` may read an element or the count of a list computed before it (#2377);
 a top-level `var` or `let` made with `new` that no function names is made by the module's initializer (#2506);
@@ -819,7 +850,7 @@ an Array another place may hold that reaches a list,
 or an array of wider numbers,
 is copied there,
 which the import names as `js-array-copy` (#2571, #2569);
-a function invoked on the spot at the top level of a module with state runs in the module's initializer,
+a function invoked on the spot at the top level of a module runs in the module's initializer,
 in source order (#2572);
 a `require` of a computed specifier links the files the module's strings may name (#2573);
 a new array of 64-bit `BigInt`s where JSDoc states `BigInt[]` is widened (#2575);
@@ -896,6 +927,12 @@ is a constant of the same value (#2663).
 A `const` that names a `const` array of the module declared before it,
 `const GF256_BYTE_MUL = GF256_MUL`,
 is that array: a write through either name is seen through the other (#3810).
+An array variable of the module that a statement gives another Array,
+`N = [7]`,
+is replaced,
+and a reader that took the old Array keeps it,
+on the C#, JavaScript, Python, Perl and, by an Array nothing else holds, Rust targets;
+any other target refuses it with `PLY0174` (#3938).
 `concat` joins an argument JSDoc states as `T[]` that no call decides as an Array (#2665).
 A computed `const` that only the initializers of variables of the module read,
 `const GF = build(); const EXP = GF[0]`,

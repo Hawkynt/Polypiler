@@ -162,7 +162,8 @@ public static partial class RustEmitter {
 
     /// <summary>The array a function returns: a vector it owns, or the borrow of a parameter.</summary>
     private RsExpression ArrayResult(IrFunction function, IrExpr value)
-      => this._arrayNulls.ReturnsNull(function.Name) ? this.NullableArray(value, this._arrayFacts.Result == ArrayHolder.Borrowed)
+      => ReturnsField(value) && this.ResultWritten(function.Name, new HashSet<string>(StringComparer.Ordinal)) ? this.Refuse("a field's array returned to a caller that writes it")
+        : this._arrayNulls.ReturnsNull(function.Name) ? this.NullableArray(value, this._arrayFacts.Result == ArrayHolder.Borrowed)
         : this._arrayFacts.Result == ArrayHolder.Owned ? this.Vector(value, true) : this.Borrow(value, ResultIsMutable(function, this._arrayFacts));
 
     /// <summary>
@@ -551,6 +552,7 @@ public static partial class RustEmitter {
       // A copy into a global array, the slice a module's start copies into its global (#2668, block/darkcrypt-cobra128576.js):
       // the copy runs under the global's lock, the source and the positions evaluated before it, as they may take a lock themselves.
       if (target is IrGlobalRef { Global: var global } && IsLocked(global)) {
+        this.CheckReplaced(global, sourceIndex, targetIndex, count);
         if (source is IrGlobalRef { Global: var same } && same == global)
           return this.WithLocked(global, held => this.Spelled(new RsCall(new RsPath(this.CopyHelper(true)), [held, this.Expression(sourceIndex), this.Expression(targetIndex), this.Expression(count)])));
 

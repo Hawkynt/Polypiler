@@ -81,7 +81,6 @@ public sealed class KotlinInnerClassesJavaScriptTests {
       fun f(a: Int): Int { val o = A(a); return o.B(3).D(7).m().s() + o.x }
       """, ["138", "239", "643"], _profiles);
 
-  // Below ECMAScript 2022 the private members of one name in a base class and a derived class are one property, whoever uses them (#4741).
   [Test]
   public void ABaseAndADerivedClassWithAPrivatePropertyOfOneName_KeepTwo()
     => this.Runs("""
@@ -100,6 +99,15 @@ public sealed class KotlinInnerClassesJavaScriptTests {
         fun mine(): Int = z
       }
       fun f(a: Int): Int { val q = Q(a + 1); return q.i() * 1000000 + q.j() * 10000 + q.own() * 100 + q.mine() }
-      """, ["3490310", "5740515", "14741335"], ProfileCase.Default);
+      """, ["3490310", "5740515", "14741335"], _profiles);
+
+  // Nothing but the two private members (#4741): below ECMAScript 2022 each is a property of its own.
+  [Test]
+  public void ABaseAndADerivedClassWithoutInnerClasses_KeepTwo()
+    => this.Runs("""
+      open class P(val n: Int) { private var z: Int = n * 2; fun own(): Int = z }
+      class Q(n: Int) : P(n) { private var z: Int = n * 5; fun mine(): Int = z }
+      fun f(a: Int): Int { val q = Q(a + 1); return q.own() * 100 + q.mine() }
+      """, ["205", "410", "1230"], [.. _profiles, new("es2015", "esm", false, null), new("es2017", "esm", false, null), new("es2020", "esm", false, null)]);
 
 }

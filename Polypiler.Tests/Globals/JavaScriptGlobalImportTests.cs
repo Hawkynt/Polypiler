@@ -94,10 +94,6 @@ public sealed class JavaScriptGlobalImportTests {
   }
 
   /// <summary>Test design 8: what the construct table refuses, each with its code and the name of what it is about.</summary>
-  [TestCase("export let counter = 0; export function f() { return ++counter; }", JavaScriptFrontend.Unsupported, "'the exported variable counter' is not supported yet")]
-  [TestCase("export var counter = 0; export function f() { return counter; }", JavaScriptFrontend.Unsupported, "'the exported variable counter' is not supported yet")]
-  [TestCase("let counter = 0; export { counter }; export function f() { return counter; }", JavaScriptFrontend.Unsupported, "'the exported variable counter' is not supported yet")]
-  [TestCase("const t = new Uint8Array(1); export default t; export function f() { return t[0]; }", JavaScriptFrontend.Unsupported, "'the exported variable t' is not supported yet")]
   [TestCase("let a = b; let b = 1; export function f() { return a; }", JavaScriptFrontend.Unsupported, "'reading the variable b before its declaration' is not supported yet")]
   [TestCase("function g() { return y; } let x = g(); let y = 0; export function f() { return x; }", JavaScriptFrontend.Unsupported,
     "'an initializer that calls g, which reads or writes a variable of the module' is not supported yet")]
@@ -122,11 +118,12 @@ public sealed class JavaScriptGlobalImportTests {
     Assert.That(Calls(source, "f"), Is.EqualTo(new[] { "1,1bigint,a" }));
   }
 
-  /// <summary>A module without variables that functions use may do what it likes at its top level, as before.</summary>
+  /// <summary>A module whose functions use no variable of it runs its top level as well, which reads the variable (#3710).</summary>
   [Test]
-  public void AModuleWithoutState_IgnoresItsTopLevel() {
-    var module = Import("let unused = 0; console.log(unused); export function f() { return 1; }");
-    Assert.That(module.Globals, Is.Empty);
+  public void AModuleWithoutState_RunsItsTopLevel() {
+    var module = Import("let unused = 0; console.log(String(unused)); export function f() { return 1; }");
+    Assert.That(module.Globals.Select(global => global.Name), Is.EqualTo(new[] { "unused" }));
+    Assert.That(module.Initializer, Is.EqualTo("initialize"));
   }
 
 }

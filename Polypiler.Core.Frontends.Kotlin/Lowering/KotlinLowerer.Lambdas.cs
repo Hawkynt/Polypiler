@@ -93,7 +93,13 @@ internal sealed partial class KotlinLowerer {
     try {
       return this.Scoped(() => {
         var self = receiver is null ? null : this.NewLocal("receiver", receiver, declare: false);
-        using var seen = this.Receiving(self);
+        // Among the receivers of run, apply, with or a builder around it, the lambda's is the innermost (#3145).
+        var nested = self is not null && this._builders.Count > 0;
+        using var seen = this.Receiving(nested ? null : self);
+        if (nested)
+          this.Nest(lambda, self!);
+
+        using var nesting = new Nesting(this._builders, nested);
         var parameters = this.BindParameters(lambda, types, declare: false);
         if (self is not null)
           parameters.Insert(0, self);
@@ -936,7 +942,8 @@ internal sealed partial class KotlinLowerer {
         var gap = this.Once(separator, "separator");
         this.Flush(statements);
         this.Each(member.Receiver, statements, (value, _, body) => {
-          var part = this.Inline(lambda, name, [this.Held(value, isChar)], this.Probe(() => Result([element])), body)!;
+          // A null is joined as "null", so a nullable part stays one (#4345).
+          var part = this.Inline(lambda, name, [this.Held(value, isChar)], this.Probe(() => this.InferResult(lambda, [element], name, isChar, nullable: true)), body)!;
           body.Add(new IrIf(new IrUnary(IrUnaryOp.LogicalNot, new IrLocalRef(first)), new IrBlock([new IrAssign(text, new IrIntrinsic(IrIntrinsicOp.StrConcat, IrType.String, [new IrLocalRef(text), gap]))]), null));
           body.Add(new IrAssign(first, new IrConst(IrType.Bool, 0)));
           body.Add(new IrAssign(text, new IrIntrinsic(IrIntrinsicOp.StrConcat, IrType.String, [new IrLocalRef(text), this.Text(new IrLocalRef(part), lambda)])));

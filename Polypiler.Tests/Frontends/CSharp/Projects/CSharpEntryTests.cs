@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using NUnit.Framework;
@@ -30,6 +31,15 @@ public sealed class CSharpEntryTests {
   private static ImportResult Import(CSharpSource[] files, params string[] entries) => CSharpFrontend.Import(files, new CSharpImportOptions { Entries = entries });
 
   private static string[] Reasons(ImportResult result) => [.. result.Diagnostics.Select(diagnostic => $"{diagnostic.Code} {diagnostic.Message} {diagnostic.File}:{diagnostic.Line}:{diagnostic.Column}")];
+
+  /// <summary>Many imports at once end: none waits for threads of the pool that the others hold (#4570).</summary>
+  [Test, NonParallelizable]
+  public void ManyImportsAtOnce_DoNotWaitForEachOther() {
+    var files = Files("public static class C { public static int F(int n) => D.G(n) + 1; }", "public static class D { public static int G(int n) => n * 2; }");
+    var imports = Enumerable.Range(0, 32 * Environment.ProcessorCount).Select(_ => Task.Run(() => Import(files).Module)).ToArray();
+    Assert.That(Task.WaitAll(imports, TimeSpan.FromMinutes(1)), Is.True, $"{imports.Count(import => !import.IsCompleted)} of {imports.Length} imports still wait");
+    Assert.That(imports.Select(import => import.Result), Is.All.Not.Null);
+  }
 
   private static IrModule Agrees(string entry, params string[] texts) {
     var result = Import(Files([.. texts, Spoiler]), entry);
