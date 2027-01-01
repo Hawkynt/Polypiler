@@ -29,7 +29,8 @@ public static partial class PerlEmitter {
         return "[]";
       if (type.Kind is IrTypeKind.Map or IrTypeKind.Set)
         return "{}";
-      return "undef";
+      // A union holds its first member's zero (#3337); the elements of a new array share the one pair.
+      return IrUnions.Fresh(type) is { } fresh ? this.EmitExpr(fresh) : "undef";
     }
 
     private string CopyIfStruct(IrType type, string expr)

@@ -15,6 +15,9 @@ public static partial class PerlEmitter {
       if (!this.CheckType(expression.Type, this._currentFunction?.Name ?? this._module.Name, false))
         return "0";
 
+      if (this.UnionExpression(expression) is { } union)
+        return union;
+
       return expression switch {
         IrConst constant => FormatScalarConstant(constant.Type, constant.Value),
         IrBigConst big => BigConstant(big),
