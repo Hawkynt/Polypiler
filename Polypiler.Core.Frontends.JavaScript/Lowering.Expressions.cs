@@ -1460,10 +1460,10 @@ internal sealed partial class Lowering {
 
     // A typed array passed where a list the function only reads is expected is the list of its elements, copied (#2431);
     // so is an Array of its own another call makes a list, and a list passed where an array is is the array of its elements:
-    // nobody writes the copy, so nobody sees it is one (#2453). None of the copies of a call is taken of a parameter the function
-    // keeps past it (#3787): a closure that runs later would miss what the caller writes into its array by then.
+    // nobody writes the copy, so nobody sees it is one (#2453). None of the copies of a call is taken where it
+    // could be told from the array: the function keeps the parameter past the call (#3787), or something the call runs writes it (#4845).
     if (type.IsList && types.Of(argument) is { Kind: JsKind.Array, IsGrowable: false } own && (parameter.IsCopiedIn || Holds(type, own) && types.OnlyReads(parameter, TypeInference.IsOfBytesOrWords(own)))
-        && types.KeepsNoReference(parameter) && this.Expression(argument) is { Type.IsArray: true } array) {
+        && !types.TellsCopy(this._model, call, argument, parameter) && this.Expression(argument) is { Type.IsArray: true } array) {
       var element = type.Element!;
       // A list of optional numbers, which no array holds, takes every element present (#2732).
       if (element.IsOptional)
@@ -1474,13 +1474,13 @@ internal sealed partial class Lowering {
     }
 
     if (type.IsArray && types.Of(argument) is { Kind: JsKind.Array, IsGrowable: true } list && Holds(type, list) && types.OnlyReads(parameter, TypeInference.IsOfBytesOrWords(list))
-        && types.KeepsNoReference(parameter) && this.Expression(argument) is { Type.IsList: true } held && held.Type.Element == type.Element)
+        && !types.TellsCopy(this._model, call, argument, parameter) && this.Expression(argument) is { Type.IsList: true } held && held.Type.Element == type.Element)
       return ListOp(IrCollectionOp.ListCopyToArray, held.Type, held);
 
     // A list or an Array of arrays passed where one of lists the function only reads is expected, or of lists where one of arrays is,
     // is a new one of copies of its elements; so is a literal that spreads such a one: nobody writes the copies, so nobody sees
     // they are (#2759).
-    if (type.Element is { Kind: IrTypeKind.Array or IrTypeKind.List } && types.OnlyReadsRows(parameter) && types.KeepsNoReference(parameter) && types.Of(argument) is { Kind: JsKind.Array, MayBeNull: false }) {
+    if (type.Element is { Kind: IrTypeKind.Array or IrTypeKind.List } && types.OnlyReadsRows(parameter) && !types.TellsCopy(this._model, call, argument, parameter) && types.Of(argument) is { Kind: JsKind.Array, MayBeNull: false }) {
       if (argument is ArrayExpression { Elements: var items } literal && type.IsList && items.Any(item => item is SpreadElement))
         return this.SpreadList(literal, type, true);
 
@@ -1503,7 +1503,7 @@ internal sealed partial class Lowering {
     // An array of narrower numbers passed where an array of wider ones the function only reads is expected is the array of its
     // elements in the wider type, copied: nobody writes the copy, so nobody sees it is one (#2519).
     if (type.IsArray && type.Element!.IsNumeric && types.Of(argument) is { Kind: JsKind.Array, IsGrowable: false, IsView: false } narrower && Holds(type, narrower)
-        && types.OnlyReads(parameter, TypeInference.IsOfBytesOrWords(narrower)) && types.KeepsNoReference(parameter) && this.Expression(argument) is { Type.IsArray: true } narrow && narrow.Type.Element != type.Element)
+        && types.OnlyReads(parameter, TypeInference.IsOfBytesOrWords(narrower)) && !types.TellsCopy(this._model, call, argument, parameter) && this.Expression(argument) is { Type.IsArray: true } narrow && narrow.Type.Element != type.Element)
       return this.Copy(narrow, type, value => Convert(value, type.Element));
 
     // A BigInt the function only hands to BigInt(…) is the integer the parameter states where it fits; outside it traps.
