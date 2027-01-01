@@ -229,13 +229,6 @@ internal sealed partial class KotlinLowerer {
         continue;
       }
 
-      if (this.Branching(last)) {
-        if (this.BranchType(last) is { } inner)
-          found.Add(inner);
-
-        continue;
-      }
-
       // Typing the last expression must leave nothing behind: no local, no statement.
       var type = this.Probe(() => this.Scoped(() => {
         // The branches of a when that declares its subject read it.
@@ -251,9 +244,16 @@ internal sealed partial class KotlinLowerer {
             if (statement is KVariable variable)
               this.Declare(variable, []);
 
-        return this.Expression(last, null).Type;
+        // A branch that ends in branches has the type of theirs, which see the variables it declares (#4787).
+        return this.Branching(last) ? this.BranchType(last) : this.Expression(last, null).Type;
       }));
+      if (type is null)
+        continue;
+
       found.Add(type);
+      if (this.Branching(last))
+        continue;
+
 
       // Branches of objects have the nearest supertype they share (#2921); other branches the first one's type.
       if (!type.IsObject && !(type.IsOptional && type.Underlying!.IsObject))
