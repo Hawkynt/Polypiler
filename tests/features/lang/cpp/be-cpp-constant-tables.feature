@@ -140,3 +140,24 @@ Feature: C++ keeps a table that is only read as a constant
     Then the C++ contains "ply_g_t = squares(8)"
     And the program prints "9" for 2
     And the program prints "26" for 5
+
+  Scenario Outline: A table of rows a function computes is a constant
+    Given the C# class body "static uint[][] Powers(int n) { var t = new uint[n][]; for (var i = 0; i < n; ++i) { t[i] = new uint[4]; for (var k = 0; k < 4; ++k) t[i][k] = (uint)(i * 10 + k); } return t; } static readonly uint[][] T = Powers(3); public static uint F(int i) => T[i][i + 1];"
+    When it is translated to C++ for "<profile>" and compiled with g++
+    Then the C++ contains "constexpr std::array<std::array<std::uint32_t, 4>, 3> ply_g_t = {"
+    And the C++ does not contain "powers("
+    And the program prints "23" for 2
+    And the program prints "out of range" for 3
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: A computed row that is written stays an array of its own
+    Given the C# class body "static uint[][] Powers(int n) { var t = new uint[n][]; for (var i = 0; i < n; ++i) { t[i] = new uint[4]; for (var k = 0; k < 4; ++k) t[i][k] = (uint)(i * 10 + k); } return t; } static readonly uint[][] T = Powers(3); public static uint F(int i) { T[1][2] = 9u; return T[i][i + 1]; }"
+    When it is translated to C++ for "cpp/cpp20" and compiled with g++
+    Then the C++ contains "ply_g_t = powers(3)"
+    And the program prints "9" for 1
+    And the program prints "23" for 2

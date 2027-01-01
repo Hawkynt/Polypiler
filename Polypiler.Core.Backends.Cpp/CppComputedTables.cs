@@ -52,16 +52,17 @@ internal static class CppComputedTables {
     return module;
   }
 
-  /// <summary>Whether the first value of a variable is an array of numbers a function of the module makes, and none a variable declared before it holds.</summary>
-  private static bool IsComputed(IrGlobal global) => global is { IsVolatile: false, Initializer: { } first, Type: { IsArray: true } or { IsList: true } }
-    && global.Type.Element is { IsEnum: false } element && (element.IsNumeric || element.Representation == IrType.Bool)
-    && IrTree.Nodes(first).OfType<IrCall>().Any() && !Named(first).Any(named => Holds(named.Type, global.Type));
+  /// <summary>Whether the first value of a variable is an array of numbers, or of rows of them (#4790), a function of the module makes.</summary>
+  private static bool IsComputed(IrGlobal global) => global is { IsVolatile: false, Initializer: { } first } && IsTable(global.Type) && IrTree.Nodes(first).OfType<IrCall>().Any();
+
+  private static bool IsTable(IrType type) => type is { IsArray: true } or { IsList: true }
+    && type.Element is { IsEnum: false } element && (element.IsNumeric || element.Representation == IrType.Bool || IsTable(element));
 
   /// <summary>The variables a first value reads.</summary>
   private static IEnumerable<IrGlobal> Named(IrExpr? first) => first is null ? [] : IrTree.Nodes(first).OfType<IrGlobalRef>().Select(reference => reference.Global);
 
-  /// <summary>Whether a value of a type is one of another type, or may hold one.</summary>
-  private static bool Holds(IrType type, IrType held) => type == held || (type.Element is { } element && Holds(element, held));
+  /// <summary>An array or a list and the rows in it, each the one object it is.</summary>
+  private static IEnumerable<object> Lists(object? value) => value is IList list ? list.Cast<object?>().SelectMany(Lists).Prepend(list) : [];
 
   private static bool IsContainer(IrGlobal global) => global.Type.IsArray || global.Type.IsCollection || global.Type.IsObject;
 
@@ -85,9 +86,13 @@ internal static class CppComputedTables {
         }
 
       var loaded = Loaded(module, globals);
+      // A variable that is, or has a row of, the array of another one may see what is written there.
+      var shared = loaded.Values.SelectMany(value => Lists(value).Distinct(ReferenceEqualityComparer.Instance)).GroupBy(list => list, ReferenceEqualityComparer.Instance)
+        .Where(lists => lists.Count() > 1).Select(lists => lists.Key).ToHashSet(ReferenceEqualityComparer.Instance);
       foreach (var (candidate, _) in computed)
-        if (loaded[candidate] is IList { Count: > 0 } elements && elements.Count <= Math.Max(Limit, IrTree.Nodes(candidate.Initializer!).OfType<IrStrConst>().Sum(text => text.Value.Length)))
-          values[candidate.Name] = Written(candidate.Type, elements);
+        if (!Lists(loaded[candidate]).Any(shared.Contains) && Written(candidate.Type, loaded[candidate]) is { } written
+            && CppTables.Lengths(written) is { } lengths && lengths.Aggregate(1L, (one, other) => one * other) is var count and > 0 && (count <= Limit || count <= Size(module, candidate.Initializer!)))
+          values[candidate.Name] = written;
     } catch (Exception exception) when (exception is IrException or IrBudgetException or ArgumentException or InvalidOperationException) {
       // The program computes them when it is loaded, and fails then where they do.
     }
@@ -108,15 +113,32 @@ internal static class CppComputedTables {
   private static bool Same(object? first, object? second)
     => first is IList left && second is IList right ? left.Count == right.Count && left.Cast<object?>().Zip(right.Cast<object?>()).All(pair => Same(pair.First, pair.Second)) : Equals(first, second);
 
-  /// <summary>An array or a list of numbers as the source writes one down.</summary>
-  private static IrExpr Written(IrType type, IList elements) {
-    var constants = elements.Cast<object>().Select(element => (IrExpr)new IrConst(type.Element!, element switch {
+  /// <summary>How many characters of text and numbers the source writes down for a value, also in the constants it names and the functions it calls.</summary>
+  private static long Size(IrModule module, IrExpr value) {
+    var functions = module.Functions.ToLookup(function => function.Name, StringComparer.Ordinal);
+    var seen = new HashSet<object>(ReferenceEqualityComparer.Instance);
+    long Of(IEnumerable<IrExpr> nodes) => nodes.Sum(node => node switch {
+      IrStrConst text => text.Value.Length,
+      IrConstRef { Constant: var constant } when seen.Add(constant) => constant.Values.Count + constant.Strings.Sum(text => (long)text.Length),
+      IrCall call => functions[call.Function].Where(seen.Add).Sum(function => Of(IrTree.Nodes(function.Body))),
+      _ => CppTables.Listed(node)?.Count(element => element is IrConst) ?? 0
+    });
+    return Of(IrTree.Nodes(value));
+  }
+
+  /// <summary>An array or a list of numbers, or of rows of them, as the source writes one down; nothing where a row is missing.</summary>
+  private static IrExpr? Written(IrType type, object? value) {
+    if (value is not IList elements)
+      return null;
+
+    var written = elements.Cast<object?>().Select(element => IsTable(type.Element!) ? Written(type.Element!, element) : new IrConst(type.Element!, element switch {
       bool truth => truth ? 1 : 0,
       double or float => IrOperators.Bits(type.Element!, Convert.ToDouble(element, CultureInfo.InvariantCulture)),
       ulong word => unchecked((long)word),
       _ => Convert.ToInt64(element, CultureInfo.InvariantCulture)
-    })).ToList();
-    return type.IsArray ? new IrIntrinsic(IrIntrinsicOp.ArrayOf, type, constants) : new IrCollection(IrCollectionOp.ListOf, type, constants);
+    })).OfType<IrExpr>().ToList();
+    return written.Count < elements.Count ? null
+      : type.IsArray ? new IrIntrinsic(IrIntrinsicOp.ArrayOf, type, written) : new IrCollection(IrCollectionOp.ListOf, type, written);
   }
 
   /// <summary>Writes the module with other first values: what reads a variable names the new one.</summary>
