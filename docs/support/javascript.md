@@ -185,6 +185,9 @@ a wrapper that assigns `module.exports` or a CommonJS file is imported with the 
 of which only what it reaches;
 what only probes the environment is folded away,
 and what a module with state does at its top level runs once when it is loaded ([module state](../reference/module-state.md)).
+A store to the `name` or the `length` of a class or a function that nothing reads throws node's `TypeError` where strict code runs it,
+at the top level when the module is loaded,
+and does nothing in a sloppy script (#2822).
 What the Cipher framework writes ([#1365](../corpus/cipher.md)):
 a function a required file declares is a helper whose parameters take what the graph passes;
 a string that may be `null` and an optional number as a field;
@@ -412,12 +415,16 @@ a method taken from its object,
 `catch`,
 `finally`,
 `throw`,
-classes that extend `Error` with `super(m)` and `super(m, { cause })`,
+classes that extend `Error`,
+`RangeError` or `TypeError` with `super(m)` and `super(m, { cause })`,
 `new Error(…)`,
 `new RangeError(…)` and `new TypeError(…)` (#2499;
 one made without a message has the empty one),
 `e.message`,
-`e.cause` and `instanceof` a class of the file,
+`e.cause`,
+the name of a caught error as node has it (`TypeError`, `RangeError`, `SyntaxError`, `Error`), in `e.name` and in its text,
+refused in a file that may throw node's `ReferenceError` or `QuotaExceededError` (#4717),
+and `instanceof` a class of the file,
 `Error`,
 `RangeError` or `TypeError`;
 a thrown value that is no `Error` only where nothing observes it (`PLY1107`),
@@ -856,6 +863,11 @@ and the parameter,
 with that of every override of the method,
 holds the class above,
 so the cast comes only at a member the class below alone has (#2824, #2753);
+a setter takes such an object too,
+and an Array of them,
+or of rows of them,
+is passed where JSDoc states one of the class below,
+while an Array of the class below that another place holds is refused by name where the parameter takes the class above (#4156);
 a branch that throws assigns nothing a later read needs (#2621);
 a parameter stated `int64` or `uint64` that its function tests with `Number.isInteger` is a Number (#2623);
 a stated `uint64[]` widens to the BigInts past 64 bits an argument holds (#2628).
@@ -872,7 +884,8 @@ A list passed where JSDoc states `string[]` or another Array that nothing shapes
 `reverse()` of an Array whose length never changes or of a typed array swaps it in place (#2639).
 A top-level variable a function reads whose initializer is not static - an Array of objects made with `new`,
 the length of an array - is assigned by the module's initializer in source order (#2641),
-and so is one that calls a function reading or writing variables declared before it (#2652),
+and so is one that calls a function reading or writing variables declared before it (#2652)
+or makes an object whose constructor reads them (#3839),
 and an array computed of a length known in advance,
 `T.slice(1, 3)` of a `const T`,
 which is copied into the array the global starts with (#2660).
@@ -915,6 +928,7 @@ a store past the end of an Array of arrays built by index grows it with holes th
 and a callback method that skips holes, as `forEach` and `map` do, is refused for an Array that may have them;
 an element read outside a list of objects is null and a store past its end grows it with null references,
 where the module never tells null from undefined at the value (#3372);
+a read at the variable of the loop its length bounds needs no test of the index, also of a list a field holds (#3597);
 a destructuring swap of a literal of lists is typed by the lists (#2758);
 a module `const` that `new` makes of a class the file declares before it is a variable of the module its initializer makes when the module loads (#2752);
 a module constant a call computes when the module loads,
@@ -934,7 +948,9 @@ a BigInt JSDoc states is a hint the calls decide,
 so a helper of `a ^ b` called with Numbers computes on Numbers,
 and one called with Numbers and BigInts gets a copy per kind (#2677);
 an operator between a `BigInt` and a Number literal throws the `TypeError` node throws,
-never converting either (#2755);
+never converting either (#2755),
+as does one between two operands whose values decide the kinds (#4387),
+and a `BigInt` compares with a Number proven an integer by their values;
 a place a `BigInt`,
 or a `BigInt` or a Number,
 and a value of another kind reach is a variant that holds the `BigInt` beside the other kinds,
@@ -954,9 +970,16 @@ a literal of both kinds and a table's row too,
 read as `undefined` past the end,
 at a fraction and at a NaN,
 and one made of a length or grown by its length holds `undefined` until something is stored there,
-but one a callee stores the other kind into,
 `indexOf` and `includes` of one,
 and `++` of an element but as a statement on a list stay refused by name (#4185);
+an Array of strings a helper stores Numbers into,
+as `OpCodes.ClearArray` clears the wheels of `classical/jefferson-wheel.js`,
+holds variants in the helper,
+in its callers and in every variable,
+field and result that holds it,
+so a read gives the string before the clear and the Number after it,
+while such an Array stays refused by name where JSDoc states `string[]`,
+in an object literal and for `join` and the value of `pop` (#4159);
 a typed array made of a literal with spread elements joins the parts and converts each element,
 one made of an array that is `null` or `undefined` is empty,
 and a parameter handed only to a function that reads it is one its function only reads (#2756);
@@ -985,8 +1008,18 @@ an operator takes the member of its other operand's kind and throws node's `Type
 `typeof`,
 `String`,
 `Number`,
-`===` and a test of truth ask the tag,
-and an operator on two such values is refused by name (#3015);
+`===` and a test of truth ask the tag (#3015),
+and so do `==` and the comparisons with a Number,
+a `BigInt`,
+a string,
+a truth value or another such value,
+by the mathematical values,
+`++` and `--`,
+which add a one of the kind they find,
+`indexOf` and `includes`,
+and an operator on two such values,
+which computes where both are of one kind and throws node's `TypeError` where they are not;
+a field of a class and a `?:` of a `BigInt` and a Number hold both as well (#4394);
 `toString` of a number or a `BigInt` that may be absent traps where node throws its TypeError (#2996);
 a field of `this` that `if (!this.f) throw`,
 `if (this.f === null) return`,

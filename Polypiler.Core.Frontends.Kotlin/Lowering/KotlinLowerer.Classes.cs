@@ -631,7 +631,7 @@ internal sealed partial class KotlinLowerer {
       foreach (var parameter in type.Constructor ?? []) {
         var local = this.NewLocal(parameter.Name, this.TypeOf(parameter.Type), declare: false);
         this.MarkChar(local, parameter.Type);
-        this.Scope.Add(parameter.Name, new Variable(local, false));
+        this.Scope.Add(parameter.Name, this.ConstructorVariable(local, parameter));
       }
 
       // Array(n) { … }: the type of the elements alone, so that the length may be a constant declared later.
@@ -1267,6 +1267,7 @@ internal sealed partial class KotlinLowerer {
   /// </summary>
   private void ConstructorBody(Container container, IrLocal self, IReadOnlyList<IrLocal> parameters, List<IrStmt> body) {
     var type = container.Class!;
+    this._baseArguments = this.IsInner(container) ? (self, parameters[0]) : null;
     if (container.Base is { } @base) {
       // The constructor of the base class first, with the arguments the supertype gives it.
       var supertype = container.Supertypes.First(supertype => supertype.Arguments is not null);
@@ -1288,6 +1289,7 @@ internal sealed partial class KotlinLowerer {
       body.Add(new IrExprStmt(new IrCall(IrExceptionClass.Constructor(library, arguments.Length).Function, IrType.Void, [new IrLocalRef(self), .. arguments])));
     }
 
+    this._baseArguments = null;
     for (var index = 0; index < parameters.Count; ++index)
       if (type.Constructor![index].Binding is not null)
         body.Add(new IrFieldStore(new IrLocalRef(self), container.Members[type.Constructor[index].Name].Field!, new IrLocalRef(parameters[index])));
@@ -1607,7 +1609,7 @@ internal sealed partial class KotlinLowerer {
 
     return MemberOf(container, member.Name) is { } found
       ? this.Read(found, receiver, member)
-      : this.ExtensionRead(receiver, member) ?? ExceptionMember(receiver, member) ?? throw Refuse(KotlinFrontend.Function, member, $"the class '{container.Name}' has no property '{member.Name}'");
+      : this.ExtensionRead(receiver, member) ?? this.ExceptionMember(receiver, member) ?? throw Refuse(KotlinFrontend.Function, member, $"the class '{container.Name}' has no property '{member.Name}'");
   }
 
   /// <summary>The place <c>receiver.name</c> is - its type, the store into it and the read of it - or <see langword="null"/> where the receiver is no object, class or instance.</summary>

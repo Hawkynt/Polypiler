@@ -52,3 +52,22 @@ Feature: C++ steps a variable where its value is used
     When the steps are translated to C++ for "cpp/cpp20" and compiled with g++
     Then the stepping C++ contains "std::exchange(ply_g_n, "
     And the stepping program prints "2147483640" for 2147483647 and 7
+
+  Scenario Outline: A step of a field is the operator on it
+    Given the storing module "class R { constructor(d) { this.d = d; this.pos = 0; } next() { return this.d[this.pos++]; } } export function f(n) { const r = new R([n & 255, 2, 3]); return r.next() * 100 + r.next() * 10 + r.pos; }"
+    When the storing module is translated to C++ with "<profile>" and compiled with g++
+    Then the storing C++ has 0 "shared_from_this()"
+    And the storing C++ contains "this->pos++"
+    And "f" of the storing C++ gives 22 for 0 and 522 for 5
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: A field that is given a step of itself keeps the order of the source
+    Given the storing module "class C { constructor(n) { this.x = n; } own() { this.x = this.x++ * 2; return this.x; } } export function f(n) { return new C(n).own(); }"
+    When the storing module is translated to C++ with "cpp/cpp20" and compiled with g++
+    Then the storing C++ contains "step0("
+    And "f" of the storing C++ gives 0 for 0 and 10 for 5

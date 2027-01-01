@@ -4,7 +4,9 @@
 > **Status: planned.** Not implemented yet — tracked in [#502](https://github.com/Hawkynt/Polypiler/issues/502). Once implemented it is switched off with `--disable-opt O0015`.
 
 The C++ backend has a part of it of its own ([#4128](https://github.com/Hawkynt/Polypiler/issues/4128),
-[#4522](https://github.com/Hawkynt/Polypiler/issues/4522)), described in [C++](#c).
+[#4522](https://github.com/Hawkynt/Polypiler/issues/4522),
+[#4589](https://github.com/Hawkynt/Polypiler/issues/4589),
+[#4692](https://github.com/Hawkynt/Polypiler/issues/4692)), described in [C++](#c).
 
 ## What it does
 
@@ -56,10 +58,24 @@ for (std::int32_t i = 0; i < static_cast<std::int32_t>(a.size()); ++i) {
 ```
 
 An array keeps its length, so only a write of the variable, field or global that holds it ends what is known; a list loses it where one of its type
-may get shorter as well. The order of the operands of C++ is open: of `a[n] * a[n]` both keep the test. So does `i <= a.Length`,
+may get shorter as well. A view, `std::span`, has one length until its variable is given another view, and a table of the module has one
+whatever runs. The order of the operands of C++ is open: of `a[n] * a[n]` both keep the test. So does `i <= a.Length`,
 an index only known to be below the length, `if (n < a.Length) a[n]`, and `a[i + 1]` below `i < a.Length`.
 A test of `(int)n` with an `n` of 64 bits tells of its low 32 bits alone: the subscript stays `a[static_cast<std::int32_t>(n)]`, unless
 the range of `n` is known to fit.
+The check of a number read from bytes counts for each of them: behind `ply_load_endian<std::uint32_t, true>(a, n)` the elements `a[n]` to
+`a[n + 3]` are subscripts ([#4714](https://github.com/Hawkynt/Polypiler/issues/4714)).
+
+A number read or written at the start of a part of a buffer is read at the offset of the part, so that one check is left of two:
+
+```
+ReadUInt32LittleEndian(data[pos..])     ply_load_endian<std::uint32_t, true>(ply_view_slice(data, pos), 0)     before
+                                        ply_load_endian<std::uint32_t, true>(data, pos)                        after
+```
+
+The check that is left finds every offset the other one does, with the same exception. A part with a length counts where that is the
+length of the number, `data[8..12]`: a longer one may not fit where the number does. A write keeps its part where the value may trap or
+write, as the part is checked before the value is computed. `--disable-opt O0015` switches this part off.
 
 ## When it applies
 

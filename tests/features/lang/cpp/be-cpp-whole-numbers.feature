@@ -284,3 +284,22 @@ Feature: C++ computes whole numbers with integers
     Then the whole-number C++ does not contain "std::fabs"
     And the whole-number C++ does not contain "std::fmod"
     And "f" of the whole-number C++ gives 6 for 0 and 6 for 1
+
+  Scenario Outline: A position in a field is an integer
+    Given the storing module "class R { constructor(d) { this._d = d; this._pos = 0; } next() { if (this._pos >= this._d.length) this._pos = 0; return this._d[this._pos++]; } } export function f(n) { const r = new R([n & 255, 2, 3]); let s = 0; for (let i = 0; i < 5; i++) s = s * 3 + r.next(); return s; }"
+    When the storing module is translated to C++ with "<profile>" and compiled with g++
+    Then the storing C++ contains "ply_post_inc(this->pos)"
+    And the storing C++ has 0 "ply_float_to_int"
+    And "f" of the storing C++ gives 83 for 0 and 503 for 5
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: A field that is halved stays a double
+    Given the storing module "class H { constructor(n) { this._x = n; } half() { this._x = this._x / 2; this._x++; return this._x; } } export function f(n) { return new H(n).half() * 2; }"
+    When the storing module is translated to C++ with "cpp/cpp20" and compiled with g++
+    Then the storing C++ has 0 "std::int64_t"
+    And "f" of the storing C++ gives 2 for 0 and 7 for 5

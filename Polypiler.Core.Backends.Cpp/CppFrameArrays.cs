@@ -122,6 +122,10 @@ internal sealed class CppFrameArrays {
   /// <param name="type">The type.</param>
   public static bool IsArray(IrType type) => type is { IsArray: true } or { IsList: true } && (IsNumber(type.Element!) || IsArray(type.Element!));
 
+  /// <summary>Whether a new array of numbers has a known length the frame of a function has room for: it asks for no memory where it never leaves the function.</summary>
+  /// <param name="zeros">The new array.</param>
+  public static bool IsSmall(IrNewArray zeros) => Count(zeros) is > 0 and var count && Bytes(zeros.Type.Element!, count) <= MaxFrameBytes;
+
   private static bool IsNumber(IrType type) => type.IsEnum || type.IsNumeric || type.Representation == IrType.Bool;
 
   private static long Bytes(IrType element, long length) => length * element.Integral.Kind switch {

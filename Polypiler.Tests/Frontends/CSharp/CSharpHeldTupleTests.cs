@@ -72,7 +72,7 @@ public sealed class CSharpHeldTupleTests {
 
   /// <summary>Test design 16: a field no constructor gives a tuple.</summary>
   [TestCase("public sealed class Box { public (string, int) Entry; } public static class Snippet { public static int F(int n) => new Box().Entry.Item2; }", "a field of a tuple with a text or a collection that may have no value, Entry", TestName = "Refused_FieldWithoutAValue")]
-  [TestCase("public ref struct Walk { public (string, int) Entry; public int At; public Walk(int at) { this.At = at; } } public static class Snippet { public static int F(int n) { var walk = new Walk(n); return walk.At; } }", "the default value of the tuple Tuple_str_i32", TestName = "Refused_FieldOfARefStruct")]
+  [TestCase("public ref struct Walk { public (string, int) Entry; public int At; public Walk(int at) { this.At = at; } } public static class Snippet { public static int F(int n) { var walk = new Walk(n); return walk.At + walk.Entry.Item2; } }", "the default value of the tuple Tuple_str_i32", TestName = "Refused_FieldOfARefStruct")]
   public void Fields_RefusedByName(string source, string named) => CSharpSourceAgreement.RequireRefusal(source, named);
 
 }

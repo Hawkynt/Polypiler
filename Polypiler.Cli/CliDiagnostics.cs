@@ -61,6 +61,9 @@ public static class CliDiagnostics {
   /// <summary>An input of the command line does not exist or cannot be opened for reading.</summary>
   public const string InputUnreadable = "input '{0}' does not exist or is not readable";
 
+  /// <summary>A folder of the command line has no file of the source language: the folder and the extensions looked for.</summary>
+  public const string InputFolderEmpty = "folder '{0}' has no source file; looked for {1}";
+
   /// <summary>An output directory has files and <c>--force</c> is absent.</summary>
   public const string OutputNotEmpty = "output directory '{0}' is not empty; pass --force to write into it";
 

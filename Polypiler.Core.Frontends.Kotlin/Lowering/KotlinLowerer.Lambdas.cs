@@ -128,7 +128,8 @@ internal sealed partial class KotlinLowerer {
   /// <summary>
   /// The receiver of a lambda with one as the <c>this</c> of its body, until disposed: its members are
   /// seen without a receiver, as those of an extension's are, after the locals around the lambda,
-  /// which win over them as kotlinc lets them. Nothing changes where there is no receiver.
+  /// which win over them as kotlinc lets them; the members of the class around the lambda come after them.
+  /// Nothing changes where there is no receiver.
   /// </summary>
   private Receiver Receiving(IrLocal? self) {
     var saved = new Receiver(this, this._this, this._extending, this._extended, this._dispatch);
@@ -136,8 +137,9 @@ internal sealed partial class KotlinLowerer {
       this._this = self;
       this._extending = true;
       this._extended = this.ContainerOf(self.Type);
-      // The receiver of the extension around the lambda is out of its reach, so the class's members, which come after it, are too.
-      this._dispatch = null;
+      // In a member of a class its instance is the next implicit receiver, which the lambda captures (#4410). The receiver of an extension
+      // or of a lambda around this one comes before it and is out of the lambda's reach, so the class's members, which come after it, are too.
+      this._dispatch = saved.Extends || !this.KnowsMembers(self) ? null : saved.Self;
     }
 
     return saved;
@@ -145,6 +147,12 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>The receiver of the body around a lambda with one, restored when it ends.</summary>
   private readonly struct Receiver(KotlinLowerer lowerer, IrLocal? self, bool extending, Container? extended, IrLocal? dispatch) : IDisposable {
+
+    /// <summary>The <c>this</c> of the body around.</summary>
+    public IrLocal? Self => self;
+
+    /// <summary>Whether that is the receiver of an extension or of a lambda, not the instance of a class.</summary>
+    public bool Extends => extending;
 
     public void Dispose() => (lowerer._this, lowerer._extending, lowerer._extended, lowerer._dispatch) = (self, extending, extended, dispatch);
 
@@ -165,7 +173,7 @@ internal sealed partial class KotlinLowerer {
 
     foreach (var (parameter, type) in lambda.Parameters.Zip(signature.Parameters))
       if (parameter.Type is { } declared && this.TypeOf(declared) != type)
-        throw Refuse(KotlinFrontend.Function, parameter, $"the parameter '{parameter.Name}' declared {this.TypeOf(declared)} where the lambda takes a {type}");
+        throw Refuse(KotlinFrontend.Function, parameter, $"the parameter '{parameter.Name}' declared {this.Spelled(this.TypeOf(declared))} where the lambda takes {this.An(type)}");
 
     return signature.Parameters;
   }
@@ -502,12 +510,14 @@ internal sealed partial class KotlinLowerer {
       // A safe call is the call of the map its receiver holds, which the safe call lowers (#2798).
       case "mapValues" when others.Count == 0 && !member.Safe && this.ProbedType(member.Receiver) is { } probed && (probed.IsOptional ? probed.Underlying! : probed).Kind == IrTypeKind.Map:
         return this.MapValues(member, call, lambda);
+      case "filterKeys" or "filterValues" when others.Count == 0 && !member.Safe && this.ProbedType(member.Receiver) is { } filtered && (filtered.IsOptional ? filtered.Underlying! : filtered).Kind == IrTypeKind.Map:
+        return this.MapFiltered(member, call, lambda);
       case "mapNotNull" when others.Count == 0 && !member.Safe && this.ProbedType(member.Receiver) is { } entries && (entries.IsOptional ? entries.Underlying! : entries).Kind == IrTypeKind.Map:
         return this.MapNotNull(member, call, lambda);
       case "forEach" or "forEachIndexed" or "map" or "mapIndexed" or "filter" or "filterNot" or "any" or "all" or "none" or "count"
         or "sumOf" or "firstOrNull" or "lastOrNull" or "first" or "last" or "indexOfFirst" or "indexOfLast" or "maxOf" or "minOf"
         or "maxByOrNull" or "minByOrNull" or "maxBy" or "minBy" or "fold" or "joinToString" or "mapNotNull" or "filterIndexed" or "associateWith" or "sortedBy" or "sortedByDescending"
-        or "flatMap":
+        or "flatMap" or "associate":
         return this.Looping(member, call, lambda, others, expected);
       // The selectors of a list or a set alone; a map, an array or a string keeps the refusal of its own members.
       case "minOfOrNull" or "maxOfOrNull" or "firstNotNullOfOrNull" when others.Count == 0 && this.ProbedType(member.Receiver) is { } probed && (probed.IsOptional ? probed.Underlying! : probed) is { IsList: true } or { Kind: IrTypeKind.Set }:
@@ -521,7 +531,7 @@ internal sealed partial class KotlinLowerer {
   private static readonly HashSet<string> _higherOrder = new(StringComparer.Ordinal) {
     "let", "also", "run", "apply", "takeIf", "takeUnless", "forEach", "forEachIndexed", "map", "mapIndexed", "filter", "filterNot", "any", "all", "none", "count",
     "sumOf", "firstOrNull", "lastOrNull", "first", "last", "indexOfFirst", "indexOfLast", "maxOf", "minOf", "maxByOrNull", "minByOrNull", "maxBy", "minBy", "fold", "joinToString",
-    "mapNotNull", "filterIndexed", "associateWith", "sortedBy", "sortedByDescending", "mapValues", "flatMap"
+    "mapNotNull", "filterIndexed", "associateWith", "sortedBy", "sortedByDescending", "mapValues", "flatMap", "filterKeys", "filterValues", "associate"
   };
 
   /// <summary>
@@ -534,6 +544,9 @@ internal sealed partial class KotlinLowerer {
     var saved = this._pending.ToList();
     this._pending.Clear();
     var map = this.Value(this.Expression(member.Receiver, null));
+    // What the receiver set pending, a map a call before it made among them, comes before the loop, not inside the lambda's body.
+    statements.AddRange(this._pending);
+    this._pending.Clear();
     var entry = this.Entry(map.Type.Key!, map.Type.Element!, call);
     var entryType = IrType.Object(entry.Type!);
     var produced = this.InferResult(lambda, [entryType], "mapValues");
@@ -561,6 +574,9 @@ internal sealed partial class KotlinLowerer {
     var saved = this._pending.ToList();
     this._pending.Clear();
     var map = this.Value(this.Expression(member.Receiver, null));
+    // What the receiver set pending comes before the loop, as in MapValues (#3802).
+    statements.AddRange(this._pending);
+    this._pending.Clear();
     var entry = this.Entry(map.Type.Key!, map.Type.Element!, call);
     var entryType = IrType.Object(entry.Type!);
     var produced = this.InferResult(lambda, [entryType], "mapNotNull");
@@ -592,7 +608,7 @@ internal sealed partial class KotlinLowerer {
     return type switch {
       { IsString: true } => IrType.U16,
       ({ IsArray: true } or { IsList: true } or { Kind: IrTypeKind.Set }) => type.Element!,
-      _ => throw Refuse(KotlinFrontend.Function, source, $"a function of the library with a lambda on a {type} is outside the imported subset")
+      _ => throw Refuse(KotlinFrontend.Function, source, $"a function of the library with a lambda on {this.An(type)} is outside the imported subset")
     };
   }
 
@@ -663,7 +679,7 @@ internal sealed partial class KotlinLowerer {
       case "flatMap": {
         var produced = Result([element]);
         if (!produced.IsList && produced.Kind != IrTypeKind.Set)
-          throw Refuse(KotlinFrontend.Function, lambda, $"flatMap of a lambda that gives a {Spelled(produced)}, not a list or a set, is outside the imported subset");
+          throw Refuse(KotlinFrontend.Function, lambda, $"flatMap of a lambda that gives {this.An(produced)}, not a list or a set, is outside the imported subset");
 
         var type = this.Checked(IrType.List(produced.Element!), call);
         var list = this.NewLocal("flattened", type);
@@ -721,7 +737,7 @@ internal sealed partial class KotlinLowerer {
       case "sumOf": {
         var type = Result([element]);
         if (type != IrType.I32 && type != IrType.I64 && type != IrType.F64)
-          throw Refuse(KotlinFrontend.Function, lambda, $"sumOf of {type} values: Kotlin sums Int, Long and Double");
+          throw Refuse(KotlinFrontend.Function, lambda, $"sumOf of {this.Spelled(type)} values: Kotlin sums Int, Long and Double");
 
         var sum = this.NewLocal("sum", type);
         statements.Add(new IrDeclare(sum, new IrConst(type, 0)));
@@ -734,7 +750,7 @@ internal sealed partial class KotlinLowerer {
       }
       case "firstOrNull" or "lastOrNull" or "first" or "last": {
         if (!element.IsOptionalUnderlying)
-          throw Refuse(KotlinFrontend.Function, call, $"{name} of {element} elements is outside the imported subset");
+          throw Refuse(KotlinFrontend.Function, call, $"{name} of {this.Spelled(element)} elements is outside the imported subset");
 
         var type = IrType.Optional(element);
         var found = this.NewLocal("found", type);
@@ -781,13 +797,13 @@ internal sealed partial class KotlinLowerer {
         var itself = name is "maxBy" or "minBy";
         var type = Result([element]);
         if (!type.IsInteger && !type.IsFloat)
-          throw Refuse(KotlinFrontend.Function, lambda, $"{name} of {type} values is outside the imported subset");
+          throw Refuse(KotlinFrontend.Function, lambda, $"{name} of {this.Spelled(type)} values is outside the imported subset");
 
         if (type.IsFloat)
           throw Refuse(KotlinFrontend.Function, lambda, $"{name} of floating-point values, whose NaN Kotlin orders by its own rules, is outside the imported subset");
 
         if (by && !element.IsOptionalUnderlying)
-          throw Refuse(KotlinFrontend.Function, call, $"{name} of {element} elements is outside the imported subset");
+          throw Refuse(KotlinFrontend.Function, call, $"{name} of {this.Spelled(element)} elements is outside the imported subset");
 
         var best = this.NewLocal("best", type);
         statements.Add(new IrDeclare(best, new IrConst(type, 0)));
@@ -827,7 +843,7 @@ internal sealed partial class KotlinLowerer {
         // Float is the result once met, as the min and max of kotlin.comparisons have it.
         var type = Result([element]);
         if (type != IrType.I32 && type != IrType.I64 && type != IrType.F64 && type != IrType.F32 && !type.IsString)
-          throw Refuse(KotlinFrontend.Function, lambda, $"{name} of {type} values is outside the imported subset: Kotlin takes Int, Long, Double, Float and String");
+          throw Refuse(KotlinFrontend.Function, lambda, $"{name} of {this.Spelled(type)} values is outside the imported subset: Kotlin takes Int, Long, Double, Float and String");
 
         var best = this.NewLocal("best", type);
         statements.Add(new IrDeclare(best, type.IsString ? new IrStrConst("") : new IrConst(type, 0)));
@@ -867,7 +883,7 @@ internal sealed partial class KotlinLowerer {
         // The elements and their keys gathered in order, then sorted stably by the keys (#2816).
         var type = Result([element]);
         if (!type.IsInteger && !type.IsFloat && !type.IsString)
-          throw Refuse(KotlinFrontend.Function, lambda, $"{name} by {Spelled(type)} values is outside the imported subset");
+          throw Refuse(KotlinFrontend.Function, lambda, $"{name} by {this.Spelled(type)} values is outside the imported subset");
 
         if (isChar)
           throw Refuse(KotlinFrontend.Type, lambda, "a list of Char elements is outside the imported subset: the IR's list holds their codes");
@@ -926,6 +942,21 @@ internal sealed partial class KotlinLowerer {
           body.Add(new IrAssign(text, new IrIntrinsic(IrIntrinsicOp.StrConcat, IrType.String, [new IrLocalRef(text), this.Text(new IrLocalRef(part), lambda)])));
         });
         result = new IrLocalRef(text);
+        break;
+      }
+      // associate { k to v } (#3758): a map of each pair the lambda gives, in order, a repeated key keeping its place.
+      case "associate": {
+        var produced = Result([element]);
+        if (this.ContainerOf(produced) is not { } pair || !this.IsTuple(pair) || this._entries.Contains(pair) || pair.Fields.Count != 2)
+          throw Refuse(KotlinFrontend.Function, lambda, $"associate of a lambda that gives {this.An(produced)}, not a Pair, is outside the imported subset");
+
+        var map = this.NewLocal("associated", this.PairMap(pair, call));
+        statements.Add(new IrDeclare(map, new IrCollection(IrCollectionOp.MapNew, map.Type, [])));
+        this.Each(member.Receiver, statements, (value, _, body) => {
+          var target = this.Inline(lambda, name, [this.Held(value, isChar)], produced, body)!;
+          body.Add(PutPair(new IrLocalRef(map), new IrLocalRef(target), pair));
+        });
+        result = new IrLocalRef(map);
         break;
       }
       default:
@@ -1051,7 +1082,7 @@ internal sealed partial class KotlinLowerer {
         break;
       default: {
         if (!receiver.Type.IsOptionalUnderlying)
-          throw Refuse(KotlinFrontend.Function, member, $"{member.Name} of a {receiver.Type} is outside the imported subset");
+          throw Refuse(KotlinFrontend.Function, member, $"{member.Name} of {this.An(receiver)} is outside the imported subset");
 
         var test = this.Inline(lambda, member.Name, [receiver], IrType.Bool, statements)!;
         var type = IrType.Optional(receiver.Type);

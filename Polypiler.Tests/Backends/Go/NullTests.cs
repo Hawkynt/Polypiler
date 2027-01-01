@@ -138,8 +138,15 @@ public sealed class NullTests {
   }
 
   [Test]
-  public void AViewOfAnArrayThatMayBeNull_IsChecked()
-    => Assert.That(CSharp("using System; public static class S { static byte[] Make() => null; public static int F() { ReadOnlySpan<byte> v = Make(); return v.Length; } }"), Does.Contain("v := plyNotNilUint8s(make_())"));
+  public void AViewOfAnArrayThatMayBeNull_IsChecked() {
+    // The C# frontend asks for null itself, as .NET views it as nothing (#4427); a view of the IR is of an array that is there.
+    var bytes = IrType.Array(IrType.U8);
+    var v = new IrLocal("v", IrType.ReadOnlySpan(IrType.U8));
+    var make = new IrFunction("make", false, bytes, [], [], new IrBlock([new IrReturn(new IrNull(bytes))]));
+    var length = Function("f", IrType.I32, [], [v], new IrDeclare(v, new IrIntrinsic(IrIntrinsicOp.ViewOf, v.Type, [new IrCall("make", bytes, [])])),
+      new IrReturn(new IrIntrinsic(IrIntrinsicOp.ViewLength, IrType.I32, [new IrLocalRef(v)])));
+    Assert.That(GoIr.Emit(new IrModule("M", [make, length])), Does.Contain("v := plyNotNilUint8s(make_())"));
+  }
 
   [Test]
   public void AFieldAConstructorLeavesUnset_MayBeNull_AndOneEveryConstructorSetsMayNot() {

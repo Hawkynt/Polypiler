@@ -270,6 +270,25 @@ public sealed class JavaScriptCapabilities {
   /// </summary>
   public bool RemainderFromQuotient { get; init; }
 
+  /// <summary>
+  /// Whether <c>Math.imul</c> and an unsigned comparison are cheaper than a remainder by a constant - which the optimization
+  /// O0627 asks. The standard table says yes: V8 divides by a reciprocal, which takes two multiplications and a subtraction.
+  /// A level without <c>Math.imul</c> has no native form of the product and keeps the remainder.
+  /// </summary>
+  public bool DivisibilityByProduct { get; init; } = true;
+
+  /// <summary>
+  /// Whether <c>((x - lo) &gt;&gt;&gt; 0) &lt;= hi - lo</c> is cheaper than <c>x &gt;= lo &amp;&amp; x &lt;= hi</c> - which the
+  /// optimization O0633 asks. The standard table says yes: V8 keeps two comparisons and two branches of the pair.
+  /// </summary>
+  public bool RangeByOneComparison { get; init; } = true;
+
+  /// <summary>
+  /// The widest integer <c>Number(c)</c> of a truth value is cheaper in than a choice between two numbers - which the optimization
+  /// O0632 asks; 0 for none. The standard table says 32 bits: V8 keeps the branch of <c>c ? 1 : 0</c>. A <c>BigInt</c> adds no truth value.
+  /// </summary>
+  public int TruthValueBits { get; init; } = 32;
+
   /// <summary>The entry of a name.</summary>
   /// <exception cref="ArgumentException">The table has no such entry.</exception>
   public JavaScriptCapability this[string name]

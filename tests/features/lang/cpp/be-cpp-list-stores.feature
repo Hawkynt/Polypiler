@@ -61,6 +61,26 @@ Feature: C++ writes an element that is there without a test for an append
     Then the storing C++ has 2 "push_back("
     And "f" of the storing C++ gives 21 for 0 and 31 for 5
 
+  Scenario Outline: A new list filled by its index is appended to
+    Given the storing module "function turned(d) { const r = []; for (let i = 0; i < d.length; i++) r[i] = d[i] ^ 1; return r; } export function f(n) { const r = turned([n & 255, 5, 7]); return r[0] * 100 + r[1] * 10 + r[2]; }"
+    When the storing module is translated to C++ with "<profile>" and compiled with g++
+    Then the storing C++ contains "r.reserve(d.size());"
+    And the storing C++ has 1 "push_back("
+    And the storing C++ has 0 "ply_at(r, i)"
+    And "f" of the storing C++ gives 146 for 0 and 446 for 5
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: A list filled from its second element on keeps the test
+    Given the storing module "export function f(n) { const r = []; r.push(n & 255); for (let i = 0; i < 3; i++) r[i] = (n + i) & 255; return r[0] * 100 + r[1] * 10 + r[2]; }"
+    When the storing module is translated to C++ with "cpp/cpp20" and compiled with g++
+    Then the storing C++ contains "== static_cast<std::int32_t>(r.size())"
+    And "f" of the storing C++ gives 12 for 0 and 567 for 5
+
   Scenario Outline: The list a function makes is as long as its argument says
     Given the storing module "function create(length, value) { const r = []; for (let i = 0; i < length; i++) r.push(value); return r; } export function f(n) { const s = create(40, 1); s[39] = n; const x = create(n + 1, 0); for (let i = 0; i < n + 1; i++) x[i] = i * 2; return s.length * 1000 + s[39] * 100 + x.length * 10 + x[n]; }"
     When the storing module is translated to C++ with "<profile>" and compiled with g++

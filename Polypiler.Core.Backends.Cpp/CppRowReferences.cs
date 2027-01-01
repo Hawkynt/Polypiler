@@ -79,7 +79,7 @@ internal sealed class CppRowReferences {
   /// <param name="place">The row, or what it is in.</param>
   /// <param name="given">The variables that are, or that a closure may give one.</param>
   /// <param name="written">Everything else that is.</param>
-  private static bool Stays(IrExpr place, IReadOnlySet<IrLocal> given, CppWritten written) => place switch {
+  public static bool Stays(IrExpr place, IReadOnlySet<IrLocal> given, CppWritten written) => place switch {
     IrLocalRef { Local: var local } => !given.Contains(local),
     IrGlobalRef { Global: var global } => !written.Globals.Contains(global),
     IrFieldLoad { Target.Type.IsObject: true } load => !written.Fields.Contains(load.Field) && Stays(load.Target, given, written),

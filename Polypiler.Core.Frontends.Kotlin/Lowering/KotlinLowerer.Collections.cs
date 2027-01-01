@@ -88,7 +88,7 @@ internal sealed partial class KotlinLowerer {
       return type;
 
     if (!type.IsStorable)
-      throw Refuse(KotlinFrontend.Type, at, $"a {Spelled(type)} of nullable elements is outside the imported subset");
+      throw Refuse(KotlinFrontend.Type, at, $"{this.An(type)} of nullable elements is outside the imported subset");
 
     var key = type.Key ?? (type.IsList ? null : type.Element);
     if (key is not null && this._declaredKeys is { } pending && this.DataClassOf(key) is not null) {
@@ -97,7 +97,7 @@ internal sealed partial class KotlinLowerer {
     }
 
     if (key is not null && !this.IsPlainKey(key))
-      throw Refuse(KotlinFrontend.Type, at, $"a {Spelled(type)} of keys of the type {Spelled(key)}, which Kotlin compares by equals and hashCode as the translated code does not, is outside the imported subset");
+      throw Refuse(KotlinFrontend.Type, at, $"{this.An(type)} of keys of the type {this.Spelled(key)}, which Kotlin compares by equals and hashCode as the translated code does not, is outside the imported subset");
 
     return type;
   }
@@ -160,15 +160,6 @@ internal sealed partial class KotlinLowerer {
     => type.IsInteger || type == IrType.Bool || type.IsString || type.IsEnum || type.IsObject && this.DataClassOf(type) is null && !this.HasOwnEquality(type) && !this.IsJavaFile(type) && !this.IsByteBuffer(type) && !this.IsBufferView(type) && !this.IsJavaProperties(type) && !this.IsByteOrder(type) && !this.IsCharset(type) && !this.IsStringBuilder(type)
       && !this.IsProgression(type) && !this.IsNodeList(type);
 
-  /// <summary>A type as Kotlin writes it, for a diagnostic.</summary>
-  private static string Spelled(IrType type) => type.Kind switch {
-    IrTypeKind.List => $"List<{Spelled(type.Element!)}>",
-    IrTypeKind.Set => $"Set<{Spelled(type.Element!)}>",
-    IrTypeKind.Map => $"Map<{Spelled(type.Key!)}, {Spelled(type.Element!)}>",
-    _ when type.IsOptional => Spelled(type.Underlying!) + "?",
-    _ => type.ToString()
-  };
-
   #endregion
 
   #region Pairs
@@ -213,8 +204,16 @@ internal sealed partial class KotlinLowerer {
   /// </summary>
   private Container Entry(IrType key, IrType value, KNode at) => this.Tuple([key, value], at, entry: true);
 
-  /// <summary>A type as a part of the name of a function or a class of the module.</summary>
-  private static string TypeKey(IrType type) => new([.. Spelled(type).Select(character => char.IsAsciiLetterOrDigit(character) ? character : '_')]);
+  /// <summary>A type as a part of the name of a function or a class of the module, spelled by the IR's names, which the output keeps.</summary>
+  private static string TypeKey(IrType type) => new([.. KeyText(type).Select(character => char.IsAsciiLetterOrDigit(character) ? character : '_')]);
+
+  private static string KeyText(IrType type) => type.Kind switch {
+    IrTypeKind.List => $"List<{KeyText(type.Element!)}>",
+    IrTypeKind.Set => $"Set<{KeyText(type.Element!)}>",
+    IrTypeKind.Map => $"Map<{KeyText(type.Key!)}, {KeyText(type.Element!)}>",
+    _ when type.IsOptional => KeyText(type.Underlying!) + "?",
+    _ => type.ToString()
+  };
 
   /// <summary>Whether a class is a pair or a triple.</summary>
   private bool IsTuple(Container container) => this._tuples.ContainsValue(container);
@@ -553,7 +552,7 @@ internal sealed partial class KotlinLowerer {
   /// </summary>
   private IrExpr AddAll(IrExpr target, IrExpr source, KExpression at) {
     if (source.Type.IsMap() || !source.Type.IsCollection || source.Type.Element != target.Type.Element)
-      throw Refuse(KotlinFrontend.Memory, at, $"addAll of a {Spelled(source.Type)} to a {Spelled(target.Type)} is outside the imported subset: it takes a list or a set of the same elements");
+      throw Refuse(KotlinFrontend.Memory, at, $"addAll of {this.An(source)} to {this.An(target)} is outside the imported subset: it takes a list or a set of the same elements");
 
     var name = this.Helper($"addAll {target.Type} {source.Type}", IrType.Bool, [new IrLocal("target", target.Type), new IrLocal("source", source.Type)], parameters => {
       var element = target.Type.Element!;
@@ -582,7 +581,7 @@ internal sealed partial class KotlinLowerer {
   /// <summary><c>map.putAll(other)</c> of a map of the same keys and values: each entry put in the order of <c>other</c>.</summary>
   private IrExpr PutAll(IrExpr target, IrExpr source, KExpression at) {
     if (source.Type != target.Type)
-      throw Refuse(KotlinFrontend.Memory, at, $"putAll of a {Spelled(source.Type)} to a {Spelled(target.Type)} is outside the imported subset: it takes a map of the same keys and values");
+      throw Refuse(KotlinFrontend.Memory, at, $"putAll of {this.An(source)} to {this.An(target)} is outside the imported subset: it takes a map of the same keys and values");
 
     var name = this.Helper($"putAll {target.Type}", IrType.Void, [new IrLocal("target", target.Type), new IrLocal("source", source.Type)], parameters => {
       var (key, value) = (new IrLocal("key", target.Type.Key!), new IrLocal("value", target.Type.Element!));
@@ -638,7 +637,7 @@ internal sealed partial class KotlinLowerer {
       return MapOrder.JavaHash;
 
     if (!key.IsEnum && !(key.ClassType is { } owner && this.IdentityHashed(key, owner)))
-      throw Refuse(KotlinFrontend.Type, at, $"a {name} of keys of the type {Spelled(key)} enumerates in the order of their hashCode, which the translated code does not keep: a LinkedHash{(name.Contains("Map") ? "Map" : "Set")} keeps the order of insertion");
+      throw Refuse(KotlinFrontend.Type, at, $"a {name} of keys of the type {this.Spelled(key)} enumerates in the order of their hashCode, which the translated code does not keep: a LinkedHash{(name.Contains("Map") ? "Map" : "Set")} keeps the order of insertion");
 
     // The order of insertion is one the JVM allows, not one it reproduces: the module says so.
     this._identityHashOrder = true;
@@ -838,7 +837,7 @@ internal sealed partial class KotlinLowerer {
           }
 
           if (source is not IrConst { Type.IsInteger: true })
-            throw Refuse(KotlinFrontend.Function, call, $"{name} of a {Spelled(source.Type)} is outside the imported subset: a capacity is a constant here");
+            throw Refuse(KotlinFrontend.Function, call, $"{name} of {this.An(source)} is outside the imported subset: a capacity is a constant here");
         }
 
         var type = kind switch {
@@ -948,7 +947,7 @@ internal sealed partial class KotlinLowerer {
     if (call.Arguments.Count == 1) {
       capacity = this.Value(this.Expression(call.Arguments[0], IrType.I32));
       if (capacity.Type != IrType.I32)
-        throw Refuse(KotlinFrontend.Function, call, $"{name} of a {Spelled(capacity.Type)} is outside the imported subset: a copy keeps the order of its source, which the JVM's table does not");
+        throw Refuse(KotlinFrontend.Function, call, $"{name} of {this.An(capacity)} is outside the imported subset: a copy keeps the order of its source, which the JVM's table does not");
     }
 
     var key = this.ElementWanted(call, expected, kind) ?? throw this.Unknown(call, map ? "map" : "set");
@@ -1027,7 +1026,7 @@ internal sealed partial class KotlinLowerer {
     var many = right.Type.IsList || right.Type.Kind == IrTypeKind.Set;
     // Kotlin takes the elements of any list or set on the right, of the element type or not; those of another type would make a List<Any>.
     if (many && right.Type.Element != element)
-      throw Refuse(KotlinFrontend.Type, at, $"the operator '+' of a {Spelled(type)} and a {Spelled(right.Type)}, which Kotlin makes a collection of their common supertype, is outside the imported subset");
+      throw Refuse(KotlinFrontend.Type, at, $"the operator '+' of {this.An(type)} and {this.An(right)}, which Kotlin makes a collection of their common supertype, is outside the imported subset");
 
     var operand = many ? right : this.Coerce(right, element, at);
     var add = type.IsList ? IrCollectionOp.ListAdd : IrCollectionOp.SetAdd;
@@ -1176,6 +1175,12 @@ internal sealed partial class KotlinLowerer {
         return this.AddAll(receiver, this.Value(this.Expression(arguments[0], type)), arguments[0]);
       case ("putAll", 1) when type.IsMap():
         return this.PutAll(receiver, this.Value(this.Expression(arguments[0], type)), arguments[0]);
+      case ("toMap", 0):
+        return this.ToMap(receiver, call);
+      case ("toSortedMap", 0 or 1) when type.IsMap():
+        return this.SortedMap(receiver, arguments, call);
+      case ("singleOrNull", 0) when type.Kind == IrTypeKind.Set && call.Trailing is null:
+        return this.SingleOrNull(receiver, call);
       case ("chunked", 1) when !type.IsMap():
         return call.Trailing is null
           ? this.Chunked(receiver, Argument(0, IrType.I32), call)
@@ -1292,7 +1297,7 @@ internal sealed partial class KotlinLowerer {
       }
     }
 
-    throw Refuse(KotlinFrontend.Memory, call, $"the member '{name}' of a {Spelled(type)} is outside the imported subset");
+    throw Refuse(KotlinFrontend.Memory, call, $"the member '{name}' of {this.An(type)} is outside the imported subset");
   }
 
   #endregion

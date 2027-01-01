@@ -98,7 +98,7 @@ internal sealed partial class KotlinLowerer {
     else {
       var given = this.Value(this.Expression(arguments[0], IrType.I64));
       if (!given.Type.IsInteger)
-        throw Refuse(KotlinFrontend.Function, arguments[0], $"java.util.Random of a {Spelled(given.Type)} is outside the imported subset; its seed is a Long");
+        throw Refuse(KotlinFrontend.Function, arguments[0], $"java.util.Random of {this.An(given)} is outside the imported subset; its seed is a Long");
 
       seed = this.Coerce(given, IrType.I64, arguments[0]);
     }

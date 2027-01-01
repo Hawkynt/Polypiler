@@ -42,15 +42,15 @@ internal sealed partial class KotlinLowerer {
   }
 
   /// <summary><c>null</c> as a value of the nullable type expected.</summary>
-  private static IrExpr Null(KNull literal, IrType? expected)
+  private IrExpr Null(KNull literal, IrType? expected)
     => expected is { IsOptional: true } ? new IrNone(expected)
-      : throw Refuse(KotlinFrontend.Type, literal, expected is null ? "null where its nullable type is not known: give the variable a type" : $"null where a {expected} is expected, which is not nullable");
+      : throw Refuse(KotlinFrontend.Type, literal, expected is null ? "null where its nullable type is not known: give the variable a type" : $"null where {this.An(expected)} is expected, which is not nullable");
 
   /// <summary>The nullable type of a value's type: itself where it is one already.</summary>
-  private static IrType Nullable(IrType type, KNode at)
+  private IrType Nullable(IrType type, KNode at)
     => type.IsOptional ? type
       : type.IsOptionalUnderlying ? IrType.Optional(type)
-      : throw Refuse(KotlinFrontend.Type, at, $"a nullable {type} is outside the imported subset");
+      : throw Refuse(KotlinFrontend.Type, at, $"a nullable {this.Spelled(type)} is outside the imported subset");
 
   /// <summary>A value as a value of a nullable type: none where it holds none, the value as one that holds it.</summary>
   private static IrExpr AsNullable(IrExpr value, IrType type) => value.Type == type ? value : new IrSome(value);
@@ -140,7 +140,7 @@ internal sealed partial class KotlinLowerer {
     }
 
     if (fallback.Type.IsOptional && fallback.Type != left.Type)
-      throw Refuse(KotlinFrontend.Type, binary, $"the elvis operator of a {left.Type} and a {fallback.Type}, whose common type the imported subset does not have");
+      throw Refuse(KotlinFrontend.Type, binary, $"the elvis operator of {this.An(left)} and {this.An(fallback)}, whose common type the imported subset does not have");
 
     if (!fallback.Type.IsOptional)
       fallback = this.Coerce(fallback, underlying, binary.Right);

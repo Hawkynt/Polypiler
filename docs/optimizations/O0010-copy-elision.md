@@ -86,6 +86,52 @@ It is `std::vector<std::uint8_t> c = std::vector<std::uint8_t>(a);`, and a join 
 itself. The function is found by its body. It does not fire where a variable gives a position, where the constants leave an element
 out, `a.slice(1)`, or for lists of objects.
 
+## Copies that are moves in C++
+
+A container with one name is a value in C++, so giving it to another variable copies all its elements. `CppLastUses`
+([#4588](https://github.com/Hawkynt/Polypiler/issues/4588)) finds the uses no later statement follows, and the writer moves there:
+
+```cpp
+// before
+left = next;
+this->h = std::make_shared<std::vector<std::uint32_t>>(t);
+return std::vector<std::uint8_t>(t);
+// after
+left = std::move(next);
+this->h = std::make_shared<std::vector<std::uint32_t>>(std::move(t));
+return t;
+```
+
+The second and the third are copies the source asks for, `[...t]`, of numbers or truth values, that nothing could tell from `t` itself.
+A use is no last one where the statement names the variable twice, where a statement behind it, another part of a `try` or a `switch`
+around it or the next round of a loop may read it, or where a closure, a view, a sequence or a row still reads the elements. It does not fire for parameters, tables
+and shared containers.
+
+## Slices that are views in C++
+
+A block of a message is mostly a slice that is only looked into. `CppReadSlices`
+([#4592](https://github.com/Hawkynt/Polypiler/issues/4592)) makes its variable a view of the elements where they are:
+
+```cpp
+// before
+std::vector<std::uint8_t> block = slice0(data, i, i + 16);
+// after
+std::span<const std::uint8_t> block = slice0_view(ply_view_of<std::span<const std::uint8_t>>(data), i, i + 16);
+```
+
+`slice0_view` clamps the positions as `slice0` does. Every use of the variable reads an element or the length, or copies them.
+From the slice to the last of these uses nothing writes the elements or changes the length of the list, in the function or in what it
+calls, and while the variable is in scope nothing gives the variable, field or global that holds the list another one. It does not fire
+where the slice is passed on, kept, captured by a closure or shown by a view that lasts longer, for slices of rows, of results of calls and
+of slices that are views themselves, or where a write goes through a
+view or a second name that may show the same elements:
+
+```js
+const c = d.slice(0, 2);
+d[0] = 9;
+return c[0]; // the element before the write: a copy
+```
+
 ## Interactions with other passes
 
 runs in phase `optimize` after [#160](https://github.com/Hawkynt/Polypiler/issues/160) and alias analysis; enables [#500](https://github.com/Hawkynt/Polypiler/issues/500), [#504](https://github.com/Hawkynt/Polypiler/issues/504) and [#507](https://github.com/Hawkynt/Polypiler/issues/507).

@@ -103,6 +103,10 @@ internal sealed class CppExceptions {
   /// </summary>
   public IEnumerable<IrClassType> Asked => IrExceptionClass.All.Where(this._asked.Contains);
 
+  /// <summary>Whether a module names one of the two exceptions that are both <c>std::out_of_range</c>: a word outside of a list or a view is another one than a byte.</summary>
+  /// <param name="module">The module.</param>
+  public static bool TellsRangesApart(IrModule module) => new CppExceptions(module).Asked.Any(type => type == IrExceptionClass.IndexOutOfRangeException || type == IrExceptionClass.ArgumentOutOfRangeException);
+
   /// <summary>What C++ cannot say, each with the function it stands in.</summary>
   public IEnumerable<(IrFunction? Function, string Construct)> Refusals => this._refusals.Distinct();
 

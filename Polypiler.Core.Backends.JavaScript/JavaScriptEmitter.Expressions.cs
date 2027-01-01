@@ -489,6 +489,9 @@ public static partial class JavaScriptEmitter {
       if (from.IsBigInt || to.IsBigInt)
         return this.ConvertBig(conversion);
 
+      if (from.Representation == IrType.Bool)
+        return to.IsLong ? this.Unlegalized("conversion of a truth value") : (Invoke("Number", this.Text(conversion.Operand)), true);
+
       if (to.IsFloat)
         return this.ToFloat(conversion);
 
@@ -514,7 +517,10 @@ public static partial class JavaScriptEmitter {
       if (lossless)
         return this.Expression(conversion.Operand);
 
-      return (Narrow(to, this.Operand(conversion.Operand)), false);
+      // A sum or a difference of 32-bit integers is exact as a number, so one cut to 32 bits is enough: (a - b) >>> 0, not ((a - b) | 0) >>> 0.
+      return (Narrow(to, conversion.Operand is IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract, Left.Type.Bits: 32 } sum && from.Bits == 32 && to.Bits == 32
+        ? Parenthesized(Infix(this.Operand(sum.Left), sum.Op == IrBinaryOp.Add ? "+" : "-", this.Operand(sum.Right)))
+        : this.Operand(conversion.Operand)), false);
     }
 
     /// <summary>

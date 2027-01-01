@@ -105,6 +105,8 @@ internal sealed class CppLentPlaces {
       IrConditional choice => On(choice.WhenTrue).Concat(On(choice.WhenFalse)),
       IrCoalesce choice => On(choice.Value).Concat(On(choice.Fallback)),
       IrUnwrap unwrap => On(unwrap.Value),
+      // A member is read through a reference to the object (#4655), which the place of that object holds.
+      IrCast cast => On(cast.Value),
       IrUnionValue part => On(part.Value),
       IrVariantValue part => On(part.Value),
       _ => []

@@ -160,7 +160,9 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
     this.MakeSingletons();
 
     this.FindWritten(kotlin);
+    this.FindSortedMapEscapes(kotlin);
     this.FindEarlierOperands(kotlin, []);
+    this.DeclareInitializerErrors(kotlin);
     this.LowerConstantsFirst(kotlin.Declarations);
     foreach (var declaration in kotlin.Declarations)
       if (((declaration as KClass)?.Name ?? (declaration as KObject)?.Name) is { } named)
@@ -285,11 +287,14 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
     var irName = container.Type is { } owner ? this.TakeName($"{owner.Name}.{property.Name}")
       : this._reserved.GetValueOrDefault(property) ?? this.TakeName(property.Name);
     var isConst = property.Modifiers.Contains("const");
-    var initialized = this.NeedsInitializer(value) || !isConst && !type.IsArray && this.FollowsStatements;
+    var initialized = this.AssignedInPlace.Contains(property.At) || this.NeedsInitializer(value) || !isConst && !type.IsArray && this.FollowsStatements;
     if (container.Type is null && !property.Mutable && !initialized && this.ConstantOf(irName, type, value) is { } constant) {
       // A const val is a constant of the language, any other val a value its callers read where they run (#2601).
       constant = constant with { IsPublic = !isPrivate && !container.IsPrivate, IsValue = !isConst };
       this._constants.Add(constant);
+      if (!isConst)
+        this._static.Add((constant, value, property.At, true));
+
       if (isChar)
         this._charStatics.Add(constant);
 
@@ -306,6 +311,9 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
     var global = initialized ? this.InitializedGlobal(irName, type, value, property, visibility) : new IrGlobal(irName, type, value) { Mutability = mutability, Visibility = visibility, IsVolatile = IsVolatile(property.Annotations) };
     if (property.Modifiers.Contains("const"))
       this._constantGlobals.Add(global);
+
+    if (!initialized)
+      this._static.Add((global, value, property.At, container.Type is null));
 
     if (isChar)
       this._charStatics.Add(global);
@@ -536,7 +544,7 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
       var local = this.NewLocal(parameter.Name, signature.Parameters[index], declare: false);
       // A parameter declared Char is a character, whose distance to another is an Int (#2703).
       this.MarkChar(local, parameter.Type);
-      this.Scope.Add(parameter.Name, new Variable(local, false));
+      this.Scope.Add(parameter.Name, this.ConstructorVariable(local, signature.Kind == Callable.Constructor ? signature.Owner.Class?.Constructor?.ElementAtOrDefault(index) : null));
       own.Add(local);
     }
 

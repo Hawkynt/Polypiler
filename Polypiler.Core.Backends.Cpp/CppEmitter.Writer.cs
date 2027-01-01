@@ -61,6 +61,9 @@ public static partial class CppEmitter {
     /// <summary>The elements whose index something ahead of them shows to be inside.</summary>
     private CppKnownIndices _known = null!;
 
+    /// <summary>The parts of texts that start below the length.</summary>
+    private CppTextParts _parts = null!;
+
     /// <summary>The arrays that are constants of the C++ program.</summary>
     private CppTables _tables = null!;
 
@@ -69,6 +72,9 @@ public static partial class CppEmitter {
 
     /// <summary>The arrays in the frames of their functions.</summary>
     private CppFrameArrays _frames = null!;
+
+    /// <summary>The functions whose calls are steps of a field.</summary>
+    private IReadOnlyDictionary<string, CppFieldSteps.Step> _fieldSteps = null!;
 
     /// <summary>The loops that take blocks from the front of a list (#3749).</summary>
     private CppFronts _fronts = null!;
@@ -81,7 +87,8 @@ public static partial class CppEmitter {
     public IReadOnlyList<GeneratedFile> EmitModule(IrModule module) {
       this._steps = CppTwoSteps.Of(module, module.Types.OfType<IrClassType>().Where(IsUserClass));
       module = CppFieldTables.Run(CppCauses.Drop(module), given => CppTableCopies.Run(CppFrameCopies.Run(given, this._steps)), out this._fieldTables);
-      module = CppOperandOrder.Keep(CppReadViews.Narrow(module), this._steps, out this._order);
+      module = CppReadSlices.Run(CppReadViews.Narrow(module), out var slices);
+      module = CppOperandOrder.Keep(module, this._steps, out this._order);
       module = CppViewOwners.Hold(module, (function, construct) => {
         this._currentFunction = function;
         this.ReportUnsupportedConstruct(construct);
@@ -111,21 +118,24 @@ public static partial class CppEmitter {
 
       this._tables = new(module);
       this._variants = new(module);
-      this._forms = CppForms.Of(module, this._tables);
+      this._forms = CppForms.Of(module, this._tables, slices);
       this._carried = new(module, this._forms, this._exceptions);
       this._isWide = CppTextUnits.IsWide(module, this._carried);
       this._frames = new(module, this._tables, this._forms);
       this._presence = new(module, this._order.Receivers);
       this._throws = new(module, this._presence.Holds);
       this._fronts = new(module);
+      this._fieldSteps = CppFieldSteps.Of(module);
       this._proven = new(module);
       this._known = CppListStores.Known(module);
+      this._parts = new(module);
       this.AssignTypesAndMembers(module);
       this.AssignFunctions(module);
       this.AssignConstantsAndGlobals(module);
 
+      var stepped = CppFieldSteps.Unnamed(module, this._fieldSteps);
       var freeFunctions = module.Functions
-        .Where(f => !this._classFunctionOwners.ContainsKey(f.Name) && !this._interfaceFunctionNames.Contains(f.Name) && !this._fronts.IsEmptied(f) && !this._joins.Contains(f.Name))
+        .Where(f => !stepped.Contains(f.Name) && !this._classFunctionOwners.ContainsKey(f.Name) && !this._interfaceFunctionNames.Contains(f.Name) && !this._fronts.IsEmptied(f) && !this._joins.Contains(f.Name))
         .ToList();
 
       // Emit header declarations

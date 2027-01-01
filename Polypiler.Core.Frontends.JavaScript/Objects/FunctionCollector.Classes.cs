@@ -127,7 +127,10 @@ internal sealed partial class FunctionCollector {
 
   /// <summary>An ECMAScript 2015 class: its constructor, methods, accessors, fields and static fields.</summary>
   private void Class(ClassDeclaration declaration, Node statement, bool isPublic) {
-    var owner = new ClassModel(declaration.Id!.Name, declaration) { IsPublic = isPublic, IsHelper = declaration.Location.Start.Line < this.EntryLine };
+    // The name of a class the source writes stands behind the keyword; a class made for a table of tuples starts with its name.
+    var owner = new ClassModel(declaration.Id!.Name, declaration) {
+      IsPublic = isPublic, IsHelper = declaration.Location.Start.Line < this.EntryLine, IsMade = declaration.Id.Start == declaration.Start
+    };
     this._classes.Add(owner);
     this.ClassStatements.Add(statement);
     if (declaration.SuperClass is Identifier { Name: var inherited })
@@ -491,15 +494,15 @@ internal sealed partial class FunctionCollector {
   /// </summary>
   private void Hierarchy() {
     foreach (var owner in this._classes.Where(owner => owner.BaseName is not null)) {
-      owner.Base = this.ClassNamed(owner.BaseName!) ?? (owner.BaseName == "Error" ? this.Errors?.Error : null);
+      owner.Base = this.ClassNamed(owner.BaseName!) ?? this.Errors?.ByName.GetValueOrDefault(owner.BaseName!);
       if (owner.Base is null)
         owner.Problem ??= $"extends {owner.BaseName}, which is no class of the file";
       else if (owner.Base.Lineage.Contains(owner))
         (owner.Problem, owner.Base) = (owner.Problem ?? "a class that extends itself", null);
     }
 
-    // The name an error gives itself is a field where the file stores and may see it (#3703): a class over Error holds
-    // Error.prototype's name, "Error", from its constructor on, and the stores of this.name and e.name write it.
+    // The name an error gives itself is a field where the file stores and may see it (#3703): a class over a native error
+    // holds the name of that one's prototype, "Error" or "TypeError", from its constructor on, and the stores of this.name and e.name write it.
     foreach (var owner in this._classes.Where(owner => owner.Base is { IsLibrary: true } && owner.Constructor is not null && this._errorNameObserved))
       owner.Fields.Insert(0, new ClassField("name", new Variable(ClassModel.IrName("name"), owner.Declaration, false),
         new StringLiteral(owner.Base!.Name, $"'{owner.Base.Name}'") { Range = owner.Declaration.Range, Location = owner.Declaration.Location }));

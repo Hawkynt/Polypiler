@@ -90,6 +90,24 @@ internal sealed partial class KotlinLowerer {
 
     if (reference.Receiver is null) {
       var callee = new KName(name) { At = at };
+      // A local function (#3759): the lambda calls it as a call of its name does, passing the values it reads as they are then.
+      // Its signature ends with the values it reads, which the call passes and the reference does not take.
+      if (this.Scope.FindFunction(name) is { } local) {
+        var own = local.Signature.Parameters.Count - local.Captures.Count;
+        var declared = local.Signature with {
+          Parameters = [.. local.Signature.Parameters.Take(own)],
+          Declaration = local.Signature.Declaration with { Parameters = [.. local.Signature.Declaration.Parameters.Take(own)] }
+        };
+        return new Referent([declared], null, null, (_, arguments) => Call(callee, arguments));
+      }
+
+      // One of a member of a class is a function value in a variable (#2709), which the lambda calls.
+      if (this.Scope.Find(name) is { Local: var held } && this._memberFunctions.TryGetValue(held, out var declaration)) {
+        var signature = held.Type.Signature!;
+        return new Referent([new Signature(name, held.Name, signature.Parameters, [.. signature.Parameters.Select(_ => (KExpression?)null)], signature.Result, false, declaration)],
+          null, null, (_, arguments) => Call(callee, arguments));
+      }
+
       foreach (var container in this.Containers) {
         if (this.MethodsOf(container, name) is { } methods && this.ThisOf(container) is not null)
           return new Referent(methods, null, null, (_, arguments) => Call(callee, arguments));
@@ -136,7 +154,7 @@ internal sealed partial class KotlinLowerer {
     // A bound reference: its receiver evaluated now, into a variable of its own the lambda reads.
     var value = this.Value(this.Expression(reference.Receiver, null));
     if (this.ContainerOf(value.Type) is not { } type || this.MethodsOf(type, name) is null && MemberOf(type, name) is null)
-      throw Refuse(KotlinFrontend.Function, reference, $"a reference to the member '{name}' of a {value.Type} is outside the imported subset");
+      throw Refuse(KotlinFrontend.Function, reference, $"a reference to the member '{name}' of {this.An(value)} is outside the imported subset");
 
     var bound = this.NewLocal("receiver", value.Type);
     this._pending.Add(new IrDeclare(bound, value));
@@ -160,8 +178,11 @@ internal sealed partial class KotlinLowerer {
       return new IrStrConst(owner.SimpleName);
 
     var value = this.Value(this.Expression(literal.Receiver, null));
+    if (value.Type.ClassType is { } thrown && IrExceptionClass.IsException(thrown))
+      return this.ThrownName(value, thrown);
+
     if (this.ContainerOf(value.Type) is not { } container)
-      throw Refuse(KotlinFrontend.Type, literal, $"the class literal of a {value.Type} is outside the imported subset");
+      throw Refuse(KotlinFrontend.Type, literal, $"the class literal of {this.An(value)} is outside the imported subset");
 
     this.Once(value, "receiver");
     return new IrStrConst(container.SimpleName);

@@ -26,7 +26,7 @@ public static partial class CppEmitter {
           this.UseHelper(CppHelpers.ArrayAt);
           return $"{CppHelpers.ArrayAt}({CppText.Alone(this.EmitHolder(load.Array, called))}, {this.EmitIndex(load.Index)})";
         case IrFieldLoad { Target.Type.IsObject: true } load when this.LetsGo(load.Target, called):
-          return $"{this.EmitPresent(load.Target, this.EmitCallee(load.Target, called))}->{this._fieldNames[load.Field]}";
+          return this.EmitObject(load.Target, called) + this._fieldNames[load.Field];
         case IrFieldLoad { Target.Type.IsObject: false } load:
           return CppText.Member(this.EmitPlace(load.Target, called), this._fieldNames[load.Field]);
         default:

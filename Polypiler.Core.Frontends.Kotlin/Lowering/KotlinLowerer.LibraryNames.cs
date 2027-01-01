@@ -139,7 +139,19 @@ internal sealed partial class KotlinLowerer {
     { IsCollection: true } => (_collectionFunctions, ["size", "indices", "lastIndex"]),
     { Kind: IrTypeKind.Bool } => (_truthFunctions, []),
     { IsNumeric: true } => this.IsChar(new IrLocalRef(receiver)) ? (_characterFunctions, ["code", "category", "directionality"]) : (_numberFunctions, []),
+    // The classes of the JDK whose lacking members are known: those the subset has are looked up before (#4410).
+    var type when this.IsStringBuilder(type) => (_lackingTextFunctions, [.. _lackingTextProperties]),
+    var type when this.IsJavaFile(type) => (_lackingFileFunctions, [.. _lackingFileProperties]),
+    var type when this.IsJavaProperties(type) => (_lackingPropertiesFunctions, [.. _lackingPropertiesProperties]),
     _ => null
   };
+
+  /// <summary>
+  /// Whether a name the receiver of a lambda does not have may be one of the class around (#4410): only where everything Kotlin gives
+  /// the receiver is known, so that a member the subset lacks is refused and not taken for the class's. It is of a class of the
+  /// program and of a type with names of its own here; a 16-bit receiver may be a <c>Char</c> or a <c>UShort</c>, which its type does not tell.
+  /// </summary>
+  private bool KnowsMembers(IrLocal receiver)
+    => receiver.Type.Kind != IrTypeKind.U16 && (this.ContainerOf(receiver.Type) is { } container && !this._libraryClasses.Contains(container) || this.LibraryNames(receiver) is not null);
 
 }

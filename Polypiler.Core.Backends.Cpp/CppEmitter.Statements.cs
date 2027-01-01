@@ -19,6 +19,8 @@ public static partial class CppEmitter {
         this._before = new ArraySegment<IrStmt>(statements, 0, i);
         if (this.TryEmitCounted(block.Statements, i, text, indent))
           ++i;
+        else if (this.EmitSwap(block.Statements, i, text, indent) is > 0 and var length)
+          i += length - 1;
         else if (!this.TryEmitAppend(block.Statements, i, text, indent) && !this.TryEmitRemoval(block.Statements, i, text, indent))
           this.EmitStatement(block.Statements[i], text, indent);
       }
@@ -193,6 +195,9 @@ public static partial class CppEmitter {
             else
               text.Append(pad).Append("return PlyTask<").Append(this.CppType(asyncElem, inHeader: false, this._forms.ResultOf(this._currentFunction!)?.Element))
                 .Append(">::from_result(").Append(this.EmitAlone(ret.Value!)).Append(");\n");
+          } else if (ret.Value is { } copy && this.FormOf(copy) is not { IsShared: true } && this.LastUseOf(copy) is { } returned) {
+            // C++ moves a variable it returns.
+            text.Append(pad).Append("return ").Append(this.EmitRead(returned)).Append(";\n");
           } else if (ret.Value is { } val) {
             text.Append(pad).Append("return ").Append(Braced(this.TypeOf(val), this.EmitGiven(val))).Append(";\n");
           } else {
@@ -328,14 +333,26 @@ public static partial class CppEmitter {
           text.Append(casePad).Append("default:\n");
         }
         text.Append(casePad).Append("{\n");
-        this.EmitBlockStatements(section.Body, text, indent + 2);
-        text.Append(Indent(indent + 2)).Append("break;\n");
+        var body = section.Body;
+        while (body.Statements is [IrBlock only])
+          body = only;
+        this.EmitBlockStatements(body, text, indent + 2);
+        if (!Ends(body))
+          text.Append(Indent(indent + 2)).Append("break;\n");
         text.Append(casePad).Append("}\n");
       }
       if (!hasDefault)
         text.Append(casePad).Append("default:\n").Append(Indent(indent + 2)).Append("break;\n");
       text.Append(pad).Append("}\n");
     }
+
+    /// <summary>Whether a section of a <c>switch</c> ends with a statement (#4693). A loop and a <c>try</c> count as going on, whatever is in them.</summary>
+    private static bool Ends(IrStmt statement) => statement switch {
+      IrBreak or IrContinue or IrReturn or IrThrow or IrRethrow => true,
+      IrBlock block => block.Statements.Any(Ends),
+      IrIf { Else: { } otherwise } choice => Ends(choice.Then) && Ends(otherwise),
+      _ => false
+    };
 
     private void EmitTry(IrTry @try, StringBuilder text, int indent) {
       var pad = Indent(indent);

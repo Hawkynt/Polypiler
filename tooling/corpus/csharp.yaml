@@ -2786,3 +2786,70 @@ entries:
         values: { channels: ['1', '2'] }
         vectors:
           - { arguments: ['00424F4E4B01', '0', '1'], expected: 'throws', source: 'FFmpeg, libavcodec/bonk.c: a stream without its header' }
+# Whole folders (#4572): every file of the fixture goes to `polypiler translate <folder> --implicit-usings` as it
+# is, with the class of the `adapter` beside it. `states` is what each target made of the folder when the report
+# was written - passes, refused or differs -, and `corpus csharp` fails when one that passes no longer does.
+folders:
+  - id: folder.lz4
+    fixture: cwb.folder.lz4
+    type: Lz4Folder
+    adapter: |
+      public static byte[] Compress(ReadOnlySpan<byte> data) => new Lz4BuildingBlock().Compress(data);
+      public static byte[] Decompress(ReadOnlySpan<byte> data) => new Lz4BuildingBlock().Decompress(data);
+      public static byte[] CompressHigh(ReadOnlySpan<byte> data) => Lz4BlockCompressor.Compress(data, Lz4CompressionLevel.Hc);
+      public static byte[] CompressMax(ReadOnlySpan<byte> data) => Lz4BlockCompressor.Compress(data, Lz4CompressionLevel.Max);
+      public static byte[] DecompressBlock(ReadOnlySpan<byte> data, int length) => Lz4BlockDecompressor.Decompress(data, length);
+      public static byte[] CompressFrame(ReadOnlySpan<byte> data) => new Lz4FrameBuildingBlock().Compress(data);
+      public static byte[] DecompressFrame(ReadOnlySpan<byte> data) => new Lz4FrameBuildingBlock().Decompress(data);
+    methods:
+      - { name: Compress, vectors: [] }
+      - { name: Decompress, throws: true, decodes: Lz4Folder.Compress, vectors: [] }
+      - name: CompressHigh
+        vectors:
+          - { arguments: ['616263'], expected: '30616263', source: 'LZ4, lz4_Block_format.md: a last sequence of three literals' }
+      - { name: CompressMax, vectors: [] }
+      - name: DecompressBlock
+        throws: true
+        decodes: Lz4Folder.CompressHigh
+        vectors:
+          - { arguments: ['3561626303005068656C6C6F', '17'], expected: '61626361626361626361626368656C6C6F', source: 'LZ4, lz4_Block_format.md: three literals, a match of nine bytes at offset 3, five last literals; liblz4 gives the same' }
+      - { name: CompressFrame, vectors: [] }
+      - { name: DecompressFrame, throws: true, decodes: Lz4Folder.CompressFrame, vectors: [] }
+    states: { csharp: passes, rust: refused, python: passes, perl: differs, go: passes, cpp: passes, jvm: passes, javascript: passes }
+  - id: folder.snappy
+    fixture: cwb.folder.snappy
+    type: SnappyFolder
+    adapter: |
+      public static byte[] Compress(ReadOnlySpan<byte> data) => new SnappyBuildingBlock().Compress(data);
+      public static byte[] Decompress(ReadOnlySpan<byte> data) => new SnappyBuildingBlock().Decompress(data);
+    methods:
+      - name: Compress
+        vectors:
+          - { arguments: ['616263'], expected: '0308616263', source: 'Snappy, format_description.txt: the length 3, a literal of three bytes' }
+      - name: Decompress
+        throws: true
+        decodes: SnappyFolder.Compress
+        vectors:
+          - { arguments: ['0C086162631503'], expected: '616263616263616263616263', source: 'Snappy, format_description.txt: three literals and a copy of nine bytes from three before' }
+          - { arguments: ['03086162'], expected: 'throws', source: 'Snappy, format_description.txt: a literal without its last byte' }
+    states: { csharp: passes, rust: refused, python: passes, perl: refused, go: passes, cpp: passes, jvm: passes, javascript: passes }
+  - id: folder.lzrle
+    fixture: cwb.folder.lzrle
+    type: LzrleFolder
+    adapter: |
+      public static byte[] Compress(ReadOnlySpan<byte> data) => new LzrleBuildingBlock().Compress(data);
+      public static byte[] Decompress(ReadOnlySpan<byte> data) => new LzrleBuildingBlock().Decompress(data);
+    methods:
+      - { name: Compress, vectors: [] }
+      - { name: Decompress, throws: true, decodes: LzrleFolder.Compress, vectors: [] }
+    states: { csharp: passes, rust: refused, python: differs, perl: refused, go: passes, cpp: passes, jvm: passes, javascript: passes }
+  - id: folder.lzss
+    fixture: cwb.folder.lzss
+    type: LzssFolder
+    adapter: |
+      public static byte[] Compress(ReadOnlySpan<byte> data) => new LzssBuildingBlock().Compress(data);
+      public static byte[] Decompress(ReadOnlySpan<byte> data) => new LzssBuildingBlock().Decompress(data);
+    methods:
+      - { name: Compress, vectors: [] }
+      - { name: Decompress, throws: true, decodes: LzssFolder.Compress, vectors: [] }
+    states: { csharp: passes, rust: refused, python: passes, perl: differs, go: passes, cpp: passes, jvm: passes, javascript: passes }

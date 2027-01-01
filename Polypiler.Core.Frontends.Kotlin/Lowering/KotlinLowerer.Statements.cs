@@ -102,7 +102,7 @@ internal sealed partial class KotlinLowerer {
     }
 
     if (this.ContainerOf(value.Type) is not { } container)
-      throw Refuse(KotlinFrontend.Type, destructuring, $"the destructuring of a {value.Type} is outside the imported subset");
+      throw Refuse(KotlinFrontend.Type, destructuring, $"the destructuring of {this.An(value)} is outside the imported subset");
 
     var whole = this.Once(value, "destructured");
     for (var index = 0; index < destructuring.Names.Count; ++index) {
@@ -186,6 +186,7 @@ internal sealed partial class KotlinLowerer {
 
     var value = this.Expression(variable.Initializer, declared);
     var local = this.NewLocal(variable.Name, declared ?? value.Type);
+    this.RememberRegexLocal(local, value, variable.Mutable);
     value = this.Coerce(value, local.Type, variable.Initializer);
     this.Flush(into);
     into.Add(new IrDeclare(local, value));
@@ -511,7 +512,7 @@ internal sealed partial class KotlinLowerer {
   /// <summary>A condition, which must be a truth value.</summary>
   private IrExpr Condition(KExpression condition) {
     var lowered = this.Value(this.Expression(condition, IrType.Bool));
-    return lowered.Type == IrType.Bool ? lowered : throw Refuse(KotlinFrontend.Control, condition, $"a condition of the type {lowered.Type}, where Kotlin takes a Boolean");
+    return lowered.Type == IrType.Bool ? lowered : throw Refuse(KotlinFrontend.Control, condition, $"a condition of the type {this.Spelled(lowered)}, where Kotlin takes a Boolean");
   }
 
   #region Assignments
@@ -551,7 +552,7 @@ internal sealed partial class KotlinLowerer {
           return;
 
         if (index.Rest.Count > 0)
-          throw Refuse(KotlinFrontend.Memory, index, $"{index.Rest.Count + 1} indices of a {array.Type}, which takes one");
+          throw Refuse(KotlinFrontend.Memory, index, $"{index.Rest.Count + 1} indices of {this.An(array)}, which takes one");
 
         if (array.Type.IsCollection) {
           this.CollectionStore(assignment, index, array, op, into);
@@ -562,7 +563,7 @@ internal sealed partial class KotlinLowerer {
           throw Refuse(KotlinFrontend.Memory, index, "a string cannot be changed: Kotlin's String has no set operator");
 
         if (!array.Type.IsArray)
-          throw Refuse(KotlinFrontend.Memory, index, $"the indexed assignment of a {array.Type}");
+          throw Refuse(KotlinFrontend.Memory, index, $"the indexed assignment of {this.An(array)}");
 
         var element = array.Type.Element!;
         var position = this.Coerce(this.Expression(index.Index, IrType.I32), IrType.I32, index.Index);
@@ -619,7 +620,7 @@ internal sealed partial class KotlinLowerer {
 
     var combined = (current.Type.IsObject ? this.OperatorBinary(current, op, value, at) : null) ?? this.Operator(current, op, this.Expression(value, type), at);
     if (combined.Type != type)
-      throw Refuse(KotlinFrontend.Scalar, at, $"'{op}=' gives a {combined.Type}, which the {type} it assigns cannot hold without a conversion");
+      throw Refuse(KotlinFrontend.Scalar, at, $"'{op}=' gives {this.An(combined)}, which the {this.Spelled(type)} it assigns cannot hold without a conversion");
 
     return combined;
   }

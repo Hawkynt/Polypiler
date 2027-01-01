@@ -293,17 +293,22 @@ The interpreter tests the clauses in a .NET exception filter, which gives the CL
   `InvalidOperationException`. Any other library exception class - `IOException`,
   the base class of `EndOfStreamException` in .NET, and the others derived from it among them, since a host operation throws `IoError` -
   and any other member of an exception are refused by name (`PLY1002`).
-- **JavaScript:** `try`, `catch (e)`, `catch`, `finally`, `throw`, classes that `extend Error` with
+- **JavaScript:** `try`, `catch (e)`, `catch`, `finally`, `throw`, classes that `extend Error`, `RangeError` or `TypeError` with
   `super(m)` and `super(m, { cause })`, such a class without a constructor down to `Error`, whose implicit
   `constructor(...args) { super(...args); }` hands `new E()`, `new E(m)` and `new E(m, { cause })` on as
   `super` would, through every class between (#3677), `new Error(m)`, `new Error(m, { cause })`, `new RangeError(…)` and `new TypeError(…)`
   of the same arguments, each the library exception its class stands for (#2499), `e.message`,
   `e.cause`, the name of an error (#3703) - `e.name`, `String(e)`, `e.toString()`, a template hole and
   `'…' + e` give node's `name: message`, the name alone for an empty message and the message alone for an
-  empty name; `this.name = '…'` and `e.name = '…'` are a field of the topmost class over `Error`, which starts
-  as `Error`, where the file may see the name (a read of it, the text of a caught error, or a throw no `try`
-  catches when the name is not the class's own), and are dropped elsewhere; a class without a store reads
-  `Error`; a class with the field has its text as its own (`IrClassType.Text`), which C# writes as `ToString`,
+  empty name; `this.name = '…'` and `e.name = '…'` are a field of the topmost class over the native one, which starts
+  as that one's name, where the file may see the name (a read of it, the text of a caught error, or a throw no `try`
+  catches when the name is not the class's own), and are dropped elsewhere; an error no store names has the name of node's
+  class (#4717): the native class its own one extends, or for a caught error a type test of the classes that stand for one,
+  `RangeError` for `ArithmeticException`, `IndexOutOfRangeException` and `ArgumentOutOfRangeException`, `TypeError` for
+  `NullReferenceException`, `InvalidOperationException` (an absent value read) and `InvalidCastException`, `SyntaxError` for
+  `FormatException` (`BigInt('q')`), `Error` for every other, with only the tests of classes the module can throw; the name is
+  refused (`PLY1102`) in a file that may throw an error of node's the IR has no class for, the `ReferenceError` of a global nothing
+  defines or the `QuotaExceededError` of `crypto.getRandomValues`; a class with the field has its text as its own (`IrClassType.Text`), which C# writes as `ToString`,
   the text .NET prints for an unhandled exception, and the JVM backend as `toString()`, which `java` prints for one (#4396); Rust (#3764), Perl (#3765) and Python (#3766) print their
   own uncaught text as before; `console.log(e)` stays refused, as node writes the stack -, and `instanceof` a class of the file, `Error` (every exception), `RangeError` (the
   arithmetic family: besides one the source throws, only a `BigInt` division by zero and an invalid
@@ -427,6 +432,8 @@ The classes of `std` are fewer than those of the IR and derive from each other i
 is thrown for three library classes and `std::logic_error` is above most others (#4139). A library class a clause, a test
 or a cast asks for is therefore a class of the module, `class KeyNotFoundException : public std::out_of_range`, which the
 operations throw as well; the caller of the module still catches the class of `std`. A module that asks for none has none.
+A number read or written outside of a view is then an `ArgumentOutOfRangeException`, by `ply_load_view` and `ply_store_view`, and an
+element outside of it an `IndexOutOfRangeException` (#4694).
 `OverflowException`, `DivideByZeroException` and `InvalidCastException` have a class of `std` each and keep it.
 
 | IR | C++ |
@@ -630,8 +637,10 @@ deepest first, so the first clause whose JVM class matches runs:
 
 | Kotlin catches | IR classes selected |
 | --- | --- |
-| `Throwable`, `Exception` | every class |
-| `RuntimeException` | every class but `IoError` (#2720) |
+| `Throwable` | every class |
+| `Exception` | every class but the two errors of an initializer (#3968) |
+| `RuntimeException` | every class but those and `IoError` (#2720) |
+| `Error`, `LinkageError`, `ExceptionInInitializerError`, `NoClassDefFoundError` | the errors of an initializer, where an object of the program may raise them; refused elsewhere (#3968) |
 | `IOException` | `IoError` (#2720) |
 | `FileNotFoundException` | `IoError` of the kind `NotFound`, `IsADirectory` or `PermissionDenied`, the kinds `FileInputStream`, `FileOutputStream` and `File.readText` throw it for (#2720, #2745) |
 | `ArithmeticException` | `ArithmeticException` (a division by zero, an overflow) |
@@ -643,6 +652,18 @@ deepest first, so the first clause whose JVM class matches runs:
 | `NullPointerException` | `NullReferenceException` |
 | `ClassCastException` | `InvalidCastException` |
 | `NoSuchElementException` | `KeyNotFoundException` |
+
+An exception that leaves the initializer of an object or a companion (#3968) is the `cause` of an
+`ExceptionInInitializerError`, and every later use of the object throws a `NoClassDefFoundError` with the JVM's message
+(`Could not initialize class p.q.Outer$C`). Both are classes of the module, which has them where an initializer may throw
+and the program has a `catch` or a `runCatching`; in a program without either the exception keeps its class. Three things
+differ from the JVM: the `NoClassDefFoundError` has no `cause`, where the JVM's names the first exception and its thread,
+that of a class whose superclass failed names the superclass, and an array property is made where the module is loaded, so
+an element that throws does so there. An exception in an initializer of the file is not wrapped.
+
+`e.cause` is the IR exception's inner exception. `e::class.simpleName` is the JVM's name of the class the exception has.
+An index outside, an `IoError` and a plain `Exception` stand for several classes of the JVM each: their name throws an
+`UnsupportedOperationException` that says so.
 
 `java.nio.ByteBuffer` (#2726) throws `ArgumentException` with the JDK's message for a capacity, a
 position or a limit outside, `IndexOutOfRangeException` for an index or a range outside, and the IR's

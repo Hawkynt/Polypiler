@@ -59,6 +59,8 @@ public static partial class CppEmitter {
         return this.VariantCode();
 
       var code = helper == CppHelpers.ArrayAt && this._hasWideIndex ? CppHelpers.WideArrayAt : CppHelpers.Get(helper, this._isWide).Code;
+      if (helper is CppHelpers.LoadEndian or CppHelpers.LoadView && this._hasWideIndex)
+        code = code.Replace("std::int32_t offset", "std::int64_t offset", StringComparison.Ordinal);
       if (this._libraryNames.Count == 0)
         return code;
       if (helper == CppHelpers.ListTake)
@@ -70,9 +72,14 @@ public static partial class CppEmitter {
     private string LibraryThrown(IrClassType type, string message) => $"throw {this._libraryNames.GetValueOrDefault(type) ?? StdException(type)}(\"{message}\")";
 
     /// <summary>The access to an element of a list: one outside of it is another exception than one outside of an array, which counts only where a module asks.</summary>
-    private string ListElement => this._libraryNames.ContainsKey(IrExceptionClass.ArgumentOutOfRangeException) || this._libraryNames.ContainsKey(IrExceptionClass.IndexOutOfRangeException)
-      ? CppHelpers.ListItem
-      : CppHelpers.ArrayAt;
+    private string ListElement => this.TellsRangesApart ? CppHelpers.ListItem : CppHelpers.ArrayAt;
+
+    /// <summary>Whether the module asks for one of the two exceptions that are both <c>std::out_of_range</c>.</summary>
+    private bool TellsRangesApart => this._libraryNames.ContainsKey(IrExceptionClass.ArgumentOutOfRangeException) || this._libraryNames.ContainsKey(IrExceptionClass.IndexOutOfRangeException);
+
+    /// <summary>The helper of an access to a number in bytes: one outside of a view is another exception than one outside of an array, which counts only where a module asks.</summary>
+    private string EndianAccess(IrIntrinsic access, string ofBytes, string ofView)
+      => this.Helper(IrViews.IsEndianOnView(access) && this.TellsRangesApart ? [ofBytes, ofView] : [ofBytes]);
 
     /// <summary>
     /// The class a reference to an exception has. The library classes below <c>ArithmeticException</c> and <c>ArgumentException</c>

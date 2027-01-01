@@ -9,7 +9,19 @@ namespace Polypiler.Core.Frontends.Kotlin.Lowering;
 internal sealed partial class KotlinLowerer {
 
   /// <summary>A variable in scope: its local, and whether it is a <c>var</c>.</summary>
-  private sealed record Variable(IrLocal Local, bool Mutable);
+  private sealed record Variable(IrLocal Local, bool Mutable) {
+
+    /// <summary>Whether the name is not this variable's where the code being lowered stands, or <see langword="null"/> for a variable that is always seen.</summary>
+    public Func<bool>? Hidden { get; init; }
+
+  }
+
+  /// <summary>
+  /// The variable of a parameter of a constructor. One that is a property as well, <c>class C(val x: Int)</c>, is the property to a
+  /// lambda with a receiver in an initializer: the receiver's member of the name comes before it (#4410); a plain one comes before the receiver.
+  /// </summary>
+  private Variable ConstructorVariable(IrLocal local, KClassParameter? parameter)
+    => new(local, false) { Hidden = parameter?.Binding is null ? null : () => this._extending || this._builders.Count > 0 };
 
   /// <summary>A scope of names: a block, a function's parameters.</summary>
   private sealed class Names(Names? outer) {
@@ -20,7 +32,7 @@ internal sealed partial class KotlinLowerer {
 
     public void Add(string name, Variable variable) => this._variables[name] = variable;
 
-    public Variable? Find(string name) => this._variables.TryGetValue(name, out var variable) ? variable : this.Outer?.Find(name);
+    public Variable? Find(string name) => this._variables.TryGetValue(name, out var variable) && variable.Hidden?.Invoke() != true ? variable : this.Outer?.Find(name);
 
     private readonly Dictionary<string, LocalFunction> _functions = new(StringComparer.Ordinal);
 
@@ -104,7 +116,8 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>Runs a step for what it finds out alone: every local, statement and helper it made is forgotten.</summary>
   private T Probe<T>(Func<T> step) {
-    var (locals, names, pending, helpers, flags, lowered) = (this._locals.Count, this._localNames.ToList(), this._pending.Count, this._helpers.Keys.ToList(), this._flags.Count, this._lowered.Count);
+    // The statements pending are kept as they were, not by their count: a step that sets them aside and is refused before it puts them back leaves fewer.
+    var (locals, names, pending, helpers, flags, lowered) = (this._locals.Count, this._localNames.ToList(), this._pending.ToList(), this._helpers.Keys.ToList(), this._flags.Count, this._lowered.Count);
     ++this._probing;
     try {
       return step();
@@ -114,7 +127,8 @@ internal sealed partial class KotlinLowerer {
       this._flags.RemoveRange(flags, this._flags.Count - flags);
       this._localNames.Clear();
       this._localNames.UnionWith(names);
-      this._pending.RemoveRange(pending, this._pending.Count - pending);
+      this._pending.Clear();
+      this._pending.AddRange(pending);
       // A function the probe lowered - a local function of the lambda, cached and not lowered again - stays in the
       // module, and so do the helpers it may call (#3800).
       if (this._lowered.Count == lowered)

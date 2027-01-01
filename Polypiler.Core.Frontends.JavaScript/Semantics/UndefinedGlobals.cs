@@ -116,10 +116,16 @@ internal sealed class UndefinedGlobals : AstRewriter {
   }
 
   /// <summary>The <c>var</c> names a statement declares at its own level, as declarations without a value.</summary>
-  private static IEnumerable<Statement> Vars(Statement statement) {
+  internal static IEnumerable<Statement> Vars(Statement statement) {
     if (statement is VariableDeclaration { Kind: VariableDeclarationKind.Var } declaration && declaration.Declarations.All(declarator => declarator.Id is Identifier))
       yield return declaration.UpdateWith(NodeList.From(declaration.Declarations.Select(declarator => declarator.UpdateWith(declarator.Id, null))));
   }
+
+  /// <summary>
+  /// Whether an error is the one <see cref="Throw"/> makes, which node throws as a <c>ReferenceError</c> (#4717): its class name
+  /// stands where the whole expression does, as no <c>new</c> of a source has it.
+  /// </summary>
+  internal static bool IsThrown(NewExpression error) => error.Callee is Identifier { Name: "Error" } callee && callee.Range.Equals(error.Range);
 
   /// <summary><c>throw new Error('G is not defined')</c> at the place of a statement.</summary>
   private static ThrowStatement Throw(string name, Node at) {

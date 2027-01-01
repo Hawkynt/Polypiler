@@ -156,15 +156,15 @@ public sealed class JavaScriptVariantMemberTests {
     }
   }
 
-  /// <summary>Error path: an Array a callee stores a Number into, whose caller gave it strings, is its caller's, so it is refused by name as before.</summary>
+  /// <summary>An Array a callee stores a Number into, whose caller gave it strings, is its caller's, which reads the Number node reads (#4159).</summary>
   [Test]
-  public void AnArrayParameterOfBothKinds_IsRefusedByName() {
+  public void AnArrayParameterOfBothKinds_IsItsCallersArray() {
     var result = JavaScriptFrontend.Import("l.mjs", """
       function clear(x) { for (let i = 0; i < x.length; ++i) x[i] = 0; }
       export function g() { const w = ['ABC', 'DEF']; clear(w); return String(w[0]); }
       """);
-    Assert.That(result.Module, Is.Null);
-    Assert.That(result.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Message)), Has.Some.EqualTo((JavaScriptFrontend.MixedKinds, "the elements of 'x' hold both string and number")));
+    Assert.That(result.Diagnostics, Is.Empty, () => string.Join("\n", result.Diagnostics));
+    Assert.That(IrInterpreter.Call(result.Module!, "g", []), Is.EqualTo("0"));
   }
 
   /// <summary>The fixture and a row of each class, translated by the command to C#, compiled and called, give what node gives; and to JavaScript, a script the profile takes.</summary>

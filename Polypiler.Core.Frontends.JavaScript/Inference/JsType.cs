@@ -461,6 +461,11 @@ internal sealed record JsType {
   /// <summary>The same array as one that changes its length.</summary>
   public JsType Grown => ListOf(this.Element!) with { MayBeNull = this.MayBeNull, MayBeUndefined = this.MayBeUndefined };
 
+  /// <summary>The same array holding elements of another type (#4156).</summary>
+  /// <param name="element">The type of every element.</param>
+  /// <returns>The array type.</returns>
+  public JsType Holding(JsType element) => this with { Element = element };
+
   /// <summary>The same array as a list whose elements may be holes (#3952).</summary>
   public JsType WithHoles => ListOf(Holed(this.Element!)) with { MayBeNull = this.MayBeNull, MayBeUndefined = this.MayBeUndefined };
 
