@@ -1,0 +1,7 @@
+AsmListing
+  AsmLine(At: 1:1, Statement: AsmBits(At: 1:1, Bits: 32))
+  AsmLine(At: 2:1, Label: "Start", Statement: AsmInstruction(At: 2:9, Mnemonic: "mov", Operands: [AsmRegisterOperand(At: 2:13, Name: "eax", Width: 32), AsmMemory(At: 2:18, Base: "ebx", Index: "ecx", Relative: false, Scale: 2, Size: "dword")]))
+  AsmLine(At: 3:9, Statement: AsmInstruction(At: 3:9, Mnemonic: "movzx", Operands: [AsmRegisterOperand(At: 3:15, Name: "ecx", Width: 32), AsmMemory(At: 3:20, Base: "esi", Relative: false, Scale: 1, Size: "word")]))
+  AsmLine(At: 4:1, Label: "start", Statement: AsmInstruction(At: 4:9, Mnemonic: "mov", Operands: [AsmRegisterOperand(At: 4:13, Name: "al", Width: 8), AsmMemory(At: 4:17, Base: "edi", Relative: false, Scale: 1, Size: "byte")]))
+  AsmLine(At: 5:9, Statement: AsmInstruction(At: 5:9, Mnemonic: "jmp", Operands: [AsmImmediate(At: 5:13, Value: AsmSymbolReference(At: 5:13, Name: "Start"))]))
+  AsmLine(At: 6:9, Statement: AsmInstruction(At: 6:9, Mnemonic: "jmp", Operands: [AsmImmediate(At: 6:13, Value: AsmSymbolReference(At: 6:13, Name: "start"))]))

@@ -87,7 +87,7 @@ public static partial class IrInterpreter {
     machine.Limit(session.Options.MaxSteps);
     try {
       foreach (var global in module.Globals)
-        globals[global] = Initial(machine, global);
+        globals[global] = Initial(program, machine, global);
 
       if (module.Initializer is { } start)
         machine.Invoke(program.Functions[start], []);
@@ -102,12 +102,6 @@ public static partial class IrInterpreter {
       return session.Result(Outcome.Aborted, machine.StepsLeft) with { Diagnostics = [abort.Diagnostic], At = abort.At };
     }
   }
-
-  /// <summary>The value a global starts with, as an instance of the module gives it.</summary>
-  private static object Initial(Machine machine, IrGlobal global)
-    => global.Initializer is { } initializer ? machine.Initial(initializer)
-      : global.Type.IsObject || global.Type.IsCollection ? NullReference.Value
-      : Constant(global.Type, 0);
 
   /// <summary>A value that crosses as an <see cref="IrValue"/> as the interpreter carries it.</summary>
   internal static object Carried(IrValue value) => value.Type.Kind switch {

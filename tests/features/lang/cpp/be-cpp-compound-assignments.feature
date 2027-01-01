@@ -6,7 +6,7 @@ Feature: C++ writes an operation of a place on itself as a compound assignment
     Given the compounding module "export function f(n) { let a = (n | 0) >>> 0; const s = [a, 2]; s[1] = (s[1] + 7) >>> 0; a = (a ^ s[1]) >>> 0; return a | 0; }"
     When the compounding module is translated to C++ with "--profile <profile>"
     Then the compounding C++ contains "a ^= "
-    And the compounding C++ contains "ply_at(s, 1) += 7u;"
+    And the compounding C++ contains "s[1] += 7u;"
     And "f" of the compounding C++ gives 9 for 0 and -10 for -1
 
     Examples:

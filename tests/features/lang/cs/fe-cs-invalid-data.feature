@@ -34,7 +34,7 @@ Feature: InvalidDataException in C# sources
     And the file "out/Snippet.cs" contains "Caveats of the import: cs-exception-class."
 
   Scenario: An exception class a host operation may throw is refused
-    Given the file "Snippet.cs" with content "public static class Snippet { public static void F() { throw new System.IO.EndOfStreamException(); } }"
+    Given the file "Snippet.cs" with content "public static class Snippet { public static void F() { throw new System.IO.FileNotFoundException(); } }"
     When I run "polypiler translate Snippet.cs --from csharp --to python --output out"
     Then the exit code is 3
-    And stderr contains "the library exception class EndOfStreamException"
+    And stderr contains "the library exception class FileNotFoundException"

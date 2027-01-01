@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
 
 namespace Polypiler.Tooling.Corpus;
 
@@ -31,6 +32,33 @@ public class GitProcess(string executable, TimeSpan timeout) {
   /// <summary>How long one git command may run by default; a shallow fetch of a large repository takes minutes.</summary>
   public static readonly TimeSpan DefaultTimeout = TimeSpan.FromMinutes(10);
 
+  /// <summary>How often a commit is asked for before a passing network failure counts.</summary>
+  public const int FetchAttempts = 3;
+
+  /// <summary>
+  /// Ends a transfer in which nothing arrived for a minute, so that a dead connection fails while there
+  /// is time for another attempt. A server that prepares a large pack still sends keep-alives.
+  /// </summary>
+  private static readonly string[] _stallLimit = ["-c", "http.lowSpeedLimit=1", "-c", "http.lowSpeedTime=60"];
+
+  /// <summary>What git prints when the network or the server failed, not the request.</summary>
+  private static readonly string[] _passingFailures = [
+    "Could not resolve host",
+    "Failed to connect",
+    "Couldn't connect",
+    "Connection reset",
+    "Connection timed out",
+    "Operation timed out",
+    "Operation too slow",
+    "Recv failure",
+    "early EOF",
+    "RPC failed",
+    "hung up unexpectedly",
+    "unexpected disconnect",
+    "returned error: 429",
+    "returned error: 5"
+  ];
+
   /// <summary>Git as found on <c>PATH</c>.</summary>
   public GitProcess()
     : this("git", DefaultTimeout) { }
@@ -40,7 +68,7 @@ public class GitProcess(string executable, TimeSpan timeout) {
 
   /// <summary>Runs git with arguments, in a directory when one is given (<c>git -C &lt;directory&gt;</c>).</summary>
   /// <exception cref="CorpusException">Git cannot be started (<c>PLY0021</c>).</exception>
-  public GitResult Run(string? directory, params string[] arguments) {
+  public virtual GitResult Run(string? directory, params string[] arguments) {
     var info = new ProcessStartInfo(executable) {
       RedirectStandardInput = true,
       RedirectStandardOutput = true,
@@ -87,7 +115,13 @@ public class GitProcess(string executable, TimeSpan timeout) {
   /// <summary>Whether a directory's repository holds a commit.</summary>
   public bool HasCommit(string directory, string commit) => this.Run(directory, "cat-file", "-e", commit + "^{commit}").Succeeded;
 
-  /// <summary>Fetches one commit, shallowly, into a repository it creates when the directory has none.</summary>
+  /// <summary>Waits before another attempt.</summary>
+  protected virtual void Pause(TimeSpan time) => Thread.Sleep(time);
+
+  /// <summary>
+  /// Fetches one commit, shallowly, into a repository it creates when the directory has none. A passing
+  /// network failure is tried again, up to <see cref="FetchAttempts"/> times in all.
+  /// </summary>
   /// <returns>The failing result, or <see langword="null"/> when the commit was fetched.</returns>
   public GitResult? Fetch(string directory, string url, string commit) {
     if (!Directory.Exists(Path.Combine(directory, ".git"))) {
@@ -96,8 +130,15 @@ public class GitProcess(string executable, TimeSpan timeout) {
         return init;
     }
 
-    var fetch = this.Run(directory, "fetch", "--quiet", "--no-tags", "--depth", "1", url, commit);
-    return fetch.Succeeded ? null : fetch;
+    for (var attempt = 1; ; ++attempt) {
+      var fetch = this.Run(directory, [.. _stallLimit, "fetch", "--quiet", "--no-tags", "--depth", "1", url, commit]);
+      if (fetch.Succeeded)
+        return null;
+      if (attempt == FetchAttempts || !_passingFailures.Any(text => fetch.Error.Contains(text, StringComparison.OrdinalIgnoreCase)))
+        return fetch;
+
+      this.Pause(TimeSpan.FromSeconds(5 * attempt));
+    }
   }
 
   /// <summary>The bytes of a file at a commit, exactly as committed.</summary>

@@ -33,6 +33,10 @@ public static partial class GoEmitter {
     private GoExpr ArrayCopy(IrIntrinsic copy) {
       var operands = this.Operands(copy.Arguments);
       static bool IsLiteral(IrExpr bound) => bound is IrConst { Value: >= 0 };
+      // The length stands in both ranges and is taken first: where that can be told, each operand is taken in its turn (#4515).
+      if (Enumerable.Range(1, 4).Any(later => Enumerable.Range(0, later).Any(index => this.IsOrdered(copy.Arguments[index], copy.Arguments[later]))))
+        operands = [.. operands.Select((operand, index) => this.Settled(operand, copy.Arguments[index].Type))];
+
       int[] bounds = [1, 3, 4];
       var isMixed = bounds.Select(index => copy.Arguments[index]).Where(bound => !IsLiteral(bound)).Select(bound => bound.Type).Distinct().Count() > 1;
 

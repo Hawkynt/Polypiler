@@ -88,6 +88,22 @@ public sealed class CppViewCallTests {
   [TestCase("static Span<byte> Skip(Span<byte> x) => x.Slice(1); public static int F(int n) { var a = Make(n + 1); var b = new Box(); var p = Skip(a); b.Renew(n); return Sum(p); }", TestName = "a view of what the function gave")]
   public void AReturnedViewOfWhatStays_IsWritten(string members) => Assert.That(Refusals(members), Is.Empty);
 
+  /// <summary>A new array given to a function that writes it and returns a view of it lasts as long as the expression that reads the view (#4695).</summary>
+  [TestCase("static Span<byte> Of(byte[] a) => a; public static int F(int n) => Sum(Of(Make(n)));", "of(ply_kept(make(n)))", TestName = "of a function")]
+  [TestCase("static Span<byte> Of(byte[] a) => a; public static int F(int n) => Of(Make(n))[n - 1];", "of(ply_kept(make(n)))", TestName = "an element of it")]
+  [TestCase("static Span<byte> Of(byte[] a) => a; public static int F(int n) => Sum(Of(new byte[] { (byte)n, 2 }));", "of(ply_kept(std::array<std::uint8_t, 2>{", TestName = "of an array with its elements")]
+  [TestCase("static ReadOnlySpan<byte> Of(byte[] a) { a[0] = 3; return a; } public static int F(int n) => Sum(Of(Make(n)));", "of(ply_kept(make(n)))", TestName = "a view that is only read")]
+  [TestCase("static Span<byte> Of(byte[] a, int n) => a.AsSpan(n); public static int F(int n) => Sum(Of(Of(Make(n), 1).ToArray(), 1));", "of(ply_kept(make(n)), 1)", TestName = "in the argument of another one")]
+  [TestCase("sealed class Tool { public Span<byte> Of(byte[] a) { a[0] = 3; return a; } } public static int F(int n) { var t = new Tool(); return Sum(t.Of(Make(n))); }", "t->of(ply_kept(make(n)))", TestName = "of a method of an object")]
+  public void ANewArrayACallReturnsAViewOf_LastsAsLongAsTheExpression(string members, string written)
+    => Assert.That(Emitted(members), Does.Contain(written).And.Not.Contain("ply_arg"));
+
+  [TestCase("static int First(byte[] a) { a[0] = 3; return a[0]; } public static int F(int n) => First(Make(n));", "auto ply_arg1 = make(n);", TestName = "a number returned")]
+  [TestCase("static Span<byte> Of(byte[] a) => a; public static int F(int n) { var a = Make(n); return Sum(Of(a)); }", "of(a)", TestName = "a variable")]
+  [TestCase("static ReadOnlySpan<byte> Of(byte[] a) => a; public static int F(int n) => Sum(Of(Make(n)));", "of(make(n))", TestName = "a parameter that is only read")]
+  public void AnArgumentNoViewIsReturnedOf_IsWrittenAsBefore(string members, string written)
+    => Assert.That(Emitted(members), Does.Contain(written).And.Not.Contain("ply_kept"));
+
   private static string[] FieldsWritten(IrModule module, string function)
     => [.. new CppCalledWrites(module).Of(module.Functions.Single(candidate => candidate.Name.EndsWith(function, StringComparison.Ordinal)).Body.Statements).Fields.Select(field => field.Name).Order(StringComparer.Ordinal)];
 
@@ -181,6 +197,24 @@ public sealed class CppViewCallTests {
       public static int Stepped(int n) { var b = new Box(); var steps = Steps(b, n); Span<byte> p = b.Buf; var s = 0; foreach (var x in steps) s = s * 3 + x; p[0]++; return s + Sum(p) + Sum(b.Buf); }
       public static int Later(int n) { var b = new Box(); return Three(n, b.Buf, Renewed(b, n)) + Sum(b.Buf); }
       public static int InClosure(int n) { Func<int, int> f = k => { var b = new Box(); return b.Self(b.Buf, k) + k; }; return f(n) + f(n + 1); }
+      private static Span<byte> Mark(byte[] a) { a[0] = 7; return a; }
+      private static ReadOnlySpan<byte> MarkRead(byte[] a) { a[0] = 6; return a; }
+      private static Span<byte> Pick(byte[] a, byte[] b, int n) { a[1] = 3; b[1] = 4; return n % 2 == 0 ? a.AsSpan() : b.AsSpan(1); }
+      private static Span<byte> Again(byte[] a, int n) { a[n] = (byte)n; return n == 0 ? a.AsSpan(1) : Again(a, n - 1); }
+      private static int Two(ReadOnlySpan<byte> x, int k, ReadOnlySpan<byte> y) { var s = k; for (var i = 0; i < x.Length; ++i) s = s * 3 + x[i] - y[i]; return s; }
+      private static int Put(Span<byte> x) { x[1]++; return x[1] + x[0]; }
+      public static int NewRead(int n) => Sum(MarkRead(Make(n))) + Mark(Make(n))[n - 1];
+      public static int NewPicked(int n) => Sum(Pick(Make(n), Make(n + 1), n)) * 5 + Made;
+      public static int NewAgain(int n) => Sum(Again(Make(n), n - 1));
+      public static int NewTwice(int n) => Two(Mark(Make(n)), Made, Mark(Make(n + 2)));
+      public static int NewWritten(int n) => Put(Mark(Make(n + 1)).Slice(n % 2));
+      public static int NewElements(int n) => Sum(Mark(new byte[] { 1, (byte)n, 3 }));
+      public static int NewChosen(int n) => n % 2 == 0 ? Sum(Mark(Make(n))) : n + Sum(MarkRead(Make(n + 1)));
+      public static int NewStepped(int n) { var s = 0; for (var i = 1; i < 4; ++i) s += Sum(Mark(Make(n + i))) + i; return s; }
+      public static int NewTested(int n) { var s = 2; while (Sum(Mark(Make(s))) % 5 != n % 5) ++s; return s; }
+      public static int NewInClosure(int n) { Func<int, int> f = k => Sum(Mark(Make(k))) + n; return f(n) + f(n + 1); }
+      public static int NewCopied(int n) { var a = Mark(Make(n)).ToArray(); a[1]++; return Sum(a); }
+      public static int NewMissed(int n) { try { return Mark(Make(n))[n]; } catch (IndexOutOfRangeException) { return -n; } }
       public static int Seen(int n) { var b = new Box(); b.Renew(n); var p = b.Tail(1); p[0] = 9; return Sum(b.Buf); }
     }
     """;
@@ -204,6 +238,18 @@ public sealed class CppViewCallTests {
     Stepped: 108 157 894 31281 11558978
     Later: 191 237 968 31346 11559028
     InClosure: 204 438 4002 144456 51018450
+    NewRead: 27 82 795 24612 7307327
+    NewPicked: 62 347 3712 130267 35207892
+    NewAgain: 1 5 58 1636 398574
+    NewTwice: 6 15 123 3282 797163
+    NewWritten: 13 14 18 19 34
+    NewElements: 72 75 81 90 105
+    NewChosen: 25 248 2489 26782 22719101
+    NewStepped: 1200 3789 37344 1136667 328031916
+    NewTested: 8 3 2 3 3
+    NewInClosure: 117 375 3723 113721 32949339
+    NewCopied: 26 87 892 27511 8015888
+    NewMissed: -2 -3 -5 -8 -13
     Seen: 18 69 838 30427 10495946
     """;
 

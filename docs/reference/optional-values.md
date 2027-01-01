@@ -53,7 +53,7 @@ Related: [repository README](../../README.md) · [classes](classes.md) · [value
 | Node | Meaning | Verifier |
 | --- | --- | --- |
 | `IrNone(T)` | no value, one of the missing values of `T` | `T` is optional and holds that missing value |
-| `IrSome(v)` | the value as an optional one | `v` is a truth value, a number, a struct or a reference |
+| `IrSome(v)` | the value as an optional one | `v` is a truth value, a number, a `bigint` (#2850), a struct or a reference |
 | `IrIsNone(x)` | whether `x` holds none, or one of the missing values it names | `x` is optional and holds those missing values |
 | `IrUnwrap(x)` | the value, a `MissingValue` trap for none | `x` is optional |
 | `IrCoalesce(x, f)` | `x`'s value, or `f` for none | `x` is optional, `f` of its type or of the type it holds |
@@ -66,6 +66,7 @@ Related: [repository README](../../README.md) · [classes](classes.md) · [value
 | Construct | IR | Status |
 | --- | --- | --- |
 | `T?`, `Nullable<T>` of the scalar types; `null`, `default` | `T?`, `IrNone` | supported |
+| a struct that may be missing, `P?`, in a variable, a parameter, a result or a field of a class or a record; in a field of a struct refused with `PLY1002` (#4231) | `T?` over the struct | supported |
 | `HasValue`, `Value`, `GetValueOrDefault()`, `GetValueOrDefault(d)`, `(T)x`, `(T?)v`, `int?` to `long?` | `IrIsNone`, `IrUnwrap`, `IrCoalesce`, `IrSome`, a conversion where it holds a value | supported |
 | `a ?? b`, `x ??= v` as a statement and as the value of a variable | `IrCoalesce`; an `if` on `IrIsNone`; `IrCoalesce` with `IrBind` | supported |
 | `a?.Length`, `a?[i]`, `o?.f` on arrays and objects | `IrConditional(IrIsNull(IrBind(t, a)), none, member of t)` | supported |
@@ -73,7 +74,25 @@ Related: [repository README](../../README.md) · [classes](classes.md) · [value
 | `== !=` on nullable values, `x == null`, `x is null`, `x is not null` | two nones are equal, none and a value are not | supported |
 | `< > <= >=` on nullable values | false if an operand is none | supported |
 | `string?`, `int[]?`, the null-forgiving `!` | the type itself; no operation | supported (carried, not checked) |
-| `is int i` and other type patterns, `&`/`\|` of `bool?` (three-valued), `++`/`--` of a nullable value, `?.` of anything but a length, an element or a field | - | `PLY1002` naming it |
+| `x is { } v`, `x is int v` with the type the value holds (#4524) | `IrIsNone` on the value, which `v` names | supported |
+| type patterns with another type, `&`/`\|` of `bool?` (three-valued), `++`/`--` of a nullable value, `?.` of anything but a length, an element or a field | - | `PLY1002` naming it |
+
+### C# strings that may be null
+
+A `null` or `default` of the type string, a `?.` that gives a string and a string field or automatic property of a
+class that starts as `null` are where one comes from (#4346). The frontend follows the strings of all files before it
+lowers a body: an assignment, an argument, a `return` or an initializer leads a `null` on to a field, a property, a
+variable, a parameter or the result of a method. What a virtual or interface member, a function value or a `ref`
+variable gives may be `null` as soon as one of them is given a `null`. Files without such an origin are not followed.
+
+| Construct | PolyIR | Support |
+| --- | --- | --- |
+| `null`, `default`, `default(string)`; a parameter with the default `null` | `IrNull(str)` | supported |
+| `s == null`, `s is null` and their opposites, `ThrowIfNull(s)`; `s ?? t`, `s ??= t`, `s?.Length`, `o?.Name` | as of an array or an object | supported |
+| `+`, `+=`, interpolation, `string.Concat`, `string.Join` of separate strings, with an `s` that may be `null` | `s ?? ""`, as .NET joins `null` as nothing; `s` alone where no `null` arrives | supported |
+| `string.IsNullOrEmpty(s)`, `IsNullOrWhiteSpace(s)` of such an `s` | `IrIsNull(s) \|\|` the test for the empty text, without the caveat `cs-null-text` | supported |
+| `s.Length`, `s[i]` and the other members of an `s` that is `null` | the operation, which traps with `IrTrap.NullReference` as .NET throws | supported |
+| such a string in an array, a collection, a tuple or a value of a type parameter, returned by an `async` method or an iterator, `s.Equals(t)` of one, or as an argument of any other method of .NET, most of which throw for it | - | `PLY1002`: "a string that may be null in …", "… as the argument value of string.StartsWith" |
 
 Both operands of a lifted operator are evaluated first, left before right, as ECMA-334 §12.4.8
 says; the test for none follows. `double? n = NaN; n == n` is `false`, as .NET computes it.
@@ -82,7 +101,8 @@ says; the test for none follows. `double? n = NaN; n == n` is `false`, as .NET c
 
 | Construct | IR | Status |
 | --- | --- | --- |
-| `null`, `undefined`, `void 0` joined with a number, a truth value or a bounded `BigInt` | `T?` (a number `undefined` reaches is a double) | supported |
+| `null`, `undefined`, `void 0` joined with a number, a truth value or a `BigInt` | `T?` (a number `undefined` reaches is a double) | supported |
+| a `BigInt` that may be absent, read where `x === null`, `x == null` or an early `if (x === null) return` proved it present (#2850); a strict test of the absent value that never reaches `x`, and any test of a variable a closure assigns, proves nothing | `bigint?`, unwrapped where proven present; `x === null` is a truth value, as it is of a number | supported |
 | the same where both `null` and `undefined` reach (#2029) | `T?{null\|undefined}`, which says which one it holds: `===`, `typeof`, `String`, ToNumber and a variant tell them apart | supported |
 | the same joined with an array or an object | `null` | supported |
 | `return;`, the end of a function that returns a value elsewhere, a missing argument | `undefined` | supported |
@@ -92,7 +112,14 @@ says; the test for none follows. `double? n = NaN; n == n` is `false`, as .NET c
 | `a ?? b`, `a?.length`, `o?.f`, `x ??= v` | `IrCoalesce`, the conditional of `IrIsNull`, an `if` | supported |
 | `+`, `-`, `<`, a condition, an index … of a value that may be absent | ToNumber written out: `null` is 0, `undefined` a NaN, through `IrCoalesce` | supported |
 | a place both absent values and values of two kinds reach (#1989) | `variant`: `null` and `undefined` are tags of their own; `typeof`, `===`, `==` through JavaScript's semantics table | supported |
-| arithmetic on a `BigInt` both may be | - | `PLY1102`, as node throws a TypeError |
+| arithmetic on a `BigInt` that may still be absent beside a present one: `x + 1n` with no test, or behind a test the code assigns `null` after (#2850) | `IrUnwrap`, which traps exactly where node throws its TypeError; the count of a shift too | supported |
+| `x < 1n`, a condition, of a `BigInt` that may be `null` (#2850) | `null` is 0n and false; a comparison of one that may be `undefined`, a NaN to it, is `PLY1102`, a condition is supported | supported |
+| a `BigInt` both `null` and `undefined` reach (#2850) | `bigint?{null\|undefined}`; JavaScript writes it, C#, Python, Rust, C++ and Go refuse it by name (`PLY0103`), as no struct holds a `bigint` yet | import, JavaScript |
+| arithmetic on two `BigInt`s that may both be absent, a unary operator on one (#2850) | - | `PLY1102`: node makes the Number 0 of `null * null` and -1 of `~null` |
+| `x.toString()` or `x.toString(r)` of a number or a `BigInt` that may be absent (#2996) | `IrUnwrap` of the receiver, which traps exactly where node throws its TypeError for a method of `null` | supported |
+| `!x` or `if (x)` of a `BigInt` that may be null (#2996) | false where it is `null` or `0n` | supported |
+| a field of `this` read behind `if (!this.f) throw`, `if (this.f === null) return`, an `\|\|` of such tests, or inside `if (this.f && ...)`, with nothing between that may write it (#2995) | `IrUnwrap` marked tested: the value | supported |
+| the same read with a store of the key, or a call, `new`, field initializer, getter, setter, generator, callback or `await` that may reach one, between or in the test itself (#2995) | the field as it is | as without the test |
 | a string that `null` reaches (#1370): a field set to `null` and later to a string | `str` that holds `null`; `!s` tests `null` and `""`, `s + 'x'` writes `null`, `s \|\| 'x'` is a string | supported |
 | `null` stored where JSDoc states an array without `null` (#1403): `/** @type {uint8[]} */ let r = null`, a field `this.d = null` later given a list | the array or list that may be `null`: the values, not the JSDoc, decide; `!r` and `r === null` test it, `r.length` of `null` traps with `IrTrap.NullReference`, as node throws a TypeError; a list no absent value reaches stays never `null` | supported |
 | `null` passed where JSDoc states an array parameter without `null` (#2396): `/** @param {uint8[]} output */ f(output)` called `f(null)`, as `panama.js` says "null if no output needed" | a parameter of the array or list that may be `null`, whatever the order of the calls; `if (output)` tests it | supported |
@@ -100,12 +127,13 @@ says; the test for none follows. `double? n = NaN; n == n` is `false`, as .NET c
 | a function or getter whose every `return` is `null`, `@returns {uint8[]\|null}` (#2389) | a result of the stated reference type | supported; without a stated reference type `PLY1102` |
 | `typeof x` of a value of a known kind (#1372) | the constant; of a value an absent value reaches, a test of absence | supported |
 | an `if` on `typeof x === 'k'` (`==`, `!==`, `!=`, under `!`) that the type of `x` decides (#2875) | the branch never taken is not lowered (#2373), and what it assigns, stores or pushes says nothing of the types | supported |
-| an `if` on the truth of an array, object, Map or Set, or on `typeof x.length === 'number'` of an array or a string, alone or in `&&` and `\|\|` of such tests, that the inferred type of `x` decides (#2912) | the branch never taken is not lowered, and what it pushes says nothing of the types; a caller of the file that passes `null` or another kind keeps the branch | supported |
+| an `if` on the truth of an array, object, Map or Set, or on `typeof x.length === 'number'` of an array or a string, alone or in `&&` and `\|\|` of such tests, that the inferred type of `x` decides (#2912) | the branch never taken is not lowered, and what it pushes says nothing of the types; a caller of the file that passes `null` or another kind keeps the branch, also for a parameter JSDoc states as a typed array (#4004) | supported |
 | a string that `undefined` alone reaches besides its strings - a function that returns one or `undefined`, a property a test vector leaves out (#2505) | `string` that may be null, whose null the types read as `undefined`: written as `undefined`, `typeof` `'undefined'`, `=== undefined` and `== null` true, `=== null` false | supported |
 | a parameter JSDoc states, of a function the file alone calls, that an argument may pass `null` or `undefined` (#2505) | the stated type with the absent value besides, as for a missing argument (#2407) | supported |
 | the undefined of a string from a collection (`pop`, `Map.get`, `find`), `obj?.[key]`, `f?.()`, an object literal that may be absent | - | `PLY1102` naming it |
 | a string both absent values reach (#2029) | `variant`: a reference has one `null`, the variant a tag for each | supported |
 | `a ?? b` of a variant | `b` where its tag is `null` or `undefined` | supported |
+| a `const` of `a && b` or `a \|\| b` read only as a condition - `const useHmac = salt && salt.length > 0; if (useHmac)` (#2930) | `bool`, the truth of its value, which an array or `null` beside a boolean has no other place for | supported; a `let` and a const whose value is read keep the value |
 
 A parameter the function compares with `null` or `undefined` is one a caller may pass them as. A
 test proves a variable present in its branch, its `else`, and behind `&&` and `||`, unless the
@@ -151,7 +179,7 @@ How each backend writes an optional whose set is more than `Null` alone (#2029).
 | Backend | Form |
 | --- | --- |
 | JavaScript | natively: `null`, `undefined` (`void 0`) and `$empty`, a frozen object of the module that stands for `Empty`. A test for any missing value is `x == null \|\| x === $empty`, for one of them `x === null`, `x === void 0` or `x === $empty`; a variable declared without a value starts as the first missing value of its set |
-| C#, Python, Rust, C++ | the struct `Missing_<T>` (`Missing_<T>_<set>` for a set other than all three) of two fields, `missing` - the `IrMissing` value it holds, 0 where it holds a value - and `value`, the value or the default of `T`. The struct is equatable: two are equal where both hold the same missing value or equal values. A test is `(missing & set) != 0`; unwrap and `??` read the value through an optional of `Null` alone and trap as before. A global of such a type becomes two globals, `<name>Missing` and `<name>Value`. A public function keeps the optional of `null` alone at its boundary, as a caller of the target has it: `null` in is the first missing value of the set, any missing value out is `null`; the function behind it is private, `<name>Sets`. `IrMissingSets.ToStructs` lowers the module in each backend's `Legalize` |
+| C#, Python, Rust, C++, Go (#4516) | the struct `Missing_<T>` (`Missing_<T>_<set>` for a set other than all three) of two fields, `missing` - the `IrMissing` value it holds, 0 where it holds a value - and `value`, the value or the default of `T`. The struct is equatable: two are equal where both hold the same missing value or equal values. A test is `(missing & set) != 0`; unwrap and `??` read the value through an optional of `Null` alone and trap as before. A global of such a type becomes two globals, `<name>Missing` and `<name>Value`. A public function keeps the optional of `null` alone at its boundary, as a caller of the target has it: `null` in is the first missing value of the set, any missing value out is `null`; the function behind it is private, `<name>Sets`. `IrMissingSets.ToStructs` lowers the module in each backend's `Legalize` |
 | every other | a variant (`IrMissingSets.ToVariants`): `Empty`, `Null` and `undefined` are tags of their own, none is the variant of its missing value, some the variant of the value, a test for none a test of the tag, unwrap the payload of the value's tag and `??` the fallback where the tag is a missing one. Visual Basic writes every optional but one of `Null` alone over a string, an array or an object this way, and VBScript every optional but one of `Null` alone, as the `Variant` it was. A set whose value has no tag of the variant, such as a struct, is refused before anything is written: `PLY0103` names the type and the backend |
 
 The IR holds no optional as an element or a key of a collection, so a set never keys a map. A field
@@ -167,7 +195,9 @@ How each backend writes an optional of a reference (#1756). Some never copies th
 | C++, a list, an array, a map or a set | `std::shared_ptr<T>` | `nullptr` | `x`, which is a `std::shared_ptr<T>` too | `x == nullptr` | `*x`, `ply_unwrap(x)` throws `std::logic_error` "missing value" |
 | C++, a string, a function value or an object | `std::optional<T>` | `std::optional<T>{}` | `std::optional<T>(x)` | `!x.has_value()` | `*x`, `ply_unwrap(x)` |
 | Go, an array or a function value | `[]T`, `func(…) T` | `nil` | `x` | `x == nil` | `x`; untested, a panic `missing value` for `nil` |
-| Go, a string | `*string` | `nil` | `&[]string{x}[0]` | `x == nil` | `*x`; untested, a panic `missing value` for `nil` |
+| Go, a number, a truth value or a struct (#4209) | `*int32`, `*P` | `nil` | `new(x)`, `&P{X: 1}` of a struct made there | `x == nil` | `*x`, a field `x.X`; untested, a panic `missing value` for `nil` |
+| Go, a `bigint` (#4228) | `*big.Int` | `nil` | `x` | `x == nil` | `x`; untested, a panic `missing value` for `nil` |
+| Go, a string | `*string` | `nil` | `new(x)`, up to go1.25 `&[]string{x}[0]` | `x == nil` | `*x`; untested, a panic `missing value` for `nil` |
 | Kotlin, an array or a string | `IntArray?`, `String?` | `null` | `x` | `x == null` | `x!!`; untested, `x ?: throw IllegalStateException("missing value")` |
 | Rust, a list | `Option<Rc<RefCell<Vec<T>>>>` | `None` | `Some(x)`, the `Rc` cloned | `x.is_none()` | the `Rc` cloned, `MissingValue` for `None` |
 | Rust, an array, a string or a function value | the nullable reference, `Option<…>` | `None` | `x` | `x.is_none()` | `x` |
@@ -204,7 +234,8 @@ them is a `const std::string&`, a `const std::shared_ptr<T>&` or a `const std::f
 a call counts no references and copies no closure. It is a value of its own where the function gives it
 another one, and where the function is called with a field, a global, an element or a captured variable it
 may replace, or with a part of an object or a list it may let go (#3226): the module gives a place on the
-way to the argument another value, and the effect summary of the function names it.
+way to the argument another value, and the function writes it, or something it runs does. An operation of a list, a map or a set
+writes the elements of containers with its element type, and a virtual call what every method of its slot writes (#3751).
 
 A method runs on the object its place held at the call. Where the method may give that place another object,
 by the same rule, the call holds the object in a `std::shared_ptr` of its own until the method returns:
@@ -259,7 +290,9 @@ copy, for example `the array a assigned to o`. An array made by an expression, a
 `Set` reference are written.
 
 **MSIL and the JVM.** The CLR has no `Nullable<T>` of a reference type, and the JVM no box of one:
-both write an optional reference as the reference itself, as the C# backend does.
+both write an optional reference as the reference itself, as the C# backend does. The JVM backend
+writes an optional `bigint` (#2850) the same way, as a `BigInteger` that is `null` for none; the MSIL
+backend refuses it.
 
 **Visual Basic.** Visual Basic .NET writes an optional reference as C# does. Visual Basic 6 and VBA
 have no `Nothing` for a string or an array, so their optional is a `Variant` that starts `Empty`.

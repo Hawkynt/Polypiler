@@ -9,19 +9,20 @@ One case of it, in the JavaScript frontend (#3410): a function of the module, no
 whose JSDoc `int32` parameters the calls of the file widen to doubles gets one copy, `f<int32>`, whose
 JSDoc `int32` parameters are int32 while every other takes what the calls pass, as in `f` - a stated
 `uint64` the calls pass doubles stays a double, a stated `int32[]` they pass doubles in a `float64[]`
-(#3881) - and a guard, `f<guarded>`, of `f`'s signature. The guard tests
+(#3881) - and a guard, `fGuarded`, of `f`'s signature. The guard tests
 `x == (double)(int)x && (x != 0 || !IsNegative(x))` for each widened parameter - no effect, no trap; a
 NaN, a fraction, -0 and a value past the int32 fail it - and calls the copy where it holds and `f`
 otherwise. Every call of the module calls the guard; `f` keeps its body and its signature, which a
 caller from outside calls. The copy is kept only where it lowers to fewer conversions of doubles to
 integers, `ToInt32`/`ToUint32` of doubles or powers of a double exponent; it computes as JavaScript does
-(`i * bits` of two int32 is a whole double up to 2^62), it is never copied again, and its calls go
+(`i * bits` of two int32 is a whole double up to 2^62), it is dropped where another parameter or the
+result would mean something else (an `Array` for a typed array), it is never copied again, and its calls go
 through the guards of the functions they call.
 
 ```js
 /** @param {int32} at @param {int32} bits */
 function pick(t, at, bits) { return t[at & 3] + t[bits & 3] * ((at * bits) % 8) + 1 / at; }
-// pick<guarded>(t, at, bits): at, bits int32 and not -0 ? pick<int32>(t, (int)at, (int)bits) : pick(t, at, bits)
+// pickGuarded(t, at, bits): at, bits int32 and not -0 ? pick<int32>(t, (int)at, (int)bits) : pick(t, at, bits)
 ```
 
 Not yet: the guards of the rest of this page (typed arrays, shapes), other frontends, and a switch.

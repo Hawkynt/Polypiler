@@ -65,7 +65,7 @@ public sealed class ValueOperationTests {
     Assert.That(Returned(IrType.F64, (a, b) => new IrGenericEquals(a, b)), Is.EqualTo("plyEqualFloat64(a, b)"));
     Assert.That(Returned(IrType.F32, (a, b) => new IrGenericEquals(a, b)), Is.EqualTo("plyEqualFloat64(float64(a), float64(b))"));
     Assert.That(Returned(IrType.F64, (a, _) => new IrGenericEquals(a, F64(1.5))), Is.EqualTo("a == 1.5"));
-    Assert.That(Returned(IrType.F64, (_, b) => new IrGenericEquals(F64(1.5), b)), Is.EqualTo("1.5 == b"));
+    Assert.That(Returned(IrType.F64, (_, b) => new IrGenericEquals(F64(1.5), b)), Is.EqualTo("b == 1.5"));
     Assert.That(Returned(IrType.F64, (a, _) => new IrGenericEquals(a, F64(double.NaN))), Is.EqualTo("plyEqualFloat64(a, math.Float64frombits(0xFFF8000000000000))"));
   });
 

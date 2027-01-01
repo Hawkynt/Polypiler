@@ -54,6 +54,122 @@ unobservable: no pointer comparison or address-to-integer conversion on it.
 
 `--disable-opt O0010`; active at `--opt balanced`, `speed`, `size` and `memory`, off at `--opt none`.
 
+## Copies that are converted in C++
+
+The general rule is still to come. The C++ backend does a part of it at the end of its legalization
+(`CppElementCopies`, [#4365](https://github.com/Hawkynt/Polypiler/issues/4365)). A frontend writes
+`Uint32Array.from(bytes)` as a copy of the bytes, a loop that converts each and a copy of the result:
+
+```cpp
+std::vector<std::uint8_t> t0 = std::vector<std::uint8_t>(*block);
+std::vector<std::uint32_t> t1 = ply_new_array<std::uint32_t>(static_cast<std::int32_t>(t0.size()));
+for (std::int32_t t2 = 0; t2 < static_cast<std::int32_t>(t0.size()); ++t2) {
+  ply_at(t1, t2) = static_cast<std::uint32_t>(ply_at(t0, t2));
+}
+std::vector<std::uint32_t> b = std::vector<std::uint32_t>(t1);
+```
+
+It is `std::vector<std::uint32_t> b = std::vector<std::uint32_t>(block->begin(), block->end());`. The first copy is read by the
+loop alone, which runs right behind it, so nothing can change the source between the two. A part of a join
+([O0451](O0451-multi-concatenation.md)) that is a copy is read where the original is, unless a part behind the first one
+may write anything. It does not fire where the copy or the counter is read again, where the loop leaves elements out, or where a
+conversion traps or saturates.
+
+A slice of a whole list is such a copy too (`CppListCopies`, [#4401](https://github.com/Hawkynt/Polypiler/issues/4401)).
+`a.slice()` is a call of the function that slices from any position to any other, which clamps both:
+
+```cpp
+std::vector<std::uint8_t> c = slice0(a, 0, 2147483647);
+```
+
+It is `std::vector<std::uint8_t> c = std::vector<std::uint8_t>(a);`, and a join or a converted copy that takes it reads `a`
+itself. The function is found by its body. It does not fire where a variable gives a position, where the constants leave an element
+out, `a.slice(1)`, or for lists of objects.
+
+## Copies that are moves in C++
+
+A container with one name is a value in C++, so giving it to another variable copies all its elements. `CppLastUses`
+([#4588](https://github.com/Hawkynt/Polypiler/issues/4588)) finds the uses no later statement follows, and the writer moves there:
+
+```cpp
+// before
+left = next;
+this->h = std::make_shared<std::vector<std::uint32_t>>(t);
+return std::vector<std::uint8_t>(t);
+// after
+left = std::move(next);
+this->h = std::make_shared<std::vector<std::uint32_t>>(std::move(t));
+return t;
+```
+
+The second and the third are copies the source asks for, `[...t]`, of numbers or truth values, that nothing could tell from `t` itself.
+A use is no last one where the statement names the variable twice, where a statement behind it, another part of a `try` or a `switch`
+around it or the next round of a loop may read it, or where a closure, a view, a sequence or a row still reads the elements. It does not fire for parameters, tables
+and shared containers.
+
+## Slices that are views in C++
+
+A block of a message is mostly a slice that is only looked into. `CppReadSlices`
+([#4592](https://github.com/Hawkynt/Polypiler/issues/4592)) makes its variable a view of the elements where they are:
+
+```cpp
+// before
+std::vector<std::uint8_t> block = slice0(data, i, i + 16);
+// after
+std::span<const std::uint8_t> block = slice0_view(ply_view_of<std::span<const std::uint8_t>>(data), i, i + 16);
+```
+
+`slice0_view` clamps the positions as `slice0` does. Every use of the variable reads an element or the length, or copies them.
+From the slice to the last of these uses nothing writes the elements or changes the length of the list, in the function or in what it
+calls, and nothing gives the variable, field or global that holds the list another one. What follows the last use counts no longer, and
+an array or a list the function makes itself is none it was given
+([#4670](https://github.com/Hawkynt/Polypiler/issues/4670)): `const tag = this.buffer.slice(-16)` is a view where `this.buffer = []` ends the
+function, and so is a block beside which `const out = []` is filled. It does not fire
+where the slice is kept, captured by a closure or shown by a view that lasts longer, for slices of rows and of results of calls, or where a write goes through a
+view or a second name that may show the same elements:
+
+```js
+const c = d.slice(0, 2);
+d[0] = 9;
+return c[0]; // the element before the write: a copy
+```
+
+A block that is passed on is one as well where the function only reads it
+([#4664](https://github.com/Hawkynt/Polypiler/issues/4664)). `CppReadParameters` finds the parameters of functions and methods that only
+read an element or the length, copy or slice what they are given, or pass it to such a parameter, and those a view is passed to become views:
+
+```cpp
+// before
+std::vector<std::uint8_t> encrypt_block(const std::vector<std::uint8_t>& block);
+std::vector<std::uint8_t> block = slice0(*this->input_buffer, i, i + 16);
+std::vector<std::uint8_t> out = this->encrypt_block(block);
+// after
+std::vector<std::uint8_t> encrypt_block(std::span<const std::uint8_t> block);
+std::span<const std::uint8_t> block = slice0_view(*this->input_buffer, i, i + 16);
+std::vector<std::uint8_t> out = this->encrypt_block(block);
+```
+
+All methods of a slot change together. The block stays a copy where the function, or anything it calls, writes the block or what it is taken
+from, keeps it, gives it back, tests it for `null` or walks it by `foreach`, where a list it may be taken from changes its length meanwhile,
+and for constructors, function values, iterators and functions a caller of the module can name that are no methods:
+
+```js
+function hit(c, d) { d[0] = 66; return c[0]; }
+return hit(d.slice(0, 2), d); // the element before the write: a copy
+```
+
+A slice that is made for a join or a conversion of elements is read where it is
+([#4669](https://github.com/Hawkynt/Polypiler/issues/4669)). `[...a.slice(n), ...a.slice(0, n)]` allocates the result alone:
+
+```cpp
+// before
+return ply_join<std::uint8_t>(slice0(a, n, 2147483647), slice0(a, 0, n));
+// after
+return ply_join<std::uint8_t>(slice0_view(a, n, 2147483647), slice0_view(a, 0, n));
+```
+
+It is copied where another part writes the elements, `[...a.slice(0, 2), ...change(a)]`.
+
 ## Interactions with other passes
 
 runs in phase `optimize` after [#160](https://github.com/Hawkynt/Polypiler/issues/160) and alias analysis; enables [#500](https://github.com/Hawkynt/Polypiler/issues/500), [#504](https://github.com/Hawkynt/Polypiler/issues/504) and [#507](https://github.com/Hawkynt/Polypiler/issues/507).

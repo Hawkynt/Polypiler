@@ -105,7 +105,8 @@ public sealed class CppConversionCallTests {
     Assert.That(Stays(Module(_toUint32, Bin(IrBinaryOp.Remainder, Float(R(_a)), Float(R(_b))))), Is.True, "a remainder by what may be nothing");
     Assert.That(Stays(Module(_toUint32, new IrConditional(Bin(IrBinaryOp.Less, R(_a), R(_b)), Float(R(_a)), F64(0.5)))), Is.True, "a choice with a fraction");
     Assert.That(Stays(Module(_toUint32, new IrConditional(Bin(IrBinaryOp.Less, R(_a), R(_b)), F64(0.5), Float(R(_a))))), Is.True, "a choice with a fraction first");
-    Assert.That(Stays(Module(_toUint32, Float(new IrConvert(IrType.I64, R(_a))))), Is.True, "64 bits");
+    Assert.That(Stays(Module(_toUint32, Float(Bin(IrBinaryOp.Multiply, new IrConvert(IrType.I64, R(_a)), new IrConvert(IrType.I64, R(_b)))))), Is.True, "64 bits");
+    Assert.That(Stays(Module(_toUint32, Float(new IrConvert(IrType.I64, R(_a))))), Is.False, "32 of 64 bits (#4488)");
     Assert.That(Stays(Module(_toUint32, R(_x))), Is.True, "a variable alone");
     Assert.That(Stays(Module(_toUint32, F64(2.5))), Is.True, "a fraction alone");
     Assert.That(Stays(Module(_toUint32, F64(double.NaN))), Is.True, "no number alone");
