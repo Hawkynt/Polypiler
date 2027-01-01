@@ -74,6 +74,7 @@ internal sealed partial class KotlinLowerer {
       // One whose order the program may read keeps the JVM's (#2777).
       ("HashMap", 2) => IrType.Map(Argument(0), Argument(1), this.HashOrder(Argument(0), name, type)),
       ("HashSet", 1) => IrType.Set(Argument(0), this.HashOrder(Argument(0), name, type)),
+      (ConcurrentMap or "concurrent." + ConcurrentMap, 2) when name != ConcurrentMap || this.ImportsConcurrentMap() => this.ConcurrentMapType(type, Argument(0), Argument(1)),
       _ => null
     };
     if (made is { Order: MapOrder.Insertion } && name is "Map" or "MutableMap" or "Set" or "MutableSet")
@@ -743,16 +744,18 @@ internal sealed partial class KotlinLowerer {
   private IrExpr Previous(string member, IrExpr map, IReadOnlyList<IrExpr> operands, KNode at) {
     var type = map.Type;
     var result = Nullable(type.Element!, at);
-    IReadOnlyList<IrLocal> locals = [new IrLocal("map", type), new IrLocal("key", type.Key!), .. member == "put" ? (IrLocal[])[new IrLocal("value", type.Element!)] : []];
+    IReadOnlyList<IrLocal> locals = [new IrLocal("map", type), new IrLocal("key", type.Key!), .. member != "remove" ? (IrLocal[])[new IrLocal("value", type.Element!)] : []];
     var name = this.Helper($"{member} {type}", result, locals, parameters => {
       var previous = new IrLocal("previous", result);
-      IrExpr change = member == "put"
+      IrExpr change = member != "remove"
         ? new IrCollection(IrCollectionOp.MapPut, IrType.Void, [Local(parameters[0]), Local(parameters[1]), Local(parameters[2])])
         : new IrCollection(IrCollectionOp.MapRemove, IrType.Bool, [Local(parameters[0]), Local(parameters[1])]);
+      // putIfAbsent stores where no value is, or null is, as the JDK's Map.putIfAbsent does (#3986).
+      IrStmt changed = member == "putIfAbsent" ? new IrIf(new IrIsNone(Local(previous)), new IrBlock([new IrExprStmt(change)]), null) : new IrExprStmt(change);
       return [
         new IrDeclare(previous, new IrConditional(new IrCollection(IrCollectionOp.MapContainsKey, IrType.Bool, [Local(parameters[0]), Local(parameters[1])]),
           AsNullable(new IrCollection(IrCollectionOp.MapGet, type.Element!, [Local(parameters[0]), Local(parameters[1])]), result), new IrNone(result))),
-        new IrExprStmt(change),
+        changed,
         new IrReturn(Local(previous))
       ];
     });
@@ -817,6 +820,8 @@ internal sealed partial class KotlinLowerer {
         return this.SetLiteral(call, expected, _ => MapOrder.Insertion);
       case "mapOf" or "mutableMapOf" or "linkedMapOf" or "emptyMap" when name != "emptyMap" || arguments.Count == 0:
         return this.MapLiteral(name, call, expected, _ => MapOrder.Insertion);
+      case ConcurrentMap when this.ImportsConcurrentMap():
+        return this.ConcurrentConstruction(call, expected);
       // One whose order nothing reads is an insertion-ordered one (#2727).
       case "HashMap" or "HashSet" or "hashMapOf" or "hashSetOf" when this._unorderedHashes.Contains(call):
         return this.LibraryCall(name switch { "HashMap" => "LinkedHashMap", "HashSet" => "LinkedHashSet", "hashMapOf" => "mutableMapOf", _ => "mutableSetOf" }, call, expected);
@@ -955,6 +960,56 @@ internal sealed partial class KotlinLowerer {
     var type = this.Checked(map ? IrType.Map(key, this.ElementWanted(call, expected, kind, 1) ?? throw this.Unknown(call, "map"), order) : IrType.Set(key, order), call);
     return new IrCollection(map ? IrCollectionOp.MapNew : IrCollectionOp.SetNew, type, order == MapOrder.JavaHash ? [capacity] : []);
   }
+
+  /// <summary>Whether <c>ConcurrentHashMap</c> stands for the one of <c>java.util.concurrent</c>: imported by its name or with the package, and no class of the program of the name.</summary>
+  private bool ImportsConcurrentMap()
+    => this._imports.Any(import => import is "java.util.concurrent." + ConcurrentMap or "java.util.concurrent.*") && this.TypeNamed(ConcurrentMap) is null;
+
+  /// <summary>
+  /// Refuses <c>ConcurrentHashMap</c> where the file declares it and imports the JDK's by its name: kotlinc
+  /// takes the import where the arguments fit it, and the file's own where they do not. The file's own
+  /// wins over a star import.
+  /// </summary>
+  private void CheckConcurrentMapOfTheFile(KNode at) {
+    if (this._declaresConcurrentMap && this._imports.Contains("java.util.concurrent." + ConcurrentMap))
+      throw Refuse(KotlinFrontend.Function, at, "'ConcurrentHashMap' names both the imported java.util.concurrent.ConcurrentHashMap and a declaration of the file, which is outside the imported subset; java.util.concurrent.ConcurrentHashMap by its full name is in it");
+  }
+
+  /// <summary>
+  /// <c>ConcurrentHashMap&lt;K, V&gt;()</c> (#3986): an insertion-ordered map where nothing reads its
+  /// order, as single-threaded code sees it; one whose order is read, one of nullable keys or values,
+  /// which the JDK throws for, and one whose name meets <c>in</c> or <c>contains</c> are refused.
+  /// </summary>
+  private IrExpr ConcurrentConstruction(KCall call, IrType? expected) {
+    if (this._concurrentContains.Contains(call))
+      throw Refuse(KotlinFrontend.Function, call, "'in' and 'contains' of a ConcurrentHashMap mean containsValue (KT-18053), which the imported subset does not take: call containsKey or containsValue");
+
+    if (this._concurrentGetOrPut.Contains(call))
+      throw Refuse(KotlinFrontend.Function, call, "getOrPut of a ConcurrentHashMap, which keeps what its lambda stored under the key, is outside the imported subset: call putIfAbsent");
+
+    if (call.Arguments.Count > 0 || call.Trailing is not null)
+      throw Refuse(KotlinFrontend.Function, call, "a ConcurrentHashMap of a capacity or a copy is outside the imported subset");
+
+    // The types, not their spelling: the type parameter of a class may stand for a nullable one.
+    if (call.TypeArguments.Any(argument => this.TypeOf(argument).IsOptional))
+      throw ConcurrentNullRefused(call);
+
+    return this._unorderedHashes.Contains(call)
+      ? this.LibraryCall("LinkedHashMap", call, expected)!
+      : throw ConcurrentOrderRefused(call);
+  }
+
+  /// <summary>The type <c>ConcurrentHashMap&lt;K, V&gt;</c>: that of an insertion-ordered map where nothing reads its order, else refused.</summary>
+  private IrType ConcurrentMapType(KTypeRef type, IrType key, IrType value)
+    => key.IsOptional || value.IsOptional ? throw ConcurrentNullRefused(type)
+      : this._unorderedHashes.Contains(type) ? IrType.Map(key, value, MapOrder.Insertion)
+      : throw ConcurrentOrderRefused(type);
+
+  private static KotlinRefusal ConcurrentNullRefused(KNode at)
+    => Refuse(KotlinFrontend.Type, at, "a ConcurrentHashMap of nullable keys or values is outside the imported subset: the JDK throws a NullPointerException for null");
+
+  private static KotlinRefusal ConcurrentOrderRefused(KNode at)
+    => Refuse(KotlinFrontend.Memory, at, "a ConcurrentHashMap whose order the program reads is outside the imported subset: it enumerates in an order of its own; read and write single entries only");
 
   private KotlinRefusal Unknown(KNode at, string what)
     => Refuse(KotlinFrontend.Type, at, $"the type of the elements of an empty {what} is not known here: give the variable its type, or the call its type arguments");
@@ -1469,6 +1524,8 @@ internal sealed partial class KotlinLowerer {
           return this.Previous("put", receiver, [Argument(0, key), Argument(1, element)], call);
         case ("remove", 1):
           return this.Previous("remove", receiver, [Argument(0, key)], call);
+        case ("putIfAbsent", 2):
+          return this.Previous("putIfAbsent", receiver, [Argument(0, key), Argument(1, element)], call);
         case ("getOrPut", 1) when call.Trailing is { } lambda:
           return this.GetOrPut(receiver, arguments[0], lambda);
         case ("getOrDefault", 2): {

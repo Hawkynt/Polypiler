@@ -467,6 +467,7 @@ which the info caveat `kt-identity-hash-order` notes,
 a `Map` or `Set` parameter,
 variable or result a `HashMap` reaches inferred in its order (#2777, #2796;
 one used only entry by entry is an insertion-ordered map, #2727),
+`ConcurrentHashMap` used only entry by entry as such a map and `putIfAbsent` of every map (#3986),
 `put` and `remove` of a map giving the previous value (#2775),
 `toMap`,
 `associate`,
