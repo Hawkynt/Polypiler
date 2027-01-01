@@ -152,6 +152,12 @@ public sealed class KotlinNullableKeysTests {
       Assert.That(Printed(source, profile), Is.EqualTo(expected), profile);
   });
 
+  /// <summary>The classes of a module with an optional key are the same whatever line ends the checkout gave their text.</summary>
+  [TestCase(CSharpCollectionClasses.KeyedSlots, TestName = "TheSlots_OfACheckoutWithCrLf_TakeANullKey")]
+  [TestCase(CSharpCollectionClasses.JavaSlots, TestName = "TheSlotsInTheJvmsOrder_OfACheckoutWithCrLf_TakeANullKey")]
+  public void TheSlots_TakeANullKeyWhateverTheLineEnds(string text)
+    => Assert.That(CSharpCollectionClasses.Slots(text.ReplaceLineEndings("\r\n"), true), Is.EqualTo(CSharpCollectionClasses.Slots(text.ReplaceLineEndings("\n"), true)));
+
   [TestCase("javascript")]
   [TestCase("python")]
   [TestCase("rust")]

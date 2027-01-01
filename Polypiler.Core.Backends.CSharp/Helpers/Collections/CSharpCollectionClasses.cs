@@ -328,8 +328,9 @@ public static class CSharpCollectionClasses {
   /// <summary>
   /// The text of <see cref="KeyedSlots"/> or <see cref="JavaSlots"/>: as it is, or for a module with an optional key with
   /// <see cref="NullableKeys"/> for the dictionary of its keys and 0 for the Java hash of <c>null</c>.
+  /// A checkout on Windows may give the text CRLF line ends, which the searched lines do not have.
   /// </summary>
-  internal static string Slots(string text, bool takesNull) => !takesNull ? text : text
+  internal static string Slots(string text, bool takesNull) => !takesNull ? text : text.ReplaceLineEndings("\n")
     .Replace("global::System.Collections.Generic.Dictionary<TKey, ", NullableKeysName + "<TKey, ", System.StringComparison.Ordinal)
     .Replace("    int hash = 0;\n    if (this.kind == 0) {", "    int hash = 0;\n    if (boxed == null) {\n      return hash;\n    }\n    if (this.kind == 0) {", System.StringComparison.Ordinal);
 
