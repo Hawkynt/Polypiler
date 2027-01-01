@@ -1499,6 +1499,33 @@ codes:
     area: csharp
     owner: "#4568"
     surfaces: an import of several C# files by the C# frontend
+  - code: PLY1005
+    severity: error
+    exit: UnsupportedConstruct
+    title: C# project not understood
+    message: "not understood in a C# project: <what> | the project file is no XML: <reason>"
+    rule: csharp.project
+    area: csharp
+    owner: "#4570"
+    surfaces: "standard error of polypiler translate <project>.csproj, for a condition, an element, an SDK, a target framework or a property function the reader does not evaluate and the import depends on, and for referenced projects of another language version or overflow check"
+  - code: PLY1006
+    severity: error
+    exit: InvalidSource
+    title: file of a C# project missing
+    message: "the <referenced project|source file|imported file> '<path>' is not there | the project has no C# file"
+    rule: csharp.project-files
+    area: csharp
+    owner: "#4570"
+    surfaces: "standard error of polypiler translate <project>.csproj"
+  - code: PLY1007
+    severity: error
+    exit: UnsupportedConstruct
+    title: C# type of a package
+    message: "'<name>' is of the package '<package>', and packages are not read | '<name>' is in no C# file of the project, and its packages are not read: <packages>"
+    rule: csharp.package
+    area: csharp
+    owner: "#4570"
+    surfaces: "standard error of polypiler translate <project>.csproj"
   - code: PLY1052
     severity: error
     exit: UnsupportedConstruct

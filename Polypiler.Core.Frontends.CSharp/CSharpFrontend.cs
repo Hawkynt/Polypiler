@@ -12,12 +12,22 @@ namespace Polypiler.Core.Frontends.CSharp;
 /// <summary>What importing a source file produced: a module, or the reasons there is none.</summary>
 /// <param name="Module">The imported module, or <see langword="null"/> when there are diagnostics.</param>
 /// <param name="Diagnostics">Why the source was refused; empty when <paramref name="Module"/> is set.</param>
-public sealed record ImportResult(IrModule? Module, IReadOnlyList<Diagnostic> Diagnostics);
+public sealed record ImportResult(IrModule? Module, IReadOnlyList<Diagnostic> Diagnostics) {
+
+  /// <summary>The paths of the files the module was made of: with <see cref="CSharpImportOptions.Entries"/>, those the entries need something of.</summary>
+  public IReadOnlyList<string> Files { get; init; } = [];
+
+}
 
 /// <summary>A C# source file to import.</summary>
 /// <param name="Path">The name of the file, used in diagnostics.</param>
 /// <param name="Text">The text of the file.</param>
-public sealed record CSharpSource(string Path, string Text);
+public sealed record CSharpSource(string Path, string Text) {
+
+  /// <summary>The preprocessor symbols its project defines.</summary>
+  public IReadOnlyList<string> Symbols { get; init; } = [];
+
+}
 
 /// <summary>
 /// Imports the prototype subset of C#: static classes of static methods over the integer types of
@@ -53,6 +63,13 @@ public static class CSharpFrontend {
   /// <summary>The registered diagnostic of <see cref="SourceSet"/>, as <c>spec/diagnostics.yaml</c> records it.</summary>
   [Diagnostic]
   public static readonly DiagnosticDescriptor SourceSetDescriptor = new(SourceSet, DiagnosticSeverity.Error, ExitCode.InvalidSource, "{0}", "csharp.source-set");
+
+  /// <summary>The code for the use of a type of a package, which is not read.</summary>
+  public const string PackageType = "PLY1007";
+
+  /// <summary>The registered diagnostic of <see cref="PackageType"/>, as <c>spec/diagnostics.yaml</c> records it.</summary>
+  [Diagnostic]
+  public static readonly DiagnosticDescriptor PackageTypeDescriptor = new(PackageType, DiagnosticSeverity.Error, ExitCode.UnsupportedConstruct, "{0}", "csharp.package");
 
   /// <summary>
   /// The caveat of a module that converts a number to text or back without a format provider, which
@@ -215,32 +232,23 @@ public static class CSharpFrontend {
 
   private static ImportResult Import(IReadOnlyList<CSharpSource> files, CSharpImportOptions options, IReadOnlyDictionary<string, IrIntrinsicOp> intrinsics) {
     ArgumentNullException.ThrowIfNull(options.Instantiations);
-    var trees = SortingSource.Beside(options.ImplicitUsings ? [.. files, SourceFiles.ImplicitUsings] : files)
-      .Select(file => CSharpSyntaxTree.ParseText(file.Text, new CSharpParseOptions(LanguageVersion.Latest), file.Path))
-      .ToList();
-    var needsLinq = options.ImplicitUsings || files.Any(file => file.Text.Contains("Linq", StringComparison.Ordinal));
-    var needsConsole = files.Any(file => file.Text.Contains("Console", StringComparison.Ordinal));
-    var references = new List<MetadataReference> { _coreLibrary.Value, _collections.Value };
-    if (needsLinq)
-      references.AddRange(_linq.Value);
-    if (options.ImplicitUsings)
-      references.Add(_http.Value);
-    if (needsConsole)
-      references.Add(_console.Value);
-    if (needsLinq || needsConsole)
-      references.Add(_runtime.Value);
-    var compilation = CSharpCompilation.Create(
-      "Imported",
-      trees,
-      references,
-      new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, checkOverflow: options.CheckedByDefault, allowUnsafe: true));
+    var language = LanguageVersion.Latest;
+    if (options.LanguageVersion is { } version && !LanguageVersionFacts.TryParse(version, out language))
+      throw new ArgumentException($"'{version}' is no version of C#");
 
+    var needed = options.Entries.Count == 0
+      ? new EntrySources.Needed(files, SourceFiles.Usings(options), "", Array.Empty<string>().ToLookup(_ => ""))
+      : EntrySources.Of(files, options, (sources, usings) => Compilation(sources, usings, options, language));
+    files = needed.Files;
+    var compilation = Compilation(SortingSource.Beside(files), needed.Usings, options, language);
+    var packages = new PackageTypes(options.Packages, needed.Dropped);
     var errors = compilation.GetDiagnostics()
       .Where(diagnostic => diagnostic.Severity == RoslynSeverity.Error && !IsGeneratedPart(diagnostic))
       .Select(diagnostic => {
         var position = diagnostic.Location.GetLineSpan().StartLinePosition;
-        return (diagnostic.Id is "CS0220" or "CS0221" ? ConstantOverflowDescriptor : CompilerErrorDescriptor).At(
-          $"{diagnostic.Id}: {diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture)}",
+        var package = packages.Message(diagnostic);
+        return (package is not null ? PackageTypeDescriptor : diagnostic.Id is "CS0220" or "CS0221" ? ConstantOverflowDescriptor : CompilerErrorDescriptor).At(
+          package ?? $"{diagnostic.Id}: {diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture)}",
           diagnostic.Location.SourceTree?.FilePath ?? files[0].Path,
           position.Line + 1,
           position.Character + 1);
@@ -253,7 +261,27 @@ public static class CSharpFrontend {
     compilation = ScalarPaths.Of(TimeSource.Of(StreamClasses.Of(compilation), missing));
     var model = new BoundModel(compilation.GetSemanticModel(compilation.SyntaxTrees[0]));
     var parts = compilation.SyntaxTrees.Select(tree => (tree.FilePath, model.Of(tree), tree.GetCompilationUnitRoot())).ToList();
-    return new Lowering(parts[0].FilePath, model) { Requested = options.Instantiations, Intrinsics = intrinsics, Missing = missing }.Run(parts);
+    return new Lowering(parts[0].FilePath, model) { Requested = options.Instantiations, Host = needed.Host, Intrinsics = intrinsics, Missing = missing }.Run(parts) with { Files = [.. files.Select(file => file.Path)] };
+  }
+
+  /// <summary>The files as the compiler reads them, with the usings of all of them in a file behind them, and the parts of .NET they may name.</summary>
+  internal static CSharpCompilation Compilation(IReadOnlyList<CSharpSource> files, IReadOnlyList<string> usings, CSharpImportOptions options, LanguageVersion language) {
+    var trees = (usings.Count == 0 ? files : [.. files, SourceFiles.Global(usings)])
+      .AsParallel().AsOrdered().Select(file => CSharpSyntaxTree.ParseText(file.Text, new CSharpParseOptions(language, preprocessorSymbols: file.Symbols), file.Path))
+      .ToList();
+    var needsHttp = usings.Any(used => used.Contains("System.Net.Http", StringComparison.Ordinal));
+    var needsLinq = needsHttp || usings.Concat(files.Select(file => file.Text)).Any(text => text.Contains("Linq", StringComparison.Ordinal));
+    var needsConsole = files.Any(file => file.Text.Contains("Console", StringComparison.Ordinal));
+    var references = new List<MetadataReference> { _coreLibrary.Value, _collections.Value };
+    if (needsLinq)
+      references.AddRange(_linq.Value);
+    if (needsHttp)
+      references.Add(_http.Value);
+    if (needsConsole)
+      references.Add(_console.Value);
+    if (needsLinq || needsConsole)
+      references.Add(_runtime.Value);
+    return CSharpCompilation.Create("Imported", trees, references, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, checkOverflow: options.CheckedByDefault, allowUnsafe: options.AllowUnsafe));
   }
 
   /// <summary>

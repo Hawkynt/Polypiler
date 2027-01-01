@@ -7,8 +7,10 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using NUnit.Framework;
 using Polypiler.Cli;
+using Polypiler.Core;
 using Polypiler.Core.Frontends.CSharp;
 using Polypiler.Core.IR;
+using Polypiler.Core.Verification.Manifests;
 using Polypiler.Prototype.Testing;
 using Polypiler.Tests.Acceptance.Prototype;
 using Polypiler.Tests.Support;
@@ -148,6 +150,42 @@ public sealed class CSharpFolderTests {
       using var error = new StringWriter();
       Assert.That(Program.Run(["translate", folder, "--exclude", "*BuildingBlock.cs", "--implicit-usings", "--from", "csharp", "--to", "javascript", "--output", output], written, error), Is.Zero, error.ToString());
       Assert.That(Toolchain.NodeOutcomes(output, "Lz4BlockCompressor.mjs", calls), Is.EqualTo(expected));
+    } finally {
+      Directory.Delete(output, true);
+    }
+  }
+
+  /// <summary>
+  /// Test design 1 of #4570: LZRLE by the project file of CompressionWorkbench, whose match finder is in
+  /// another folder; node gives what the original gives.
+  /// </summary>
+  [Test, Layer("corpus"), Category("EndToEnd")]
+  public void TheCoreProject_TranslatedForOneCodec_DoesWhatTheOriginalDoes() {
+    var project = CorpusFixture.Open("cwb.project.core");
+    var output = Directory.CreateTempSubdirectory("polypiler-core-project-").FullName;
+    try {
+      using var written = new StringWriter();
+      using var error = new StringWriter();
+      Assert.That(Program.Run(["translate", project, "--entry", "LzrleCompressor", "--entry", "LzrleDecompressor", "--from", "csharp", "--to", "javascript", "--output", output], written, error), Is.Zero, error.ToString());
+      var root = Path.GetDirectoryName(Path.GetDirectoryName(project))!;
+      string[] needed = ["Dictionary/Lzrle/LzrleCompressor.cs", "Dictionary/Lzrle/LzrleConstants.cs", "Dictionary/Lzrle/LzrleDecompressor.cs", "Dictionary/MatchFinders/HashChainMatchFinder.cs", "Dictionary/MatchFinders/IMatchFinder.cs", "Dictionary/MatchFinders/Match.cs", "Simd/SimdMatchLength.cs"];
+      var manifest = ManifestReader.Read(Path.Combine(output, Manifest.FileName), new DiagnosticBag())!;
+      Assert.That(manifest.Inputs.Select(input => input.Path).Where(path => path.EndsWith(".cs", StringComparison.Ordinal) && path.Contains("/Compression.Core/")).Select(path => path.Split("/Compression.Core/")[1]), Is.EquivalentTo(needed));
+
+      var original = Original([.. needed.Select(file => new CSharpSource(file, File.ReadAllText(Path.Combine(root, "Compression.Core", file))))]);
+      var compress = Method<Compressor>(original, "LzrleCompressor", "Compress");
+      var calls = new List<PrototypeCall>();
+      var expected = new List<string>();
+      for (var index = 0; index < Inputs; ++index) {
+        var input = Input(index);
+        var stream = compress(input);
+        calls.Add(new("Compress", [input]));
+        expected.Add(PrototypeFixture.Outcome(stream, [input]));
+        calls.Add(new("LzrleDecompressor_Decompress", [stream]));
+        expected.Add(PrototypeFixture.Outcome(input, [stream]));
+      }
+
+      Assert.That(Toolchain.NodeOutcomes(output, "LzrleCompressor.mjs", calls), Is.EqualTo(expected));
     } finally {
       Directory.Delete(output, true);
     }

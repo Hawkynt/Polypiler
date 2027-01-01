@@ -21,4 +21,22 @@ public sealed record CSharpImportOptions {
   /// <summary>The instantiations of public generic methods to lower besides those the module uses.</summary>
   public IReadOnlyList<CSharpInstantiation> Instantiations { get; init; } = [];
 
+  /// <summary>What every file uses, each as it follows <c>global using</c>: <c>global::System.IO</c>, <c>static global::System.Math</c>.</summary>
+  public IReadOnlyList<string> Usings { get; init; } = [];
+
+  /// <summary>The C# version of the files as the compiler option <c>LangVersion</c> names it; the latest without one.</summary>
+  public string? LanguageVersion { get; init; }
+
+  /// <summary>Whether the files may have <c>unsafe</c> code.</summary>
+  public bool AllowUnsafe { get; init; } = true;
+
+  /// <summary>The packages the project references, whose types no file declares; a use of one is refused with its package.</summary>
+  public IReadOnlyList<string> Packages { get; init; } = [];
+
+  /// <summary>
+  /// The types, <c>Lz4Compressor</c>, and members, <c>Lz4Compressor.Compress</c>, whose needs alone are
+  /// imported (#4570): whatever they do not reach is neither lowered nor reported. Everything without one.
+  /// </summary>
+  public IReadOnlyList<string> Entries { get; init; } = [];
+
 }
