@@ -48,6 +48,26 @@ public sealed class ReturnedFieldArrayEmitTests {
   [TestCase("/** @returns {int32} */\nexport function run() { const c = new C(); const d = c; const l = d.made(); l[1] = 9; return l[1] + c.keep[1]; }", TestName = "AnArrayTheMethodMakes_IsTheCallersOwn")]
   public void AFieldsArrayNoCallerWrites(string user) => Assert.That(Problems(user), Has.None.Contain(Refusal));
 
+  private const string Twins = """
+    class P {
+      constructor() { this.a = [1, 2]; /** @type {int32[]} */ this.b = TWIN; }
+      r() { return this.a; }
+    }
+    /** @returns {int32} */
+    export function run() { const p = new P(); const q = p; q.r()[0] = 9; return p.a[0] * 10 + p.b[0]; }
+    """;
+
+  /// <summary>
+  /// The write a split call makes of the field's array is a write of that field (#4716): refused where a second field keeps the same array,
+  /// whose vector it would miss - node gives 99 - and taken where each field has its own.
+  /// </summary>
+  [TestCase("this.a", true, TestName = "AWriteOfAnArrayTwoFieldsKeepThroughTheCall_IsRefused")]
+  [TestCase("[1, 2]", false, TestName = "AWriteThroughTheCallWhereEachFieldHasItsOwnArray_IsTaken")]
+  public void AWriteThroughTheCall_OfAnObjectWithTwoArrays(string twin, bool refused) {
+    var problems = RustCrates.Check(JavaScriptFrontend.Import("twins.mjs", Twins.Replace("TWIN", twin)).Module!).Select(problem => problem.Message).ToArray();
+    Assert.That(problems, refused ? Has.Some.Contain("'an array two places keep that is written after'") : Is.Empty);
+  }
+
   private const string Typed = """
     class T {
       constructor() { /** @type {uint8[]} */ this.k = new Uint8Array(4); }
