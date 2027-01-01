@@ -186,6 +186,32 @@ public sealed class CppDecidedSizeTests {
   }
 
   [Test]
+  public void AValueThatReadsNothing_IsMovedWhateverShowsTheIndex() {
+    IrStmt made = new IrDeclare(_a, new IrNewArray(_bytes, Bin(IrBinaryOp.And, R(_n), I(31)))), read = new IrDeclare(L("first", IrType.U8), new IrArrayLoad(R(_a), I(3)));
+    var value = new IrConvert(IrType.U8, R(_n));
+    Becomes(Module([made, read, .. Named(_t, value)]), Module(made, read, Store(I(3), value)));
+  }
+
+  [Test]
+  public void ATemporaryAClosureWrites_IsKept() {
+    var value = new IrConvert(IrType.U8, R(_n));
+    IrStmt step = new IrDeclare(L("step", IrType.Function(IrType.Void, [])), IrLambda.Of([], IrType.Void, [], Block(new IrAssign(_t, Byte(9)))));
+    Becomes(Module([Made(16), .. Named(_t, value), step]), Module(Made(16), new IrDeclare(_t, value), Store(I(3), R(_t)), step));
+  }
+
+  [Test]
+  public void AnIndexWithAnEffect_IsComputed() => Stays(Made(16), Counter(), Guarded(Bin(IrBinaryOp.And, new IrBind(_i, I(5)), I(7))));
+
+  [Test]
+  public void AStoreWithAnotherBranchOrCondition_KeepsItsVariable() {
+    var value = new IrConvert(IrType.U8, R(_n));
+    IrStmt named = new IrDeclare(_t, value), store = Store(I(3), R(_t));
+    Becomes(Module(Made(16), named, new IrIf(Inside(I(3)), Block(store), Block(Store(I(0))))), Module(Made(16), named, store));
+    var isOne = Bin(IrBinaryOp.Equal, R(_n), I(1));
+    Becomes(Module(Made(16), named, new IrIf(Bin(IrBinaryOp.LogicalAnd, Inside(I(3)), isOne), Block(store), null)), Module(Made(16), named, new IrIf(isOne, Block(store), null)));
+  }
+
+  [Test]
   public void AnIndexANeighbourMayWrite_KeepsTheValueInFront() {
     var value = new IrConvert(IrType.U8, R(_n));
     var step = new IrDeclare(L("step", IrType.Function(IrType.Void, [])), IrLambda.Of([], IrType.Void, [], Block(new IrAssign(_i, I(9)))));

@@ -94,7 +94,7 @@ internal sealed class CppDecidedSizes : CppMapper {
   };
 
   private static bool IsLength(IrExpr value) => value switch {
-    IrConvert { Type: { IsInteger: true, Bits: >= 32 }, Operand: var operand } => IsLength(operand),
+    IrConvert { Operand: var operand } => IsLength(operand),
     IrArrayLength or IrCollection { Op: IrCollectionOp.ListCount } => true,
     _ => false
   };

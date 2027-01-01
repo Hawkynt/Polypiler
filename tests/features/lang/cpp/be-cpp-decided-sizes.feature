@@ -18,6 +18,6 @@ Feature: C++ tests no index against a length that is known
   Scenario: A test of an array that may be a shorter one stays
     Given the C# class body "static int Sum(byte[] r) { var s = 0; foreach (var b in r) s += b; return s; } public static int F(int n) { var r = new byte[16]; if (n == 1) r = new byte[2]; if (3 < r.Length) r[3] = 7; return Sum(r) + r.Length; }"
     When it is translated to C++ for "cpp/cpp20" and compiled with g++
-    Then the C++ contains "if (r.size() > 3u)"
+    Then the C++ contains "if (3 < static_cast<std::int32_t>(r.size()))"
     And the program prints "2" for 1
     And the program prints "23" for 2
