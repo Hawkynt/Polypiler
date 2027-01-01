@@ -102535,7 +102535,7 @@ sub run {
         my $t3 = 0;
         LOOP1: while ($t3 < scalar(@{$values_})) {
             my $v = ($t3 >= 0 && $t3 <= $#{$values_} ? $values_->[$t3] : die "IndexOutOfRange: index $t3\n");
-            if (do { my ($_s, $_k) = ($seen, $v); exists $_s->{$_k} ? 0 : do { $_s->{$_k} = 1; 1 } }) {
+            if (do { my ($_m, $_k, $_v) = ($seen, $v, 1); exists $_m->{$_k} ? 0 : do { $_m->{$_k} = $_v; 1 } }) {
                 push(@{$list}, $v);
             }
             my $bucket = ((($v >= 0) ? 1 : 0) ? "pos" : "neg");
@@ -102610,7 +102610,7 @@ sub run {
         my $t3 = 0;
         LOOP1: while ($t3 < scalar(@{$values_})) {
             my $v = ($t3 >= 0 && $t3 <= $#{$values_} ? $values_->[$t3] : die "IndexOutOfRange: index $t3\n");
-            if (do { my ($_s, $_k) = ($seen, $v); exists $_s->{$_k} ? 0 : do { $_s->{$_k} = 1; 1 } }) {
+            if (do { my ($_m, $_k, $_v) = ($seen, $v, 1); exists $_m->{$_k} ? 0 : do { $_m->{$_k} = $_v; 1 } }) {
                 push(@{$list}, $v);
             }
             my $bucket = ((($v >= 0) ? 1 : 0) ? "pos" : "neg");
@@ -102683,7 +102683,7 @@ sub run {
         my $t3 = 0;
         LOOP1: while ($t3 < scalar(@{$values_})) {
             my $v = ($t3 >= 0 && $t3 <= $#{$values_} ? $values_->[$t3] : die "IndexOutOfRange: index $t3\n");
-            if (do { my ($_s, $_k) = ($seen, $v); exists $_s->{$_k} ? 0 : do { $_s->{$_k} = 1; 1 } }) {
+            if (do { my ($_m, $_k, $_v) = ($seen, $v, 1); exists $_m->{$_k} ? 0 : do { $_m->{$_k} = $_v; 1 } }) {
                 push(@{$list}, $v);
             }
             my $bucket = ((($v >= 0) ? 1 : 0) ? "pos" : "neg");
