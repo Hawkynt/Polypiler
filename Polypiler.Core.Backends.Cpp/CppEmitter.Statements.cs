@@ -156,6 +156,10 @@ public static partial class CppEmitter {
           text.Append(pad).Append(this.EmitUnread(value)).Append(";\n");
           break;
 
+        case IrIf write when this.PutOf(write) is { } put:
+          this.EmitPut(put, text, indent);
+          break;
+
         case IrIf @if:
           this.EmitIf(@if, text, indent);
           break;
@@ -285,7 +289,7 @@ public static partial class CppEmitter {
           break;
 
         text.Append(" else ");
-        if (otherwise.Statements is [IrIf nested]) {
+        if (otherwise.Statements is [IrIf nested] && this.PutOf(nested) is null) {
           current = nested;
           continue;
         }
