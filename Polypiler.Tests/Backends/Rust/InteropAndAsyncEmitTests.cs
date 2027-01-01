@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Text;
 using NUnit.Framework;
 using Polypiler.Backends.Testing;
 using Polypiler.Cli;
@@ -64,6 +65,9 @@ public sealed class InteropAndAsyncEmitTests {
         WorkingDirectory = workingDirectory,
         RedirectStandardOutput = true,
         RedirectStandardError = true,
+        // Without them Windows reads the bytes in the code page of the console (#3977).
+        StandardOutputEncoding = Encoding.UTF8,
+        StandardErrorEncoding = Encoding.UTF8,
         UseShellExecute = false,
         CreateNoWindow = true
       }
