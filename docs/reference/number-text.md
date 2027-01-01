@@ -154,12 +154,11 @@ a static method of the module's class, written only where it is called. `FormatR
 | `ParseDotNet` of an integer | helper `$parseInteger`: one walk over the text without a copy, for every width by the largest magnitudes of its type |
 | `ParseDotNet` of `f64`, `f32` | helpers `$parseReal`, `$parseSingle`: .NET's grammar, then `Double.parseDouble` or `Float.parseFloat` without the group separators |
 | `ParseNumberEcma`, `ParseFloatEcma` | helpers `$parseNumberEcma`, `$parseFloatEcma`: ECMA-262's grammar, then `Double.parseDouble`; `BigInteger` behind `0x`, `0o` and `0b` |
+| `FormatVisualBasic` | helper `$formatVisualBasic(x, 15, '.')`, 7 digits of a `Single` (#4881): `BigDecimal` of the exact value, rounded to the digits with a tie to the even one |
 | `FormatBoolEcma`, `FormatBoolDotNet` | the two texts by a branch |
 
 A malformed text throws the exception of `FormatException`, an integer outside its type that of `OverflowException`, with the message of the IR's class: `NumberFormatException` and
 `ArithmeticException`, or classes of the module's own where a handler tells them from others.
-
-Refused (`PLY3152`): `FormatVisualBasic`.
 
 ## C++ backend
 

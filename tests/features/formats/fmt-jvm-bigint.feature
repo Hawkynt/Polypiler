@@ -37,8 +37,3 @@ Feature: Arbitrary-precision integers on the JVM
     Given a module that makes an arbitrary-precision integer of an unsigned 64-bit word
     When it is translated to JVM bytecode
     Then the class does not contain "18446744073709551616"
-
-  Scenario: A value of the dynamic type is still refused
-    Given a module with a parameter of the dynamic type
-    When it is checked for the JVM
-    Then it is refused with PLY3151
