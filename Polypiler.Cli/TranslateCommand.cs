@@ -515,6 +515,11 @@ public sealed partial class TranslateCommand : ICliCommand {
   private static readonly HashSet<string> _valueTables = ["csharp", "javascript", "python"];
 
   /// <summary>
+  /// The targets a nest over consecutive elements was measured to be slower on than one loop (O0623).
+  /// </summary>
+  private static readonly HashSet<string> _flatLoopNests = ["cpp", "csharp", "go", "javascript", "python", "rust"];
+
+  /// <summary>
   /// Runs the pass pipeline on an imported module with the options of the command line; with
   /// <c>--explain-opt</c> every rule application is written to the error stream as a note.
   /// </summary>
@@ -533,7 +538,7 @@ public sealed partial class TranslateCommand : ICliCommand {
       Level = LevelOf(options)!.Value,
       Disabled = disabled,
       // Without a backend the rules see the neutral target, which no target's capabilities narrow.
-      Target = backend is null ? RuleTarget.Neutral : backend.Target with { Native = CapabilityQuery(backend, options).Native, ValueTables = _valueTables.Contains(backend.Name) },
+      Target = backend is null ? RuleTarget.Neutral : backend.Target with { Native = CapabilityQuery(backend, options).Native, ValueTables = _valueTables.Contains(backend.Name), FlatLoopNests = _flatLoopNests.Contains(backend.Name) },
       Contract = ContractOf(options),
       Prover = new Polypiler.Core.Verification.Proofs.SmtRecognitionProver(),
       // A function a rule changed is checked again (#157); a module the frontend left invalid is the backend's to refuse, not a rule's fault.

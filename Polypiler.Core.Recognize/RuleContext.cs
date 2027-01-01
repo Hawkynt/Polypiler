@@ -60,6 +60,9 @@ public sealed record RuleTarget(bool RemainderFromQuotient) {
   /// </summary>
   public bool ValueTables { get; init; }
 
+  /// <summary>Whether one loop over the elements of a nest is cheaper than the nest, which the optimization O0623 asks.</summary>
+  public bool FlatLoopNests { get; init; }
+
   /// <summary>
   /// The target whose capability set is what the backend's legalization leaves as it is and its check
   /// accepts: an operation is native when legalizing a function that only computes it keeps that function

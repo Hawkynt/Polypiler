@@ -125,6 +125,7 @@ public static class Optimizer {
       Saturate(module, functions, costs, rules, options, applications, notes, remarks, stops);
 
     module = TableValues(module, functions, options, applications, remarks);
+    FlattenNests(module, functions, options, applications, remarks);
     if (!options.KeepAlternatives)
       functions = [.. functions.Select(IrAlternatives.Chosen)];
 
@@ -159,6 +160,32 @@ public static class Optimizer {
       throw new PassVerificationException(ValueTables.Id, changed.First(), [.. problems.Select(problem => problem.Message)]);
 
     return result;
+  }
+
+  /// <summary>O0623, which runs once after the rules: a nest over consecutive elements is one loop.</summary>
+  internal static LoopNestFlattening LoopNests { get; } = new();
+
+  private static void FlattenNests(IrModule module, List<IrFunction> functions, OptimizerOptions options, List<RuleApplication> applications, Remarks remarks) {
+    if (!options.Target.FlatLoopNests || options.Disabled.Contains(LoopNests.Id))
+      return;
+
+    var changed = new HashSet<string>(StringComparer.Ordinal);
+    var result = LoopNests.Run(module with { Functions = [.. functions] }, function => !IrBlockValues.Holds(function), remark => {
+      remarks.Add(remark);
+      if (remark is not AppliedRemark)
+        return;
+
+      changed.Add(remark.Site.Function);
+      applications.Add(new(LoopNests.Id, LoopNests.Name, remark.Site.Function, remark.Site.Position));
+    });
+    if (changed.Count == 0)
+      return;
+
+    for (var index = 0; index < functions.Count; ++index)
+      functions[index] = result.Functions[index];
+
+    if (options.Verify && IrVerifier.Verify(result, changed) is { Count: > 0 } problems)
+      throw new PassVerificationException(LoopNests.Id, changed.First(), [.. problems.Select(problem => problem.Message)]);
   }
 
   /// <summary>
