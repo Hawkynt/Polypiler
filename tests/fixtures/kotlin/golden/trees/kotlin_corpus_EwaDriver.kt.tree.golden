@@ -1,0 +1,22 @@
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 9:1, Expression: KCall(At: 9:58, Callee: KMember(At: 9:46, Name: "roundToLong", Receiver: KBinary(At: 9:40, Left: KName(At: 9:38, Name: "x"), Operator: "*", Right: KFloat(At: 9:42, Value: 1000000000)))), Modifiers: [
+    "private"], Name: "nine", Parameters: [
+    KParameter(At: 9:18, Name: "x", Type: KTypeRef(At: 9:21, Name: "Double"))], Result: KTypeRef(At: 9:30, Name: "Long"))
+  KFunction(At: 11:1, Expression: KCall(Arguments: [
+    KCall(Arguments: [
+      KName(At: 11:59, Name: "distance")], At: 11:58, Callee: KMember(At: 11:51, Name: "weight", Receiver: KName(At: 11:48, Name: "Ewa")))], At: 11:47, Callee: KName(At: 11:43, Name: "nine")), Name: "probeWeight", Parameters: [
+    KParameter(At: 11:17, Name: "distance", Type: KTypeRef(At: 11:27, Name: "Double"))], Result: KTypeRef(At: 11:36, Name: "Long"))
+  KFunction(At: 13:1, Expression: KCall(Arguments: [
+    KCall(Arguments: [
+      KBinary(At: 13:63, Left: KName(At: 13:56, Name: "tenths"), Operator: "/", Right: KFloat(At: 13:65, Value: 10))], At: 13:55, Callee: KMember(At: 13:48, Name: "weight", Receiver: KName(At: 13:45, Name: "Ewa")))], At: 13:44, Callee: KName(At: 13:40, Name: "nine")), Name: "probeWeightAt", Parameters: [
+    KParameter(At: 13:19, Name: "tenths", Type: KTypeRef(At: 13:27, Name: "Int"))], Result: KTypeRef(At: 13:33, Name: "Long"))
+  KFunction(At: 15:1, Expression: KCall(Arguments: [
+    KMember(At: 15:35, Name: "RADIUS", Receiver: KName(At: 15:32, Name: "Ewa"))], At: 15:31, Callee: KName(At: 15:27, Name: "nine")), Name: "probeRadius", Result: KTypeRef(At: 15:20, Name: "Long"))
+  KFunction(At: 17:1, Body: KBlock(At: 17:33, Statements: [
+    KVariable(At: 18:5, Initializer: KFloat(At: 18:15, Value: 0), Mutable: true, Name: "sum")
+    KFor(At: 19:5, Body: KAssignment(At: 19:43, Operator: "+=", Target: KName(At: 19:43, Name: "sum"), Value: KName(At: 19:50, Name: "value")), Range: KCall(Arguments: [
+      KBinary(At: 19:34, Left: KName(At: 19:29, Name: "size"), Operator: "and", Right: KInteger(At: 19:38, Value: 63))], At: 19:28, Callee: KMember(At: 19:22, Name: "table", Receiver: KName(At: 19:19, Name: "Ewa"))), Variable: "value")
+    KReturn(At: 20:5, Value: KCall(Arguments: [
+      KName(At: 20:17, Name: "sum")], At: 20:16, Callee: KName(At: 20:12, Name: "nine")))]), Name: "probeTable", Parameters: [
+    KParameter(At: 17:16, Name: "size", Type: KTypeRef(At: 17:22, Name: "Int"))], Result: KTypeRef(At: 17:28, Name: "Long"))], Imports: [
+  "kotlin.math.roundToLong"], Package: "com.hawkynt.mediadroyd.player")

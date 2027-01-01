@@ -1,0 +1,11 @@
+fn add2(a: i32, b: i32) -> i32 {
+entry:
+  r = add.i32 a, b
+  return r
+}
+
+fn caller(x: i32) -> i32 {
+entry:
+  y = call.i32 @add2(x, 1:i32)
+  return y
+}

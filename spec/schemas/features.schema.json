@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Hawkynt/Polypiler/spec/schemas/features.schema.json",
+  "title": "Shared semantic feature registry",
+  "description": "spec/objects/features.yaml (OBJ-REGISTRY, #150): the features of PRD §30.1. FeatureRegistry.Load adds the rules a schema cannot state: unique names.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "features"],
+  "properties": {
+    "schema": { "const": 1 },
+    "features": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/feature" }
+    }
+  },
+  "$defs": {
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+    },
+    "feature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "row", "semantics", "fallbacks", "planned", "lowering"],
+      "properties": {
+        "name": { "$ref": "#/$defs/name" },
+        "row": {
+          "enum": [
+            "generics", "overloads", "parameters", "variadics", "classes", "multiple-inheritance", "structural-types",
+            "unions-enums", "pattern-switch", "closures", "traits-mixins", "properties-events", "statics", "reflection",
+            "exceptions", "error-resume", "coroutines", "concurrency", "tail-calls", "annotations"
+          ]
+        },
+        "semantics": { "type": "array", "items": { "$ref": "#/$defs/name" } },
+        "fallbacks": { "type": "array", "items": { "$ref": "#/$defs/name" } },
+        "planned": { "type": "boolean" },
+        "lowering": { "type": ["string", "null"], "pattern": "^#[1-9][0-9]*$" }
+      },
+      "if": { "properties": { "planned": { "const": true } } },
+      "then": {
+        "properties": {
+          "fallbacks": { "minItems": 1 },
+          "lowering": { "type": "string" }
+        }
+      },
+      "else": {
+        "properties": {
+          "lowering": { "type": "null" }
+        }
+      }
+    }
+  }
+}

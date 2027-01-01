@@ -1,0 +1,341 @@
+# The Polypiler driver of one Perl sub: the value images of the image codec (little-endian, counts as
+# u32), decoded into the Perl values of the runner's image-type table and encoded back with its
+# acceptance rules; one line per call on standard output, the output image in lower-case hexadecimal
+# or "!<trap class> <native name>". Exit code 97 is a protocol error, 98 an export that is no defined
+# sub; a module that dies while it loads ends with perl's own exit code. The generator puts EXPORT,
+# MODULES, CONTEXT, SIGNATURE and KINDS in front of this text.
+
+use strict;
+use warnings;
+use B ();
+use Config ();
+use Encode ();
+
+my $PROTOCOL_EXIT = 97;
+my $MISSING_EXIT = 98;
+
+open(my $OUT, '>&', \*STDOUT) or die "cannot duplicate standard output: $!";
+binmode $OUT;
+my $captured = '';
+close STDOUT;
+open(STDOUT, '>', \$captured) or die "cannot capture standard output: $!";
+
+sub protocol {
+  my ($reason) = @_;
+  print STDERR "$reason\n";
+  exit $PROTOCOL_EXIT;
+}
+
+protocol('this perl has no 64-bit integers (ivsize ' . $Config::Config{ivsize} . ')') unless $Config::Config{ivsize} >= 8;
+
+# ---- reading ---------------------------------------------------------------------------------------
+
+sub fail_input { die bless { reason => $_[0] }, 'Polypiler::Protocol' }
+
+sub take {
+  my ($reader, $count) = @_;
+  fail_input('the input image ends inside a value') if length($reader->{bytes}) - $reader->{at} < $count;
+  my $bytes = substr($reader->{bytes}, $reader->{at}, $count);
+  $reader->{at} += $count;
+  return $bytes;
+}
+
+sub read_count {
+  my ($reader) = @_;
+  my $count = unpack('L<', take($reader, 4));
+  fail_input("a count of $count exceeds the rest of the input image") if $count > length($reader->{bytes}) - $reader->{at};
+  return $count;
+}
+
+my %INTEGER_FORMATS = (1 => ['C', 'c'], 2 => ['S<', 's<'], 4 => ['L<', 'l<'], 8 => ['Q<', 'q<']);
+
+sub read_value {
+  my ($reader, $type) = @_;
+  my $kind = $type->{k};
+  if ($kind eq 'int') {
+    return unpack($INTEGER_FORMATS{$type->{w}}[$type->{s} ? 1 : 0], take($reader, $type->{w}));
+  }
+  if ($kind eq 'enum') {
+    return read_value($reader, $type->{e});
+  }
+  if ($kind eq 'float') {
+    return $type->{w} == 4 ? unpack('f<', take($reader, 4)) : unpack('d<', take($reader, 8));
+  }
+  if ($kind eq 'bool') {
+    my $byte = ord(take($reader, 1));
+    fail_input('a bool is 00 or 01') if $byte > 1;
+    return $byte;
+  }
+  if ($kind eq 'char16') {
+    return unpack('S<', take($reader, 2));
+  }
+  if ($kind eq 'bytes') {
+    return take($reader, read_count($reader));
+  }
+  if ($kind eq 'utf8') {
+    my $octets = take($reader, read_count($reader));
+    my $text = eval { Encode::decode('UTF-8', $octets, Encode::FB_CROAK) };
+    fail_input('a utf8 value is not well-formed UTF-8') unless defined $text;
+    return $text;
+  }
+  if ($kind eq 'utf16') {
+    my $count = read_count($reader);
+    my @units = unpack('S<*', take($reader, 2 * $count));
+    my $text = '';
+    no warnings qw(surrogate nonchar non_unicode);
+    for (my $index = 0; $index < @units; ++$index) {
+      my $unit = $units[$index];
+      if ($unit >= 0xD800 && $unit <= 0xDBFF && $index + 1 < @units && $units[$index + 1] >= 0xDC00 && $units[$index + 1] <= 0xDFFF) {
+        $text .= chr(0x10000 + (($unit - 0xD800) << 10) + ($units[++$index] - 0xDC00));
+      } else {
+        $text .= chr($unit);
+      }
+    }
+    return $text;
+  }
+  if ($kind eq 'seq') {
+    my $count = read_count($reader);
+    return [map { read_value($reader, $type->{e}) } 1 .. $count];
+  }
+  if ($kind eq 'opt') {
+    my $present = ord(take($reader, 1));
+    fail_input('a presence byte is 00 or 01') if $present > 1;
+    return $present ? read_value($reader, $type->{e}) : undef;
+  }
+  if ($kind eq 'record') {
+    my %record;
+    $record{$_->[0]} = read_value($reader, $_->[1]) for @{$type->{f}};
+    return \%record;
+  }
+  return [map { read_value($reader, $_) } @{$type->{f}}];
+}
+
+# ---- writing ---------------------------------------------------------------------------------------
+
+sub describe {
+  my ($value) = @_;
+  my $text = !defined($value) ? 'undef' : ref($value) ? ref($value) : "$value";
+  $text =~ s/\s/ /g;
+  return substr($text, 0, 32);
+}
+
+sub fail_result { die bless { value => describe($_[0]) }, 'Polypiler::ResultType' }
+
+sub flags { B::svref_2object(\$_[0])->FLAGS }
+
+# An integer scalar, as perl keeps it: IOK, or a string that is the canonical text of an integer and
+# stays one in numeric context. A float, even an integral one, is no integer.
+sub integer_of {
+  my ($value) = @_;
+  fail_result($value) if !defined($value) || ref($value);
+  my $flags = flags($value);
+  return $value if $flags & B::SVf_IOK;
+  if (!($flags & B::SVf_NOK) && ($flags & B::SVf_POK) && $value =~ /\A-?(?:0|[1-9][0-9]*)\z/) {
+    my $number = 0 + $value;
+    return $number if flags($number) & B::SVf_IOK;
+  }
+  fail_result($value);
+}
+
+my %RANGES = (
+  i8 => [-128, 127], u8 => [0, 255], i16 => [-32768, 32767], u16 => [0, 65535],
+  i32 => [-2147483648, 2147483647], u32 => [0, 4294967295]
+);
+
+sub write_value {
+  my ($type, $value) = @_;
+  my $kind = $type->{k};
+  if ($kind eq 'int' || $kind eq 'char16') {
+    my $number = integer_of($value);
+    my $unsigned = flags($number) & B::SVf_IVisUV;
+    my $name = $kind eq 'char16' ? 'u16' : $type->{n};
+    if ($name eq 'u64') {
+      fail_result($value) if !$unsigned && $number < 0;
+    } elsif ($name eq 'i64') {
+      fail_result($value) if $unsigned;
+    } else {
+      my ($low, $high) = @{$RANGES{$name}};
+      fail_result($value) if $unsigned || $number < $low || $number > $high;
+    }
+    my $width = $kind eq 'char16' ? 2 : $type->{w};
+    my $signed = $kind eq 'char16' ? 0 : $type->{s};
+    return pack($INTEGER_FORMATS{$width}[$signed ? 1 : 0], $number);
+  }
+  if ($kind eq 'enum') {
+    return write_value($type->{e}, $value);
+  }
+  if ($kind eq 'float') {
+    fail_result($value) if !defined($value) || ref($value) || !(flags($value) & (B::SVf_IOK | B::SVf_NOK));
+    if ($type->{w} == 4) {
+      my $image = pack('f<', $value);
+      my $back = unpack('f<', $image);
+      fail_result($value) if $back == $back && $back != $value;
+      return $image;
+    }
+    return pack('d<', $value);
+  }
+  if ($kind eq 'bool') {
+    fail_result($value) if !defined($value) || ref($value);
+    return "\x01" if $value eq '1';
+    return "\x00" if $value eq '' || $value eq '0';
+    fail_result($value);
+  }
+  if ($kind eq 'bytes') {
+    fail_result($value) if !defined($value) || ref($value);
+    my $octets = "$value";
+    fail_result($value) unless utf8::downgrade($octets, 1);
+    return pack('L<', length($octets)) . $octets;
+  }
+  if ($kind eq 'utf8') {
+    fail_result($value) if !defined($value) || ref($value);
+    my $octets = eval { Encode::encode('UTF-8', "$value", Encode::FB_CROAK) };
+    fail_result($value) unless defined $octets;
+    return pack('L<', length($octets)) . $octets;
+  }
+  if ($kind eq 'utf16') {
+    fail_result($value) if !defined($value) || ref($value);
+    my @units;
+    for my $code (map { ord } split //, "$value") {
+      fail_result($value) if $code > 0x10FFFF;
+      push @units, $code < 0x10000 ? $code : (0xD800 + (($code - 0x10000) >> 10), 0xDC00 + (($code - 0x10000) & 0x3FF));
+    }
+    return pack('L<', scalar @units) . pack('S<*', @units);
+  }
+  if ($kind eq 'seq') {
+    fail_result($value) unless ref($value) eq 'ARRAY';
+    return write_list($type, @$value);
+  }
+  if ($kind eq 'opt') {
+    return "\x00" unless defined $value;
+    return "\x01" . write_value($type->{e}, $value);
+  }
+  if ($kind eq 'record') {
+    fail_result($value) unless ref($value) eq 'HASH' && keys(%$value) == @{$type->{f}};
+    my $image = '';
+    for my $field (@{$type->{f}}) {
+      fail_result($value) unless exists $value->{$field->[0]};
+      $image .= write_value($field->[1], $value->{$field->[0]});
+    }
+    return $image;
+  }
+  fail_result($value) unless ref($value) eq 'ARRAY';
+  return write_tuple($type, @$value);
+}
+
+sub write_list {
+  my ($type, @values) = @_;
+  return pack('L<', scalar @values) . join('', map { write_value($type->{e}, $_) } @values);
+}
+
+sub write_tuple {
+  my ($type, @values) = @_;
+  fail_result(\@values) unless @values == @{$type->{f}};
+  my $index = 0;
+  return join('', map { write_value($_, $values[$index++]) } @{$type->{f}});
+}
+
+# The result as the context gives it: a scalar in scalar context; in list context the list itself for
+# a sequence or a tuple, and its one element for any other type.
+sub write_result {
+  my ($type, @values) = @_;
+  return write_value($type, $values[0]) if $CONTEXT eq 'scalar';
+  return write_list($type, @values) if $type->{k} eq 'seq';
+  return write_tuple($type, @values) if $type->{k} eq 'tuple';
+  fail_result(\@values) unless @values == 1;
+  return write_value($type, $values[0]);
+}
+
+# ---- traps -----------------------------------------------------------------------------------------
+
+sub trap {
+  my ($error) = @_;
+  return '!other:' . ref($error) . ' ' . ref($error) if ref $error;
+  my ($line) = split /\n/, "$error";
+  $line = '' unless defined $line;
+  $line =~ s/ at .+? line \d+(?:, <[^>]*> (?:line|chunk) \d+)?\.\z//;
+  return "!divide-by-zero $line" if $line eq 'Illegal division by zero' || $line eq 'Illegal modulus zero';
+  return "!$KINDS{$1} $line" if $line =~ /\A(\w+): / && exists $KINDS{$1};
+  (my $name = $line) =~ s/\W//g;
+  $name = 'Died' if $name eq '';
+  return "!other:$name " . ($line eq '' ? $name : $line);
+}
+
+# ---- the calls -------------------------------------------------------------------------------------
+
+binmode STDIN;
+my $input = do { local $/; <STDIN> };
+close STDIN;
+$input = '' unless defined $input;
+
+for my $module (@MODULES) {
+  require $module;
+}
+protocol('a module wrote to standard output while it loaded') if length $captured;
+
+my $code = do { no strict 'refs'; defined(&{$EXPORT}) ? \&{$EXPORT} : undef };
+unless ($code) {
+  print STDERR "the export '$EXPORT' is not a defined sub of " . join(', ', @MODULES) . "\n";
+  exit $MISSING_EXIT;
+}
+
+# One line per call; an empty line is a call without arguments, so a lone newline is one call.
+my @lines;
+if (length $input) {
+  $input =~ s/\n\z//;
+  @lines = length($input) ? split(/\n/, $input, -1) : ('');
+}
+my @answers;
+for my $number (1 .. @lines) {
+  my $line = $lines[$number - 1];
+  protocol("line $number is not an image in hexadecimal") unless $line =~ /\A(?:[0-9a-f]{2})*\z/;
+
+  my $reader = { bytes => pack('H*', $line), at => 0 };
+  my @arguments;
+  my $read = eval {
+    for my $parameter (@{$SIGNATURE->{p}}) {
+      push @arguments, $parameter->{m} eq 'out' ? undef : read_value($reader, $parameter->{t});
+    }
+    fail_input('the input image has ' . (length($reader->{bytes}) - $reader->{at}) . ' byte(s) after the last argument') if $reader->{at} != length($reader->{bytes});
+    1;
+  };
+  protocol("line $number: $@->{reason}") unless $read;
+
+  my @result;
+  my $called = eval {
+    if ($CONTEXT eq 'list') {
+      @result = $code->(@arguments);
+    } else {
+      $result[0] = $code->(@arguments);
+    }
+    1;
+  };
+  my $error = $@;
+  protocol("call $number: the function under test wrote to standard output") if length $captured;
+
+  my $answer;
+  if (!$called) {
+    $answer = trap($error);
+  } else {
+    my $encoded = eval {
+      my $image = defined($SIGNATURE->{r}) ? write_result($SIGNATURE->{r}, @result) : '';
+      my $index = 0;
+      for my $parameter (@{$SIGNATURE->{p}}) {
+        $image .= write_value($parameter->{t}, $arguments[$index]) if $parameter->{m} ne 'in';
+        ++$index;
+      }
+      $image;
+    };
+    if (defined $encoded) {
+      $answer = unpack('H*', $encoded);
+    } elsif (ref($@) eq 'Polypiler::ResultType') {
+      $answer = '!result-type ' . $@->{value};
+    } else {
+      die $@;
+    }
+  }
+  push @answers, $answer;
+}
+
+print {$OUT} map { "$_\n" } @answers;
+close $OUT or die "cannot write the answers: $!";
+exit 0;

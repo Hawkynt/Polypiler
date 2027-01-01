@@ -1,0 +1,7 @@
+fn pick(v: i32) -> i32 {
+entry: switch v, 1: one(), 2: two(), -3: three(v), default: other()
+one(): return 10
+two(): return 20
+three(x: i32): return x
+other(): return 0
+}

@@ -1,0 +1,33 @@
+(CompilationUnit 1:1
+  (Class 1:1 "ErrCaseNullDefault"
+    (Modifiers 1:1)
+    (Body 1:26
+      (Method 2:7 "f"
+        (Modifiers 2:3)
+        (PrimitiveType 2:3 "int")
+        (Parameters 2:8
+          (Parameter 2:16 "o"
+            (Modifiers 2:9)
+            (ClassType 2:9 "Object")
+          )
+        )
+        (Block 2:19
+          (Return 2:21
+            (SwitchExpression 2:28
+              (Name 2:36 "o")
+              (Case 2:41 "->"
+                (Labels 2:41
+                  (Literal 2:46 "null")
+                  (Default 2:52)
+                )
+                (ExpressionStatement 2:63
+                  (Literal 2:63 "0")
+                )
+              )
+            )
+          )
+        )
+      )
+    )
+  )
+)

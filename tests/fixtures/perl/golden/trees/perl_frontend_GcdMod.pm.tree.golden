@@ -1,0 +1,29 @@
+PerlDocument(Line: 1, Program: Unit(main), Statements: [
+  PerlPackage(Line: 1, Name: "GcdMod", Package: "main")
+  PerlUse(Line: 2, Module: "strict", Package: "GcdMod")
+  PerlUse(Line: 3, Module: "warnings", Package: "GcdMod")
+  PerlUse(Imports: PerlString(Line: 4, Value: "import"), Line: 4, Module: "Exporter", Package: "GcdMod")
+  PerlExpressionStatement(Expression: PerlAssign(Line: 5, Operator: "=", Target: PerlDeclaration(Kind: Our, Line: 5, Variables: [
+    PerlVariable(Lexical: Lexical(Our @EXPORT_OK Unit(main) slot:0 GcdMod), Line: 5, Name: "EXPORT_OK", Sigil: @)]), Value: PerlWords(Line: 5, Words: [
+    "gcd"])), Line: 5, Package: "GcdMod")
+  PerlSubDeclaration(Line: 7, Name: "GcdMod::gcd", Package: "GcdMod", Sub: PerlSub(Body: PerlBlock(Line: 7, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 8, Operator: "=", Target: PerlDeclaration(Line: 8, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $a Unit(GcdMod::gcd) slot:0 GcdMod), Line: 8, Name: "a", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $b Unit(GcdMod::gcd) slot:1 GcdMod), Line: 8, Name: "b", Sigil: $)]), Value: PerlVariable(Line: 8, Name: "_", Sigil: @)), Line: 8, Package: "GcdMod")
+    PerlWhile(Body: PerlBlock(Line: 9, Statements: [
+      PerlExpressionStatement(Expression: PerlAssign(Line: 10, Operator: "=", Target: PerlDeclaration(Line: 10, Variables: [
+        PerlVariable(Lexical: Lexical(My $t Unit(GcdMod::gcd) slot:2 GcdMod), Line: 10, Name: "t", Sigil: $)]), Value: PerlBinary(Left: PerlVariable(Lexical: Lexical(My $a Unit(GcdMod::gcd) slot:0 GcdMod), Line: 10, Name: "a", Sigil: $), Line: 10, Operator: "%", Right: PerlVariable(Lexical: Lexical(My $b Unit(GcdMod::gcd) slot:1 GcdMod), Line: 10, Name: "b", Sigil: $))), Line: 10, Package: "GcdMod")
+      PerlExpressionStatement(Expression: PerlAssign(Line: 11, Operator: "=", Target: PerlVariable(Lexical: Lexical(My $a Unit(GcdMod::gcd) slot:0 GcdMod), Line: 11, Name: "a", Sigil: $), Value: PerlVariable(Lexical: Lexical(My $b Unit(GcdMod::gcd) slot:1 GcdMod), Line: 11, Name: "b", Sigil: $)), Line: 11, Package: "GcdMod")
+      PerlExpressionStatement(Expression: PerlAssign(Line: 12, Operator: "=", Target: PerlVariable(Lexical: Lexical(My $b Unit(GcdMod::gcd) slot:1 GcdMod), Line: 12, Name: "b", Sigil: $), Value: PerlVariable(Lexical: Lexical(My $t Unit(GcdMod::gcd) slot:2 GcdMod), Line: 12, Name: "t", Sigil: $)), Line: 12, Package: "GcdMod")]), Condition: PerlBinary(Left: PerlVariable(Lexical: Lexical(My $b Unit(GcdMod::gcd) slot:1 GcdMod), Line: 9, Name: "b", Sigil: $), Line: 9, Operator: "!=", Right: PerlNumber(Line: 9, Value: PerlNumeric(Bits: 0, Double: 0, Integer: 0, IsIntegral: true, Unsigned: UInt64()))), Line: 9, Package: "GcdMod")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 14, Value: PerlVariable(Lexical: Lexical(My $a Unit(GcdMod::gcd) slot:0 GcdMod), Line: 14, Name: "a", Sigil: $)), Line: 14, Package: "GcdMod")]), Line: 7, Unit: Unit(GcdMod::gcd)))
+  PerlExpressionStatement(Expression: PerlNumber(Line: 17, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64())), Line: 17, Package: "GcdMod")], Subs: [
+  PerlSubDeclaration(Line: 7, Name: "GcdMod::gcd", Package: "GcdMod", Sub: PerlSub(Body: PerlBlock(Line: 7, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 8, Operator: "=", Target: PerlDeclaration(Line: 8, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $a Unit(GcdMod::gcd) slot:0 GcdMod), Line: 8, Name: "a", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $b Unit(GcdMod::gcd) slot:1 GcdMod), Line: 8, Name: "b", Sigil: $)]), Value: PerlVariable(Line: 8, Name: "_", Sigil: @)), Line: 8, Package: "GcdMod")
+    PerlWhile(Body: PerlBlock(Line: 9, Statements: [
+      PerlExpressionStatement(Expression: PerlAssign(Line: 10, Operator: "=", Target: PerlDeclaration(Line: 10, Variables: [
+        PerlVariable(Lexical: Lexical(My $t Unit(GcdMod::gcd) slot:2 GcdMod), Line: 10, Name: "t", Sigil: $)]), Value: PerlBinary(Left: PerlVariable(Lexical: Lexical(My $a Unit(GcdMod::gcd) slot:0 GcdMod), Line: 10, Name: "a", Sigil: $), Line: 10, Operator: "%", Right: PerlVariable(Lexical: Lexical(My $b Unit(GcdMod::gcd) slot:1 GcdMod), Line: 10, Name: "b", Sigil: $))), Line: 10, Package: "GcdMod")
+      PerlExpressionStatement(Expression: PerlAssign(Line: 11, Operator: "=", Target: PerlVariable(Lexical: Lexical(My $a Unit(GcdMod::gcd) slot:0 GcdMod), Line: 11, Name: "a", Sigil: $), Value: PerlVariable(Lexical: Lexical(My $b Unit(GcdMod::gcd) slot:1 GcdMod), Line: 11, Name: "b", Sigil: $)), Line: 11, Package: "GcdMod")
+      PerlExpressionStatement(Expression: PerlAssign(Line: 12, Operator: "=", Target: PerlVariable(Lexical: Lexical(My $b Unit(GcdMod::gcd) slot:1 GcdMod), Line: 12, Name: "b", Sigil: $), Value: PerlVariable(Lexical: Lexical(My $t Unit(GcdMod::gcd) slot:2 GcdMod), Line: 12, Name: "t", Sigil: $)), Line: 12, Package: "GcdMod")]), Condition: PerlBinary(Left: PerlVariable(Lexical: Lexical(My $b Unit(GcdMod::gcd) slot:1 GcdMod), Line: 9, Name: "b", Sigil: $), Line: 9, Operator: "!=", Right: PerlNumber(Line: 9, Value: PerlNumeric(Bits: 0, Double: 0, Integer: 0, IsIntegral: true, Unsigned: UInt64()))), Line: 9, Package: "GcdMod")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 14, Value: PerlVariable(Lexical: Lexical(My $a Unit(GcdMod::gcd) slot:0 GcdMod), Line: 14, Name: "a", Sigil: $)), Line: 14, Package: "GcdMod")]), Line: 7, Unit: Unit(GcdMod::gcd)))])

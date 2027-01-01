@@ -1,0 +1,2 @@
+SourceFile(Items: [
+  FunctionItem(At: 2:1, Body: Block(At: 2:19, Tail: BoolLiteral(At: 3:5, Value: true)), IsPublic: true, IsVisible: true, Name: "f", ReceiverAt: 2:10, ReturnType: TypeRef(At: 2:15, Name: "u32", Text: "u32"))])

@@ -1,0 +1,20 @@
+(CompilationUnit 1:1
+  (Class 1:1 "DefaultWithoutBody"
+    (Modifiers 1:1)
+    (Body 1:26
+      (Interface 2:3 "I"
+        (Modifiers 2:3)
+        (Body 2:15
+          (Method 3:18 "f"
+            (Modifiers 3:5
+              (Modifier 3:5 "default")
+            )
+            (PrimitiveType 3:13 "void")
+            (Parameters 3:19)
+            (Empty 3:21)
+          )
+        )
+      )
+    )
+  )
+)

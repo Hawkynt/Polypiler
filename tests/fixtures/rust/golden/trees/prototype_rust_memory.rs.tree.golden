@@ -1,0 +1,468 @@
+SourceFile(Items: [
+  ConstItem(At: 7:1, Name: "MODULUS", Type: TypeRef(At: 7:16, Name: "u32", Text: "u32"), Value: IntegerLiteral(At: 7:22, Value: 65521))
+  ConstItem(At: 9:1, IsStatic: true, Name: "SQUARES", Type: TypeRef(At: 9:17, Element: TypeRef(At: 9:18, Name: "u32", Text: "u32"), Length: IntegerLiteral(At: 9:23, Value: 8), Name: "[u32; _]", Shape: Array, Text: "[u32; 8]"), Value: ArrayExpr(At: 9:28, Elements: [
+    IntegerLiteral(At: 9:29, Value: 0)
+    IntegerLiteral(At: 9:32, Value: 1)
+    IntegerLiteral(At: 9:35, Value: 4)
+    IntegerLiteral(At: 9:38, Value: 9)
+    IntegerLiteral(At: 9:41, Value: 16)
+    IntegerLiteral(At: 9:45, Value: 25)
+    IntegerLiteral(At: 9:49, Value: 36)
+    IntegerLiteral(At: 9:53, Value: 49)]))
+  FunctionItem(At: 11:1, Body: Block(At: 11:33, Statements: [
+    LetStatement(At: 12:3, Initializer: TupleExpr(At: 12:24, Elements: [
+      IntegerLiteral(At: 12:25, Suffix: "u32", Value: 1)
+      IntegerLiteral(At: 12:31, Suffix: "u32", Value: 0)]), Pattern: TuplePattern(At: 12:7, Elements: [
+      IdentifierPattern(At: 12:8, Mutable: true, Name: "a")
+      IdentifierPattern(At: 12:15, Mutable: true, Name: "b")]))
+    ExpressionStatement(At: 13:3, Expression: ForExpr(At: 13:3, Body: Block(At: 13:15, Statements: [
+      ExpressionStatement(At: 14:5, Expression: AssignExpr(At: 14:7, Op: "=", Target: PathExpr(At: 14:5, Segments: [
+        "a"], Text: "a"), Value: BinaryExpr(At: 14:24, Left: BinaryExpr(At: 14:12, Left: PathExpr(At: 14:10, Segments: [
+        "a"], Text: "a"), Op: "+", Right: CastExpr(At: 14:16, Operand: PathExpr(At: 14:14, Segments: [
+        "x"], Text: "x"), Type: TypeRef(At: 14:19, Name: "u32", Text: "u32"))), Op: "%", Right: PathExpr(At: 14:26, Segments: [
+        "MODULUS"], Text: "MODULUS"))))
+      ExpressionStatement(At: 15:5, Expression: AssignExpr(At: 15:7, Op: "=", Target: PathExpr(At: 15:5, Segments: [
+        "b"], Text: "b"), Value: BinaryExpr(At: 15:17, Left: BinaryExpr(At: 15:12, Left: PathExpr(At: 15:10, Segments: [
+        "b"], Text: "b"), Op: "+", Right: PathExpr(At: 15:14, Segments: [
+        "a"], Text: "a")), Op: "%", Right: PathExpr(At: 15:19, Segments: [
+        "MODULUS"], Text: "MODULUS"))))]), Iterable: PathExpr(At: 13:13, Segments: [
+      "d"], Text: "d"), Pattern: ReferencePattern(At: 13:7, Inner: IdentifierPattern(At: 13:8, Name: "x"))))], Tail: BinaryExpr(At: 17:13, Left: BinaryExpr(At: 17:6, Left: PathExpr(At: 17:4, Segments: [
+    "b"], Text: "b"), Op: "<<", Right: IntegerLiteral(At: 17:9, Value: 16)), Op: "+", Right: PathExpr(At: 17:15, Segments: [
+    "a"], Text: "a"))), IsPublic: true, IsVisible: true, Name: "adler32", Parameters: [
+    Parameter(At: 11:16, Name: "d", Pattern: IdentifierPattern(At: 11:16, Name: "d"), Type: TypeRef(At: 11:19, Element: TypeRef(At: 11:20, Element: TypeRef(At: 11:21, Name: "u8", Text: "u8"), Name: "[u8]", Shape: Slice, Text: "[u8]"), Name: "&[u8]", Shape: Reference, Text: "&[u8]"))], ReceiverAt: 11:16, ReturnType: TypeRef(At: 11:29, Name: "u32", Text: "u32"))
+  FunctionItem(At: 20:1, Body: Block(At: 20:39, Statements: [
+    LetStatement(At: 21:3, Initializer: IntegerLiteral(At: 21:17, Suffix: "u32", Value: 4294967295), Pattern: IdentifierPattern(At: 21:7, Mutable: true, Name: "crc"))
+    ExpressionStatement(At: 22:3, Expression: ForExpr(At: 22:3, Body: Block(At: 22:25, Statements: [
+      ExpressionStatement(At: 23:5, Expression: AssignExpr(At: 23:9, Op: "^", Target: PathExpr(At: 23:5, Segments: [
+        "crc"], Text: "crc"), Value: CastExpr(At: 23:17, Operand: PathExpr(At: 23:12, Segments: [
+        "byte"], Text: "byte"), Type: TypeRef(At: 23:20, Name: "u32", Text: "u32"))))], Tail: ForExpr(At: 24:5, Body: Block(At: 24:19, Statements: [
+      ExpressionStatement(At: 25:7, Expression: AssignExpr(At: 25:11, Op: "=", Target: PathExpr(At: 25:7, Segments: [
+        "crc"], Text: "crc"), Value: IfExpr(At: 25:13, Condition: BinaryExpr(At: 25:24, Left: BinaryExpr(At: 25:20, Left: PathExpr(At: 25:16, Segments: [
+        "crc"], Text: "crc"), Op: "&", Right: IntegerLiteral(At: 25:22, Value: 1)), Op: "!=", Right: IntegerLiteral(At: 25:27, Value: 0)), Else: BlockExpr(At: 25:63, Block: Block(At: 25:63, Tail: BinaryExpr(At: 25:69, Left: PathExpr(At: 25:65, Segments: [
+        "crc"], Text: "crc"), Op: ">>", Right: IntegerLiteral(At: 25:72, Value: 1)))), Then: Block(At: 25:29, Tail: BinaryExpr(At: 25:42, Left: BinaryExpr(At: 25:36, Left: PathExpr(At: 25:32, Segments: [
+        "crc"], Text: "crc"), Op: ">>", Right: IntegerLiteral(At: 25:39, Value: 1)), Op: "^", Right: IntegerLiteral(At: 25:44, Value: 3988292384))))))]), Iterable: RangeExpr(At: 24:14, End: IntegerLiteral(At: 24:17, Value: 8), Start: IntegerLiteral(At: 24:14, Value: 0)), Pattern: WildcardPattern(At: 24:9))), Iterable: MethodCallExpr(At: 22:18, Name: "iter", Receiver: PathExpr(At: 22:16, Segments: [
+      "d"], Text: "d")), Pattern: ReferencePattern(At: 22:7, Inner: IdentifierPattern(At: 22:8, Name: "byte"))))], Tail: UnaryExpr(At: 28:3, Op: "!", Operand: PathExpr(At: 28:4, Segments: [
+    "crc"], Text: "crc"))), IsPublic: true, IsVisible: true, Name: "crc32_bitwise", Parameters: [
+    Parameter(At: 20:22, Name: "d", Pattern: IdentifierPattern(At: 20:22, Name: "d"), Type: TypeRef(At: 20:25, Element: TypeRef(At: 20:26, Element: TypeRef(At: 20:27, Name: "u8", Text: "u8"), Name: "[u8]", Shape: Slice, Text: "[u8]"), Name: "&[u8]", Shape: Reference, Text: "&[u8]"))], ReceiverAt: 20:22, ReturnType: TypeRef(At: 20:35, Name: "u32", Text: "u32"))
+  FunctionItem(At: 31:1, Body: Block(At: 31:50, Tail: ForExpr(At: 32:3, Body: Block(At: 32:48, Statements: [
+    ExpressionStatement(At: 33:5, Expression: AssignExpr(At: 33:8, Op: "=", Target: DerefExpr(At: 33:5, Operand: PathExpr(At: 33:6, Segments: [
+      "d"], Text: "d")), Value: BinaryExpr(At: 33:13, Left: DerefExpr(At: 33:10, Operand: PathExpr(At: 33:11, Segments: [
+      "s"], Text: "s")), Op: "^", Right: IntegerLiteral(At: 33:15, Value: 90))))]), Iterable: MethodCallExpr(Arguments: [
+    MethodCallExpr(At: 32:36, Name: "iter_mut", Receiver: PathExpr(At: 32:32, Segments: [
+      "dst"], Text: "dst"))], At: 32:28, Name: "zip", Receiver: MethodCallExpr(At: 32:21, Name: "iter", Receiver: PathExpr(At: 32:17, Segments: [
+    "src"], Text: "src"))), Pattern: TuplePattern(At: 32:7, Elements: [
+    IdentifierPattern(At: 32:8, Name: "s")
+    IdentifierPattern(At: 32:11, Name: "d")]))), IsPublic: true, IsVisible: true, Name: "xor_transform", Parameters: [
+    Parameter(At: 31:22, Name: "src", Pattern: IdentifierPattern(At: 31:22, Name: "src"), Type: TypeRef(At: 31:27, Element: TypeRef(At: 31:28, Element: TypeRef(At: 31:29, Name: "u8", Text: "u8"), Name: "[u8]", Shape: Slice, Text: "[u8]"), Name: "&[u8]", Shape: Reference, Text: "&[u8]"))
+    Parameter(At: 31:34, Name: "dst", Pattern: IdentifierPattern(At: 31:34, Name: "dst"), Type: TypeRef(At: 31:39, Element: TypeRef(At: 31:44, Element: TypeRef(At: 31:45, Name: "u8", Text: "u8"), Name: "[u8]", Shape: Slice, Text: "[u8]"), Mutable: true, Name: "&mut [u8]", Shape: Reference, Text: "&mut [u8]"))], ReceiverAt: 31:22)
+  FunctionItem(At: 37:1, Body: Block(At: 37:39, Statements: [
+    LetStatement(At: 38:3, Initializer: IntegerLiteral(At: 38:15, Suffix: "u32", Value: 0), Pattern: IdentifierPattern(At: 38:7, Mutable: true, Name: "s"))
+    ExpressionStatement(At: 39:3, Expression: ForExpr(At: 39:3, Body: Block(At: 39:39, Statements: [
+      ExpressionStatement(At: 40:5, Expression: AssignExpr(At: 40:7, Op: "+", Target: PathExpr(At: 40:5, Segments: [
+        "s"], Text: "s"), Value: BinaryExpr(At: 40:19, Left: CastExpr(At: 40:12, Operand: PathExpr(At: 40:10, Segments: [
+        "i"], Text: "i"), Type: TypeRef(At: 40:15, Name: "u32", Text: "u32")), Op: "*", Right: PathExpr(At: 40:21, Segments: [
+        "v"], Text: "v"))))]), Iterable: MethodCallExpr(At: 39:27, Name: "enumerate", Receiver: MethodCallExpr(At: 39:20, Name: "iter", Receiver: PathExpr(At: 39:18, Segments: [
+      "a"], Text: "a"))), Pattern: TuplePattern(At: 39:7, Elements: [
+      IdentifierPattern(At: 39:8, Name: "i")
+      ReferencePattern(At: 39:11, Inner: IdentifierPattern(At: 39:12, Name: "v"))])))], Tail: PathExpr(At: 42:3, Segments: [
+    "s"], Text: "s")), IsPublic: true, IsVisible: true, Name: "weighted_sum", Parameters: [
+    Parameter(At: 37:21, Name: "a", Pattern: IdentifierPattern(At: 37:21, Name: "a"), Type: TypeRef(At: 37:24, Element: TypeRef(At: 37:25, Element: TypeRef(At: 37:26, Name: "u32", Text: "u32"), Name: "[u32]", Shape: Slice, Text: "[u32]"), Name: "&[u32]", Shape: Reference, Text: "&[u32]"))], ReceiverAt: 37:21, ReturnType: TypeRef(At: 37:35, Name: "u32", Text: "u32"))
+  FunctionItem(At: 45:1, Body: Block(At: 45:35, Tail: CallExpr(Arguments: [
+    ArrayExpr(At: 46:22, Elements: [
+      IndexExpr(At: 46:24, Index: IntegerLiteral(At: 46:25, Value: 0), Target: PathExpr(At: 46:23, Segments: [
+        "d"], Text: "d"))
+      IndexExpr(At: 46:30, Index: IntegerLiteral(At: 46:31, Value: 1), Target: PathExpr(At: 46:29, Segments: [
+        "d"], Text: "d"))
+      IndexExpr(At: 46:36, Index: IntegerLiteral(At: 46:37, Value: 2), Target: PathExpr(At: 46:35, Segments: [
+        "d"], Text: "d"))
+      IndexExpr(At: 46:42, Index: IntegerLiteral(At: 46:43, Value: 3), Target: PathExpr(At: 46:41, Segments: [
+        "d"], Text: "d"))])], At: 46:21, Callee: PathExpr(At: 46:3, Segments: [
+    "u32"
+    "from_be_bytes"], Text: "u32::from_be_bytes"))), IsPublic: true, IsVisible: true, Name: "load_be32", Parameters: [
+    Parameter(At: 45:18, Name: "d", Pattern: IdentifierPattern(At: 45:18, Name: "d"), Type: TypeRef(At: 45:21, Element: TypeRef(At: 45:22, Element: TypeRef(At: 45:23, Name: "u8", Text: "u8"), Name: "[u8]", Shape: Slice, Text: "[u8]"), Name: "&[u8]", Shape: Reference, Text: "&[u8]"))], ReceiverAt: 45:18, ReturnType: TypeRef(At: 45:31, Name: "u32", Text: "u32"))
+  FunctionItem(At: 49:1, Body: Block(At: 49:46, Tail: CallExpr(Arguments: [
+    ArrayExpr(At: 50:22, Elements: [
+      IndexExpr(At: 50:24, Index: PathExpr(At: 50:25, Segments: [
+        "at"], Text: "at"), Target: PathExpr(At: 50:23, Segments: [
+        "d"], Text: "d"))
+      IndexExpr(At: 50:31, Index: BinaryExpr(At: 50:35, Left: PathExpr(At: 50:32, Segments: [
+        "at"], Text: "at"), Op: "+", Right: IntegerLiteral(At: 50:37, Value: 1)), Target: PathExpr(At: 50:30, Segments: [
+        "d"], Text: "d"))])], At: 50:21, Callee: PathExpr(At: 50:3, Segments: [
+    "u16"
+    "from_le_bytes"], Text: "u16::from_le_bytes"))), IsPublic: true, IsVisible: true, Name: "load_le16", Parameters: [
+    Parameter(At: 49:18, Name: "d", Pattern: IdentifierPattern(At: 49:18, Name: "d"), Type: TypeRef(At: 49:21, Element: TypeRef(At: 49:22, Element: TypeRef(At: 49:23, Name: "u8", Text: "u8"), Name: "[u8]", Shape: Slice, Text: "[u8]"), Name: "&[u8]", Shape: Reference, Text: "&[u8]"))
+    Parameter(At: 49:28, Name: "at", Pattern: IdentifierPattern(At: 49:28, Name: "at"), Type: TypeRef(At: 49:32, Name: "usize", Text: "usize"))], ReceiverAt: 49:18, ReturnType: TypeRef(At: 49:42, Name: "u16", Text: "u16"))
+  FunctionItem(At: 53:1, Body: Block(At: 53:41, Statements: [
+    ExpressionStatement(At: 54:3, Expression: MethodCallExpr(Arguments: [
+      ReferenceExpr(At: 54:26, Operand: MethodCallExpr(At: 54:29, Name: "to_le_bytes", Receiver: PathExpr(At: 54:27, Segments: [
+        "x"], Text: "x")))], At: 54:10, Name: "copy_from_slice", Receiver: IndexExpr(At: 54:4, Index: RangeExpr(At: 54:5, End: IntegerLiteral(At: 54:7, Value: 4)), Target: PathExpr(At: 54:3, Segments: [
+      "d"], Text: "d"))))]), IsPublic: true, IsVisible: true, Name: "store_le32", Parameters: [
+    Parameter(At: 53:19, Name: "x", Pattern: IdentifierPattern(At: 53:19, Name: "x"), Type: TypeRef(At: 53:22, Name: "u32", Text: "u32"))
+    Parameter(At: 53:27, Name: "d", Pattern: IdentifierPattern(At: 53:27, Name: "d"), Type: TypeRef(At: 53:30, Element: TypeRef(At: 53:35, Element: TypeRef(At: 53:36, Name: "u8", Text: "u8"), Name: "[u8]", Shape: Slice, Text: "[u8]"), Mutable: true, Name: "&mut [u8]", Shape: Reference, Text: "&mut [u8]"))], ReceiverAt: 53:19)
+  FunctionItem(At: 57:1, Body: Block(At: 57:40, Statements: [
+    LetStatement(At: 58:3, Initializer: MethodCallExpr(At: 58:13, Name: "len", Receiver: PathExpr(At: 58:11, Segments: [
+      "a"], Text: "a")), Pattern: IdentifierPattern(At: 58:7, Name: "n"))
+    LetStatement(At: 59:3, Initializer: IntegerLiteral(At: 59:15, Value: 0), Pattern: IdentifierPattern(At: 59:7, Mutable: true, Name: "i"))], Tail: WhileExpr(At: 60:3, Body: Block(At: 60:19, Statements: [
+    ExpressionStatement(At: 61:5, Expression: MethodCallExpr(Arguments: [
+      PathExpr(At: 61:12, Segments: [
+        "i"], Text: "i")
+      BinaryExpr(At: 61:21, Left: BinaryExpr(At: 61:17, Left: PathExpr(At: 61:15, Segments: [
+        "n"], Text: "n"), Op: "-", Right: IntegerLiteral(At: 61:19, Value: 1)), Op: "-", Right: PathExpr(At: 61:23, Segments: [
+        "i"], Text: "i"))], At: 61:7, Name: "swap", Receiver: PathExpr(At: 61:5, Segments: [
+      "a"], Text: "a")))
+    ExpressionStatement(At: 62:5, Expression: AssignExpr(At: 62:7, Op: "+", Target: PathExpr(At: 62:5, Segments: [
+      "i"], Text: "i"), Value: IntegerLiteral(At: 62:10, Value: 1)))]), Condition: BinaryExpr(At: 60:11, Left: PathExpr(At: 60:9, Segments: [
+    "i"], Text: "i"), Op: "<", Right: BinaryExpr(At: 60:15, Left: PathExpr(At: 60:13, Segments: [
+    "n"], Text: "n"), Op: "/", Right: IntegerLiteral(At: 60:17, Value: 2))))), IsPublic: true, IsVisible: true, Name: "reverse_in_place", Parameters: [
+    Parameter(At: 57:25, Name: "a", Pattern: IdentifierPattern(At: 57:25, Name: "a"), Type: TypeRef(At: 57:28, Element: TypeRef(At: 57:33, Element: TypeRef(At: 57:34, Name: "i32", Text: "i32"), Name: "[i32]", Shape: Slice, Text: "[i32]"), Mutable: true, Name: "&mut [i32]", Shape: Reference, Text: "&mut [i32]"))], ReceiverAt: 57:25)
+  FunctionItem(At: 66:1, Body: Block(At: 66:32, Statements: [
+    ExpressionStatement(At: 67:3, Expression: MethodCallExpr(At: 67:5, Name: "reverse", Receiver: PathExpr(At: 67:3, Segments: [
+      "a"], Text: "a")))]), IsPublic: true, IsVisible: true, Name: "reversed", Parameters: [
+    Parameter(At: 66:17, Name: "a", Pattern: IdentifierPattern(At: 66:17, Name: "a"), Type: TypeRef(At: 66:20, Element: TypeRef(At: 66:25, Element: TypeRef(At: 66:26, Name: "i32", Text: "i32"), Name: "[i32]", Shape: Slice, Text: "[i32]"), Mutable: true, Name: "&mut [i32]", Shape: Reference, Text: "&mut [i32]"))], ReceiverAt: 66:17)
+  FunctionItem(At: 70:1, Body: Block(At: 70:37, Statements: [
+    LetStatement(At: 71:3, Initializer: IntegerLiteral(At: 71:15, Suffix: "u32", Value: 0), Pattern: IdentifierPattern(At: 71:7, Mutable: true, Name: "s"))
+    ExpressionStatement(At: 72:3, Expression: ForExpr(At: 72:3, Body: Block(At: 72:30, Statements: [
+      ExpressionStatement(At: 73:5, Expression: AssignExpr(At: 73:7, Op: "=", Target: PathExpr(At: 73:5, Segments: [
+        "s"], Text: "s"), Value: BinaryExpr(At: 73:16, Left: BinaryExpr(At: 73:11, Left: PathExpr(At: 73:9, Segments: [
+        "s"], Text: "s"), Op: "*", Right: IntegerLiteral(At: 73:13, Value: 10)), Op: "+", Right: CastExpr(At: 73:23, Operand: IndexExpr(At: 73:19, Index: IntegerLiteral(At: 73:20, Value: 0), Target: PathExpr(At: 73:18, Segments: [
+        "c"], Text: "c")), Type: TypeRef(At: 73:26, Name: "u32", Text: "u32")))))]), Iterable: MethodCallExpr(Arguments: [
+      IntegerLiteral(At: 72:27, Value: 3)], At: 72:14, Name: "chunks_exact", Receiver: PathExpr(At: 72:12, Segments: [
+      "d"], Text: "d")), Pattern: IdentifierPattern(At: 72:7, Name: "c")))], Tail: PathExpr(At: 75:3, Segments: [
+    "s"], Text: "s")), IsPublic: true, IsVisible: true, Name: "chunk_heads", Parameters: [
+    Parameter(At: 70:20, Name: "d", Pattern: IdentifierPattern(At: 70:20, Name: "d"), Type: TypeRef(At: 70:23, Element: TypeRef(At: 70:24, Element: TypeRef(At: 70:25, Name: "u8", Text: "u8"), Name: "[u8]", Shape: Slice, Text: "[u8]"), Name: "&[u8]", Shape: Reference, Text: "&[u8]"))], ReceiverAt: 70:20, ReturnType: TypeRef(At: 70:33, Name: "u32", Text: "u32"))
+  FunctionItem(At: 78:1, Body: Block(At: 78:40, Statements: [
+    LetStatement(At: 79:3, Initializer: IntegerLiteral(At: 79:15, Suffix: "u32", Value: 0), Pattern: IdentifierPattern(At: 79:7, Mutable: true, Name: "n"))
+    ExpressionStatement(At: 80:3, Expression: ForExpr(At: 80:3, Body: Block(At: 80:34, Statements: [
+      ExpressionStatement(At: 81:5, Expression: AssignExpr(At: 81:10, Op: "=", Target: IndexExpr(At: 81:6, Index: IntegerLiteral(At: 81:7, Value: 1), Target: PathExpr(At: 81:5, Segments: [
+        "c"], Text: "c")), Value: MethodCallExpr(Arguments: [
+        IndexExpr(At: 81:31, Index: IntegerLiteral(At: 81:32, Value: 1), Target: PathExpr(At: 81:30, Segments: [
+          "c"], Text: "c"))], At: 81:17, Name: "wrapping_add", Receiver: IndexExpr(At: 81:13, Index: IntegerLiteral(At: 81:14, Value: 0), Target: PathExpr(At: 81:12, Segments: [
+        "c"], Text: "c")))))
+      ExpressionStatement(At: 82:5, Expression: AssignExpr(At: 82:7, Op: "+", Target: PathExpr(At: 82:5, Segments: [
+        "n"], Text: "n"), Value: IntegerLiteral(At: 82:10, Value: 1)))]), Iterable: MethodCallExpr(Arguments: [
+      IntegerLiteral(At: 80:31, Value: 2)], At: 80:14, Name: "chunks_exact_mut", Receiver: PathExpr(At: 80:12, Segments: [
+      "d"], Text: "d")), Pattern: IdentifierPattern(At: 80:7, Name: "c")))], Tail: PathExpr(At: 84:3, Segments: [
+    "n"], Text: "n")), IsPublic: true, IsVisible: true, Name: "chunk_sums", Parameters: [
+    Parameter(At: 78:19, Name: "d", Pattern: IdentifierPattern(At: 78:19, Name: "d"), Type: TypeRef(At: 78:22, Element: TypeRef(At: 78:27, Element: TypeRef(At: 78:28, Name: "u8", Text: "u8"), Name: "[u8]", Shape: Slice, Text: "[u8]"), Mutable: true, Name: "&mut [u8]", Shape: Reference, Text: "&mut [u8]"))], ReceiverAt: 78:19, ReturnType: TypeRef(At: 78:36, Name: "u32", Text: "u32"))
+  FunctionItem(At: 87:1, Body: Block(At: 87:33, Statements: [
+    LetStatement(At: 88:3, Initializer: ReferenceExpr(At: 88:11, Operand: IndexExpr(At: 88:13, Index: RangeExpr(At: 88:14, End: IntegerLiteral(At: 88:17, Value: 3), Start: IntegerLiteral(At: 88:14, Value: 1)), Target: PathExpr(At: 88:12, Segments: [
+      "a"], Text: "a"))), Pattern: IdentifierPattern(At: 88:7, Name: "s"))], Tail: BinaryExpr(At: 89:15, Left: CastExpr(At: 89:8, Operand: IndexExpr(At: 89:4, Index: IntegerLiteral(At: 89:5, Value: 0), Target: PathExpr(At: 89:3, Segments: [
+    "s"], Text: "s")), Type: TypeRef(At: 89:11, Name: "u32", Text: "u32")), Op: "+", Right: CastExpr(At: 89:22, Operand: IndexExpr(At: 89:18, Index: IntegerLiteral(At: 89:19, Value: 1), Target: PathExpr(At: 89:17, Segments: [
+    "s"], Text: "s")), Type: TypeRef(At: 89:25, Name: "u32", Text: "u32")))), IsPublic: true, IsVisible: true, Name: "mid_sum", Parameters: [
+    Parameter(At: 87:16, Name: "a", Pattern: IdentifierPattern(At: 87:16, Name: "a"), Type: TypeRef(At: 87:19, Element: TypeRef(At: 87:20, Element: TypeRef(At: 87:21, Name: "u8", Text: "u8"), Name: "[u8]", Shape: Slice, Text: "[u8]"), Name: "&[u8]", Shape: Reference, Text: "&[u8]"))], ReceiverAt: 87:16, ReturnType: TypeRef(At: 87:29, Name: "u32", Text: "u32"))
+  FunctionItem(At: 92:1, Body: Block(At: 92:37, Tail: IndexExpr(At: 93:4, Index: PathExpr(At: 93:5, Segments: [
+    "i"], Text: "i"), Target: PathExpr(At: 93:3, Segments: [
+    "a"], Text: "a"))), IsPublic: true, IsVisible: true, Name: "at", Parameters: [
+    Parameter(At: 92:11, Name: "a", Pattern: IdentifierPattern(At: 92:11, Name: "a"), Type: TypeRef(At: 92:14, Element: TypeRef(At: 92:15, Element: TypeRef(At: 92:16, Name: "u8", Text: "u8"), Name: "[u8]", Shape: Slice, Text: "[u8]"), Name: "&[u8]", Shape: Reference, Text: "&[u8]"))
+    Parameter(At: 92:21, Name: "i", Pattern: IdentifierPattern(At: 92:21, Name: "i"), Type: TypeRef(At: 92:24, Name: "usize", Text: "usize"))], ReceiverAt: 92:11, ReturnType: TypeRef(At: 92:34, Name: "u8", Text: "u8"))
+  FunctionItem(At: 96:1, Body: Block(At: 96:56, Tail: MethodCallExpr(At: 97:11, Name: "len", Receiver: IndexExpr(At: 97:4, Index: RangeExpr(At: 97:5, End: PathExpr(At: 97:8, Segments: [
+    "j"], Text: "j"), Start: PathExpr(At: 97:5, Segments: [
+    "i"], Text: "i")), Target: PathExpr(At: 97:3, Segments: [
+    "a"], Text: "a")))), IsPublic: true, IsVisible: true, Name: "tail_len", Parameters: [
+    Parameter(At: 96:17, Name: "a", Pattern: IdentifierPattern(At: 96:17, Name: "a"), Type: TypeRef(At: 96:20, Element: TypeRef(At: 96:21, Element: TypeRef(At: 96:22, Name: "u8", Text: "u8"), Name: "[u8]", Shape: Slice, Text: "[u8]"), Name: "&[u8]", Shape: Reference, Text: "&[u8]"))
+    Parameter(At: 96:27, Name: "i", Pattern: IdentifierPattern(At: 96:27, Name: "i"), Type: TypeRef(At: 96:30, Name: "usize", Text: "usize"))
+    Parameter(At: 96:37, Name: "j", Pattern: IdentifierPattern(At: 96:37, Name: "j"), Type: TypeRef(At: 96:40, Name: "usize", Text: "usize"))], ReceiverAt: 96:17, ReturnType: TypeRef(At: 96:50, Name: "usize", Text: "usize"))
+  FunctionItem(At: 100:1, Body: Block(At: 100:61, Tail: MethodCallExpr(At: 101:12, Name: "len", Receiver: IndexExpr(At: 101:4, Index: RangeExpr(At: 101:5, End: PathExpr(At: 101:9, Segments: [
+    "j"], Text: "j"), Inclusive: true, Start: PathExpr(At: 101:5, Segments: [
+    "i"], Text: "i")), Target: PathExpr(At: 101:3, Segments: [
+    "a"], Text: "a")))), IsPublic: true, IsVisible: true, Name: "inclusive_len", Parameters: [
+    Parameter(At: 100:22, Name: "a", Pattern: IdentifierPattern(At: 100:22, Name: "a"), Type: TypeRef(At: 100:25, Element: TypeRef(At: 100:26, Element: TypeRef(At: 100:27, Name: "u8", Text: "u8"), Name: "[u8]", Shape: Slice, Text: "[u8]"), Name: "&[u8]", Shape: Reference, Text: "&[u8]"))
+    Parameter(At: 100:32, Name: "i", Pattern: IdentifierPattern(At: 100:32, Name: "i"), Type: TypeRef(At: 100:35, Name: "usize", Text: "usize"))
+    Parameter(At: 100:42, Name: "j", Pattern: IdentifierPattern(At: 100:42, Name: "j"), Type: TypeRef(At: 100:45, Name: "usize", Text: "usize"))], ReceiverAt: 100:22, ReturnType: TypeRef(At: 100:55, Name: "usize", Text: "usize"))
+  FunctionItem(At: 104:1, Body: Block(At: 104:46, Tail: BinaryExpr(At: 105:16, Left: MethodCallExpr(At: 105:10, Name: "len", Receiver: IndexExpr(At: 105:4, Index: RangeExpr(At: 105:5, Start: PathExpr(At: 105:5, Segments: [
+    "i"], Text: "i")), Target: PathExpr(At: 105:3, Segments: [
+    "a"], Text: "a"))), Op: "+", Right: BinaryExpr(At: 105:31, Left: MethodCallExpr(At: 105:25, Name: "len", Receiver: IndexExpr(At: 105:19, Index: RangeExpr(At: 105:20, End: PathExpr(At: 105:22, Segments: [
+    "i"], Text: "i")), Target: PathExpr(At: 105:18, Segments: [
+    "a"], Text: "a"))), Op: "*", Right: IntegerLiteral(At: 105:33, Value: 100)))), IsPublic: true, IsVisible: true, Name: "from_len", Parameters: [
+    Parameter(At: 104:17, Name: "a", Pattern: IdentifierPattern(At: 104:17, Name: "a"), Type: TypeRef(At: 104:20, Element: TypeRef(At: 104:21, Element: TypeRef(At: 104:22, Name: "u8", Text: "u8"), Name: "[u8]", Shape: Slice, Text: "[u8]"), Name: "&[u8]", Shape: Reference, Text: "&[u8]"))
+    Parameter(At: 104:27, Name: "i", Pattern: IdentifierPattern(At: 104:27, Name: "i"), Type: TypeRef(At: 104:30, Name: "usize", Text: "usize"))], ReceiverAt: 104:17, ReturnType: TypeRef(At: 104:40, Name: "usize", Text: "usize"))
+  FunctionItem(At: 108:1, Body: Block(At: 108:40, Statements: [
+    ExpressionStatement(At: 109:3, Expression: MethodCallExpr(Arguments: [
+      PathExpr(At: 109:23, Segments: [
+        "src"], Text: "src")], At: 109:7, Name: "copy_from_slice", Receiver: PathExpr(At: 109:3, Segments: [
+      "dst"], Text: "dst")))]), IsPublic: true, IsVisible: true, Name: "put", Parameters: [
+    Parameter(At: 108:12, Name: "dst", Pattern: IdentifierPattern(At: 108:12, Name: "dst"), Type: TypeRef(At: 108:17, Element: TypeRef(At: 108:22, Element: TypeRef(At: 108:23, Name: "u8", Text: "u8"), Name: "[u8]", Shape: Slice, Text: "[u8]"), Mutable: true, Name: "&mut [u8]", Shape: Reference, Text: "&mut [u8]"))
+    Parameter(At: 108:28, Name: "src", Pattern: IdentifierPattern(At: 108:28, Name: "src"), Type: TypeRef(At: 108:33, Element: TypeRef(At: 108:34, Element: TypeRef(At: 108:35, Name: "u8", Text: "u8"), Name: "[u8]", Shape: Slice, Text: "[u8]"), Name: "&[u8]", Shape: Reference, Text: "&[u8]"))], ReceiverAt: 108:12)
+  FunctionItem(At: 112:1, Body: Block(At: 112:72, Statements: [
+    ExpressionStatement(At: 113:3, Expression: MethodCallExpr(Arguments: [
+      RangeExpr(At: 113:17, End: PathExpr(At: 113:23, Segments: [
+        "to"], Text: "to"), Start: PathExpr(At: 113:17, Segments: [
+        "from"], Text: "from"))
+      PathExpr(At: 113:27, Segments: [
+        "dest"], Text: "dest")], At: 113:5, Name: "copy_within", Receiver: PathExpr(At: 113:3, Segments: [
+      "a"], Text: "a")))]), IsPublic: true, IsVisible: true, Name: "shift_within", Parameters: [
+    Parameter(At: 112:21, Name: "a", Pattern: IdentifierPattern(At: 112:21, Name: "a"), Type: TypeRef(At: 112:24, Element: TypeRef(At: 112:29, Element: TypeRef(At: 112:30, Name: "u8", Text: "u8"), Name: "[u8]", Shape: Slice, Text: "[u8]"), Mutable: true, Name: "&mut [u8]", Shape: Reference, Text: "&mut [u8]"))
+    Parameter(At: 112:35, Name: "from", Pattern: IdentifierPattern(At: 112:35, Name: "from"), Type: TypeRef(At: 112:41, Name: "usize", Text: "usize"))
+    Parameter(At: 112:48, Name: "to", Pattern: IdentifierPattern(At: 112:48, Name: "to"), Type: TypeRef(At: 112:52, Name: "usize", Text: "usize"))
+    Parameter(At: 112:59, Name: "dest", Pattern: IdentifierPattern(At: 112:59, Name: "dest"), Type: TypeRef(At: 112:65, Name: "usize", Text: "usize"))], ReceiverAt: 112:21)
+  FunctionItem(At: 116:1, Body: Block(At: 116:56, Statements: [
+    LetStatement(At: 117:3, Initializer: MethodCallExpr(Arguments: [
+      PathExpr(At: 117:31, Segments: [
+        "m"], Text: "m")], At: 117:18, Name: "split_at_mut", Receiver: PathExpr(At: 117:16, Segments: [
+      "a"], Text: "a")), Pattern: TuplePattern(At: 117:7, Elements: [
+      IdentifierPattern(At: 117:8, Name: "l")
+      IdentifierPattern(At: 117:11, Name: "r")]))
+    ExpressionStatement(At: 118:3, Expression: IfExpr(At: 118:3, Condition: BinaryExpr(At: 118:20, Left: UnaryExpr(At: 118:6, Op: "!", Operand: MethodCallExpr(At: 118:9, Name: "is_empty", Receiver: PathExpr(At: 118:7, Segments: [
+      "l"], Text: "l"))), Op: "&&", Right: BinaryExpr(At: 118:31, Left: MethodCallExpr(At: 118:25, Name: "len", Receiver: PathExpr(At: 118:23, Segments: [
+      "r"], Text: "r")), Op: ">", Right: IntegerLiteral(At: 118:33, Value: 1))), Then: Block(At: 118:35, Statements: [
+      ExpressionStatement(At: 119:5, Expression: AssignExpr(At: 119:10, Op: "=", Target: IndexExpr(At: 119:6, Index: IntegerLiteral(At: 119:7, Value: 0), Target: PathExpr(At: 119:5, Segments: [
+        "l"], Text: "l")), Value: IndexExpr(At: 119:13, Index: IntegerLiteral(At: 119:14, Value: 1), Target: PathExpr(At: 119:12, Segments: [
+        "r"], Text: "r"))))
+      ExpressionStatement(At: 120:5, Expression: AssignExpr(At: 120:10, Op: "=", Target: IndexExpr(At: 120:6, Index: IntegerLiteral(At: 120:7, Value: 0), Target: PathExpr(At: 120:5, Segments: [
+        "r"], Text: "r")), Value: IntegerLiteral(At: 120:12, Value: 9)))])))], Tail: BinaryExpr(At: 122:23, Left: BinaryExpr(At: 122:18, Left: CastExpr(At: 122:11, Operand: MethodCallExpr(At: 122:5, Name: "len", Receiver: PathExpr(At: 122:3, Segments: [
+    "l"], Text: "l")), Type: TypeRef(At: 122:14, Name: "u32", Text: "u32")), Op: "*", Right: IntegerLiteral(At: 122:20, Value: 10)), Op: "+", Right: CastExpr(At: 122:33, Operand: MethodCallExpr(At: 122:27, Name: "len", Receiver: PathExpr(At: 122:25, Segments: [
+    "r"], Text: "r")), Type: TypeRef(At: 122:36, Name: "u32", Text: "u32")))), IsPublic: true, IsVisible: true, Name: "split_and_write", Parameters: [
+    Parameter(At: 116:24, Name: "a", Pattern: IdentifierPattern(At: 116:24, Name: "a"), Type: TypeRef(At: 116:27, Element: TypeRef(At: 116:32, Element: TypeRef(At: 116:33, Name: "u32", Text: "u32"), Name: "[u32]", Shape: Slice, Text: "[u32]"), Mutable: true, Name: "&mut [u32]", Shape: Reference, Text: "&mut [u32]"))
+    Parameter(At: 116:39, Name: "m", Pattern: IdentifierPattern(At: 116:39, Name: "m"), Type: TypeRef(At: 116:42, Name: "usize", Text: "usize"))], ReceiverAt: 116:24, ReturnType: TypeRef(At: 116:52, Name: "u32", Text: "u32"))
+  FunctionItem(At: 125:1, Body: Block(At: 125:41, Statements: [
+    ExpressionStatement(At: 126:3, Expression: MethodCallExpr(Arguments: [
+      PathExpr(At: 126:10, Segments: [
+        "v"], Text: "v")], At: 126:5, Name: "fill", Receiver: PathExpr(At: 126:3, Segments: [
+      "a"], Text: "a")))]), IsPublic: true, IsVisible: true, Name: "fill_with", Parameters: [
+    Parameter(At: 125:18, Name: "a", Pattern: IdentifierPattern(At: 125:18, Name: "a"), Type: TypeRef(At: 125:21, Element: TypeRef(At: 125:26, Element: TypeRef(At: 125:27, Name: "u16", Text: "u16"), Name: "[u16]", Shape: Slice, Text: "[u16]"), Mutable: true, Name: "&mut [u16]", Shape: Reference, Text: "&mut [u16]"))
+    Parameter(At: 125:33, Name: "v", Pattern: IdentifierPattern(At: 125:33, Name: "v"), Type: TypeRef(At: 125:36, Name: "u16", Text: "u16"))], ReceiverAt: 125:18)
+  FunctionItem(At: 129:1, Body: Block(At: 129:29, Statements: [
+    LetStatement(At: 130:3, Initializer: IntegerLiteral(At: 130:15, Suffix: "u8", Value: 0), Pattern: IdentifierPattern(At: 130:7, Mutable: true, Name: "s"))
+    ExpressionStatement(At: 131:3, Expression: ForExpr(At: 131:3, Body: Block(At: 131:22, Statements: [
+      ExpressionStatement(At: 132:5, Expression: AssignExpr(At: 132:7, Op: "+", Target: PathExpr(At: 132:5, Segments: [
+        "s"], Text: "s"), Value: PathExpr(At: 132:10, Segments: [
+        "v"], Text: "v")))]), Iterable: MethodCallExpr(At: 131:15, Name: "iter", Receiver: PathExpr(At: 131:13, Segments: [
+      "a"], Text: "a")), Pattern: ReferencePattern(At: 131:7, Inner: IdentifierPattern(At: 131:8, Name: "v"))))], Tail: PathExpr(At: 134:3, Segments: [
+    "s"], Text: "s")), IsPublic: true, IsVisible: true, Name: "bsum", Parameters: [
+    Parameter(At: 129:13, Name: "a", Pattern: IdentifierPattern(At: 129:13, Name: "a"), Type: TypeRef(At: 129:16, Element: TypeRef(At: 129:17, Element: TypeRef(At: 129:18, Name: "u8", Text: "u8"), Name: "[u8]", Shape: Slice, Text: "[u8]"), Name: "&[u8]", Shape: Reference, Text: "&[u8]"))], ReceiverAt: 129:13, ReturnType: TypeRef(At: 129:26, Name: "u8", Text: "u8"))
+  FunctionItem(At: 137:1, Body: Block(At: 137:37, Tail: IndexExpr(At: 138:4, Index: BinaryExpr(At: 138:13, Left: MethodCallExpr(At: 138:7, Name: "len", Receiver: PathExpr(At: 138:5, Segments: [
+    "a"], Text: "a")), Op: "-", Right: IntegerLiteral(At: 138:15, Value: 1)), Target: PathExpr(At: 138:3, Segments: [
+    "a"], Text: "a"))), IsPublic: true, IsVisible: true, Name: "last_element", Parameters: [
+    Parameter(At: 137:21, Name: "a", Pattern: IdentifierPattern(At: 137:21, Name: "a"), Type: TypeRef(At: 137:24, Element: TypeRef(At: 137:25, Element: TypeRef(At: 137:26, Name: "u8", Text: "u8"), Name: "[u8]", Shape: Slice, Text: "[u8]"), Name: "&[u8]", Shape: Reference, Text: "&[u8]"))], ReceiverAt: 137:21, ReturnType: TypeRef(At: 137:34, Name: "u8", Text: "u8"))
+  FunctionItem(At: 141:1, Body: Block(At: 141:52, Statements: [
+    ExpressionStatement(At: 142:3, Expression: AssignExpr(At: 142:8, Op: "=", Target: IndexExpr(At: 142:4, Index: PathExpr(At: 142:5, Segments: [
+      "i"], Text: "i"), Target: PathExpr(At: 142:3, Segments: [
+      "a"], Text: "a")), Value: BinaryExpr(At: 142:13, Left: IntegerLiteral(At: 142:10, Value: 10), Op: "/", Right: PathExpr(At: 142:15, Segments: [
+      "z"], Text: "z"))))]), IsPublic: true, IsVisible: true, Name: "assign_order", Parameters: [
+    Parameter(At: 141:21, Name: "a", Pattern: IdentifierPattern(At: 141:21, Name: "a"), Type: TypeRef(At: 141:24, Element: TypeRef(At: 141:29, Element: TypeRef(At: 141:30, Name: "u8", Text: "u8"), Name: "[u8]", Shape: Slice, Text: "[u8]"), Mutable: true, Name: "&mut [u8]", Shape: Reference, Text: "&mut [u8]"))
+    Parameter(At: 141:35, Name: "i", Pattern: IdentifierPattern(At: 141:35, Name: "i"), Type: TypeRef(At: 141:38, Name: "usize", Text: "usize"))
+    Parameter(At: 141:45, Name: "z", Pattern: IdentifierPattern(At: 141:45, Name: "z"), Type: TypeRef(At: 141:48, Name: "u8", Text: "u8"))], ReceiverAt: 141:21)
+  FunctionItem(At: 145:1, Body: Block(At: 145:41, Statements: [
+    LetStatement(At: 146:3, Initializer: IntegerLiteral(At: 146:20, Value: 0), Pattern: IdentifierPattern(At: 146:7, Mutable: true, Name: "s"), Type: TypeRef(At: 146:14, Name: "i64", Text: "i64"))
+    ExpressionStatement(At: 147:3, Expression: ForExpr(At: 147:3, Body: Block(At: 147:21, Statements: [
+      ExpressionStatement(At: 148:5, Expression: AssignExpr(At: 148:7, Op: "=", Target: PathExpr(At: 148:5, Segments: [
+        "s"], Text: "s"), Value: MethodCallExpr(Arguments: [
+        DerefExpr(At: 148:24, Operand: PathExpr(At: 148:25, Segments: [
+          "x"], Text: "x"))], At: 148:11, Name: "wrapping_add", Receiver: PathExpr(At: 148:9, Segments: [
+        "s"], Text: "s"))))]), Iterable: MethodCallExpr(At: 147:14, Name: "iter", Receiver: PathExpr(At: 147:12, Segments: [
+      "a"], Text: "a")), Pattern: IdentifierPattern(At: 147:7, Name: "x")))], Tail: PathExpr(At: 150:3, Segments: [
+    "s"], Text: "s")), IsPublic: true, IsVisible: true, Name: "wrapping_total", Parameters: [
+    Parameter(At: 145:23, Name: "a", Pattern: IdentifierPattern(At: 145:23, Name: "a"), Type: TypeRef(At: 145:26, Element: TypeRef(At: 145:27, Element: TypeRef(At: 145:28, Name: "i64", Text: "i64"), Name: "[i64]", Shape: Slice, Text: "[i64]"), Name: "&[i64]", Shape: Reference, Text: "&[i64]"))], ReceiverAt: 145:23, ReturnType: TypeRef(At: 145:37, Name: "i64", Text: "i64"))
+  FunctionItem(At: 153:1, Body: Block(At: 153:38, Statements: [
+    LetStatement(At: 154:3, Initializer: FloatLiteral(At: 154:15, Text: "0.0"), Pattern: IdentifierPattern(At: 154:7, Mutable: true, Name: "s"))
+    ExpressionStatement(At: 155:3, Expression: ForExpr(At: 155:3, Body: Block(At: 155:15, Statements: [
+      ExpressionStatement(At: 156:5, Expression: AssignExpr(At: 156:7, Op: "+", Target: PathExpr(At: 156:5, Segments: [
+        "s"], Text: "s"), Value: PathExpr(At: 156:10, Segments: [
+        "x"], Text: "x")))]), Iterable: PathExpr(At: 155:13, Segments: [
+      "a"], Text: "a"), Pattern: ReferencePattern(At: 155:7, Inner: IdentifierPattern(At: 155:8, Name: "x"))))], Tail: PathExpr(At: 158:3, Segments: [
+    "s"], Text: "s")), IsPublic: true, IsVisible: true, Name: "float_total", Parameters: [
+    Parameter(At: 153:20, Name: "a", Pattern: IdentifierPattern(At: 153:20, Name: "a"), Type: TypeRef(At: 153:23, Element: TypeRef(At: 153:24, Element: TypeRef(At: 153:25, Name: "f64", Text: "f64"), Name: "[f64]", Shape: Slice, Text: "[f64]"), Name: "&[f64]", Shape: Reference, Text: "&[f64]"))], ReceiverAt: 153:20, ReturnType: TypeRef(At: 153:34, Name: "f64", Text: "f64"))
+  FunctionItem(At: 161:1, Body: Block(At: 161:35, Statements: [
+    LetStatement(At: 162:3, Initializer: IntegerLiteral(At: 162:15, Suffix: "u64", Value: 0), Pattern: IdentifierPattern(At: 162:7, Mutable: true, Name: "s"))
+    ExpressionStatement(At: 163:3, Expression: ForExpr(At: 163:3, Body: Block(At: 163:38, Statements: [
+      ExpressionStatement(At: 164:5, Expression: AssignExpr(At: 164:7, Op: "=", Target: PathExpr(At: 164:5, Segments: [
+        "s"], Text: "s"), Value: BinaryExpr(At: 164:16, Left: BinaryExpr(At: 164:11, Left: PathExpr(At: 164:9, Segments: [
+        "s"], Text: "s"), Op: "*", Right: IntegerLiteral(At: 164:13, Value: 10)), Op: "+", Right: CastExpr(At: 164:21, Operand: DerefExpr(At: 164:18, Operand: PathExpr(At: 164:19, Segments: [
+        "x"], Text: "x")), Type: TypeRef(At: 164:24, Name: "u64", Text: "u64")))))]), Iterable: MethodCallExpr(Arguments: [
+      IntegerLiteral(At: 163:35, Value: 2)], At: 163:27, Name: "step_by", Receiver: MethodCallExpr(At: 163:21, Name: "rev", Receiver: MethodCallExpr(At: 163:14, Name: "iter", Receiver: PathExpr(At: 163:12, Segments: [
+      "a"], Text: "a")))), Pattern: IdentifierPattern(At: 163:7, Name: "x")))
+    ExpressionStatement(At: 166:3, Expression: ForExpr(At: 166:3, Body: Block(At: 166:44, Statements: [
+      ExpressionStatement(At: 167:5, Expression: AssignExpr(At: 167:7, Op: "=", Target: PathExpr(At: 167:5, Segments: [
+        "s"], Text: "s"), Value: MethodCallExpr(Arguments: [
+        BinaryExpr(At: 167:49, Left: CastExpr(At: 167:42, Operand: PathExpr(At: 167:40, Segments: [
+          "i"], Text: "i"), Type: TypeRef(At: 167:45, Name: "u64", Text: "u64")), Op: "*", Right: CastExpr(At: 167:54, Operand: DerefExpr(At: 167:51, Operand: PathExpr(At: 167:52, Segments: [
+          "x"], Text: "x")), Type: TypeRef(At: 167:57, Name: "u64", Text: "u64")))], At: 167:27, Name: "wrapping_add", Receiver: MethodCallExpr(Arguments: [
+        IntegerLiteral(At: 167:24, Value: 7)], At: 167:11, Name: "wrapping_mul", Receiver: PathExpr(At: 167:9, Segments: [
+        "s"], Text: "s")))))]), Iterable: MethodCallExpr(At: 166:38, Name: "rev", Receiver: MethodCallExpr(At: 166:26, Name: "enumerate", Receiver: MethodCallExpr(At: 166:19, Name: "iter", Receiver: PathExpr(At: 166:17, Segments: [
+      "a"], Text: "a")))), Pattern: TuplePattern(At: 166:7, Elements: [
+      IdentifierPattern(At: 166:8, Name: "i")
+      IdentifierPattern(At: 166:11, Name: "x")])))
+    ExpressionStatement(At: 169:3, Expression: ForExpr(At: 169:3, Body: Block(At: 169:41, Statements: [
+      ExpressionStatement(At: 170:5, Expression: AssignExpr(At: 170:7, Op: "=", Target: PathExpr(At: 170:5, Segments: [
+        "s"], Text: "s"), Value: MethodCallExpr(Arguments: [
+        CastExpr(At: 170:26, Operand: PathExpr(At: 170:24, Segments: [
+          "x"], Text: "x"), Type: TypeRef(At: 170:29, Name: "u64", Text: "u64"))], At: 170:11, Name: "wrapping_add", Receiver: PathExpr(At: 170:9, Segments: [
+        "s"], Text: "s"))))]), Iterable: MethodCallExpr(Arguments: [
+      IntegerLiteral(At: 169:38, Value: 3)], At: 169:30, Name: "step_by", Receiver: MethodCallExpr(At: 169:21, Name: "copied", Receiver: MethodCallExpr(At: 169:14, Name: "iter", Receiver: PathExpr(At: 169:12, Segments: [
+      "a"], Text: "a")))), Pattern: IdentifierPattern(At: 169:7, Name: "x")))], Tail: PathExpr(At: 172:3, Segments: [
+    "s"], Text: "s")), IsPublic: true, IsVisible: true, Name: "adapters", Parameters: [
+    Parameter(At: 161:17, Name: "a", Pattern: IdentifierPattern(At: 161:17, Name: "a"), Type: TypeRef(At: 161:20, Element: TypeRef(At: 161:21, Element: TypeRef(At: 161:22, Name: "u32", Text: "u32"), Name: "[u32]", Shape: Slice, Text: "[u32]"), Name: "&[u32]", Shape: Reference, Text: "&[u32]"))], ReceiverAt: 161:17, ReturnType: TypeRef(At: 161:31, Name: "u64", Text: "u64"))
+  FunctionItem(At: 175:1, Body: Block(At: 175:45, Statements: [
+    LetStatement(At: 176:3, Initializer: IntegerLiteral(At: 176:15, Value: 0), Pattern: IdentifierPattern(At: 176:7, Mutable: true, Name: "n"))
+    ExpressionStatement(At: 177:3, Expression: ForExpr(At: 177:3, Body: Block(At: 177:28, Statements: [
+      ExpressionStatement(At: 178:5, Expression: AssignExpr(At: 178:7, Op: "+", Target: PathExpr(At: 178:5, Segments: [
+        "n"], Text: "n"), Value: IntegerLiteral(At: 178:10, Value: 1)))]), Iterable: MethodCallExpr(Arguments: [
+      PathExpr(At: 177:25, Segments: [
+        "b"], Text: "b")], At: 177:21, Name: "zip", Receiver: MethodCallExpr(At: 177:14, Name: "iter", Receiver: PathExpr(At: 177:12, Segments: [
+      "a"], Text: "a"))), Pattern: WildcardPattern(At: 177:7)))], Tail: PathExpr(At: 180:3, Segments: [
+    "n"], Text: "n")), IsPublic: true, IsVisible: true, Name: "zip_count", Parameters: [
+    Parameter(At: 175:18, Name: "a", Pattern: IdentifierPattern(At: 175:18, Name: "a"), Type: TypeRef(At: 175:21, Element: TypeRef(At: 175:22, Element: TypeRef(At: 175:23, Name: "u8", Text: "u8"), Name: "[u8]", Shape: Slice, Text: "[u8]"), Name: "&[u8]", Shape: Reference, Text: "&[u8]"))
+    Parameter(At: 175:28, Name: "b", Pattern: IdentifierPattern(At: 175:28, Name: "b"), Type: TypeRef(At: 175:31, Element: TypeRef(At: 175:32, Element: TypeRef(At: 175:33, Name: "u8", Text: "u8"), Name: "[u8]", Shape: Slice, Text: "[u8]"), Name: "&[u8]", Shape: Reference, Text: "&[u8]"))], ReceiverAt: 175:18, ReturnType: TypeRef(At: 175:41, Name: "u32", Text: "u32"))
+  FunctionItem(At: 183:1, Body: Block(At: 183:35, Statements: [
+    LetStatement(At: 184:3, Initializer: CallExpr(At: 184:23, Callee: PathExpr(At: 184:15, Segments: [
+      "Vec"
+      "new"], Text: "Vec::new")), Pattern: IdentifierPattern(At: 184:7, Mutable: true, Name: "v"))
+    ExpressionStatement(At: 185:3, Expression: ForExpr(At: 185:3, Body: Block(At: 185:17, Statements: [
+      ExpressionStatement(At: 186:5, Expression: MethodCallExpr(Arguments: [
+        BinaryExpr(At: 186:14, Left: PathExpr(At: 186:12, Segments: [
+          "i"], Text: "i"), Op: "*", Right: PathExpr(At: 186:16, Segments: [
+          "i"], Text: "i"))], At: 186:7, Name: "push", Receiver: PathExpr(At: 186:5, Segments: [
+        "v"], Text: "v")))]), Iterable: RangeExpr(At: 185:12, End: PathExpr(At: 185:15, Segments: [
+      "n"], Text: "n"), Start: IntegerLiteral(At: 185:12, Value: 0)), Pattern: IdentifierPattern(At: 185:7, Name: "i")))
+    LetStatement(At: 188:3, Initializer: PathExpr(At: 188:11, Segments: [
+      "v"], Text: "v"), Pattern: IdentifierPattern(At: 188:7, Name: "w"))], Tail: IfExpr(At: 189:3, Condition: MethodCallExpr(At: 189:8, Name: "is_empty", Receiver: PathExpr(At: 189:6, Segments: [
+    "w"], Text: "w")), Else: BlockExpr(At: 189:30, Block: Block(At: 189:30, Tail: BinaryExpr(At: 189:54, Left: BinaryExpr(At: 189:47, Left: CastExpr(At: 189:40, Operand: MethodCallExpr(At: 189:34, Name: "len", Receiver: PathExpr(At: 189:32, Segments: [
+    "w"], Text: "w")), Type: TypeRef(At: 189:43, Name: "u32", Text: "u32")), Op: "*", Right: IntegerLiteral(At: 189:49, Value: 1000)), Op: "+", Right: IndexExpr(At: 189:57, Index: BinaryExpr(At: 189:66, Left: MethodCallExpr(At: 189:60, Name: "len", Receiver: PathExpr(At: 189:58, Segments: [
+    "w"], Text: "w")), Op: "-", Right: IntegerLiteral(At: 189:68, Value: 1)), Target: PathExpr(At: 189:56, Segments: [
+    "w"], Text: "w"))))), Then: Block(At: 189:19, Tail: IntegerLiteral(At: 189:21, Value: 0)))), IsPublic: true, IsVisible: true, Name: "vec_squares", Parameters: [
+    Parameter(At: 183:20, Name: "n", Pattern: IdentifierPattern(At: 183:20, Name: "n"), Type: TypeRef(At: 183:23, Name: "u32", Text: "u32"))], ReceiverAt: 183:20, ReturnType: TypeRef(At: 183:31, Name: "u32", Text: "u32"))
+  FunctionItem(At: 192:1, Body: Block(At: 192:36, Statements: [
+    LetStatement(At: 193:3, Initializer: MacroExpr(Arguments: [
+      IntegerLiteral(At: 193:16, Suffix: "u32", Value: 3)
+      PathExpr(At: 193:22, Segments: [
+        "n"], Text: "n")], At: 193:11, Name: "vec", Repeat: true), Pattern: IdentifierPattern(At: 193:7, Name: "a"))
+    LetStatement(At: 194:3, Initializer: MacroExpr(Arguments: [
+      IntegerLiteral(At: 194:16, Suffix: "u32", Value: 1)
+      IntegerLiteral(At: 194:22, Value: 2)
+      IntegerLiteral(At: 194:25, Value: 3)], At: 194:11, Name: "vec"), Pattern: IdentifierPattern(At: 194:7, Name: "b"))
+    LetStatement(At: 195:3, Initializer: MethodCallExpr(At: 195:17, Name: "to_vec", Receiver: PathExpr(At: 195:15, Segments: [
+      "b"], Text: "b")), Pattern: IdentifierPattern(At: 195:7, Mutable: true, Name: "c"))
+    ExpressionStatement(At: 196:3, Expression: MethodCallExpr(Arguments: [
+      CastExpr(At: 196:18, Operand: MethodCallExpr(At: 196:12, Name: "len", Receiver: PathExpr(At: 196:10, Segments: [
+        "a"], Text: "a")), Type: TypeRef(At: 196:21, Name: "u32", Text: "u32"))], At: 196:5, Name: "push", Receiver: PathExpr(At: 196:3, Segments: [
+      "c"], Text: "c")))
+    LetStatement(At: 197:3, Initializer: IntegerLiteral(At: 197:15, Value: 0), Pattern: IdentifierPattern(At: 197:7, Mutable: true, Name: "s"))
+    ExpressionStatement(At: 198:3, Expression: ForExpr(At: 198:3, Body: Block(At: 198:15, Statements: [
+      ExpressionStatement(At: 199:5, Expression: AssignExpr(At: 199:7, Op: "+", Target: PathExpr(At: 199:5, Segments: [
+        "s"], Text: "s"), Value: PathExpr(At: 199:10, Segments: [
+        "x"], Text: "x")))]), Iterable: ReferenceExpr(At: 198:12, Operand: PathExpr(At: 198:13, Segments: [
+      "c"], Text: "c")), Pattern: IdentifierPattern(At: 198:7, Name: "x")))], Tail: BinaryExpr(At: 201:5, Left: PathExpr(At: 201:3, Segments: [
+    "s"], Text: "s"), Op: "+", Right: CastExpr(At: 201:24, Operand: MethodCallExpr(At: 201:16, Name: "count", Receiver: MethodCallExpr(At: 201:9, Name: "iter", Receiver: PathExpr(At: 201:7, Segments: [
+    "a"], Text: "a"))), Type: TypeRef(At: 201:27, Name: "u32", Text: "u32")))), IsPublic: true, IsVisible: true, Name: "vec_macros", Parameters: [
+    Parameter(At: 192:19, Name: "n", Pattern: IdentifierPattern(At: 192:19, Name: "n"), Type: TypeRef(At: 192:22, Name: "usize", Text: "usize"))], ReceiverAt: 192:19, ReturnType: TypeRef(At: 192:32, Name: "u32", Text: "u32"))
+  FunctionItem(At: 204:1, Body: Block(At: 204:31, Tail: BinaryExpr(At: 205:14, Left: IndexExpr(At: 205:10, Index: PathExpr(At: 205:11, Segments: [
+    "i"], Text: "i"), Target: PathExpr(At: 205:3, Segments: [
+    "SQUARES"], Text: "SQUARES")), Op: "+", Right: CastExpr(At: 205:30, Operand: MethodCallExpr(At: 205:24, Name: "len", Receiver: PathExpr(At: 205:16, Segments: [
+    "SQUARES"], Text: "SQUARES")), Type: TypeRef(At: 205:33, Name: "u32", Text: "u32")))), IsPublic: true, IsVisible: true, Name: "table", Parameters: [
+    Parameter(At: 204:14, Name: "i", Pattern: IdentifierPattern(At: 204:14, Name: "i"), Type: TypeRef(At: 204:17, Name: "usize", Text: "usize"))], ReceiverAt: 204:14, ReturnType: TypeRef(At: 204:27, Name: "u32", Text: "u32"))
+  FunctionItem(At: 208:1, Body: Block(At: 208:34, Statements: [
+    LetStatement(At: 209:3, Initializer: ArrayExpr(At: 209:11, Elements: [
+      PathExpr(At: 209:12, Segments: [
+        "x"], Text: "x")
+      BinaryExpr(At: 209:17, Left: PathExpr(At: 209:15, Segments: [
+        "x"], Text: "x"), Op: "+", Right: IntegerLiteral(At: 209:19, Value: 1))
+      BinaryExpr(At: 209:24, Left: PathExpr(At: 209:22, Segments: [
+        "x"], Text: "x"), Op: "+", Right: IntegerLiteral(At: 209:26, Value: 2))]), Pattern: IdentifierPattern(At: 209:7, Name: "a"))
+    LetStatement(At: 210:3, Initializer: PathExpr(At: 210:15, Segments: [
+      "a"], Text: "a"), Pattern: IdentifierPattern(At: 210:7, Mutable: true, Name: "b"))
+    ExpressionStatement(At: 211:3, Expression: AssignExpr(At: 211:8, Op: "=", Target: IndexExpr(At: 211:4, Index: IntegerLiteral(At: 211:5, Value: 0), Target: PathExpr(At: 211:3, Segments: [
+      "b"], Text: "b")), Value: IntegerLiteral(At: 211:10, Value: 100)))
+    LetStatement(At: 212:3, Initializer: CallExpr(Arguments: [
+      PathExpr(At: 212:16, Segments: [
+        "a"], Text: "a")], At: 212:15, Callee: PathExpr(At: 212:11, Segments: [
+      "bump"], Text: "bump")), Pattern: IdentifierPattern(At: 212:7, Name: "c"))], Tail: BinaryExpr(At: 213:15, Left: BinaryExpr(At: 213:8, Left: IndexExpr(At: 213:4, Index: IntegerLiteral(At: 213:5, Value: 0), Target: PathExpr(At: 213:3, Segments: [
+    "a"], Text: "a")), Op: "+", Right: IndexExpr(At: 213:11, Index: IntegerLiteral(At: 213:12, Value: 0), Target: PathExpr(At: 213:10, Segments: [
+    "b"], Text: "b"))), Op: "+", Right: PathExpr(At: 213:17, Segments: [
+    "c"], Text: "c"))), IsPublic: true, IsVisible: true, Name: "array_copy", Parameters: [
+    Parameter(At: 208:19, Name: "x", Pattern: IdentifierPattern(At: 208:19, Name: "x"), Type: TypeRef(At: 208:22, Name: "u32", Text: "u32"))], ReceiverAt: 208:19, ReturnType: TypeRef(At: 208:30, Name: "u32", Text: "u32"))
+  FunctionItem(At: 216:1, Body: Block(At: 216:33, Statements: [
+    ExpressionStatement(At: 217:3, Expression: AssignExpr(At: 217:8, Op: "+", Target: IndexExpr(At: 217:4, Index: IntegerLiteral(At: 217:5, Value: 0), Target: PathExpr(At: 217:3, Segments: [
+      "a"], Text: "a")), Value: IntegerLiteral(At: 217:11, Value: 5)))], Tail: BinaryExpr(At: 218:8, Left: IndexExpr(At: 218:4, Index: IntegerLiteral(At: 218:5, Value: 0), Target: PathExpr(At: 218:3, Segments: [
+    "a"], Text: "a")), Op: "+", Right: IndexExpr(At: 218:11, Index: IntegerLiteral(At: 218:12, Value: 2), Target: PathExpr(At: 218:10, Segments: [
+    "a"], Text: "a")))), Name: "bump", Parameters: [
+    Parameter(At: 216:9, Mutable: true, Name: "a", Pattern: IdentifierPattern(At: 216:9, Mutable: true, Name: "a"), Type: TypeRef(At: 216:16, Element: TypeRef(At: 216:17, Name: "u32", Text: "u32"), Length: IntegerLiteral(At: 216:22, Value: 3), Name: "[u32; _]", Shape: Array, Text: "[u32; 3]"))], ReceiverAt: 216:9, ReturnType: TypeRef(At: 216:29, Name: "u32", Text: "u32"))
+  FunctionItem(At: 221:1, Body: Block(At: 221:34, Statements: [
+    LetStatement(At: 222:3, Initializer: MethodCallExpr(At: 222:14, Name: "to_le_bytes", Receiver: PathExpr(At: 222:12, Segments: [
+      "x"], Text: "x")), Pattern: IdentifierPattern(At: 222:7, Name: "le"))
+    LetStatement(At: 223:3, Initializer: MethodCallExpr(At: 223:23, Name: "to_be_bytes", Receiver: CastExpr(At: 223:15, Operand: PathExpr(At: 223:13, Segments: [
+      "x"], Text: "x"), Type: TypeRef(At: 223:18, Name: "u16", Text: "u16"))), Pattern: IdentifierPattern(At: 223:7, Name: "be"))
+    LetStatement(At: 224:3, Initializer: CallExpr(Arguments: [
+      MethodCallExpr(At: 224:36, Name: "to_be_bytes", Receiver: IntegerLiteral(At: 224:30, Suffix: "u64", Value: 17))], At: 224:29, Callee: PathExpr(At: 224:11, Segments: [
+      "u64"
+      "from_be_bytes"], Text: "u64::from_be_bytes")), Pattern: IdentifierPattern(At: 224:7, Name: "f"))], Tail: BinaryExpr(At: 225:63, Left: BinaryExpr(At: 225:48, Left: BinaryExpr(At: 225:26, Left: BinaryExpr(At: 225:16, Left: CastExpr(At: 225:9, Operand: IndexExpr(At: 225:5, Index: IntegerLiteral(At: 225:6, Value: 0), Target: PathExpr(At: 225:3, Segments: [
+    "le"], Text: "le")), Type: TypeRef(At: 225:12, Name: "u64", Text: "u64")), Op: "*", Right: IntegerLiteral(At: 225:18, Value: 1000000)), Op: "+", Right: BinaryExpr(At: 225:41, Left: CastExpr(At: 225:34, Operand: IndexExpr(At: 225:30, Index: IntegerLiteral(At: 225:31, Value: 3), Target: PathExpr(At: 225:28, Segments: [
+    "le"], Text: "le")), Type: TypeRef(At: 225:37, Name: "u64", Text: "u64")), Op: "*", Right: IntegerLiteral(At: 225:43, Value: 1000))), Op: "+", Right: CastExpr(At: 225:56, Operand: IndexExpr(At: 225:52, Index: IntegerLiteral(At: 225:53, Value: 0), Target: PathExpr(At: 225:50, Segments: [
+    "be"], Text: "be")), Type: TypeRef(At: 225:59, Name: "u64", Text: "u64"))), Op: "+", Right: PathExpr(At: 225:65, Segments: [
+    "f"], Text: "f"))), IsPublic: true, IsVisible: true, Name: "byte_order", Parameters: [
+    Parameter(At: 221:19, Name: "x", Pattern: IdentifierPattern(At: 221:19, Name: "x"), Type: TypeRef(At: 221:22, Name: "u32", Text: "u32"))], ReceiverAt: 221:19, ReturnType: TypeRef(At: 221:30, Name: "u64", Text: "u64"))
+  FunctionItem(At: 228:1, Body: Block(At: 228:35, Statements: [
+    LetStatement(At: 229:3, Initializer: PathExpr(At: 229:15, Segments: [
+      "x"], Text: "x"), Pattern: IdentifierPattern(At: 229:7, Mutable: true, Name: "y"))
+    ExpressionStatement(At: 230:3, Expression: BlockExpr(At: 230:3, Block: Block(At: 230:3, Statements: [
+      LetStatement(At: 231:5, Initializer: ReferenceExpr(At: 231:13, Mutable: true, Operand: PathExpr(At: 231:18, Segments: [
+        "y"], Text: "y")), Pattern: IdentifierPattern(At: 231:9, Name: "r"))
+      ExpressionStatement(At: 232:5, Expression: AssignExpr(At: 232:8, Op: "+", Target: DerefExpr(At: 232:5, Operand: PathExpr(At: 232:6, Segments: [
+        "r"], Text: "r")), Value: IntegerLiteral(At: 232:11, Value: 1)))])))
+    ExpressionStatement(At: 234:3, Expression: CallExpr(Arguments: [
+      ReferenceExpr(At: 234:13, Mutable: true, Operand: PathExpr(At: 234:18, Segments: [
+        "y"], Text: "y"))], At: 234:12, Callee: PathExpr(At: 234:3, Segments: [
+      "increment"], Text: "increment")))
+    LetStatement(At: 235:3, Initializer: ArrayExpr(At: 235:18, Elements: [
+      PathExpr(At: 235:19, Segments: [
+        "y"], Text: "y")
+      IntegerLiteral(At: 235:22, Value: 0)]), Pattern: IdentifierPattern(At: 235:7, Mutable: true, Name: "pair"))
+    ExpressionStatement(At: 236:3, Expression: CallExpr(Arguments: [
+      ReferenceExpr(At: 236:13, Mutable: true, Operand: IndexExpr(At: 236:22, Index: IntegerLiteral(At: 236:23, Value: 1), Target: PathExpr(At: 236:18, Segments: [
+        "pair"], Text: "pair")))], At: 236:12, Callee: PathExpr(At: 236:3, Segments: [
+      "increment"], Text: "increment")))
+    LetStatement(At: 237:3, Initializer: IntegerLiteral(At: 237:15, Suffix: "u32", Value: 1), Pattern: IdentifierPattern(At: 237:7, Mutable: true, Name: "a"))
+    LetStatement(At: 238:3, Initializer: IntegerLiteral(At: 238:15, Suffix: "u32", Value: 2), Pattern: IdentifierPattern(At: 238:7, Mutable: true, Name: "b"))
+    ExpressionStatement(At: 239:3, Expression: CallExpr(Arguments: [
+      ReferenceExpr(At: 239:18, Mutable: true, Operand: PathExpr(At: 239:23, Segments: [
+        "a"], Text: "a"))
+      ReferenceExpr(At: 239:26, Mutable: true, Operand: PathExpr(At: 239:31, Segments: [
+        "b"], Text: "b"))], At: 239:17, Callee: PathExpr(At: 239:3, Segments: [
+      "std"
+      "mem"
+      "swap"], Text: "std::mem::swap")))], Tail: BinaryExpr(At: 240:61, Left: BinaryExpr(At: 240:39, Left: BinaryExpr(At: 240:24, Left: BinaryExpr(At: 240:18, Left: CallExpr(Arguments: [
+    ReferenceExpr(At: 240:8, Operand: IndexExpr(At: 240:13, Index: IntegerLiteral(At: 240:14, Value: 0), Target: PathExpr(At: 240:9, Segments: [
+      "pair"], Text: "pair")))], At: 240:7, Callee: PathExpr(At: 240:3, Segments: [
+    "read"], Text: "read")), Op: "*", Right: IntegerLiteral(At: 240:20, Value: 100)), Op: "+", Right: BinaryExpr(At: 240:34, Left: IndexExpr(At: 240:30, Index: IntegerLiteral(At: 240:31, Value: 1), Target: PathExpr(At: 240:26, Segments: [
+    "pair"], Text: "pair")), Op: "*", Right: IntegerLiteral(At: 240:36, Value: 10))), Op: "+", Right: CallExpr(Arguments: [
+    PathExpr(At: 240:55, Segments: [
+      "a"], Text: "a")
+    PathExpr(At: 240:58, Segments: [
+      "b"], Text: "b")], At: 240:54, Callee: PathExpr(At: 240:41, Segments: [
+    "std"
+    "cmp"
+    "max"], Text: "std::cmp::max"))), Op: "+", Right: CallExpr(Arguments: [
+    PathExpr(At: 240:77, Segments: [
+      "a"], Text: "a")
+    PathExpr(At: 240:80, Segments: [
+      "b"], Text: "b")], At: 240:76, Callee: PathExpr(At: 240:63, Segments: [
+    "std"
+    "cmp"
+    "min"], Text: "std::cmp::min")))), IsPublic: true, IsVisible: true, Name: "scalar_refs", Parameters: [
+    Parameter(At: 228:20, Name: "x", Pattern: IdentifierPattern(At: 228:20, Name: "x"), Type: TypeRef(At: 228:23, Name: "u32", Text: "u32"))], ReceiverAt: 228:20, ReturnType: TypeRef(At: 228:31, Name: "u32", Text: "u32"))
+  FunctionItem(At: 243:1, Body: Block(At: 243:27, Statements: [
+    ExpressionStatement(At: 244:3, Expression: AssignExpr(At: 244:6, Op: "+", Target: DerefExpr(At: 244:3, Operand: PathExpr(At: 244:4, Segments: [
+      "x"], Text: "x")), Value: IntegerLiteral(At: 244:9, Value: 1)))]), Name: "increment", Parameters: [
+    Parameter(At: 243:14, Name: "x", Pattern: IdentifierPattern(At: 243:14, Name: "x"), Type: TypeRef(At: 243:17, Element: TypeRef(At: 243:22, Name: "u32", Text: "u32"), Mutable: true, Name: "&mut u32", Shape: Reference, Text: "&mut u32"))], ReceiverAt: 243:14)
+  FunctionItem(At: 247:1, Body: Block(At: 247:25, Tail: DerefExpr(At: 248:3, Operand: PathExpr(At: 248:4, Segments: [
+    "x"], Text: "x"))), Name: "read", Parameters: [
+    Parameter(At: 247:9, Name: "x", Pattern: IdentifierPattern(At: 247:9, Name: "x"), Type: TypeRef(At: 247:12, Element: TypeRef(At: 247:13, Name: "u32", Text: "u32"), Name: "&u32", Shape: Reference, Text: "&u32"))], ReceiverAt: 247:9, ReturnType: TypeRef(At: 247:21, Name: "u32", Text: "u32"))
+  FunctionItem(At: 251:1, Body: Block(At: 251:35, Statements: [
+    LetStatement(At: 252:3, Initializer: ByteStringLiteral(At: 252:11, Bytes: [
+      112
+      111
+      108
+      121
+      112
+      105
+      108
+      101
+      114]), Pattern: IdentifierPattern(At: 252:7, Name: "b"))
+    LetStatement(At: 253:3, Initializer: IntegerLiteral(At: 253:15, Suffix: "u32", Value: 0), Pattern: IdentifierPattern(At: 253:7, Mutable: true, Name: "s"))
+    ExpressionStatement(At: 254:3, Expression: ForExpr(At: 254:3, Body: Block(At: 254:27, Statements: [
+      ExpressionStatement(At: 255:5, Expression: AssignExpr(At: 255:7, Op: "+", Target: PathExpr(At: 255:5, Segments: [
+        "s"], Text: "s"), Value: CastExpr(At: 255:12, Operand: PathExpr(At: 255:10, Segments: [
+        "c"], Text: "c"), Type: TypeRef(At: 255:15, Name: "u32", Text: "u32"))))]), Iterable: MethodCallExpr(At: 254:20, Name: "iter", Receiver: IndexExpr(At: 254:14, Index: RangeExpr(At: 254:15, End: PathExpr(At: 254:17, Segments: [
+      "n"], Text: "n")), Target: PathExpr(At: 254:13, Segments: [
+      "b"], Text: "b"))), Pattern: ReferencePattern(At: 254:7, Inner: IdentifierPattern(At: 254:8, Name: "c"))))], Tail: PathExpr(At: 257:3, Segments: [
+    "s"], Text: "s")), IsPublic: true, IsVisible: true, Name: "bytes_sum", Parameters: [
+    Parameter(At: 251:18, Name: "n", Pattern: IdentifierPattern(At: 251:18, Name: "n"), Type: TypeRef(At: 251:21, Name: "usize", Text: "usize"))], ReceiverAt: 251:18, ReturnType: TypeRef(At: 251:31, Name: "u32", Text: "u32"))])

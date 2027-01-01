@@ -1,0 +1,4 @@
+CppTranslationUnit(Declarations: [
+  CppFuncDecl(Body: CppBlockStmt(Span: 2:19-2:19, Statements: [
+    CppReturnStmt(Span: 2:21-2:26, Value: CppIdentExpr(Name: "c", Span: 2:28-2:28))]), Name: "widen", Params: [
+    CppParamDecl(Name: "c", Span: 2:11-2:14, Type: CppTypeRef(Name: "char", Span: 2:11-2:14))], ReturnType: CppTypeRef(Name: "int", Span: 2:1-2:3), Span: 2:1-2:3)])

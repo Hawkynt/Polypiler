@@ -1,0 +1,16 @@
+fn f(n: i32) -> i32 {
+entry: switch n, 0: a(n), 1: b(n), default: c(n)
+a(x: i32):
+  x1 = sub.i32 x, 1
+  e = lt.i32 x1, -6
+  branch e, exit(x1), b(x1)
+b(y: i32):
+  y1 = sub.i32 y, 2
+  f = lt.i32 y1, -6
+  branch f, exit(y1), c(y1)
+c(z: i32):
+  z1 = add.i32 z, 1
+  g = gt.i32 z1, 20
+  branch g, exit(z1), a(z1)
+exit(r: i32): return r
+}

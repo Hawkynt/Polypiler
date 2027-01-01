@@ -1,0 +1,2788 @@
+# The classes of pinned C# repositories that are translated and held against the original run by dotnet
+# (#2886, Polypiler.Tooling/Corpus/CSharpCorpusHarness.cs). An entry names a fixture of corpus.yaml, a
+# top-level class of the fixture's file and its methods: public, static, not overloaded, taking
+# ReadOnlySpan<byte> and integers and returning an integer or byte[]. `vectors` are published values, which
+# the original has to reproduce before a translation is compared with it; every method gets generated inputs
+# besides. Every value is a quoted string: hexadecimal bytes for a span and for byte[], a decimal or 0x
+# number otherwise. `throws: true` says that the original rejects some inputs, by an exception, and a
+# translation has to reject the same ones; `expected: throws` is a published one of them. `decodes` names
+# the encoder in the fixture's files whose streams are the inputs, whole and, with `throws`, damaged (#2944).
+# `values` lists the arguments of a parameter that does not take any value - the size of a hash, a key, an
+# escape byte -, each of which goes with every other input; an encoder gets those of its decoder. `uses`
+# names the other types of the fixture's files the class needs, which are translated with it (#3858).
+# `adapter` is C#, the members of a public static class named by `type`: it calls the classes of `uses` where a
+# driver cannot - overloads, objects, streams, tuples -, is compiled with the original and translated with the
+# used types, and only calls; what a translation gets wrong is not repaired in it (#4042).
+# A public method of it the entry does not list runs with the original only: the encoder of a decoder whose
+# encoder is no part of the entry (#4221).
+schema: 1
+entries:
+  - id: checksum.adler
+    fixture: cwb.checksum.algorithms
+    type: Adler
+    methods:
+      - name: Compute16
+        vectors:
+          - { arguments: ['313233343536373839'], expected: '0x4BE3', source: 'CompressionWorkbench, Compression.Tests/Checksums/GeneralizedChecksumTests.cs' }
+      - name: Compute32
+        vectors:
+          - { arguments: ['57696B697065646961'], expected: '0x11E60398', source: 'Wikipedia, Adler-32, the example "Wikipedia"' }
+          - { arguments: ['313233343536373839'], expected: '0x091E01DE', source: 'CompressionWorkbench, Compression.Tests/Checksums/GeneralizedChecksumTests.cs' }
+          - { arguments: [''], expected: '1', source: 'RFC 1950, section 8.2: the initial value' }
+      - name: Compute64
+        vectors:
+          - { arguments: ['313233343536373839'], expected: '0x0000091E000001DE', source: 'CompressionWorkbench, Compression.Tests/Checksums/GeneralizedChecksumTests.cs' }
+  - id: checksum.fletcher
+    fixture: cwb.checksum.algorithms
+    type: Fletcher
+    methods:
+      - name: Compute8
+        vectors:
+          - { arguments: ['313233343536373839'], expected: '0x0C', source: 'CompressionWorkbench, Compression.Tests/Checksums/GeneralizedChecksumTests.cs' }
+      - name: Compute16
+        vectors:
+          - { arguments: ['6162636465'], expected: '0xC8F0', source: 'Wikipedia, Fletcher''s checksum, test vectors: "abcde"' }
+          - { arguments: ['616263646566'], expected: '0x2057', source: 'Wikipedia, Fletcher''s checksum, test vectors: "abcdef"' }
+          - { arguments: ['6162636465666768'], expected: '0x0627', source: 'Wikipedia, Fletcher''s checksum, test vectors: "abcdefgh"' }
+      - name: Compute32
+        vectors:
+          - { arguments: ['313233343536373839'], expected: '0x091501DD', source: 'CompressionWorkbench, Compression.Tests/Checksums/GeneralizedChecksumTests.cs' }
+      - name: Compute64
+        vectors:
+          - { arguments: ['313233343536373839'], expected: '0x00000915000001DD', source: 'CompressionWorkbench, Compression.Tests/Checksums/GeneralizedChecksumTests.cs' }
+  - id: checksum.bsd
+    fixture: cwb.checksum.algorithms
+    type: BsdChecksum
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: ['313233343536373839'], expected: '53615', source: 'GNU coreutils, printf 123456789 | sum -r' }
+  - id: checksum.sysv
+    fixture: cwb.checksum.algorithms
+    type: SysVChecksum
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: ['313233343536373839'], expected: '477', source: 'GNU coreutils, printf 123456789 | sum -s' }
+  - id: checksum.sum
+    fixture: cwb.checksum.algorithms
+    type: SumChecksum
+    methods:
+      - name: Compute8
+        vectors:
+          - { arguments: ['313233343536373839'], expected: '0xDD', source: 'CompressionWorkbench, Compression.Tests/Checksums/GeneralizedChecksumTests.cs' }
+      - { name: Compute16, vectors: [] }
+      - { name: Compute32, vectors: [] }
+  - id: checksum.lrc
+    fixture: cwb.checksum.algorithms
+    type: Lrc
+    methods:
+      - { name: Compute, vectors: [] }
+  - id: checksum.xor
+    fixture: cwb.checksum.algorithms
+    type: XorChecksum
+    methods:
+      - { name: Compute, vectors: [] }
+  - id: checksum.parity
+    fixture: cwb.checksum.algorithms
+    type: Parity
+    methods:
+      - { name: BitParity, vectors: [] }
+      - { name: EvenParityBit, vectors: [] }
+      - { name: OddParityBit, vectors: [] }
+      - name: BlockParity
+        vectors:
+          - { arguments: ['313233343536373839'], expected: '0x31', source: 'CompressionWorkbench, Compression.Tests/Checksums/GeneralizedChecksumTests.cs' }
+  - id: checksum.internet
+    fixture: cwb.checksum.algorithms
+    type: InternetChecksum
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: ['0001f203f4f5f6f7'], expected: '0x220D', source: 'RFC 1071, section 3: the sum ddf2, complemented' }
+  - id: checksum.nmea0183
+    fixture: cwb.checksum.algorithms
+    type: Nmea0183
+    methods:
+      - { name: Compute, vectors: [] }
+  - id: checksum.crc32-register
+    fixture: cwb.archives.rar-recovery-math
+    type: RarCrc32Raw
+    methods:
+      - name: Update
+        vectors:
+          - { arguments: ['0xFFFFFFFF', '313233343536373839'], expected: '0x340BC6D9', source: 'CRC-32/JAMCRC, the check value of the CRC catalogue, reveng.sourceforge.io/crc-catalogue' }
+  - id: checksum.crc64-xz
+    fixture: cwb.archives.rar-recovery-math
+    type: RarCrc64
+    methods:
+      - { name: Update, vectors: [] }
+      - name: Xz
+        vectors:
+          - { arguments: ['313233343536373839'], expected: '0x995DC9BBDF1939FA', source: 'CRC-64/XZ, the check value of the CRC catalogue, reveng.sourceforge.io/crc-catalogue' }
+  - id: checksum.crc32c
+    fixture: cwb.filesystems.hammer-crc
+    type: HammerCrc
+    methods:
+      - name: Crc32
+        vectors:
+          - { arguments: ['313233343536373839'], expected: '0xCBF43926', source: 'CRC-32/ISO-HDLC, the check value of the CRC catalogue, reveng.sourceforge.io/crc-catalogue' }
+      - name: IscsiCrc32
+        vectors:
+          - { arguments: ['313233343536373839'], expected: '0xE3069283', source: 'CRC-32/ISCSI, the check value of the CRC catalogue, reveng.sourceforge.io/crc-catalogue' }
+      - { name: DataCrc, vectors: [] }
+  - id: codec.lzf-compress
+    fixture: cwb.dictionary.lzf-compressor
+    type: LzfCompressor
+    methods:
+      - name: Compress
+        vectors:
+          - { arguments: ['74'], expected: '0074', source: 'liblzf 3.6, CompressionWorkbench, Compression.Tests/BuildingBlocks/LzfVectors/text-1.lzf' }
+          - { arguments: ['6a75'], expected: '016A75', source: 'liblzf 3.6, CompressionWorkbench, Compression.Tests/BuildingBlocks/LzfVectors/text-2.lzf' }
+          - { arguments: ['0a7468'], expected: '020A7468', source: 'liblzf 3.6, CompressionWorkbench, Compression.Tests/BuildingBlocks/LzfVectors/text-3.lzf' }
+  - id: codec.lzfx-decompress
+    fixture: cwb.dictionary.lzfx-decompressor
+    type: LzfxDecompressor
+    methods:
+      - { name: Decompress, throws: true, decodes: LzfxCompressor.Compress, vectors: [] }
+  - id: audio.alaw
+    fixture: cwb.audio.alaw
+    type: ALawCodec
+    methods:
+      - { name: DecodeSample, vectors: [] }
+      - { name: EncodeSample, vectors: [] }
+  - id: audio.mulaw
+    fixture: cwb.audio.mulaw
+    type: MuLawCodec
+    methods:
+      - { name: DecodeSample, vectors: [] }
+      - { name: EncodeSample, vectors: [] }
+  - id: image.ccitt-fill-order
+    fixture: png.ccitt.fill-order
+    type: CcittFillOrder
+    methods:
+      - { name: Reverse, vectors: [] }
+  - id: image.frame-blend
+    fixture: png.core.frame-blend
+    type: FrameBlend
+    methods:
+      - { name: Average, vectors: [] }
+  - id: image.samcoupe-palette
+    fixture: png.samcoupe.palette
+    type: SamCoupePalette
+    methods:
+      - { name: ToRgb, vectors: [] }
+      - { name: FromRgb, vectors: [] }
+      - { name: ToRgbTriplets, vectors: [] }
+  - id: checksum.fnv
+    fixture: cwb.hashing.fast-hashes
+    type: Fnv
+    methods:
+      - name: Compute1_32
+        vectors:
+          - { arguments: ['666F6F626172', '0x811C9DC5'], expected: '0x31F0B262', source: 'Fowler/Noll/Vo, isthe.com/chongo/tech/comp/fnv, test_fnv.c: "foobar"' }
+      - name: Compute1A_32
+        vectors:
+          - { arguments: ['666F6F626172', '0x811C9DC5'], expected: '0xBF9CF968', source: 'RFC 9923, the test program: "foobar"' }
+          - { arguments: ['61', '0x811C9DC5'], expected: '0xE40C292C', source: 'RFC 9923, the test program: "a"' }
+      - name: Compute1_64
+        vectors:
+          - { arguments: ['666F6F626172', '0xCBF29CE484222325'], expected: '0x340D8765A4DDA9C2', source: 'Fowler/Noll/Vo, isthe.com/chongo/tech/comp/fnv, test_fnv.c: "foobar"' }
+      - name: Compute1A_64
+        vectors:
+          - { arguments: ['666F6F626172', '0xCBF29CE484222325'], expected: '0x85944171F73967E8', source: 'Fowler/Noll/Vo, isthe.com/chongo/tech/comp/fnv, test_fnv.c: "foobar"' }
+  - id: checksum.dms
+    fixture: cwb.archives.dms-records
+    type: DmsCrc
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: ['313233343536373839'], expected: '0xBB3D', source: 'CRC-16/ARC, the check value of the CRC catalogue, reveng.sourceforge.io/crc-catalogue' }
+      - { name: Sum, vectors: [] }
+  - id: checksum.paragon-adler32
+    fixture: cwb.archives.paragon-adler32
+    type: ParagonAdler32
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: ['57696B697065646961'], expected: '0x11E60398', source: 'Wikipedia, Adler-32, the example "Wikipedia"' }
+  - id: checksum.tta-crc32
+    fixture: cwb.audio.tta-crc
+    type: TtaCrc
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: ['313233343536373839'], expected: '0xCBF43926', source: 'CRC-32/ISO-HDLC, the check value of the CRC catalogue, reveng.sourceforge.io/crc-catalogue' }
+  - id: checksum.firmware-crc32
+    fixture: cwb.filesystems.firmware-crc32
+    type: FirmwareCrc32
+    methods:
+      - name: Update
+        vectors:
+          - { arguments: ['0xFFFFFFFF', '313233343536373839'], expected: '0x340BC6D9', source: 'CRC-32/JAMCRC, the check value of the CRC catalogue, reveng.sourceforge.io/crc-catalogue' }
+      - name: Compute
+        vectors:
+          - { arguments: ['313233343536373839'], expected: '0xCBF43926', source: 'CRC-32/ISO-HDLC, the check value of the CRC catalogue, reveng.sourceforge.io/crc-catalogue' }
+  - id: codec.lzf-decompress
+    fixture: cwb.dictionary.lzf-decompressor
+    type: LzfDecompressor
+    methods:
+      - name: Decompress
+        throws: true
+        decodes: LzfCompressor.Compress
+        vectors:
+          - { arguments: ['0074', '1'], expected: '74', source: 'liblzf 3.6, CompressionWorkbench, Compression.Tests/BuildingBlocks/LzfVectors/text-1.lzf' }
+          - { arguments: ['016A75', '2'], expected: '6A75', source: 'liblzf 3.6, CompressionWorkbench, Compression.Tests/BuildingBlocks/LzfVectors/text-2.lzf' }
+          - { arguments: ['020A7468', '3'], expected: '0A7468', source: 'liblzf 3.6, CompressionWorkbench, Compression.Tests/BuildingBlocks/LzfVectors/text-3.lzf' }
+  - id: codec.lzrw1-decompress
+    fixture: cwb.dictionary.lzrw1-decompressor
+    type: Lzrw1Decompressor
+    methods:
+      - name: Decompress
+        throws: true
+        decodes: Lzrw1Compressor.Compress
+        vectors:
+          - { arguments: ['010000006162636465'], expected: '6162636465', source: 'CompressionWorkbench, Compression.Tests/BuildingBlocks/Lzrw1ReferenceTests.cs' }
+          - { arguments: ['02000000000041'], expected: 'throws', source: 'CompressionWorkbench, Compression.Tests/BuildingBlocks/Lzrw1ReferenceTests.cs' }
+          - { arguments: ['0000'], expected: 'throws', source: 'CompressionWorkbench, Compression.Tests/BuildingBlocks/Lzrw1ReferenceTests.cs' }
+          - { arguments: ['0000000001000205'], expected: 'throws', source: 'CompressionWorkbench, Compression.Tests/BuildingBlocks/Lzrw1ReferenceTests.cs' }
+  - id: codec.lzma-dictionary-size
+    fixture: cwb.dictionary.lzma-dictionary-size
+    type: LzmaDictionarySize
+    methods:
+      - name: Normalize
+        vectors:
+          - { arguments: ['4097'], expected: '6144', source: 'CompressionWorkbench, Compression.Tests/SevenZip/LzmaDictionarySizeTests.cs' }
+          - { arguments: ['5242880'], expected: '6291456', source: 'CompressionWorkbench, Compression.Tests/SevenZip/LzmaDictionarySizeTests.cs' }
+          - { arguments: ['805306369'], expected: '1073741824', source: 'CompressionWorkbench, Compression.Tests/SevenZip/LzmaDictionarySizeTests.cs' }
+  - id: codec.zstd-codes
+    fixture: cwb.streams.zstd-constants
+    type: ZstdConstants
+    methods:
+      - name: GetLitLengthCode
+        vectors:
+          - { arguments: ['65536'], expected: '35', source: 'RFC 8878, table 16: the baseline of literals length code 35' }
+      - name: GetMatchLengthCode
+        vectors:
+          - { arguments: ['65539'], expected: '52', source: 'RFC 8878, table 17: the baseline of match length code 52' }
+      - { name: GetOffsetCode, vectors: [] }
+  - id: entropy.logistic
+    fixture: cwb.entropy.logistic
+    type: Logistic
+    methods:
+      - { name: Squash, vectors: [] }
+      - { name: Stretch, vectors: [] }
+  - id: audio.apu-length-table
+    fixture: cwb.audio.apu-length-table
+    type: ApuLengthTable
+    methods:
+      - name: Lookup
+        vectors:
+          - { arguments: ['1'], expected: '254', source: 'NESdev wiki, APU Length Counter, the length table' }
+          - { arguments: ['31'], expected: '30', source: 'NESdev wiki, APU Length Counter, the length table' }
+  - id: filesystem.littlefs-format
+    fixture: cwb.filesystems.littlefs-format
+    type: LittleFsFormat
+    methods:
+      - { name: MakeTag, vectors: [] }
+      - { name: TagType, vectors: [] }
+      - { name: TagId, vectors: [] }
+      - { name: TagLength, vectors: [] }
+      - name: Crc
+        vectors:
+          - { arguments: ['0xFFFFFFFF', '313233343536373839'], expected: '0x340BC6D9', source: 'CRC-32/JAMCRC, the check value of the CRC catalogue, reveng.sourceforge.io/crc-catalogue' }
+  - id: filesystem.openvms-layout
+    fixture: cwb.filesystems.openvms-layout
+    type: OpenVmsLayout
+    methods:
+      - { name: LbnToByteOffset, vectors: [] }
+      - { name: FileHeaderByteOffset, vectors: [] }
+  - id: filesystem.unixv7-layout
+    fixture: cwb.filesystems.unixv7-layout
+    type: UnixV7Layout
+    methods:
+      - { name: PdpInt32, throws: true, vectors: [] }
+      - { name: Address3, throws: true, vectors: [] }
+      - { name: InodeOffset, vectors: [] }
+  - id: image.channel-scaling
+    fixture: png.core.channel-scaling
+    type: ChannelScaling
+    methods:
+      - { name: Expand2, vectors: [] }
+      - { name: Expand3, vectors: [] }
+      - { name: Expand4, vectors: [] }
+      - { name: Expand5, vectors: [] }
+      - { name: Expand6, vectors: [] }
+      - { name: Reduce16, vectors: [] }
+  - id: image.gray-ramp
+    fixture: png.core.indexed-palette
+    type: IndexedPalette
+    methods:
+      - name: GrayRamp
+        throws: true
+        vectors:
+          - { arguments: ['1'], expected: '000000', source: 'arithmetic: one entry is black' }
+          - { arguments: ['2'], expected: '000000FFFFFF', source: 'arithmetic: the last entry is white' }
+          - { arguments: ['256'], expected: '0000000101010202020303030404040505050606060707070808080909090A0A0A0B0B0B0C0C0C0D0D0D0E0E0E0F0F0F1010101111111212121313131414141515151616161717171818181919191A1A1A1B1B1B1C1C1C1D1D1D1E1E1E1F1F1F2020202121212222222323232424242525252626262727272828282929292A2A2A2B2B2B2C2C2C2D2D2D2E2E2E2F2F2F3030303131313232323333333434343535353636363737373838383939393A3A3A3B3B3B3C3C3C3D3D3D3E3E3E3F3F3F4040404141414242424343434444444545454646464747474848484949494A4A4A4B4B4B4C4C4C4D4D4D4E4E4E4F4F4F5050505151515252525353535454545555555656565757575858585959595A5A5A5B5B5B5C5C5C5D5D5D5E5E5E5F5F5F6060606161616262626363636464646565656666666767676868686969696A6A6A6B6B6B6C6C6C6D6D6D6E6E6E6F6F6F7070707171717272727373737474747575757676767777777878787979797A7A7A7B7B7B7C7C7C7D7D7D7E7E7E7F7F7F8080808181818282828383838484848585858686868787878888888989898A8A8A8B8B8B8C8C8C8D8D8D8E8E8E8F8F8F9090909191919292929393939494949595959696969797979898989999999A9A9A9B9B9B9C9C9C9D9D9D9E9E9E9F9F9FA0A0A0A1A1A1A2A2A2A3A3A3A4A4A4A5A5A5A6A6A6A7A7A7A8A8A8A9A9A9AAAAAAABABABACACACADADADAEAEAEAFAFAFB0B0B0B1B1B1B2B2B2B3B3B3B4B4B4B5B5B5B6B6B6B7B7B7B8B8B8B9B9B9BABABABBBBBBBCBCBCBDBDBDBEBEBEBFBFBFC0C0C0C1C1C1C2C2C2C3C3C3C4C4C4C5C5C5C6C6C6C7C7C7C8C8C8C9C9C9CACACACBCBCBCCCCCCCDCDCDCECECECFCFCFD0D0D0D1D1D1D2D2D2D3D3D3D4D4D4D5D5D5D6D6D6D7D7D7D8D8D8D9D9D9DADADADBDBDBDCDCDCDDDDDDDEDEDEDFDFDFE0E0E0E1E1E1E2E2E2E3E3E3E4E4E4E5E5E5E6E6E6E7E7E7E8E8E8E9E9E9EAEAEAEBEBEBECECECEDEDEDEEEEEEEFEFEFF0F0F0F1F1F1F2F2F2F3F3F3F4F4F4F5F5F5F6F6F6F7F7F7F8F8F8F9F9F9FAFAFAFBFBFBFCFCFCFDFDFDFEFEFEFFFFFF', source: 'arithmetic: entry n of 256 is n' }
+          - { arguments: ['0'], expected: 'throws', source: 'the method''s documented range, 1 to 256' }
+          - { arguments: ['257'], expected: 'throws', source: 'the method''s documented range, 1 to 256' }
+  - id: image.superhires-layout
+    fixture: png.superhires.layout
+    type: SuperHiresLayout
+    methods:
+      - { name: SpriteOffset, vectors: [] }
+      - { name: ColumnSpriteOffset, vectors: [] }
+  - id: image.wsq-marker
+    fixture: png.wsq.marker
+    type: WsqMarker
+    methods:
+      - name: ReadUInt16BE
+        throws: true
+        vectors:
+          - { arguments: ['FFA0', '0'], expected: '0xFFA0', source: 'arithmetic: the bytes FF A0, big-endian' }
+          - { arguments: ['FFA0', '1'], expected: 'throws', source: 'arithmetic: one byte is left' }
+          - { arguments: ['FFA0', '-1'], expected: 'throws', source: 'arithmetic: no index is negative' }
+  - id: video.hap-snappy-encode
+    fixture: png.hap.snappy-encoder
+    type: HapSnappyEncoder
+    methods:
+      - name: Compress
+        vectors:
+          - { arguments: [''], expected: '00', source: 'google/snappy, format_description.txt: the preamble of no bytes is the varint 0' }
+  - id: codec.lzav
+    fixture: cwb.dictionary.lzav
+    type: LzavCodec
+    methods:
+      - name: Compress
+        vectors:
+          - { arguments: ['74'], expected: '3501740000000000000000', source: 'LZAV 5.20, CompressionWorkbench, Compression.Tests/BuildingBlocks/LzavVectors/text-1.lzav' }
+          - { arguments: ['6D6F64656C2062726F'], expected: '35096D6F64656C2062726F', source: 'LZAV 5.20, CompressionWorkbench, Compression.Tests/BuildingBlocks/LzavVectors/text-9.lzav' }
+          - { arguments: ['717569636B20666F782062726F776E'], expected: '350F717569636B20666F782062726F776E', source: 'LZAV 5.20, CompressionWorkbench, Compression.Tests/BuildingBlocks/LzavVectors/text-15.lzav' }
+          - { arguments: ['6F766572206D6F64656C206D6F64656C'], expected: '3500006F766572206D6F64656C206D6F64656C', source: 'LZAV 5.20, CompressionWorkbench, Compression.Tests/BuildingBlocks/LzavVectors/text-16.lzav' }
+      - name: Decompress
+        throws: true
+        decodes: LzavCodec.Compress
+        vectors:
+          - { arguments: ['3501740000000000000000', '1'], expected: '74', source: 'LZAV 5.20, CompressionWorkbench, Compression.Tests/BuildingBlocks/LzavVectors/text-1.lzav' }
+          - { arguments: ['35096D6F64656C2062726F', '9'], expected: '6D6F64656C2062726F', source: 'LZAV 5.20, CompressionWorkbench, Compression.Tests/BuildingBlocks/LzavVectors/text-9.lzav' }
+          - { arguments: ['350F717569636B20666F782062726F776E', '15'], expected: '717569636B20666F782062726F776E', source: 'LZAV 5.20, CompressionWorkbench, Compression.Tests/BuildingBlocks/LzavVectors/text-15.lzav' }
+          - { arguments: ['3500006F766572206D6F64656C206D6F64656C', '16'], expected: '6F766572206D6F64656C206D6F64656C', source: 'LZAV 5.20, CompressionWorkbench, Compression.Tests/BuildingBlocks/LzavVectors/text-16.lzav' }
+  - id: codec.lzo1x-compress
+    fixture: cwb.dictionary.lzo1x-encoder
+    type: Lzo1xEncoder
+    methods:
+      - { name: Compress, vectors: [] }
+  - id: codec.lzo1x-decompress
+    fixture: cwb.dictionary.lzo1x-decompressor
+    type: Lzo1xDecompressor
+    methods:
+      - name: Decompress
+        throws: true
+        decodes: Lzo1xEncoder.Compress
+        vectors:
+          - { arguments: ['166162636465110000', '5'], expected: '6162636465', source: 'Linux, Documentation/staging/lzo.rst: a first byte of 17 + 5 copies five literals, 11 00 00 ends the stream' }
+      - name: DecompressUpTo
+        throws: true
+        decodes: Lzo1xEncoder.Compress
+        vectors:
+          - { arguments: ['166162636465110000', '8'], expected: '6162636465', source: 'Linux, Documentation/staging/lzo.rst: the same stream below its ceiling' }
+  - id: codec.lzrw1-compress
+    fixture: cwb.dictionary.lzrw1-compressor
+    type: Lzrw1Compressor
+    methods:
+      - name: Compress
+        vectors:
+          - { arguments: [''], expected: '01000000', source: 'CompressionWorkbench, Compression.Tests/BuildingBlocks/Lzrw1ReferenceTests.cs' }
+          - { arguments: ['6162636465'], expected: '010000006162636465', source: 'CompressionWorkbench, Compression.Tests/BuildingBlocks/Lzrw1ReferenceTests.cs' }
+  - id: codec.lzfx-compress
+    fixture: cwb.dictionary.lzfx-compressor
+    type: LzfxCompressor
+    methods:
+      - { name: Compress, vectors: [] }
+  - id: codec.lznt1
+    fixture: cwb.filesystems.lznt1
+    type: Lznt1
+    methods:
+      - { name: Compress, vectors: [] }
+      - name: Decompress
+        throws: true
+        decodes: Lznt1.Compress
+        vectors:
+          - { arguments: ['003041', '1'], expected: '41', source: 'MS-XCA, section 2.5: the header of a chunk of one byte that is not compressed' }
+          - { arguments: ['03B001000041', '16'], expected: 'throws', source: 'CompressionWorkbench, Compression.Tests/Ntfs/Lznt1WindowsOracleTests.cs' }
+  - id: codec.cbm-gcr
+    fixture: cwb.filesystems.cbm-gcr
+    type: CbmGcr
+    methods:
+      - name: Encode
+        throws: true
+        vectors:
+          - { arguments: ['DEADBEEF'], expected: 'EFB5DDFBD5', source: 'arithmetic: the codes 11101 11110 11010 11101 11011 11110 11110 10101 of D E A D B E E F' }
+          - { arguments: ['00000000'], expected: '5294A5294A', source: 'arithmetic: eight times the code 01010 of the nibble 0' }
+          - { arguments: ['000000'], expected: 'throws', source: 'the method''s documented lengths, multiples of 4' }
+      - name: Decode
+        throws: true
+        vectors:
+          - { arguments: ['EFB5DDFBD5'], expected: 'DEADBEEF', source: 'arithmetic: the codes 11101 11110 11010 11101 11011 11110 11110 10101 of D E A D B E E F' }
+          - { arguments: ['5294A5294A'], expected: '00000000', source: 'arithmetic: eight times the code 01010 of the nibble 0' }
+          - { arguments: ['0000000000'], expected: 'throws', source: 'arithmetic: 00000 is the code of no nibble' }
+  - id: transform.delta
+    fixture: cwb.transforms.delta
+    type: DeltaFilter
+    methods:
+      - name: Encode
+        throws: true
+        vectors:
+          - { arguments: ['0001020304050607', '1'], expected: '0001010101010101', source: 'CompressionWorkbench, Compression.Tests/Transforms/DeltaFilterTests.cs' }
+          - { arguments: ['010203', '0'], expected: 'throws', source: 'CompressionWorkbench, Compression.Tests/Transforms/DeltaFilterTests.cs' }
+      - name: Decode
+        throws: true
+        vectors:
+          - { arguments: ['0001010101010101', '1'], expected: '0001020304050607', source: 'CompressionWorkbench, Compression.Tests/Transforms/DeltaFilterTests.cs' }
+          - { arguments: ['010203', '0'], expected: 'throws', source: 'CompressionWorkbench, Compression.Tests/Transforms/DeltaFilterTests.cs' }
+  - id: transform.move-to-front
+    fixture: cwb.transforms.move-to-front
+    type: MoveToFrontTransform
+    methods:
+      - name: Encode
+        vectors:
+          - { arguments: ['62616E616E616161'], expected: '62626E0101010000', source: 'Wikipedia, Move-to-front transform, "bananaaa", over all 256 bytes in place of a to z' }
+      - name: Decode
+        vectors:
+          - { arguments: ['62626E0101010000'], expected: '62616E616E616161', source: 'Wikipedia, Move-to-front transform, "bananaaa", over all 256 bytes in place of a to z' }
+  - id: transform.zle
+    fixture: cwb.transforms.zle
+    type: ZleEncoding
+    methods:
+      - name: Encode
+        vectors:
+          - { arguments: ['010002'], expected: '02010002', source: 'CompressionWorkbench, Compression.Tests/BuildingBlocks/ZleTests.cs' }
+          - { arguments: ['01000002'], expected: '0001410002', source: 'CompressionWorkbench, Compression.Tests/BuildingBlocks/ZleTests.cs' }
+          - { arguments: ['00'], expected: '40', source: 'CompressionWorkbench, Compression.Tests/BuildingBlocks/ZleTests.cs' }
+  - id: transform.mcm-x86
+    fixture: cwb.archives.mcm-x86-filter
+    type: McmX86Filter
+    methods:
+      - { name: Encode, vectors: [] }
+      - { name: Decode, throws: true, decodes: McmX86Filter.Encode, vectors: [] }
+  - id: audio.dfpwm
+    fixture: cwb.audio.dfpwm
+    type: DfpwmCodec
+    methods:
+      - { name: Decompress, vectors: [] }
+      - { name: Compress, vectors: [] }
+  - id: image.packbits
+    fixture: png.core.packbits
+    type: PackBits
+    methods:
+      - name: Pack
+        vectors:
+          - { arguments: ['AAAAAA80002AAAAAAAAA80002A22AAAAAAAAAAAAAAAAAAAA'], expected: 'FEAA0280002AFDAA0380002A22F7AA', source: 'Apple Technical Note TN1023, the example of PackBits' }
+      - name: Unpack
+        throws: true
+        decodes: PackBits.Pack
+        vectors:
+          - { arguments: ['FEAA0280002AFDAA0380002A22F7AA', '24'], expected: 'AAAAAA80002AAAAAAAAA80002A22AAAAAAAAAAAAAAAAAAAA', source: 'Apple Technical Note TN1023, the example of PackBits' }
+  - id: image.lz4-block
+    fixture: png.core.lz4-block
+    type: Lz4Block
+    methods:
+      - name: PackLiteralOnly
+        vectors:
+          - { arguments: ['68656C6C6F'], expected: '5068656C6C6F', source: 'lz4_Block_format.md: a token of five literals and no match' }
+      - name: Unpack
+        throws: true
+        decodes: Lz4Block.PackLiteralOnly
+        vectors:
+          - { arguments: ['10610100506262626262', '10'], expected: '61616161616262626262', source: 'lz4_Block_format.md: one literal, a match of four at the distance 1, five last literals' }
+          - { arguments: ['10610000506262626262', '10'], expected: 'throws', source: 'lz4_Block_format.md: the distance 0 is invalid' }
+  - id: image.pcx-rle
+    fixture: png.pcx.rle
+    type: PcxRleCompressor
+    methods:
+      - name: Compress
+        vectors:
+          - { arguments: ['C0FFE0'], expected: 'C1C0C1FFC1E0', source: 'arithmetic: bytes from C0 on are runs of one, C1 and the byte' }
+          - { arguments: ['050505050A'], expected: 'C4050A', source: 'arithmetic: C0 + 4 and the byte' }
+      - name: Decompress
+        throws: true
+        decodes: PcxRleCompressor.Compress
+        vectors:
+          - { arguments: ['C4050A', '5'], expected: '050505050A', source: 'arithmetic: C0 + 4 and the byte' }
+  - id: image.tiff-packbits
+    fixture: png.tiff.packbits
+    type: PackBitsCompressor
+    methods:
+      - name: Compress
+        vectors:
+          - { arguments: ['AAAAAA80002AAAAAAAAA80002A22AAAAAAAAAAAAAAAAAAAA'], expected: 'FEAA0280002AFDAA0380002A22F7AA', source: 'Apple Technical Note TN1023, the example of PackBits' }
+      - name: Decompress
+        throws: true
+        decodes: PackBitsCompressor.Compress
+        vectors:
+          - { arguments: ['FEAA0280002AFDAA0380002A22F7AA', '24'], expected: 'AAAAAA80002AAAAAAAAA80002A22AAAAAAAAAAAAAAAAAAAA', source: 'Apple Technical Note TN1023, the example of PackBits' }
+  - id: image.ilbm-byterun1
+    fixture: png.ilbm.byterun1
+    type: ByteRun1Compressor
+    methods:
+      - name: Encode
+        vectors:
+          - { arguments: ['AAAAAA80002AAAAAAAAA80002A22AAAAAAAAAAAAAAAAAAAA'], expected: 'FEAA0280002AFDAA0380002A22F7AA', source: 'Apple Technical Note TN1023, the example of PackBits' }
+      - name: Decode
+        throws: true
+        decodes: ByteRun1Compressor.Encode
+        vectors:
+          - { arguments: ['010304FEAA', '5'], expected: '0304AAAAAA', source: 'PNGCrushCS, Tests/Hawkynt.FileFormats.Images.Tests/Formats/Ilbm/ByteRun1Tests.cs' }
+  - id: image.rla-rle
+    fixture: png.rla.rle
+    type: RlaRleCompressor
+    methods:
+      - { name: Compress, vectors: [] }
+      - name: Decompress
+        throws: true
+        decodes: RlaRleCompressor.Compress
+        vectors:
+          - { arguments: ['02AABBCC', '3'], expected: 'AABBCC', source: 'PNGCrushCS, Tests/Hawkynt.FileFormats.Images.Tests/Formats/Rla/RlaRleCompressorTests.cs' }
+          - { arguments: ['FDFF', '4'], expected: 'FFFFFFFF', source: 'PNGCrushCS, Tests/Hawkynt.FileFormats.Images.Tests/Formats/Rla/RlaRleCompressorTests.cs' }
+  - id: image.dr-halo-rle
+    fixture: png.drhalo.rle
+    type: DrHaloRleCompressor
+    methods:
+      - name: CompressScanline
+        vectors:
+          - { arguments: ['0505'], expected: '820500', source: 'arithmetic: 80 + 2 and the byte, then the end' }
+      - name: DecompressScanline
+        throws: true
+        decodes: DrHaloRleCompressor.CompressScanline
+        vectors:
+          - { arguments: ['820500', '2'], expected: '0505', source: 'arithmetic: 80 + 2 and the byte, then the end' }
+          - { arguments: ['8205', '2'], expected: 'throws', source: 'arithmetic: the row has no end' }
+  - id: image.wbmp-integer
+    fixture: png.wbmp.multi-byte-integer
+    type: WbmpMultiByteInt
+    methods:
+      - name: Encode
+        throws: true
+        vectors:
+          - { arguments: ['0'], expected: '00', source: 'PNGCrushCS, Tests/Hawkynt.FileFormats.Images.Tests/Formats/Wbmp/WbmpMultiByteIntTests.cs' }
+          - { arguments: ['127'], expected: '7F', source: 'PNGCrushCS, Tests/Hawkynt.FileFormats.Images.Tests/Formats/Wbmp/WbmpMultiByteIntTests.cs' }
+          - { arguments: ['128'], expected: '8100', source: 'PNGCrushCS, Tests/Hawkynt.FileFormats.Images.Tests/Formats/Wbmp/WbmpMultiByteIntTests.cs' }
+          - { arguments: ['200'], expected: '8148', source: 'PNGCrushCS, Tests/Hawkynt.FileFormats.Images.Tests/Formats/Wbmp/WbmpMultiByteIntTests.cs' }
+          - { arguments: ['16384'], expected: '818000', source: 'PNGCrushCS, Tests/Hawkynt.FileFormats.Images.Tests/Formats/Wbmp/WbmpMultiByteIntTests.cs' }
+          - { arguments: ['-1'], expected: 'throws', source: 'the method''s documented range, no negative number' }
+  - id: image.adam7
+    fixture: png.png.adam7
+    type: Adam7
+    methods:
+      - name: XStart
+        throws: true
+        vectors:
+          - { arguments: ['1'], expected: '4', source: 'W3C PNG, section 8: the passes of Adam7' }
+          - { arguments: ['7'], expected: 'throws', source: 'W3C PNG, section 8: there are seven passes' }
+      - name: YStart
+        throws: true
+        vectors:
+          - { arguments: ['2'], expected: '4', source: 'W3C PNG, section 8: the passes of Adam7' }
+          - { arguments: ['7'], expected: 'throws', source: 'W3C PNG, section 8: there are seven passes' }
+      - name: XStep
+        throws: true
+        vectors:
+          - { arguments: ['0'], expected: '8', source: 'W3C PNG, section 8: the passes of Adam7' }
+          - { arguments: ['7'], expected: 'throws', source: 'W3C PNG, section 8: there are seven passes' }
+      - name: YStep
+        throws: true
+        vectors:
+          - { arguments: ['6'], expected: '2', source: 'W3C PNG, section 8: the passes of Adam7' }
+          - { arguments: ['7'], expected: 'throws', source: 'W3C PNG, section 8: there are seven passes' }
+  - id: image.zx-spectrum
+    fixture: png.core.zx-spectrum
+    type: ZxSpectrumGraphics
+    methods:
+      - name: LineOffset
+        vectors:
+          - { arguments: ['1'], expected: '256', source: 'arithmetic: the address of a pixel row, 010 y7 y6 y2 y1 y0 y5 y4 y3 00000, without 4000' }
+          - { arguments: ['8'], expected: '32', source: 'arithmetic: the address of a pixel row, 010 y7 y6 y2 y1 y0 y5 y4 y3 00000, without 4000' }
+          - { arguments: ['64'], expected: '2048', source: 'arithmetic: the address of a pixel row, 010 y7 y6 y2 y1 y0 y5 y4 y3 00000, without 4000' }
+          - { arguments: ['191'], expected: '6112', source: 'arithmetic: the address of a pixel row, 010 y7 y6 y2 y1 y0 y5 y4 y3 00000, without 4000' }
+      - name: Attribute
+        vectors:
+          - { arguments: ['15', '9'], expected: '0x4F', source: 'arithmetic: bright, three bits of paper, three bits of ink' }
+  - id: video.vqa-format80
+    fixture: png.vqa.format80
+    type: VqaFormat80
+    methods:
+      - name: CompressLiterals
+        vectors:
+          - { arguments: [''], expected: '80', source: 'arithmetic: no literals and the end marker 80' }
+      - name: DecompressRelative
+        throws: true
+        decodes: VqaFormat80.CompressLiterals
+        vectors:
+          - { arguments: ['8441424344C0040080'], expected: '41424344414243', source: 'PNGCrushCS, Tests/Hawkynt.FileFormats.Video.Tests/Codecs/Vqa/VqaFormat80Tests.cs' }
+          - { arguments: ['8441424344FF0400040080'], expected: '4142434441424344', source: 'PNGCrushCS, Tests/Hawkynt.FileFormats.Video.Tests/Codecs/Vqa/VqaFormat80Tests.cs' }
+  - id: video.hap-snappy-decode
+    fixture: png.hap.snappy-decoder
+    type: HapSnappyDecoder
+    methods:
+      - name: Decompress
+        throws: true
+        decodes: HapSnappyEncoder.Compress
+        vectors:
+          - { arguments: ['00'], expected: '', source: 'google/snappy, format_description.txt: the preamble of no bytes is the varint 0' }
+          - { arguments: ['051068656C6C6F'], expected: '68656C6C6F', source: 'google/snappy, format_description.txt: the length 5 and a literal of five bytes' }
+  - id: hash.blake
+    fixture: cwb.hashing.blake
+    type: Blake
+    methods:
+      - name: Compute224
+        vectors:
+          - { arguments: [''], expected: '7DC5313B1C04512A174BD6503B89607AECBEE0903D40A8A569C94EED', source: 'CompressionWorkbench, Compression.Tests/Hashing/BlakeTests.cs' }
+          - { arguments: ['54686520717569636B2062726F776E20666F78206A756D7073206F76657220746865206C617A7920646F67'], expected: 'C8E92D7088EF87C1530AEE2AD44DC720CC10589CC2EC58F95A15E51B', source: 'CompressionWorkbench, Compression.Tests/Hashing/BlakeTests.cs' }
+      - name: Compute256
+        vectors:
+          - { arguments: [''], expected: '716F6E863F744B9AC22C97EC7B76EA5F5908BC5B2F67C61510BFC4751384EA7A', source: 'CompressionWorkbench, Compression.Tests/Hashing/BlakeTests.cs' }
+          - { arguments: ['424C414B45'], expected: '07663E00CF96FBC136CF7B1EE099C95346BA3920893D18CC8851F22EE2E36AA6', source: 'CompressionWorkbench, Compression.Tests/Hashing/BlakeTests.cs' }
+      - name: Compute384
+        vectors:
+          - { arguments: [''], expected: 'C6CBD89C926AB525C242E6621F2F5FA73AA4AFE3D9E24AED727FAAADD6AF38B620BDB623DD2B4788B1C8086984AF8706', source: 'CompressionWorkbench, Compression.Tests/Hashing/BlakeTests.cs' }
+      - name: Compute512
+        vectors:
+          - { arguments: [''], expected: 'A8CFBBD73726062DF0C6864DDA65DEFE58EF0CC52A5625090FA17601E1EECD1B628E94F396AE402A00ACC9EAB77B4D4C2E852AAAA25A636D80AF3FC7913EF5B8', source: 'CompressionWorkbench, Compression.Tests/Hashing/BlakeTests.cs' }
+  - id: hash.blake2s
+    fixture: cwb.hashing.blake2s
+    type: Blake2s
+    uses: [Blake2sCore]
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: [''], expected: '69217A3079908094E11121D042354A7C1F55B6482CA1A51E1B250DFD1ED0EEF9', source: 'RFC 7693, appendix B, and CompressionWorkbench, Compression.Tests/Hashing/ExoticHashTests.cs' }
+          - { arguments: ['616263'], expected: '508C5E8C327C14E2E1A72BA34EEB452F37458B209ED63A294D999B4C86675982', source: 'RFC 7693, appendix B, and CompressionWorkbench, Compression.Tests/Hashing/ExoticHashTests.cs' }
+  - id: hash.blake2xs
+    fixture: cwb.hashing.blake2s
+    type: Blake2xs
+    uses: [Blake2sCore]
+    methods:
+      - name: Compute
+        values: { outputBytes: ['1', '32', '65'] }
+        vectors:
+          - { arguments: ['000102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F202122232425262728292A2B2C2D2E2F303132333435363738393A3B3C3D3E3F404142434445464748494A4B4C4D4E4F505152535455565758595A5B5C5D5E5F606162636465666768696A6B6C6D6E6F707172737475767778797A7B7C7D7E7F808182838485868788898A8B8C8D8E8F909192939495969798999A9B9C9D9E9FA0A1A2A3A4A5A6A7A8A9AAABACADAEAFB0B1B2B3B4B5B6B7B8B9BABBBCBDBEBFC0C1C2C3C4C5C6C7C8C9CACBCCCDCECFD0D1D2D3D4D5D6D7D8D9DADBDCDDDEDFE0E1E2E3E4E5E6E7E8E9EAEBECEDEEEFF0F1F2F3F4F5F6F7F8F9FAFBFCFDFEFF', '32'], expected: '91CAB802B466092897C7639A02ACF529CA61864E5E8C8E422B3A9381A95154D1', source: 'CompressionWorkbench, Compression.Tests/Hashing/ExoticHashTests.cs' }
+  - id: hash.blake3
+    fixture: cwb.hashing.blake3
+    type: Blake3
+    uses: [Blake3Core]
+    methods:
+      - name: Compute
+        values: { outputBytes: ['32', '131'] }
+        vectors:
+          - { arguments: ['', '32'], expected: 'AF1349B9F5F9A1A6A0404DEA36DCC9499BCB25C9ADC112B7CC9A93CAE41F3262', source: 'BLAKE3-team/BLAKE3, test_vectors.json, as in CompressionWorkbench, Compression.Tests/Hashing/SkeinAndBlake3Tests.cs' }
+          - { arguments: ['000102', '32'], expected: 'E1BE4D7A8AB5560AA4199EEA339849BA8E293D55CA0A81006726D184519E647F', source: 'BLAKE3-team/BLAKE3, test_vectors.json, as in CompressionWorkbench, Compression.Tests/Hashing/SkeinAndBlake3Tests.cs' }
+  - id: hash.cityhash
+    fixture: cwb.hashing.cityhash
+    type: CityHash
+    methods:
+      - name: Compute64
+        vectors:
+          - { arguments: [''], expected: '0x9AE16A3B2F90404F', source: 'CompressionWorkbench, Compression.Tests/Hashing/AdditionalExoticHashTests.cs' }
+          - { arguments: ['68656C6C6F'], expected: '0xB48BE5A931380CE8', source: 'CompressionWorkbench, Compression.Tests/Hashing/AdditionalExoticHashTests.cs' }
+          - { arguments: ['000102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F20'], expected: '0x71AE2692BDCB0F71', source: 'CompressionWorkbench, Compression.Tests/Hashing/AdditionalExoticHashTests.cs' }
+          - { arguments: ['000102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F202122232425262728292A2B2C2D2E2F303132333435363738393A3B3C3D3E3F40'], expected: '0xAC589C990483DD2E', source: 'CompressionWorkbench, Compression.Tests/Hashing/AdditionalExoticHashTests.cs' }
+      - name: Compute
+        vectors:
+          - { arguments: ['616263'], expected: '24A5B3A074E7F369', source: 'CompressionWorkbench, Compression.Tests/Hashing/AdditionalExoticHashTests.cs' }
+  - id: hash.darkcrypt-md6
+    fixture: cwb.hashing.darkcrypt-md6
+    type: DarkCryptMd6
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: [''], expected: 'E3BDE7F708D2006335B09D95A0E8648A87F782E7A1EF17D676D84CC91FE006331749FCF14BF2A4C80AE1AEB52ED0799C8FC9420C59344D4731690E18F7A2CEF3', source: 'CompressionWorkbench, Compression.Tests/Hashing/ExoticHashTests.cs' }
+          - { arguments: ['616263'], expected: '1C6233A806832E2C711A5595CDC355B04B81A3F547FFF89E40391399BB925BC845A0CCE9ECC3D1B0439450E079DF51A23D9FDAFE99A85E72D1562BBAE6A1EB46', source: 'CompressionWorkbench, Compression.Tests/Hashing/ExoticHashTests.cs' }
+  - id: hash.darkcrypt-skein
+    fixture: cwb.hashing.darkcrypt-skein
+    type: DarkCryptSkein
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: [''], expected: 'D3F7263A09837F4CE5C8EF70A5DDFFAC7B92D6C2ACE5A12265BD5B593260A3FF20D8B4B4C5494E945448B37ABB1FC526F6B46089208FDE938D7F23724C4BDFB7', source: 'CompressionWorkbench, Compression.Tests/Hashing/ExoticHashTests.cs' }
+          - { arguments: ['616263'], expected: 'C52438C670F3D580DC4CB8D085141A19643668F82A6AD5F4ECB9292F04B8F38F1B9DCC8DC4108F72E6EC81FC6CBCD6EDF1867FC4F0BEAFA692957A4ADC1183E3', source: 'CompressionWorkbench, Compression.Tests/Hashing/ExoticHashTests.cs' }
+  - id: hash.darkcrypt-keccak
+    fixture: cwb.hashing.exotic-hashes
+    type: DarkCryptKeccak
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: [''], expected: '8596F8DF2E856EC888823DA8CCC914139F31BAEE6AA5C37DBE30BDDBFD75C63CDC205F15F30FAA348E27B5F90495B339A606E3C84BFCDCD55E88B0E178B56FEB', source: 'CompressionWorkbench, Compression.Tests/Hashing/ExoticHashTests.cs' }
+          - { arguments: ['616263'], expected: '4A2E21878D2785DFFB751BB0C635E1F5780152922FFE7EF5342F7442D877754A3F866CD5B2D9F2711B02B24F64E437E4484A8D24B7878D288E9C550729FF954E', source: 'CompressionWorkbench, Compression.Tests/Hashing/ExoticHashTests.cs' }
+  - id: hash.gimli24
+    fixture: cwb.hashing.exotic-hashes
+    type: Gimli24Hash
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: ['00010203'], expected: 'AC9BC82B68FE1FC51DB80C67F6751A09F432D0C7E78239C0697468F54AE3F5AA', source: 'CompressionWorkbench, Compression.Tests/Hashing/ExoticHashTests.cs' }
+  - id: hash.chc
+    fixture: cwb.hashing.exotic-hashes
+    type: ChcHash
+    uses: [Aes128Primitive]
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: ['68656C6C6F20776F726C64'], expected: 'CF579DC30A0EEA610D5447C43C06F54E', source: 'CompressionWorkbench, Compression.Tests/Hashing/ExoticHashTests.cs' }
+  - id: hash.mdc2
+    fixture: cwb.hashing.exotic-hashes
+    type: Mdc2
+    uses: [DesPrimitive]
+    methods:
+      - name: Compute
+        values: { paddingType: ['1', '2'] }
+        vectors:
+          - { arguments: ['4E6F77206973207468652074696D6520666F7220616C6C20', '1'], expected: '42E50CD224BACEBA760BDD2BD409281A', source: 'OpenSSL, test/mdc2test.c, as in CompressionWorkbench, Compression.Tests/Hashing/ExoticHashTests.cs' }
+          - { arguments: ['4E6F77206973207468652074696D6520666F7220616C6C20', '2'], expected: '2E4679B5ADD9CA7535D87AFEAB33BEE2', source: 'OpenSSL, test/mdc2test.c, as in CompressionWorkbench, Compression.Tests/Hashing/ExoticHashTests.cs' }
+  - id: hash.murmur3
+    fixture: cwb.hashing.fast-hashes
+    type: MurmurHash3
+    methods:
+      - name: Compute32
+        vectors:
+          - { arguments: ['', '0'], expected: '0', source: 'aappleby/smhasher, MurmurHash3.cpp: no block and the seed 0' }
+      - name: Compute128Bytes
+        vectors: []
+  - id: hash.siphash24
+    fixture: cwb.hashing.fast-hashes
+    type: SipHash24
+    methods:
+      - name: Compute
+        values: { key: ['000102030405060708090A0B0C0D0E0F', 'FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF'] }
+        vectors:
+          - { arguments: ['000102030405060708090A0B0C0D0E', '000102030405060708090A0B0C0D0E0F'], expected: '0xA129CA6149BE45E5', source: 'Aumasson and Bernstein, SipHash, appendix A: the bytes 0 to 14' }
+  - id: hash.gost3411-94
+    fixture: cwb.hashing.gost3411
+    type: Gost3411_94
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: [''], expected: '981E5F3CA30C841487830F84FB433E13AC1101569B9C13584AC483234CD656C0', source: 'Bouncy Castle, as in CompressionWorkbench, Compression.Tests/Hashing/Gost3411Tests.cs' }
+          - { arguments: ['54686973206973206D6573736167652C206C656E6774683D3332206279746573'], expected: '2CEFC2F7B7BDC514E18EA57FA74FF357E7FA17D652C75F69CB1BE7893EDE48EB', source: 'Bouncy Castle, as in CompressionWorkbench, Compression.Tests/Hashing/Gost3411Tests.cs' }
+  - id: hash.groestl256
+    fixture: cwb.hashing.groestl
+    type: Groestl256
+    uses: [GroestlCore]
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: [''], expected: '1A52D11D550039BE16107F9C58DB9EBCC417F16F736ADB2502567119F0083467', source: 'CompressionWorkbench, Compression.Tests/Hashing/GroestlTests.cs' }
+          - { arguments: ['54686520717569636B2062726F776E20666F78206A756D7073206F76657220746865206C617A7920646F67'], expected: '8C7AD62EB26A21297BC39C2D7293B4BD4D3399FA8AFAB29E970471739E28B301', source: 'CompressionWorkbench, Compression.Tests/Hashing/GroestlTests.cs' }
+  - id: hash.groestl512
+    fixture: cwb.hashing.groestl
+    type: Groestl512
+    uses: [GroestlCore]
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: [''], expected: '6D3AD29D279110EEF3ADBD66DE2A0345A77BAEDE1557F5D099FCE0C03D6DC2BA8E6D4A6633DFBD66053C20FAA87D1A11F39A7FBE4A6C2F009801370308FC4AD8', source: 'CompressionWorkbench, Compression.Tests/Hashing/GroestlTests.cs' }
+  - id: hash.kangaroo-twelve
+    fixture: cwb.hashing.kangaroo-twelve
+    type: KangarooTwelve
+    methods:
+      - name: Compute
+        values: { outputBytes: ['32', '200'], personalization: ['', '0102'] }
+        vectors:
+          - { arguments: ['', '32', ''], expected: '1AC2D450FC3B4205D19DA7BFCA1B37513C0803577AC7167F06FE2CE1F0EF39E5', source: 'RFC 9861, section 5' }
+          - { arguments: ['', '64', ''], expected: '1AC2D450FC3B4205D19DA7BFCA1B37513C0803577AC7167F06FE2CE1F0EF39E54269C056B8C82E48276038B6D292966CC07A3D4645272E31FF38508139EB0A71', source: 'RFC 9861, section 5' }
+  - id: hash.md2
+    fixture: cwb.hashing.legacy-hashes
+    type: Md2
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: [''], expected: '8350E5A3E24C153DF2275C9F80692773', source: 'RFC 1319, appendix A.5' }
+          - { arguments: ['616263'], expected: 'DA853B0D3F88D99B30283A69E6DED6BB', source: 'RFC 1319, appendix A.5' }
+  - id: hash.md4
+    fixture: cwb.hashing.legacy-hashes
+    type: Md4
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: [''], expected: '31D6CFE0D16AE931B73C59D7E0C089C0', source: 'RFC 1320, appendix A.5' }
+          - { arguments: ['616263'], expected: 'A448017AAF21D8525FC10AE87AA6729D', source: 'RFC 1320, appendix A.5' }
+  - id: hash.md5
+    fixture: cwb.hashing.md5
+    type: Md5
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: [''], expected: 'D41D8CD98F00B204E9800998ECF8427E', source: 'RFC 1321, appendix A.5' }
+          - { arguments: ['616263'], expected: '900150983CD24FB0D6963F7D28E17F72', source: 'RFC 1321, appendix A.5' }
+  - id: hash.sm3
+    fixture: cwb.hashing.legacy-hashes
+    type: Sm3
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: ['616263'], expected: '66C7F0F462EEEDD9D1F2D46BDC10E4E24167C4875CF2F7A2297DA02B8F4BA8E0', source: 'GB/T 32905-2016, appendix A.1' }
+  - id: hash.luffa256
+    fixture: cwb.hashing.luffa
+    type: Luffa256
+    uses: [LuffaCore]
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: [''], expected: 'DBB8665871F4154D3E4396AEFBBA417CB7837DD683C332BA6BE87E02A2712D6F', source: 'CompressionWorkbench, Compression.Tests/Hashing/LuffaTests.cs' }
+  - id: hash.luffa512
+    fixture: cwb.hashing.luffa
+    type: Luffa512
+    uses: [LuffaCore]
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: [''], expected: '6E7DE4501189B3CA58F3AC114916654BBCD4922024B4CC1CD764ACFE8AB4B7805DF133EAB345FFDB1C414564C924F48E0A301824E2AC4C34BD4EFDE2E43DA90E', source: 'CompressionWorkbench, Compression.Tests/Hashing/LuffaTests.cs' }
+  - id: hash.radiogatun32
+    fixture: cwb.hashing.radiogatun
+    type: RadioGatun32
+    methods:
+      - name: Compute
+        values: { outputBytes: ['32', '100'] }
+        vectors:
+          - { arguments: ['', '32'], expected: 'F30028B54AFAB6B3E55355D277711109A19BEDA7091067E9A492FB5ED9F20117', source: 'CompressionWorkbench, Compression.Tests/Hashing/RadioGatunTests.cs' }
+  - id: hash.ripemd128
+    fixture: cwb.hashing.ripemd
+    type: Ripemd128
+    uses: [RipemdCore]
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: [''], expected: 'CDF26213A150DC3ECB610F18F6B38B46', source: 'Dobbertin, Bosselaers and Preneel, RIPEMD-160, the test values' }
+          - { arguments: ['616263'], expected: 'C14A12199C66E4BA84636B0F69144C77', source: 'Dobbertin, Bosselaers and Preneel, RIPEMD-160, the test values' }
+  - id: hash.ripemd160
+    fixture: cwb.hashing.ripemd
+    type: Ripemd160
+    uses: [RipemdCore]
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: [''], expected: '9C1185A5C5E9FC54612808977EE8F548B2258D31', source: 'Dobbertin, Bosselaers and Preneel, RIPEMD-160, the test values' }
+          - { arguments: ['616263'], expected: '8EB208F7E05D987A9B044A8E98C6B087F15A0BFC', source: 'Dobbertin, Bosselaers and Preneel, RIPEMD-160, the test values' }
+  - id: hash.ripemd256
+    fixture: cwb.hashing.ripemd
+    type: Ripemd256
+    uses: [RipemdCore]
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: [''], expected: '02BA4C4E5F8ECD1877FC52D64D30E37A2D9774FB1E5D026380AE0168E3C5522D', source: 'Dobbertin, Bosselaers and Preneel, RIPEMD-160, the test values' }
+          - { arguments: ['616263'], expected: 'AFBD6E228B9D8CBBCEF5CA2D03E6DBA10AC0BC7DCBE4680E1E42D2E975459B65', source: 'Dobbertin, Bosselaers and Preneel, RIPEMD-160, the test values' }
+  - id: hash.ripemd320
+    fixture: cwb.hashing.ripemd
+    type: Ripemd320
+    uses: [RipemdCore]
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: [''], expected: '22D65D5661536CDC75C1FDF5C6DE7B41B9F27325EBC61E8557177D705A0EC880151C3A32A00899B8', source: 'Dobbertin, Bosselaers and Preneel, RIPEMD-160, the test values' }
+          - { arguments: ['616263'], expected: 'DE4C01B3054F8930A79D09AE738E92301E5A17085BEFFDC1B8D116713E74F82FA942D64CDBC4682D', source: 'Dobbertin, Bosselaers and Preneel, RIPEMD-160, the test values' }
+  - id: hash.shabal256
+    fixture: cwb.hashing.shabal
+    type: Shabal256
+    uses: [ShabalCore]
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: ['616263'], expected: '16FCE961D2912AABBB68666C4AD6CC33A10FCB5242BF202835B3F630135E7E1A', source: 'CompressionWorkbench, Compression.Tests/Hashing/ShabalTests.cs' }
+  - id: hash.shabal512
+    fixture: cwb.hashing.shabal
+    type: Shabal512
+    uses: [ShabalCore]
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: [''], expected: '5D96AFA391E772147EA97C86B7E62F699C559D0D5FBC8A3CBA11BF2E856398232C7033C163A058778F9FFC7576AD72BE95AB38475D5940F748CA99C8A3D5BA55', source: 'CompressionWorkbench, Compression.Tests/Hashing/ShabalTests.cs' }
+  - id: hash.skein512
+    fixture: cwb.hashing.skein
+    type: Skein512
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: [''], expected: 'BC5B4C50925519C290CC634277AE3D6257212395CBA733BBAD37A4AF0FA06AF41FCA7903D06564FEA7A2D3730DBDB80C1F85562DFCC070334EA4D1D9E72CBA7A', source: 'CompressionWorkbench, Compression.Tests/Hashing/SkeinAndBlake3Tests.cs' }
+  - id: hash.streebog256
+    fixture: cwb.hashing.streebog
+    type: Streebog256
+    uses: [StreebogCore]
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: ['303132333435363738393031323334353637383930313233343536373839303132333435363738393031323334353637383930313233343536373839303132'], expected: '9D151EEFD8590B89DAA6BA6CB74AF9275DD051026BB149A452FD84E5E57B5500', source: 'RFC 6986, section 10.1.2' }
+  - id: hash.streebog512
+    fixture: cwb.hashing.streebog
+    type: Streebog512
+    uses: [StreebogCore]
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: ['303132333435363738393031323334353637383930313233343536373839303132333435363738393031323334353637383930313233343536373839303132'], expected: '1B54D01A4AF5B9D5CC3D86D68D285462B19ABC2475222F35C085122BE4BA1FFA00AD30F8767B3A82384C6574F024C311E2A481332B08EF7F41797891C1646F48', source: 'RFC 6986, section 10.1.1' }
+  - id: hash.whirlpool
+    fixture: cwb.hashing.whirlpool
+    type: Whirlpool
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: [''], expected: '19FA61D75522A4669B44E39C1D2E1726C530232130D407F89AFEE0964997F7A73E83BE698B288FEBCF88E3E03C4F0757EA8964E59B63D93708B138CC42A66EB3', source: 'ISO/IEC 10118-3, the reference test vectors' }
+          - { arguments: ['616263'], expected: '4E2448A4C6F486BB16B6562C73B4020BF3043E3A731BCE721AE1B303D97E6D4C7181EEBDB6C57E277D0E34957114CBD6C797FC9D95D8B582D225292076D4EEF5', source: 'ISO/IEC 10118-3, the reference test vectors' }
+  - id: hash.ascon
+    fixture: cwb.hashing.ascon
+    type: AsconHash
+    uses: [AsconPermutation]
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: [''], expected: '7346BC14F036E87AE03D0997913088F5F68411434B3CF8B54FA796A80D251F91', source: 'CompressionWorkbench, Compression.Tests/Hashing/ExoticHashTests.cs' }
+  - id: hash.ascon-xof
+    fixture: cwb.hashing.ascon
+    type: AsconXof
+    uses: [AsconPermutation, AsconHash]
+    methods:
+      - name: Compute
+        values: { outputBytes: ['32', '100'] }
+        vectors:
+          - { arguments: ['', '32'], expected: '5D4CBDE6350EA4C174BD65B5B332F8408F99740B81AA02735EAEFBCF0BA0339E', source: 'CompressionWorkbench, Compression.Tests/Hashing/ExoticHashTests.cs' }
+  - id: hash.cubehash256
+    fixture: cwb.hashing.cubehash
+    type: CubeHash256
+    uses: [CubeHashCore]
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: [''], expected: '44C6DE3AC6C73C391BF0906CB7482600EC06B216C7C54A2A8688A6A42676577D', source: 'CompressionWorkbench, Compression.Tests/Hashing/ExoticHashTests.cs' }
+  - id: hash.xoodyak
+    fixture: cwb.hashing.xoodyak
+    type: XoodyakHash
+    uses: [XoodooPermutation]
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: ['00'], expected: '27921F8DDF392894460B70B3ED6C091E6421B7D2147DCD6031D7EFEBAD3030CC', source: 'CompressionWorkbench, Compression.Tests/Hashing/ExoticHashTests.cs' }
+  - id: hash.lsh256
+    fixture: cwb.hashing.lsh256
+    type: Lsh256
+    uses: [Lsh256Core]
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: ['CE'], expected: '862F86DB654094840D86DF7881732FD69B7227EE4F7943868162FEB733A9CA5B', source: 'Crypto++, as in CompressionWorkbench, Compression.Tests/Hashing/LshTests.cs' }
+  - id: hash.lsh512
+    fixture: cwb.hashing.lsh512
+    type: Lsh512
+    uses: [Lsh512Core]
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: ['41'], expected: '32E896B21BEC19C15254F7A1F089F748E05918A68E6D829FB1A62B7D5822AD98B7DE274F7DC6C73E6F52C5F0B7633666DBE6048661351D811105EE015B9DCAC9', source: 'Crypto++, as in CompressionWorkbench, Compression.Tests/Hashing/LshTests.cs' }
+  - id: hash.echo256
+    fixture: cwb.hashing.echo
+    type: Echo256
+    uses: [EchoCore, HarakaCore]
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: ['CC'], expected: '01C382B5B9D7D10EC36C98785C27EACCFB2F772A7E58B6B97BF62212B8584AE5', source: 'sphlib, as in CompressionWorkbench, Compression.Tests/Hashing/EchoTests.cs' }
+  - id: hash.haraka256
+    fixture: cwb.hashing.haraka
+    type: Haraka256
+    uses: [HarakaCore]
+    methods:
+      - name: Compute
+        values: { data: ['000102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F', 'FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF'] }
+        vectors:
+          - { arguments: ['000102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F'], expected: '8027CCB87949774B78D0545FB72BF70C695C2A0923CBD47BBA1159EFBF2B2C1C', source: 'CompressionWorkbench, Compression.Tests/Hashing/HarakaTests.cs' }
+  - id: image.fun-painter-rle
+    fixture: png.funpainter.rle
+    type: FunPainterRle
+    methods:
+      - name: ChooseEscape
+        vectors: []
+      - name: Pack
+        values: { escape: ['0', '0xFF'] }
+        vectors:
+          - { arguments: ['0505050505', '0'], expected: '000505', source: 'arithmetic: the escape byte, the count and the byte' }
+      - name: Unpack
+        throws: true
+        decodes: FunPainterRle.Pack
+        values: { escape: ['0', '0xFF'] }
+        vectors:
+          - { arguments: ['000505', '0', '5'], expected: '0505050505', source: 'arithmetic: the escape byte, the count and the byte' }
+          - { arguments: ['0005', '0', '5'], expected: 'throws', source: 'arithmetic: the escape byte, the count and the byte' }
+  - id: image.public-painter-rle
+    fixture: png.publicpainter.rle
+    type: PublicPainterCompressor
+    methods:
+      - name: ChooseEscape
+        vectors: []
+      - name: Compress
+        values: { escape: ['0', '0xFF'] }
+        vectors:
+          - { arguments: ['0505050505', '0'], expected: '000405', source: 'arithmetic: the escape byte, the count less one and the byte' }
+      - name: Decompress
+        throws: true
+        decodes: PublicPainterCompressor.Compress
+        values: { escape: ['0', '0xFF'] }
+        vectors:
+          - { arguments: ['000405', '0', '5'], expected: '0505050505', source: 'arithmetic: the escape byte, the count less one and the byte' }
+  - id: image.tga-rle
+    fixture: png.tga.rle
+    type: TgaRleCompressor
+    methods:
+      - name: Compress
+        values: { bytesPerPixel: ['1', '3', '4'] }
+        vectors:
+          - { arguments: ['010203010203', '3'], expected: '81010203', source: 'Truevision TGA 2.0, run-length packets: 80 + the count less one and the pixel' }
+      - name: Decompress
+        throws: true
+        decodes: TgaRleCompressor.Compress
+        values: { bytesPerPixel: ['1', '3', '4'] }
+        vectors:
+          - { arguments: ['81010203', '2', '3'], expected: '010203010203', source: 'Truevision TGA 2.0, run-length packets: 80 + the count less one and the pixel' }
+  - id: codec.snappy
+    fixture: cwb.dictionary.snappy
+    type: SnappyBlock
+    uses: [SnappyCompressor, SnappyDecompressor, SnappyConstants]
+    adapter: |
+      public static byte[] Compress(ReadOnlySpan<byte> data) => SnappyCompressor.Compress(data);
+      public static byte[] Decompress(ReadOnlySpan<byte> data) => SnappyDecompressor.Decompress(data);
+    methods:
+      - name: Compress
+        vectors:
+          - { arguments: ['616263'], expected: '0308616263', source: 'Snappy, format_description.txt: the length 3, a literal of three bytes' }
+      - name: Decompress
+        throws: true
+        decodes: SnappyBlock.Compress
+        vectors:
+          - { arguments: ['0C086162631503'], expected: '616263616263616263616263', source: 'Snappy, format_description.txt: three literals and a copy of nine bytes from three before' }
+          - { arguments: ['03086162'], expected: 'throws', source: 'Snappy, format_description.txt: a literal without its last byte' }
+  - id: codec.lz4-block
+    fixture: cwb.dictionary.lz4
+    type: Lz4Block
+    uses: [Lz4BlockCompressor, Lz4HcCompressor, Lz4BlockDecompressor, Lz4Constants, Lz4CompressionLevel]
+    adapter: |
+      public static byte[] Compress(ReadOnlySpan<byte> data) => Lz4BlockCompressor.Compress(data);
+      public static byte[] CompressHigh(ReadOnlySpan<byte> data) => Lz4BlockCompressor.Compress(data, Lz4CompressionLevel.Hc);
+      public static byte[] CompressMax(ReadOnlySpan<byte> data) => Lz4BlockCompressor.Compress(data, Lz4CompressionLevel.Max);
+      public static byte[] Decompress(ReadOnlySpan<byte> data, int length) => Lz4BlockDecompressor.Decompress(data, length);
+    methods:
+      - name: Compress
+        vectors:
+          - { arguments: ['616263'], expected: '30616263', source: 'LZ4, lz4_Block_format.md: a last sequence of three literals' }
+      - { name: CompressHigh, vectors: [] }
+      - { name: CompressMax, vectors: [] }
+      - name: Decompress
+        throws: true
+        decodes: Lz4Block.CompressHigh
+        vectors:
+          - { arguments: ['3561626303005068656C6C6F', '17'], expected: '61626361626361626361626368656C6C6F', source: 'LZ4, lz4_Block_format.md: three literals, a match of nine bytes at offset 3, five last literals; liblz4 gives the same' }
+          - { arguments: ['3561626304005068656C6C6F', '17'], expected: 'throws', source: 'LZ4, lz4_Block_format.md: an offset in front of the block' }
+  - id: codec.yaz0
+    fixture: cwb.archives.yaz0
+    type: Yaz0Bytes
+    uses: [Yaz0Stream]
+    adapter: |
+      public static byte[] Compress(ReadOnlySpan<byte> data) {
+        using var input = new MemoryStream(data.ToArray());
+        using var output = new MemoryStream();
+        Yaz0Stream.Compress(input, output);
+        return output.ToArray();
+      }
+
+      public static byte[] Decompress(ReadOnlySpan<byte> data) {
+        using var input = new MemoryStream(data.ToArray());
+        using var output = new MemoryStream();
+        Yaz0Stream.Decompress(input, output);
+        return output.ToArray();
+      }
+    methods:
+      - name: Compress
+        vectors:
+          - { arguments: [''], expected: '59617A30000000000000000000000000', source: 'CompressionWorkbench, Yaz0Stream.cs: the documented header, the magic, the length and eight zeros' }
+      - name: Decompress
+        throws: true
+        decodes: Yaz0Bytes.Compress
+        vectors:
+          - { arguments: ['59617A30000000060000000000000000E06162631002'], expected: '616263616263', source: 'CompressionWorkbench, Yaz0Stream.cs: the documented format, three literals and three bytes from three before' }
+          - { arguments: ['59617A31000000000000000000000000'], expected: 'throws', source: 'CompressionWorkbench, Yaz0Stream.cs: another magic' }
+  - id: entropy.rans
+    fixture: cwb.entropy.rans
+    type: RansBlock
+    uses: [RansEncoder, RansDecoder]
+    adapter: |
+      // The decoder takes the table of frequencies the encoder makes: it stands in front of the stream.
+      public static byte[] Encode(ReadOnlySpan<byte> data) {
+        if (data.Length == 0)
+          return [];
+
+        var counts = new uint[256];
+        foreach (var value in data)
+          ++counts[value];
+        var table = RansEncoder.NormalizeFrequencies(counts, data.Length);
+        var stream = new RansEncoder().Encode(data);
+        var output = new byte[512 + stream.Length];
+        for (var i = 0; i < 256; ++i) {
+          output[2 * i] = (byte)table[i];
+          output[2 * i + 1] = (byte)(table[i] >> 8);
+        }
+
+        stream.CopyTo(output, 512);
+        return output;
+      }
+
+      public static byte[] Decode(ReadOnlySpan<byte> data, int length) {
+        if (length == 0)
+          return [];
+
+        var table = new uint[256];
+        for (var i = 0; i < 256; ++i)
+          table[i] = (uint)(data[2 * i] | data[2 * i + 1] << 8);
+        return new RansDecoder().Decode(data[512..], length, table);
+      }
+    methods:
+      - { name: Encode, vectors: [] }
+      - { name: Decode, throws: true, decodes: RansBlock.Encode, vectors: [] }
+  - id: entropy.arithmetic
+    fixture: cwb.entropy.arithmetic
+    type: ArithmeticBits
+    uses: [ArithmeticEncoder, ArithmeticDecoder]
+    adapter: |
+      public static byte[] Encode(ReadOnlySpan<byte> data, int zero) {
+        using var output = new MemoryStream();
+        var encoder = new ArithmeticEncoder(output);
+        foreach (var value in data)
+          for (var bit = 7; bit >= 0; --bit)
+            encoder.EncodeBit(value >> bit & 1, zero);
+        encoder.Finish();
+        return output.ToArray();
+      }
+
+      public static byte[] Decode(ReadOnlySpan<byte> data, int zero, int length) {
+        using var input = new MemoryStream(data.ToArray());
+        var decoder = new ArithmeticDecoder(input);
+        var output = new byte[length];
+        for (var i = 0; i < length; ++i)
+          for (var bit = 0; bit < 8; ++bit)
+            output[i] = (byte)(output[i] << 1 | decoder.DecodeBit(zero));
+        return output;
+      }
+    methods:
+      - name: Encode
+        values: { zero: ['32768', '60000'] }
+        vectors: []
+      - name: Decode
+        throws: true
+        decodes: ArithmeticBits.Encode
+        values: { zero: ['32768', '60000'] }
+        vectors: []
+  - id: entropy.huffman-lengths
+    fixture: cwb.entropy.deterministic-huffman
+    type: HuffmanLengths
+    uses: [DeterministicHuffman]
+    adapter: |
+      // The lengths of the bytes that occur, in the order of the bytes.
+      public static byte[] Of(ReadOnlySpan<byte> data) {
+        Span<int> weights = stackalloc int[256];
+        weights.Clear();
+        foreach (var value in data)
+          ++weights[value];
+        var lengths = DeterministicHuffman.BuildCodeLengths(weights);
+        var output = new List<byte>();
+        for (var i = 0; i < lengths.Length; ++i)
+          if (weights[i] > 0)
+            output.Add((byte)lengths[i]);
+        return output.ToArray();
+      }
+    methods:
+      - name: Of
+        vectors:
+          - { arguments: ['61616161626263'], expected: '010202', source: 'arithmetic: the weights 4, 2 and 1 merge 1 with 2, then 3 with 4' }
+  - id: image.icns-rle
+    fixture: png.icns.rle
+    type: IcnsPlanes
+    uses: [IcnsRleCompressor]
+    adapter: |
+      public static byte[] Compress(ReadOnlySpan<byte> data) => IcnsRleCompressor.Compress(data.ToArray(), data.Length / 3);
+      public static byte[] Decompress(ReadOnlySpan<byte> data, int pixels) => IcnsRleCompressor.Decompress(data.ToArray(), pixels);
+    methods:
+      - name: Compress
+        throws: true
+        vectors:
+          - { arguments: ['050607050607050607'], expected: '800580068007', source: 'PNGCrushCS, IcnsRleCompressor.cs: the documented runs, three times the byte is 80, per plane' }
+      - name: Decompress
+        throws: true
+        vectors:
+          - { arguments: ['800580068007', '3'], expected: '050607050607050607', source: 'PNGCrushCS, IcnsRleCompressor.cs: the documented runs, three times the byte is 80, per plane' }
+        values: { pixels: ['1', '3', '64', '1000', '-1'] }
+  - id: image.jxl-bits
+    fixture: png.jxl.bit-writer
+    type: JxlBits
+    uses: [JxlBitWriter]
+    adapter: |
+      public static byte[] Fields(ReadOnlySpan<byte> data, int bits) {
+        var writer = new JxlBitWriter();
+        foreach (var value in data)
+          writer.WriteBits(value, bits);
+        writer.ZeroPadToByte();
+        return writer.ToArray();
+      }
+
+      public static byte[] Numbers(ulong value, uint small) {
+        var writer = new JxlBitWriter();
+        writer.WriteU64(value);
+        writer.WriteBool((small & 1) != 0);
+        writer.WriteBits(small, 32);
+        writer.ZeroPadToByte();
+        return writer.ToArray();
+      }
+    methods:
+      - name: Fields
+        values: { bits: ['1', '5', '8', '32'] }
+        vectors:
+          - { arguments: ['010001', '1'], expected: '05', source: 'ISO/IEC 18181-1, u(n): the lowest bit first' }
+      - { name: Numbers, vectors: [] }
+  - id: codec.fastlz
+    fixture: cwb.dictionary.fastlz
+    type: FastLzBlock
+    uses: [FastLzCompressor, FastLzDecompressor]
+    adapter: |
+      public static byte[] Compress(ReadOnlySpan<byte> data) => FastLzCompressor.Compress(data);
+      public static byte[] Decompress(ReadOnlySpan<byte> data, int length) => FastLzDecompressor.Decompress(data, length);
+    methods:
+      - name: Compress
+        vectors:
+          - { arguments: ['616263'], expected: '02616263', source: 'FastLZ, the block format of its README: a run of three literals at level 1' }
+      - name: Decompress
+        throws: true
+        decodes: FastLzBlock.Compress
+        vectors:
+          - { arguments: ['026162638002', '9'], expected: '616263616263616263', source: 'FastLZ, the block format of its README: three literals, a short match of six bytes from three before' }
+          - { arguments: ['40', '1'], expected: 'throws', source: 'FastLZ, the block format of its README: there are the levels 1 and 2 only' }
+  - id: codec.quicklz
+    fixture: cwb.dictionary.quicklz
+    type: QuickLzBlock
+    uses: [QuickLzCompressor, QuickLzDecompressor, QuickLzCompressionLevel]
+    adapter: |
+      public static byte[] Compress(ReadOnlySpan<byte> data) => QuickLzCompressor.Compress(data);
+      public static byte[] Decompress(ReadOnlySpan<byte> data, int length) => QuickLzDecompressor.Decompress(data, length);
+    methods:
+      - { name: Compress, vectors: [] }
+      - { name: Decompress, throws: true, decodes: QuickLzBlock.Compress, vectors: [] }
+  - id: codec.lzrw3
+    fixture: cwb.dictionary.lzrw3
+    type: Lzrw3Block
+    uses: [Lzrw3Compressor, Lzrw3Table, Lzrw3Decompressor]
+    adapter: |
+      public static byte[] Compress(ReadOnlySpan<byte> data) => Lzrw3Compressor.Compress(data);
+      public static byte[] Decompress(ReadOnlySpan<byte> data) => Lzrw3Decompressor.Decompress(data);
+    methods:
+      - name: Compress
+        vectors:
+          - { arguments: [''], expected: '01000000', source: 'R. N. Williams, old_lzrw3.c: nothing is stored behind the flag' }
+          - { arguments: ['6162636465'], expected: '010000006162636465', source: 'R. N. Williams, old_lzrw3.c: a copy where the packed form is longer' }
+      - name: Decompress
+        throws: true
+        decodes: Lzrw3Block.Compress
+        vectors:
+          - { arguments: ['0000000001000F00'], expected: '313233343536373839303132333435363738', source: 'R. N. Williams, old_lzrw3.c: an entry of the table nothing wrote stands for the start string' }
+          - { arguments: ['0000'], expected: 'throws', source: 'R. N. Williams, old_lzrw3.c: the flag takes four bytes' }
+  - id: codec.lzp
+    fixture: cwb.dictionary.lzp
+    type: LzpBlock
+    uses: [LzpCompressor, LzpDecompressor]
+    adapter: |
+      public static byte[] Compress(ReadOnlySpan<byte> data) => LzpCompressor.Compress(data);
+      public static byte[] Decompress(ReadOnlySpan<byte> data) => LzpDecompressor.Decompress(data);
+    methods:
+      - { name: Compress, vectors: [] }
+      - { name: Decompress, throws: true, decodes: LzpBlock.Compress, vectors: [] }
+  - id: codec.lzrle
+    fixture: cwb.dictionary.lzrle
+    type: LzrleBlock
+    uses: [LzrleCompressor, LzrleDecompressor, LzrleConstants, HashChainMatchFinder, IMatchFinder, Match, SimdMatchLength]
+    adapter: |
+      public static byte[] Compress(ReadOnlySpan<byte> data) => LzrleCompressor.Compress(data);
+      public static byte[] Decompress(ReadOnlySpan<byte> data) => LzrleDecompressor.Decompress(data);
+    methods:
+      - { name: Compress, vectors: [] }
+      - { name: Decompress, throws: true, decodes: LzrleBlock.Compress, vectors: [] }
+  - id: codec.xpress
+    fixture: cwb.dictionary.xpress
+    type: XpressBlock
+    uses: [XpressDecompressor, XpressConstants]
+    adapter: |
+      public static byte[] Compress(ReadOnlySpan<byte> data) => new XpressCompressor().Compress(data);
+      public static byte[] Decompress(ReadOnlySpan<byte> data, int length) => XpressDecompressor.Decompress(data, length);
+    methods:
+      - name: Decompress
+        throws: true
+        decodes: XpressBlock.Compress
+        vectors:
+          - { arguments: ['3F0000006162636465666768696A6B6C6D6E6F707172737475767778797A', '26'], expected: '6162636465666768696A6B6C6D6E6F707172737475767778797A', source: 'MS-XCA 3.1, the alphabet, literals only' }
+          - { arguments: ['FFFFFF1F61626317000FFF2601', '300'], expected: '616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263', source: 'MS-XCA 3.1, 300 bytes of abc' }
+  - id: codec.lz5
+    fixture: cwb.dictionary.lz5
+    type: Lz5Block
+    uses: [Lz5Encoder, Lz5Decoder, LhaMatchFinder]
+    adapter: |
+      public static byte[] Compress(ReadOnlySpan<byte> data) => Lz5Encoder.Encode(data);
+      public static byte[] Decompress(ReadOnlySpan<byte> data, int length) => Lz5Decoder.Decode(data, length);
+    methods:
+      - { name: Compress, vectors: [] }
+      - name: Decompress
+        throws: true
+        decodes: Lz5Block.Compress
+        vectors:
+          - { arguments: ['07616263EEF3', '9'], expected: '616263616263616263', source: 'LArc -lz5-, the format as lhasa reads it: three literals and six bytes from ring position 0xFEE' }
+  - id: codec.yay0
+    fixture: cwb.dictionary.nintendo
+    type: Yay0Block
+    uses: [NintendoLzCodecs]
+    adapter: |
+      public static byte[] Compress(ReadOnlySpan<byte> data) => NintendoLzCodecs.CompressYay0(data);
+      public static byte[] Decompress(ReadOnlySpan<byte> data) => NintendoLzCodecs.DecompressYay0(data);
+    methods:
+      - { name: Compress, vectors: [] }
+      - { name: Decompress, throws: true, decodes: Yay0Block.Compress, vectors: [] }
+  - id: codec.lz77-tokens
+    fixture: cwb.dictionary.lz77
+    type: Lz77Tokens
+    uses: [Lz77Compressor, Lz77Token, HashChainMatchFinder, IMatchFinder, Match, SimdMatchLength]
+    adapter: |
+      // A token is its literal, or 1 and the distance and the length, each lowest byte first.
+      public static byte[] Tokens(ReadOnlySpan<byte> data) {
+        var output = new List<byte>();
+        foreach (var token in new Lz77Compressor(new HashChainMatchFinder(32768)).Compress(data)) {
+          output.Add((byte)(token.IsLiteral ? 0 : 1));
+          output.Add(token.Literal);
+          output.Add((byte)token.Distance);
+          output.Add((byte)(token.Distance >> 8));
+          output.Add((byte)token.Length);
+          output.Add((byte)(token.Length >> 8));
+        }
+
+        return output.ToArray();
+      }
+    methods:
+      - name: Tokens
+        vectors:
+          - { arguments: ['616263616263616263'], expected: '006100000000006200000000006300000000010003000600', source: 'LZ77 by definition: three literals and a copy of six bytes from three before' }
+  - id: transform.rle
+    fixture: cwb.transforms.rle
+    type: RleBlock
+    uses: [RunLengthEncoding, SimdRunScan]
+    adapter: |
+      public static byte[] Compress(ReadOnlySpan<byte> data) => RunLengthEncoding.Encode(data);
+      public static byte[] Decompress(ReadOnlySpan<byte> data) => RunLengthEncoding.Decode(data);
+    methods:
+      - name: Compress
+        vectors:
+          - { arguments: ['07070709'], expected: '03070109', source: 'run-length encoding by definition: a count and its byte' }
+      - name: Decompress
+        throws: true
+        decodes: RleBlock.Compress
+        vectors:
+          - { arguments: ['03070109'], expected: '07070709', source: 'run-length encoding by definition: a count and its byte' }
+          - { arguments: ['03'], expected: 'throws', source: 'run-length encoding by definition: a count without its byte' }
+  - id: transform.delta-rle
+    fixture: cwb.transforms.delta-rle
+    type: DeltaRleBlock
+    uses: [DeltaRleEncoding, DeltaFilter]
+    adapter: |
+      public static byte[] Compress(ReadOnlySpan<byte> data) => DeltaRleEncoding.Encode(data);
+      public static byte[] Decompress(ReadOnlySpan<byte> data) => DeltaRleEncoding.Decode(data);
+    methods:
+      - { name: Compress, vectors: [] }
+      - { name: Decompress, throws: true, decodes: DeltaRleBlock.Compress, vectors: [] }
+  - id: transform.bcj
+    fixture: cwb.transforms.bcj
+    type: BcjBlock
+    uses: [BcjFilter]
+    adapter: |
+      public static byte[] EncodeX86(ReadOnlySpan<byte> data) => BcjFilter.EncodeX86(data);
+      public static byte[] DecodeX86(ReadOnlySpan<byte> data) => BcjFilter.DecodeX86(data);
+      public static byte[] EncodeArm(ReadOnlySpan<byte> data) => BcjFilter.EncodeArm(data);
+      public static byte[] DecodeArm(ReadOnlySpan<byte> data) => BcjFilter.DecodeArm(data);
+      public static byte[] EncodeArmThumb(ReadOnlySpan<byte> data) => BcjFilter.EncodeArmThumb(data);
+      public static byte[] DecodeArmThumb(ReadOnlySpan<byte> data) => BcjFilter.DecodeArmThumb(data);
+      public static byte[] EncodePowerPC(ReadOnlySpan<byte> data) => BcjFilter.EncodePowerPC(data);
+      public static byte[] DecodePowerPC(ReadOnlySpan<byte> data) => BcjFilter.DecodePowerPC(data);
+      public static byte[] EncodeSparc(ReadOnlySpan<byte> data) => BcjFilter.EncodeSparc(data);
+      public static byte[] DecodeSparc(ReadOnlySpan<byte> data) => BcjFilter.DecodeSparc(data);
+      public static byte[] EncodeIA64(ReadOnlySpan<byte> data) => BcjFilter.EncodeIA64(data);
+      public static byte[] DecodeIA64(ReadOnlySpan<byte> data) => BcjFilter.DecodeIA64(data);
+      public static byte[] EncodeArm64(ReadOnlySpan<byte> data) => BcjFilter.EncodeArm64(data);
+      public static byte[] DecodeArm64(ReadOnlySpan<byte> data) => BcjFilter.DecodeArm64(data);
+      public static byte[] EncodeRiscV(ReadOnlySpan<byte> data) => BcjFilter.EncodeRiscV(data);
+      public static byte[] DecodeRiscV(ReadOnlySpan<byte> data) => BcjFilter.DecodeRiscV(data);
+    methods:
+      - name: EncodeX86
+        vectors:
+          - { arguments: ['E8000000000000'], expected: 'E8050000000000', source: 'Branch conversion by definition, a relative target becomes an absolute one: CALL at 0, the next instruction is at 5' }
+      - name: DecodeX86
+        vectors:
+          - { arguments: ['E8050000000000'], expected: 'E8000000000000', source: 'Branch conversion by definition, a relative target becomes an absolute one: CALL at 0, the next instruction is at 5' }
+      - name: EncodeArm
+        vectors:
+          - { arguments: ['000000EB'], expected: '020000EB', source: 'Branch conversion by definition, a relative target becomes an absolute one: BL at 0, the program counter is 8 further' }
+      - { name: DecodeArm, vectors: [] }
+      - { name: EncodeArmThumb, vectors: [] }
+      - { name: DecodeArmThumb, vectors: [] }
+      - name: EncodePowerPC
+        vectors:
+          - { arguments: ['0000000048000001'], expected: '0000000048000005', source: 'Branch conversion by definition, a relative target becomes an absolute one: bl at 4' }
+      - { name: DecodePowerPC, vectors: [] }
+      - { name: EncodeSparc, vectors: [] }
+      - { name: DecodeSparc, vectors: [] }
+      - { name: EncodeIA64, vectors: [] }
+      - { name: DecodeIA64, vectors: [] }
+      - { name: EncodeArm64, vectors: [] }
+      - { name: DecodeArm64, vectors: [] }
+      - { name: EncodeRiscV, vectors: [] }
+      - { name: DecodeRiscV, vectors: [] }
+  - id: entropy.golomb-rice
+    fixture: cwb.entropy.golomb-rice
+    type: GolombRiceBits
+    uses: [GolombRiceEncoder, GolombRiceDecoder]
+    adapter: |
+      public static byte[] Encode(ReadOnlySpan<byte> data, int k) {
+        var encoder = new GolombRiceEncoder(k);
+        foreach (var value in data)
+          encoder.Encode(value);
+        return encoder.ToArray();
+      }
+
+      public static byte[] Decode(ReadOnlySpan<byte> data, int k, int length) {
+        var decoder = new GolombRiceDecoder(data.ToArray(), k);
+        var output = new byte[length];
+        for (var i = 0; i < length; ++i)
+          output[i] = (byte)decoder.Decode();
+        return output;
+      }
+    methods:
+      - name: Encode
+        values: { k: ['0', '3', '7'] }
+        vectors:
+          - { arguments: ['0A', '3'], expected: '90', source: 'Golomb-Rice code by definition: 10 is 1 times 8 and 2, a one, a zero and 010' }
+      - name: Decode
+        throws: true
+        decodes: GolombRiceBits.Encode
+        values: { k: ['0', '3', '7'] }
+        vectors:
+          - { arguments: ['90', '3', '1'], expected: '0A', source: 'Golomb-Rice code by definition: 10 is 1 times 8 and 2, a one, a zero and 010' }
+  - id: entropy.exp-golomb
+    fixture: cwb.entropy.exp-golomb
+    type: ExpGolombBits
+    uses: [ExpGolombEncoder, ExpGolombDecoder]
+    adapter: |
+      public static byte[] Encode(ReadOnlySpan<byte> data, int order) {
+        using var output = new MemoryStream();
+        var encoder = new ExpGolombEncoder(output, order);
+        foreach (var value in data)
+          encoder.Encode(value);
+        encoder.Flush();
+        return output.ToArray();
+      }
+
+      public static byte[] Decode(ReadOnlySpan<byte> data, int order, int length) {
+        var decoder = new ExpGolombDecoder(data.ToArray(), order);
+        var output = new byte[length];
+        for (var i = 0; i < length; ++i)
+          output[i] = (byte)decoder.Decode();
+        return output;
+      }
+    methods:
+      - name: Encode
+        values: { order: ['0', '3'] }
+        vectors:
+          - { arguments: ['00010203', '0'], expected: 'A640', source: 'ITU-T H.264, 9.1, table 9-2: 1, 010, 011 and 00100' }
+      - name: Decode
+        throws: true
+        decodes: ExpGolombBits.Encode
+        values: { order: ['0', '3'] }
+        vectors:
+          - { arguments: ['A640', '0', '4'], expected: '00010203', source: 'ITU-T H.264, 9.1, table 9-2: 1, 010, 011 and 00100' }
+          - { arguments: ['A640', '0', '5'], expected: throws, source: 'ITU-T H.264, 9.1, table 9-2: four zeros and no one behind the fourth code' }
+  - id: transform.bwt
+    fixture: cwb.transforms.bwt
+    type: BwtBlock
+    uses: [BurrowsWheelerTransform, SimdHistogram]
+    adapter: |
+      // The index of the original row stands in front of the last column, lowest byte first.
+      public static byte[] Forward(ReadOnlySpan<byte> data) {
+        var (transformed, index) = BurrowsWheelerTransform.Forward(data);
+        return [(byte)index, (byte)(index >> 8), (byte)(index >> 16), (byte)(index >> 24), .. transformed];
+      }
+
+      public static byte[] Inverse(ReadOnlySpan<byte> data)
+        => BurrowsWheelerTransform.Inverse(data[4..], data[0] | data[1] << 8 | data[2] << 16 | data[3] << 24);
+    methods:
+      - name: Forward
+        vectors:
+          - { arguments: ['62616E616E61'], expected: '030000006E6E62616161', source: 'M. Burrows and D. J. Wheeler, SRC report 124: the last column of the sorted rotations of banana and the row of banana' }
+      - name: Inverse
+        throws: true
+        decodes: BwtBlock.Forward
+        vectors:
+          - { arguments: ['030000006E6E62616161'], expected: '62616E616E61', source: 'M. Burrows and D. J. Wheeler, SRC report 124: banana from its last column' }
+          - { arguments: ['050000006E6E62616161'], expected: '6E616E616261', source: 'M. Burrows and D. J. Wheeler, SRC report 124: the last of the sorted rotations of banana' }
+          - { arguments: ['060000006E6E62616161'], expected: throws, source: 'M. Burrows and D. J. Wheeler, SRC report 124: six rotations have no row 6' }
+          - { arguments: ['FFFFFFFF6E6E62616161'], expected: throws, source: 'M. Burrows and D. J. Wheeler, SRC report 124: no row is negative' }
+  - id: image.bmp-rle
+    fixture: png.bmp.microsoft-rle
+    type: BmpRle
+    uses: [MicrosoftRle]
+    adapter: |
+      // One palette index a byte, on an empty canvas.
+      public static byte[] Decode(ReadOnlySpan<byte> data, int width, int height, int bits, int strict) {
+        var canvas = new byte[width * height];
+        MicrosoftRle.Decode(data, canvas, width, height, bits, strict != 0);
+        return canvas;
+      }
+    methods:
+      - name: Decode
+        throws: true
+        values: { width: ['20'], height: ['16'], bits: ['4', '8'], strict: ['0', '1'] }
+        vectors:
+          - { arguments: ['0304050600034556670002780002050102780000091E0001', '20', '3', '8', '1'], expected: '040404060606060645566778780000000000000000000000000000000000000000000000000078781E1E1E1E1E1E1E1E1E0000000000000000000000', source: 'Microsoft, Bitmap Compression: the example of BI_RLE8' }
+          - { arguments: ['0304050600064556670004780002050104780000091E0001', '32', '3', '4', '1'], expected: '00040000060006000405050606070708070800000000000000000000000000000000000000000000000000000000000000000000000000070807080000000000010E010E010E010E010000000000000000000000000000000000000000000000', source: 'Microsoft, Bitmap Compression: the example of BI_RLE4' }
+          - { arguments: ['0304000109040001', '4', '3', '8', '1'], expected: '040404000000000000000000', source: 'Microsoft, Bitmap Compression: 00 01 ends the bitmap, what follows is not read' }
+          - { arguments: ['0304', '20', '3', '5', '0'], expected: throws, source: 'Microsoft, Bitmap Compression: run lengths are defined at 4 and at 8 bits' }
+          - { arguments: ['1504', '20', '3', '8', '1'], expected: throws, source: 'Microsoft, Bitmap Compression: a run of 21 pixels does not fit a row of 20' }
+  - id: image.msp-rle
+    fixture: png.msp.rle
+    type: MspScanline
+    uses: [MspRleCompressor]
+    adapter: |
+      public static byte[] Compress(ReadOnlySpan<byte> data) => MspRleCompressor.Compress(data.ToArray());
+      public static byte[] Decompress(ReadOnlySpan<byte> data, int length) => MspRleCompressor.Decompress(data.ToArray(), length);
+    methods:
+      - name: Compress
+        vectors:
+          - { arguments: ['AAAAAAAA0102'], expected: '0004AA020102', source: 'Microsoft Paint version 2, the scan-line coding: 0, the count and the byte of a run, or a count and as many bytes' }
+      - name: Decompress
+        throws: true
+        decodes: MspScanline.Compress
+        vectors:
+          - { arguments: ['0004AA020102', '6'], expected: 'AAAAAAAA0102', source: 'Microsoft Paint version 2, the scan-line coding: 0, the count and the byte of a run, or a count and as many bytes' }
+          - { arguments: ['0004', '4'], expected: throws, source: 'Microsoft Paint version 2, the scan-line coding: the run has no byte' }
+  - id: image.palm-rle
+    fixture: png.palm.rle
+    type: PalmRows
+    uses: [PalmRleCompressor]
+    adapter: |
+      public static byte[] Compress(ReadOnlySpan<byte> data, int width) => PalmRleCompressor.Compress(data, width, data.Length / width);
+      public static byte[] Decompress(ReadOnlySpan<byte> data, int width, int length) => PalmRleCompressor.Decompress(data, width, length / width);
+    methods:
+      - name: Compress
+        values: { width: ['1', '16', '320'] }
+        vectors:
+          - { arguments: ['05050506070707070707', '5'], expected: '0305010601070507', source: 'Palm OS, BitmapCompressionTypeRLE: pairs of a count and a byte, a run ends with its row' }
+      - name: Decompress
+        throws: true
+        decodes: PalmRows.Compress
+        values: { width: ['1', '16', '320'] }
+        vectors:
+          - { arguments: ['0305010601070507', '5', '10'], expected: '05050506070707070707', source: 'Palm OS, BitmapCompressionTypeRLE: pairs of a count and a byte, a run ends with its row' }
+  - id: image.crackart-rle
+    fixture: png.crackart.rle
+    type: CrackArtScreen
+    uses: [CrackArtCompressor]
+    adapter: |
+      public static byte[] Compress(ReadOnlySpan<byte> data) => CrackArtCompressor.Compress(data.ToArray());
+      public static byte[] Decompress(ReadOnlySpan<byte> data, int length) => CrackArtCompressor.Decompress(data.ToArray(), length);
+    methods:
+      - name: Compress
+        vectors:
+          - { arguments: ['AA07070707'], expected: '00000001AA000307', source: 'CrackArt: the escape byte, three bytes, then the escape, the count less one and the byte of a run' }
+      - name: Decompress
+        throws: true
+        decodes: CrackArtScreen.Compress
+        vectors:
+          - { arguments: ['FE000001AAFE0307', '6'], expected: 'AA0707070700', source: 'CrackArt: the escape byte, three bytes, then the escape, the count less one and the byte of a run' }
+  - id: image.fli-byte-run
+    fixture: png.fli.byte-run
+    type: FliByteRun
+    uses: [FliDeltaDecoder]
+    adapter: |
+      public static byte[] Decode(ReadOnlySpan<byte> data, int width, int height) => FliDeltaDecoder.DecodeByteRun(data.ToArray(), width, height);
+    methods:
+      - name: Decode
+        values: { width: ['5', '320'], height: ['2', '20'] }
+        vectors:
+          - { arguments: ['0105AA0203BBFE0102', '5', '2'], expected: 'AAAAAAAAAABBBBBB0102', source: 'Autodesk Animator, FLI_BRUN: a packet count for each line, a positive count repeats a byte, a negative one copies' }
+  - id: image.amiga-rgb-runs
+    fixture: png.core.amiga-rgb-runs
+    type: AmigaRuns
+    uses: [AmigaRgbRuns]
+    adapter: |
+      public static byte[] Pack(ReadOnlySpan<byte> data, int deep) => AmigaRgbRuns.Pack(data, data.Length / 3, 1, deep != 0);
+      public static byte[] Unpack(ReadOnlySpan<byte> data, int deep, int length) => AmigaRgbRuns.Unpack(data, length / 3, 1, deep != 0);
+    methods:
+      - name: Pack
+        values: { deep: ['0', '1'] }
+        vectors:
+          - { arguments: ['112233112233', '1'], expected: '11223382', source: 'Amiga IFF RGB8: three bytes of colour, the genlock bit and seven bits of run length' }
+          - { arguments: ['112233112233', '0'], expected: '1232', source: 'Amiga IFF RGBN: four bits a channel, the genlock bit and three bits of run length' }
+      - name: Unpack
+        throws: true
+        decodes: AmigaRuns.Pack
+        values: { deep: ['0', '1'] }
+        vectors:
+          - { arguments: ['11223382', '1', '6'], expected: '112233112233', source: 'Amiga IFF RGB8: three bytes of colour, the genlock bit and seven bits of run length' }
+  - id: codec.refpack-decompress
+    fixture: png.eassh.refpack
+    type: RefPackStream
+    uses: [RefPack]
+    adapter: |
+      public static byte[] Decompress(ReadOnlySpan<byte> data) => RefPack.Decompress(data);
+
+      // Upstream only reads the format; this writes streams of every opcode for it, with the original alone.
+      public static byte[] Pack(ReadOnlySpan<byte> data) {
+        var output = new List<byte> { 0x10, 0xFB, (byte)(data.Length >> 16), (byte)(data.Length >> 8), (byte)data.Length };
+        var last = new Dictionary<int, int>();
+        var literal = 0;
+        var at = 0;
+        while (at < data.Length) {
+          var length = 0;
+          var distance = 0;
+          if (at + 3 <= data.Length) {
+            var key = data[at] | data[at + 1] << 8 | data[at + 2] << 16;
+            if (last.TryGetValue(key, out var before) && at - before <= 131072) {
+              distance = at - before;
+              while (length < 1028 && at + length < data.Length && data[before + length] == data[at + length])
+                ++length;
+            }
+
+            last[key] = at;
+          }
+
+          var isShort = length is >= 3 and <= 10 && distance <= 1024;
+          var isMedium = length is >= 4 and <= 67 && distance <= 16384;
+          if (!isShort && !isMedium && length < 5) {
+            ++at;
+            continue;
+          }
+
+          var rest = Literals(output, data[literal..at]);
+          if (isShort)
+            output.AddRange([(byte)((distance - 1) >> 8 << 5 | (length - 3) << 2 | rest), (byte)(distance - 1)]);
+          else if (isMedium)
+            output.AddRange([(byte)(0x80 | (length - 4)), (byte)(rest << 6 | (distance - 1) >> 8), (byte)(distance - 1)]);
+          else
+            output.AddRange([(byte)(0xC0 | (distance - 1) >> 16 << 4 | (length - 5) >> 8 << 2 | rest), (byte)((distance - 1) >> 8), (byte)(distance - 1), (byte)(length - 5)]);
+          output.AddRange(data[(at - rest)..at]);
+          at += length;
+          literal = at;
+        }
+
+        var tail = Literals(output, data[literal..]);
+        output.Add((byte)(0xFC | tail));
+        output.AddRange(data[^tail..]);
+        return output.ToArray();
+
+        // Whole groups of four bytes, 112 at most each time; the up to three left go with the next opcode.
+        static int Literals(List<byte> output, ReadOnlySpan<byte> data) {
+          while (data.Length >= 4) {
+            var count = Math.Min(112, data.Length & ~3);
+            output.Add((byte)(0xE0 | (count / 4 - 1)));
+            output.AddRange(data[..count]);
+            data = data[count..];
+          }
+
+          return data.Length;
+        }
+      }
+    methods:
+      - name: Decompress
+        throws: true
+        decodes: RefPackStream.Pack
+        vectors:
+          - { arguments: ['10FB000007E0414243440003FC'], expected: '41424344414243', source: 'Electronic Arts RefPack: four literals, a short copy of three bytes from four before, the stop code' }
+          - { arguments: ['10FB000005E041424344FD45'], expected: '4142434445', source: 'Electronic Arts RefPack: four literals and a stop code with the last one' }
+          - { arguments: ['10FB000005E041424344FC'], expected: throws, source: 'Electronic Arts RefPack: one byte less than the header declares' }
+          - { arguments: ['11FB000005E041424344FC'], expected: throws, source: 'Electronic Arts RefPack: the header with a compressed size is longer' }
+  - id: checksum.basis-crc16
+    fixture: png.basis.crc16
+    type: BasisCrc16
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: ['313233343536373839', '0'], expected: '0xD64E', source: 'CRC RevEng catalogue, CRC-16/GENIBUS: check' }
+  - id: checksum.mpeg2-crc32
+    fixture: png.mpeg.systems-crc
+    type: MpegCrc
+    uses: [MpegSystemsTools]
+    adapter: |
+      public static uint Compute(ReadOnlySpan<byte> data) => MpegSystemsTools.Crc32(data);
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: ['313233343536373839'], expected: '0x0376E6E7', source: 'CRC RevEng catalogue, CRC-32/MPEG-2: check' }
+  - id: image.xbox-swizzle
+    fixture: png.xboxxpr.swizzle
+    type: XboxTexture
+    uses: [XboxSwizzle]
+    adapter: |
+      public static byte[] Swizzle(ReadOnlySpan<byte> data, int width, int height, int size) => XboxSwizzle.Swizzle(data, width, height, size);
+      public static byte[] Unswizzle(ReadOnlySpan<byte> data, int width, int height, int size) => XboxSwizzle.Unswizzle(data, width, height, size);
+    methods:
+      - name: Swizzle
+        throws: true
+        values: { width: ['1', '8', '16'], height: ['2', '8'], size: ['1', '4'] }
+        vectors:
+          - { arguments: ['000102030405060708090A0B0C0D0E0F', '4', '4', '1'], expected: '000104050203060708090C0D0A0B0E0F', source: 'G. M. Morton: the bits of column and row interleaved, those of the column lowest' }
+      - name: Unswizzle
+        throws: true
+        values: { width: ['1', '8', '16'], height: ['2', '8'], size: ['1', '4'] }
+        vectors:
+          - { arguments: ['000104050203060708090C0D0A0B0E0F', '4', '4', '1'], expected: '000102030405060708090A0B0C0D0E0F', source: 'G. M. Morton: the bits of column and row interleaved, those of the column lowest' }
+  - id: image.bc-blocks
+    fixture: png.core.bc-blocks
+    type: BcImages
+    uses: [Bc1Decoder, Bc2Decoder, Bc3Decoder, Bc4Decoder, Bc5Decoder]
+    adapter: |
+      // Whole rows of blocks, 16 at most.
+      private static int Height(int blocks, int width) => Math.Min(16, blocks / ((width + 3) / 4)) * 4;
+
+      public static byte[] Bc1(ReadOnlySpan<byte> data, int width) {
+        var height = Height(data.Length / 8, width);
+        var output = new byte[width * height * 4];
+        Bc1Decoder.DecodeImage(data, width, height, output);
+        return output;
+      }
+
+      public static byte[] Bc2(ReadOnlySpan<byte> data, int width) {
+        var height = Height(data.Length / 16, width);
+        var output = new byte[width * height * 4];
+        Bc2Decoder.DecodeImage(data, width, height, output);
+        return output;
+      }
+
+      public static byte[] Bc3(ReadOnlySpan<byte> data, int width) {
+        var height = Height(data.Length / 16, width);
+        var output = new byte[width * height * 4];
+        Bc3Decoder.DecodeImage(data, width, height, output);
+        return output;
+      }
+
+      public static byte[] Bc4(ReadOnlySpan<byte> data, int width) {
+        var height = Height(data.Length / 8, width);
+        var output = new byte[width * height * 4];
+        Bc4Decoder.DecodeImage(data, width, height, output);
+        return output;
+      }
+
+      public static byte[] Bc5(ReadOnlySpan<byte> data, int width) {
+        var height = Height(data.Length / 16, width);
+        var output = new byte[width * height * 4];
+        Bc5Decoder.DecodeImage(data, width, height, output);
+        return output;
+      }
+    methods:
+      - name: Bc1
+        values: { width: ['4', '7', '32'] }
+        vectors:
+          - { arguments: ['00F81F0000000000', '4'], expected: 'FF0000FFFF0000FFFF0000FFFF0000FFFF0000FFFF0000FFFF0000FFFF0000FFFF0000FFFF0000FFFF0000FFFF0000FFFF0000FFFF0000FFFF0000FFFF0000FF', source: 'Microsoft, Block Compression, BC1: every index 0 takes the first colour, F800 is red' }
+          - { arguments: ['00F800F8FFFFFFFF', '4'], expected: '00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000', source: 'Microsoft, Block Compression, BC1: index 3 is transparent black where the first colour is not the larger' }
+      - { name: Bc2, values: { width: ['4', '7', '32'] }, vectors: [] }
+      - { name: Bc3, values: { width: ['4', '7', '32'] }, vectors: [] }
+      - name: Bc4
+        values: { width: ['4', '7', '32'] }
+        vectors:
+          - { arguments: ['80FF000000000000', '4'], expected: '800000FF800000FF800000FF800000FF800000FF800000FF800000FF800000FF800000FF800000FF800000FF800000FF800000FF800000FF800000FF800000FF', source: 'Microsoft, Block Compression, BC4: every index 0 takes the first value' }
+      - { name: Bc5, values: { width: ['4', '7', '32'] }, vectors: [] }
+  - id: image.bc6h
+    fixture: png.core.bc6h
+    type: Bc6Halves
+    uses: [Bc6HFloatDecoder]
+    adapter: |
+      // Three halves a pixel; whole rows of blocks, 16 at most.
+      public static byte[] Decode(ReadOnlySpan<byte> data, int width, int signed) {
+        var height = Math.Min(16, data.Length / 16 / ((width + 3) / 4)) * 4;
+        var output = new byte[width * height * 6];
+        Bc6HFloatDecoder.DecodeImage(data, width, height, output, signed != 0);
+        return output;
+      }
+    methods:
+      - { name: Decode, throws: true, values: { width: ['4', '7', '32'], signed: ['0', '1'] }, vectors: [] }
+  - id: image.pvrtc
+    fixture: png.core.pvrtc
+    type: PvrtcTexture
+    uses: [PvrtcDecoder]
+    adapter: |
+      public static byte[] Decode4(ReadOnlySpan<byte> data, int width, int height) {
+        var output = new byte[width * height * 4];
+        PvrtcDecoder.Decode4Bpp(data, width, height, output);
+        return output;
+      }
+
+      public static byte[] Decode2(ReadOnlySpan<byte> data, int width, int height) {
+        var output = new byte[width * height * 4];
+        PvrtcDecoder.Decode2Bpp(data, width, height, output);
+        return output;
+      }
+
+      public static long Size(int width, int height, int two) => PvrtcDecoder.CompressedSize(width, height, two != 0);
+    methods:
+      - { name: Decode4, values: { width: ['8', '13', '32'], height: ['8', '16'] }, vectors: [] }
+      - { name: Decode2, values: { width: ['8', '13', '32'], height: ['8', '16'] }, vectors: [] }
+      - name: Size
+        values: { width: ['1', '8', '9', '1000'], height: ['1', '8', '9', '1000'], two: ['0', '1'] }
+        vectors:
+          - { arguments: ['8', '8', '0'], expected: '32', source: 'Khronos, IMG_texture_compression_pvrtc: at least 8 by 8 texels of four bits' }
+          - { arguments: ['8', '8', '1'], expected: '32', source: 'Khronos, IMG_texture_compression_pvrtc: at least 16 by 8 texels of two bits' }
+  - id: image.h264-transform
+    fixture: png.h264.transform
+    type: H264Residual
+    uses: [H264Transform, H264ForwardTransform]
+    adapter: |
+      // Sixteen numbers of 16 bits, lowest byte first; what the data lacks is 0.
+      private static int[] Numbers(ReadOnlySpan<byte> data, int count) {
+        var numbers = new int[count];
+        for (var i = 0; i < count && 2 * i + 1 < data.Length; ++i)
+          numbers[i] = (short)(data[2 * i] | data[2 * i + 1] << 8);
+        return numbers;
+      }
+
+      private static byte[] Bytes(ReadOnlySpan<int> numbers) {
+        var bytes = new byte[numbers.Length * 4];
+        for (var i = 0; i < bytes.Length; ++i)
+          bytes[i] = (byte)(numbers[i / 4] >> i % 4 * 8);
+        return bytes;
+      }
+
+      public static byte[] Forward(ReadOnlySpan<byte> data) {
+        var output = new int[16];
+        H264ForwardTransform.Forward4x4(Numbers(data, 16), output);
+        return Bytes(output);
+      }
+
+      public static byte[] Quantize(ReadOnlySpan<byte> data, int qp) {
+        var output = new int[16];
+        H264ForwardTransform.Quantize4x4(Numbers(data, 16), qp, output);
+        return Bytes(output);
+      }
+
+      public static byte[] Inverse(ReadOnlySpan<byte> data) {
+        var output = new int[16];
+        H264Transform.InverseTransform4x4(Numbers(data, 16), output);
+        return Bytes(output);
+      }
+
+      public static byte[] Block(ReadOnlySpan<byte> data, int qp) {
+        var output = new int[16];
+        H264Transform.DecodeBlock(Numbers(data, 16), qp, false, 0, output);
+        return Bytes(output);
+      }
+
+      public static int ChromaQp(int qp) => H264Transform.ChromaQp(qp);
+    methods:
+      - name: Forward
+        vectors:
+          - { arguments: ['01000100010001000100010001000100010001000100010001000100010001000100'], expected: '10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000', source: 'ITU-T H.264, 8.5.12: sixteen equal residuals have a DC coefficient only, their sum' }
+      - { name: Quantize, values: { qp: ['0', '23', '51'] }, vectors: [] }
+      - name: Inverse
+        vectors:
+          - { arguments: ['4000'], expected: '01000000010000000100000001000000010000000100000001000000010000000100000001000000010000000100000001000000010000000100000001000000', source: 'ITU-T H.264, 8.5.12.2: a DC of 64 is 1 in every place, (64 + 32) >> 6' }
+      - { name: Block, values: { qp: ['0', '23', '51'] }, vectors: [] }
+      - name: ChromaQp
+        vectors:
+          - { arguments: ['29'], expected: '29', source: 'ITU-T H.264, table 8-15' }
+          - { arguments: ['34'], expected: '32', source: 'ITU-T H.264, table 8-15' }
+          - { arguments: ['51'], expected: '39', source: 'ITU-T H.264, table 8-15' }
+  - id: video.vmd-lz
+    fixture: png.vmd.lz
+    type: VmdChunk
+    uses: [VmdLzDecoder, VmdLzEncoder]
+    adapter: |
+      public static byte[] Encode(ReadOnlySpan<byte> data) => VmdLzEncoder.Encode(data);
+      public static byte[] EncodePlain(ReadOnlySpan<byte> data) => VmdLzEncoder.Encode(data, false);
+      public static byte[] Decode(ReadOnlySpan<byte> data) => VmdLzDecoder.Decode(data);
+      public static byte[] DecodeAtMost(ReadOnlySpan<byte> data, int length) => VmdLzDecoder.Decode(data, length);
+    methods:
+      - { name: Encode, vectors: [] }
+      - name: EncodePlain
+        vectors:
+          - { arguments: ['414243'], expected: '0300000007414243', source: 'FFmpeg, vmdvideo.c, lz_unpack: the length, a tag with a bit for each literal, lowest first' }
+      - name: Decode
+        throws: true
+        decodes: VmdChunk.Encode
+        vectors:
+          - { arguments: ['0600000007414243EEF0'], expected: '414243414243', source: 'FFmpeg, vmdvideo.c, lz_unpack: three literals and three bytes from FEE, where the queue starts' }
+          - { arguments: ['0400000007414243'], expected: throws, source: 'FFmpeg, vmdvideo.c, lz_unpack: the fourth byte is missing' }
+      - { name: DecodeAtMost, throws: true, decodes: VmdChunk.EncodePlain, vectors: [] }
+  - id: video.vividas-cipher
+    fixture: png.vividas.cipher
+    type: VividasBlocks
+    uses: [VividasCipher]
+    adapter: |
+      public static uint Key(ReadOnlySpan<byte> data) => VividasCipher.DecodeKey(data);
+
+      public static byte[] WithKey(ReadOnlySpan<byte> data, uint key) {
+        var block = data.ToArray();
+        VividasCipher.EncodeKey(block, key);
+        return block;
+      }
+
+      public static byte[] Apply(ReadOnlySpan<byte> data, uint key, long position) {
+        var output = data.ToArray();
+        VividasCipher.Apply(output, key, position);
+        return output;
+      }
+
+      public static byte[] Number(long value) {
+        using var output = new MemoryStream();
+        VividasCipher.WriteVarlen(output, value);
+        return output.ToArray();
+      }
+    methods:
+      - { name: Key, throws: true, vectors: [] }
+      - { name: WithKey, throws: true, vectors: [] }
+      - name: Apply
+        values: { position: ['0', '3', '4294967296'] }
+        vectors:
+          - { arguments: ['0000000000000000', '1', '0'], expected: '0100000002000000', source: 'FFmpeg, vividas.c, decode_block: the key grows by itself with every word' }
+      - name: Number
+        values: { value: ['0', '127', '128', '16384', '4294967296', '9223372036854775807'] }
+        vectors:
+          - { arguments: ['128'], expected: '8100', source: 'FFmpeg, vividas.c: seven bits a byte, the highest first, the upper bit says that more follow' }
+  - id: video.vas-plane-rle
+    fixture: png.vas.plane-rle
+    type: VasPlane
+    uses: [VasPlaneRle]
+    adapter: |
+      public static byte[] Decode(ReadOnlySpan<byte> data, int method, int length) {
+        var plane = new byte[length];
+        for (var i = 0; i < length; ++i)
+          plane[i] = (byte)i;
+        VasPlaneRle.Decode(method, data, plane, 0x11, 0x22);
+        return plane;
+      }
+
+      // Upstream only reads the format; this writes runs, fills and copies for it, with the original alone.
+      public static byte[] Pack(ReadOnlySpan<byte> data, int method) {
+        var output = new List<byte>();
+        for (var at = 0; at < data.Length;) {
+          var count = 1;
+          if (method == 1) {
+            count = Math.Min(1 + data[at] * 7, data.Length - at);
+            var changes = data[at] % 3 != 0;
+            output.AddRange([(byte)(count - 1), (byte)((count - 1) >> 8 | (changes ? 0x80 : 0))]);
+            if (changes)
+              output.AddRange(data.Slice(at, count));
+          } else {
+            while (count < 64 && at + count < data.Length && data[at + count] == data[at])
+              ++count;
+            if (count > 1 && data[at] % 3 != 0)
+              output.Add((byte)(data[at] % 3 << 6 | (count - 1)));
+            else if (count > 1)
+              output.AddRange([(byte)(count - 1), data[at]]);
+            else {
+              while (count < 64 && at + count < data.Length && data[at + count] != data[at + count - 1])
+                ++count;
+              output.Add((byte)(0xC0 | (count - 1)));
+              output.AddRange(data.Slice(at, count));
+            }
+          }
+
+          at += count;
+        }
+
+        return output.ToArray();
+      }
+    methods:
+      - name: Decode
+        throws: true
+        decodes: VasPlane.Pack
+        values: { method: ['0', '1'] }
+        vectors:
+          - { arguments: ['02AA4180C10102', '0', '8'], expected: 'AAAAAA1111220102', source: 'PNGCrushCS, VasPlaneRle.cs: the documented opcodes, a run, the two fills and a copy' }
+          - { arguments: ['010001800F0F', '1', '4'], expected: '00010D0C', source: 'PNGCrushCS, VasPlaneRle.cs: the documented opcodes, two bytes kept and two changed' }
+          - { arguments: ['', '2', '0'], expected: throws, source: 'PNGCrushCS, VasPlaneRle.cs: there are the methods 0 and 1 only' }
+  - id: video.hap-bc4-encode
+    fixture: png.hap.bc4-encoder
+    type: HapAlpha
+    uses: [HapBc4Encoding]
+    adapter: |
+      public static byte[] Compress(ReadOnlySpan<byte> data) {
+        var output = new byte[data.Length / 16 * 8];
+        for (var block = 0; block < data.Length / 16; ++block)
+          HapBc4Encoding.Compress(data.Slice(block * 16, 16), output.AsSpan(block * 8, 8));
+        return output;
+      }
+    methods:
+      - name: Compress
+        vectors:
+          - { arguments: ['80808080808080808080808080808080'], expected: '8080000000000000', source: 'Microsoft, Block Compression, BC4: equal values are the first value and sixteen indices 0' }
+          - { arguments: ['FF000000000000000000000000000000'], expected: 'FF00489224499224', source: 'Microsoft, Block Compression, BC4: index 0 is the first value, index 1 the second' }
+  - id: video.mpeg-inverse-dct
+    fixture: png.mpeg.inverse-dct
+    type: MpegBlock
+    uses: [MpegInverseDct]
+    adapter: |
+      // Coefficients of 12 bits, as the standard has them; what the data lacks is 0.
+      public static byte[] Transform(ReadOnlySpan<byte> data) {
+        var block = new int[64];
+        for (var i = 0; i < 64 && 2 * i + 1 < data.Length; ++i)
+          block[i] = (short)(data[2 * i] | data[2 * i + 1] << 8) >> 4;
+        MpegInverseDct.Transform(block);
+        var output = new byte[128];
+        for (var i = 0; i < 64; ++i) {
+          output[2 * i] = (byte)block[i];
+          output[2 * i + 1] = (byte)(block[i] >> 8);
+        }
+
+        return output;
+      }
+    methods:
+      - name: Transform
+        vectors:
+          - { arguments: ['8000'], expected: '0100010001000100010001000100010001000100010001000100010001000100010001000100010001000100010001000100010001000100010001000100010001000100010001000100010001000100010001000100010001000100010001000100010001000100010001000100010001000100010001000100010001000100', source: 'ISO/IEC 13818-2, annex A: a DC coefficient of 8 alone is 1 in every place' }
+  - id: video.vp9-forward-transform
+    fixture: png.vp9.forward-transform
+    type: Vp9Lossless
+    uses: [Vp9ForwardTransform]
+    adapter: |
+      // Sixteen samples of 16 bits, lowest byte first; what the data lacks is 0.
+      public static byte[] Transform(ReadOnlySpan<byte> data) {
+        Span<int> input = stackalloc int[16];
+        input.Clear();
+        for (var i = 0; i < 16 && 2 * i + 1 < data.Length; ++i)
+          input[i] = (short)(data[2 * i] | data[2 * i + 1] << 8);
+        Span<int> result = stackalloc int[16];
+        Vp9ForwardTransform.WalshHadamard4x4(input, result);
+        var output = new byte[64];
+        for (var i = 0; i < 64; ++i)
+          output[i] = (byte)(result[i / 4] >> i % 4 * 8);
+        return output;
+      }
+    methods:
+      - { name: Transform, vectors: [] }
+  - id: video.h261-loop-filter
+    fixture: png.h261.loop-filter
+    type: H261Block
+    uses: [H261LoopFilter]
+    adapter: |
+      // Sixty-four samples; what the data lacks is 0.
+      public static byte[] Apply(ReadOnlySpan<byte> data) {
+        var block = new int[64];
+        for (var i = 0; i < 64 && i < data.Length; ++i)
+          block[i] = data[i];
+        H261LoopFilter.Apply(block);
+        var output = new byte[64];
+        for (var i = 0; i < 64; ++i)
+          output[i] = (byte)block[i];
+        return output;
+      }
+    methods:
+      - name: Apply
+        vectors:
+          - { arguments: ['00000000000000000010'], expected: '00000000000000000004020000000000000201000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000', source: 'ITU-T H.261, 3.2.3: the weights 1/4, 1/2 and 1/4 both ways, samples at an edge keep their value there' }
+  - id: audio.crh
+    fixture: png.crh.audio
+    type: CrhBlock
+    uses: [CrhAudioDecoder]
+    adapter: |
+      public static byte[] Decode(ReadOnlySpan<byte> data, int channels) {
+        var samples = CrhAudioDecoder.Decode(data, channels);
+        var output = new byte[samples.Length * 2];
+        for (var i = 0; i < samples.Length; ++i) {
+          output[2 * i] = (byte)samples[i];
+          output[2 * i + 1] = (byte)(samples[i] >> 8);
+        }
+
+        return output;
+      }
+    methods:
+      - name: Decode
+        throws: true
+        values: { channels: ['1', '2', '3'] }
+        vectors:
+          - { arguments: ['0A00030402', '1'], expected: '0A001A001A041A06', source: 'PNGCrushCS, CrhAudioDecoder.cs: the documented steps, half the byte times 16 where it is odd and times 512 where it is even' }
+  - id: checksum.crc64-slicing
+    fixture: cwb.checksum.crc64
+    type: Crc64Stream
+    uses: [Crc64, CrcTableGenerator, IChecksum]
+    adapter: |
+      public static ulong Compute(ReadOnlySpan<byte> data) => Crc64.Compute(data);
+
+      // The first third byte by byte, the rest at once.
+      public static ulong InParts(ReadOnlySpan<byte> data) {
+        var crc = new Crc64();
+        var head = data.Length / 3;
+        for (var i = 0; i < head; ++i)
+          crc.Update(data[i]);
+        crc.Update(data[head..]);
+        return crc.Value64;
+      }
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: ['313233343536373839'], expected: '0x995DC9BBDF1939FA', source: 'CRC RevEng catalogue, CRC-64/XZ, check' }
+          - { arguments: [''], expected: '0', source: 'CRC RevEng catalogue, CRC-64/XZ: the initial value and the output XOR cancel' }
+      - name: InParts
+        vectors:
+          - { arguments: ['313233343536373839'], expected: '0x995DC9BBDF1939FA', source: 'CRC RevEng catalogue, CRC-64/XZ, check' }
+  - id: checksum.tfrecord-crc32c
+    fixture: cwb.tfrecord.crc32c
+    type: RecordCrc
+    uses: [Crc32C, TfRecordConstants]
+    adapter: |
+      public static uint Compute(ReadOnlySpan<byte> data) => Crc32C.Compute(data);
+      public static uint Masked(ReadOnlySpan<byte> data) => Crc32C.Mask(Crc32C.Compute(data));
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: ['313233343536373839'], expected: '0xE3069283', source: 'CRC RevEng catalogue, CRC-32/ISCSI, check' }
+          - { arguments: ['0000000000000000000000000000000000000000000000000000000000000000'], expected: '0x8A9136AA', source: 'RFC 3720, appendix B.4: 32 bytes of zeroes' }
+      - name: Masked
+        vectors:
+          - { arguments: ['313233343536373839'], expected: '0xC78AB0E5', source: 'TensorFlow, TFRecord: ((crc >> 15) | (crc << 17)) + 0xa282ead8, of the check of CRC-32/ISCSI' }
+  - id: hash.xxhash64
+    fixture: cwb.checksum.xxhash64
+    type: XxHash64Stream
+    uses: [XxHash64]
+    adapter: |
+      public static ulong Compute(ReadOnlySpan<byte> data, ulong seed) => XxHash64.Compute(data, seed);
+
+      // In three parts, so that stripes are split between calls.
+      public static ulong InParts(ReadOnlySpan<byte> data, ulong seed) {
+        var hash = new XxHash64(seed);
+        var part = data.Length / 3;
+        hash.Update(data[..part]);
+        hash.Update(data[part..(2 * part)]);
+        hash.Update(data[(2 * part)..]);
+        return hash.Value;
+      }
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: ['', '0'], expected: '0xEF46DB3751D8E999', source: 'xxHash, doc/xxhash_spec.md and CompressionWorkbench, Compression.Tests/Checksums/XxHashTests.cs: the empty input' }
+          - { arguments: ['616263', '0'], expected: '0x44BC2CF5AD770999', source: 'xxhsum -H64 of "abc"' }
+      - name: InParts
+        vectors:
+          - { arguments: ['616263', '0'], expected: '0x44BC2CF5AD770999', source: 'xxhsum -H64 of "abc"' }
+  - id: hash.panama
+    fixture: cwb.hashing.panama
+    type: PanamaDigest
+    uses: [PanamaLE, PanamaBE, PanamaLEMac, PanamaBEMac, PanamaCore]
+    adapter: |
+      public static byte[] LittleEndian(ReadOnlySpan<byte> data) => PanamaLE.Compute(data);
+      public static byte[] BigEndian(ReadOnlySpan<byte> data) => PanamaBE.Compute(data);
+      public static byte[] LittleEndianMac(ReadOnlySpan<byte> data, ReadOnlySpan<byte> key) => PanamaLEMac.Compute(data, key);
+      public static byte[] BigEndianMac(ReadOnlySpan<byte> data, ReadOnlySpan<byte> key) => PanamaBEMac.Compute(data, key);
+    methods:
+      - name: LittleEndian
+        vectors:
+          - { arguments: [''], expected: 'AA0CC954D757D7AC7779CA3342334CA471ABD47D5952AC91ED837ECD5B16922B', source: 'CompressionWorkbench, Compression.Tests/Hashing/PanamaTests.cs' }
+          - { arguments: ['54686520717569636B2062726F776E20666F78206A756D7073206F76657220746865206C617A7920646F67'], expected: '5F5CA355B90AC622B0AA7E654EF5F27E9E75111415B48B8AFE3ADD1C6B89CBA1', source: 'CompressionWorkbench, Compression.Tests/Hashing/PanamaTests.cs' }
+      - name: BigEndian
+        vectors:
+          - { arguments: [''], expected: 'E81AA04523532DD7267E5C5BC3BA0E289837A62BA032350351980E960A84B0AF', source: 'CompressionWorkbench, Compression.Tests/Hashing/PanamaTests.cs' }
+          - { arguments: ['54686520717569636B2062726F776E20666F78206A756D7073206F76657220746865206C617A7920646F67'], expected: '8FA7DADCE0110F979A0B795E76B2C25628D8BDA88747758149C42E3BC13F85BC', source: 'CompressionWorkbench, Compression.Tests/Hashing/PanamaTests.cs' }
+      - name: LittleEndianMac
+        vectors:
+          - { arguments: ['717569636B2062726F776E20666F78206A756D7073206F76657220746865206C617A7920646F67', '54686520'], expected: '5F5CA355B90AC622B0AA7E654EF5F27E9E75111415B48B8AFE3ADD1C6B89CBA1', source: 'CompressionWorkbench, Compression.Tests/Hashing/PanamaTests.cs: the key stands in front of the data' }
+      - name: BigEndianMac
+        vectors:
+          - { arguments: ['717569636B2062726F776E20666F78206A756D7073206F76657220746865206C617A7920646F67', '54686520'], expected: '8FA7DADCE0110F979A0B795E76B2C25628D8BDA88747758149C42E3BC13F85BC', source: 'CompressionWorkbench, Compression.Tests/Hashing/PanamaTests.cs: the key stands in front of the data' }
+  - id: cipher.rc4
+    fixture: cwb.crypto.rc4
+    type: Rc4Stream
+    uses: [Rc4]
+    adapter: |
+      public static byte[] Apply(ReadOnlySpan<byte> key, ReadOnlySpan<byte> data) => Rc4.Apply(key, data);
+
+      // The state goes on from one part to the next.
+      public static byte[] InParts(ReadOnlySpan<byte> key, ReadOnlySpan<byte> data) {
+        var result = data.ToArray();
+        var cipher = new Rc4(key);
+        var half = result.Length / 2;
+        cipher.Transform(result.AsSpan(0, half));
+        cipher.Transform(result.AsSpan(half));
+        return result;
+      }
+    methods:
+      - name: Apply
+        throws: true
+        vectors:
+          - { arguments: ['4B6579', '506C61696E74657874'], expected: 'BBF316E8D940AF0AD3', source: 'Wikipedia, RC4, test vectors' }
+          - { arguments: ['0102030405', '00000000000000000000000000000000'], expected: 'B2396305F03DC027CCC3524A0A1118A8', source: 'RFC 6229, the key of 40 bits, offset 0' }
+          - { arguments: ['', '00'], expected: 'throws', source: 'RFC 6229: a key has at least one byte' }
+      - name: InParts
+        throws: true
+        vectors:
+          - { arguments: ['4B6579', '506C61696E74657874'], expected: 'BBF316E8D940AF0AD3', source: 'Wikipedia, RC4, test vectors' }
+  - id: codec.stac-lzs
+    fixture: cwb.stacker.lzs
+    type: StacBlock
+    uses: [StacLzs]
+    adapter: |
+      // At most four windows: the original compares every byte with each of the 2047 before it.
+      public static byte[] Compress(ReadOnlySpan<byte> data) => StacLzs.Compress(data[..Math.Min(data.Length, 8192)].ToArray());
+      public static byte[] Decompress(ReadOnlySpan<byte> data, int length) => StacLzs.Decompress(data.ToArray(), length);
+    methods:
+      - name: Compress
+        vectors:
+          - { arguments: ['414241424142'], expected: '2090B0540000', source: 'RFC 1967, section 2: literals after 0, a match after 1, its offset of 7 or 11 bits and its length; the end is an offset of 11 zeros' }
+      - name: Decompress
+        throws: true
+        decodes: StacBlock.Compress
+        vectors:
+          - { arguments: ['2090B0540000', '6'], expected: '414241424142', source: 'RFC 1967, section 2: literals after 0, a match after 1, its offset of 7 or 11 bits and its length; the end is an offset of 11 zeros' }
+          - { arguments: ['', '3'], expected: '000000', source: 'CompressionWorkbench, StacLzs.cs: what the stream does not give is zero' }
+  - id: codec.diskdoubler
+    fixture: cwb.diskdoubler.codecs
+    type: DiskDoublerFork
+    uses: [DiskDoublerCodecs]
+    adapter: |
+      public static byte[] SplayEncode(ReadOnlySpan<byte> data, int trees) => DiskDoublerCodecs.SplayEncode(data, trees);
+      public static byte[] SplayDecode(ReadOnlySpan<byte> data, int length, int trees) => DiskDoublerCodecs.SplayDecode(data, length, trees);
+      public static byte[] LzsEncode(ReadOnlySpan<byte> data) => DiskDoublerCodecs.LzsEncode(data);
+      public static byte[] LzsDecode(ReadOnlySpan<byte> data, int length) => DiskDoublerCodecs.LzsDecode(data, length);
+      public static byte[] ApplyDelta(ReadOnlySpan<byte> data) => DiskDoublerCodecs.ApplyDelta(data);
+
+      public static byte[] UndoDelta(ReadOnlySpan<byte> data) {
+        var bytes = data.ToArray();
+        DiskDoublerCodecs.UndoDelta(bytes);
+        return bytes;
+      }
+    methods:
+      - name: SplayEncode
+        values: { trees: ['1', '16', '256'] }
+        vectors:
+          - { arguments: ['41', '1'], expected: '41', source: 'XADMaster, XADDiskDoublerMethod2Handle.m: the first byte goes through a tree in its first state, eight bits, the highest first' }
+      - name: SplayDecode
+        throws: true
+        decodes: DiskDoublerFork.SplayEncode
+        values: { trees: ['1', '16', '256'] }
+        vectors:
+          - { arguments: ['41', '1', '1'], expected: '41', source: 'XADMaster, XADDiskDoublerMethod2Handle.m: the first byte goes through a tree in its first state, eight bits, the highest first' }
+          - { arguments: ['', '1', '1'], expected: 'throws', source: 'XADMaster, XADDiskDoublerMethod2Handle.m: the stream ends before the byte' }
+      - name: LzsEncode
+        vectors:
+          - { arguments: ['414241424142'], expected: '2090B05400', source: 'XADMaster, XADStacLZSHandle.m: literals, a match of 4 bytes from 2 before, the end as an offset of zeros' }
+      - name: LzsDecode
+        throws: true
+        decodes: DiskDoublerFork.LzsEncode
+        vectors:
+          - { arguments: ['2090B05400', '6'], expected: '414241424142', source: 'XADMaster, XADStacLZSHandle.m: literals, a match of 4 bytes from 2 before, the end as an offset of zeros' }
+          - { arguments: ['C080', '2'], expected: 'throws', source: 'XADMaster, XADStacLZSHandle.m: a match in front of the first byte' }
+      - name: ApplyDelta
+        vectors:
+          - { arguments: ['010305FF'], expected: '010202FA', source: 'XADMaster, XADDeltaHandle.m: each byte less the one before' }
+      - name: UndoDelta
+        vectors:
+          - { arguments: ['010202FA'], expected: '010305FF', source: 'XADMaster, XADDeltaHandle.m: each byte and the one before' }
+  - id: codec.mpq-sparse
+    fixture: cwb.mpq.sparse
+    type: MpqSector
+    uses: [MpqSparse]
+    adapter: |
+      // Nothing where the sector does not get smaller.
+      public static byte[] Compress(ReadOnlySpan<byte> data) => MpqSparse.Compress(data) ?? [];
+      public static byte[] Decompress(ReadOnlySpan<byte> data, int length) => MpqSparse.Decompress(data, length);
+    methods:
+      - name: Compress
+        vectors:
+          - { arguments: ['616263000000000000000000'], expected: '0000000C8261626306', source: 'StormLib, src/sparse/sparse.cpp: the size, 80 + the count less one and the bytes, the count less three of zeros' }
+          - { arguments: ['01020304'], expected: '', source: 'StormLib, src/sparse/sparse.cpp: four bytes do not get smaller' }
+      - name: Decompress
+        throws: true
+        decodes: MpqSector.Compress
+        vectors:
+          - { arguments: ['0000000C8261626306', '12'], expected: '616263000000000000000000', source: 'StormLib, src/sparse/sparse.cpp: the size, 80 + the count less one and the bytes, the count less three of zeros' }
+          - { arguments: ['0000000C8261626306', '11'], expected: 'throws', source: 'StormLib, src/sparse/sparse.cpp: the size does not fit the sector' }
+          - { arguments: ['00000003826162', '3'], expected: 'throws', source: 'StormLib, src/sparse/sparse.cpp: a run without its last byte' }
+  - id: codec.macrium-prex
+    fixture: cwb.macrium.pre-x
+    type: MacriumBlock
+    uses: [MacriumPreXCodec]
+    adapter: |
+      public static byte[] Decode(ReadOnlySpan<byte> data, int length) => MacriumPreXCodec.DecodeBlock(data, length);
+
+      // Upstream has no encoder. An operation writes one byte more than it counts, so the last byte is always a literal.
+      public static byte[] Encode(ReadOnlySpan<byte> data) {
+        var input = data.ToArray();
+        var body = new List<byte>();
+        var latest = new int[65536];
+        Array.Fill(latest, -1);
+        void Put(uint value, int count) {
+          for (var i = 0; i < count; ++i)
+            body.Add((byte)(value >> (8 * i)));
+        }
+
+        int word = 0, used = 31;
+        for (var at = 0; at < input.Length; ++used) {
+          if (used == 31) {
+            word = body.Count;
+            used = 0;
+            Put(0, 4);
+          }
+
+          var left = input.Length - at - 1;
+          var run = 1;
+          while (run < left && input[at + run] == input[at])
+            ++run;
+          int distance = 0, length = 0;
+          if (at + 2 < input.Length) {
+            var hash = (input[at] * 251 + input[at + 1] * 11 + input[at + 2] * 3) & 0xFFFF;
+            var candidate = latest[hash];
+            latest[hash] = at;
+            if (candidate >= 0) {
+              distance = at - candidate;
+              while (length < left && input[candidate + length] == input[at + length])
+                ++length;
+            }
+          }
+
+          if (run < 4 && length < 3 || left == 0) {
+            body.Add(input[at++]);
+            continue;
+          }
+
+          body[word + used / 8] |= (byte)(1 << (used % 8));
+          if (run >= 4) {
+            Put(0x0Fu | (run < 4096 ? (uint)run << 4 : 0) | (uint)input[at] << 16, 3);
+            if (run >= 4096)
+              Put((uint)run, 4);
+            at += run;
+            continue;
+          }
+
+          var more = (uint)length - 3;
+          var back = (uint)distance;
+          if (length == 3 && distance < 64)
+            Put(back << 2, 1);
+          else if (length == 3 && distance < 16384)
+            Put(1 | back << 2, 2);
+          else if (length <= 18 && distance < 1024)
+            Put(2 | more << 2 | back << 6, 2);
+          else if (length <= 34 && distance < 65536)
+            Put(3 | more << 3 | back << 8, 3);
+          else if (length <= 1026)
+            Put(7 | more << 4 | back << 15, 4);
+          else {
+            Put(7, 4);
+            Put((uint)length, 4);
+            Put(back, 4);
+          }
+
+          at += length;
+        }
+
+        return [.. body];
+      }
+    methods:
+      - name: Decode
+        throws: true
+        decodes: MacriumBlock.Encode
+        vectors:
+          - { arguments: ['00000000414243', '3'], expected: '414243', source: 'CompressionWorkbench, Compression.Tests/Macrium/MacriumPreXCodecTests.cs: three literals' }
+          - { arguments: ['010000004F004142', '5'], expected: '4141414142', source: 'CompressionWorkbench, MacriumPreXCodec.cs, the documented operations: a run of four and a literal' }
+          - { arguments: ['04000000414207000000060000000200000043', '9'], expected: '414241424142414243', source: 'CompressionWorkbench, MacriumPreXCodec.cs, the documented operations: two literals, six bytes from two before with the length and the distance in words of their own, a literal' }
+          - { arguments: ['010000000400', '4'], expected: 'throws', source: 'CompressionWorkbench, MacriumPreXCodec.cs, the documented operations: a copy in front of the first byte' }
+  - id: codec.bit-pack
+    fixture: cwb.simd.bit-pack
+    type: PackedSymbols
+    uses: [SimdBitPack]
+    adapter: |
+      public static byte[] Pack(ReadOnlySpan<byte> data, int bits) {
+        var output = new byte[SimdBitPack.GetPackedByteCount(data.Length, bits) + 8];
+        return output[..SimdBitPack.PackBits(data, bits, output)];
+      }
+
+      // Whole streams only: on a processor with BMI2 the original never ends on one that is too short.
+      public static byte[] Unpack(ReadOnlySpan<byte> data, int length, int bits) {
+        var output = new byte[length + 8];
+        return output[..SimdBitPack.UnpackBits(data, bits, output, length)];
+      }
+    methods:
+      - name: Pack
+        throws: true
+        values: { bits: ['1', '3', '4', '5', '7', '8'] }
+        vectors:
+          - { arguments: ['01020304', '4'], expected: '2143', source: 'the definition: the first symbol in the low bits' }
+          - { arguments: ['01', '9'], expected: 'throws', source: 'CompressionWorkbench, SimdBitPack.cs: at most 8 bits a symbol' }
+      - name: Unpack
+        decodes: PackedSymbols.Pack
+        values: { bits: ['1', '3', '4', '5', '7', '8'] }
+        vectors:
+          - { arguments: ['2143', '4', '4'], expected: '01020304', source: 'the definition: the first symbol in the low bits' }
+  - id: codec.deflate-length-runs
+    fixture: cwb.deflate.code-length-runs
+    type: CodeLengths
+    uses: [DeflateCodeLengthRuns]
+    adapter: |
+      // Code lengths have four bits; symbol, extra bits and their value of each run.
+      public static byte[] Runs(ReadOnlySpan<byte> data) {
+        var lengths = new int[data.Length];
+        for (var i = 0; i < data.Length; ++i)
+          lengths[i] = data[i] & 15;
+
+        var bytes = new List<byte>();
+        foreach (var run in DeflateCodeLengthRuns.Encode(lengths)) {
+          bytes.Add((byte)run.Symbol);
+          bytes.Add((byte)run.ExtraBits);
+          bytes.Add((byte)run.ExtraValue);
+        }
+
+        return bytes.ToArray();
+      }
+    methods:
+      - name: Runs
+        vectors:
+          - { arguments: ['080808080808'], expected: '080000100202', source: 'RFC 1951, section 3.2.7: a length, then 16 for the five that repeat it' }
+          - { arguments: ['000000000000000000000000'], expected: '120701', source: 'RFC 1951, section 3.2.7: 18 repeats zero 11 to 138 times' }
+          - { arguments: ['0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000005'], expected: '12077F000000050000', source: 'RFC 1951, section 3.2.7: 138 zeros, one more, a length' }
+          - { arguments: ['00000000000000000000'], expected: '110307', source: 'RFC 1951, section 3.2.7: 17 repeats zero 3 to 10 times' }
+  - id: archive.rpa-pickle
+    fixture: cwb.rpa.pickle-writer
+    type: RpaIndex
+    uses: [RpaPickleWriter, RpaEntry]
+    adapter: |
+      // An entry for each of the first bytes: paths of 1 to 256 letters, prefixes up to the rest of the data.
+      public static byte[] Emit(ReadOnlySpan<byte> data, uint key) {
+        var entries = new List<RpaEntry>();
+        for (var i = 0; i < data.Length && i < 12; ++i)
+          entries.Add(new RpaEntry { Path = new string((char)('a' + i), data[i] + 1), Offset = data[i] * 1000L + i, Length = data.Length, Prefix = data.Slice(i, Math.Min(data[i] * 2, data.Length - i)).ToArray() });
+        return RpaPickleWriter.Emit(entries, key);
+      }
+    methods:
+      - name: Emit
+        vectors:
+          - { arguments: ['', '0'], expected: '80027D28752E', source: 'Python, Lib/pickletools.py: PROTO 2, EMPTY_DICT, MARK, SETITEMS, STOP' }
+          - { arguments: ['00', '0'], expected: '80027D288C01615D284A000000004A0100000043008765752E', source: 'Python, Lib/pickletools.py: SHORT_BINUNICODE, EMPTY_LIST, MARK, two BININT, SHORT_BINBYTES, TUPLE3, APPENDS' }
+  - id: filesystem.ext-checksums
+    fixture: cwb.ext.checksums
+    type: ExtStamps
+    uses: [ExtChecksums]
+    adapter: |
+      private static byte[] Block(ReadOnlySpan<byte> data, int size) {
+        var block = new byte[size];
+        data[..Math.Min(data.Length, size)].CopyTo(block);
+        return block;
+      }
+
+      public static uint Crc32c(ReadOnlySpan<byte> data) => ExtChecksums.SeedFromUuid(data);
+      public static uint InodeSeed(uint seed, uint inode, uint generation) => ExtChecksums.InodeSeed(seed, inode, generation);
+
+      public static byte[] Inode(ReadOnlySpan<byte> data, uint seed, int size) {
+        var block = Block(data, size);
+        ExtChecksums.StampInode(block, size, seed);
+        return block;
+      }
+
+      public static byte[] DirectoryTail(ReadOnlySpan<byte> data, uint seed) {
+        var block = Block(data, 1024);
+        ExtChecksums.StampDirectoryTail(block, 1024, seed);
+        return block;
+      }
+
+      public static byte[] Descriptor(ReadOnlySpan<byte> data, uint seed, uint group, int size) {
+        var block = Block(data, size);
+        ExtChecksums.StampBitmap(block, size, data, data.Length, seed, true);
+        ExtChecksums.StampBitmap(block, size, data, data.Length / 2, seed, false);
+        ExtChecksums.StampGroupDescriptor(block, size, group, seed);
+        return block;
+      }
+
+      public static byte[] OrphanBlock(ReadOnlySpan<byte> data, uint seed, uint inode, long physical) {
+        var block = Block(data, 1024);
+        ExtChecksums.StampOrphanBlock(block, 1024, seed, inode, physical);
+        return block;
+      }
+
+      public static byte[] Superblock(ReadOnlySpan<byte> data) {
+        var block = Block(data, 1024);
+        ExtChecksums.StampSuperblock(block);
+        return block;
+      }
+    methods:
+      - name: Crc32c
+        vectors:
+          - { arguments: ['313233343536373839'], expected: '0x1CF96D7C', source: 'CRC RevEng catalogue, CRC-32/ISCSI, check, without the output XOR' }
+          - { arguments: ['0000000000000000000000000000000000000000000000000000000000000000'], expected: '0x756EC955', source: 'RFC 3720, appendix B.4: 32 bytes of zeroes, without the output XOR' }
+      - name: InodeSeed
+        vectors:
+          - { arguments: ['4294967295', '875770417', '943142453'], expected: '0x9F787F65', source: 'Linux, fs/ext4/inode.c: CRC-32C over the inode and the generation, little endian' }
+      - name: Inode
+        values: { size: ['128', '256'] }
+        vectors: []
+      - { name: DirectoryTail, vectors: [] }
+      - name: Descriptor
+        values: { size: ['32', '64'] }
+        vectors: []
+      - { name: OrphanBlock, vectors: [] }
+      - { name: Superblock, vectors: [] }
+  - id: filesystem.msa-image
+    fixture: cwb.msa.writer
+    type: MsaDisk
+    uses: [MsaWriter, MsaReader, MsaEntry]
+    adapter: |
+      // Whole tracks, one at least on each side: a disk without a track would say it ends at track 65535.
+      public static byte[] Write(ReadOnlySpan<byte> data, int sectors, int sides) {
+        var tracks = sectors * 512 * (sides + 1);
+        var disk = new byte[Math.Max(1, data.Length / tracks) * tracks];
+        data[..Math.Min(data.Length, disk.Length)].CopyTo(disk);
+        using var output = new MemoryStream();
+        MsaWriter.Write(output, disk, (ushort)sectors, (ushort)sides);
+        return output.ToArray();
+      }
+
+      public static byte[] Read(ReadOnlySpan<byte> data, int length, int sectors, int sides) {
+        using var input = new MemoryStream(data.ToArray());
+        using var reader = new MsaReader(input);
+        return reader.Extract(reader.Entries[0]);
+      }
+    methods:
+      - name: Write
+        values: { sectors: ['1', '9'], sides: ['0', '1'] }
+        vectors:
+          - { arguments: ['0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000', '1', '0'], expected: '0E0F00010000000000000004E5000200', source: 'Atari ST MSA: the magic 0E0F, the sectors of a track, the sides less one, the first and the last track, each track with its size; a run is E5, the byte and the count' }
+      - name: Read
+        throws: true
+        decodes: MsaDisk.Write
+        values: { sectors: ['1', '9'], sides: ['0', '1'] }
+        vectors:
+          - { arguments: ['0E0F00010000000000000004E5000200', '512', '1', '0'], expected: '0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000', source: 'Atari ST MSA: the magic 0E0F, the sectors of a track, the sides less one, the first and the last track, each track with its size; a run is E5, the byte and the count' }
+          - { arguments: ['0E0E0001000000000000', '0', '1', '0'], expected: 'throws', source: 'Atari ST MSA: another magic' }
+  - id: filesystem.refs-volume
+    fixture: cwb.refs.volume-header
+    type: RefsVolume
+    uses: [RefsVolumeHeader]
+    adapter: |
+      public static ushort Checksum(ReadOnlySpan<byte> data) => RefsVolumeHeader.ComputeVbrChecksum(data);
+
+      // The first sector with the signatures and the size set, so that its geometry is read.
+      public static byte[] Geometry(ReadOnlySpan<byte> data) {
+        var image = new byte[512];
+        data[..Math.Min(data.Length, 512)].CopyTo(image);
+        RefsVolumeHeader.FsSignature.CopyTo(image, 3);
+        RefsVolumeHeader.FsrsSignature.CopyTo(image, 16);
+        image[20] = 0;
+        image[21] = 2;
+        var header = RefsVolumeHeader.TryParse(image);
+        var bytes = new byte[40];
+        bytes[0] = (byte)(header.Valid ? 1 : 0);
+        bytes[1] = (byte)(header.FsrsChecksumValid ? 1 : 0);
+        bytes[2] = (byte)header.OemId.Length;
+        bytes[3] = (byte)header.MajorVersion;
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(4), header.SectorSize);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(8), header.SectorsPerCluster);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(12), header.BytesPerCluster);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(16), header.TotalClusters);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(24), header.VolumeSerialNumber);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(32), header.BytesPerContainer);
+        return bytes;
+      }
+    methods:
+      - name: Checksum
+        vectors:
+          - { arguments: ['0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001'], expected: '1', source: 'CompressionWorkbench, RefsVolumeHeader.cs, the sum of ReFS 3.x: from the fourth byte on, rotated right by one bit before each byte' }
+          - { arguments: ['0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000100'], expected: '0x8000', source: 'CompressionWorkbench, RefsVolumeHeader.cs, the sum of ReFS 3.x: from the fourth byte on, rotated right by one bit before each byte' }
+          - { arguments: ['01'], expected: '0', source: 'CompressionWorkbench, RefsVolumeHeader.cs: less than a sector has no sum' }
+      - { name: Geometry, vectors: [] }
+  - id: audio.alac-matrix
+    fixture: cwb.alac.matrix
+    type: AlacStereo
+    uses: [AlacMatrix]
+    adapter: |
+      // Samples of 16 bits, left and right in turn; the two channels one behind the other in words of 32 bits.
+      private static int[] Channel(ReadOnlySpan<byte> data, int channel) {
+        var samples = new int[data.Length / 4];
+        for (var i = 0; i < samples.Length; ++i)
+          samples[i] = System.Buffers.Binary.BinaryPrimitives.ReadInt16LittleEndian(data[(i * 4 + channel * 2)..]);
+        return samples;
+      }
+
+      private static byte[] Both(int[] first, int[] second) {
+        var bytes = new byte[(first.Length + second.Length) * 4];
+        for (var i = 0; i < first.Length; ++i) {
+          System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(i * 4), first[i]);
+          System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan((first.Length + i) * 4), second[i]);
+        }
+
+        return bytes;
+      }
+
+      public static byte[] Mix(ReadOnlySpan<byte> data, int mixBits, int mixRes) {
+        var left = Channel(data, 0);
+        var right = Channel(data, 1);
+        var u = new int[left.Length];
+        var v = new int[left.Length];
+        AlacMatrix.Mix(left, right, u, v, left.Length, mixBits, mixRes);
+        return Both(u, v);
+      }
+
+      public static byte[] Unmix(ReadOnlySpan<byte> data, int mixBits, int mixRes) {
+        var u = Channel(data, 0);
+        var v = Channel(data, 1);
+        var left = new int[u.Length];
+        var right = new int[u.Length];
+        AlacMatrix.Unmix(u, v, left, right, u.Length, mixBits, mixRes);
+        return Both(left, right);
+      }
+    methods:
+      - name: Mix
+        values: { mixBits: ['2', '8'], mixRes: ['0', '1', '3'] }
+        vectors:
+          - { arguments: ['04000800', '2', '1'], expected: '07000000FCFFFFFF', source: 'Apple, alac/codec/matrix_enc.c: u = (mixres * l + ((1 << mixbits) - mixres) * r) >> mixbits, v = l - r' }
+      - name: Unmix
+        values: { mixBits: ['2', '8'], mixRes: ['0', '1', '3'] }
+        vectors:
+          - { arguments: ['0700FCFF', '2', '1'], expected: '0400000008000000', source: 'Apple, alac/codec/matrix_dec.c: l = u + v - ((mixres * v) >> mixbits), r = l - v' }
+  - id: audio.xma-packet
+    fixture: cwb.xma.packet
+    type: XmaStreams
+    uses: [XmaPacket]
+    adapter: |
+      private static byte[] Words(int[] values) {
+        var bytes = new byte[values.Length * 4];
+        for (var i = 0; i < values.Length; ++i)
+          System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(i * 4), values[i]);
+        return bytes;
+      }
+
+      public static byte[] Packet(ReadOnlySpan<byte> data, int second, int align) {
+        var header = XmaPacket.ParseHeader(data, second != 0, align);
+        return Words(new[] { header.NumFrames, header.NumBitsPrevFrame, header.SkipPackets, header.HeaderBits });
+      }
+
+      // The streams, all channels and the channels of each stream.
+      public static byte[] Channels(ReadOnlySpan<byte> data, int second, int declared) {
+        var config = XmaPacket.ParseStreamConfig(data, second != 0, declared);
+        var values = new int[config.StreamChannels.Length + 2];
+        values[0] = config.NumStreams;
+        values[1] = config.TotalChannels;
+        for (var i = 0; i < config.StreamChannels.Length; ++i)
+          values[i + 2] = config.StreamChannels[i];
+        return Words(values);
+      }
+    methods:
+      - name: Packet
+        values: { second: ['0', '1'], align: ['0', '2048'] }
+        vectors:
+          - { arguments: ['14269007', '1', '2048'], expected: '05000000D20400000700000020000000', source: 'CompressionWorkbench, Compression.Tests/Codecs/Wma/XmaCodecTests.cs, the layout of FFmpeg, libavcodec/wmaprodec.c' }
+          - { arguments: ['90020003', '0', '2048'], expected: '00000000400000000300000020000000', source: 'CompressionWorkbench, Compression.Tests/Codecs/Wma/XmaCodecTests.cs, the layout of FFmpeg, libavcodec/wmaprodec.c' }
+      - name: Channels
+        values: { second: ['0', '1'], declared: ['1', '2', '5'] }
+        vectors:
+          - { arguments: ['00000000000000000000000000000000000000000000000000000000000000000000', '1', '5'], expected: '0300000005000000020000000200000001000000', source: 'CompressionWorkbench, Compression.Tests/Codecs/Wma/XmaCodecTests.cs, the layout of FFmpeg, libavcodec/wmaprodec.c' }
+          - { arguments: ['00000000000000000000000000000000000000000000000000000000000000000000', '1', '2'], expected: '010000000200000002000000', source: 'CompressionWorkbench, Compression.Tests/Codecs/Wma/XmaCodecTests.cs, the layout of FFmpeg, libavcodec/wmaprodec.c' }
+  - id: audio.adts-header
+    fixture: cwb.aac.adts
+    type: AdtsFrames
+    uses: [AacAdtsReader, AdtsHeader, AacObjectType]
+    adapter: |
+      private static byte[] Words(int[] values) {
+        var bytes = new byte[values.Length * 4];
+        for (var i = 0; i < values.Length; ++i)
+          System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(i * 4), values[i]);
+        return bytes;
+      }
+
+      public static byte[] Build(int profile, int rate, int channels, int length) => AacAdtsReader.BuildHeader(profile, rate, channels, length);
+
+      public static byte[] Parse(ReadOnlySpan<byte> data) {
+        var header = AacAdtsReader.ParseHeader(data);
+        return Words(new[] {
+          header.IsMpeg2 ? 1 : 0, header.ProtectionAbsent ? 1 : 0, (int)header.ObjectType, header.SampleRate, header.ChannelConfiguration, header.FrameLength,
+          header.BufferFullness, header.NumberOfRawDataBlocks, header.HeaderLengthBytes
+        });
+      }
+
+      // The fields of a header in any bits: the sync word and the layer are set.
+      public static byte[] Fields(ReadOnlySpan<byte> data) {
+        var header = new byte[data.Length + 2];
+        data.CopyTo(header.AsSpan(2));
+        header[0] = 0xFF;
+        header[1] = (byte)(0xF0 | (data.Length > 0 ? data[0] & 9 : 0));
+        return Parse(header);
+      }
+    methods:
+      - name: Build
+        vectors:
+          - { arguments: ['1', '4', '2', '371'], expected: 'FFF150802E7FFC', source: 'ISO/IEC 13818-7, 6.2: adts_fixed_header and adts_variable_header' }
+      - name: Parse
+        throws: true
+        vectors:
+          - { arguments: ['FFF150802E7FFC'], expected: '00000000010000000200000044AC00000200000073010000FF0700000000000007000000', source: 'ISO/IEC 13818-7, 6.2: adts_fixed_header and adts_variable_header' }
+          - { arguments: ['FFF80C400800150000'], expected: '01000000000000000100000080BB00000100000040000000050000000100000009000000', source: 'ISO/IEC 13818-7, 6.2: adts_fixed_header and adts_variable_header, MPEG-2, with a CRC' }
+          - { arguments: ['FFE1508000FFFC'], expected: 'throws', source: 'ISO/IEC 13818-7, 6.2: adts_fixed_header and adts_variable_header: a sync word of eleven bits' }
+      - name: Fields
+        throws: true
+        vectors: []
+  - id: audio.mus-to-midi
+    fixture: cwb.mus.converter
+    type: MusScore
+    uses: [MusToMidiConverter]
+    adapter: |
+      public static byte[] Convert(ReadOnlySpan<byte> data) => MusToMidiConverter.Convert(data).Midi;
+      public static int Events(ReadOnlySpan<byte> data) => MusToMidiConverter.Convert(Song(data)).EventCount;
+      public static byte[] Score(ReadOnlySpan<byte> data) => MusToMidiConverter.Convert(Song(data)).Midi;
+
+      // The header of a song in front of its events.
+      private static byte[] Song(ReadOnlySpan<byte> events) {
+        var length = Math.Min(events.Length, 60000);
+        var song = new byte[length + 16];
+        song[0] = (byte)'M';
+        song[1] = (byte)'U';
+        song[2] = (byte)'S';
+        song[3] = 0x1A;
+        song[4] = (byte)length;
+        song[5] = (byte)(length >> 8);
+        song[6] = 16;
+        events[..length].CopyTo(song.AsSpan(16));
+        return song;
+      }
+    methods:
+      - name: Convert
+        throws: true
+        vectors:
+          - { arguments: ['4D55531A05001000010000000000000090BC642360'], expected: '4D546864000000060000000100464D54726B0000000F00FF51030A675A00903C6423FF2F00', source: 'CompressionWorkbench, Compression.Tests/Mus/MusTests.cs and Standard MIDI Files 1.0: a note with its volume, 35 ticks' }
+          - { arguments: ['4D55531A0300100001000000000000001F266F'], expected: '4D546864000000060000000100464D54726B0000000F00FF51030A675A0099267F00FF2F00', source: 'CompressionWorkbench, Compression.Tests/Mus/MusTests.cs and Standard MIDI Files 1.0: channel 15 is the drums, channel 9' }
+          - { arguments: ['4D555300000000000000000000000000'], expected: 'throws', source: 'DMX MUS: another magic' }
+      - name: Events
+        vectors:
+          - { arguments: ['90BC642360'], expected: '1', source: 'CompressionWorkbench, Compression.Tests/Mus/MusTests.cs and Standard MIDI Files 1.0: one note' }
+      - name: Score
+        vectors:
+          - { arguments: ['C0035A0060'], expected: '4D546864000000060000000100464D54726B0000000F00FF51030A675A00B0075A00FF2F00', source: 'CompressionWorkbench, Compression.Tests/Mus/MusTests.cs and Standard MIDI Files 1.0: controller 3 is the volume, 7' }
+  - id: audio.hcom-encode
+    fixture: cwb.hcom.encoder
+    type: HcomFork
+    uses: [HcomEncoder]
+    adapter: |
+      public static byte[] Encode(ReadOnlySpan<byte> data, int divisor) => HcomEncoder.Encode(data.ToArray(), divisor);
+    methods:
+      - name: Encode
+        values: { divisor: ['1', '4', '5'] }
+        vectors:
+          - { arguments: ['0000', '1'], expected: '48434F4D00000002C00000000000000100000001000300010002FFFF0001FFFF000000C0000000', source: 'SoX, src/hcom.c: HCOM, the samples, the sum of the words, the kind, the divisor, the nodes of the tree, a zero, the bits in words' }
+  - id: audio.bonk
+    fixture: cwb.bonk.codec
+    type: BonkSound
+    uses: [BonkCodec, BonkBitReader, BonkBitWriter]
+    adapter: |
+      // Samples of 8 bits as 16: the original encodes no residual of more than 15 bits.
+      public static byte[] Compress(ReadOnlySpan<byte> data, int channels) {
+        var pcm = new byte[data.Length / channels * channels * 2];
+        for (var i = 0; i < pcm.Length / 2; ++i)
+          System.Buffers.Binary.BinaryPrimitives.WriteInt16LittleEndian(pcm.AsSpan(i * 2), (sbyte)data[i]);
+        return BonkCodec.Compress(pcm, channels, 44100);
+      }
+
+      public static byte[] Decompress(ReadOnlySpan<byte> data, int length, int channels) => BonkCodec.Decompress(data);
+    methods:
+      - name: Compress
+        values: { channels: ['1', '2'] }
+        vectors: []
+      - name: Decompress
+        throws: true
+        decodes: BonkSound.Compress
+        values: { channels: ['1', '2'] }
+        vectors:
+          - { arguments: ['00424F4E4B01', '0', '1'], expected: 'throws', source: 'FFmpeg, libavcodec/bonk.c: a stream without its header' }

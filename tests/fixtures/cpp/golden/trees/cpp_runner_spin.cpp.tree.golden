@@ -1,0 +1,8 @@
+CppTranslationUnit(Declarations: [
+  CppGlobalVarDecl(Initializer: CppBoolLiteral(Span: 4:25-4:28, Value: true), Name: "forever", Span: 4:1-4:8, Type: CppTypeRef(IsVolatile: true, Name: "bool", Span: 4:1-4:8))
+  CppNamespaceDecl(Declarations: [
+    CppFuncDecl(Body: CppBlockStmt(Span: 8:53-8:53, Statements: [
+      CppWhileStmt(Body: CppBlockStmt(Span: 9:19-9:19), Condition: CppIdentExpr(Name: "forever", Span: 9:10-9:16), Span: 9:3-9:7)
+      CppReturnStmt(Span: 11:3-11:8, Value: CppBinaryExpr(Left: CppIdentExpr(Name: "a", Span: 11:10-11:10), Op: "+", Right: CppIdentExpr(Name: "b", Span: 11:14-11:14), Span: 11:12-11:12))]), Name: "add", Params: [
+      CppParamDecl(Name: "a", Span: 8:19-8:21, Type: CppTypeRef(Name: "std::uint32_t", Span: 8:19-8:21))
+      CppParamDecl(Name: "b", Span: 8:36-8:38, Type: CppTypeRef(Name: "std::uint32_t", Span: 8:36-8:38))], ReturnType: CppTypeRef(Name: "std::uint32_t", Span: 8:1-8:3), Span: 8:1-8:3)], Name: "conformance", Span: 6:1-6:9)])

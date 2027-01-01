@@ -1,0 +1,5 @@
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 2:1, Body: KBlock(At: 2:12, Statements: [
+    KVariable(At: 3:3, Initializer: KString(At: 3:20, Value: "text"), Name: "count", Type: KTypeRef(At: 3:14, Name: "Int"))
+    KExpressionStatement(At: 4:3, Expression: KCall(Arguments: [
+      KName(At: 4:11, Name: "count")], At: 4:10, Callee: KName(At: 4:3, Name: "println")))]), Name: "main")])

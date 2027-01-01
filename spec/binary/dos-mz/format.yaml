@@ -1,0 +1,30 @@
+id: BINARY.dos-mz.format
+title: DOS MZ executable header and relocation table
+version: 1
+status: draft
+owner: Hawkynt
+issue: "#1657"
+tests:
+  - tests/features/retro/fmt-dos-mz-reader.feature
+introducedIn: P5
+compatibility: none
+reviewedRevision: 0
+normative: ""
+spec:
+  kind: format
+  magic: "0x4D5A"
+  fields:
+    - {name: signature, offset: 0, size: 2, byteOrder: little, meaning: "DOS executable signature: 0x5A4D ('MZ') or legacy 0x4D5A ('ZM')"}
+    - {name: lastPageBytes, offset: 2, size: 2, byteOrder: little, meaning: "bytes used in the final 512-byte page (0 means all 512 bytes are used; otherwise 1..511)"}
+    - {name: pages, offset: 4, size: 2, byteOrder: little, meaning: "total 512-byte pages in the declared executable, at least 1"}
+    - {name: relocationCount, offset: 6, size: 2, byteOrder: little, meaning: "number of 4-byte relocation entries (offset word followed by segment word)"}
+    - {name: headerParagraphs, offset: 8, size: 2, byteOrder: little, meaning: "header length in 16-byte paragraphs; at least 2 (32 bytes) to cover the 28-byte fixed header"}
+    - {name: minExtraParagraphs, offset: 10, size: 2, byteOrder: little, meaning: "minimum additional 16-byte paragraphs required beyond the load module"}
+    - {name: maxExtraParagraphs, offset: 12, size: 2, byteOrder: little, meaning: "maximum additional 16-byte paragraphs requested beyond the load module"}
+    - {name: initialSS, offset: 14, size: 2, byteOrder: little, meaning: "initial stack segment relative to the load segment"}
+    - {name: initialSP, offset: 16, size: 2, byteOrder: little, meaning: "initial stack pointer"}
+    - {name: checksum, offset: 18, size: 2, byteOrder: little, meaning: "stored 16-bit header checksum word"}
+    - {name: initialIP, offset: 20, size: 2, byteOrder: little, meaning: "initial instruction pointer"}
+    - {name: initialCS, offset: 22, size: 2, byteOrder: little, meaning: "initial code segment relative to the load segment"}
+    - {name: relocationTableOffset, offset: 24, size: 2, byteOrder: little, meaning: "byte offset of the relocation table from file start; when relocationCount > 0, at least 28 and fitting within headerParagraphs * 16"}
+    - {name: overlayNumber, offset: 26, size: 2, byteOrder: little, meaning: "overlay number (0 for the main executable; nonzero overlays are retained by the typed reader and refused by the process codec)"}

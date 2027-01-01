@@ -1,0 +1,16 @@
+[package]
+name = "m816run"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+m65c816 = "=0.2.4"
+serde_json = "1"
+
+[[bin]]
+name = "m816run"
+path = "m65c816-vectors.rs"
+
+[[bin]]
+name = "routine"
+path = "m65c816-routine.rs"

@@ -1,0 +1,25 @@
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 5:1, Body: KBlock(At: 5:74, Statements: [
+    KVariable(At: 6:5, Initializer: KCall(Arguments: [
+      KName(At: 6:27, Name: "width")
+      KName(At: 6:34, Name: "height")
+      KNamedArgument(At: 6:42, Name: "transfer", Value: KIndex(At: 6:81, Index: KBinary(At: 6:91, Left: KName(At: 6:82, Name: "transfer"), Operator: "and", Right: KBinary(At: 6:97, Left: KInteger(At: 6:95, Value: 1), Operator: "+", Right: KBinary(At: 6:116, Left: KBinary(At: 6:109, Left: KName(At: 6:100, Name: "transfer"), Operator: "ushr", Right: KInteger(At: 6:114, Value: 1)), Operator: "and", Right: KInteger(At: 6:120, Value: 1)))), Receiver: KMember(At: 6:73, Name: "entries", Receiver: KMember(At: 6:64, Name: "Transfer", Receiver: KName(At: 6:53, Name: "VideoFormat")))))], At: 6:26, Callee: KName(At: 6:15, Name: "VideoFormat")), Name: "one")
+    KVariable(At: 7:5, Initializer: KCall(Arguments: [
+      KNamedArgument(At: 7:24, Name: "bitDepth", Value: KName(At: 7:35, Name: "depth"))], At: 7:23, Callee: KMember(At: 7:18, Name: "copy", Receiver: KName(At: 7:15, Name: "one"))), Name: "two")
+    KVariable(At: 8:5, Initializer: KBinary(At: 8:53, Left: KBinary(At: 8:38, Left: KBinary(At: 8:31, Left: KMember(At: 8:21, Name: "bitDepth", Receiver: KName(At: 8:18, Name: "one")), Operator: "*", Right: KInteger(At: 8:33, Value: 1000)), Operator: "+", Right: KMember(At: 8:43, Name: "bitDepth", Receiver: KName(At: 8:40, Name: "two"))), Operator: "+", Right: KBinary(At: 8:76, Left: KMember(At: 8:67, Name: "ordinal", Receiver: KMember(At: 8:58, Name: "transfer", Receiver: KName(At: 8:55, Name: "one"))), Operator: "*", Right: KInteger(At: 8:78, Value: 100000))), Mutable: true, Name: "result")
+    KExpressionStatement(At: 9:5, Expression: KIf(At: 9:5, Condition: KBinary(At: 9:13, Left: KName(At: 9:9, Name: "one"), Operator: "==", Right: KName(At: 9:16, Name: "two")), Then: KAssignment(At: 9:21, Operator: "+=", Target: KName(At: 9:21, Name: "result"), Value: KInteger(At: 9:31, Value: 10000000))))
+    KExpressionStatement(At: 10:5, Expression: KIf(At: 10:5, Condition: KBinary(At: 10:13, Left: KName(At: 10:9, Name: "one"), Operator: "==", Right: KCall(Arguments: [
+      KName(At: 10:28, Name: "width")
+      KName(At: 10:35, Name: "height")
+      KFloat(At: 10:43, Single: true, Value: 1)
+      KFloat(At: 10:47, Single: true, Value: 0)
+      KMember(At: 10:54, Name: "transfer", Receiver: KName(At: 10:51, Name: "one"))
+      KInteger(At: 10:65, Value: 8)], At: 10:27, Callee: KName(At: 10:16, Name: "VideoFormat"))), Then: KAssignment(At: 10:69, Operator: "+=", Target: KName(At: 10:69, Name: "result"), Value: KInteger(At: 10:79, Value: 20000000))))
+    KExpressionStatement(At: 11:5, Expression: KIf(At: 11:5, Condition: KBinary(At: 11:43, Left: KCall(Arguments: [
+      KNamedArgument(At: 11:18, Name: "pixelAspect", Value: KMember(At: 11:37, Name: "NaN", Receiver: KName(At: 11:32, Name: "Float")))], At: 11:17, Callee: KMember(At: 11:12, Name: "copy", Receiver: KName(At: 11:9, Name: "one"))), Operator: "==", Right: KCall(Arguments: [
+      KNamedArgument(At: 11:55, Name: "pixelAspect", Value: KMember(At: 11:74, Name: "NaN", Receiver: KName(At: 11:69, Name: "Float")))], At: 11:54, Callee: KMember(At: 11:49, Name: "copy", Receiver: KName(At: 11:46, Name: "one")))), Then: KAssignment(At: 11:81, Operator: "+=", Target: KName(At: 11:81, Name: "result"), Value: KInteger(At: 11:91, Value: 40000000))))
+    KReturn(At: 12:5, Value: KName(At: 12:12, Name: "result"))]), Name: "probeFormat", Parameters: [
+    KParameter(At: 5:17, Name: "width", Type: KTypeRef(At: 5:24, Name: "Int"))
+    KParameter(At: 5:29, Name: "height", Type: KTypeRef(At: 5:37, Name: "Int"))
+    KParameter(At: 5:42, Name: "transfer", Type: KTypeRef(At: 5:52, Name: "Int"))
+    KParameter(At: 5:57, Name: "depth", Type: KTypeRef(At: 5:64, Name: "Int"))], Result: KTypeRef(At: 5:70, Name: "Int"))], Package: "com.hawkynt.mediadroyd.engine")

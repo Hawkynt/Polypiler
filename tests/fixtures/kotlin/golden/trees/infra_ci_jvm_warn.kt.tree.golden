@@ -1,0 +1,9 @@
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 2:1, Body: KBlock(At: 2:31, Statements: [
+    KVariable(At: 3:3, Initializer: KCall(At: 3:31, Callee: KMember(At: 3:24, Name: "toList", Receiver: KName(At: 3:20, Name: "args"))), Name: "items", Type: KTypeRef(At: 3:14, Name: "Any"))
+    KVariable(At: 4:3, Initializer: KAs(At: 4:21, Type: KTypeRef(Arguments: [
+      KTypeRef(At: 4:29, Name: "String")], At: 4:24, Name: "List"), Value: KName(At: 4:15, Name: "items")), Name: "names")
+    KExpressionStatement(At: 5:3, Expression: KCall(Arguments: [
+      KMember(At: 5:16, Name: "size", Receiver: KName(At: 5:11, Name: "names"))], At: 5:10, Callee: KName(At: 5:3, Name: "println")))]), Name: "main", Parameters: [
+    KParameter(At: 2:10, Name: "args", Type: KTypeRef(Arguments: [
+      KTypeRef(At: 2:22, Name: "String")], At: 2:16, Name: "Array"))])])

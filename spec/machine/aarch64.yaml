@@ -1,0 +1,99 @@
+id: MACHINE.aarch64
+title: AArch64 (A64) integer register profile
+version: 1
+status: draft
+owner: Hawkynt
+issue: ISA-A64-DECODE
+tests: [tests/features/native/isa-a64-decode.feature]
+introducedIn: P5
+compatibility: none
+reviewedRevision: 0
+normative: "https://developer.arm.com/documentation/ddi0487/latest"
+spec:
+  # Arm ARM (DDI 0487) B1.2.1 (general-purpose registers, SP, PC), C1.2.5 (register 31 is SP or ZR by position:
+  # the zero register is no register here, the decoder marks such an operand Zero), C5.2.9 (NZCV); the stack
+  # model of the AAPCS64 (IHI 0055): SP 16-byte aligned at a call, frame pointer X29, link register X30.
+  isa: aarch64
+  addressBits: 64
+  byteOrder: little
+  registers:
+    - {name: x0, bits: 64}
+    - {name: x1, bits: 64}
+    - {name: x2, bits: 64}
+    - {name: x3, bits: 64}
+    - {name: x4, bits: 64}
+    - {name: x5, bits: 64}
+    - {name: x6, bits: 64}
+    - {name: x7, bits: 64}
+    - {name: x8, bits: 64}
+    - {name: x9, bits: 64}
+    - {name: x10, bits: 64}
+    - {name: x11, bits: 64}
+    - {name: x12, bits: 64}
+    - {name: x13, bits: 64}
+    - {name: x14, bits: 64}
+    - {name: x15, bits: 64}
+    - {name: x16, bits: 64}
+    - {name: x17, bits: 64}
+    - {name: x18, bits: 64}
+    - {name: x19, bits: 64}
+    - {name: x20, bits: 64}
+    - {name: x21, bits: 64}
+    - {name: x22, bits: 64}
+    - {name: x23, bits: 64}
+    - {name: x24, bits: 64}
+    - {name: x25, bits: 64}
+    - {name: x26, bits: 64}
+    - {name: x27, bits: 64}
+    - {name: x28, bits: 64}
+    - {name: x29, bits: 64}
+    - {name: x30, bits: 64}
+    - {name: sp, bits: 64, class: stack-pointer}
+    - {name: pc, bits: 64, class: program-counter}
+    - {name: nzcv, bits: 64, class: status}
+    # A write to a W register zeroes the upper half of its X register.
+    - {name: w0, bits: 32, parent: x0, offset: 0, write: zero-extend}
+    - {name: w1, bits: 32, parent: x1, offset: 0, write: zero-extend}
+    - {name: w2, bits: 32, parent: x2, offset: 0, write: zero-extend}
+    - {name: w3, bits: 32, parent: x3, offset: 0, write: zero-extend}
+    - {name: w4, bits: 32, parent: x4, offset: 0, write: zero-extend}
+    - {name: w5, bits: 32, parent: x5, offset: 0, write: zero-extend}
+    - {name: w6, bits: 32, parent: x6, offset: 0, write: zero-extend}
+    - {name: w7, bits: 32, parent: x7, offset: 0, write: zero-extend}
+    - {name: w8, bits: 32, parent: x8, offset: 0, write: zero-extend}
+    - {name: w9, bits: 32, parent: x9, offset: 0, write: zero-extend}
+    - {name: w10, bits: 32, parent: x10, offset: 0, write: zero-extend}
+    - {name: w11, bits: 32, parent: x11, offset: 0, write: zero-extend}
+    - {name: w12, bits: 32, parent: x12, offset: 0, write: zero-extend}
+    - {name: w13, bits: 32, parent: x13, offset: 0, write: zero-extend}
+    - {name: w14, bits: 32, parent: x14, offset: 0, write: zero-extend}
+    - {name: w15, bits: 32, parent: x15, offset: 0, write: zero-extend}
+    - {name: w16, bits: 32, parent: x16, offset: 0, write: zero-extend}
+    - {name: w17, bits: 32, parent: x17, offset: 0, write: zero-extend}
+    - {name: w18, bits: 32, parent: x18, offset: 0, write: zero-extend}
+    - {name: w19, bits: 32, parent: x19, offset: 0, write: zero-extend}
+    - {name: w20, bits: 32, parent: x20, offset: 0, write: zero-extend}
+    - {name: w21, bits: 32, parent: x21, offset: 0, write: zero-extend}
+    - {name: w22, bits: 32, parent: x22, offset: 0, write: zero-extend}
+    - {name: w23, bits: 32, parent: x23, offset: 0, write: zero-extend}
+    - {name: w24, bits: 32, parent: x24, offset: 0, write: zero-extend}
+    - {name: w25, bits: 32, parent: x25, offset: 0, write: zero-extend}
+    - {name: w26, bits: 32, parent: x26, offset: 0, write: zero-extend}
+    - {name: w27, bits: 32, parent: x27, offset: 0, write: zero-extend}
+    - {name: w28, bits: 32, parent: x28, offset: 0, write: zero-extend}
+    - {name: w29, bits: 32, parent: x29, offset: 0, write: zero-extend}
+    - {name: w30, bits: 32, parent: x30, offset: 0, write: zero-extend}
+    - {name: wsp, bits: 32, parent: sp, offset: 0, write: zero-extend}
+  flags:
+    - {name: n, register: nzcv, bit: 31}
+    - {name: z, register: nzcv, bit: 30}
+    - {name: c, register: nzcv, bit: 29}
+    - {name: v, register: nzcv, bit: 28}
+  stack:
+    pointer: sp
+    framePointer: x29
+    direction: down
+    slotBytes: 8
+    redZoneBytes: 0
+    alignmentBytes: 16
+    returnAddress: {register: x30}

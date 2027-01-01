@@ -1,0 +1,162 @@
+VbaModule(Declarations: [
+  VbaOption(Line: 2, Text: "Explicit")
+  VbaProcedure(Body: [
+    VbaDim(Line: 7, Variables: [
+      VbaVariable(Bounds: [], IsArray: false, IsDynamicArray: false, Line: 7, Name: "v", Type: null)])
+    VbaAssign(Line: 8, Target: VbaName(Line: 8, Name: "v", Suffix: ""), Value: VbaName(Line: 8, Name: "n", Suffix: ""))
+    VbaAssign(Line: 9, Target: VbaName(Line: 9, Name: "Doubled", Suffix: ""), Value: VbaBinary(Left: VbaName(Line: 9, Name: "v", Suffix: ""), Line: 9, Operator: "*", Right: VbaInteger(Digits: 1, Line: 9, Radix: false, Suffix: "", Value: 2)))], IsFunction: true, IsPublic: true, Line: 6, Name: "Doubled", Parameters: [
+    VbaParameter(ByVal: true, Default: null, IsArray: false, Line: 6, Name: "n", Optional: false, Type: VbaTypeRef(Line: 6, Name: "Long"))], Returns: VbaTypeRef(Line: 6, Name: "Long"), ReturnsArray: false)
+  VbaProcedure(Body: [
+    VbaDim(Line: 13, Variables: [
+      VbaVariable(Bounds: [], IsArray: false, IsDynamicArray: false, Line: 13, Name: "v", Type: null)])
+    VbaAssign(Line: 14, Target: VbaName(Line: 14, Name: "v", Suffix: ""), Value: VbaCall(Arguments: [
+      VbaInteger(Digits: 5, Line: 14, Radix: false, Suffix: "", Value: 32767)], Line: 14, Target: VbaName(Line: 14, Name: "CInt", Suffix: "")))
+    VbaAssign(Line: 15, Target: VbaName(Line: 15, Name: "v", Suffix: ""), Value: VbaBinary(Left: VbaName(Line: 15, Name: "v", Suffix: ""), Line: 15, Operator: "+", Right: VbaInteger(Digits: 1, Line: 15, Radix: false, Suffix: "", Value: 1)))
+    VbaAssign(Line: 16, Target: VbaName(Line: 16, Name: "Promoted", Suffix: ""), Value: VbaBinary(Left: VbaBinary(Left: VbaCall(Arguments: [
+      VbaName(Line: 16, Name: "v", Suffix: "")], Line: 16, Target: VbaName(Line: 16, Name: "TypeName", Suffix: "")), Line: 16, Operator: "&", Right: VbaString(Line: 16, Value: " ")), Line: 16, Operator: "&", Right: VbaName(Line: 16, Name: "v", Suffix: "")))], IsFunction: true, IsPublic: true, Line: 12, Name: "Promoted", Parameters: [], Returns: VbaTypeRef(Line: 12, Name: "String"), ReturnsArray: false)
+  VbaProcedure(Body: [
+    VbaDim(Line: 20, Variables: [
+      VbaVariable(Bounds: [], IsArray: false, IsDynamicArray: false, Line: 20, Name: "v", Type: null)])
+    VbaAssign(Line: 21, Target: VbaName(Line: 21, Name: "v", Suffix: ""), Value: VbaName(Line: 21, Name: "a", Suffix: ""))
+    VbaAssign(Line: 22, Target: VbaName(Line: 22, Name: "v", Suffix: ""), Value: VbaBinary(Left: VbaName(Line: 22, Name: "v", Suffix: ""), Line: 22, Operator: "*", Right: VbaName(Line: 22, Name: "b", Suffix: "")))
+    VbaAssign(Line: 23, Target: VbaName(Line: 23, Name: "IntegerProduct", Suffix: ""), Value: VbaName(Line: 23, Name: "v", Suffix: ""))], IsFunction: true, IsPublic: true, Line: 19, Name: "IntegerProduct", Parameters: [
+    VbaParameter(ByVal: true, Default: null, IsArray: false, Line: 19, Name: "a", Optional: false, Type: VbaTypeRef(Line: 19, Name: "Integer"))
+    VbaParameter(ByVal: true, Default: null, IsArray: false, Line: 19, Name: "b", Optional: false, Type: VbaTypeRef(Line: 19, Name: "Integer"))], Returns: VbaTypeRef(Line: 19, Name: "Long"), ReturnsArray: false)
+  VbaProcedure(Body: [
+    VbaDim(Line: 27, Variables: [
+      VbaVariable(Bounds: [], IsArray: false, IsDynamicArray: false, Line: 27, Name: "v", Type: null)])
+    VbaAssign(Line: 28, Target: VbaName(Line: 28, Name: "v", Suffix: ""), Value: VbaCall(Arguments: [
+      VbaInteger(Digits: 1, Line: 28, Radix: false, Suffix: "", Value: 0)], Line: 28, Target: VbaName(Line: 28, Name: "CByte", Suffix: "")))
+    VbaAssign(Line: 29, Target: VbaName(Line: 29, Name: "v", Suffix: ""), Value: VbaBinary(Left: VbaName(Line: 29, Name: "v", Suffix: ""), Line: 29, Operator: "-", Right: VbaInteger(Digits: 1, Line: 29, Radix: false, Suffix: "", Value: 1)))
+    VbaAssign(Line: 30, Target: VbaName(Line: 30, Name: "ByteBelowZero", Suffix: ""), Value: VbaBinary(Left: VbaBinary(Left: VbaCall(Arguments: [
+      VbaName(Line: 30, Name: "v", Suffix: "")], Line: 30, Target: VbaName(Line: 30, Name: "TypeName", Suffix: "")), Line: 30, Operator: "&", Right: VbaString(Line: 30, Value: " ")), Line: 30, Operator: "&", Right: VbaName(Line: 30, Name: "v", Suffix: "")))], IsFunction: true, IsPublic: true, Line: 26, Name: "ByteBelowZero", Parameters: [], Returns: VbaTypeRef(Line: 26, Name: "String"), ReturnsArray: false)
+  VbaProcedure(Body: [
+    VbaDim(Line: 34, Variables: [
+      VbaVariable(Bounds: [], IsArray: false, IsDynamicArray: false, Line: 34, Name: "v", Type: null)])
+    VbaAssign(Line: 35, Target: VbaName(Line: 35, Name: "v", Suffix: ""), Value: VbaCall(Arguments: [
+      VbaInteger(Digits: 10, Line: 35, Radix: false, Suffix: "", Value: 2147483647)], Line: 35, Target: VbaName(Line: 35, Name: "CLng", Suffix: "")))
+    VbaAssign(Line: 36, Target: VbaName(Line: 36, Name: "v", Suffix: ""), Value: VbaBinary(Left: VbaName(Line: 36, Name: "v", Suffix: ""), Line: 36, Operator: "+", Right: VbaInteger(Digits: 1, Line: 36, Radix: false, Suffix: "", Value: 1)))
+    VbaAssign(Line: 37, Target: VbaName(Line: 37, Name: "LongBeyond", Suffix: ""), Value: VbaName(Line: 37, Name: "v", Suffix: ""))], IsFunction: true, IsPublic: true, Line: 33, Name: "LongBeyond", Parameters: [], Returns: VbaTypeRef(Line: 33, Name: "Double"), ReturnsArray: false)
+  VbaProcedure(Body: [
+    VbaDim(Line: 41, Variables: [
+      VbaVariable(Bounds: [], IsArray: false, IsDynamicArray: false, Line: 41, Name: "v", Type: null)])
+    VbaIf(Branches: [
+      VbaIfBranch(Body: [
+        VbaAssign(Line: 43, Target: VbaName(Line: 43, Name: "v", Suffix: ""), Value: VbaInteger(Digits: 1, Line: 43, Radix: false, Suffix: "", Value: 5))], Condition: VbaBinary(Left: VbaName(Line: 42, Name: "which", Suffix: ""), Line: 42, Operator: "=", Right: VbaInteger(Digits: 1, Line: 42, Radix: false, Suffix: "", Value: 1)))
+      VbaIfBranch(Body: [
+        VbaAssign(Line: 45, Target: VbaName(Line: 45, Name: "v", Suffix: ""), Value: VbaString(Line: 45, Value: "five"))], Condition: VbaBinary(Left: VbaName(Line: 44, Name: "which", Suffix: ""), Line: 44, Operator: "=", Right: VbaInteger(Digits: 1, Line: 44, Radix: false, Suffix: "", Value: 2)))
+      VbaIfBranch(Body: [
+        VbaAssign(Line: 47, Target: VbaName(Line: 47, Name: "v", Suffix: ""), Value: VbaBoolean(Line: 47, Value: true))], Condition: VbaBinary(Left: VbaName(Line: 46, Name: "which", Suffix: ""), Line: 46, Operator: "=", Right: VbaInteger(Digits: 1, Line: 46, Radix: false, Suffix: "", Value: 3)))
+      VbaIfBranch(Body: [
+        VbaAssign(Line: 49, Target: VbaName(Line: 49, Name: "v", Suffix: ""), Value: VbaNull(Line: 49))], Condition: VbaBinary(Left: VbaName(Line: 48, Name: "which", Suffix: ""), Line: 48, Operator: "=", Right: VbaInteger(Digits: 1, Line: 48, Radix: false, Suffix: "", Value: 4)))], Else: null, Line: 42)
+    VbaAssign(Line: 51, Target: VbaName(Line: 51, Name: "Mixed", Suffix: ""), Value: VbaBinary(Left: VbaBinary(Left: VbaCall(Arguments: [
+      VbaName(Line: 51, Name: "v", Suffix: "")], Line: 51, Target: VbaName(Line: 51, Name: "TypeName", Suffix: "")), Line: 51, Operator: "&", Right: VbaString(Line: 51, Value: " ")), Line: 51, Operator: "&", Right: VbaCall(Arguments: [
+      VbaName(Line: 51, Name: "v", Suffix: "")], Line: 51, Target: VbaName(Line: 51, Name: "VarType", Suffix: ""))))], IsFunction: true, IsPublic: true, Line: 40, Name: "Mixed", Parameters: [
+    VbaParameter(ByVal: true, Default: null, IsArray: false, Line: 40, Name: "which", Optional: false, Type: VbaTypeRef(Line: 40, Name: "Integer"))], Returns: VbaTypeRef(Line: 40, Name: "String"), ReturnsArray: false)
+  VbaProcedure(Body: [
+    VbaDim(Line: 55, Variables: [
+      VbaVariable(Bounds: [], IsArray: false, IsDynamicArray: false, Line: 55, Name: "v", Type: null)
+      VbaVariable(Bounds: [], IsArray: false, IsDynamicArray: false, Line: 55, Name: "w", Type: null)])
+    VbaAssign(Line: 56, Target: VbaName(Line: 56, Name: "EmptyRules", Suffix: ""), Value: VbaBinary(Left: VbaBinary(Left: VbaBinary(Left: VbaBinary(Left: VbaBinary(Left: VbaBinary(Left: VbaBinary(Left: VbaBinary(Left: VbaBinary(Left: VbaBinary(Left: VbaCall(Arguments: [
+      VbaName(Line: 56, Name: "v", Suffix: "")], Line: 56, Target: VbaName(Line: 56, Name: "TypeName", Suffix: "")), Line: 56, Operator: "&", Right: VbaString(Line: 56, Value: " ")), Line: 56, Operator: "&", Right: VbaCall(Arguments: [
+      VbaName(Line: 56, Name: "v", Suffix: "")], Line: 56, Target: VbaName(Line: 56, Name: "IsEmpty", Suffix: ""))), Line: 56, Operator: "&", Right: VbaString(Line: 56, Value: " ")), Line: 56, Operator: "&", Right: VbaParenthesized(Inner: VbaBinary(Left: VbaName(Line: 56, Name: "v", Suffix: ""), Line: 56, Operator: "+", Right: VbaInteger(Digits: 1, Line: 56, Radix: false, Suffix: "", Value: 1)), Line: 56)), Line: 56, Operator: "&", Right: VbaString(Line: 56, Value: " ")), Line: 56, Operator: "&", Right: VbaParenthesized(Inner: VbaBinary(Left: VbaName(Line: 56, Name: "v", Suffix: ""), Line: 56, Operator: "&", Right: VbaString(Line: 56, Value: "a")), Line: 56)), Line: 56, Operator: "&", Right: VbaString(Line: 56, Value: " ")), Line: 56, Operator: "&", Right: VbaParenthesized(Inner: VbaBinary(Left: VbaName(Line: 56, Name: "v", Suffix: ""), Line: 56, Operator: "=", Right: VbaInteger(Digits: 1, Line: 56, Radix: false, Suffix: "", Value: 0)), Line: 56)), Line: 56, Operator: "&", Right: VbaString(Line: 56, Value: " ")), Line: 56, Operator: "&", Right: VbaParenthesized(Inner: VbaBinary(Left: VbaName(Line: 56, Name: "v", Suffix: ""), Line: 56, Operator: "=", Right: VbaString(Line: 56, Value: "")), Line: 56)))
+    VbaAssign(Line: 57, Target: VbaName(Line: 57, Name: "w", Suffix: ""), Value: VbaBinary(Left: VbaName(Line: 57, Name: "v", Suffix: ""), Line: 57, Operator: "+", Right: VbaName(Line: 57, Name: "v", Suffix: "")))
+    VbaAssign(Line: 58, Target: VbaName(Line: 58, Name: "EmptyRules", Suffix: ""), Value: VbaBinary(Left: VbaBinary(Left: VbaName(Line: 58, Name: "EmptyRules", Suffix: ""), Line: 58, Operator: "&", Right: VbaString(Line: 58, Value: " ")), Line: 58, Operator: "&", Right: VbaCall(Arguments: [
+      VbaName(Line: 58, Name: "w", Suffix: "")], Line: 58, Target: VbaName(Line: 58, Name: "TypeName", Suffix: ""))))], IsFunction: true, IsPublic: true, Line: 54, Name: "EmptyRules", Parameters: [], Returns: VbaTypeRef(Line: 54, Name: "String"), ReturnsArray: false)
+  VbaProcedure(Body: [
+    VbaDim(Line: 62, Variables: [
+      VbaVariable(Bounds: [], IsArray: false, IsDynamicArray: false, Line: 62, Name: "v", Type: null)
+      VbaVariable(Bounds: [], IsArray: false, IsDynamicArray: false, Line: 62, Name: "w", Type: null)])
+    VbaAssign(Line: 63, Target: VbaName(Line: 63, Name: "v", Suffix: ""), Value: VbaNull(Line: 63))
+    VbaAssign(Line: 64, Target: VbaName(Line: 64, Name: "w", Suffix: ""), Value: VbaBinary(Left: VbaName(Line: 64, Name: "v", Suffix: ""), Line: 64, Operator: "+", Right: VbaInteger(Digits: 1, Line: 64, Radix: false, Suffix: "", Value: 1)))
+    VbaAssign(Line: 65, Target: VbaName(Line: 65, Name: "NullRules", Suffix: ""), Value: VbaBinary(Left: VbaBinary(Left: VbaBinary(Left: VbaBinary(Left: VbaBinary(Left: VbaBinary(Left: VbaCall(Arguments: [
+      VbaName(Line: 65, Name: "w", Suffix: "")], Line: 65, Target: VbaName(Line: 65, Name: "IsNull", Suffix: "")), Line: 65, Operator: "&", Right: VbaString(Line: 65, Value: " ")), Line: 65, Operator: "&", Right: VbaCall(Arguments: [
+      VbaBinary(Left: VbaName(Line: 65, Name: "v", Suffix: ""), Line: 65, Operator: "=", Right: VbaInteger(Digits: 1, Line: 65, Radix: false, Suffix: "", Value: 1))], Line: 65, Target: VbaName(Line: 65, Name: "IsNull", Suffix: ""))), Line: 65, Operator: "&", Right: VbaString(Line: 65, Value: " ")), Line: 65, Operator: "&", Right: VbaCall(Arguments: [
+      VbaBinary(Left: VbaName(Line: 65, Name: "v", Suffix: ""), Line: 65, Operator: "&", Right: VbaNull(Line: 65))], Line: 65, Target: VbaName(Line: 65, Name: "IsNull", Suffix: ""))), Line: 65, Operator: "&", Right: VbaString(Line: 65, Value: " ")), Line: 65, Operator: "&", Right: VbaCall(Arguments: [
+      VbaName(Line: 65, Name: "w", Suffix: "")], Line: 65, Target: VbaName(Line: 65, Name: "TypeName", Suffix: ""))))], IsFunction: true, IsPublic: true, Line: 61, Name: "NullRules", Parameters: [], Returns: VbaTypeRef(Line: 61, Name: "String"), ReturnsArray: false)
+  VbaProcedure(Body: [
+    VbaDim(Line: 69, Variables: [
+      VbaVariable(Bounds: [], IsArray: false, IsDynamicArray: false, Line: 69, Name: "v", Type: null)])
+    VbaAssign(Line: 70, Target: VbaName(Line: 70, Name: "v", Suffix: ""), Value: VbaNull(Line: 70))
+    VbaAssign(Line: 71, Target: VbaName(Line: 71, Name: "NullConcatenated", Suffix: ""), Value: VbaBinary(Left: VbaName(Line: 71, Name: "v", Suffix: ""), Line: 71, Operator: "&", Right: VbaString(Line: 71, Value: "a")))], IsFunction: true, IsPublic: true, Line: 68, Name: "NullConcatenated", Parameters: [], Returns: VbaTypeRef(Line: 68, Name: "String"), ReturnsArray: false)
+  VbaProcedure(Body: [
+    VbaDim(Line: 75, Variables: [
+      VbaVariable(Bounds: [], IsArray: false, IsDynamicArray: false, Line: 75, Name: "v", Type: null)])
+    VbaAssign(Line: 76, Target: VbaName(Line: 76, Name: "v", Suffix: ""), Value: VbaNull(Line: 76))
+    VbaIf(Branches: [
+      VbaIfBranch(Body: [
+        VbaAssign(Line: 78, Target: VbaName(Line: 78, Name: "NullIsNotTrue", Suffix: ""), Value: VbaString(Line: 78, Value: "then"))], Condition: VbaName(Line: 77, Name: "v", Suffix: ""))], Else: [
+      VbaAssign(Line: 80, Target: VbaName(Line: 80, Name: "NullIsNotTrue", Suffix: ""), Value: VbaString(Line: 80, Value: "else"))], Line: 77)], IsFunction: true, IsPublic: true, Line: 74, Name: "NullIsNotTrue", Parameters: [], Returns: VbaTypeRef(Line: 74, Name: "String"), ReturnsArray: false)
+  VbaProcedure(Body: [
+    VbaDim(Line: 85, Variables: [
+      VbaVariable(Bounds: [], IsArray: false, IsDynamicArray: false, Line: 85, Name: "v", Type: null)])
+    VbaAssign(Line: 86, Target: VbaName(Line: 86, Name: "v", Suffix: ""), Value: VbaNull(Line: 86))
+    VbaAssign(Line: 87, Target: VbaName(Line: 87, Name: "NullToInteger", Suffix: ""), Value: VbaName(Line: 87, Name: "v", Suffix: ""))], IsFunction: true, IsPublic: true, Line: 84, Name: "NullToInteger", Parameters: [], Returns: VbaTypeRef(Line: 84, Name: "Integer"), ReturnsArray: false)
+  VbaProcedure(Body: [
+    VbaDim(Line: 91, Variables: [
+      VbaVariable(Bounds: [], IsArray: false, IsDynamicArray: false, Line: 91, Name: "v", Type: null)])
+    VbaAssign(Line: 92, Target: VbaName(Line: 92, Name: "v", Suffix: ""), Value: VbaNull(Line: 92))
+    VbaAssign(Line: 93, Target: VbaName(Line: 93, Name: "NullLogic", Suffix: ""), Value: VbaBinary(Left: VbaBinary(Left: VbaBinary(Left: VbaBinary(Left: VbaBinary(Left: VbaBinary(Left: VbaCall(Arguments: [
+      VbaBinary(Left: VbaName(Line: 93, Name: "v", Suffix: ""), Line: 93, Operator: "And", Right: VbaBoolean(Line: 93, Value: false))], Line: 93, Target: VbaName(Line: 93, Name: "TypeName", Suffix: "")), Line: 93, Operator: "&", Right: VbaString(Line: 93, Value: " ")), Line: 93, Operator: "&", Right: VbaCall(Arguments: [
+      VbaBinary(Left: VbaName(Line: 93, Name: "v", Suffix: ""), Line: 93, Operator: "Or", Right: VbaBoolean(Line: 93, Value: true))], Line: 93, Target: VbaName(Line: 93, Name: "TypeName", Suffix: ""))), Line: 93, Operator: "&", Right: VbaString(Line: 93, Value: " ")), Line: 93, Operator: "&", Right: VbaCall(Arguments: [
+      VbaBinary(Left: VbaName(Line: 93, Name: "v", Suffix: ""), Line: 93, Operator: "And", Right: VbaBoolean(Line: 93, Value: true))], Line: 93, Target: VbaName(Line: 93, Name: "TypeName", Suffix: ""))), Line: 93, Operator: "&", Right: VbaString(Line: 93, Value: " ")), Line: 93, Operator: "&", Right: VbaCall(Arguments: [
+      VbaUnary(Line: 93, Operand: VbaName(Line: 93, Name: "v", Suffix: ""), Operator: "Not")], Line: 93, Target: VbaName(Line: 93, Name: "TypeName", Suffix: ""))))], IsFunction: true, IsPublic: true, Line: 90, Name: "NullLogic", Parameters: [], Returns: VbaTypeRef(Line: 90, Name: "String"), ReturnsArray: false)
+  VbaProcedure(Body: [
+    VbaDim(Line: 97, Variables: [
+      VbaVariable(Bounds: [], IsArray: false, IsDynamicArray: false, Line: 97, Name: "i", Type: null)
+      VbaVariable(Bounds: [], IsArray: false, IsDynamicArray: false, Line: 97, Name: "total", Type: null)])
+    VbaAssign(Line: 98, Target: VbaName(Line: 98, Name: "total", Suffix: ""), Value: VbaInteger(Digits: 1, Line: 98, Radix: false, Suffix: "", Value: 0))
+    VbaFor(Body: [
+      VbaAssign(Line: 100, Target: VbaName(Line: 100, Name: "total", Suffix: ""), Value: VbaBinary(Left: VbaName(Line: 100, Name: "total", Suffix: ""), Line: 100, Operator: "+", Right: VbaBinary(Left: VbaName(Line: 100, Name: "i", Suffix: ""), Line: 100, Operator: "*", Right: VbaName(Line: 100, Name: "n", Suffix: ""))))], End: VbaInteger(Digits: 2, Line: 99, Radix: false, Suffix: "", Value: 10), Line: 99, Start: VbaInteger(Digits: 1, Line: 99, Radix: false, Suffix: "", Value: 1), Step: null, Variable: "i")
+    VbaAssign(Line: 102, Target: VbaName(Line: 102, Name: "Accumulate", Suffix: ""), Value: VbaBinary(Left: VbaBinary(Left: VbaCall(Arguments: [
+      VbaName(Line: 102, Name: "total", Suffix: "")], Line: 102, Target: VbaName(Line: 102, Name: "TypeName", Suffix: "")), Line: 102, Operator: "&", Right: VbaString(Line: 102, Value: " ")), Line: 102, Operator: "&", Right: VbaCall(Arguments: [
+      VbaName(Line: 102, Name: "total", Suffix: "")], Line: 102, Target: VbaName(Line: 102, Name: "CLng", Suffix: ""))))], IsFunction: true, IsPublic: true, Line: 96, Name: "Accumulate", Parameters: [
+    VbaParameter(ByVal: true, Default: null, IsArray: false, Line: 96, Name: "n", Optional: false, Type: VbaTypeRef(Line: 96, Name: "Integer"))], Returns: VbaTypeRef(Line: 96, Name: "String"), ReturnsArray: false)
+  VbaProcedure(Body: [
+    VbaDim(Line: 106, Variables: [
+      VbaVariable(Bounds: [], IsArray: false, IsDynamicArray: false, Line: 106, Name: "i", Type: null)
+      VbaVariable(Bounds: [], IsArray: false, IsDynamicArray: false, Line: 106, Name: "s", Type: null)])
+    VbaFor(Body: [
+      VbaAssign(Line: 108, Target: VbaName(Line: 108, Name: "s", Suffix: ""), Value: VbaBinary(Left: VbaName(Line: 108, Name: "s", Suffix: ""), Line: 108, Operator: "&", Right: VbaName(Line: 108, Name: "i", Suffix: "")))], End: VbaInteger(Digits: 1, Line: 107, Radix: false, Suffix: "", Value: 5), Line: 107, Start: VbaInteger(Digits: 1, Line: 107, Radix: false, Suffix: "", Value: 1), Step: null, Variable: "i")
+    VbaAssign(Line: 110, Target: VbaName(Line: 110, Name: "Joined", Suffix: ""), Value: VbaBinary(Left: VbaName(Line: 110, Name: "s", Suffix: ""), Line: 110, Operator: "&", Right: VbaName(Line: 110, Name: "n", Suffix: "")))], IsFunction: true, IsPublic: true, Line: 105, Name: "Joined", Parameters: [
+    VbaParameter(ByVal: true, Default: null, IsArray: false, Line: 105, Name: "n", Optional: false, Type: VbaTypeRef(Line: 105, Name: "Integer"))], Returns: VbaTypeRef(Line: 105, Name: "String"), ReturnsArray: false)
+  VbaProcedure(Body: [
+    VbaDim(Line: 114, Variables: [
+      VbaVariable(Bounds: [], IsArray: false, IsDynamicArray: false, Line: 114, Name: "a", Type: null)
+      VbaVariable(Bounds: [], IsArray: false, IsDynamicArray: false, Line: 114, Name: "b", Type: null)])
+    VbaAssign(Line: 115, Target: VbaName(Line: 115, Name: "a", Suffix: ""), Value: VbaInteger(Digits: 2, Line: 115, Radix: false, Suffix: "", Value: 10))
+    VbaIf(Branches: [
+      VbaIfBranch(Body: [
+        VbaAssign(Line: 117, Target: VbaName(Line: 117, Name: "b", Suffix: ""), Value: VbaInteger(Digits: 1, Line: 117, Radix: false, Suffix: "", Value: 9))], Condition: VbaBinary(Left: VbaName(Line: 116, Name: "which", Suffix: ""), Line: 116, Operator: "=", Right: VbaInteger(Digits: 1, Line: 116, Radix: false, Suffix: "", Value: 1)))], Else: [
+      VbaAssign(Line: 119, Target: VbaName(Line: 119, Name: "b", Suffix: ""), Value: VbaString(Line: 119, Value: "9"))], Line: 116)
+    VbaAssign(Line: 121, Target: VbaName(Line: 121, Name: "Compared", Suffix: ""), Value: VbaBinary(Left: VbaBinary(Left: VbaParenthesized(Inner: VbaBinary(Left: VbaName(Line: 121, Name: "a", Suffix: ""), Line: 121, Operator: "<", Right: VbaName(Line: 121, Name: "b", Suffix: "")), Line: 121), Line: 121, Operator: "&", Right: VbaString(Line: 121, Value: " ")), Line: 121, Operator: "&", Right: VbaParenthesized(Inner: VbaBinary(Left: VbaName(Line: 121, Name: "b", Suffix: ""), Line: 121, Operator: "=", Right: VbaName(Line: 121, Name: "b", Suffix: "")), Line: 121)))], IsFunction: true, IsPublic: true, Line: 113, Name: "Compared", Parameters: [
+    VbaParameter(ByVal: true, Default: null, IsArray: false, Line: 113, Name: "which", Optional: false, Type: VbaTypeRef(Line: 113, Name: "Integer"))], Returns: VbaTypeRef(Line: 113, Name: "String"), ReturnsArray: false)
+  VbaProcedure(Body: [
+    VbaDim(Line: 125, Variables: [
+      VbaVariable(Bounds: [], IsArray: false, IsDynamicArray: false, Line: 125, Name: "v", Type: null)
+      VbaVariable(Bounds: [], IsArray: false, IsDynamicArray: false, Line: 125, Name: "q", Type: null)])
+    VbaAssign(Line: 126, Target: VbaName(Line: 126, Name: "v", Suffix: ""), Value: VbaName(Line: 126, Name: "a", Suffix: ""))
+    VbaIf(Branches: [
+      VbaIfBranch(Body: [
+        VbaAssign(Line: 127, Target: VbaName(Line: 127, Name: "v", Suffix: ""), Value: VbaNull(Line: 127))], Condition: VbaBinary(Left: VbaName(Line: 127, Name: "b", Suffix: ""), Line: 127, Operator: "=", Right: VbaInteger(Digits: 1, Line: 127, Radix: false, Suffix: "", Value: 0)))], Else: null, Line: 127)
+    VbaAssign(Line: 128, Target: VbaName(Line: 128, Name: "q", Suffix: ""), Value: VbaBinary(Left: VbaName(Line: 128, Name: "v", Suffix: ""), Line: 128, Operator: "\\", Right: VbaName(Line: 128, Name: "b", Suffix: "")))
+    VbaAssign(Line: 129, Target: VbaName(Line: 129, Name: "Divided", Suffix: ""), Value: VbaBinary(Left: VbaBinary(Left: VbaBinary(Left: VbaBinary(Left: VbaCall(Arguments: [
+      VbaName(Line: 129, Name: "q", Suffix: "")], Line: 129, Target: VbaName(Line: 129, Name: "TypeName", Suffix: "")), Line: 129, Operator: "&", Right: VbaString(Line: 129, Value: "|")), Line: 129, Operator: "&", Right: VbaName(Line: 129, Name: "q", Suffix: "")), Line: 129, Operator: "&", Right: VbaString(Line: 129, Value: "|")), Line: 129, Operator: "&", Right: VbaParenthesized(Inner: VbaBinary(Left: VbaName(Line: 129, Name: "v", Suffix: ""), Line: 129, Operator: "Mod", Right: VbaName(Line: 129, Name: "b", Suffix: "")), Line: 129)))], IsFunction: true, IsPublic: true, Line: 124, Name: "Divided", Parameters: [
+    VbaParameter(ByVal: true, Default: null, IsArray: false, Line: 124, Name: "a", Optional: false, Type: VbaTypeRef(Line: 124, Name: "Integer"))
+    VbaParameter(ByVal: true, Default: null, IsArray: false, Line: 124, Name: "b", Optional: false, Type: VbaTypeRef(Line: 124, Name: "Integer"))], Returns: VbaTypeRef(Line: 124, Name: "String"), ReturnsArray: false)
+  VbaProcedure(Body: [
+    VbaDim(Line: 133, Variables: [
+      VbaVariable(Bounds: [], IsArray: false, IsDynamicArray: false, Line: 133, Name: "i", Type: null)
+      VbaVariable(Bounds: [], IsArray: false, IsDynamicArray: false, Line: 133, Name: "count", Type: null)])
+    VbaAssign(Line: 134, Target: VbaName(Line: 134, Name: "count", Suffix: ""), Value: VbaInteger(Digits: 1, Line: 134, Radix: false, Suffix: "", Value: 0))
+    VbaFor(Body: [
+      VbaAssign(Line: 136, Target: VbaName(Line: 136, Name: "count", Suffix: ""), Value: VbaBinary(Left: VbaName(Line: 136, Name: "count", Suffix: ""), Line: 136, Operator: "+", Right: VbaInteger(Digits: 1, Line: 136, Radix: false, Suffix: "", Value: 1)))], End: VbaName(Line: 135, Name: "n", Suffix: ""), Line: 135, Start: VbaInteger(Digits: 1, Line: 135, Radix: false, Suffix: "", Value: 1), Step: null, Variable: "i")
+    VbaAssign(Line: 138, Target: VbaName(Line: 138, Name: "Counted", Suffix: ""), Value: VbaName(Line: 138, Name: "count", Suffix: ""))], IsFunction: true, IsPublic: true, Line: 132, Name: "Counted", Parameters: [
+    VbaParameter(ByVal: true, Default: null, IsArray: false, Line: 132, Name: "n", Optional: false, Type: VbaTypeRef(Line: 132, Name: "Long"))], Returns: VbaTypeRef(Line: 132, Name: "Long"), ReturnsArray: false)
+  VbaProcedure(Body: [
+    VbaAssign(Line: 142, Target: VbaName(Line: 142, Name: "Identity", Suffix: ""), Value: VbaName(Line: 142, Name: "x", Suffix: ""))], IsFunction: true, IsPublic: true, Line: 141, Name: "Identity", Parameters: [
+    VbaParameter(ByVal: false, Default: null, IsArray: false, Line: 141, Name: "x", Optional: false, Type: null)], Returns: null, ReturnsArray: false)
+  VbaProcedure(Body: [
+    VbaAssign(Line: 146, Target: VbaName(Line: 146, Name: "KindOf", Suffix: ""), Value: VbaCall(Arguments: [
+      VbaName(Line: 146, Name: "x", Suffix: "")], Line: 146, Target: VbaName(Line: 146, Name: "TypeName", Suffix: "")))], IsFunction: true, IsPublic: true, Line: 145, Name: "KindOf", Parameters: [
+    VbaParameter(ByVal: false, Default: null, IsArray: false, Line: 145, Name: "x", Optional: false, Type: null)], Returns: VbaTypeRef(Line: 145, Name: "String"), ReturnsArray: false)], Name: "Variants")

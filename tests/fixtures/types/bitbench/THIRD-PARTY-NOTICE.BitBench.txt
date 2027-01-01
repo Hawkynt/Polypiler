@@ -1,0 +1,12 @@
+ReadMe.md of this folder is BitBench's ReadMe, kept verbatim from Hawkynt/Hawkynt.github.io
+(https://github.com/Hawkynt/Hawkynt.github.io), commit b3a8a8e92cbca83475986391c3cac56f0b185d29:
+
+  BitBench/ReadMe.md  sha256 826c2342c1f1144d55e26f5703060454317e0102f34486c9233e96da930ca843
+
+Polypiler.Tests/Types/BitBenchTableTests.cs reads the "Integer Types" table of its "Complete Type
+Reference" as the oracle of the type registry's names and aliases (#133): the table was written
+independently of Polypiler. BitBench is licensed under the LICENSE of the repository root at that
+commit (sha256 e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118):
+
+  GNU LESSER GENERAL PUBLIC LICENSE
+  Version 3, 29 June 2007

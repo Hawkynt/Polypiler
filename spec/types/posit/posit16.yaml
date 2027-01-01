@@ -1,0 +1,28 @@
+id: TYPES.posit16
+title: Posit of 16 bits with es 1 (unum type III)
+version: 1
+status: draft
+owner: Hawkynt
+issue: TYPE-POSIT
+tests: []
+introducedIn: P5
+compatibility: none
+reviewedRevision: 0
+normative: ""
+spec:
+  family: posit
+  parameters: []
+  bits: 16
+  signedness: signed
+  rounding: [nearest-even]
+  nan: quiet-only
+  layout: {sizeBytes: 2, alignment: 2, byteOrder: target}
+  distinctFrom: []
+  values:
+    - {bits: "0x0000", value: "0"}
+    - {bits: "0x4000", value: "1"}
+    - {bits: "0x6000", value: "4"}
+    - {bits: "0x7FFF", value: "268435456"}
+    - {bits: "0x0001", value: "0.0000000037252902984619140625"}
+    - {bits: "0xC000", value: "-1"}
+    - {bits: "0x8000", value: "NaN"}

@@ -1,0 +1,4 @@
+# Refused: a name that is not in kebab case (PLY0700).
+schema: 1
+features:
+  - { name: Closure, row: closures, semantics: [], fallbacks: [], planned: false, lowering: null }

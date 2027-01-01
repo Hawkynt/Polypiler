@@ -1,0 +1,1 @@
+class LexIgnorableInId { int ab = 1; }

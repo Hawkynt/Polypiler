@@ -1,0 +1,5 @@
+- tests/fixtures/types/f80/pb/pb.tsv: regenerated at the new PB-Compiler pin 8e2e306416a9cc53b55e049126cdb5bb4563e66e; every vector is unchanged, only the pin in the header moved, since Extended80.cs gained two accessors and FloatRounding.cs did not change; run by pb/generate/regenerate.sh (source: dotnet-sdk)
+- tests/fixtures/types/f80/pb/golden.provenance.json: names the new pin 8e2e306416a9cc53b55e049126cdb5bb4563e66e (source: dotnet-sdk)
+- tests/fixtures/types/f80/pb/generate/PbVectors.cs: the pin in its header comment, 8e2e306416a9cc53b55e049126cdb5bb4563e66e (source: dotnet-sdk)
+- tests/fixtures/types/f80/pb/generate/regenerate.sh: checks out and names the new pin 8e2e306416a9cc53b55e049126cdb5bb4563e66e (source: dotnet-sdk)
+- tests/fixtures/types/f80/pb/generate/versions.txt: the SDK of the regeneration, dotnet 10.0.116 (source: dotnet-sdk)

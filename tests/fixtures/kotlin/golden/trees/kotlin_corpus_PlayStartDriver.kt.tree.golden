@@ -1,0 +1,28 @@
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 5:1, Body: KBlock(At: 5:48, Statements: [
+    KVariable(At: 6:5, Initializer: KCall(Arguments: [
+      KString(At: 6:24, Value: "a")
+      KString(At: 6:29, Value: "b")
+      KString(At: 6:34, Value: "c")
+      KString(At: 6:39, Value: "d")
+      KString(At: 6:44, Value: "e")], At: 6:23, Callee: KName(At: 6:17, Name: "listOf")), Name: "queue")
+    KVariable(At: 7:5, Initializer: KWhen(At: 7:16, Entries: [
+      KWhenEntry(At: 8:9, Body: KExpressionStatement(At: 8:14, Expression: KNull(At: 8:14)), Conditions: [
+        KInteger(At: 8:9, Value: 0)])
+      KWhenEntry(At: 9:9, Body: KExpressionStatement(At: 9:14, Expression: KString(At: 9:14, Value: "c")), Conditions: [
+        KInteger(At: 9:9, Value: 1)])
+      KWhenEntry(At: 10:9, Body: KExpressionStatement(At: 10:14, Expression: KString(At: 10:14, Value: "x")), Conditions: [
+        KInteger(At: 10:9, Value: 2)])
+      KWhenEntry(At: 11:9, Body: KExpressionStatement(At: 11:14, Expression: KString(At: 11:14, Value: "a")), Conditions: [
+        KInteger(At: 11:9, Value: 3)])
+      KWhenEntry(At: 12:9, Body: KExpressionStatement(At: 12:17, Expression: KString(At: 12:17, Value: "e")))], Subject: KBinary(At: 7:28, Left: KName(At: 7:22, Name: "asked"), Operator: "and", Right: KInteger(At: 7:32, Value: 7))), Name: "path")
+    KReturn(At: 14:5, Value: KCall(Arguments: [
+      KName(At: 14:30, Name: "queue")
+      KName(At: 14:37, Name: "path")
+      KLambda(At: 14:43, Body: [
+        KExpressionStatement(At: 14:45, Expression: KBinary(At: 14:63, Left: KCall(Arguments: [
+          KName(At: 14:59, Name: "it")], At: 14:58, Callee: KMember(At: 14:50, Name: "indexOf", Receiver: KName(At: 14:45, Name: "queue"))), Operator: "<", Right: KBinary(At: 14:71, Left: KName(At: 14:66, Name: "seen"), Operator: "and", Right: KInteger(At: 14:75, Value: 7))))])
+      KLambda(At: 14:81, Body: [
+        KExpressionStatement(At: 14:83, Expression: KBinary(At: 14:93, Left: KBinary(At: 14:86, Left: KName(At: 14:83, Name: "it"), Operator: "==", Right: KString(At: 14:89, Value: "d")), Operator: "&&", Right: KBinary(At: 14:101, Left: KName(At: 14:96, Name: "seen"), Operator: ">", Right: KInteger(At: 14:103, Value: 0))))])], At: 14:29, Callee: KMember(At: 14:21, Name: "indexOf", Receiver: KName(At: 14:12, Name: "PlayStart"))))]), Name: "probePlayStart", Parameters: [
+    KParameter(At: 5:20, Name: "asked", Type: KTypeRef(At: 5:27, Name: "Int"))
+    KParameter(At: 5:32, Name: "seen", Type: KTypeRef(At: 5:38, Name: "Int"))], Result: KTypeRef(At: 5:44, Name: "Int"))], Package: "com.hawkynt.mediadroyd.library")

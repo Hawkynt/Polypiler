@@ -1,0 +1,22 @@
+id: TYPES.string_utf8
+title: String of UTF-8 code units
+version: 1
+status: draft
+owner: Hawkynt
+issue: "#379"
+tests: [Polypiler.Tests/IR/StringTests.cs, Polypiler.Tests/IR/StringTwinTests.cs]
+introducedIn: P2
+compatibility: none
+reviewedRevision: 0
+normative: "A value of string<utf8> is an immutable sequence of UTF-8 code units of any length: units of 8 bits, one to four per scalar as Table 3-7 of The Unicode Standard ch. 3 (D92) allows. bits and layout describe one code unit. Every index and length names its unit, code unit or scalar; equality and order are by code unit, without normalization. The type string<utf8>[unvalidated] holds the same units without the promise that they are well formed. A literal of the type in a spec document is the list of its code units."
+spec:
+  family: text
+  parameters: []
+  bits: 8
+  signedness: none
+  layout: {sizeBytes: 1, alignment: 1, byteOrder: target}
+  distinctFrom: []
+  values:
+    - {bits: "0x41", value: "65"}
+    - {bits: "0xC3", value: "195"}
+    - {bits: "0xF0", value: "240"}

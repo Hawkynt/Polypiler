@@ -1,0 +1,37 @@
+{
+ "schema": 1,
+ "file": "algorithms/random/modpow.js",
+ "algorithms": [
+  {
+   "name": "ModPow",
+   "vectors": [
+    {
+     "text": "a number where the translation takes a bigint",
+     "inverse": false,
+     "steps": [
+      {"set":"base","value":{"t":"number","v":5}}
+     ],
+     "input": {"t":"bytes","v":"01"},
+     "expected": {"t":"bytes","v":"00"},
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "a null where the translation takes a bigint",
+     "inverse": false,
+     "steps": [
+      {"call":"setModulus","args":[{"t":"null"}]}
+     ],
+     "input": {"t":"bytes","v":"01"},
+     "expected": {"t":"bytes","v":"00"},
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    }
+   ]
+  }
+ ]
+}
