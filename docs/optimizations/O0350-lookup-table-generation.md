@@ -74,10 +74,19 @@ std::uint8_t t6 = ply_c_gf256_mul_2[s0] ^ ply_c_gf256_mul_3[s1];                
 The interpreter computes the answers for every number from 0 to the largest one the ranges allow in any of the calls, and
 each set of constants has a table of its own. The elements have the narrowest type without a sign that holds them.
 
+A second argument may be an element of a constant table of at most 16 integers ([#4743](https://github.com/Hawkynt/Polypiler/issues/4743)), as in
+the matrices of Grøstl and Kuznyechik. The answers for each element are a row of one table, and one such call is enough:
+
+```cpp
+result ^= gf256_mul(static_cast<std::uint32_t>(ply_c_mix_coefficients[k]), static_cast<std::uint32_t>(s));  // before
+result ^= ply_c_gf256_mul_mix_coefficients[(k * 256) + s];                                                   // after
+```
+
 A call stays where
 
-- the argument may be negative or above 255, or a second one is no constant;
-- it is the only one with its constants;
+- the argument may be negative or above 255, or a second one is neither a constant nor such an element;
+- the index of the element may be outside its table, or is always the same;
+- it is the only one with its constants, and has no such element;
 - the function reads or writes what others see, or has a float in it or in what it calls;
 - it fails for one of the numbers, `1000 / a` for 0, or takes more than 10 000 steps for one;
 - it has no loop, so that it costs no more than the load;

@@ -67,6 +67,9 @@ internal sealed class Candidate(string name, Node anchor, IFunction function) {
   /// </summary>
   public IReadOnlyDictionary<string, string>? Alternatives { get; init; }
 
+  /// <summary>Whether the function is a setter of a BigInt that takes a Number <c>n</c> as well, and as <c>BigInt(n)</c> (#4775).</summary>
+  public bool TakesNumber { get; set; }
+
   /// <summary>Whether a method of a class derived from this one's replaces it.</summary>
   public bool IsOverridden { get; set; }
 
@@ -253,7 +256,7 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
     }
 
     this.Initialize(program);
-    this.Early();
+    this.Early(program);
     return this._candidates.OrderBy(candidate => candidate.Anchor.Start).ToList();
   }
 
@@ -269,26 +272,36 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
   /// <summary>
   /// Gathers the statements of the top level that are no declaration - a call, an <c>if</c>, a loop, a
   /// variable of an object or a computed value - into one function, which the module runs once when it
-  /// is loaded: the registration of what it defines, as the Cipher algorithms do. A variable it declares
-  /// is a local of that function. A module without variables of its own has no state such statements
-  /// could change for its functions, and they are not looked at, as before, but for one that throws: such a
-  /// module never finishes loading (#2822). Nothing behind that statement runs.
+  /// is loaded: the registration of what it defines, as the Cipher algorithms do, or the program of a
+  /// script. A variable it declares is a local of that function. A module without variables of its own
+  /// runs them as well: a call, a throw or a write does something without any state (#3710). Left out
+  /// are a statement that can neither be observed nor throw - it reads only names the file has declared by
+  /// then, compares them strictly, negates, tests their type or voids them - a pure definition of the file's
+  /// functions, as <c>module.exports = { f() { … } }</c>, and a call of a name the file declares nowhere,
+  /// <c>Register(f)</c>, which hands what the file defines to a host the translation has none of; each
+  /// such call is named in a caveat (<see cref="HostCalls"/>). A module that throws at its top level never finishes loading, and nothing
+  /// behind that statement runs (#2822).
   /// </summary>
   private void Initialize(Program program) {
     this.Throwing = program.Body.FirstOrDefault(statement => statement is ThrowStatement || statement is BlockStatement { Body: var block } && block.LastOrDefault() is ThrowStatement);
-    if (this._globals.Count == 0 && this.Throwing is null)
-      return;
-
+    var declared = program.Body.SelectMany(Declared).ToHashSet();
     var held = this._constants.Select(constant => constant.Name).Concat(this._globals.Select(global => global.Name)).Concat(this._aliases.Keys)
-      .Concat(this._enums.Select(named => named.Name)).Concat(this._candidates.Select(candidate => candidate.Owner).OfType<string>()).ToHashSet();
-    this.Effects = [.. program.Body.Where(statement => this._globals.Count > 0 ? this.Throwing is null || statement.Start <= this.Throwing.Start : statement == this.Throwing).Where(statement => statement switch {
-      FunctionDeclaration or ClassDeclaration or Directive or EmptyStatement or ImportDeclaration or ExportNamedDeclaration or ExportDefaultDeclaration or ExportAllDeclaration => false,
-      VariableDeclaration declaration => !declaration.Declarations.Select(declarator => declarator.Id).OfType<Identifier>().Any(id => held.Contains(id.Name)),
-      // A function invoked on the spot that declares no function or class runs as the module loads: it fills a table (#2572).
-      // A TypeScript-style enum stays refused by name.
-      _ => !this.ClassStatements.Contains(statement) && (Wrapped(statement) is not { } wrapped || !wrapped.Body.Any(inner => inner is FunctionDeclaration or ClassDeclaration))
-        && Lowering.TypeScriptEnum(statement) is null
-    })];
+      // An object of numbers that is no enum and that no function reads is an object of the initializer, which may write it (#3710).
+      .Concat(this._enums.Where(named => named.Problem is null || this._readInFunctions.Contains(named.Name)).Select(named => named.Name)).Concat(this._candidates.Select(candidate => candidate.Owner).OfType<string>()).ToHashSet();
+    // The statements that read a name, and the names that have their value where a statement stands: a function and a var from the
+    // start, a const, a let and a class once their declaration ran - before it, reading one throws.
+    var readers = program.Body.Where(statement => statement is not (FunctionDeclaration or ClassDeclaration))
+      .SelectMany(statement => Nodes(statement).OfType<Identifier>().Select(read => (read.Name, Statement: statement))).ToLookup(read => read.Name, read => read.Statement);
+    var ready = program.Body.Where(IsHoisted).SelectMany(Declared).ToHashSet();
+    var effects = new List<Statement>();
+    foreach (var statement in program.Body.Where(statement => this.Throwing is null || statement.Start <= this.Throwing.Start)) {
+      if (IsEffect(statement) && !(Inert(statement, declared, ready) && !ReadElsewhere(statement)) && !(this.Defines(statement) && Pure(statement)) && !HandsOut(statement, declared, ready) && !this.Hands(statement, declared))
+        effects.Add(statement);
+
+      ready.UnionWith(Declared(statement));
+    }
+
+    this.Effects = effects;
     if (this.Effects.Count == 0)
       return;
 
@@ -303,7 +316,147 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
 
     this.Initializer = new Candidate(name, first, function);
     this._candidates.Add(this.Initializer);
+    return;
+
+    // Whether another statement of the top level, no function or class, reads a variable a declaration declares: then it stays.
+    bool ReadElsewhere(Statement statement)
+      => statement is VariableDeclaration && Declared(statement).Any(name => readers[name].Any(reader => reader != statement));
+
+    bool IsEffect(Statement statement) => statement switch {
+      FunctionDeclaration or ClassDeclaration or Directive or EmptyStatement or ImportDeclaration or ExportNamedDeclaration or ExportDefaultDeclaration or ExportAllDeclaration => false,
+      VariableDeclaration declaration => !declaration.Declarations.Select(declarator => declarator.Id).OfType<Identifier>().Any(id => held.Contains(id.Name)),
+      // A function invoked on the spot that declares no function or class runs as the module loads: it fills a table (#2572).
+      // A TypeScript-style enum stays refused by name.
+      _ => !this.ClassStatements.Contains(statement) && (Wrapped(statement) is not { } wrapped || !wrapped.Body.Any(inner => inner is FunctionDeclaration or ClassDeclaration))
+        && Lowering.TypeScriptEnum(statement) is null
+    };
   }
+
+  /// <summary>The calls at the top level of names the file declares nowhere, which the module leaves to its host (#3710).</summary>
+  public List<CallExpression> HostCalls { get; } = [];
+
+  /// <summary>
+  /// Whether a statement can neither be observed nor throw: an empty block, an <c>if</c> or an expression of literals and names
+  /// that have their value under <c>!</c>, <c>void</c>, <c>typeof</c>, <c>===</c>, <c>!==</c>, <c>&amp;&amp;</c>, <c>||</c> and
+  /// <c>?:</c>, a variable of one, a literal of them and an empty <c>new Map()</c>. A name the file
+  /// declares nowhere or further down throws, a member may run a getter and any other operator may convert an object.
+  /// </summary>
+  private static bool Inert(Node node, HashSet<string> declared, HashSet<string> ready) => node switch {
+    BlockStatement block => block.Body.All(inner => Inert(inner, declared, ready)),
+    EmptyStatement => true,
+    IfStatement test => Inert(test.Test, declared, ready) && Inert(test.Consequent, declared, ready) && (test.Alternate is null || Inert(test.Alternate, declared, ready)),
+    ExpressionStatement { Expression: var expression } => Inert(expression, declared, ready),
+    Acornima.Ast.Literal => true,
+    Identifier { Name: var name } => ready.Contains(name) || !declared.Contains(name) && name is "undefined" or "NaN" or "Infinity",
+    UnaryExpression { Operator: Operator.LogicalNot or Operator.Void or Operator.TypeOf, Argument: var argument } => Inert(argument, declared, ready),
+    BinaryExpression { Operator: Operator.StrictEquality or Operator.StrictInequality } compared => Inert(compared.Left, declared, ready) && Inert(compared.Right, declared, ready),
+    LogicalExpression logical => Inert(logical.Left, declared, ready) && Inert(logical.Right, declared, ready),
+    ConditionalExpression conditional => Inert(conditional.Test, declared, ready) && Inert(conditional.Consequent, declared, ready) && Inert(conditional.Alternate, declared, ready),
+    // A variable of such a value, a literal of them and an empty collection of the language: making them does nothing, nor
+    // does taking a property of a literal without accessors, which is there or undefined.
+    VariableDeclaration declaration => declaration.Declarations.All(declarator => (declarator.Init is null || Inert(declarator.Init, declared, ready))
+      && (declarator.Id is Identifier || declarator is { Id: ObjectPattern pattern, Init: ObjectExpression }
+        && pattern.Properties.All(member => member is Property { Computed: false, Value: Identifier }))),
+    ArrayExpression list => list.Elements.All(element => element is not null and not SpreadElement && Inert(element, declared, ready)),
+    ObjectExpression literal => literal.Properties.All(member => member is Property { Computed: false, Kind: PropertyKind.Init } property && Inert(property.Value, declared, ready)),
+    NewExpression { Callee: Identifier { Name: "Map" or "Set" or "WeakMap" or "WeakSet" or "Object" } made, Arguments.Count: 0 } => !declared.Contains(made.Name),
+    // Freezing a literal nothing else holds is making it (#3710).
+    CallExpression { Callee: MemberExpression { Computed: false, Object: Identifier { Name: "Object" }, Property: Identifier { Name: "freeze" } }, Arguments: [ObjectExpression or ArrayExpression] } frozen
+      => !declared.Contains("Object") && Inert(frozen.Arguments[0], declared, ready),
+    _ => false
+  };
+
+  /// <summary>
+  /// Whether a statement only hands out names that have their value, <c>module.exports = { f }</c> or <c>exports.f = f</c>, which the
+  /// link of a module takes out and a file imported alone still holds (#4161); behind a probe of the environment it is the same.
+  /// </summary>
+  private static bool HandsOut(Node node, HashSet<string> declared, HashSet<string> ready) => node switch {
+    BlockStatement block => block.Body.All(inner => HandsOut(inner, declared, ready)),
+    IfStatement { Alternate: null } test => Probe(test.Test, declared) && HandsOut(test.Consequent, declared, ready),
+    ExpressionStatement { Expression: var expression } => HandsOut(expression, declared, ready),
+    AssignmentExpression { Operator: Operator.Assignment, Left: MemberExpression { Computed: false } target } assigned
+      => (IsModuleExports(target, declared) || IsModuleExports(target.Object, declared) || target.Object is Identifier { Name: "exports" } && !declared.Contains("exports"))
+        && (Inert(assigned.Right, declared, ready) || HandsOut(assigned.Right, declared, ready)),
+    _ => false
+  };
+
+  /// <summary>Whether a node is <c>module.exports</c> of the host, not of a variable of the file.</summary>
+  private static bool IsModuleExports(Node node, HashSet<string> declared)
+    => node is MemberExpression { Computed: false, Object: Identifier { Name: "module" }, Property: Identifier { Name: "exports" } } && !declared.Contains("module");
+
+  /// <summary>Whether a test only asks for the <c>module</c> of the host: <c>typeof module !== 'undefined'</c>, <c>module.exports</c> or both.</summary>
+  private static bool Probe(Node node, HashSet<string> declared) => node switch {
+    LogicalExpression { Operator: Operator.LogicalAnd } both => Probe(both.Left, declared) && Probe(both.Right, declared),
+    BinaryExpression { Operator: Operator.StrictInequality or Operator.Inequality, Left: UnaryExpression { Operator: Operator.TypeOf, Argument: Identifier { Name: "module" } }, Right: StringLiteral { Value: "undefined" } } => !declared.Contains("module"),
+    _ => IsModuleExports(node, declared)
+  };
+
+  /// <summary>Whether a statement holds a function the file takes.</summary>
+  private bool Defines(Node statement)
+    => this._candidates.Exists(candidate => statement.Start <= candidate.Function.Start && candidate.Function.End <= statement.End);
+
+  /// <summary>
+  /// Whether a statement does nothing but define: it stores, declares or returns literals of functions, values and names, or
+  /// invokes on the spot a function of nothing else, as the shapes of a file's functions do. A function it holds does not run.
+  /// </summary>
+  private static bool Pure(Node node) => node switch {
+    ExpressionStatement { Expression: AssignmentExpression { Operator: Operator.Assignment, Left: Identifier or MemberExpression { Computed: false } } assigned } => Pure(assigned.Right),
+    ExpressionStatement { Expression: CallExpression { Callee: IFunction wrapper, Arguments: var given } } => given.All(Pure) && Pure(wrapper.Body),
+    FunctionBody body => body.Body.All(Pure),
+    BlockStatement block => block.Body.All(Pure),
+    VariableDeclaration declaration => declaration.Declarations.All(declarator => declarator.Init is null || Pure(declarator.Init)),
+    ReturnStatement returned => returned.Argument is null || Pure(returned.Argument),
+    Directive or EmptyStatement or FunctionDeclaration or IFunction or Acornima.Ast.Literal or Identifier or ThisExpression => true,
+    ObjectExpression literal => literal.Properties.All(member => member is Property { Computed: false } property && Pure(property.Value)),
+    ArrayExpression list => list.Elements.All(element => element is null || Pure(element)),
+    MemberExpression { Computed: false, Object: var owner } => Pure(owner),
+    ConditionalExpression conditional => Pure(conditional.Test) && Pure(conditional.Consequent) && Pure(conditional.Alternate),
+    // The probes of the environment a wrapper exports through, if (typeof module !== 'undefined' && module.exports) module.exports = O;
+    IfStatement test => Pure(test.Test) && Pure(test.Consequent) && (test.Alternate is null || Pure(test.Alternate)),
+    LogicalExpression logical => Pure(logical.Left) && Pure(logical.Right),
+    BinaryExpression { Operator: Operator.StrictEquality or Operator.StrictInequality } compared => Pure(compared.Left) && Pure(compared.Right),
+    UnaryExpression { Operator: Operator.TypeOf or Operator.LogicalNot } type => Pure(type.Argument),
+    _ => false
+  };
+
+  /// <summary>
+  /// Whether a statement is a call of a name the file declares nowhere at its top level, the registration with a host; it is
+  /// taken note of. A function of the language or a timer is none, nor is a call whose arguments call, store or count: node runs them.
+  /// </summary>
+  private bool Hands(Statement statement, HashSet<string> declared) {
+    if (statement is not ExpressionStatement { Expression: CallExpression { Callee: Identifier { Name: var called } } call } || declared.Contains(called) || _ownFunctions.Contains(called) || call.Arguments.Any(Acts))
+      return false;
+
+    this.HostCalls.Add(call);
+    return true;
+
+    static bool Acts(Node node) => node is CallExpression or AssignmentExpression or UpdateExpression or AwaitExpression or UnaryExpression { Operator: Operator.Delete }
+      || node is not IFunction && node.ChildNodes.Any(Acts);
+  }
+
+  /// <summary>The functions of the language and the timers of node, which run what they are handed: no host the file registers with (#3710).</summary>
+  private static readonly HashSet<string> _ownFunctions = [
+    "Array", "BigInt", "Boolean", "Date", "Error", "Function", "Number", "Object", "RegExp", "String", "Symbol",
+    "decodeURI", "decodeURIComponent", "encodeURI", "encodeURIComponent", "escape", "eval", "isFinite", "isNaN", "parseFloat", "parseInt", "unescape",
+    "queueMicrotask", "setImmediate", "setInterval", "setTimeout"
+  ];
+
+  /// <summary>Whether what a statement declares is there before the first statement runs: a function, a <c>var</c> and an import.</summary>
+  private static bool IsHoisted(Statement statement) => statement is FunctionDeclaration or ImportDeclaration or VariableDeclaration { Kind: VariableDeclarationKind.Var }
+    or ExportNamedDeclaration { Declaration: FunctionDeclaration or VariableDeclaration { Kind: VariableDeclarationKind.Var } };
+
+  /// <summary>The names a statement of the top level declares.</summary>
+  private static IEnumerable<string> Declared(Statement statement) => statement switch {
+    ExportNamedDeclaration { Declaration: Declaration inner } => Declared(inner),
+    ImportDeclaration imported => imported.Specifiers.Select(specifier => specifier.Local.Name),
+    FunctionDeclaration { Id: { } id } => [id.Name],
+    ClassDeclaration { Id: { } id } => [id.Name],
+    VariableDeclaration declaration => declaration.Declarations.SelectMany(declarator => Nodes(declarator.Id)).OfType<Identifier>().Select(id => id.Name),
+    _ => []
+  };
+
+  /// <summary>A node and every node below it.</summary>
+  private static IEnumerable<Node> Nodes(Node node) => node.ChildNodes.SelectMany(Nodes).Prepend(node);
 
   /// <summary>Takes the enum objects a <c>const</c> declares, exported where the file exports the declaration or is a script.</summary>
   private void Enum(Statement statement, bool isScript) {
