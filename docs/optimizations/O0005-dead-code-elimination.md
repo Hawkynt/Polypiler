@@ -31,7 +31,11 @@
   `!name || typeof name !== "string"`. It must not fire where a side calls or stores, nor drop a left side that may trap.
 - The C++ backend does the same in every function and closure of the program, the first values of globals
   aside, and then runs the whole of O0005 over every function that holds no block value: what the conditions leave
-  empty or unread goes too ([#3451](https://github.com/Hawkynt/Polypiler/issues/3451)).
+  empty or unread goes too ([#3451](https://github.com/Hawkynt/Polypiler/issues/3451)). A comparison the types of
+  its integers decide is a constant as well, `n < 0` of a `u32`; what its operands do besides is done in front of the
+  branch ([#4267](https://github.com/Hawkynt/Polypiler/issues/4267)). An assignment of a variable to itself, what
+  `x = x !== undefined ? x : 0` leaves of a number, goes with them, and a constant of the module the C++ does not name
+  is not declared ([#4422](https://github.com/Hawkynt/Polypiler/issues/4422)).
 
 ## Example
 

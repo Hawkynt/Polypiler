@@ -44,12 +44,19 @@ public sealed partial class RecognitionSpecFamily : ISpecFamily {
     return layout.Count > 0 ? layout : Rules(document, tree);
   }
 
+  /// <summary>Whether a number lies in a block of this family: O0100–O0169 or O0200–O0229.</summary>
+  /// <param name="optimization">The number, <c>O</c> and four digits.</param>
+  /// <returns><see langword="true"/> inside a block.</returns>
+  public static bool InBlock(string optimization) {
+    var number = int.Parse(optimization.AsSpan(1), NumberStyles.None, CultureInfo.InvariantCulture);
+    return Array.Exists(_blocks, block => number >= block.First && number <= block.Last);
+  }
+
   private static IEnumerable<Diagnostic> Rules(SpecDocument document, SpecTree tree) {
     var body = (JsonObject)document.Body!;
     var optimization = (string)body["optimization"]!;
 
-    var number = int.Parse(optimization.AsSpan(1), NumberStyles.None, CultureInfo.InvariantCulture);
-    if (!Array.Exists(_blocks, block => number >= block.First && number <= block.Last))
+    if (!InBlock(optimization))
       yield return SpecDiagnostics.Rule(document, "/spec/optimization", $"{optimization} is outside the recognition blocks O0100-O0169 and O0200-O0229", "id-in-block");
 
     var @switch = (string)body["switch"]!;

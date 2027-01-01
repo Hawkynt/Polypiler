@@ -156,7 +156,8 @@ public sealed class CppWholeParameterTests {
     var few = Bin(IrBinaryOp.And, R(_n), I(7));
     Assert.That(Shapes(Module(Call("g", F64(3), few), Again(R(_x), less))), Is.EqualTo("g(i32, i32)"), "passed on");
     Assert.That(Shapes(Module(Call("g", F64(3), few), Again(Add(R(_x), F64(1)), less))), Is.EqualTo("g(f64, i32)"), "grows without end");
-    Assert.That(Shapes(Module(Call("g", F64(3), few), Again(new IrConditional(Less(R(_x), F64(5)), F64(5), F64(6)), less))), Is.EqualTo("g(f64, i32); g$whole(i32, i32)"), "a choice is no tree");
+    Assert.That(Shapes(Module(Call("g", F64(3), few), Again(new IrConditional(Less(R(_x), F64(5)), F64(5), F64(6)), less))), Is.EqualTo("g(i32, i32)"), "a choice");
+    Assert.That(Shapes(Module(Call("g", F64(3), few), Again(new IrIntrinsic(IrIntrinsicOp.Ceiling, IrType.F64, [R(_x)]), less))), Is.EqualTo("g(f64, i32); g$whole(i32, i32)"), "what no interval is known of");
   });
 
   /// <summary>Named by a value or called in a closure, the function stays; the calls the walk sees use the copy.</summary>

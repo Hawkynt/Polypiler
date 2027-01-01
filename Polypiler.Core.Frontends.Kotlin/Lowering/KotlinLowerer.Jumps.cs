@@ -29,6 +29,40 @@ internal sealed partial class KotlinLowerer {
     return holds;
   }
 
+  /// <summary>
+  /// Whether evaluating an operand may leave the statement it stands in: by a jump of its own, or by one in a lambda
+  /// inlined into it (#4303), <c>xs.map { x -> if (x > 9) return 0 else x }</c>, whose loop is a statement before the
+  /// one it is written in. A lambda alone is a value and leaves nothing.
+  /// </summary>
+  private bool JumpsOut(KExpression operand) => operand is not KLambda && (this.HoldsJump(operand) || Escapes(operand, false, []));
+
+  /// <summary>Whether a jump below a node goes to no loop, no lambda and no call inside it.</summary>
+  private static bool Escapes(KNode node, bool inLoop, IReadOnlyList<string> labels) => node switch {
+    KBreak jump => jump.Label is null ? !inLoop : !labels.Contains(jump.Label),
+    KContinue jump => jump.Label is null ? !inLoop : !labels.Contains(jump.Label),
+    KReturn result => result.Label is null || !labels.Contains(result.Label) || result.Value is { } value && Escapes(value, inLoop, labels),
+    KObjectExpression or KLocalFunction or KLocalClass => false,
+    _ => Within(node, inLoop, labels)
+  };
+
+  /// <summary>Whether a jump escapes a child of a node, which is a target of jumps below it where it is a loop, a lambda or a call of a lambda.</summary>
+  private static bool Within(KNode node, bool inLoop, IReadOnlyList<string> labels) {
+    var label = node switch {
+      KFor loop => loop.Label,
+      KWhile loop => loop.Label,
+      KDoWhile loop => loop.Label,
+      KLambda lambda => lambda.Label,
+      KCall { Callee: KName callee } => callee.Name,
+      KCall { Callee: KMember callee } => callee.Name,
+      _ => null
+    };
+    if (label is not null)
+      labels = [.. labels, label];
+
+    inLoop |= node is KFor or KWhile or KDoWhile;
+    return KotlinAstWalker.Children(node).Any(child => Escapes(child, inLoop, labels));
+  }
+
   /// <summary>The operands of an expression that are evaluated whenever it is, in Kotlin's order.</summary>
   private static IReadOnlyList<KExpression> Operands(KExpression expression) {
     return expression switch {
@@ -93,13 +127,13 @@ internal sealed partial class KotlinLowerer {
   /// itself - are evaluated into locals first, which stand for them until the lowering ends.
   /// </summary>
   private T Ordered<T>(IReadOnlyList<KExpression> operands, Func<T> lower) {
-    if (!operands.Any(this.HoldsJump))
+    if (!operands.Any(this.JumpsOut))
       return lower();
 
     var before = new List<KExpression>();
-    while (operands.Any(this.HoldsJump)) {
+    while (operands.Any(this.JumpsOut)) {
       var last = operands.Count - 1;
-      while (!this.HoldsJump(operands[last]))
+      while (!this.JumpsOut(operands[last]))
         --last;
 
       before.AddRange(operands.Take(last));
@@ -155,6 +189,9 @@ internal sealed partial class KotlinLowerer {
     KInteger or KFloat or KBoolean or KChar or KString or KNull or KLambda or KSuper or KReference { Receiver: null } => true,
     KPrefix { Operator: "-" or "+", Operand: KInteger or KFloat } => true,
     KName { Name: "this" } => true,
+    // An empty collection has the type of where it goes, which a local before the statement would not know.
+    KCall { Callee: KName { Name: "emptyList" or "emptySet" or "emptyMap" or "listOf" or "setOf" or "mapOf" or "mutableListOf" or "mutableSetOf" or "mutableMapOf" } made, Arguments: [], Trailing: null }
+      => this.Scope.FindFunction(made.Name) is null && !this._functions.ContainsKey(made.Name),
     KName name when this.Scope.Find(name.Name) is { } variable => !variable.Mutable,
     KName or KMember when IsPath(operand) => !this.IsValue(operand),
     _ => false

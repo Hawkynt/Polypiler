@@ -28,7 +28,7 @@ internal sealed partial class Lowering {
       case MethodDeclarationSyntax { ExplicitInterfaceSpecifier: not null } or PropertyDeclarationSyntax { ExplicitInterfaceSpecifier: not null }:
         throw new UnsupportedException(member, "an explicit implementation by a struct");
       // C# calls these without naming them: ==, a hash table and foreach.
-      case MethodDeclarationSyntax { Identifier.Text: "Equals" or "GetHashCode" or "GetEnumerator" }:
+      case MethodDeclarationSyntax { Identifier.Text: "Equals" or "GetHashCode" or "GetEnumerator" } when !TimeSource.Declares(member):
       case not (MethodDeclarationSyntax or PropertyDeclarationSyntax or IndexerDeclarationSyntax):
         throw new UnsupportedException(member, Describe(member));
       case IndexerDeclarationSyntax indexer:
@@ -62,17 +62,10 @@ internal sealed partial class Lowering {
 
       this.NameStructIndexers(type, symbol);
       foreach (var property in type.Members.OfType<PropertyDeclarationSyntax>())
-        if (semantics.GetDeclaredSymbol(property) is { } computed && this._qualified.ContainsKey(computed) && (!computed.IsStatic || IsComputedStatic(semantics, property)))
+        if (semantics.GetDeclaredSymbol(property) is { } computed && this._qualified.ContainsKey(computed) && (!computed.IsStatic || this.KindOf(semantics, property) == StaticProperty.Computed))
           this._getters.Add(computed);
     }
   }
-
-  /// <summary>Whether a static property has a getter that computes something other than a constant or a table.</summary>
-  private static bool IsComputedStatic(BoundModel semantics, PropertyDeclarationSyntax property)
-    => property.AccessorList?.Accessors is null or [{ RawKind: (int)SyntaxKind.GetAccessorDeclaration }]
-      && (property.ExpressionBody is not null || property.AccessorList!.Accessors[0] is { Body: not null } or { ExpressionBody: not null })
-      && !(GetterValue(property) is { } value && semantics.GetConstantValue(value).HasValue)
-      && !(semantics.GetDeclaredSymbol(property)!.Type is INamedTypeSymbol type && ViewKind(type) == IrTypeKind.ReadOnlySpan);
 
   /// <summary>The functions of the module the methods, the computed properties and the indexers of the structs are.</summary>
   private IEnumerable<IrFunction> StructFunctions() {
@@ -136,15 +129,9 @@ internal sealed partial class Lowering {
     if (!this.IsGetter(symbol))
       return null;
 
-    foreach (var modifier in property.Modifiers)
-      if (modifier.Kind() is not (SyntaxKind.PublicKeyword or SyntaxKind.PrivateKeyword or SyntaxKind.InternalKeyword or SyntaxKind.StaticKeyword or SyntaxKind.ReadOnlyKeyword or SyntaxKind.UnsafeKeyword))
-        throw new UnsupportedException(property, $"the modifier {modifier.Text} on a property");
-
-    if (property.AttributeLists.SelectMany(list => list.Attributes).FirstOrDefault() is { } attribute)
-      throw new UnsupportedException(attribute, $"the attribute [{attribute.Name}] on a property");
-
-    var getter = property.AccessorList?.Accessors[0];
-    return this.StructFunction(symbol, symbol.GetMethod!, property, [], getter?.Body, (property.ExpressionBody ?? getter?.ExpressionBody)?.Expression);
+    RefuseModifiers(property, SyntaxKind.ReadOnlyKeyword);
+    var (block, expression) = GetterBody(property);
+    return this.StructFunction(symbol, symbol.GetMethod!, property, [], block, expression);
   }
 
   /// <summary>A member of a struct as a function, which takes the struct first unless the member is static.</summary>
@@ -269,6 +256,7 @@ internal sealed partial class Lowering {
   /// <summary>The variable a place is in, <see cref="_elsewhere"/> for a place in an object, an array or a field, or <see langword="null"/> for a value that is in no place.</summary>
   private IrLocal? RootOf(ExpressionSyntax place) => Bare(place) switch {
     ThisExpressionSyntax => this._receiver,
+    IdentifierNameSyntax or MemberAccessExpressionSyntax when this.IsStructConstant(Bare(place)) => null,
     IdentifierNameSyntax name => this.VariableOf(name) ?? (this.IsReceiverField(name) ? this._receiver : _elsewhere),
     MemberAccessExpressionSyntax member when this.FieldOf(member) is not null && this.IsStructValue(member.Expression) => this.RootOf(member.Expression),
     MemberAccessExpressionSyntax member when model.GetSymbolInfo(member).Symbol is IPropertySymbol property && !this._fields.ContainsKey(property) => null,

@@ -33,7 +33,14 @@ public sealed class RuleTable {
     new O0126ReciprocalDivision(),
     new O0127QuotientRemainder(),
     new O0140EndianLoad(),
-    new O0141EndianStore()
+    new O0141EndianStore(),
+    new O0613FloatThreshold(),
+    new O0615MathCallNarrowing(),
+    new O0625WrappingCounter(),
+    new O0627DivisibilityByInverse(),
+    new O0628ExactDivision(),
+    new O0632TruthValueAsNumber(),
+    new O0633RangeTest()
   ]);
 
   private readonly Dictionary<string, IrRule> _byId = new(StringComparer.Ordinal);

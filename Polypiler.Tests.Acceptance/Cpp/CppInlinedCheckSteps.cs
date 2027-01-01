@@ -9,10 +9,11 @@ using Reqnroll;
 namespace Polypiler.Tests.Acceptance.Cpp;
 
 /// <summary>
-/// The classes of <c>tests/features/lang/cpp/be-cpp-inlined-checks.feature</c> (#3502): <c>polypiler translate</c>
-/// from C#, the text of the C++, the build with every warning an error and the run.
+/// The classes of <c>tests/features/lang/cpp/be-cpp-inlined-checks.feature</c> (#3502) and of
+/// <c>be-cpp-compared-indices.feature</c> beside it (#4522): <c>polypiler translate</c> from C#, the text of the C++, the build with every warning an error and the run.
 /// </summary>
 [Binding, Scope(Feature = "C++ checks an index and a reference without a call")]
+[Scope(Feature = "C++ tests an index once that the source compares with the length")]
 public sealed class CppInlinedCheckSteps : IDisposable {
 
   private readonly string _folder = Directory.CreateTempSubdirectory("polypiler-cpp-checks-").FullName;
@@ -35,6 +36,9 @@ public sealed class CppInlinedCheckSteps : IDisposable {
 
   [Then(@"^the checking C\+\+ contains ""(.*)""$")]
   public void Contains(string text) => Assert.That(File.ReadAllText(this.Source), Does.Contain(text));
+
+  [Then(@"^the checking C\+\+ does not contain ""(.*)""$")]
+  public void ContainsNo(string text) => Assert.That(File.ReadAllText(this.Source), Does.Not.Contain(text));
 
   [Then("^the object code calls no \"(.*)\"$")]
   public void CallsNo(string helper) {

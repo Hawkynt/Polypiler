@@ -147,9 +147,11 @@ internal sealed partial class Lowering {
   /// Refuses a call of a method through a class whose objects may be of a class below it that hides the method
   /// with another number of parameters (#2371): JavaScript calls the hiding method with the arguments the call
   /// passes, the translation the method the call names. A call through <c>this</c> in a method that every such
-  /// class replaces, and that none of them calls through <c>super</c>, never runs on their objects; it stays.
+  /// class replaces, and that none of them calls through <c>super</c>, never runs on their objects; it stays. A read of a getter
+  /// that a class below hides with one of another type (#4158) is refused the same way. An object made of a class that is not the hider
+  /// nor below it is none of its objects.
   /// </summary>
-  private void Hidden(CallExpression call, MemberExpression callee, ClassModel owner, Candidate invoked) {
+  private void Hidden(Node site, MemberExpression callee, ClassModel owner, Candidate invoked) {
     foreach (var hider in this.Hiders) {
       var below = hider.Class!;
       if (below == owner || !below.Lineage.Contains(owner) || hider.Key != invoked.Key || hider.Member != invoked.Member)
@@ -159,7 +161,14 @@ internal sealed partial class Lowering {
           && running == owner && Replaced(below, running, method))
         continue;
 
-      throw this.Unsupported(call, $"a call of {invoked.Key} through {owner.Name}, whose objects may be {below.Name}, which takes {hider.Function.Params.Count} parameters for its {invoked.Function.Params.Count}");
+      // An object the file made of a class that is not the hider nor below it, new C() or a const of it, is no object of the hider.
+      var made = callee.Object as NewExpression ?? (this._model.Bindings.GetValueOrDefault(callee.Object) as Variable)?.Creation;
+      if (made is { Callee: var named } && types.Names.ClassNamed(named) is { } creates && !creates.Lineage.Contains(below))
+        continue;
+
+      throw this.Unsupported(site, invoked.Member == MemberKind.Getter
+        ? $"a read of {invoked.Key} through {owner.Name}, whose objects may be {below.Name}, whose getter gives another type"
+        : $"a call of {invoked.Key} through {owner.Name}, whose objects may be {below.Name}, which takes {hider.Function.Params.Count} parameters for its {invoked.Function.Params.Count}");
     }
   }
 
@@ -213,7 +222,8 @@ internal sealed partial class Lowering {
     if (callee is null ? arguments.Count > 0 : Extra(arguments, parameters.Count))
       throw this.Unsupported(call, $"a call with {arguments.Count} arguments for {parameters.Count} parameters");
 
-    return [.. arguments.Take(parameters.Count).Select((argument, index) => this.Argument(argument, parameters[index])),
+    var handed = callee is null ? null : new HandOver(call, arguments, types.ModelOf(callee));
+    return [.. arguments.Take(parameters.Count).Select((argument, index) => this.Argument(argument, parameters[index], call: handed)),
       .. callee is null ? [] : this.Missing(call, types.ModelOf(callee), System.Math.Min(arguments.Count, parameters.Count))];
   }
 
@@ -253,14 +263,16 @@ internal sealed partial class Lowering {
       return held is null && member.Object is ThisExpression && load.Type.IsOptional && types.IsPresentRead(member) ? new IrUnwrap(load) { IsTested = true } : load;
     }
 
-    // The name of an error no store of its class names: of a class below that has one, or Error.prototype.name (#3703).
+    // The name of an error no store of its class names: of a class below that has one, or the native class's own (#3703, #4717).
     if (key == "name" && held is null && owner.Lineage.Any(ancestor => ancestor.IsLibrary) && (member.Object is Identifier or ThisExpression || this.NamedBelow(owner).Count > 0)) {
       var (first, again) = this.Bound(this.Expression(member.Object));
-      return this.ErrorName(first, again, owner);
+      return this.ErrorName(first, again, owner, member);
     }
 
-    if (owner.Member(MemberKind.Getter, key) is { } getter)
+    if (owner.Member(MemberKind.Getter, key) is { } getter) {
+      this.Hidden(member, member, owner, getter);
       return this.Site(new IrMethodCall(types.ModelOf(getter).ReturnType, ClassModel.MethodOf(getter), (held ?? this.Expression(member.Object)), []) { Kind = Dispatch(ClassModel.MethodOf(getter)) }, member);
+    }
 
     // A property a class below declares is read of the object as one of that class (#2437), where the file makes no object of another.
     if (held is null && owner.Member(MemberKind.Method, key) is null && owner.Member(MemberKind.Setter, key) is null && types.Declaring(owner, key) is { } below) {
@@ -379,6 +391,11 @@ internal sealed partial class Lowering {
     // A setter lowered after the function that calls it has no parameter in the IR yet: its type is the one it will have (#1377).
     var type = field?.Ir!.Type ?? (types.ModelOf(setter!).Parameters[0] is var parameter && parameter.Parameter is { } lowered ? lowered.Type : this.Storable(parameter.Entry, assignment));
     IrExpr value;
+    // The kind of a choice tests again what the value tests, before the value and the store may change that (#2850).
+    var tag = kinded ? this.Kind(assignment.Right, field!) : null;
+    if (tag is not (null or IrConst or IrFieldLoad))
+      tag = this.Kept(tag, into);
+
     if (compound is { } combining) {
       target = this.Once(target, into);
       this._substitutes[member] = field is not null && property is null ? Read(new IrFieldLoad(target, field.Ir!)) : this.Property(member, owner);
@@ -391,8 +408,8 @@ internal sealed partial class Lowering {
     into.Add(property is not null ? new IrExprStmt(this.Site(new IrMethodCall(IrType.Void, property, target, [value]) { Kind = IrMethodCallKind.Virtual }, assignment))
       : field is not null ? new IrFieldStore(target, field.Ir!, value)
       : new IrExprStmt(this.Site(new IrMethodCall(IrType.Void, ClassModel.MethodOf(setter!), target, [value]) { Kind = Dispatch(ClassModel.MethodOf(setter!)) }, assignment)));
-    if (kinded)
-      into.Add(new IrFieldStore(target, field!.Kind!, this.Kind(assignment.Right, field)));
+    if (tag is not null)
+      into.Add(new IrFieldStore(target, field!.Kind!, tag));
 
     if (property is null)
       Restored(target, field, into);

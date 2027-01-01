@@ -274,12 +274,23 @@ public sealed class ScalarEmissionTests {
     Assert.That(Body(IrType.String, [], new IrStrConst("😀")), Does.Contain("😀"));
   }
 
+  // #4561: the mode is the function of Go that rounds to an integer.
+  [TestCase(FloatOperations.RoundToEven, "RoundToEven")]
+  [TestCase(FloatOperations.RoundAwayFromZero, "Round")]
+  [TestCase(FloatOperations.RoundToZero, "Trunc")]
+  [TestCase(FloatOperations.RoundToNegativeInfinity, "Floor")]
+  [TestCase(FloatOperations.RoundToPositiveInfinity, "Ceil")]
+  public void RoundingToDigits_TakesTheFunctionOfTheMode(int mode, string function) {
+    IrLocal x = L("x", IrType.F64), y = L("y", IrType.F32);
+    Assert.That(Emit(Returning(IrType.F64, [x, _a], new IrIntrinsic(IrIntrinsicOp.RoundDigits, IrType.F64, [R(x), R(_a), I(mode)]))), Does.Contain($"return plyRoundDigits(x, a, math.{function})").And.Contain("digits > 15"));
+    Assert.That(Emit(Returning(IrType.F32, [y], new IrIntrinsic(IrIntrinsicOp.RoundDigits, IrType.F32, [R(y), I(2), I(mode)]))), Does.Contain($"return plyRoundDigits32(y, 2, math.{function})").And.Contain("digits > 6"));
+  }
+
   [Test]
-  public void TypesAndOperationsWithoutAGoForm_AreRefused() {
-    var variant = L("a", IrType.Variant);
-    Assert.That(Problems(Returning(IrType.Variant, [variant], R(variant))), Has.Some.Contains("PLY2150"));
-    Assert.That(Problems(Returning(IrType.String, [_a], new IrIntrinsic(IrIntrinsicOp.FormatVisualBasic, IrType.String, [F64(1.5), I(46)]))), Has.Some.Contains("PLY2151"));
-    Assert.That(() => GoEmitter.Emit(Returning(IrType.Variant, [variant], R(variant))), Throws.ArgumentException.With.Message.Contains("PLY2150").Or.Message.Contains("no Go representation"));
+  public void OperationsWithoutAGoForm_AreRefused() {
+    var module = Returning(IrType.F64, [_a], new IrIntrinsic(IrIntrinsicOp.Sin, IrType.F64, [F64(1.5)]));
+    Assert.That(Problems(module), Has.Some.Contains("PLY2151"));
+    Assert.That(() => GoEmitter.Emit(module), Throws.ArgumentException.With.Message.Contains("cannot be emitted as Go"));
   }
 
   [Test]

@@ -10,7 +10,7 @@ namespace Polypiler.Core.Backends.Cpp;
 /// <summary>
 /// What the ranges of the variables prove of the integers of a module (#3612): the sums, differences and
 /// products of <c>i32</c> that cannot overflow, the conversions to <c>i32</c> that lose nothing, and the most a
-/// shift count can be; and the indices that are inside of an array of a known length (#4128). C++ leaves the overflow of a signed integer undefined, so its operators stand only where
+/// shift count can be; the indices that are inside of an array of a known length (#4128) and the lengths that are never negative (#4444). C++ leaves the overflow of a signed integer undefined, so its operators stand only where
 /// they are proven to fit. A node counts by its identity: one that stands in several places is proven where it
 /// is in all of them, and one the analysis does not reach is not.
 /// </summary>
@@ -27,8 +27,9 @@ internal sealed class CppProvenRanges : CppRangeWalk {
   /// <param name="module">The module as it is written: the nodes asked about are the ones in it.</param>
   /// <param name="budget">The most statements the analysis of one function may visit; one that needs more proves nothing.</param>
   public CppProvenRanges(IrModule module, long budget = DefaultBudget) {
+    var filled = CppFills.Written(module);
     foreach (var function in module.Functions)
-      foreach (var index in Indices(function))
+      foreach (var index in Indices(function, filled))
         this._indices[index] = null;
     this.Walk(module, budget);
   }
@@ -51,10 +52,19 @@ internal sealed class CppProvenRanges : CppRangeWalk {
   /// <param name="length">The number of elements.</param>
   public bool IsInside(IrExpr index, long length) => this._indices.GetValueOrDefault(index) is { Min: var least, Max: var most } && least >= 0 && most < length;
 
-  /// <summary>The indices of the elements a function reads and writes.</summary>
-  private static IEnumerable<IrExpr> Indices(IrFunction function) => IrTree.Nodes(function.Body).Select(node => node switch {
+  /// <summary>Whether a length is known to be one an array may have.</summary>
+  /// <param name="length">The length of a new array.</param>
+  public bool IsLength(IrExpr length) => CppNamedNumbers.Of(length) is { } number ? number >= 0 && number <= int.MaxValue : this.IsInside(length, 1L << 31);
+
+  /// <summary>The indices of the elements a function reads and writes, and the lengths of the arrays it makes.</summary>
+  private static IEnumerable<IrExpr> Indices(IrFunction function, HashSet<string> filled) => IrTree.Nodes(function.Body).Select(node => node switch {
     IrArrayLoad load => load.Index,
     IrCollection { Op: IrCollectionOp.ListGet or IrCollectionOp.ListSet } element => element.Arguments[1],
+    IrNewArray made => made.Length,
+    IrBinary test => CppDecidedSizes.TestOf(test)?.Index,
+    IrCall { Function: var name } call when filled.Contains(name) => call.Arguments[0],
+    IrIntrinsic { Op: IrIntrinsicOp.StackAlloc, Arguments: [var length] } => length,
+    IrIntrinsic { Op: IrIntrinsicOp.StrSubstring } part => CppTextParts.CounterOf(part),
     _ => null
   }).Concat(CppTables.Statements(function.Body).OfType<IrStore>().Select(store => store.Index)).OfType<IrExpr>();
 

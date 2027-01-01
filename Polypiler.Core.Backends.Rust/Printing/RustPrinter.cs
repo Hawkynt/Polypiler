@@ -30,6 +30,13 @@ public static class RustPrinter {
   private const int AttributeWidth = 70;
   private const int Indent = 4;
 
+  /// <summary>
+  /// Whether a chain laid out since the flag was cleared has a line past the width: rustfmt's rewrite_chain ends with wrap_str,
+  /// which fails the whole chain then, and choose_rhs takes a let's value on the next line (#4191).
+  /// </summary>
+  [ThreadStatic]
+  private static bool _chainPastWidth;
+
   /// <summary>A file as rustfmt writes it, ending with one line break.</summary>
   /// <param name="file">The file.</param>
   /// <returns>The text.</returns>
@@ -271,7 +278,18 @@ public static class RustPrinter {
     if (RepeatOverflows(value, indent, column, 1))
       return head + "\n" + new string(' ', indent + Indent) + Expression(value, indent + Indent, indent + Indent, 1);
 
+    var outer = _chainPastWidth;
+    _chainPastWidth = false;
     var same = Expression(value, indent, column, 1);
+    // A chain on the head's line past the width fails rustfmt's rewrite there, and choose_rhs takes the value on the next
+    // line (#4191, asymmetric/hawk.js); where it fails there too, rustfmt leaves the statement as it stands.
+    if (_chainPastWidth && PastWidth(same, column, 1)) {
+      var lower = Expression(value, indent + Indent, indent + Indent, 1);
+      _chainPastWidth = outer;
+      return head + "\n" + new string(' ', indent + Indent) + lower;
+    }
+
+    _chainPastWidth = outer;
     // A first line that passes the width on the head's line leaves it for the next one where it fits there (rustfmt's
     // choose_rhs, whose first try then fails, #2897).
     if (column + same.Split('\n')[0].Length > MaxWidth && Expression(value, indent + Indent, indent + Indent, 1) is var below
@@ -288,6 +306,20 @@ public static class RustPrinter {
     }
 
     return head + " " + same;
+  }
+
+  /// <summary>Whether a text that starts at a column has a line past the width, what follows its last line counted (rustfmt's filtered_str_fits).</summary>
+  private static bool PastWidth(string text, int column, int trailing) {
+    var lines = text.Split('\n');
+    return column + lines[0].Length + (lines.Length == 1 ? trailing : 0) > MaxWidth || lines.Skip(1).Any(line => line.Length > MaxWidth)
+      || lines.Length > 1 && lines[^1].Length + trailing > MaxWidth;
+  }
+
+  /// <summary>A chain as rustfmt's wrap_str takes it: one with a line past the width is marked, as rustfmt fails it (#4191).</summary>
+  private static string Wrapped(string chain, int column, int trailing) {
+    if (PastWidth(chain, column, trailing))
+      _chainPastWidth = true;
+    return chain;
   }
 
   /// <summary>The width the value and the count of a repeat broken over lines have, of one whose bracket opens at a column.</summary>
@@ -579,7 +611,7 @@ public static class RustPrinter {
         // rustfmt's format_root lays out the root in the chain's shape, what follows the chain counted (#2897).
         var root = Expression(receiver, indent, column, trailing);
         if (!root.Contains('\n') && Overflowing(root, links, indent, column, trailing) is { } overflowing)
-          return overflowing;
+          return Wrapped(overflowing, column, trailing);
 
         var text = new StringBuilder(root);
         // After a root of several lines whose last line only closes brackets, or that is a call, an array, a block or the like,
@@ -600,13 +632,18 @@ public static class RustPrinter {
         for (var index = skip; index < links.Count; ++index)
           text.Append('\n').Append(' ', linkIndent).Append(BrokenLink(links[index], linkIndent, linkIndent, index == links.Count - 1 ? trailing : 0));
 
-        return text.ToString();
+        return Wrapped(text.ToString(), column, trailing);
       }
       case RsIndex index: {
         // rustfmt's rewrite_index: the index on the target's line where it fits, else on the next line one step in.
-        var target = Expression(index.Target, indent, column);
+        // rustfmt lays out the target in the shape of the whole, what follows it counted (#4191).
+        var target = Expression(index.Target, indent, column, trailing);
         if (!target.Contains('\n') && Flat(index.Index) is { } at) {
           if (column + target.Length + at.Length + 2 + trailing <= MaxWidth)
+            return $"{target}[{at}]";
+          // rustfmt writes a full range without measuring it: where the brackets still fit, `[..]` stays on the target's line,
+          // one or two columns past the width (#4191).
+          if (index.Index is RsRange { Start: null, End: null } && column + target.Length + 2 + trailing <= MaxWidth)
             return $"{target}[{at}]";
           if (indent + Indent + at.Length + 2 + trailing <= MaxWidth)
             return $"{target}\n{inner}[{at}]";

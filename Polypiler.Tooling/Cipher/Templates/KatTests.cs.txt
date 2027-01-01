@@ -91,6 +91,12 @@ public sealed class KatTests {
 
   private static void Set(object target, string name, JsonElement value) {
     var type = target.GetType();
+    // A setter of a BigInt that takes a Number too is a property and a method of a double (#4775).
+    if (value.GetProperty("t").GetString() == "number" && type.GetMethod($"set_{name}_number", Members) is { } number) {
+      number.Invoke(target, [Value(value, typeof(double))]);
+      return;
+    }
+
     if (type.GetProperty(name, Members) is { SetMethod: not null } property && property.GetIndexParameters().Length == 0) {
       property.SetValue(target, Value(value, property.PropertyType));
       return;
@@ -196,9 +202,13 @@ public sealed class KatTests {
       return number;
     if (target == typeof(float))
       return (float)number;
+    // A translation that takes no Number there, a BigInteger of a setter whose typeof test of a Number it dropped, is told by name, not by a cast that traps (#2850).
+    var integer = Nullable.GetUnderlyingType(target) ?? target;
+    if (!integer.IsPrimitive)
+      Assert.Fail(FormattableString.Invariant($"the number {number} is given where the translation takes {target.Name}, which no Number is"));
     if (number != Math.Floor(number))
-      Assert.Fail(FormattableString.Invariant($"the number {number} is given where the translation takes an integer {target.Name}"));
-    return Convert.ChangeType(number, target, CultureInfo.InvariantCulture);
+      Assert.Fail(FormattableString.Invariant($"the number {number} is given where the translation takes an integer {integer.Name}"));
+    return Convert.ChangeType(number, integer, CultureInfo.InvariantCulture);
   }
 
   /// <summary>Elements as an array or a list of the element type the target has.</summary>

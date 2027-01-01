@@ -193,7 +193,8 @@ public sealed class CSharpDispatchImportTests {
   /// <summary>A pattern variable used outside its if, and a pattern elsewhere than the condition of an if, are refused.</summary>
   [TestCase("public static int F(A a) { if (!(a is B b)) return 0; return b.V; }", "a pattern declaration outside the condition of an if")]
   [TestCase("public static int F(A a) { if (a is B b) { } else { return 0; } return b.V; }", "a pattern variable used outside the statement its if guards")]
-  [TestCase("public static int F(int x) { if (x is int y) return y; return 0; }", "a pattern declaration of a type other than a class or an interface")]
+  [TestCase("public static int F(int x) { if (x is int y) return y; return 0; }", "a pattern that names a value of the type i32, which is never missing")]
+  [TestCase("public static int F(int[] x) { if (x is object y) return 1; return 0; }", "a pattern declaration of a type other than a class or an interface")]
   [TestCase("public static int F(int x) { return x is A ? 1 : 0; }", "a type test or a cast of a value of the type i32")]
   public void Pattern_IsRefusedWhereItCannotStand(string method, string what)
     => Assert.That(Refusal("public class A { } public sealed class B : A { public int V; } public static class C { " + method + " }"), Is.EqualTo($"'{what}' is not supported yet"));

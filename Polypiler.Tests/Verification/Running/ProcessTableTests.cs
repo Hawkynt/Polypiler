@@ -24,6 +24,52 @@ public sealed class ProcessTableTests {
     Assert.That(entry, Is.EqualTo(new ProcessEntry(42, 7, 1, "dotnet", 777, 40960, TimeSpan.FromSeconds(2.5))));
   }
 
+  /// <summary>A stat line up to <c>startstack</c>, the field 28: rsslim, startcode and endcode stand before it.</summary>
+  private static string StatWithStack(int pid, string name, string stackStart, int parent = 1) => $"{Stat(pid, name, parent: parent)} 1 1 {stackStart}";
+
+  [TestCase("140725127056560", 140725127056560UL)]
+  [TestCase("18446744073709551615", ulong.MaxValue)]
+  [TestCase("0", 0UL)]
+  [TestCase("", 0UL)]
+  public void TheStartOfTheStack_IsReadWhereTheLineHasIt(string field, ulong expected)
+    => Assert.That(ProcFileSystemTable.ParseStat(StatWithStack(42, "dotnet", field), 4096)!.StackStart, Is.EqualTo(expected));
+
+  /// <summary>
+  /// #4766: a child started with vfork runs in the launcher's address space until execve has replaced it, and
+  /// shows the launcher's memory as its own. It is told by the start of its stack, and its memory is none.
+  /// </summary>
+  [TestCase("5000", "5000", 0, TestName = "A child still in the launcher's address space has no memory of its own")]
+  [TestCase("5000", "5001", 40960, TestName = "A child with an address space of its own has its memory")]
+  [TestCase("0", "0", 40960, TestName = "A hidden start of the stack says nothing")]
+  [TestCase("5000", "", 40960, TestName = "A missing start of the stack says nothing")]
+  [TestCase(null, "5000", 40960, TestName = "Without the launcher's own entry every process has its memory")]
+  public void AChildInTheLaunchersAddressSpace_HasNoMemoryOfItsOwn(string? launcher, string child, long expected) {
+    var root = Proc((10, StatWithStack(10, "dotnet", launcher ?? "5000"), ["11 "]), (11, StatWithStack(11, "dotnet", child, 10), [""]));
+    try {
+      Directory.CreateDirectory(Path.Combine(root, "self"));
+      if (launcher != null)
+        File.WriteAllText(Path.Combine(root, "self", "stat"), StatWithStack(10, "dotnet", launcher));
+      var table = new ProcFileSystemTable(root);
+      Assert.Multiple(() => {
+        foreach (var entries in new[] { table.Snapshot(), table.SnapshotTree([10]) })
+          Assert.That(entries.OrderBy(entry => entry.Pid).Select(entry => (entry.Pid, entry.ResidentBytes)), Is.EqualTo(new[] { (10, 40960L), (11, expected) }));
+      });
+    } finally {
+      Directory.Delete(root, true);
+    }
+  }
+
+  [Test]
+  public void ALaunchersEntryThatIsNoStatLine_SaysNothing() {
+    var root = Proc((11, StatWithStack(11, "dotnet", "5000"), [""]));
+    try {
+      File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(root, "self")).FullName, "stat"), "broken");
+      Assert.That(new ProcFileSystemTable(root).Snapshot().Single().ResidentBytes, Is.EqualTo(40960));
+    } finally {
+      Directory.Delete(root, true);
+    }
+  }
+
   [Test]
   public void TheSameProcess_HasTheSameIdAndStartTime() {
     var entry = new ProcessEntry(42, 1, 1, "dotnet", 777, 0, TimeSpan.Zero);

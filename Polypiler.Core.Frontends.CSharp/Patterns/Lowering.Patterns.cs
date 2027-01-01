@@ -50,7 +50,7 @@ internal sealed partial class Lowering {
 
   /// <summary><c>x is p</c> with a pattern on a scalar.</summary>
   private IrExpr IsPattern(IsPatternExpressionSyntax test)
-    => this.Test(test.Pattern, this.PatternOperand(test.Expression, null, Tests(test.Pattern), []));
+    => this.IsPropertyPattern(test.Pattern) ? this.PropertyTest(test.Pattern, this.Read(test.Expression)) : this.Test(test.Pattern, this.PatternOperand(test.Expression, null, Tests(test.Pattern), []));
 
   /// <summary><c>x is C</c> with the name of a constant, which the parser reads as that of a type.</summary>
   private IrExpr IsConstant(BinaryExpressionSyntax test)

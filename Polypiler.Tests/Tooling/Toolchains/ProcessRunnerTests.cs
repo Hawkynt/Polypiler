@@ -118,6 +118,17 @@ public sealed class ProcessRunnerTests {
     Assert.That(ProcessRunner.Used(ended), Is.Null.Or.GreaterThanOrEqualTo(TimeSpan.Zero));
   }
 
+  /// <summary>#4224, error path: a reading the system refuses is none where the process has ended, and stays an error where it still runs.</summary>
+  [Test]
+  public void AReadingTheSystemRefuses_IsNoneOnlyForAnEndedProcess() {
+    Assert.That(ProcessRunner.Reading(() => throw new Win32Exception(3), () => true), Is.Null);
+    Assert.That(() => ProcessRunner.Reading(() => throw new Win32Exception(1), () => false), Throws.InstanceOf<Win32Exception>());
+    Assert.That(ProcessRunner.Reading(() => throw new InvalidOperationException(), () => false), Is.Null);
+    Assert.That(ProcessRunner.Reading(() => TimeSpan.FromSeconds(2), () => false), Is.EqualTo(TimeSpan.FromSeconds(2)));
+    Assert.That(() => ProcessRunner.Reading(null!, () => true), Throws.ArgumentNullException);
+    Assert.That(() => ProcessRunner.Reading(() => TimeSpan.Zero, null!), Throws.ArgumentNullException);
+  }
+
   /// <summary>A runner that does not read the processor time - a stand-in of the tests - runs to the wall ceiling alone.</summary>
   [Test]
   public void ARunnerWithoutABudget_RunsToTheWallCeiling() {

@@ -301,11 +301,12 @@ public sealed class IrClassType : IrTypeDeclaration {
 
   /// <summary>
   /// The global that holds the one instance of the class, as a Kotlin <c>object</c> has one (#2598);
-  /// <see langword="null"/> for a class whose objects any caller makes. The module's initializer makes the
-  /// instance, with the constructor that takes nothing, before it computes anything else, and nothing else
-  /// makes an object of the class or writes the global, so every read of it is the instance. A target may
-  /// write the global as a read-only static member of the class, made where it is first read, and the
-  /// constructor as one only the class can call.
+  /// <see langword="null"/> for a class whose objects any caller makes. The module's initializer
+  /// begins with the statement that makes the instance, with the constructor that takes nothing, and nothing
+  /// else makes an object of the class or writes the global, so every read of it is the instance. The
+  /// statement runs where the global is first read, not when the module is loaded (<see cref="IrInstances"/>,
+  /// #3967). A target may write the global as a read-only static member of the class, made where it is first
+  /// read, and the constructor as one only the class can call.
   /// </summary>
   public IrGlobal? Instance { get; private set; }
 
