@@ -14,6 +14,9 @@ public static partial class PerlEmitter {
     private string DefaultValue(IrType type) {
       if (type.IsOptional || type.IsNullable)
         return "undef";
+      // A union holds its first member's zero (#3337); the elements of a new array share the one pair.
+      if (IrUnions.Fresh(type) is { } fresh)
+        return this.EmitExpr(fresh);
       if (type.Representation == IrType.Bool)
         return "0";
       if (type.IsFloat)
@@ -29,8 +32,7 @@ public static partial class PerlEmitter {
         return "[]";
       if (type.Kind is IrTypeKind.Map or IrTypeKind.Set)
         return "{}";
-      // A union holds its first member's zero (#3337); the elements of a new array share the one pair.
-      return IrUnions.Fresh(type) is { } fresh ? this.EmitExpr(fresh) : "undef";
+      return "undef";
     }
 
     private string CopyIfStruct(IrType type, string expr)

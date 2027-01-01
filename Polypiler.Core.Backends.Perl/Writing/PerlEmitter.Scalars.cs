@@ -15,9 +15,6 @@ public static partial class PerlEmitter {
       if (!this.CheckType(expression.Type, this._currentFunction?.Name ?? this._module.Name, false))
         return "0";
 
-      if (this.UnionExpression(expression) is { } union)
-        return union;
-
       return expression switch {
         IrConst constant => FormatScalarConstant(constant.Type, constant.Value),
         IrBigConst big => BigConstant(big),
@@ -26,6 +23,7 @@ public static partial class PerlEmitter {
         IrLocalRef localRef => this.LocalName(localRef.Local),
         IrGlobalRef globalRef => this.ReadGlobal(globalRef),
         IrUnary unary => this.EmitUnary(unary),
+        IrBinary { Left.Type.UnionType: { } union } compared => this.UnionEquals(compared, union),
         IrBinary binary => this.EmitBinary(binary),
         IrConvert convert => this.EmitConvert(convert),
         IrConditional cond => $"({this.EmitExpr(cond.Condition)} ? {this.EmitExpr(cond.WhenTrue)} : {this.EmitExpr(cond.WhenFalse)})",
@@ -69,7 +67,7 @@ public static partial class PerlEmitter {
         IrVariantValue { IsTested: true } payload => $"{this.EmitExpr(payload.Value)}->[1]",
         IrVariantValue payload => this.EmitUntestedPayload(payload),
         IrHost host => this.EmitHost(host),
-        _ => this.UnsupportedOp(expression.GetType().Name)
+        _ => this.UnionExpression(expression) ?? this.UnsupportedOp(expression.GetType().Name)
       };
     }
 

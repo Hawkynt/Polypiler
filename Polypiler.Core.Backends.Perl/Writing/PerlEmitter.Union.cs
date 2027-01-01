@@ -20,7 +20,6 @@ public static partial class PerlEmitter {
       IrUnionTagOf tag => $"{this.EmitExpr(tag.Value)}->[0]",
       IrUnionValue { IsTested: true } payload => $"{this.EmitExpr(payload.Value)}->[1]",
       IrUnionValue payload => $"{this.HelperCall(PerlHelpers.Union)}({this.EmitExpr(payload.Value)}, {payload.Member.ToString(CultureInfo.InvariantCulture)})",
-      IrBinary { Left.Type.UnionType: { } union } binary => this.UnionEquals(binary, union),
       _ => null
     };
 
