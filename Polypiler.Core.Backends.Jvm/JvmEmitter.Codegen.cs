@@ -27,6 +27,9 @@ public static partial class JvmEmitter {
 
     /// <summary>The classes whose constructors a derived class's constructor runs none of (<see cref="IrConstructor.SkipsBase"/>).</summary>
     private readonly HashSet<IrClassType> _skippedBases = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>For each class the base methods that code of the class calls from a class of its own, an iterator or a lambda.</summary>
+    private readonly Dictionary<IrClassType, List<IrMethod>> _baseCalls = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<IrModuleConst, string> _constFieldNames = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>The static final <c>VarHandle</c> field of each array descriptor a volatile view accesses (#2049).</summary>
@@ -253,27 +256,7 @@ public static partial class JvmEmitter {
       var methodName = JvmTypeMapper.SanitizeIdentifier(function.Name);
       var descriptor = this._names.MethodDescriptor(function);
 
-      if (IrSequences.IsIterator(function)) {
-        var iterClass = this.EmitIteratorClass(function);
-        var ctx = new MethodContext(this, this._pool, function.Parameters, function.ReturnType);
-        ctx.Code.EmitNew(iterClass);
-        ctx.Code.EmitDup();
-        foreach (var param in function.Parameters) {
-          var vtype = ctx.VTypeOf(param.Type);
-          ctx.Code.EmitLoad(ctx.SlotOf(param), vtype);
-          if (param.Type.IsStruct)
-            this.EmitStructCopyCall(ctx.Code, param.Type.StructType!);
-        }
-
-        var ctorDesc = this._names.MethodDescriptor([.. function.Parameters.Select(p => p.Type)], IrType.Void);
-        ctx.Code.EmitInvoke(JvmOpcode.Invokespecial, iterClass, "<init>", ctorDesc, function.Parameters.Count);
-        ctx.Code.EmitReturn(JvmOpcode.Areturn);
-        writer.AddMethod(new JvmMethodDef(flags, methodName, descriptor, ctx.Code.Build()));
-        return;
-      }
-
-      var bodyCtx = this.EmitExecutableBody(this._pool, function.Parameters, function.Locals, function.ReturnType, function.Body, receiver: null, isConstructor: false);
-      writer.AddMethod(new JvmMethodDef(flags, methodName, descriptor, bodyCtx.Code.Build()));
+      writer.AddMethod(new JvmMethodDef(flags, methodName, descriptor, this.EmitBody(this._pool, function, receiver: null).Code.Build()));
     }
 
     private MethodContext EmitExecutableBody(
@@ -288,8 +271,8 @@ public static partial class JvmEmitter {
       var ctx = new MethodContext(this, pool, parameters, returnType, receiver, isConstructor, closureCaptures);
       ctx.PrepareBodyStorage(parameters, locals, body);
       // The verifier and reflection load the classes of the signature, those of values the body never touches too (#3104).
-      foreach (var view in parameters.Select(parameter => parameter.Type).Append(returnType).Where(type => type.IsView || type.IsMemory))
-        this.EnsureSpanClass(view.Element!);
+      foreach (var type in parameters.Select(parameter => parameter.Type).Append(returnType))
+        this.EnsureViewClass(type);
 
       if (returnType.IsAsync) {
         ctx.EmitAsyncBody(body);
@@ -377,7 +360,6 @@ public static partial class JvmEmitter {
       private readonly ConstantPool _pool;
       private readonly IrType _returnType;
       private readonly string? _receiverInternalName;
-      private ushort? _yieldListSlot;
       private readonly Dictionary<IrLocal, ushort> _slots = new(ReferenceEqualityComparer.Instance);
       private JvmValueBounds _bounds = new();
       private readonly Dictionary<IrLocal, VType> _localVTypes = new(ReferenceEqualityComparer.Instance);
@@ -386,7 +368,7 @@ public static partial class JvmEmitter {
       private readonly Dictionary<IrLocal, (string FieldName, string CellClass)> _closureCaptures = new(ReferenceEqualityComparer.Instance);
       private readonly Dictionary<IrLocal, (ushort ArraySlot, VType ArrayVType)> _addressedLocals = new(ReferenceEqualityComparer.Instance);
       private readonly Stack<(JvmLabel BreakLabel, JvmLabel? ContinueLabel, int FinallyDepth)> _controls = new();
-      private readonly List<IrBlock> _finallyBlocks = [];
+      private readonly List<TryScope> _tries = [];
       private readonly Stack<ushort> _catchExSlots = new();
 
       public JvmCodeBuilder Code { get; }
@@ -463,6 +445,9 @@ public static partial class JvmEmitter {
 
         // A captured or addressed local has no slot: other code writes it too.
         this._bounds = new(body, this._slots.ContainsKey);
+        // What a closure captures, others write between its statements.
+        if (this._closureCaptures.Count == 0)
+          this._dividends = new(parameters, locals, body);
 
         // Normalize u8 parameters, copy mutable struct parameters, and box captured/addressed parameters.
         foreach (var param in parameters) {
@@ -723,35 +708,34 @@ public static partial class JvmEmitter {
 
       private void EmitDeclare(IrDeclare decl) {
         var local = decl.Local;
+        this.EmitPlace(local);
+        if (decl.Initializer is { } initializer)
+          this.EmitStoreLocalValue(local, () => this.EmitExpr(initializer));
+        else if (local.Type.IsStruct && local.Type.StructType!.HasDefault && !this._addressedLocals.ContainsKey(local))
+          this.EmitStoreLocalValue(local, () => this.EmitStructDefault(local.Type.StructType!));
+      }
+
+      /// <summary>
+      /// Makes the place of a local that code of its own shares: the cell of a captured one, the array of an addressed one. Each
+      /// pass of a loop and each entry of a catch clause has a new one (#4405). Any other local has its slot.
+      /// </summary>
+      private void EmitPlace(IrLocal local) {
         if (this._capturedCells.TryGetValue(local, out var cell)) {
-          var cellVType = VType.Object(this.Pool.AddClass(cell.CellClass));
           this.Code.EmitNew(cell.CellClass);
           this.Code.EmitDup();
           this.Code.EmitInvoke(JvmOpcode.Invokespecial, cell.CellClass, "<init>", "()V", 0);
-          this.Code.EmitStore(cell.CellSlot, cellVType);
-          if (decl.Initializer is { } init)
-            this.EmitStoreLocalValue(local, () => this.EmitExpr(init));
-          else if (local.Type.IsStruct && local.Type.StructType!.HasDefault)
-            this.EmitStoreLocalValue(local, () => this.EmitStructDefault(local.Type.StructType!));
-          return;
-        }
-
-        if (this._addressedLocals.TryGetValue(local, out var addr)) {
+          this.Code.EmitStore(cell.CellSlot, VType.Object(this.Pool.AddClass(cell.CellClass)));
+        } else if (this._addressedLocals.TryGetValue(local, out var place)) {
           this.Code.EmitConstInt(1);
           this._owner.EmitArrayAlloc(this.Code, local.Type, this.Names.Descriptor(IrType.Array(local.Type)));
-          this.Code.EmitStore(addr.ArraySlot, addr.ArrayVType);
-          if (decl.Initializer is { } init)
-            this.EmitStoreLocalValue(local, () => this.EmitExpr(init));
-          return;
+          this.Code.EmitStore(place.ArraySlot, place.ArrayVType);
         }
+      }
 
-        if (decl.Initializer is { } initializer) {
-          this.EmitExpr(initializer);
-          this.Code.EmitStore(this._slots[local], this._localVTypes[local]);
-        } else if (local.Type.IsStruct && local.Type.StructType!.HasDefault) {
-          this.EmitStructDefault(local.Type.StructType!);
-          this.Code.EmitStore(this._slots[local], this._localVTypes[local]);
-        }
+      /// <summary>Gives the local of a pass of a loop or of a catch clause its first value.</summary>
+      public void EmitBegin(IrLocal local, Action emitValue) {
+        this.EmitPlace(local);
+        this.EmitStoreLocalValue(local, emitValue);
       }
 
       private void EmitIf(IrIf conditional) {
@@ -783,7 +767,7 @@ public static partial class JvmEmitter {
         var breakLabel = this.Code.DefineLabel();
         this.Code.MarkLabel(condLabel);
         this.EmitJump(loop.Condition, false, breakLabel);
-        this._controls.Push((breakLabel, condLabel, this._finallyBlocks.Count));
+        this._controls.Push((breakLabel, condLabel, this._tries.Count));
         this.EmitStmt(loop.Body);
         this._controls.Pop();
         this.Code.EmitGoto(condLabel);
@@ -795,7 +779,7 @@ public static partial class JvmEmitter {
         var condLabel = this.Code.DefineLabel();
         var breakLabel = this.Code.DefineLabel();
         this.Code.MarkLabel(bodyLabel);
-        this._controls.Push((breakLabel, condLabel, this._finallyBlocks.Count));
+        this._controls.Push((breakLabel, condLabel, this._tries.Count));
         this.EmitStmt(loop.Body);
         this._controls.Pop();
         this.Code.MarkLabel(condLabel);
@@ -813,7 +797,7 @@ public static partial class JvmEmitter {
         this.EmitClonePerIterationCells(loop.PerIteration);
         this.Code.MarkLabel(condLabel);
         this.EmitJump(loop.Condition, false, breakLabel);
-        this._controls.Push((breakLabel, stepLabel, this._finallyBlocks.Count));
+        this._controls.Push((breakLabel, stepLabel, this._tries.Count));
         this.EmitStmt(loop.Body);
         this._controls.Pop();
         this.Code.MarkLabel(stepLabel);
@@ -893,7 +877,7 @@ public static partial class JvmEmitter {
           }
         }
 
-        this._controls.Push((breakLabel, null, this._finallyBlocks.Count));
+        this._controls.Push((breakLabel, null, this._tries.Count));
         for (var i = 0; i < choice.Sections.Count; ++i) {
           this.Code.MarkLabel(sectionLabels[i]);
           this.EmitStmt(choice.Sections[i].Body);
@@ -917,6 +901,11 @@ public static partial class JvmEmitter {
       }
 
       private void EmitReturn(IrReturn ret) {
+        if (ret.Value is null && this._returnType.IsLazySequence) {
+          this.EmitYieldBreak();
+          return;
+        }
+
         if (this._returnType.IsAsync) {
           var elem = this._returnType.Element!;
           if (elem.Representation == IrType.Void) {
@@ -925,7 +914,7 @@ public static partial class JvmEmitter {
           } else {
             this.EmitExpr(ret.Value!);
             this.EmitBox(elem);
-            if (this._finallyBlocks.Count > 0) {
+            if (this.HasPending(0)) {
               var objType = VType.Object(this.Pool.AddClass("java/lang/Object"));
               var tmpSlot = this.Code.AllocateLocal(objType);
               this.Code.EmitStore(tmpSlot, objType);
@@ -943,7 +932,7 @@ public static partial class JvmEmitter {
 
         if (ret.Value is { } value) {
           this.EmitExpr(value);
-          if (this._finallyBlocks.Count > 0) {
+          if (this.HasPending(0)) {
             var retVType = this.VTypeOf(this._returnType);
             var tmpSlot = this.Code.AllocateLocal(retVType);
             this.Code.EmitStore(tmpSlot, retVType);
@@ -958,37 +947,76 @@ public static partial class JvmEmitter {
         }
       }
 
+      /// <summary>
+      /// A try whose body or handler is being written, with what has to run when control leaves it, and the places of it where
+      /// that is written for a jump out of it: what throws there is outside of the try (#4398).
+      /// </summary>
+      private sealed class TryScope(Action? leave) {
+
+        /// <summary>Writes what runs when control leaves the try; <see langword="null"/> for a try with handlers only.</summary>
+        public Action? Leave { get; } = leave;
+
+        /// <summary>The places inside the try its handlers do not cover, in the order of the code.</summary>
+        public List<(JvmLabel Start, JvmLabel End)> Left { get; } = [];
+
+      }
+
+      /// <summary>Whether something has to run when control leaves the tries behind a depth.</summary>
+      private bool HasPending(int targetDepth) => this._tries.Skip(targetDepth).Any(scope => scope.Leave is not null);
+
       private void EmitEnclosingFinallies(int targetDepth) {
-        if (this._finallyBlocks.Count <= targetDepth)
+        if (!this.HasPending(targetDepth))
           return;
 
-        var saved = new List<IrBlock>();
-        while (this._finallyBlocks.Count > targetDepth) {
-          var block = this._finallyBlocks[^1];
-          this._finallyBlocks.RemoveAt(this._finallyBlocks.Count - 1);
-          saved.Add(block);
-          this.EmitStmt(block);
+        var left = new List<(TryScope Scope, JvmLabel Start)>();
+        while (this._tries.Count > targetDepth) {
+          var scope = this._tries[^1];
+          this._tries.RemoveAt(this._tries.Count - 1);
+          var start = this.Code.DefineLabel();
+          this.Code.MarkLabel(start);
+          left.Add((scope, start));
+          scope.Leave?.Invoke();
         }
 
-        for (var i = saved.Count - 1; i >= 0; --i)
-          this._finallyBlocks.Add(saved[i]);
+        var end = this.Code.DefineLabel();
+        this.Code.MarkLabel(end);
+        foreach (var (scope, start) in Enumerable.Reverse(left)) {
+          scope.Left.Add((start, end));
+          this._tries.Add(scope);
+        }
+      }
+
+      /// <summary>The scope of a try with a finally block or without one, entered.</summary>
+      private TryScope EnterTry(IrBlock? final) {
+        var scope = new TryScope(final is null ? null : () => this.EmitStmt(final));
+        this._tries.Add(scope);
+        return scope;
+      }
+
+      private void LeaveTry() => this._tries.RemoveAt(this._tries.Count - 1);
+
+      /// <summary>Covers a try with a handler, but for the places where control has left it.</summary>
+      private void AddHandler(TryScope scope, JvmLabel start, JvmLabel end, JvmLabel handler, ushort catchType) {
+        foreach (var (leftAt, backAt) in scope.Left) {
+          this.Code.AddExceptionRange(start, leftAt, handler, catchType);
+          start = backAt;
+        }
+
+        this.Code.AddExceptionRange(start, end, handler, catchType);
       }
 
       private void EmitTry(IrTry attempt) {
         var tryStart = this.Code.DefineLabel();
         var tryEnd = this.Code.DefineLabel();
         var afterAll = this.Code.DefineLabel();
-        var catchRanges = new List<(JvmLabel Start, JvmLabel End)>();
+        var catchRanges = new List<(TryScope Scope, JvmLabel Start, JvmLabel End)>();
 
-        if (attempt.Finally is { } fin)
-          this._finallyBlocks.Add(fin);
-
+        var scope = this.EnterTry(attempt.Finally);
         this.Code.MarkLabel(tryStart);
         this.EmitStmt(attempt.Body);
         this.Code.MarkLabel(tryEnd);
 
-        if (attempt.Finally is not null)
-          this._finallyBlocks.RemoveAt(this._finallyBlocks.Count - 1);
+        this.LeaveTry();
 
         if (this.Code.IsReachable) {
           if (attempt.Finally is { } normalFin)
@@ -1000,7 +1028,7 @@ public static partial class JvmEmitter {
         if (hasFilters && attempt.Catches.Count > 0) {
           // Unified Throwable dispatcher so a false `when` filter falls through to subsequent catch clauses.
           var dispatchLabel = this.Code.DefineLabel();
-          this.Code.AddExceptionRange(tryStart, tryEnd, dispatchLabel, 0);
+          this.AddHandler(scope, tryStart, tryEnd, dispatchLabel, 0);
           this.Code.MarkHandler(dispatchLabel, 0);
           var throwableType = VType.Object(this.Pool.AddClass("java/lang/Throwable"));
           var rawExSlot = this.Code.AllocateLocal(throwableType);
@@ -1015,18 +1043,12 @@ public static partial class JvmEmitter {
 
             var catchCpIdx = this.Pool.AddClass(catchInternal);
             var exVType = VType.Object(catchCpIdx);
-            ushort exSlot;
             this.Code.EmitLoad(rawExSlot, throwableType);
             this.Code.EmitCheckCast(catchInternal);
-            if (clause.Local is { } exLocal) {
-              exSlot = this.Code.AllocateLocal(exVType);
-              this.Code.EmitDup();
-              this.Code.EmitStore(exSlot, exVType);
-              this.EmitStoreLocalValue(exLocal, () => { });
-            } else {
-              exSlot = this.Code.AllocateLocal(exVType);
-              this.Code.EmitStore(exSlot, exVType);
-            }
+            var exSlot = this.Code.AllocateLocal(exVType);
+            this.Code.EmitStore(exSlot, exVType);
+            if (clause.Local is { } exLocal)
+              this.EmitBegin(exLocal, () => this.Code.EmitLoad(exSlot, exVType));
 
             if (clause.Filter is { } filter)
               this.EmitJump(filter, false, nextClause);
@@ -1046,20 +1068,14 @@ public static partial class JvmEmitter {
             var handlerLabel = this.Code.DefineLabel();
             var catchInternal = this.Names.DeclarationInternalName(clause.Class);
             var catchCpIdx = this.Pool.AddClass(catchInternal);
-            this.Code.AddExceptionRange(tryStart, tryEnd, handlerLabel, catchCpIdx);
+            this.AddHandler(scope, tryStart, tryEnd, handlerLabel, catchCpIdx);
             this.Code.MarkHandler(handlerLabel, catchCpIdx);
 
             var exVType = VType.Object(catchCpIdx);
-            ushort exSlot;
-            if (clause.Local is { } exLocal) {
-              exSlot = this.Code.AllocateLocal(exVType);
-              this.Code.EmitDup();
-              this.Code.EmitStore(exSlot, exVType);
-              this.EmitStoreLocalValue(exLocal, () => { });
-            } else {
-              exSlot = this.Code.AllocateLocal(exVType);
-              this.Code.EmitStore(exSlot, exVType);
-            }
+            var exSlot = this.Code.AllocateLocal(exVType);
+            this.Code.EmitStore(exSlot, exVType);
+            if (clause.Local is { } exLocal)
+              this.EmitBegin(exLocal, () => this.Code.EmitLoad(exSlot, exVType));
 
             this.EmitCatchBody(attempt.Finally, clause.Body, exSlot, afterAll, catchRanges);
           }
@@ -1068,9 +1084,9 @@ public static partial class JvmEmitter {
         if (attempt.Finally is { } exceptionalFin) {
           var finallyHandler = this.Code.DefineLabel();
           if (!hasFilters || attempt.Catches.Count == 0)
-            this.Code.AddExceptionRange(tryStart, tryEnd, finallyHandler, 0);
-          foreach (var (cbStart, cbEnd) in catchRanges)
-            this.Code.AddExceptionRange(cbStart, cbEnd, finallyHandler, 0);
+            this.AddHandler(scope, tryStart, tryEnd, finallyHandler, 0);
+          foreach (var (handled, start, end) in catchRanges)
+            this.AddHandler(handled, start, end, finallyHandler, 0);
 
           if (catchRanges.Count > 0 || !hasFilters || attempt.Catches.Count == 0) {
             this.Code.MarkHandler(finallyHandler, 0);
@@ -1088,17 +1104,17 @@ public static partial class JvmEmitter {
         this.Code.MarkLabel(afterAll);
       }
 
-      private void EmitCatchBody(IrBlock? finallyBlock, IrBlock body, ushort exSlot, JvmLabel afterAll, List<(JvmLabel Start, JvmLabel End)> catchRanges) {
+      private void EmitCatchBody(IrBlock? finallyBlock, IrBlock body, ushort exSlot, JvmLabel afterAll, List<(TryScope Scope, JvmLabel Start, JvmLabel End)> catchRanges) {
         this._catchExSlots.Push(exSlot);
         if (finallyBlock is { } catchFin) {
           var catchBodyStart = this.Code.DefineLabel();
           var catchBodyEnd = this.Code.DefineLabel();
-          this._finallyBlocks.Add(catchFin);
+          var scope = this.EnterTry(catchFin);
           this.Code.MarkLabel(catchBodyStart);
           this.EmitStmt(body);
           this.Code.MarkLabel(catchBodyEnd);
-          this._finallyBlocks.RemoveAt(this._finallyBlocks.Count - 1);
-          catchRanges.Add((catchBodyStart, catchBodyEnd));
+          this.LeaveTry();
+          catchRanges.Add((scope, catchBodyStart, catchBodyEnd));
           if (this.Code.IsReachable) {
             this.EmitStmt(catchFin);
             this.Code.EmitGoto(afterAll);
@@ -1356,6 +1372,11 @@ public static partial class JvmEmitter {
           this.Code.EmitDup();
           this._owner.EmitBigConstant(this.Code, BigInteger.Zero);
           this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/util/Arrays", "fill", "([Ljava/lang/Object;Ljava/lang/Object;)V", 2);
+        } else if (IrUnions.Fresh(elem) is { } fresh) {
+          // A new element of a union is its first member's zero (#3015); a value is never changed in place, so the elements share it.
+          this.Code.EmitDup();
+          this.EmitExpr(fresh);
+          this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/util/Arrays", "fill", "([Ljava/lang/Object;Ljava/lang/Object;)V", 2);
         } else if (elem.StructType is { HasDefault: true } st) {
           var arrVType = this.VTypeOf(create.Type);
           var arrSlot = this.Code.AllocateLocal(arrVType);
@@ -1469,8 +1490,8 @@ public static partial class JvmEmitter {
       }
 
       private void EmitUnbox(IrType underlying) {
-        // Like EmitBox: an arbitrary-precision integer is in no box (#2850).
-        if (underlying.IsBigInt)
+        // Like EmitBox: an arbitrary-precision integer (#2850) and a view (#4110) are in no box.
+        if (!JvmTypeMapper.IsJvmPrimitive(underlying))
           return;
 
         var (boxClass, unboxMethod) = JvmTypeMapper.BoxInfo(underlying);
@@ -1629,7 +1650,8 @@ public static partial class JvmEmitter {
             break;
           case IrBinaryOp.Divide:
           case IrBinaryOp.Remainder:
-            this.EmitDivRem(binary.Op, type, binary.Left, binary.Right);
+            if (!this.EmitSmallRemainder(binary, type))
+              this.EmitDivRem(binary.Op, type, binary.Left, binary.Right);
             break;
           case IrBinaryOp.And:
             this.EmitExpr(binary.Left);
@@ -1774,6 +1796,9 @@ public static partial class JvmEmitter {
       }
 
       private void EmitDivRem(IrBinaryOp op, IrType type, IrExpr left, IrExpr right) {
+        if (!type.IsFloat && !this.NeedsNoDivisionCheck(type, left, right) && this.EmitUnsignedByConstant(op == IrBinaryOp.Divide, type, left, right))
+          return;
+
         this.EmitExpr(left);
         if (type.IsFloat)
           this.EmitExpr(right);

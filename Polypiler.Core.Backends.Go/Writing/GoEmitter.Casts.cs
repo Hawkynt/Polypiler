@@ -28,6 +28,9 @@ public static partial class GoEmitter {
         return null;
 
       var isAny = source.IsAssignableTo(type);
+      if (IsRoot(source))
+        return IsRoot(type) ? null : this.CastOfAny(expression, value, to);
+
       if (!(this.IsWritten(from) || IsError(source)) || !(this.IsWritten(to) || (IsError(type) && isAny)))
         return null;
 
@@ -37,6 +40,13 @@ public static partial class GoEmitter {
       if (IsError(source))
         from = IrExceptionClass.Exception;
 
+      return this.Narrowed(expression, value, from, to);
+    }
+
+    /// <summary>A type test or a cast of a reference to an object of any class (#4392), which holds the pointer to its own class; <see langword="null"/> where the package has no such class.</summary>
+    private GoExpr? CastOfAny(IrExpr expression, IrExpr value, IrTypeDeclaration to) => this.IsWritten(to) ? this.Narrowed(expression, value, IrVariants.RootObject, to) : null;
+
+    private GoExpr Narrowed(IrExpr expression, IrExpr value, IrTypeDeclaration from, IrTypeDeclaration to) {
       var written = this.Expression(value);
       return expression switch {
         IrTypeTest => IsSome(this.Downcast(from, to, written)),
@@ -48,7 +58,7 @@ public static partial class GoEmitter {
     private bool IsWritten(IrTypeDeclaration type) => (type is IrInterfaceType || IsClass(type)) && this._types.ContainsKey(type);
 
     /// <summary>What a type is called in the name of a helper: every exception of the library is an error.</summary>
-    private string CastName(IrTypeDeclaration type) => IsError(ReferenceTo(type)) ? "Error" : this._types[type];
+    private string CastName(IrTypeDeclaration type) => IsRoot(ReferenceTo(type)) ? "Any" : IsError(ReferenceTo(type)) ? "Error" : this._types[type];
 
     private static GoBinary IsSome(GoExpr reference) => new(reference, "!=", Name("nil")) { Type = IrType.Bool };
 
@@ -59,14 +69,15 @@ public static partial class GoEmitter {
     /// class, the object itself otherwise. Go's own assertion to an interface would ask for the methods alone.
     /// </summary>
     private GoCall Downcast(IrTypeDeclaration from, IrTypeDeclaration to, GoExpr reference) => this.ReferenceHelper($"ply{this.CastName(from)}As{this._types[to]}", from, to, o => {
-      var cases = this._classes.Where(type => !type.IsAbstract && IrType.Object(type).IsAssignableTo(ReferenceTo(to)) && IrType.Object(type).IsAssignableTo(ReferenceTo(from))).ToList();
+      var isAny = IsRoot(ReferenceTo(from));
+      var cases = (isAny ? this.ObjectClasses() : this._classes).Where(type => !type.IsAbstract && IrType.Object(type).IsAssignableTo(ReferenceTo(to)) && (isAny || IrType.Object(type).IsAssignableTo(ReferenceTo(from)))).ToList();
       if (cases.Count == 0)
         return [new GoReturn([Name("nil")])];
 
-      // An error and an interface know the class of their object and have a case for nil in no list.
+      // An error, an interface and an any know the class of their object and have a case for nil in no list.
       var found = Name("d");
-      var knows = from is IrInterfaceType || IsError(ReferenceTo(from));
-      if (from is IrInterfaceType && cases is [var only] && ReferenceEquals(only, to))
+      var knows = isAny || from is IrInterfaceType || IsError(ReferenceTo(from));
+      if ((isAny || from is IrInterfaceType) && cases is [var only] && ReferenceEquals(only, to))
         return [new GoAssign([found, Name("_")], ":=", [new GoTypeAssert(o, new GoStar(Name(this._types[to])))]), new GoReturn([found])];
 
       GoStar Pointer(IrClassType type) => new(Name(this._types[type]));

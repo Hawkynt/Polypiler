@@ -492,7 +492,8 @@ public static partial class PerlEmitter {
       this._tempCounter = 0;
       this._labelCounter = 0;
 
-      var taken = new HashSet<string>(StringComparer.Ordinal);
+      // A 'my' of the name of an exported value would hide it from the function (#3783).
+      var taken = new HashSet<string>(this._exportedNames, StringComparer.Ordinal);
       foreach (var parameter in function.Parameters) {
         var name = PerlNaming.Free(PerlNaming.Local(parameter.Name), taken.Contains);
         taken.Add(name);

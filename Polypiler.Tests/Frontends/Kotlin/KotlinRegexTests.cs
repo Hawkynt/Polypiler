@@ -101,8 +101,8 @@ public sealed class KotlinRegexTests {
   }
 
   // A pattern known only when the program runs, an option outside the subset; the constructs of
-  // Java's the translation leaves out or Java refuses; replacements with group references, a lambda
-  // or a variable; members outside the subset.
+  // Java's the translation leaves out or Java refuses; replacements with group references or a
+  // variable; members outside the subset. A lambda's replacement is #3761's.
   [TestCase("fun f(s: String) = Regex(s).matches(s)", "PLY1620")]
   [TestCase("fun f(s: String) = Regex(\"a\", RegexOption.MULTILINE).matches(s)", "PLY1620")]
   [TestCase("fun f(s: String) = s.toRegex().matches(s)", "PLY1620")]
@@ -143,7 +143,6 @@ public sealed class KotlinRegexTests {
   [TestCase("fun f(s: String) = s.replace(Regex(\"(a)\"), \"$1\")", "PLY1620")]
   [TestCase("fun f(s: String) = s.replace(Regex(\"a\"), \"\\\\\")", "PLY1620")]
   [TestCase("fun f(s: String, t: String) = s.replace(Regex(\"a\"), t)", "PLY1620")]
-  [TestCase("fun f(s: String) = Regex(\"a\").replace(s) { it.value }", "PLY1630")]
   [TestCase("fun f(s: String) = Regex(\"a\").find(s, 1)", "PLY1630")]
   [TestCase("fun f(s: String) = Regex(\"a\").split(s, 2)", "PLY1630")]
   [TestCase("fun f(s: String) = Regex(\"a\").pattern", "PLY1630")]
@@ -154,6 +153,59 @@ public sealed class KotlinRegexTests {
     Assert.Multiple(() => {
       Assert.That(result.Module, Is.Null);
       Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Code), Does.Contain(code), string.Join(Environment.NewLine, result.Diagnostics));
+    });
+  }
+
+  // MatchResult.groups and destructured (#3865), as kotlinc 2.4.21 prints them: a group's value and range, null for a
+  // group without a match, the count with group 0; the values from group 1, "" for a group without a match; MediaNamer's use.
+  [TestCase("fun f(s: String): String {\n  val m = Regex(\"(\\\\d+)x(\\\\d+)?\").find(s)!!\n  val g = m.groups[1]!!\n  return \"${g.value} ${g.range.first} ${g.range.last} ${m.groups[2] == null} ${m.groups.size} ${m.groups[0]!!.value}\"\n}", "ab 12x", "12 3 4 true 3 12x")]
+  [TestCase("fun f(s: String): String {\n  val m2 = Regex(\"(\\\\d+):(\\\\d+)\").find(s)!!\n  val (h, mm) = m2.destructured\n  return \"${h.toInt() + mm.toInt()} ${m2.range.first}\"\n}", "t 3:45", "48 2")]
+  [TestCase("fun f(s: String): String {\n  val e = Regex(\"(a)|(b)\").find(s)!!\n  val (x, y) = e.destructured\n  return \"[$x][$y] ${e.groups[1]?.value}\"\n}", "b", "[][b] null")]
+  [TestCase("fun f(s: String): String {\n  val (_, b) = Regex(\"(a)(b)\").find(s)!!.destructured\n  return b\n}", "ab", "b")]
+  [TestCase("fun f(s: String): String {\n  val match = Regex(\"(\\\\d+)\").find(s) ?: return \"none\"\n  val digits = match.groups[1]!!\n  return s.substring(0, match.range.first) + \"|\" + digits.value + \"|\" + s.substring(digits.range.last + 1)\n}", "Show 07 end", "Show |07| end")]
+  public void TheGroupsOfAMatch_AreKotlins(string source, string text, string expected)
+    => Assert.That(Run(source, text), Is.EqualTo(expected));
+
+  // A group past the last, by index or by a name of a destructuring, throws (IndexOutOfBoundsException in Kotlin, the list's trap in the IR).
+  [TestCase("fun f(s: String): String = \"\" + Regex(\"(a)\").find(s)!!.groups[3]?.value", "a")]
+  [TestCase("fun f(s: String): String {\n  val (a, b) = Regex(\"(a)\").find(s)!!.destructured\n  return a + b\n}", "a")]
+  public void AGroupPastTheLast_Throws(string source, string text)
+    => Assert.That(Run(source, text), Does.Contain("out of range"));
+
+  // Two groups are equal by their value and range, as the data class MatchGroup is: in ==, a list and a when
+  // (kotlinc 2.4.21); the same text at another place is another group.
+  [TestCase("return \"${m.groups[0] == m.groups[1]} ${m.groups[0] != m.groups[1]}\"", "aab", "true false")]
+  [TestCase("return \"${m.groups[0]!! == m.groups[1]!!} ${m.groups[0]!! != m.groups[1]!!}\"", "aab", "true false")]
+  [TestCase("return \"\" + (m.groups[1] == Regex(\"(a+)b\").find(s)?.let { it.groups[1] })", "aab", "true")]
+  [TestCase("return \"\" + (m.groups[1] == Regex(\"b(a+)\").find(s)!!.groups[1])", "aabaa", "false")]
+  [TestCase("return \"\" + listOf(m.groups[0]!!).contains(m.groups[1]!!)", "aab", "true")]
+  [TestCase("return when (m.groups[0]) { m.groups[1] -> \"same\"; else -> \"other\" }", "aab", "same")]
+  public void TwoGroups_AreEqualByValueAndRange(string statement, string text, string expected)
+    => Assert.That(Run($"fun f(s: String): String {{\n  val m = Regex(\"(a+)\").find(s)!!\n  {statement}\n}}", text), Is.EqualTo(expected));
+
+  // The equality is a function of the module only where two groups are compared, under a name every target can write.
+  [TestCase("m.groups[0] == m.groups[1]", 1)]
+  [TestCase("m.groups[0] == null", 0)]
+  public void TheEqualityOfGroups_IsMadeWhereItIsUsed(string condition, int expected) {
+    var module = Import($"fun f(s: String): Boolean {{\n  val m = Regex(\"(a+)\").find(s)!!\n  return {condition}\n}}");
+    Assert.Multiple(() => {
+      Assert.That(module.Functions.Count(function => function.Name == "kotlin_match_group_equals"), Is.EqualTo(expected));
+      Assert.That(module.Functions.Select(function => function.Name), Has.None.EqualTo("MatchGroup.equals"));
+    });
+  }
+
+  // The JVM makes a group anew at each read, so === tells nothing the translation keeps; the text of a group needs that of its
+  // range; sets and maps of data classes are refused for every class.
+  [TestCase("return \"\" + (m.groups[0] === m.groups[0])", "identity of a MatchGroup")]
+  [TestCase("return \"\" + (m.groups[0]!! !== m.groups[1]!!)", "identity of a MatchGroup")]
+  [TestCase("return \"\" + m.groups[0]", "text of a MatchGroup")]
+  [TestCase("return \"\" + setOf(m.groups[0]!!, m.groups[1]!!).size", "equals and hashCode")]
+  [TestCase("return \"\" + mapOf(m.groups[1]!! to 1)[m.groups[0]!!]", "equals and hashCode")]
+  public void WhatIsNotKeptOfAGroup_IsRefused(string statement, string expected) {
+    var result = KotlinFrontend.Import("Snippet.kt", $"fun f(s: String): String {{\n  val m = Regex(\"(a+)\").find(s)!!\n  {statement}\n}}");
+    Assert.Multiple(() => {
+      Assert.That(result.Module, Is.Null);
+      Assert.That(string.Join("\n", result.Diagnostics), Does.Contain(expected));
     });
   }
 

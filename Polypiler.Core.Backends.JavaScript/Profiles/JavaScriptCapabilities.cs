@@ -253,6 +253,8 @@ public sealed class JavaScriptCapabilities {
     new("Promise.allSettled", 2020, "Promise.all"),
     // The test of a regular-expression literal (#1399), which ECMAScript 5 has with every construct of the subset.
     new(".test", 5),
+    // The flag u with the property escapes of ECMAScript 2018 (#3768); below that level the pattern of code units it matches.
+    new("RegExp flag u", 2018, "code-unit pattern"),
     // The first match of a pattern made at run time (#1895): the start and length of each group need the flag d.
     new("RegExp hasIndices", 2022)
   ]);
@@ -267,6 +269,45 @@ public sealed class JavaScriptCapabilities {
   /// needs <c>Math.imul</c> to stay exact.
   /// </summary>
   public bool RemainderFromQuotient { get; init; }
+
+  /// <summary>
+  /// Whether <c>Math.imul</c> and an unsigned comparison are cheaper than a remainder by a constant - which the optimization
+  /// O0627 asks. The standard table says yes: V8 divides by a reciprocal, which takes two multiplications and a subtraction.
+  /// A level without <c>Math.imul</c> has no native form of the product and keeps the remainder.
+  /// </summary>
+  public bool DivisibilityByProduct { get; init; } = true;
+
+  /// <summary>
+  /// Whether <c>((x - lo) &gt;&gt;&gt; 0) &lt;= hi - lo</c> is cheaper than <c>x &gt;= lo &amp;&amp; x &lt;= hi</c> - which the
+  /// optimization O0633 asks. The standard table says yes: V8 keeps two comparisons and two branches of the pair.
+  /// </summary>
+  public bool RangeByOneComparison { get; init; } = true;
+
+  /// <summary>
+  /// The widest integer <c>Number(c)</c> of a truth value is cheaper in than a choice between two numbers - which the optimization
+  /// O0632 asks; 0 for none. The standard table says 32 bits: V8 keeps the branch of <c>c ? 1 : 0</c>. A <c>BigInt</c> adds no truth value.
+  /// </summary>
+  public int TruthValueBits { get; init; } = 32;
+
+  /// <summary>
+  /// The widest signed division without a remainder a shift and <c>Math.imul</c> are cheaper for - which the optimization
+  /// O0628 asks; 0 for none. The standard table says 32 bits: V8 divides by a reciprocal and corrects the sign. A
+  /// <c>BigInt</c> would have to be cut to 64 bits after the product.
+  /// </summary>
+  public int ExactDivisionBits { get; init; } = 32;
+
+  /// <summary>
+  /// The widest integer a comparison and a choice are cheaper for than a remainder - which the optimization O0625 asks; 0 for
+  /// none. The standard table says 32 bits: V8 divides for a remainder by a variable, and multiplies twice for a constant.
+  /// BigInts were not measured.
+  /// </summary>
+  public int WrapByComparisonBits { get; init; } = 32;
+
+  /// <summary>
+  /// The widest integer a comparison is cheaper for than one of a floating-point number computed from it - which the
+  /// optimization O0613 asks; 0 for none. The standard table says 32 bits: V8 computes in doubles. BigInts were not measured.
+  /// </summary>
+  public int FloatThresholdBits { get; init; } = 32;
 
   /// <summary>The entry of a name.</summary>
   /// <exception cref="ArgumentException">The table has no such entry.</exception>

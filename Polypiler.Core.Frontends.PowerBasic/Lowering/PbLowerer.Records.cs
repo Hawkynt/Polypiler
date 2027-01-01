@@ -41,13 +41,15 @@ internal sealed partial class PbLowerer {
   }
 
   /// <summary><c>a = b</c> or <c>a &lt;&gt; b</c> of two records of one <c>TYPE</c>: whether their bytes are the same.</summary>
-  private PbValue RecordComparison(PbBinary binary, PbPlace left) {
-    var right = this.RecordPlace(binary.Right) ?? throw this.Unresolved(binary.At, $"type mismatch: '{binary.Operator}' of a record and a value");
+  private PbValue RecordComparison(PbBinary binary, (PbPlace Place, List<IrStmt> Check) whole) {
+    var left = whole.Place;
+    var (right, check) = this.WholeRecord(binary.Right) ?? throw this.Unresolved(binary.At, $"type mismatch: '{binary.Operator}' of a record and a value");
     if (!ReferenceEquals(left.Type.Record, right.Type.Record))
       throw this.Unresolved(binary.At, $"type mismatch: '{binary.Operator}' of a {left.Type.Record!.Name} and a {right.Type.Record!.Name}");
     IrExpr Image(PbPlace record) => Leaves(record).Select(leaf => this.Bytes(leaf)).Aggregate(Concat);
     var same = new IrBinary(IrBinaryOp.Equal, Intrinsic(IrIntrinsicOp.StrCompareOrdinal, IrType.I32, Image(left), Image(right)), Int32(0));
-    return Comparison(binary.Operator == "=" ? same : new IrUnary(IrUnaryOp.LogicalNot, same));
+    var result = Comparison(binary.Operator == "=" ? same : new IrUnary(IrUnaryOp.LogicalNot, same));
+    return result with { Expr = After([.. whole.Check, .. check], result.Expr) };
   }
 
   /// <summary><c>SIZEOF</c>: the bytes a variable, a record or a <c>TYPE</c> takes, a dynamic string's handle being two.</summary>
@@ -55,7 +57,7 @@ internal sealed partial class PbLowerer {
     if (argument is PbName { Suffix: "" } type && this._records.TryGetValue(type.Name, out var record) && this.RecordPlace(argument) is null)
       return new(Int32(SizeOfRecord(record)), PbType.Long);
     if (this.RecordPlace(argument) is { } place)
-      return new(Int32(Leaves(place).Sum(leaf => SizeOfStored(leaf.Type))), PbType.Long);
+      return new(Int32(Leaves(place).Sum(leaf => SizeOfField(leaf.Type))), PbType.Long);
     if (this.IsFix(argument))
       return new(Int32(SizeOf(PbType.Fix)), PbType.Long);
     var value = this.Expression(argument);
@@ -65,7 +67,8 @@ internal sealed partial class PbLowerer {
   private static int SizeOfRecord(PbRecord record)
     => record.Union?.Length ?? record.Ordered.Sum(field => SizeOfField(field.Type));
 
-  private static int SizeOfField(PbType type) => type.Record is { } inner ? SizeOfRecord(inner) : SizeOfStored(type);
+  /// <summary>The bytes of a field: a record's own, a dynamic string's handle, which is two.</summary>
+  private static int SizeOfField(PbType type) => type.Record is { } inner ? SizeOfRecord(inner) : type.Kind == PbKind.String ? 2 : SizeOfStored(type);
 
   /// <summary><c>BIT SET</c>, <c>BIT RESET</c> or <c>BIT TOGGLE</c>: one bit of an integer; a bit outside its width changes nothing.</summary>
   private void BitStatement(PbBitStatement bit, List<IrStmt> into) {

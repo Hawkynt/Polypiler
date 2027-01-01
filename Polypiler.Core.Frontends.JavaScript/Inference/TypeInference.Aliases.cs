@@ -34,19 +34,19 @@ internal sealed partial class TypeInference {
   /// <summary>One array an expression may be, or be a view of.</summary>
   /// <param name="Kind">What says which array it is.</param>
   /// <param name="Of">The expression that makes it, the variable or the key.</param>
-  private readonly record struct Source(SourceKind Kind, object? Of = null);
+  private readonly record struct ArrayOrigin(SourceKind Kind, object? Of = null);
 
   /// <summary>A write of elements: the array written, and the type of its elements, <see langword="null"/> where any may be written.</summary>
-  private readonly record struct Written(Source Source, IrType? Element);
+  private readonly record struct ArrayWrite(ArrayOrigin Source, IrType? Element);
 
   /// <summary>What the calls of a function do to the arrays it can reach.</summary>
   private sealed class Effects {
 
     /// <summary>The arrays the function writes, those of the functions it calls among them; a <see cref="SourceKind.Passed"/> of its own is what the call passes.</summary>
-    public HashSet<Written> Writes { get; } = [];
+    public HashSet<ArrayWrite> Writes { get; } = [];
 
     /// <summary>The arrays the function returns or gives a view of.</summary>
-    public HashSet<Source> Returns { get; } = [];
+    public HashSet<ArrayOrigin> Returns { get; } = [];
 
   }
 
@@ -61,13 +61,13 @@ internal sealed partial class TypeInference {
   private static readonly HashSet<string> CallingMethods = ["forEach", "map", "filter", "reduce", "reduceRight", "some", "every", "find", "findIndex", "from", "sort"];
 
   private Dictionary<FunctionModel, Effects>? _effects;
-  private readonly Dictionary<Source, HashSet<Source>> _held = [];
+  private readonly Dictionary<ArrayOrigin, HashSet<ArrayOrigin>> _holding = [];
   private readonly Dictionary<Variable, List<(FunctionModel Model, Node Value)>> _assigned = new(ReferenceEqualityComparer.Instance);
   private readonly Dictionary<FunctionModel, List<Reaching>> _callers = [];
   private readonly Dictionary<(FunctionModel, Node), Reaching?> _reaching = [];
   private readonly Dictionary<FunctionModel, List<Node>> _own = [];
   private readonly Dictionary<FunctionModel, HashSet<Node>> _within = [];
-  private HashSet<Source> _kept = [];
+  private HashSet<ArrayOrigin> _kept = [];
   private bool _grown;
 
   /// <summary>
@@ -90,7 +90,7 @@ internal sealed partial class TypeInference {
     try {
       var element = this.Of(argument).Element?.Ir;
       var viewed = this.Sources(caller, argument);
-      var written = new HashSet<Written>();
+      var written = new HashSet<ArrayWrite>();
       // The overload by the class of the receiver is the one the inference takes; one it cannot name may be anything.
       if (this.ReachingOf(caller, call) is { Callees.Count: > 0 } reaching)
         this.Passing(reaching, written);
@@ -114,7 +114,7 @@ internal sealed partial class TypeInference {
   /// Whether two sets of arrays of a function may share one: directly, through what a field, a variable of the module or a row holds,
   /// or because one call of the function passes the same array for both.
   /// </summary>
-  private bool Meets(FunctionModel model, HashSet<Source> first, HashSet<Source> second, List<(FunctionModel, HashSet<Source>, HashSet<Source>)> seen) {
+  private bool Meets(FunctionModel model, HashSet<ArrayOrigin> first, HashSet<ArrayOrigin> second, List<(FunctionModel, HashSet<ArrayOrigin>, HashSet<ArrayOrigin>)> seen) {
     if (first.Count == 0 || second.Count == 0)
       return false;
 
@@ -128,7 +128,7 @@ internal sealed partial class TypeInference {
       return true;
 
     seen.Add((model, first, second));
-    bool Passed(Source origin) => origin is { Kind: SourceKind.Passed, Of: Variable parameter } && model.Parameters.Contains(parameter);
+    bool Passed(ArrayOrigin origin) => origin is { Kind: SourceKind.Passed, Of: Variable parameter } && model.Parameters.Contains(parameter);
     return (first.Any(Passed) || second.Any(Passed)) && this._callers.GetValueOrDefault(model, []).Exists(reaching
       => this.Meets(reaching.Caller, this.Through(reaching, model, first), this.Through(reaching, model, second), seen));
   }
@@ -137,8 +137,8 @@ internal sealed partial class TypeInference {
   /// The arrays of a function as its caller names them: what the call passes for each parameter. A variable of
   /// <paramref name="seen"/> is being followed already, as <c>x</c> is in <c>x = f(x)</c>, and adds nothing.
   /// </summary>
-  private HashSet<Source> Through(Reaching reaching, FunctionModel callee, IEnumerable<Source> origins, HashSet<Variable>? seen = null) {
-    var result = new HashSet<Source>();
+  private HashSet<ArrayOrigin> Through(Reaching reaching, FunctionModel callee, IEnumerable<ArrayOrigin> origins, HashSet<Variable>? seen = null) {
+    var result = new HashSet<ArrayOrigin>();
     foreach (var origin in origins)
       if (origin is { Kind: SourceKind.Passed, Of: Variable parameter } && callee.Parameters.IndexOf(parameter) is var index and >= 0) {
         if (reaching.Arguments.Take(index + 1).Any(argument => argument is SpreadElement))
@@ -155,13 +155,13 @@ internal sealed partial class TypeInference {
   /// A set of arrays with every array the fields, the variables of the module and the rows in it may hold. The parameters of the
   /// function asked about stay what one call passes; those of other functions are what any call passes them.
   /// </summary>
-  private HashSet<Source> Holding(IEnumerable<Source> origins, FunctionModel? asked = null) {
-    var result = new HashSet<Source>();
-    var pending = new Stack<Source>(origins);
+  private HashSet<ArrayOrigin> Holding(IEnumerable<ArrayOrigin> origins, FunctionModel? asked = null) {
+    var result = new HashSet<ArrayOrigin>();
+    var pending = new Stack<ArrayOrigin>(origins);
     while (pending.Count > 0) {
       var origin = pending.Pop();
       if (result.Add(origin) && !(origin is { Kind: SourceKind.Passed, Of: Variable parameter } && asked?.Parameters.Contains(parameter) == true))
-        foreach (var held in this._held.GetValueOrDefault(origin, []))
+        foreach (var held in this._holding.GetValueOrDefault(origin, []))
           pending.Push(held);
     }
 
@@ -197,7 +197,7 @@ internal sealed partial class TypeInference {
       this._grown = false;
       foreach (var model in models)
         this.Follow(model);
-      this._kept = this.Holding(this._held.Where(pair => pair.Key.Kind != SourceKind.Passed).SelectMany(pair => pair.Value)
+      this._kept = this.Holding(this._holding.Where(pair => pair.Key.Kind != SourceKind.Passed).SelectMany(pair => pair.Value)
         .Concat(this._effects.Values.SelectMany(effects => effects.Writes).Select(write => write.Source)));
     } while (this._grown);
 
@@ -238,7 +238,7 @@ internal sealed partial class TypeInference {
   private void Follow(FunctionModel model) {
     this.Enter(model);
     var effects = this._effects![model];
-    var writes = new HashSet<Written>();
+    var writes = new HashSet<ArrayWrite>();
     foreach (var root in Own(model)) {
       this.Write(model, root, writes);
       this.Store(model, root);
@@ -276,9 +276,9 @@ internal sealed partial class TypeInference {
         this._grown |= effects.Writes.Add(write);
   }
 
-  private void Hold(Source place, IEnumerable<Source> origins) {
-    if (!this._held.TryGetValue(place, out var held))
-      this._held[place] = held = [];
+  private void Hold(ArrayOrigin place, IEnumerable<ArrayOrigin> origins) {
+    if (!this._holding.TryGetValue(place, out var held))
+      this._holding[place] = held = [];
     foreach (var origin in origins)
       this._grown |= held.Add(origin);
   }
@@ -333,7 +333,7 @@ internal sealed partial class TypeInference {
     => this.Classes.Values.Distinct().SelectMany(type => type.Members).Where(member => member.Member == kind && member.Key == key).Select(this.ModelOf);
 
   /// <summary>What a node itself writes, and the functions of the file it calls.</summary>
-  private void Write(FunctionModel model, Node node, HashSet<Written> writes) {
+  private void Write(FunctionModel model, Node node, HashSet<ArrayWrite> writes) {
     switch (node) {
       case AssignmentExpression { Left: var left }:
         this.Elements(model, left, writes);
@@ -364,7 +364,7 @@ internal sealed partial class TypeInference {
 
   private static readonly Effects _none = new();
 
-  private void Elements(FunctionModel model, Node left, HashSet<Written> writes) {
+  private void Elements(FunctionModel model, Node left, HashSet<ArrayWrite> writes) {
     foreach (var target in Targets(left))
       this.Element(model, target, writes);
   }
@@ -372,7 +372,7 @@ internal sealed partial class TypeInference {
   private static IEnumerable<MemberExpression> Targets(Node left)
     => left is MemberExpression member ? [member] : left is ArrayPattern or ObjectPattern ? left.DescendantNodes().OfType<MemberExpression>() : [];
 
-  private void Element(FunctionModel model, MemberExpression target, HashSet<Written> writes) {
+  private void Element(FunctionModel model, MemberExpression target, HashSet<ArrayWrite> writes) {
     if (model.Bindings.GetValueOrDefault(target) is Variable)
       return;
     if (!IsElement(target)) {
@@ -388,7 +388,7 @@ internal sealed partial class TypeInference {
   }
 
   /// <summary>What a call of the library writes: the receiver of <c>set</c> or <c>fill</c> and its like, the array a random source or an encoder fills.</summary>
-  private void Library(FunctionModel model, CallExpression call, HashSet<Written> writes) {
+  private void Library(FunctionModel model, CallExpression call, HashSet<ArrayWrite> writes) {
     if (call.Callee is not MemberExpression { Property: Identifier { Name: var method } } invoked) {
       // A function value of which the file holds no function comes from outside, which may write what it can reach.
       if (call.Callee is Identifier name && model.Bindings.GetValueOrDefault(name) is Variable)
@@ -413,7 +413,7 @@ internal sealed partial class TypeInference {
   }
 
   /// <summary>What the functions a call reaches write, as the caller names it.</summary>
-  private void Passing(Reaching reaching, HashSet<Written> writes) {
+  private void Passing(Reaching reaching, HashSet<ArrayWrite> writes) {
     foreach (var callee in reaching.Callees)
       foreach (var write in this.EffectsOf(callee).Writes.ToList())
         foreach (var origin in this.Through(reaching, callee, [write.Source]))
@@ -451,7 +451,7 @@ internal sealed partial class TypeInference {
   /// <summary>Whether an expression may be an array or hold one: a number, a string or an object of a class is none.</summary>
   private bool MayHold(Node node) => this.Of(node).Kind is JsKind.Array or JsKind.Unknown or JsKind.Conflict or JsKind.Record or JsKind.Map or JsKind.Set or JsKind.Sequence || this.Of(node).Wrapped is not null;
 
-  private void TraceIn(FunctionModel model, Node node, HashSet<Source> into, HashSet<Variable> seen) {
+  private void TraceIn(FunctionModel model, Node node, HashSet<ArrayOrigin> into, HashSet<Variable> seen) {
     var asking = this._scope;
     this.Enter(model);
     this.Trace(model, node, into, seen);
@@ -459,13 +459,13 @@ internal sealed partial class TypeInference {
   }
 
   /// <summary>The arrays an expression of a function may be, or be a view of.</summary>
-  private HashSet<Source> Sources(FunctionModel model, Node node) {
-    var origins = new HashSet<Source>();
+  private HashSet<ArrayOrigin> Sources(FunctionModel model, Node node) {
+    var origins = new HashSet<ArrayOrigin>();
     this.Trace(model, node, origins, []);
     return origins;
   }
 
-  private void Trace(FunctionModel model, Node node, HashSet<Source> into, HashSet<Variable> seen) {
+  private void Trace(FunctionModel model, Node node, HashSet<ArrayOrigin> into, HashSet<Variable> seen) {
     switch (node) {
       case Identifier name:
         this.Trace(model.Bindings.GetValueOrDefault(name), name, into, seen);
@@ -485,7 +485,7 @@ internal sealed partial class TypeInference {
           into.UnionWith(this.EffectsOf(getter).Returns);
         break;
       case MemberExpression keyed when this.KeyedNames(keyed) is { } named:
-        into.UnionWith(named.Select(name => new Source(SourceKind.Field, name)));
+        into.UnionWith(named.Select(name => new ArrayOrigin(SourceKind.Field, name)));
         break;
       case MemberExpression:
         if (this.MayHold(node))
@@ -552,7 +552,7 @@ internal sealed partial class TypeInference {
   /// is that of an array of bytes, of which a typed array takes a copy.
   /// </summary>
   private bool IsBuffer(FunctionModel model, Node node, HashSet<Variable> seen) => node switch {
-    NewExpression => IsBuffer(new Source(SourceKind.Made, node)),
+    NewExpression => IsBuffer(new ArrayOrigin(SourceKind.Made, node)),
     MemberExpression { Computed: false, Property: Identifier { Name: "buffer" } } memory => this.Of(memory.Object).Class is null,
     Identifier name => model.Bindings.GetValueOrDefault(name) is Variable variable && seen.Add(variable)
       && this._assigned.GetValueOrDefault(variable, []).Exists(assigned => this.IsBuffer(assigned.Model, assigned.Value, seen)),
@@ -560,9 +560,9 @@ internal sealed partial class TypeInference {
   };
 
   /// <summary>Whether an array is the memory of a made <c>ArrayBuffer</c>, which typed arrays of any element write.</summary>
-  private static bool IsBuffer(Source source) => source is { Kind: SourceKind.Made, Of: NewExpression { Callee: Identifier { Name: "ArrayBuffer" } } };
+  private static bool IsBuffer(ArrayOrigin source) => source is { Kind: SourceKind.Made, Of: NewExpression { Callee: Identifier { Name: "ArrayBuffer" } } };
 
-  private void Trace(object? bound, Node use, HashSet<Source> into, HashSet<Variable> seen) {
+  private void Trace(object? bound, Node use, HashSet<ArrayOrigin> into, HashSet<Variable> seen) {
     switch (bound) {
       case ModuleConstant constant:
         into.Add(new(SourceKind.Made, constant));

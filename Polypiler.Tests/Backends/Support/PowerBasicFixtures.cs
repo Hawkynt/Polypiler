@@ -22,8 +22,8 @@ internal static class PowerBasicFixtures {
   public static PowerBasicTranslation Snippet(string methods, PowerBasicProfile? profile = null)
     => Translate(PrototypeFixture.Import("Snippet.cs", PrototypeFixture.Wrap(methods)), profile);
 
-  /// <summary>Optimizes, legalizes and emits a module for a profile, the default one unless another is given.</summary>
-  public static PowerBasicTranslation Translate(IrModule imported, PowerBasicProfile? profile = null) {
+  /// <summary>Optimizes, legalizes and emits a module for a profile, the default one unless another is given, with every target pass unless the options say otherwise.</summary>
+  public static PowerBasicTranslation Translate(IrModule imported, PowerBasicProfile? profile = null, TargetPassOptions? passes = null) {
     profile ??= PowerBasicProfile.Default;
     var optimized = Optimizer.Run(imported, new OptimizerOptions { Target = RuleTarget.Neutral }).Module;
     var legalized = PowerBasicEmitter.Legalize(optimized, () => PrecomputedImplementations.Module, profile);
@@ -32,7 +32,7 @@ internal static class PowerBasicFixtures {
     if (problems.Count > 0)
       return new(null, null, null, [.. problems.Select(problem => problem.ToString())]);
 
-    var files = PowerBasicEmitter.Emit(module, profile, TargetPassOptions.Default).Files;
+    var files = PowerBasicEmitter.Emit(module, profile, passes ?? TargetPassOptions.Default).Files;
     return new(files, module, PowerBasicEmitter.FunctionNames(module, profile), []);
   }
 
