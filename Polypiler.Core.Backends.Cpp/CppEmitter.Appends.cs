@@ -28,7 +28,7 @@ public static partial class CppEmitter {
     /// What may be <c>null</c> is not touched by a loop without a pass, but for the length it asks for.
     /// </summary>
     private bool TryEmitAppend(IReadOnlyList<IrStmt> statements, int index, IrLocal counter, IrExpr first, IrFor loop, StringBuilder text, int indent) {
-      if (this._capturedLocals.Contains(counter) || statements.Skip(index + 1).SelectMany(IrClosures.Named).Contains(counter) || CppAppends.Of(counter, first, loop) is not { } append)
+      if (this._capturedLocals.Contains(counter) || statements.Skip(index + 1).SelectMany(IrClosures.Named).Contains(counter) || CppAppends.Of(counter, first, loop, this.IsApart) is not { } append)
         return false;
 
       // Elements that are converted are those of two containers. ply_append takes a part of one type.
@@ -50,7 +50,7 @@ public static partial class CppEmitter {
           text.Append(pad).Append($"if (!{CppText.Member(source, "empty()")})\n").Append(Indent(indent + 1));
         else
           text.Append(pad);
-        if (isTable || isConverted || this.IsPrivate(append.List)) {
+        if (isTable || isConverted || append.Source.Type.IsView || this.IsPrivate(append.List)) {
           text.Append($"{CppText.Member(list, $"insert({CppText.Member(list, "end()")}, {CppText.Member(source, "begin()")}, {CppText.Member(source, "end()")})")};\n");
           return true;
         }
@@ -70,6 +70,9 @@ public static partial class CppEmitter {
       text.Append($"{helper}({CppText.Alone(list)}, {CppText.Alone(source)}, {CppText.Alone(from)}, {CppText.Alone(end)});\n");
       return true;
     }
+
+    /// <summary>Whether a view is one of a slice: nothing writes what it shows until its last use, so that this is no list a loop appends to.</summary>
+    private bool IsApart(IrExpr view) => view is IrLocalRef { Local: var local } && this._slices.Contains((this.FunctionName, local));
 
     /// <summary>Whether a list is a <c>std::vector</c> in a variable the function declares: no other name is one for it.</summary>
     private bool IsPrivate(IrExpr list) => list is IrLocalRef { Local: var local } && !this._capturedLocals.Contains(local)

@@ -146,6 +146,11 @@ public static partial class JvmEmitter {
     if (csharpOnly.Count > 0)
       return [.. csharpOnly.Select(item => UnsupportedConstruct.At($"{item.Construct} in '{item.Name}' is not supported by the JVM backend"))];
 
+    // A digest (#2993) has no form here; the C# backend keeps it.
+    var digests = IrHostDigests.Of(module);
+    if (digests.Count > 0)
+      return [.. digests.Select(name => UnsupportedConstruct.At($"a digest in '{name}' is not supported by the JVM backend"))];
+
     var emitter = new ModuleEmitter(module, profile ?? JvmProfile.Default, JvmEmitOptions.Default);
     var unsupported = emitter.CheckOnly();
     if (unsupported.Count > 0)

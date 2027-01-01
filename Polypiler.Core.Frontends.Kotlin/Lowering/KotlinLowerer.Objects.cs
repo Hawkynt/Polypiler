@@ -41,6 +41,10 @@ internal sealed partial class KotlinLowerer {
     var made = this.Invoke(creator, null, [
       .. this.IsInner(container) ? (IrExpr[])[new IrLocalRef(this._this!)] : [], .. captures.Select(capture => (IrExpr)new IrLocalRef(this.Scope.Find(capture.Name)?.Local ?? capture.Local))
     ], value);
+    // An object that is a Comparator alone is the comparator its compare is (#3191).
+    if (container.Base is null && container.Interfaces.Count == 0)
+      return this.ComparatorValue(made, value)!;
+
     var target = expected is { IsObject: true } ? expected : ReferenceOf(container.Base ?? container.Interfaces[0]);
     return this.Coerce(made, target, value);
   }
@@ -67,7 +71,7 @@ internal sealed partial class KotlinLowerer {
 
     var (outerThis, atFile) = (this._this, this._function is null);
     this.Aside(() => this.Inherit(container));
-    if (container.Base is null && container.Interfaces.Count == 0)
+    if (container.Base is null && container.Interfaces.Count == 0 && container.Compared is null)
       throw Refuse(KotlinFrontend.Type, value, "an object expression whose supertypes are all outside the imported subset");
     bool Inherited(string read) => container.Supers.Any(super => MemberOf(super, read) is not null || this.MethodsOf(super, read) is not null);
 
