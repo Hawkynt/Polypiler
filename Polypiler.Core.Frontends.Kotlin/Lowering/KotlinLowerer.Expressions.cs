@@ -608,9 +608,20 @@ internal sealed partial class KotlinLowerer {
     return this.Name(name);
   }
 
+  /// <summary>The type of the elements of a list or a set, or of the keys of a map, an expression is; <see langword="null"/> for anything else.</summary>
+  private IrType? KeyOf(KExpression container) {
+    try {
+      var type = this.Probe(() => this.Value(this.Expression(container, null))).Type;
+      return type.IsCollection ? type.Key ?? type.Element : null;
+    } catch (KotlinRefusal) {
+      return null;
+    }
+  }
+
   /// <summary><c>value in container</c> and <c>value !in container</c>.</summary>
   private IrExpr Membership(KBinary binary) {
-    var value = this.Once(this.Expression(binary.Left, null), "value");
+    // null in s: the null of the elements or the keys of the collection (#4345).
+    var value = this.Once(this.Expression(binary.Left, binary.Left is KNull ? this.KeyOf(binary.Right) : null), "value");
     var inside = this.OperatorContains(binary.Right, value, binary) ?? this.Contains(binary.Right, value, binary);
     return binary.Operator == "in" ? inside : new IrUnary(IrUnaryOp.LogicalNot, inside);
   }

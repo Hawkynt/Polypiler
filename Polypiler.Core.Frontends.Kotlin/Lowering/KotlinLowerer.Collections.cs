@@ -54,7 +54,8 @@ internal sealed partial class KotlinLowerer {
       if (Unqualified(argument.Name) == "Result" && this.TypeNamed("Result") is null && !this._classTemplates.ContainsKey("Result"))
         throw Refuse(KotlinFrontend.Type, argument, $"a Result as a type argument of {name} is outside the imported subset");
 
-      return Unqualified(argument.Name) == "Char" && !argument.Nullable
+      // A nullable Char is an element of a list only: a key is compared and written as what it is (#4345).
+      return Unqualified(argument.Name) == "Char" && (!argument.Nullable || index == 0 && name.EndsWith("Set", StringComparison.Ordinal) || index == 0 && name.EndsWith("Map", StringComparison.Ordinal))
         ? throw Refuse(KotlinFrontend.Type, argument, "a collection of Char is outside the imported subset: its elements would be numbers")
         : this.TypeOf(argument);
     }
@@ -92,6 +93,8 @@ internal sealed partial class KotlinLowerer {
       throw Refuse(KotlinFrontend.Type, at, $"{this.An(type)} of nullable elements is outside the imported subset");
 
     var key = type.Key ?? (type.IsList ? null : type.Element);
+    // A nullable key is compared by its value, and null is one key more (#4345).
+    key = key?.Underlying ?? key;
     if (key is not null && this._declaredKeys is { } pending && this.DataClassOf(key) is not null) {
       pending.Add((type, at));
       return type;
@@ -596,6 +599,9 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>A new map of the keys and the values of two lists, in order, a later key replacing the value of an equal earlier one: <c>mapOf(k to v, …)</c>.</summary>
   private IrExpr MapOf(IrType type, IReadOnlyList<IrExpr> keys, IReadOnlyList<IrExpr> values) {
+    if (type.Key!.IsOptional)
+      return this.Filled(type, keys, values);
+
     var (keyList, valueList) = (IrType.List(type.Key!), IrType.List(type.Element!));
     // A map in the JVM's order is made of the capacity hashMapOf gives its entries (#2777).
     var java = type.Order == MapOrder.JavaHash;
@@ -616,6 +622,27 @@ internal sealed partial class KotlinLowerer {
   }
 
   /// <summary>
+  /// A new map or set of nullable keys (#4345), which no list of the IR holds: a function of the number of the keys takes each,
+  /// followed by its value, and puts them in order.
+  /// </summary>
+  private IrExpr Filled(IrType type, IReadOnlyList<IrExpr> keys, IReadOnlyList<IrExpr>? values) {
+    var locals = keys.SelectMany((_, index) => values is null ? [new IrLocal($"key{index}", type.Element!)]
+      : (IrLocal[])[new IrLocal($"key{index}", type.Key!), new IrLocal($"value{index}", type.Element!)]).ToList();
+    var step = values is null ? 1 : 2;
+    var name = this.Helper($"filled {type} {keys.Count}", type, locals, parameters => {
+      var made = new IrLocal("made", type);
+      return [
+        new IrDeclare(made, new IrCollection(values is null ? IrCollectionOp.SetNew : IrCollectionOp.MapNew, type, type.Order == MapOrder.JavaHash ? [Integer(JavaCapacity(keys.Count))] : [])),
+        .. Enumerable.Range(0, keys.Count).Select(index => new IrExprStmt(values is null
+          ? new IrCollection(IrCollectionOp.SetAdd, IrType.Bool, [Local(made), Local(parameters[index])])
+          : new IrCollection(IrCollectionOp.MapPut, IrType.Void, [Local(made), Local(parameters[step * index]), Local(parameters[step * index + 1])]))),
+        new IrReturn(Local(made))
+      ];
+    });
+    return new IrCall(name, type, [.. keys.SelectMany((key, index) => values is null ? [key] : (IrExpr[])[key, values[index]])]);
+  }
+
+  /// <summary>
   /// The initial capacity Kotlin gives a <c>HashMap</c> or <c>HashSet</c> made of a number of
   /// elements (<c>hashMapOf</c>, <c>hashSetOf</c>): its <c>mapCapacity</c>, one more below three, else
   /// the count over three quarters, plus one, in single precision.
@@ -631,7 +658,7 @@ internal sealed partial class KotlinLowerer {
   /// the module says; any other key is refused.
   /// </summary>
   private MapOrder HashOrder(IrType key, string name, KNode at) {
-    if (this._declaredKeys is not null && this.DataClassOf(key) is not null)
+    if (this._declaredKeys is not null && this.DataClassOf(key.Underlying ?? key) is not null)
       this._declaredOrders.Add((key, name, at));
 
     if (this.HasJavaHash(key))
@@ -652,7 +679,8 @@ internal sealed partial class KotlinLowerer {
   /// properties, from which the IR computes the hash Kotlin's generated <c>hashCode</c> does.
   /// </summary>
   /// <remarks>While the declarations are read, before the classes have their properties, every data class is taken to have one; <see cref="HashOrder"/> checks it once they do.</remarks>
-  private bool HasJavaHash(IrType key) => this._declaredKeys is not null && this.DataClassOf(key) is not null || this.HasJavaHash(key, []);
+  private bool HasJavaHash(IrType key) => key.IsOptional ? this.HasJavaHash(key.Underlying!)
+    : this._declaredKeys is not null && this.DataClassOf(key) is not null || this.HasJavaHash(key, []);
 
   private bool HasJavaHash(IrType key, HashSet<Container> within) {
     if (!key.IsObject)
@@ -734,7 +762,7 @@ internal sealed partial class KotlinLowerer {
         new IrBlock([new IrReturn(new IrSome(new IrCollection(IrCollectionOp.MapGet, map.Type.Element!, [Local(parameters[0]), Local(parameters[1])])))]), null),
       new IrReturn(new IrNone(result))
     ]);
-    return new IrCall(name, result, [map, this.Coerce(this.Value(key), map.Type.Key!, at)]);
+    return new IrCall(name, result, [map, this.Coerce(this.ValueFor(key, map.Type.Key!), map.Type.Key!, at)]);
   }
 
   /// <summary>
@@ -770,7 +798,7 @@ internal sealed partial class KotlinLowerer {
   private IrType? ElementWanted(KCall call, IrType? expected, IrTypeKind kind, int argument = 0) {
     if (call.TypeArguments.Count > argument) {
       var written = call.TypeArguments[argument];
-      return Unqualified(written.Name) == "Char" && !written.Nullable
+      return Unqualified(written.Name) == "Char" && (!written.Nullable || kind != IrTypeKind.List && argument == 0)
         ? throw Refuse(KotlinFrontend.Type, written, "a collection of Char is outside the imported subset: its elements would be numbers")
         : this.TypeOf(written);
     }
@@ -918,6 +946,7 @@ internal sealed partial class KotlinLowerer {
     var type = this.Checked(IrType.Set(known, order(known)), call);
     var java = type.Order == MapOrder.JavaHash;
     return values.Count == 0 ? new IrCollection(IrCollectionOp.SetNew, type, java ? [Integer(16)] : [])
+      : type.Element!.IsOptional ? this.Filled(type, values, null)
       : this.Copy(ListOf(IrType.List(type.Element!), values), type, JavaCapacity(values.Count));
   }
 
@@ -1255,7 +1284,7 @@ internal sealed partial class KotlinLowerer {
   private IrExpr GetOrPut(IrExpr receiver, KExpression key, KLambda lambda) {
     var (type, element) = (receiver.Type, receiver.Type.Element!);
     var map = this.Once(receiver, "map");
-    var at = this.Once(this.Coerce(this.Value(this.Expression(key, type.Key!)), type.Key!, key), "key");
+    var at = this.Once(this.Coerce(this.ValueFor(this.Expression(key, type.Key!), type.Key!), type.Key!, key), "key");
     var saved = this._pending.ToList();
     this._pending.Clear();
     var made = new List<IrStmt>();
@@ -1584,7 +1613,7 @@ internal sealed partial class KotlinLowerer {
 
     var place = type.IsList
       ? this.Coerce(this.Expression(index.Index, IrType.I32), IrType.I32, index.Index)
-      : this.Coerce(this.Value(this.Expression(index.Index, type.Key)), type.Key!, index.Index);
+      : this.Coerce(this.ValueFor(this.Expression(index.Index, type.Key), type.Key!), type.Key!, index.Index);
     IrExpr value;
     if (op is null) {
       value = this.Coerce(this.Expression(assignment.Value, type.Element), type.Element!, assignment.Value);
