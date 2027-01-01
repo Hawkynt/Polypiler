@@ -190,7 +190,7 @@ internal sealed class CppFrameObjects {
   /// <summary>Takes the new objects of a function that fit into its frame.</summary>
   private void Hold(IrFunction function, CppCalledWrites calls) {
     var news = Statements(function.Body).OfType<IrDeclare>().Select(declare => declare.Local).Where(local => IsObject(local.Type) && !this._left.Contains(new(function.Name, local))).ToList();
-    if (news.Count == 0 || IsResumed(function) || calls.MayRunAgain(function))
+    if (news.Count == 0 || calls.MayRunAgain(function))
       return;
 
     var free = MaxFrameBytes;

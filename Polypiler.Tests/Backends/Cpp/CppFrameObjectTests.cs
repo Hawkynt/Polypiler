@@ -39,6 +39,9 @@ public sealed class CppFrameObjectTests {
     public sealed class Box { public Counter Kept; public Box(Counter c) { Kept = c; } }
     public sealed class Node { public int N; public Node Next; public Node(int n) { N = n; } }
     public sealed class Held : IDisposable { public int N; public Held(int n) { N = n; } public void Dispose() { ++N; } }
+    public class Root { public int N; public Root(int n) { N = n; } }
+    public sealed class Giver : Root { public Giver(int n, List<Root> all) : base(n) { all.Add(this); } }
+    public sealed class Leaf : Root { public Leaf(int n) : base(n * 2) { } }
     public sealed class Lazy { public int N; public Lazy(int n) { N = n; } public Func<int> Later() => () => ++N; }
 
     """;
@@ -119,6 +122,7 @@ public sealed class CppFrameObjectTests {
       public static int OfTheNameInALoop(int n) { var sum = 0; if (n > 1) { var c = new Counter(n); sum = c.Next(); } var l = new List<Counter> { new Counter(n), new Counter(3) }; foreach (var c in l) sum += c.Next(); return sum; }
       public static int Used(int n) { var sum = 0; if (n > 1) { var h = new Held(n); h.Dispose(); sum = h.N; } using (var h = new Held(n)) { sum += h.N; } return sum; }
       public static int AssignedInside(int n) { var c = new Counter(n); return (c = Made(n + 4)).Next() * 10 + c.N; }
+      public static int InTwoSteps(int n) { var l = new Leaf(n); return l.N; }
       public static int Iterated(int n) { var sum = 0; foreach (var x in Steps(n)) sum = sum * 10 + x; return sum; }
     }
     """;
@@ -147,6 +151,7 @@ public sealed class CppFrameObjectTests {
     OfTheNameInALoop: 5 6 10 12
     Used: 0 1 5 7
     AssignedInside: 66 77 88 99
+    InTwoSteps: 0 2 4 6
     Iterated: 12 23 34 45
     """;
 
@@ -162,7 +167,7 @@ public sealed class CppFrameObjectTests {
   public void AnObjectThatNeverLeavesItsFunction_IsAVariable() {
     var source = Source(InFrame);
     Assert.Multiple(() => {
-      Assert.That(source, Does.Not.Match(@"make_shared<(?!std::)|\b[a-dlopt]->"));
+      Assert.That(source, Does.Not.Match(@"make_shared<(?!std::|Root|Giver|Leaf)|\b[a-dlopt]->"));
       Assert.That(source, Does.Contain("  Counter c(n);\n").And.Contain("  Plain p;\n").And.Contain("  Triple t(n);\n"));
       Assert.That(source, Does.Contain("  c.n").And.Contain("c.next()"));
       Assert.That(source, Does.Contain("static std::int32_t two(Counter& a, Counter& b)").And.Contain("two(a, a)"));
@@ -197,12 +202,14 @@ public sealed class CppFrameObjectTests {
     Assert.That(Written(shared), Does.Contain("std::make_shared<Node>(n)"));
   }
 
-  /// <summary>The steps of these functions run when their frame is another one.</summary>
+  /// <summary>Closures, and the steps of these functions, run when their frame is another one; a parameter of a closure may have the name of the object.</summary>
   [TestCase("public static async Task<int> F(int n) { var c = new Counter(n); await Task.CompletedTask; return c.Next(); }")]
   [TestCase("public static IEnumerable<int> F(int n) { var c = new Counter(n); yield return c.Next(); yield return c.Next(); }")]
   [TestCase("static async Task<int> Later(Counter c) { await Task.CompletedTask; return c.Next(); } public static async Task<int> F(int n) { var c = new Counter(n); return await Later(c); }")]
+  [TestCase("public static Func<int> F(int n) { var c = new Counter(n); return () => c.Next(); }")]
+  [TestCase("public static Func<Counter, int> F(int n) { if (n > 1) { var c = new Counter(n); c.Next(); } return c => c.N; }")]
   [TestCase("public static Func<int, int> F(int n) => x => { var c = new Counter(x); return c.Next(); };")]
-  public void AFunctionThatIsResumedOrHasNoName_KeepsItsObjectsOnTheHeap(string function)
+  public void AnObjectOfAClosureOrASequence_IsOwnedByAPointer(string function)
     => Assert.That(Source(Classes + $"public static class One {{ {function} }}"), Does.Contain("std::make_shared<Counter>("));
 
   /// <summary>The objects of a function take one page: 24 bytes each, and 40 for a field.</summary>
@@ -217,6 +224,22 @@ public sealed class CppFrameObjectTests {
       Assert.That(source.Contains("  First a;", StringComparison.Ordinal), Is.EqualTo(isFirstInFrame), source);
       Assert.That(source.Contains("  Second b;", StringComparison.Ordinal), Is.EqualTo(isSecondInFrame), source);
     });
+  }
+
+  /// <summary>A sequence may run on when the function that asked for it has let the object go: its parameter owns it.</summary>
+  [TestCase("private static IEnumerable<int> Later(Asks a) { yield return a.N; yield return a.N + 1; } public int Ask() { var sum = 0; foreach (var x in Later(this)) sum += x; return sum; }", "later(this->shared_from_this())")]
+  [TestCase("private static int Now(Asks a) => a.N; public int Ask() => Now(this);", "now(*this)")]
+  public void AParameterOfASequence_OwnsItsObject(string members, string expected)
+    => Assert.That(Source($"using System.Collections.Generic; public sealed class Asks {{ public int N; {members} }}"), Does.Contain(expected));
+
+  /// <summary>Four objects with 100 fields take 4096 bytes.</summary>
+  [TestCase(25, true)]
+  [TestCase(26, false)]
+  public void TheLastObjectOfAPage_IsInTheFrame(int fields, bool isInFrame) {
+    static string Of(string name, int fields) => $"public sealed class {name} {{ {string.Concat(Enumerable.Range(0, fields).Select(field => $"public int F{field}; "))} }} ";
+    var source = Source(Of("Some", 25) + Of("Last", fields) + "public static class Pages { public static int F(int n) { var a = new Some(); var b = new Some(); var c = new Some(); var d = new Last(); a.F0 = n; b.F0 = n; c.F0 = n; d.F0 = n; return a.F0 + d.F0; } }");
+    Assert.That(source, Does.Contain("  Some c;\n"));
+    Assert.That(source.Contains("  Last d;\n", StringComparison.Ordinal), Is.EqualTo(isInFrame), source);
   }
 
   private static string Source(string text) => Written(Legalize(ImportCSharp(text), CppProfile.Cpp20));
