@@ -736,14 +736,14 @@ internal sealed partial class KotlinLowerer {
       return extensionCall;
 
     var type = receiver.Type;
+    if (comparesPrimitives && (type.IsNumeric || type == IrType.Bool))
+      return this.PrimitiveCompared(receiver, arguments[0], member, call);
+
     if (type.IsString && this.StringNumber(member.Name, receiver, arguments) is { } number)
       return number;
 
     if (_conversions.TryGetValue(member.Name, out var target) && arguments.Count == 0)
       return this.Conversion(receiver, target, member, member.Name == "toChar");
-
-    if (comparesPrimitives && (type.IsNumeric || type == IrType.Bool))
-      return this.PrimitiveCompared(receiver, arguments[0], member, call);
 
     if (type.IsInteger && !this.IsChar(receiver))
       return this.IntegerMethod(member.Name, receiver, arguments, call);
