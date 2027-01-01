@@ -10,8 +10,12 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>The statements of a block in a scope of their own, appended.</summary>
   private void Block(KBlock block, List<IrStmt> into) => this.Scoped(() => {
-    foreach (var statement in block.Statements)
+    foreach (var statement in block.Statements) {
       this.Statement(statement, into);
+      // Nothing runs after a variable whose value throws, and what reads it has no value to read.
+      if (statement is KVariable { Initializer: { } value } && this.Raises(value))
+        break;
+    }
 
     return 0;
   });
@@ -172,6 +176,11 @@ internal sealed partial class KotlinLowerer {
       return;
     }
 
+    if (this.Raises(variable.Initializer)) {
+      this.ExpressionStatement(variable.Initializer, into);
+      return;
+    }
+
     if (this.DeclareOperatingSystemName(variable, variable.Initializer, into))
       return;
 
@@ -275,6 +284,13 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>Whether an expression always throws: <c>throw e</c>, <c>error(message)</c>.</summary>
   private static bool Throws(KExpression value) => value is KThrowExpression or KCall { Callee: KName { Name: "error" }, Arguments.Count: 1 };
+
+  /// <summary>
+  /// Whether a value always throws where it stands as a whole statement's, so that the statement is the throw (#4503):
+  /// <c>throw e</c>, or the library's <c>error(message)</c>, not a function of the program of that name.
+  /// </summary>
+  private bool Raises(KExpression value) => value is KThrowExpression
+    || Throws(value) && this.Probe(() => this.Expression(value, IrType.I32)) is IrThrowExpression;
 
   /// <summary>The expression a branch ends with, or <see langword="null"/>.</summary>
   private static KExpression? Last(KNode branch) => branch switch {
@@ -499,7 +515,7 @@ internal sealed partial class KotlinLowerer {
       return;
     }
 
-    if (value is KThrowExpression or KJumpExpression) {
+    if (value is KJumpExpression || this.Raises(value)) {
       this.ExpressionStatement(value, into);
       return;
     }
@@ -517,7 +533,18 @@ internal sealed partial class KotlinLowerer {
 
   #region Assignments
 
-  private void Assignment(KAssignment assignment, List<IrStmt> into) => this.Ordered([.. PlaceOperands(assignment.Target), assignment.Value], () => {
+  private void Assignment(KAssignment assignment, List<IrStmt> into) {
+    // v = error("…") is the throw (#4503), after the receiver and the index of the place, which Kotlin evaluates first.
+    if (this.Raises(assignment.Value))
+      this.After(PlaceOperands(assignment.Target), () => {
+        this.ExpressionStatement(assignment.Value, into);
+        return 0;
+      });
+    else
+      this.StoredInOrder(assignment, into);
+  }
+
+  private void StoredInOrder(KAssignment assignment, List<IrStmt> into) => this.Ordered([.. PlaceOperands(assignment.Target), assignment.Value], () => {
     this.AssignmentInOrder(assignment, into);
     return 0;
   });
