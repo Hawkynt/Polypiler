@@ -6,7 +6,7 @@
 ## What runs today
 
 One case of it, in the JavaScript frontend (#3410): a function of the module, no member and not nested,
-whose JSDoc `int32` parameters the calls of the file widen to doubles gets one copy, `f<int32>`, whose
+whose JSDoc `int32` parameters the calls of the file widen to doubles gets one copy, `fInt32`, whose
 JSDoc `int32` parameters are int32 while every other takes what the calls pass, as in `f` - a stated
 `uint64` the calls pass doubles stays a double, a stated `int32[]` they pass doubles in a `float64[]`
 (#3881) - and a guard, `fGuarded`, of `f`'s signature. The guard tests
@@ -22,7 +22,7 @@ through the guards of the functions they call.
 ```js
 /** @param {int32} at @param {int32} bits */
 function pick(t, at, bits) { return t[at & 3] + t[bits & 3] * ((at * bits) % 8) + 1 / at; }
-// pickGuarded(t, at, bits): at, bits int32 and not -0 ? pick<int32>(t, (int)at, (int)bits) : pick(t, at, bits)
+// pickGuarded(t, at, bits): at, bits int32 and not -0 ? pickInt32(t, (int)at, (int)bits) : pick(t, at, bits)
 ```
 
 Not yet: the guards of the rest of this page (typed arrays, shapes), other frontends, and a switch.

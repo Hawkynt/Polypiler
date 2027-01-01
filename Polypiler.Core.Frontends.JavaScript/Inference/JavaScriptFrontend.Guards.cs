@@ -10,7 +10,7 @@ namespace Polypiler.Core.Frontends.JavaScript;
 /// <summary>
 /// The int32 copies of functions whose JSDoc int32 parameters the calls widen to doubles (#3410, part of #778). A JSDoc type is a hint:
 /// where a call of the file passes a whole double outside the int32, or any double, the parameter is a double and the whole body
-/// computes in doubles. Such a function gets one copy, <c>f&lt;int32&gt;</c>, whose stated int32 parameters stay int32 and whose others
+/// computes in doubles. Such a function gets one copy, <c>fInt32</c>, whose stated int32 parameters stay int32 and whose others
 /// take what the calls pass, and a guard, <c>fGuarded</c>, that calls the copy where every widened argument is an integer the int32
 /// holds and not -0, and the function itself otherwise. Every call of the module calls the guard; the function keeps its body and its
 /// signature for a caller from outside. The value decides which runs, so JSDoc only says which copy is worth making. A copy is kept
@@ -40,7 +40,7 @@ public static partial class JavaScriptFrontend {
       && parameter.Entry is { Kind: JsKind.Number, IsAbsent: false, MayBeNull: false, Enum: null } entry && entry.Ir == IrType.F64
       && !model.Flows.Exists(flow => flow.Target == parameter && flow.Kind is FlowKind.Assign or FlowKind.Compound or FlowKind.Step);
 
-  /// <summary>Adds the int32 copy of every guarded function after it: <c>f&lt;int32&gt;</c>, which no call of the file names.</summary>
+  /// <summary>Adds the int32 copy of every guarded function after it: <c>f&lt;int32&gt;</c> until it is kept (<see cref="Guarded"/>), which no call of the file names.</summary>
   private static Dictionary<Candidate, Candidate> GuardedCopies(List<Candidate> candidates, IReadOnlySet<IFunction> guarded) {
     var copies = new Dictionary<Candidate, Candidate>();
     foreach (var original in candidates.Where(candidate => guarded.Contains(candidate.Function) && candidate is { Class: null, IsNested: false }).ToList()) {
@@ -55,13 +55,14 @@ public static partial class JavaScriptFrontend {
   }
 
   /// <summary>
-  /// The name of a function's guard, <c>fGuarded</c>, numbered where the file has that text in any case. It is no name of an instance,
-  /// <c>f&lt;…&gt;</c>, which a target with overloads writes as <c>f</c>: the guard has the signature of <c>f</c>.
+  /// The name of a function's guard, <c>fGuarded</c>, or of its copy, <c>fInt32</c>, numbered where the file has that text in any case.
+  /// It is no name of an instance, <c>f&lt;…&gt;</c>, which a target may write as <c>f</c>: the guard has the signature of <c>f</c>, and
+  /// JavaScript has no overloads to tell the copy from the function.
   /// </summary>
-  private static string GuardName(string function, string source) {
-    var name = $"{function}Guarded";
+  private static string GuardName(string function, string suffix, string source) {
+    var name = $"{function}{suffix}";
     for (var number = 2; source.Contains(name, StringComparison.OrdinalIgnoreCase); ++number)
-      name = $"{function}Guarded{number}";
+      name = $"{function}{suffix}{number}";
 
     return name;
   }
@@ -81,9 +82,9 @@ public static partial class JavaScriptFrontend {
 
   /// <summary>
   /// The copy and its guard where the copy lowers to less and takes the same parameters but for the widened ones, which it takes as
-  /// int32; <see langword="null"/> where it does not, and then neither is made.
+  /// int32; <see langword="null"/> where it does not, and then neither is made. The copy is named <paramref name="copied"/>.
   /// </summary>
-  private static (IrFunction Copy, IrFunction Guard)? Guarded(IrFunction original, IrFunction copy, string name) {
+  private static (IrFunction Copy, IrFunction Guard)? Guarded(IrFunction original, IrFunction copy, string name, string copied) {
     if (copy.Parameters.Count != original.Parameters.Count || !Returnable(copy.ReturnType, original.ReturnType) || Cost(copy) >= Cost(original))
       return null;
 
@@ -100,7 +101,7 @@ public static partial class JavaScriptFrontend {
     var parameters = original.Parameters.Select(parameter => new IrLocal(parameter.Name, parameter.Type)).ToList();
     var arguments = parameters.Select((parameter, index) => widened.Contains(index)
       ? new IrConvert(IrType.I32, new IrLocalRef(parameter), IrConversion.Saturate) : (IrExpr)new IrLocalRef(parameter)).ToList();
-    IrExpr called = new IrCall(copy.Name, copy.ReturnType, arguments);
+    IrExpr called = new IrCall(copied, copy.ReturnType, arguments);
     if (copy.ReturnType != original.ReturnType && original.ReturnType != IrType.Void)
       called = new IrConvert(original.ReturnType, called, IrConversion.Wrap);
 
@@ -110,7 +111,7 @@ public static partial class JavaScriptFrontend {
     var guard = new IrFunction(name, false, original.ReturnType, parameters, [], new([new IrIf(condition, Returning(called), null), .. Returning(itself).Statements])) {
       SpecialisedFrom = original.Name
     };
-    return (copy with { SpecialisedFrom = original.Name }, guard);
+    return (copy with { Name = copied, SpecialisedFrom = original.Name }, guard);
   }
 
   /// <summary>Every call of a function of the module that has a guard calls the guard instead, but the guard's own call (#3410).</summary>
