@@ -611,7 +611,7 @@ internal sealed partial class KotlinLowerer {
     }
 
     if (this._charLocals.Contains(target))
-      throw CharElements(lambda);
+      this.RequireChars(lambda);
 
     var drops = name == "mapNotNull" && produced.IsOptional;
     var type = this.Checked(IrType.List(drops ? produced.Underlying! : produced), call);
@@ -691,7 +691,7 @@ internal sealed partial class KotlinLowerer {
         this.Each(member.Receiver, statements, (value, _, body) => {
           var target = this.Inline(lambda, name, Arguments(this.Held(value, isChar)), produced, body)!;
           if (this._charLocals.Contains(target))
-            throw Refuse(KotlinFrontend.Type, lambda, "a list of Char elements is outside the imported subset: the IR's list holds their codes");
+            this.RequireChars(lambda, "a list");
 
           if (name == "mapNotNull" && produced.IsOptional)
             body.Add(new IrIf(new IrUnary(IrUnaryOp.LogicalNot, new IrIsNone(new IrLocalRef(target))),
@@ -849,7 +849,8 @@ internal sealed partial class KotlinLowerer {
         this.Each(member.Receiver, statements, (value, _, body) => {
           var held = this.Held(value, isChar);
           var key = this.Inline(lambda, name, [held], type, body)!;
-          var better = new IrBinary(greater ? IrBinaryOp.Greater : IrBinaryOp.Less, new IrLocalRef(key), new IrLocalRef(best));
+          var wide = type.Bits < 32 ? type.IsSigned ? IrType.I32 : IrType.U32 : type;
+          var better = new IrBinary(greater ? IrBinaryOp.Greater : IrBinaryOp.Less, Widen(new IrLocalRef(key), wide), Widen(new IrLocalRef(best), wide));
           var take = new List<IrStmt> { new IrAssign(best, new IrLocalRef(key)), new IrAssign(any, new IrConst(IrType.Bool, 1)) };
           if (chosen is not null)
             take.Add(new IrAssign(chosen, new IrSome(held)));
@@ -914,7 +915,7 @@ internal sealed partial class KotlinLowerer {
           throw Refuse(KotlinFrontend.Function, lambda, $"{name} by {this.Spelled(type)} values is outside the imported subset");
 
         if (isChar)
-          throw Refuse(KotlinFrontend.Type, lambda, "a list of Char elements is outside the imported subset: the IR's list holds their codes");
+          this.RequireChars(lambda, "a list");
 
         var order = type.IsFloat ? (type == IrType.F64 ? IrType.I64 : IrType.I32) : type;
         var listType = this.Checked(IrType.List(element), call);

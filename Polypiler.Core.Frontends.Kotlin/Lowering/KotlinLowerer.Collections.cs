@@ -54,9 +54,10 @@ internal sealed partial class KotlinLowerer {
       if (Unqualified(argument.Name) == "Result" && this.TypeNamed("Result") is null && !this._classTemplates.ContainsKey("Result"))
         throw Refuse(KotlinFrontend.Type, argument, $"a Result as a type argument of {name} is outside the imported subset");
 
-      return Unqualified(argument.Name) == "Char" && !argument.Nullable
-        ? throw Refuse(KotlinFrontend.Type, argument, "a collection of Char is outside the imported subset: its elements would be numbers")
-        : this.TypeOf(argument);
+      if (Unqualified(argument.Name) == "Char")
+        this.RequireChars(argument);
+
+      return this.TypeOf(argument);
     }
 
     IrType? made = (name, type.Arguments.Count) switch {
@@ -229,7 +230,7 @@ internal sealed partial class KotlinLowerer {
     for (var index = 0; index < parts.Count; ++index) {
       var part = this.Expression(parts[index], wanted?.Fields[index].Type);
       if (this.IsChar(part) && wanted is null)
-        throw Refuse(KotlinFrontend.Type, parts[index], "a Pair of a Char is outside the imported subset: its part would be a number");
+        this.RequireChars(parts[index], "a Pair");
 
       values.Add(wanted is null ? part : this.Coerce(part, wanted.Fields[index].Type, parts[index]));
     }
@@ -676,7 +677,7 @@ internal sealed partial class KotlinLowerer {
   private bool HasJavaPropertyHash(IrField property, HashSet<Container> within) {
     var present = property.Type.IsOptional ? property.Type.Underlying! : property.Type;
     return present.IsObject ? this.HasJavaHash(present, within)
-      : (present != IrType.U16 || this._charFields.Contains(property)) && IrCollections.HasJavaFieldHash(property.Type);
+      : (present != IrType.U16 || !this.NamesUShort || this._charFields.Contains(property)) && IrCollections.HasJavaFieldHash(property.Type);
   }
 
   /// <summary>Whether instances of a class are hashed by their identity: no data class, pair or triple, nor a class above one, and no class of its hierarchy overrides <c>hashCode</c>.</summary>
@@ -767,9 +768,10 @@ internal sealed partial class KotlinLowerer {
   private IrType? ElementWanted(KCall call, IrType? expected, IrTypeKind kind, int argument = 0) {
     if (call.TypeArguments.Count > argument) {
       var written = call.TypeArguments[argument];
-      return Unqualified(written.Name) == "Char" && !written.Nullable
-        ? throw Refuse(KotlinFrontend.Type, written, "a collection of Char is outside the imported subset: its elements would be numbers")
-        : this.TypeOf(written);
+      if (Unqualified(written.Name) == "Char")
+        this.RequireChars(written);
+
+      return this.TypeOf(written);
     }
 
     var wanted = expected?.IsOptional == true ? expected.Underlying : expected;
@@ -788,7 +790,7 @@ internal sealed partial class KotlinLowerer {
 
       var value = this.Expression(argument, element ?? lowered.FirstOrDefault().Value?.Type);
       if (this.IsChar(value))
-        throw Refuse(KotlinFrontend.Type, argument, "a collection of Char is outside the imported subset: its elements would be numbers");
+        this.RequireChars(argument);
 
       lowered.Add((value, argument));
     }
@@ -871,7 +873,7 @@ internal sealed partial class KotlinLowerer {
 
       var value = this.Expression(argument, wanted is null ? null : IrType.Optional(wanted));
       if (this.IsChar(value))
-        throw Refuse(KotlinFrontend.Type, argument, "a collection of Char is outside the imported subset: its elements would be numbers");
+        this.RequireChars(argument);
 
       if (value is not (IrConst or IrStrConst)) {
         var held = this.NewLocal("element", value.Type);
@@ -1395,7 +1397,6 @@ internal sealed partial class KotlinLowerer {
       return element;
     }
 
-    static IrType Plain(IrType type) => type.IsOptional ? type.Underlying! : type;
     var (own, other) = (Plain(element), Plain(given));
     var common = own.IsObject && other.IsObject && own.IsAssignableTo(other) ? other : own;
     return element.IsOptional || given.IsOptional ? Nullable(common, at) : common;

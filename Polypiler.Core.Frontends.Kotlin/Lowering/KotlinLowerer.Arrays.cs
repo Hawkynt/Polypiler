@@ -145,7 +145,7 @@ internal sealed partial class KotlinLowerer {
       this._pending.Clear();
       var value = this.Initialized(initializer, index, element, body);
       if (this.IsChar(value))
-        throw Refuse(KotlinFrontend.Type, initializer, "a list of Char elements is outside the imported subset: the IR's list holds their codes");
+        this.RequireChars(initializer, "a list");
 
       this.Flush(body);
       body.Add(new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [new IrLocalRef(list), value])));

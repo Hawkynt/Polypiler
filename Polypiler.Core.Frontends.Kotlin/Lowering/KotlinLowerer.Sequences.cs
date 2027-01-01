@@ -60,7 +60,7 @@ internal sealed partial class KotlinLowerer {
     // The element: the seed, then what the function of the next element gives; a null ends the sequence.
     IrExpr? seed = given.Count == 2 ? this.Expression(given[0], null) : null;
     if (seed is not null && this.IsChar(seed))
-      throw Refuse(KotlinFrontend.Type, given[0], "a sequence of Char elements is outside the imported subset: the IR holds their codes");
+      this.RequireChars(given[0], "a sequence");
 
     var produced = this.InferResult(next, seed is null ? [] : [seed.Type.IsOptional ? seed.Type.Underlying! : seed.Type], "generateSequence");
     var element = seed?.Type.Underlying ?? seed?.Type ?? produced.Underlying ?? produced;
@@ -195,7 +195,7 @@ internal sealed partial class KotlinLowerer {
     }
 
     if (member.Name != "associate" && this.IsChar(value))
-      throw Refuse(KotlinFrontend.Type, steps[^1].Lambda, "a sequence of Char elements is outside the imported subset: the IR holds their codes");
+      this.RequireChars(steps.Count > 0 ? steps[^1].Lambda : call, "a sequence");
 
     switch (member.Name) {
       case "toList": {

@@ -82,14 +82,6 @@ public sealed class KotlinGroupingTests {
   }
 
   [TestCase("fun f(a: Int): Int = mapOf(1 to a).groupBy { it.key }.size", "PLY1630", "a function of the library with a lambda on")]
-  [TestCase("fun f(a: Int): Int = \"ab$a\".groupBy { it.code }.size", "PLY1640", "a collection of Char")]
-  [TestCase("fun f(a: Int): Int = mapOf(1 to \"x$a\").map { it.value[0] }.size", "PLY1640", "a collection of Char")]
-  [TestCase("fun f(a: Int): Int = charArrayOf('a', 'b').associateBy { a }.size", "PLY1640", "a collection of Char")]
-  [TestCase("fun f(a: Int): Int = charArrayOf('a', 'b').distinctBy { it.code }.size", "PLY1640", "a collection of Char")]
-  [TestCase("fun f(a: Int): Int = listOf(\"ab\", \"c$a\").distinctBy { it[0] }.size", "PLY1640", "a collection of Char")]
-  [TestCase("fun f(a: Int): Int = \"ab$a\".associateBy { it.code }.size", "PLY1640", "a collection of Char")]
-  [TestCase("fun f(a: Int): Int = listOf(\"ab\", \"c$a\").groupBy { it[0] }.size", "PLY1640", "a collection of Char")]
-  [TestCase("fun f(a: Int): Int = listOf(\"ab\", \"c$a\").associateBy({ it }, { it[0] }).size", "PLY1640", "a collection of Char")]
   [TestCase("fun f(a: Int): Int = listOf(1, a).groupBy { it * 1.5 }.size", "PLY1640", "of keys of the type")]
   [TestCase("fun f(a: Int): Int { val k = { x: Int -> x }; return listOf(1, a).groupBy(k, { it }).size }", "PLY1620", "the member 'groupBy'")]
   public void OutsideTheSubset_IsRefused(string source, string code, string message) {

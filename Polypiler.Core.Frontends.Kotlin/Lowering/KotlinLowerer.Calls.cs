@@ -748,6 +748,9 @@ internal sealed partial class KotlinLowerer {
     if (_conversions.TryGetValue(member.Name, out var target) && arguments.Count == 0)
       return this.Conversion(receiver, target, member, member.Name == "toChar");
 
+    if (this.IsChar(receiver) && this.CharFunction(member.Name, receiver, call) is { } ofChar)
+      return ofChar;
+
     if (type.IsInteger && !this.IsChar(receiver))
       return this.IntegerMethod(member.Name, receiver, arguments, call);
 

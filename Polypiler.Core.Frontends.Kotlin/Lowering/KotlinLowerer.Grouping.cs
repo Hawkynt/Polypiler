@@ -36,7 +36,10 @@ internal sealed partial class KotlinLowerer {
       var held = this.Held(item, isChar);
       IrExpr Made(KLambda lambda, IrType result) {
         var made = Local(this.Inline(lambda, name, [held], result, body)!);
-        return this.IsChar(made) ? throw CharElements(lambda) : made;
+        if (this.IsChar(made))
+          this.RequireChars(lambda);
+
+        return made;
       }
 
       var at = Made(selector, key);
@@ -57,7 +60,15 @@ internal sealed partial class KotlinLowerer {
         ])));
       body.Add(new IrExprStmt(Op(IrCollectionOp.ListAdd, IrType.Void, Local(list), Value())));
 
-      IrExpr Value() => transform is not null ? Made(transform, value) : isChar ? throw CharElements(call) : held;
+      IrExpr Value() {
+        if (transform is not null)
+          return Made(transform, value);
+
+        if (isChar)
+          this.RequireChars(call);
+
+        return held;
+      }
     });
     this.Restore(saved, statements);
     return Local(map);
@@ -70,7 +81,7 @@ internal sealed partial class KotlinLowerer {
 
     var (element, isChar) = this.ElementRead(member.Receiver);
     if (isChar)
-      throw CharElements(call);
+      this.RequireChars(call);
 
     var key = this.InferResult(selector, [element], member.Name, nullable: true);
     var type = this.Checked(IrType.List(element), call);
@@ -85,7 +96,7 @@ internal sealed partial class KotlinLowerer {
       var held = this.Held(item, false);
       var at = Local(this.Inline(selector, member.Name, [held], key, body)!);
       if (this.IsChar(at))
-        throw CharElements(selector);
+        this.RequireChars(selector);
 
       body.Add(new IrIf(new IrCollection(IrCollectionOp.SetAdd, IrType.Bool, [Local(seen), at]),
         new IrBlock([new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [Local(list), held]))]), null));
@@ -99,8 +110,5 @@ internal sealed partial class KotlinLowerer {
     var element = this.ElementOf(source);
     return (element, element == IrType.U16 && this.Probe(() => this.Value(this.Expression(source, null)) is var value && (value.Type.IsString || this.IsChar(value) || this.IsCharArray(value))));
   }
-
-  private static System.Exception CharElements(KNode at)
-    => Refuse(KotlinFrontend.Type, at, "a collection of Char is outside the imported subset: its elements would be numbers");
 
 }
