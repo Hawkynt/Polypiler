@@ -133,7 +133,7 @@ public sealed class JavaScriptBoundedFieldTests {
   /// <summary>A field a method writes may change while the copy runs: no copy.</summary>
   [Test]
   public void AFieldAMethodWrites_IsNotBounded() {
-    Assert.That(Named("moved<int32>"), Is.Null);
+    Assert.That(Named("movedInt32"), Is.Null);
     Assert.That(Named("movedBounded"), Is.Null);
     Assert.That(Named("movedGuarded"), Is.Null);
   }
@@ -144,7 +144,7 @@ public sealed class JavaScriptBoundedFieldTests {
   /// </summary>
   [Test]
   public void AFieldOfAnObjectItsConstructorHandsOn_IsNotBounded() {
-    Assert.That(Named("early<int32>"), Is.Null);
+    Assert.That(Named("earlyInt32"), Is.Null);
     Assert.That(Named("earlyBounded"), Is.Null);
     Assert.That(Named("earlyGuarded"), Is.Null);
   }
@@ -152,7 +152,7 @@ public sealed class JavaScriptBoundedFieldTests {
   /// <summary>A constructor that stores the field of another object may change one the copy reads: only its stores into <c>this</c> leave the field bounded.</summary>
   [Test]
   public void AFieldAConstructorStoresIntoAnotherObject_IsNotBounded() {
-    Assert.That(Named("linked<int32>"), Is.Null);
+    Assert.That(Named("linkedInt32"), Is.Null);
     Assert.That(Named("linkedBounded"), Is.Null);
     Assert.That(Named("linkedGuarded"), Is.Null);
     Assert.That(IrInterpreter.Call(_module.Value, "relinked", []), Is.EqualTo(244.0));
@@ -185,7 +185,7 @@ public sealed class JavaScriptBoundedFieldTests {
   /// <summary>A key loop stores every field of its object, which no store in the file names.</summary>
   [Test]
   public void AFieldAKeyLoopStores_IsNotBounded() {
-    Assert.That(Named("keyed<int32>"), Is.Null);
+    Assert.That(Named("keyedInt32"), Is.Null);
     Assert.That(Named("keyedBounded"), Is.Null);
     Assert.That(Named("keyedGuarded"), Is.Null);
     Assert.That(IrInterpreter.Call(_module.Value, "copied", []), Is.EqualTo(8.0));
@@ -199,9 +199,9 @@ public sealed class JavaScriptBoundedFieldTests {
   public void ACopyOfTheSameSignature_HasANameOfItsOwn() {
     var functions = _module.Value.Functions;
     Assert.That(functions.Select(function => (IrGenerics.SourceName(function.Name), string.Join(",", function.Parameters.Select(parameter => parameter.Type)))), Is.Unique);
-    Assert.That(Named("mul<int32>"), Is.Null);
+    Assert.That(Named("mulInt32"), Is.Null);
     // One that takes a widened parameter as int32 is the overload it was (#3410).
-    Assert.That(Named("both<int32>"), Is.Not.Null);
+    Assert.That(Named("bothInt32"), Is.Not.Null);
     Assert.That(Named("bothBounded"), Is.Null);
   }
 

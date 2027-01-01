@@ -1,6 +1,10 @@
+using System.Diagnostics;
+using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 using Polypiler.Core.Backends.CSharp;
+using Polypiler.Core.Backends.JavaScript;
 using Polypiler.Core.Frontends.JavaScript;
 using Polypiler.Core.IR;
 using Polypiler.Prototype.Testing;
@@ -58,7 +62,7 @@ public sealed class JavaScriptGuardedCopyTests {
     return GeneratedCSharp.Compile(LegalizedCSharp.Emit(module, CSharpProfile.Default)[0].Content, false);
   }
 
-  private static IrFunction? Copy(string name) => _module.Value.Functions.SingleOrDefault(function => function.Name == name + "<int32>");
+  private static IrFunction? Copy(string name) => _module.Value.Functions.SingleOrDefault(function => function.Name == name + "Int32");
 
   private static IrFunction? Guard(string name) => _module.Value.Functions.SingleOrDefault(function => function.Name == name + "Guarded");
 
@@ -75,8 +79,8 @@ public sealed class JavaScriptGuardedCopyTests {
     Assert.That(Function(name).Parameters.Skip(1).Select(parameter => parameter.Type), Is.All.EqualTo(IrType.F64));
     Assert.That(Guard(name)!.Body.Statements, Has.Count.EqualTo(2));
     Assert.That(Guard(name)!.Body.Statements[0], Is.InstanceOf<IrIf>());
-    Assert.That(Called(Guard(name)!), Is.EquivalentTo(new[] { name + "<int32>", name }));
-    Assert.That(Called(Function(name)), Does.Not.Contain(name + "<int32>"));
+    Assert.That(Called(Guard(name)!), Is.EquivalentTo(new[] { name + "Int32", name }));
+    Assert.That(Called(Function(name)), Does.Not.Contain(name + "Int32"));
   }
 
   [Test]
@@ -97,7 +101,7 @@ public sealed class JavaScriptGuardedCopyTests {
 
   [Test]
   public void TheCopysOwnCall_GoesThroughTheGuard() {
-    Assert.That(Called(Copy("down")!), Does.Contain("downGuarded").And.No.EqualTo("down<int32>"));
+    Assert.That(Called(Copy("down")!), Does.Contain("downGuarded").And.No.EqualTo("downInt32"));
     Assert.That(Called(Function("down")), Does.Contain("downGuarded"));
   }
 
@@ -108,7 +112,7 @@ public sealed class JavaScriptGuardedCopyTests {
     Assert.That(pick.IsPublic, Is.True);
     Assert.That(pick.Parameters.Skip(1).Select(parameter => parameter.Type), Is.All.EqualTo(IrType.F64));
     Assert.That(IrTree.Nodes(pick.Body).OfType<IrCall>(), Is.Empty);
-    Assert.That(_script.Value.Functions.Select(function => function.Name), Does.Contain("pick<int32>").And.Contain("pickGuarded"));
+    Assert.That(_script.Value.Functions.Select(function => function.Name), Does.Contain("pickInt32").And.Contain("pickGuarded"));
     Assert.That(IrTree.Nodes(_script.Value.Functions.Single(function => function.Name == "run").Body).OfType<IrCall>().Select(call => call.Function), Is.EquivalentTo(new[] { "pickGuarded" }));
     Assert.That(IrInterpreter.Call(_script.Value, "run", [2147483647.0, 2147483647.0]), Is.EqualTo(13.000000000465661));
     Assert.That(IrInterpreter.Call(_script.Value, "pick", [new[] { 5, 7, 11, 13 }, -0.0, 3.0]), Is.EqualTo(double.NegativeInfinity));
@@ -168,7 +172,7 @@ public sealed class JavaScriptGuardedCopyTests {
       export function run(j) { const l = {{array}}; return f(l, j / 2) + f(l, j); }
       """);
     Assert.That(imported.Diagnostics, Is.Empty);
-    Assert.That(imported.Module!.Functions.Select(function => function.Name), Does.Contain("f<int32>").And.Contain("fGuarded"));
+    Assert.That(imported.Module!.Functions.Select(function => function.Name), Does.Contain("fInt32").And.Contain("fGuarded"));
     Assert.That(IrInterpreter.Call(imported.Module!, "run", [x]), Is.EqualTo(expected));
     Assert.That(Compiled(imported.Module!).Method("run").Invoke(null, [x]), Is.EqualTo(expected));
   }
@@ -184,9 +188,49 @@ public sealed class JavaScriptGuardedCopyTests {
       export function run(k) { return f(k, k / 2) + f(7, k); }
       """);
     Assert.That(imported.Diagnostics, Is.Empty);
-    Assert.That(imported.Module!.Functions.Select(function => function.Name), Does.Contain("f<int32>"));
+    Assert.That(imported.Module!.Functions.Select(function => function.Name), Does.Contain("fInt32"));
     Assert.That(IrInterpreter.Call(imported.Module!, "run", [x]), Is.EqualTo(expected));
     Assert.That(Compiled(imported.Module!).Method("run").Invoke(null, [x]), Is.EqualTo(expected));
+  }
+
+  /// <summary>
+  /// JavaScript has no overloads: the function, its copy and its guard are three declarations, where a module with two of one name is a
+  /// SyntaxError, as the round trip of Cipher's sha256.js was.
+  /// </summary>
+  [Test]
+  public void TheJavaScriptOfAGuardedCopy_DeclaresEachNameOnce() {
+    var profile = JavaScriptProfile.Default;
+    foreach (var module in new[] { _module.Value, _script.Value, _others.Value }) {
+      var text = LegalizedJavaScript.Emit(module, profile).Single().Content;
+      Assert.That(GeneratedJavaScript.Problems(text, profile), Is.Empty, text);
+      var declared = Regex.Matches(text, @"^(?:export )?function (\S+)\(", RegexOptions.Multiline).Select(match => match.Groups[1].Value).ToList();
+      Assert.That(declared, Is.Unique, text);
+      Assert.That(declared, Has.Some.EndsWith("Int32").And.Some.EndsWith("Guarded"));
+    }
+  }
+
+  /// <summary>The JavaScript of the module gives what the source gives in node: through the copy, and through the function for a fraction, -0 and NaN.</summary>
+  [Test, Category("EndToEnd")]
+  public void TheJavaScriptOfAGuardedCopy_RunsAsTheSource() {
+    const string calls = "\nconsole.log([run(3, 5), run(2147483647, 2147483647), run(2147483648, 1), run(NaN, 1), run(1.5, 2), run(-0, 3), fall(3), fall(2.5), fall(-0), rest(5.5)].join());\n";
+    var directory = Directory.CreateTempSubdirectory("polypiler-guarded-").FullName;
+    try {
+      string Run(string name, string text) {
+        var file = Path.Combine(directory, name);
+        File.WriteAllText(file, text + calls);
+        using var process = Process.Start(new ProcessStartInfo("node", [file]) { RedirectStandardOutput = true, RedirectStandardError = true })!;
+        var error = process.StandardError.ReadToEndAsync();
+        var output = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+        Assert.That(process.ExitCode, Is.Zero, error.Result);
+        return output;
+      }
+
+      var written = LegalizedJavaScript.Emit(_module.Value, JavaScriptProfile.Default).Single().Content;
+      Assert.That(Run("translated.mjs", written), Is.EqualTo(Run("source.mjs", Source)));
+    } finally {
+      Directory.Delete(directory, true);
+    }
   }
 
   /// <summary>The guard has a name nothing in the file has in any case: a target with overloads has two functions of one signature otherwise.</summary>
@@ -199,7 +243,7 @@ public sealed class JavaScriptGuardedCopyTests {
       export function run(k) { const pickGuarded2 = k + 2; return pick(k / 2) + pick(k) + PickGuarded(k) + pickGuarded2; }
       """);
     Assert.That(imported.Diagnostics, Is.Empty);
-    Assert.That(imported.Module!.Functions.Select(function => function.Name), Is.EquivalentTo(new[] { "pick", "pick<int32>", "pickGuarded3", "PickGuarded", "run" }));
+    Assert.That(imported.Module!.Functions.Select(function => function.Name), Is.EquivalentTo(new[] { "pick", "pickInt32", "pickGuarded3", "PickGuarded", "run" }));
     Assert.That(IrInterpreter.Call(imported.Module!, "run", [5.0]), Is.EqualTo(23.5));
     Assert.That(Compiled(imported.Module!).Method("run").Invoke(null, [5.0]), Is.EqualTo(23.5));
   }
@@ -225,7 +269,7 @@ public sealed class JavaScriptGuardedCopyTests {
   [TestCase("blocks", 1)]
   [TestCase("tree", 0)]
   public void TheCopysOtherParameters_TakeWhatTheCallsPass(string name, int index) {
-    var copy = _others.Value.Functions.SingleOrDefault(function => function.Name == name + "<int32>");
+    var copy = _others.Value.Functions.SingleOrDefault(function => function.Name == name + "Int32");
     Assert.That(copy, Is.Not.Null, name);
     var original = _others.Value.Functions.Single(function => function.Name == name);
     Assert.That(copy!.Parameters[index].Type, Is.EqualTo(original.Parameters[index].Type));
@@ -260,7 +304,7 @@ public sealed class JavaScriptGuardedCopyTests {
       export function run(j) { const s = new S(); return f(s, "a", j / 2) + f(s, "b", j) + f(s, "a", j); }
       """);
     Assert.That(imported.Diagnostics, Is.Empty);
-    Assert.That(imported.Module!.Functions.Select(function => function.Name), Does.Contain("f_a<int32>").And.Contain("f_aGuarded").And.Contain("f_b<int32>").And.Contain("f_bGuarded"));
+    Assert.That(imported.Module!.Functions.Select(function => function.Name), Does.Contain("f_aInt32").And.Contain("f_aGuarded").And.Contain("f_bInt32").And.Contain("f_bGuarded"));
     Assert.That(IrInterpreter.Call(imported.Module!, "run", [j]), Is.EqualTo(expected));
     Assert.That(Compiled(imported.Module!).Method("run").Invoke(null, [j]), Is.EqualTo(expected));
   }
