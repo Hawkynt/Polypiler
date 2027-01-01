@@ -262,10 +262,10 @@ internal sealed partial class Lowering {
       return held is null && member.Object is ThisExpression && load.Type.IsOptional && types.IsPresentRead(member) ? new IrUnwrap(load) { IsTested = true } : load;
     }
 
-    // The name of an error no store of its class names: of a class below that has one, or Error.prototype.name (#3703).
+    // The name of an error no store of its class names: of a class below that has one, or the native class's own (#3703, #4717).
     if (key == "name" && held is null && owner.Lineage.Any(ancestor => ancestor.IsLibrary) && (member.Object is Identifier or ThisExpression || this.NamedBelow(owner).Count > 0)) {
       var (first, again) = this.Bound(this.Expression(member.Object));
-      return this.ErrorName(first, again, owner);
+      return this.ErrorName(first, again, owner, member);
     }
 
     if (owner.Member(MemberKind.Getter, key) is { } getter) {
