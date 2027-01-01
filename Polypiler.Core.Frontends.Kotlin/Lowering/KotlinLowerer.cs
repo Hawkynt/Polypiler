@@ -162,6 +162,7 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
     this.FindWritten(kotlin);
     this.FindSortedMapEscapes(kotlin);
     this.FindEarlierOperands(kotlin, []);
+    this.DeclareInitializerErrors(kotlin);
     this.LowerConstantsFirst(kotlin.Declarations);
     foreach (var declaration in kotlin.Declarations)
       if (((declaration as KClass)?.Name ?? (declaration as KObject)?.Name) is { } named)

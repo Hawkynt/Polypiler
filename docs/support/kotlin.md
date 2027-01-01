@@ -19,6 +19,8 @@ named arguments and trailing commas, #2346),
 `const val` (also read above its line, #2702),
 properties of an object declared further down read by an initializer (#3862),
 objects and companions initialized on their first use, with `init` blocks (#3879),
+an exception that leaves such an initializer as the `cause` of an `ExceptionInInitializerError` and every later use as a
+`NoClassDefFoundError`, in a program that catches exceptions (#3968), `e.cause` and `e::class.simpleName` of an exception,
 one whose initializers are all pure eager: the module's initializer gives its values and it keeps
 no first-use guard (#3969),
 tables and globals (a `Char` one a character in text, #3187),
