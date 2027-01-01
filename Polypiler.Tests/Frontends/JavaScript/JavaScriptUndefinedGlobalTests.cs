@@ -59,7 +59,7 @@ public sealed class JavaScriptUndefinedGlobalTests {
   /// <summary>Error path: uncaught, the call throws node's message out of the function.</summary>
   [Test]
   public void AnUncaughtCall_ThrowsNodesMessage() {
-    int[] values = [1, 2];
+    byte[] values = [1, 2];
     Assert.That(Assert.Throws<IrException>(() => IrInterpreter.Call(_imported.Module!, "sum", [values]))!.Message, Is.EqualTo("OpCodes is not defined"), "interpreted");
     var thrown = Assert.Throws<TargetInvocationException>(() => _compiled.Method("sum").Invoke(null, [values]))!;
     Assert.That(thrown.InnerException!.Message, Is.EqualTo("OpCodes is not defined"), "C#");
