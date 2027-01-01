@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Threading.Tasks;
 using NUnit.Framework;
 using Polypiler.Core.Frontends.CSharp;
 
@@ -88,6 +89,16 @@ public sealed class CSharpFunctionsTests {
   [TestCase("none.cs", 1, 1, "")]
   public void Needing_FollowsThePlaceToItsFunctions(string file, int line, int column, string names)
     => Assert.That(string.Join(' ', Of(Calls).Needing([(file, line, column)]).Select(function => function.Name)), Is.EqualTo(names));
+
+  /// <summary>Many questions at once end: none waits for threads of the pool that the others hold (#4571).</summary>
+  [Test, NonParallelizable]
+  public void ManyQuestionsAtOnce_DoNotWaitForEachOther() {
+    var functions = Of(Calls);
+    var expected = functions.Needing([("a.cs", 3, 3)]);
+    var questions = Enumerable.Range(0, 32 * Environment.ProcessorCount).Select(_ => Task.Run(() => functions.Needing([("a.cs", 3, 3)]))).ToArray();
+    Assert.That(Task.WaitAll(questions, TimeSpan.FromMinutes(1)), Is.True, $"{questions.Count(question => !question.IsCompleted)} of {questions.Length} questions still wait");
+    Assert.That(questions.Select(question => question.Result), Is.All.EqualTo(expected));
+  }
 
   /// <summary>An import has the functions named and what they need, and refusals of nothing else.</summary>
   [Test]
