@@ -1,0 +1,86 @@
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 7:1, Body: KBlock(At: 7:32, Statements: [
+    KVariable(At: 8:5, Initializer: KCall(Arguments: [
+      KBinary(At: 8:37, Left: KString(At: 8:29, Value: "width"), Operator: "to", Right: KBinary(At: 8:43, Left: KString(At: 8:40, Value: ""), Operator: "+", Right: KBinary(At: 8:48, Left: KName(At: 8:46, Name: "n"), Operator: "and", Right: KInteger(At: 8:52, Value: 15))))
+      KBinary(At: 8:64, Left: KString(At: 8:57, Value: "mode"), Operator: "to", Right: KString(At: 8:67, Value: "fast"))
+      KBinary(At: 8:84, Left: KString(At: 8:75, Value: "height"), Operator: "to", Right: KBinary(At: 8:90, Left: KString(At: 8:87, Value: ""), Operator: "+", Right: KBinary(At: 8:95, Left: KName(At: 8:93, Name: "n"), Operator: "%", Right: KInteger(At: 8:97, Value: 7))))
+      KBinary(At: 8:109, Left: KString(At: 8:101, Value: "width"), Operator: "to", Right: KBinary(At: 8:115, Left: KString(At: 8:112, Value: ""), Operator: "+", Right: KBinary(At: 8:120, Left: KName(At: 8:118, Name: "n"), Operator: "and", Right: KInteger(At: 8:124, Value: 3))))], At: 8:28, Callee: KName(At: 8:22, Name: "listOf")), Name: "parameters")
+    KVariable(At: 9:5, Initializer: KCall(At: 9:92, Callee: KMember(At: 9:86, Name: "toMap", Receiver: KCall(At: 9:40, Callee: KMember(At: 9:28, Name: "mapNotNull", Receiver: KName(At: 9:18, Name: "parameters")), Trailing: KLambda(At: 9:40, Body: [
+      KDestructuring(At: 9:42, Initializer: KName(At: 9:42, Name: "#0"), Names: [
+        "k"
+        "v"])
+      KExpressionStatement(At: 9:52, Expression: KCall(At: 9:73, Callee: KMember(At: 9:67, Name: "let", Receiver: KCall(At: 9:65, Callee: KMember(At: 9:53, Name: "toIntOrNull", Receiver: KName(At: 9:52, Name: "v"))), Safe: true), Trailing: KLambda(At: 9:73, Body: [
+        KExpressionStatement(At: 9:75, Expression: KBinary(At: 9:77, Left: KName(At: 9:75, Name: "k"), Operator: "to", Right: KName(At: 9:80, Name: "it")))])))], Parameters: [
+      KParameter(At: 9:42, Destructured: [
+        "k"
+        "v"], Name: "#0")])))), Name: "values")
+    KReturn(At: 10:5, Value: KBinary(At: 10:30, Left: KBinary(At: 10:24, Left: KBinary(At: 10:15, Left: KString(At: 10:12, Value: ""), Operator: "+", Right: KName(At: 10:17, Name: "values")), Operator: "+", Right: KString(At: 10:26, Value: " ")), Operator: "+", Right: KMember(At: 10:38, Name: "size", Receiver: KName(At: 10:32, Name: "values"))))]), Name: "parameters", Parameters: [
+    KParameter(At: 7:16, Name: "n", Type: KTypeRef(At: 7:19, Name: "Int"))], Result: KTypeRef(At: 7:25, Name: "String"))
+  KFunction(At: 13:1, Body: KBlock(At: 13:28, Statements: [
+    KVariable(At: 14:5, Initializer: KCall(At: 14:35, Callee: KName(At: 14:17, Name: "mutableListOf"), TypeArguments: [
+      KTypeRef(At: 14:31, Name: "Int")]), Name: "stack")
+    KFor(At: 15:5, Body: KExpressionStatement(At: 15:34, Expression: KCall(Arguments: [
+      KBinary(At: 15:46, Left: KName(At: 15:44, Name: "i"), Operator: "*", Right: KName(At: 15:48, Name: "n"))], At: 15:43, Callee: KMember(At: 15:39, Name: "add", Receiver: KName(At: 15:34, Name: "stack")))), Range: KBinary(At: 15:17, Left: KInteger(At: 15:15, Value: 0), Operator: "until", Right: KBinary(At: 15:26, Left: KName(At: 15:24, Name: "n"), Operator: "and", Right: KInteger(At: 15:30, Value: 3))), Variable: "i")
+    KReturn(At: 16:5, Value: KBinary(At: 16:44, Left: KBinary(At: 16:38, Left: KBinary(At: 16:15, Left: KString(At: 16:12, Value: ""), Operator: "+", Right: KCall(At: 16:35, Callee: KMember(At: 16:22, Name: "singleOrNull", Receiver: KName(At: 16:17, Name: "stack")))), Operator: "+", Right: KString(At: 16:40, Value: " ")), Operator: "+", Right: KCall(At: 16:76, Callee: KMember(At: 16:63, Name: "singleOrNull", Receiver: KCall(Arguments: [
+      KName(At: 16:52, Name: "n")
+      KBinary(At: 16:57, Left: KName(At: 16:55, Name: "n"), Operator: "and", Right: KInteger(At: 16:61, Value: 1))], At: 16:51, Callee: KName(At: 16:46, Name: "setOf"))))))]), Name: "single", Parameters: [
+    KParameter(At: 13:12, Name: "n", Type: KTypeRef(At: 13:15, Name: "Int"))], Result: KTypeRef(At: 13:21, Name: "String"))
+  KFunction(At: 19:1, Expression: KCall(Arguments: [
+    KString(At: 19:61, Value: ".glsl")], At: 19:60, Callee: KMember(At: 19:51, Name: "endsWith", Receiver: KName(At: 19:47, Name: "name"))), Modifiers: [
+    "private"], Name: "isShader", Parameters: [
+    KParameter(At: 19:22, Name: "name", Type: KTypeRef(At: 19:28, Name: "String"))], Result: KTypeRef(At: 19:37, Name: "Boolean"))
+  KFunction(At: 21:1, Body: KBlock(At: 21:29, Statements: [
+    KVariable(At: 22:5, Initializer: KCall(Arguments: [
+      KString(At: 22:24, Value: "Sharpen.glsl")
+      KString(At: 22:40, Value: "blur.glsl")
+      KString(At: 22:53, Value: "notes.txt")
+      KString(At: 22:66, Value: "BLUR.glsl")
+      KString(At: 22:79, Value: "_debug.glsl")
+      KString(At: 22:94, Value: "anime4k.glsl")
+      KString(At: 22:110, Value: "Zoom.glsl")], At: 22:23, Callee: KName(At: 22:17, Name: "listOf")), Name: "names")
+    KVariable(At: 23:5, Initializer: KCall(At: 23:82, Callee: KMember(At: 23:71, Name: "associate", Receiver: KCall(At: 23:37, Callee: KMember(At: 23:22, Name: "filterIndexed", Receiver: KName(At: 23:17, Name: "names")), Trailing: KLambda(At: 23:37, Body: [
+      KExpressionStatement(At: 23:47, Expression: KBinary(At: 23:65, Left: KBinary(At: 23:58, Left: KBinary(At: 23:51, Left: KName(At: 23:49, Name: "n"), Operator: "shr", Right: KName(At: 23:55, Name: "i")), Operator: "and", Right: KInteger(At: 23:62, Value: 1)), Operator: "==", Right: KInteger(At: 23:68, Value: 0)))], Parameters: [
+      KParameter(At: 23:39, Name: "i")
+      KParameter(At: 23:42, Name: "_")]))), Trailing: KLambda(At: 23:82, Body: [
+      KExpressionStatement(At: 23:84, Expression: KBinary(At: 23:87, Left: KName(At: 23:84, Name: "it"), Operator: "to", Right: KBinary(At: 23:93, Left: KString(At: 23:90, Value: ""), Operator: "+", Right: KMember(At: 23:97, Name: "length", Receiver: KName(At: 23:95, Name: "it")))))])), Name: "files")
+    KVariable(At: 24:5, Initializer: KCall(At: 24:101, Callee: KMember(At: 24:90, Name: "mapValues", Receiver: KCall(Arguments: [
+      KMember(At: 24:66, Name: "CASE_INSENSITIVE_ORDER", Receiver: KName(At: 24:60, Name: "String"))], At: 24:59, Callee: KMember(At: 24:47, Name: "toSortedMap", Receiver: KCall(Arguments: [
+      KReference(At: 24:36, Name: "isShader")], At: 24:35, Callee: KMember(At: 24:24, Name: "filterKeys", Receiver: KName(At: 24:19, Name: "files")))))), Trailing: KLambda(At: 24:101, Body: [
+      KDestructuring(At: 24:103, Initializer: KName(At: 24:103, Name: "#0"), Names: [
+        "name"
+        "text"])
+      KExpressionStatement(At: 24:119, Expression: KBinary(At: 24:136, Left: KCall(At: 24:133, Callee: KMember(At: 24:123, Name: "lowercase", Receiver: KName(At: 24:119, Name: "name"))), Operator: "+", Right: KName(At: 24:138, Name: "text")))], Parameters: [
+      KParameter(At: 24:103, Destructured: [
+        "name"
+        "text"], Name: "#0")])), Name: "library")
+    KVariable(At: 25:5, Initializer: KCall(At: 25:70, Callee: KMember(At: 25:63, Name: "toList", Receiver: KMember(At: 25:58, Name: "keys", Receiver: KCall(At: 25:40, Callee: KMember(At: 25:26, Name: "filterValues", Receiver: KName(At: 25:19, Name: "library")), Trailing: KLambda(At: 25:40, Body: [
+      KExpressionStatement(At: 25:42, Expression: KBinary(At: 25:52, Left: KMember(At: 25:44, Name: "length", Receiver: KName(At: 25:42, Name: "it")), Operator: ">", Right: KInteger(At: 25:54, Value: 12)))]))))), Name: "choices")
+    KReturn(At: 26:5, Value: KBinary(At: 26:31, Left: KBinary(At: 26:25, Left: KBinary(At: 26:15, Left: KString(At: 26:12, Value: ""), Operator: "+", Right: KName(At: 26:17, Name: "library")), Operator: "+", Right: KString(At: 26:27, Value: " ")), Operator: "+", Right: KName(At: 26:33, Name: "choices")))]), Name: "library", Parameters: [
+    KParameter(At: 21:13, Name: "n", Type: KTypeRef(At: 21:16, Name: "Int"))], Result: KTypeRef(At: 21:22, Name: "String"))
+  KFunction(At: 29:1, Body: KBlock(At: 29:29, Statements: [
+    KVariable(At: 30:5, Initializer: KCall(At: 30:91, Callee: KMember(At: 30:79, Name: "toSortedMap", Receiver: KCall(Arguments: [
+      KBinary(At: 30:26, Left: KName(At: 30:24, Name: "n"), Operator: "to", Right: KString(At: 30:29, Value: "n"))
+      KBinary(At: 30:42, Left: KBinary(At: 30:36, Left: KName(At: 30:34, Name: "n"), Operator: "and", Right: KInteger(At: 30:40, Value: 7)), Operator: "to", Right: KString(At: 30:45, Value: "low"))
+      KBinary(At: 30:55, Left: KPrefix(At: 30:52, Operand: KName(At: 30:53, Name: "n"), Operator: "-"), Operator: "to", Right: KString(At: 30:58, Value: "minus"))
+      KBinary(At: 30:69, Left: KInteger(At: 30:67, Value: 0), Operator: "to", Right: KString(At: 30:72, Value: "zero"))], At: 30:23, Callee: KName(At: 30:18, Name: "mapOf")))), Name: "sorted")
+    KVariable(At: 31:5, Initializer: KCall(At: 31:79, Callee: KMember(At: 31:67, Name: "toSortedMap", Receiver: KCall(Arguments: [
+      KBinary(At: 31:27, Left: KString(At: 31:23, Value: "b"), Operator: "to", Right: KName(At: 31:30, Name: "n"))
+      KBinary(At: 31:37, Left: KString(At: 31:33, Value: "B"), Operator: "to", Right: KInteger(At: 31:40, Value: 2))
+      KBinary(At: 31:47, Left: KString(At: 31:43, Value: "a"), Operator: "to", Right: KInteger(At: 31:50, Value: 3))
+      KBinary(At: 31:62, Left: KString(At: 31:53, Value: "é"), Operator: "to", Right: KInteger(At: 31:65, Value: 4))], At: 31:22, Callee: KName(At: 31:17, Name: "mapOf")))), Name: "words")
+    KReturn(At: 32:5, Value: KBinary(At: 32:44, Left: KBinary(At: 32:38, Left: KBinary(At: 32:30, Left: KBinary(At: 32:24, Left: KBinary(At: 32:15, Left: KString(At: 32:12, Value: ""), Operator: "+", Right: KName(At: 32:17, Name: "sorted")), Operator: "+", Right: KString(At: 32:26, Value: " ")), Operator: "+", Right: KName(At: 32:32, Name: "words")), Operator: "+", Right: KString(At: 32:40, Value: " ")), Operator: "+", Right: KCall(At: 32:64, Callee: KMember(At: 32:57, Name: "toList", Receiver: KMember(At: 32:52, Name: "keys", Receiver: KName(At: 32:46, Name: "sorted"))))))]), Name: "natural", Parameters: [
+    KParameter(At: 29:13, Name: "n", Type: KTypeRef(At: 29:16, Name: "Int"))], Result: KTypeRef(At: 29:22, Name: "String"))
+  KFunction(At: 35:1, Body: KBlock(At: 35:28, Statements: [
+    KVariable(At: 36:5, Initializer: KCall(At: 36:68, Callee: KMember(At: 36:53, Name: "filterIndexed", Receiver: KCall(Arguments: [
+      KString(At: 36:24, Value: "a.glsl")
+      KString(At: 36:34, Value: "b.glsl")
+      KString(At: 36:44, Value: "a.glsl")], At: 36:23, Callee: KName(At: 36:17, Name: "listOf"))), Trailing: KLambda(At: 36:68, Body: [
+      KExpressionStatement(At: 36:78, Expression: KBinary(At: 36:80, Left: KName(At: 36:78, Name: "i"), Operator: "<", Right: KBinary(At: 36:85, Left: KName(At: 36:83, Name: "n"), Operator: "and", Right: KInteger(At: 36:89, Value: 3))))], Parameters: [
+      KParameter(At: 36:70, Name: "i")
+      KParameter(At: 36:73, Name: "_")])), Name: "files")
+    KVariable(At: 37:5, Initializer: KCall(At: 37:32, Callee: KMember(At: 37:21, Name: "associate", Receiver: KName(At: 37:16, Name: "files")), Trailing: KLambda(At: 37:32, Body: [
+      KExpressionStatement(At: 37:34, Expression: KBinary(At: 37:37, Left: KName(At: 37:34, Name: "it"), Operator: "to", Right: KBinary(At: 37:50, Left: KMember(At: 37:42, Name: "length", Receiver: KName(At: 37:40, Name: "it")), Operator: "+", Right: KName(At: 37:52, Name: "n"))))])), Name: "read")
+    KReturn(At: 38:5, Value: KBinary(At: 38:75, Left: KBinary(At: 38:69, Left: KBinary(At: 38:28, Left: KBinary(At: 38:22, Left: KBinary(At: 38:15, Left: KString(At: 38:12, Value: ""), Operator: "+", Right: KName(At: 38:17, Name: "read")), Operator: "+", Right: KString(At: 38:24, Value: " ")), Operator: "+", Right: KMember(At: 38:63, Name: "size", Receiver: KCall(At: 38:48, Callee: KMember(At: 38:34, Name: "filterValues", Receiver: KName(At: 38:30, Name: "read")), Trailing: KLambda(At: 38:48, Body: [
+      KExpressionStatement(At: 38:50, Expression: KBinary(At: 38:57, Left: KBinary(At: 38:53, Left: KName(At: 38:50, Name: "it"), Operator: "%", Right: KInteger(At: 38:55, Value: 2)), Operator: "==", Right: KInteger(At: 38:60, Value: 0)))])))), Operator: "+", Right: KString(At: 38:71, Value: " ")), Operator: "+", Right: KCall(At: 38:126, Callee: KMember(At: 38:119, Name: "toList", Receiver: KMember(At: 38:114, Name: "keys", Receiver: KCall(At: 38:112, Callee: KMember(At: 38:106, Name: "toMap", Receiver: KCall(At: 38:87, Callee: KMember(At: 38:82, Name: "map", Receiver: KName(At: 38:77, Name: "files")), Trailing: KLambda(At: 38:87, Body: [
+      KExpressionStatement(At: 38:89, Expression: KBinary(At: 38:92, Left: KName(At: 38:89, Name: "it"), Operator: "to", Right: KMember(At: 38:97, Name: "length", Receiver: KName(At: 38:95, Name: "it"))))])))))))))]), Name: "folder", Parameters: [
+    KParameter(At: 35:12, Name: "n", Type: KTypeRef(At: 35:15, Name: "Int"))], Result: KTypeRef(At: 35:21, Name: "String"))], Package: "mapmembers")

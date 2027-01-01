@@ -18,10 +18,12 @@ namespace Polypiler.Core.Frontends.JavaScript.Semantics;
 /// §13 (the operators). Objects have no getters, proxies or own <c>valueOf</c> here: ToPrimitive of an
 /// array is its elements joined by commas, of any other object <c>"[object Object]"</c>. Two values have
 /// no element of the table and are refused with a <c>TypeError</c>: a function wherever it would be
-/// converted (its source text is not kept) and a BigInt.
+/// converted (its source text is not kept), and a BigInt where ToNumber converts it, as JavaScript
+/// refuses it there too. Otherwise a BigInt (#4184) is the tag <see cref="IrVariantTag.BigInt"/>, whose
+/// operators are those of JsHelpers.BigInt.cs.
 /// </para>
 /// </summary>
-public static class JsHelpers {
+public static partial class JsHelpers {
 
   /// <summary>The prefix of every helper's name.</summary>
   public const string Prefix = "PlyJs";
@@ -78,6 +80,28 @@ public static class JsHelpers {
   /// </summary>
   public const string Integer = "PlyJsInteger";
 
+  /// <summary>
+  /// <c>(str, str) → i32</c>: <c>a.localeCompare(b)</c> with no locales or options (#3007), -1, 0 or 1 as V8 returns it: the
+  /// weights of both strings under CLDR's root collation, alternate non-ignorable (<see cref="JsCollation"/>), the primary ones
+  /// over the whole strings first, then the secondary, then the tertiary.
+  /// </summary>
+  public const string LocaleCompare = "PlyJsLocaleCompare";
+
+  /// <summary>
+  /// <c>str → i32</c>: the length of a string <see cref="LocaleCompare"/> can order. A code unit beyond U+007F raises a
+  /// <c>NotSupportedException</c> with <see cref="CollationMessage"/>.
+  /// </summary>
+  public const string CollationLength = "PlyJsCollationLength";
+
+  /// <summary>
+  /// <c>(str, i32, i32, i32) → i32</c>: the position of the first code unit of a string of the given length, from the given
+  /// position on, whose weight at the given level is not 0; the length where none follows.
+  /// </summary>
+  public const string CollationNext = "PlyJsCollationNext";
+
+  /// <summary>The message of the error <see cref="CollationLength"/> raises for a string beyond ASCII.</summary>
+  public const string CollationMessage = "localeCompare of a string beyond ASCII, whose collation is not built in";
+
   /// <summary>The message of the <c>RangeError</c> <see cref="Integer"/> raises.</summary>
   public const string FractionMessage = "a number that is no integer where an integer is required";
 
@@ -113,6 +137,14 @@ public static class JsHelpers {
     }
 
     return [.. needed.Select(name => All[name])];
+  }
+
+  /// <summary>The tables some helpers read: the weights of the collation where <see cref="LocaleCompare"/> is among them.</summary>
+  /// <param name="names">The names of the functions a module holds.</param>
+  /// <returns>The tables.</returns>
+  public static IReadOnlyList<IrModuleConst> Constants(IEnumerable<string> names) {
+    ArgumentNullException.ThrowIfNull(names);
+    return names.Contains(LocaleCompare, StringComparer.Ordinal) ? [JsCollation.Weights] : [];
   }
 
   #region The vocabulary
@@ -151,8 +183,6 @@ public static class JsHelpers {
 
   private static IrStmt If(IrExpr condition, params IrStmt[] then) => new IrIf(condition, new IrBlock(then), null);
 
-  private static IrStmt IfElse(IrExpr condition, IrStmt[] then, IrStmt[] otherwise) => new IrIf(condition, new IrBlock(then), new IrBlock(otherwise));
-
   private static IrStmt Return(IrExpr value) => new IrReturn(value);
 
   private static IrStmt Declare(IrLocal local, IrExpr value) => new IrDeclare(local, value);
@@ -190,7 +220,8 @@ public static class JsHelpers {
     IrFunction[] functions = [
       BuildToPrimitive(), BuildObjectText(), BuildToNumber(), BuildToString(), BuildTruthy(), BuildTypeOf(),
       BuildAdd(), BuildArithmetic(), BuildBits(), BuildNegate(), BuildBitNot(), BuildCompare(),
-      BuildStrictEqual(), BuildLooseEqual(), BuildEquality(), BuildInteger()
+      BuildStrictEqual(), BuildLooseEqual(), BuildEquality(), BuildInteger(), BuildCollationLength(), BuildCollationNext(), BuildLocaleCompare(),
+      BuildBigArithmetic(), BuildBigBits(), BuildBigNegate(), BuildBigBitNot(), BuildBigText(), BuildBigOfText(), BuildBigOrder(), BuildBigCompare(), BuildBigTextOrder()
     ];
     return functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
   }
@@ -234,7 +265,7 @@ public static class JsHelpers {
       Return(Ref(text)));
   }
 
-  /// <summary>ToNumber (§7.1.4): <c>undefined</c> NaN, <c>null</c> 0, a Boolean 0 or 1, a string by StringToNumber, an object through ToPrimitive; a BigInt refused.</summary>
+  /// <summary>ToNumber (§7.1.4): <c>undefined</c> NaN, <c>null</c> 0, a Boolean 0 or 1, a string by StringToNumber, an object through ToPrimitive; a BigInt the TypeError JavaScript throws.</summary>
   private static IrFunction BuildToNumber() {
     var v = Local("v", IrType.Variant);
     var t = Local("t", IrType.I32);
@@ -246,11 +277,12 @@ public static class JsHelpers {
       If(Is(t, IrVariantTag.Null), Return(F64(0))),
       If(Is(t, IrVariantTag.Bool), Return(new IrConditional(Payload(v, IrVariantTag.Bool), F64(1), F64(0)))),
       If(Is(t, IrVariantTag.String), Return(Intrinsic(IrIntrinsicOp.ParseNumberEcma, IrType.F64, Payload(v, IrVariantTag.String)))),
+      If(Is(t, IrVariantTag.BigInt), TypeError(NumberOfBigMessage)),
       If(Not(IsObject(t)), Refuse()),
       Return(Call(ToNumber, IrType.F64, Call(ToPrimitive, IrType.Variant, Ref(v)))));
   }
 
-  /// <summary>ToString (§7.1.17): the names of the missing values, <c>"true"</c> and <c>"false"</c>, Number::toString, an object's text; a function and a BigInt refused.</summary>
+  /// <summary>ToString (§7.1.17): the names of the missing values, <c>"true"</c> and <c>"false"</c>, Number::toString, BigInt::toString, an object's text; a function refused.</summary>
   private static IrFunction BuildToString() {
     var v = Local("v", IrType.Variant);
     var t = Local("t", IrType.I32);
@@ -262,11 +294,12 @@ public static class JsHelpers {
       If(Is(t, IrVariantTag.Undefined), Return(new IrStrConst("undefined"))),
       If(Is(t, IrVariantTag.Null), Return(new IrStrConst("null"))),
       If(Is(t, IrVariantTag.Bool), Return(Intrinsic(IrIntrinsicOp.FormatBoolEcma, IrType.String, Payload(v, IrVariantTag.Bool)))),
+      If(Is(t, IrVariantTag.BigInt), Return(Call(BigText, IrType.String, Payload(v, IrVariantTag.BigInt)))),
       If(Any(Is(t, IrVariantTag.Sequence), Is(t, IrVariantTag.Map), Is(t, IrVariantTag.Object)), Return(Call(ObjectText, IrType.String, Ref(v)))),
       Refuse());
   }
 
-  /// <summary>ToBoolean (§7.1.2): the missing values false, a Number unless 0 or NaN, a string unless empty, every object true; a BigInt refused.</summary>
+  /// <summary>ToBoolean (§7.1.2): the missing values false, a Number unless 0 or NaN, a string unless empty, a BigInt unless 0, every object true.</summary>
   private static IrFunction BuildTruthy() {
     var v = Local("v", IrType.Variant);
     var t = Local("t", IrType.I32);
@@ -277,6 +310,7 @@ public static class JsHelpers {
       If(Is(t, IrVariantTag.Bool), Return(Payload(v, IrVariantTag.Bool))),
       If(IsNumber(t), Declare(x, Call(ToNumber, IrType.F64, Ref(v))), Return(All2(new IrBinary(IrBinaryOp.NotEqual, Ref(x), F64(0)), new IrBinary(IrBinaryOp.Equal, Ref(x), Ref(x))))),
       If(Is(t, IrVariantTag.String), Return(new IrBinary(IrBinaryOp.NotEqual, Intrinsic(IrIntrinsicOp.StrLength, IrType.I32, Payload(v, IrVariantTag.String)), I32(0)))),
+      If(Is(t, IrVariantTag.BigInt), Return(new IrBinary(IrBinaryOp.NotEqual, Payload(v, IrVariantTag.BigInt), new IrBigConst(0)))),
       If(Not(IsObject(t)), Refuse()),
       Return(Bool(true)));
   }
@@ -296,7 +330,7 @@ public static class JsHelpers {
       Return(new IrStrConst("object")));
   }
 
-  /// <summary><c>+</c> (§13.15.3, ApplyStringOrNumericBinaryOperator): both operands to primitives; a string on either side concatenates the strings, else the numbers add.</summary>
+  /// <summary><c>+</c> (§13.15.3, ApplyStringOrNumericBinaryOperator): both operands to primitives; a string on either side concatenates the strings, two BigInts add, a BigInt beside anything else is the TypeError, else the numbers add.</summary>
   private static IrFunction BuildAdd() {
     var a = Local("a", IrType.Variant);
     var b = Local("b", IrType.Variant);
@@ -311,6 +345,9 @@ public static class JsHelpers {
       Declare(tb, TagOf(Ref(pb))),
       If(Any(Is(ta, IrVariantTag.String), Is(tb, IrVariantTag.String)),
         Return(Box(IrVariantTag.String, Concat(Call(ToString, IrType.String, Ref(pa)), Call(ToString, IrType.String, Ref(pb)))))),
+      If(All2(Is(ta, IrVariantTag.BigInt), Is(tb, IrVariantTag.BigInt)),
+        Return(Box(IrVariantTag.BigInt, new IrBinary(IrBinaryOp.Add, Payload(pa, IrVariantTag.BigInt), Payload(pb, IrVariantTag.BigInt))))),
+      If(Any(Is(ta, IrVariantTag.BigInt), Is(tb, IrVariantTag.BigInt)), TypeError(MixedMessage)),
       Return(Box(IrVariantTag.F64, new IrBinary(IrBinaryOp.Add, Call(ToNumber, IrType.F64, Ref(pa)), Call(ToNumber, IrType.F64, Ref(pb))))));
   }
 
@@ -368,6 +405,73 @@ public static class JsHelpers {
       Return(Ref(v)));
   }
 
+  private static IrExpr CodeUnit(IrLocal text, IrLocal index)
+    => new IrConvert(IrType.I32, Intrinsic(IrIntrinsicOp.StrCodeUnitAt, IrType.U16, Ref(text), Ref(index)));
+
+  /// <summary>The weight of a code unit of an ASCII string at a level, 0 to 2.</summary>
+  private static IrExpr Weight(IrLocal text, IrLocal index, IrLocal level)
+    => new IrArrayLoad(new IrConstRef(JsCollation.Weights), new IrBinary(IrBinaryOp.Add, new IrBinary(IrBinaryOp.Multiply, CodeUnit(text, index), I32(3)), Ref(level)));
+
+  /// <summary><see cref="CollationLength"/>: every code unit is looked at, so no order comes from the ASCII start of a string.</summary>
+  private static IrFunction BuildCollationLength() {
+    var (s, length, i) = (Local("s", IrType.String), Local("length", IrType.I32), Local("i", IrType.I32));
+    return Function(CollationLength, IrType.I32, [s],
+      Declare(length, Intrinsic(IrIntrinsicOp.StrLength, IrType.I32, Ref(s))),
+      Declare(i, I32(0)),
+      new IrWhile(new IrBinary(IrBinaryOp.Less, Ref(i), Ref(length)), new IrBlock([
+        If(new IrBinary(IrBinaryOp.Greater, CodeUnit(s, i), I32(0x7F)),
+          new IrThrow(new IrNew(IrType.Object(IrExceptionClass.NotSupportedException), IrExceptionClass.Constructor(IrExceptionClass.NotSupportedException, 1), [new IrStrConst(CollationMessage)]))),
+        Assign(i, new IrBinary(IrBinaryOp.Add, Ref(i), I32(1)))
+      ])),
+      Return(Ref(length)));
+  }
+
+  /// <summary><see cref="CollationNext"/>: a weight of 0 counts for nothing at its level (UTS #10 §7.3).</summary>
+  private static IrFunction BuildCollationNext() {
+    var (s, length, from, level) = (Local("s", IrType.String), Local("length", IrType.I32), Local("from", IrType.I32), Local("level", IrType.I32));
+    var i = Local("i", IrType.I32);
+    return Function(CollationNext, IrType.I32, [s, length, from, level],
+      Declare(i, Ref(from)),
+      new IrWhile(new IrBinary(IrBinaryOp.Less, Ref(i), Ref(length)), new IrBlock([
+        If(new IrBinary(IrBinaryOp.NotEqual, Weight(s, i, level), I32(0)), Return(Ref(i))),
+        Assign(i, new IrBinary(IrBinaryOp.Add, Ref(i), I32(1)))
+      ])),
+      Return(Ref(length)));
+  }
+
+  /// <summary>
+  /// <see cref="LocaleCompare"/>: level by level the weights that are not 0 side by side, the first difference decides and a
+  /// string that ends first is the lesser (UTS #10 §8). The weights stay numbers: a target whose strings are bytes, C++ for one,
+  /// cannot hold them in a sort key.
+  /// </summary>
+  private static IrFunction BuildLocaleCompare() {
+    var (a, b) = (Local("a", IrType.String), Local("b", IrType.String));
+    var (lengthA, lengthB, level) = (Local("lengthA", IrType.I32), Local("lengthB", IrType.I32), Local("level", IrType.I32));
+    var (i, j, order) = (Local("i", IrType.I32), Local("j", IrType.I32), Local("order", IrType.I32));
+    IrExpr Less(IrLocal left, IrExpr right) => new IrBinary(IrBinaryOp.Less, Ref(left), right);
+    IrExpr Next(IrLocal text, IrLocal length, IrExpr from) => Call(CollationNext, IrType.I32, Ref(text), Ref(length), from, Ref(level));
+    IrExpr After(IrLocal index) => new IrBinary(IrBinaryOp.Add, Ref(index), I32(1));
+    return Function(LocaleCompare, IrType.I32, [a, b],
+      Declare(lengthA, Call(CollationLength, IrType.I32, Ref(a))),
+      Declare(lengthB, Call(CollationLength, IrType.I32, Ref(b))),
+      Declare(level, I32(0)),
+      new IrWhile(Less(level, I32(3)), new IrBlock([
+        Declare(i, Next(a, lengthA, I32(0))),
+        Declare(j, Next(b, lengthB, I32(0))),
+        new IrWhile(new IrBinary(IrBinaryOp.LogicalAnd, Less(i, Ref(lengthA)), Less(j, Ref(lengthB))), new IrBlock([
+          Declare(order, new IrBinary(IrBinaryOp.Subtract, Weight(a, i, level), Weight(b, j, level))),
+          If(Less(order, I32(0)), Return(I32(-1))),
+          If(new IrBinary(IrBinaryOp.Greater, Ref(order), I32(0)), Return(I32(1))),
+          Assign(i, Next(a, lengthA, After(i))),
+          Assign(j, Next(b, lengthB, After(j)))
+        ])),
+        If(Less(i, Ref(lengthA)), Return(I32(1))),
+        If(Less(j, Ref(lengthB)), Return(I32(-1))),
+        Assign(level, After(level))
+      ])),
+      Return(I32(0)));
+  }
+
   /// <summary>The unary <c>-</c> (§13.5.5): the operand to a number, negated.</summary>
   private static IrFunction BuildNegate() {
     var a = Local("a", IrType.Variant);
@@ -383,7 +487,8 @@ public static class JsHelpers {
 
   /// <summary>
   /// <c>&lt; &lt;= &gt; &gt;=</c> (§7.2.13, §13.10): both operands to primitives; two strings compare by code
-  /// units, anything else as numbers, where a NaN makes every comparison false.
+  /// units, a BigInt by the mathematical values (<see cref="BigOrder"/>, a string as StringToBigInt makes it),
+  /// anything else as numbers, where a NaN, and a string that is no integer beside a BigInt, make every comparison false.
   /// </summary>
   private static IrFunction BuildCompare() {
     var code = Local("op", IrType.I32);
@@ -394,6 +499,7 @@ public static class JsHelpers {
     var ta = Local("ta", IrType.I32);
     var tb = Local("tb", IrType.I32);
     var order = Local("c", IrType.I32);
+    var big = Local("o", IrType.I32);
     var x = Local("x", IrType.F64);
     var y = Local("y", IrType.F64);
     IrExpr Code(int value) => new IrBinary(IrBinaryOp.Equal, Ref(code), I32(value));
@@ -403,14 +509,19 @@ public static class JsHelpers {
       If(Code(2), Return(new IrBinary(IrBinaryOp.Greater, left, right))),
       Return(new IrBinary(IrBinaryOp.GreaterOrEqual, left, right))
     ];
-    return Function(Compare, IrType.Bool, [code, a, b],
+    return Function(Compare, IrType.Bool, [code, a, b], [
       Declare(pa, Call(ToPrimitive, IrType.Variant, Ref(a))),
       Declare(pb, Call(ToPrimitive, IrType.Variant, Ref(b))),
       Declare(ta, TagOf(Ref(pa))),
       Declare(tb, TagOf(Ref(pb))),
-      IfElse(All2(Is(ta, IrVariantTag.String), Is(tb, IrVariantTag.String)),
-        [Declare(order, Intrinsic(IrIntrinsicOp.StrCompareOrdinal, IrType.I32, Payload(pa, IrVariantTag.String), Payload(pb, IrVariantTag.String))), .. By(Ref(order), I32(0))],
-        [Declare(x, Call(ToNumber, IrType.F64, Ref(pa))), Declare(y, Call(ToNumber, IrType.F64, Ref(pb))), .. By(Ref(x), Ref(y))]));
+      If(All2(Is(ta, IrVariantTag.String), Is(tb, IrVariantTag.String)),
+        [Declare(order, Intrinsic(IrIntrinsicOp.StrCompareOrdinal, IrType.I32, Payload(pa, IrVariantTag.String), Payload(pb, IrVariantTag.String))), .. By(Ref(order), I32(0))]),
+      If(Any(Is(ta, IrVariantTag.BigInt), Is(tb, IrVariantTag.BigInt)),
+        [Declare(big, Call(BigCompare, IrType.I32, Ref(pa), Ref(pb))), If(new IrBinary(IrBinaryOp.Equal, Ref(big), I32(2)), Return(Bool(false))), .. By(Ref(big), I32(0))]),
+      Declare(x, Call(ToNumber, IrType.F64, Ref(pa))),
+      Declare(y, Call(ToNumber, IrType.F64, Ref(pb))),
+      .. By(Ref(x), Ref(y))
+    ]);
   }
 
   /// <summary>
@@ -442,7 +553,8 @@ public static class JsHelpers {
   /// <summary>
   /// Abstract Equality (§7.2.14): values of one type strictly; <c>undefined</c> and <c>null</c> equal
   /// each other and nothing else; a Number and a string as numbers; a Boolean as its number; an object
-  /// against a Number or a string as its primitive; a BigInt refused.
+  /// against a Number, a string or a BigInt as its primitive; a BigInt and a Number or a string by
+  /// their mathematical values, a string that is no integer equal to no BigInt.
   /// </summary>
   private static IrFunction BuildLooseEqual() {
     var a = Local("a", IrType.Variant);
@@ -452,14 +564,15 @@ public static class JsHelpers {
     IrExpr Loose(IrExpr left, IrExpr right) => Call(LooseEqual, IrType.Bool, left, right);
     IrExpr Number(IrLocal value) => Box(IrVariantTag.F64, Call(ToNumber, IrType.F64, Ref(value)));
     IrExpr Primitive(IrLocal value) => Call(ToPrimitive, IrType.Variant, Ref(value));
-    IrExpr NumberOrString(IrLocal tag) => Any(IsNumber(tag), Is(tag, IrVariantTag.String));
+    IrExpr NumberOrString(IrLocal tag) => Any(IsNumber(tag), Is(tag, IrVariantTag.String), Is(tag, IrVariantTag.BigInt));
+    IrExpr BigBeside(IrLocal big, IrLocal other) => All2(Is(big, IrVariantTag.BigInt), Any(IsNumber(other), Is(other, IrVariantTag.String)));
     return Function(LooseEqual, IrType.Bool, [a, b],
       Declare(ta, TagOf(Ref(a))),
       Declare(tb, TagOf(Ref(b))),
       If(Any(new IrBinary(IrBinaryOp.Equal, Ref(ta), Ref(tb)), All2(IsNumber(ta), IsNumber(tb))), Return(Call(StrictEqual, IrType.Bool, Ref(a), Ref(b)))),
       If(All2(IsMissing(ta), IsMissing(tb)), Return(Bool(true))),
       If(Any(IsMissing(ta), IsMissing(tb)), Return(Bool(false))),
-      If(Any(Is(ta, IrVariantTag.BigInt), Is(tb, IrVariantTag.BigInt)), Refuse()),
+      If(Any(BigBeside(ta, tb), BigBeside(tb, ta)), Return(new IrBinary(IrBinaryOp.Equal, Call(BigCompare, IrType.I32, Ref(a), Ref(b)), I32(0)))),
       If(Any(All2(IsNumber(ta), Is(tb, IrVariantTag.String)), All2(Is(ta, IrVariantTag.String), IsNumber(tb))),
         Return(new IrBinary(IrBinaryOp.Equal, Call(ToNumber, IrType.F64, Ref(a)), Call(ToNumber, IrType.F64, Ref(b))))),
       If(Is(ta, IrVariantTag.Bool), Return(Loose(Number(a), Ref(b)))),

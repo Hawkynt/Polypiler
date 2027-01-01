@@ -146,6 +146,11 @@ public sealed class KotlinScopeReceiversTests {
   private const string MaybeName = Logged + "fun f(p: String): String { val g = nul(p.isEmpty()); return g.run { this?.name ?: \"none\" } }";
   private const string MaybeUnused = Logged + "val name = \"top\"\nfun f(p: String): String { val g = nul(p.isEmpty()); return with(g) { name } }";
 
+  private const string MaybeOfTheClass = Logged + "class C { fun exists(): Boolean = false\n fun t(g: File?): Boolean = g.run { exists() } }\nfun f(p: String): String = C().t(nul(p.isEmpty())).toString()";
+  private const string MaybeInner = Logged + "fun f(p: String): String { val g = nul(p.isEmpty()); return with(g) { StringBuilder(p).run { \"${this.length}\" } } }";
+
+  [TestCase(MaybeOfTheClass, "run of a receiver that may be null is outside the imported subset", TestName = "MaybeOfTheClass")]
+  [TestCase(MaybeInner, "with of a receiver that may be null is outside the imported subset", TestName = "MaybeInner")]
   [TestCase(MaybeCall, "with of a receiver that may be null is outside the imported subset", TestName = "MaybeCall")]
   [TestCase(MaybeName, "run of a receiver that may be null is outside the imported subset", TestName = "MaybeName")]
   [TestCase(MaybeUnused, "with of a receiver that may be null is outside the imported subset", TestName = "MaybeUnused")]
@@ -156,12 +161,12 @@ public sealed class KotlinScopeReceiversTests {
   private const string Parameter = "fun f(p: String): String = with(File(p)) { x -> name }";
   private const string WithArguments = "fun f(p: String): String = with(File(p), File(p)) { name }";
 
-  [TestCase(ClassReceiver, "apply of a ", TestName = "ClassReceiver")]
-  [TestCase(IntReceiver, "run of a ", TestName = "IntReceiver")]
+  [TestCase(ClassReceiver, "apply of a Box", TestName = "ClassReceiver")]
+  [TestCase(IntReceiver, "run of an Int", TestName = "IntReceiver")]
   [TestCase(Parameter, "with with a lambda of parameters is outside the imported subset", TestName = "Parameter")]
   [TestCase(WithArguments, "with with these arguments is outside the imported subset: it takes a receiver and a lambda", TestName = "WithArguments")]
   public void AReceiverTheSubsetDoesNotKnow_IsRefusedByName(string source, string named)
-    => Assert.That(Diagnostics(source), Does.Contain(named).And.Contains(named.EndsWith("of a ", StringComparison.Ordinal) ? Sees : named));
+    => Assert.That(Diagnostics(source), Does.Contain(named).And.Contains(named.StartsWith("with with", StringComparison.Ordinal) ? named : Sees));
 
-  private const string Sees = "whose lambda sees its receiver as this, is outside the imported subset: a File's and a StringBuilder's are in it";
+  private const string Sees = "whose lambda sees its receiver as this, is outside the imported subset: a File's, a StringBuilder's, a Properties' and a ByteBuffer's are in it";
 }

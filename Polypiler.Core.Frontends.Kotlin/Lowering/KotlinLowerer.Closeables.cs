@@ -56,7 +56,7 @@ internal sealed partial class KotlinLowerer {
 
     var value = this.Value(this.Expression(member.Receiver, null));
     if (!value.Type.IsObject)
-      throw Refuse(KotlinFrontend.Function, member, $"use of a {Spelled(value.Type)}, which is no AutoCloseable of the module, is outside the imported subset");
+      throw Refuse(KotlinFrontend.Function, member, $"use of {this.An(value)}, which is no AutoCloseable of the module, is outside the imported subset");
 
     var resource = this.NewLocal("resource", value.Type);
     this._pending.Add(new IrDeclare(resource, value));

@@ -173,18 +173,18 @@ public sealed class CSharpEmitterProfileTests {
   /// constant, which stands without its suffix, and a narrow integer C# makes an <c>int</c> unasked -
   /// the type is written out. A declaration without an initializer always names its type.
   /// </summary>
-  [TestCase("int x = a + 1;", "int x = a + 1;", "var x = a + 1;")]
-  [TestCase("uint x = (uint)a;", "uint x = (uint)a;", "var x = (uint)a;")]
-  [TestCase("long x = a;", "long x = (long)a;", "var x = (long)a;")]
-  [TestCase("byte x = (byte)a;", "byte x = (byte)a;", "var x = (byte)a;")]
+  [TestCase("int x = a + 1; a += x;", "int x = a + 1;", "var x = a + 1;")]
+  [TestCase("uint x = (uint)a; a += (int)x;", "uint x = (uint)a;", "var x = (uint)a;")]
+  [TestCase("long x = a; a += (int)x;", "long x = (long)a;", "var x = (long)a;")]
+  [TestCase("byte x = (byte)a; a += x;", "byte x = (byte)a;", "var x = (byte)a;")]
   [TestCase("int[] x = new int[a];", "int[] x = new int[a];", "var x = new int[a];")]
-  [TestCase("float x = a * 0.5f;", "float x = (float)((float)a * 0.5f);", "var x = (float)((float)a * 0.5f);")]
-  [TestCase("bool x = a > 1;", "bool x = a > 1;", "var x = a > 1;")]
+  [TestCase("float x = a * 0.5f; a += (int)x;", "float x = (float)((float)a * 0.5f);", "var x = (float)((float)a * 0.5f);")]
+  [TestCase("bool x = a > 1; a += x ? 1 : 0;", "bool x = a > 1;", "var x = a > 1;")]
   [TestCase("int x = 5; a += x;", "int x = 5;", "int x = 5;")]
   [TestCase("uint x = 5; a += (int)x;", "uint x = 5;", "uint x = 5;")]
   [TestCase("double x = 5; a += (int)x;", "double x = 5.0;", "double x = 5.0;")]
-  [TestCase("int x = b;", "int x = b;", "int x = b;")]
-  [TestCase("int x; x = a;", "int x;", "int x;")]
+  [TestCase("int x = b; a += x;", "int x = b;", "int x = b;")]
+  [TestCase("int x; x = a; a += x;", "int x;", "int x;")]
   public void Local_IsImplicitlyTypedFromCSharp3On(string declaration, string explicitly, string implicitly) {
     var method = $"public static int F(int a, byte b) {{ {declaration} return a; }}";
     Assert.That(EmittedCSharp.Body(Emitted(method, "net2.0"))[0], Is.EqualTo(explicitly));

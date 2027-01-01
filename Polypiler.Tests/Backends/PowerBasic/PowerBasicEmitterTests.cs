@@ -94,9 +94,19 @@ public sealed class PowerBasicEmitterTests {
   [TestCase("public static string F(string a, int i, int n) => a.Substring(i, n);", "F$ = PlySubstring$(a, i, n)")]
   [TestCase("public static int F(string a, string b) => a.IndexOf(b, System.StringComparison.Ordinal);", "F& = PlyIndexOf&(a, b, 0)")]
   [TestCase("public static bool F(string a, string b) => a == b;", "F% = a = b")]
+  [TestCase("public static bool F(string a, string b) => string.CompareOrdinal(a, b) < 0;", "F% = (a < b) - (a > b) < 0")]
+  [TestCase("public static bool F(string a, string b) => string.CompareOrdinal(a + b, a) > 0;", " < a) - (")]
+  [TestCase("public static bool F(string a, string b) => string.CompareOrdinal(\"x\", a + b) <= 0;", "tmp = a + b\n  F% = (\"x\" < tmp) - (\"x\" > tmp) <= 0")]
   [TestCase("public static string F() => \"a\\\"b\\tc\";", "F$ = \"a\" + CHR$(34) + \"b\" + CHR$(9) + \"c\"")]
   public void Strings_AreWrittenAsPowerBasicStrings(string methods, string expected)
     => Assert.That(Emitted(methods), Does.Contain(expected));
+
+  /// <summary>#3743: a string variable that the call on the right writes is read before that call.</summary>
+  [Test]
+  public void StringOrder_OfAVariableTheRightSideWrites_ReadsItFirst() {
+    var text = Emitted("static string g = \"b\"; static string Set(string to, string give) { g = to; return give; } public static bool F() => string.CompareOrdinal(g, Set(\"z\", \"c\")) < 0;");
+    Assert.That(text, Does.Match(@"(tmp\d*) = g\r?\n +(tmp\d*) = Set\$\(""z"", ""c""\)\r?\n +F% = \(\1 < \2\) - \(\1 > \2\) < 0"), text);
+  }
 
   [Test]
   public void Loops_AreDoLoops_WithContinueAsAGoToBeforeTheStep() {

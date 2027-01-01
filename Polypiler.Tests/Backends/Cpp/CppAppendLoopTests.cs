@@ -91,6 +91,35 @@ public sealed class CppAppendLoopTests {
     Assert.That(source, Does.Contain(All));
   }
 
+  private static IEnumerable<TestCaseData> Conversions() {
+    TestCaseData Case(IrType from, IrType to, bool isOne) => new TestCaseData(from, to, isOne).SetArgDisplayNames($"{from} to {to}");
+    yield return Case(IrType.U8, IrType.F64, true);
+    yield return Case(IrType.I32, IrType.F64, true);
+    yield return Case(IrType.U32, IrType.F64, true);
+    yield return Case(IrType.I64, IrType.F64, false);
+    yield return Case(IrType.U8, IrType.U32, true);
+    yield return Case(IrType.U16, IrType.I32, true);
+    yield return Case(IrType.I16, IrType.I32, true);
+    yield return Case(IrType.I16, IrType.U32, false);
+    yield return Case(IrType.U32, IrType.I32, false);
+    yield return Case(IrType.U32, IrType.U8, false);
+    yield return Case(IrType.I32, IrType.F32, false);
+  }
+
+  /// <summary>Elements that are numbers of the type of the list as well are converted by <c>insert</c> (#4351); a part of them, and any other conversion, by the loop.</summary>
+  [TestCaseSource(nameof(Conversions))]
+  public void AnElementOfANarrowerType_IsAppendedAsTheNumberItIs(IrType from, IrType to, bool isOne) {
+    var (data, list) = (L("data", IrType.Array(from)), L("list", IrType.List(to)));
+    string Of(IrExpr start, IrLocal into) => SourceOf(new("Lists", [Function("f", list.Type, into == _other(to) ? [data, into] : [data], new IrDeclare(list, New(list.Type)), new IrDeclare(_i, start), For(new IrArrayLength(R(data)), Append(R(into), new IrConvert(to, At(data)))), new IrReturn(R(list)))]), CppProfile.Cpp20);
+    Assert.Multiple(() => {
+      Assert.That(Of(I(0), list).Contains(All, StringComparison.Ordinal), Is.EqualTo(isOne));
+      Assert.That(Of(I(0), _other(to)).Contains("into.insert(into.end(), data.begin(), data.end());", StringComparison.Ordinal), Is.EqualTo(isOne), "a list others hold is no array of another type");
+      Assert.That(Of(I(1), list), Does.Contain("push_back").And.Not.Contain("ply_append"));
+    });
+
+    static IrLocal _other(IrType element) => L("into", IrType.List(element));
+  }
+
   /// <summary>The bounds of a part: constants, variables and the length, the counter in front of the loop or in its clause.</summary>
   [Test]
   public void APart_NamesItsBounds() {
@@ -140,7 +169,7 @@ public sealed class CppAppendLoopTests {
       """);
     var source = SourceOf(Legalize(module, CppProfile.Cpp20), CppProfile.Cpp20);
     Assert.That(source.Split("  ply_append_all("), Has.Length.EqualTo(2));
-    Assert.That(source.Split("push_back(ply_at("), Has.Length.EqualTo(2));
+    Assert.That(source.Split("push_back(data[i])"), Has.Length.EqualTo(2));
   }
 
   /// <summary>A table is a <c>constexpr std::array</c>, never the list, and no vector <c>ply_append</c> could take.</summary>

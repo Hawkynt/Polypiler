@@ -18,7 +18,7 @@ public static partial class IrInterpreter {
     /// <summary>Creates the semantics of operations that reach the host through <paramref name="host"/>.</summary>
     /// <param name="host">The host of the host operations; <see langword="null"/> when they are not used.</param>
     public Semantics(IIrHost? host = null)
-      => this._machine = new Machine(new Program([], new(ReferenceEqualityComparer.Instance)), [], null) { Host = host };
+      => this._machine = new Machine(new Program([], new(ReferenceEqualityComparer.Instance), []), [], null) { Host = host };
 
     /// <summary>Evaluates an expression whose operands are the variables <paramref name="operands"/>.</summary>
     /// <param name="operation">The expression, which reads nothing but <paramref name="operands"/>.</param>

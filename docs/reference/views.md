@@ -56,8 +56,14 @@ as `IrTypeKind.Memory` and `IrTypeKind.ReadOnlyMemory`.
   module makes a value of, a step of a sequence any function; a constructor that fills its own object replaces
   nothing. The array of a view that is an argument is held for the call, `lent_array`, where the call itself replaces
   it. A view a call returns of a field, a global or an element that is replaced while the view is in scope is refused
-  with `PLY1450`, as the caller does not know which array it is. A `Memory<T>` in a field does not hold its array
-  (#3894).
+  with `PLY1450`, as the caller does not know which array it is.
+- **Memories in C++.** A memory may outlive what its array was in, so it is no `std::span` but `PlyMemory<T>`, or
+  `PlyMemory<const T>`: the first element, the length and a `std::shared_ptr` to the array (#3894). An array a memory
+  is made of is held by a `std::shared_ptr`; a slice and a memory of a memory share the same one, and a function may
+  return a memory of an array it made. A span of a memory is a `std::span`, for which the memory is what an array is
+  for any other view. A memory that ends where it is made, `a.AsMemory(1).ToArray()`, is a `std::span` as well, and one
+  of a constant table shares nothing. A caller gives a memory a `std::shared_ptr` of a vector, which it then shares,
+  or a vector or a `std::span`, which the caller has to keep.
 - **Endian access.** `LoadLittle`, `LoadBig`, `StoreLittle` and `StoreBig` take a view of bytes
   wherever they take a `u8[]`. On a view, a value outside it traps with `ArgumentOutOfRange`, as
   `BinaryPrimitives` on a span throws.
@@ -119,24 +125,27 @@ as `IrTypeKind.Memory` and `IrTypeKind.ReadOnlyMemory`.
 | `"RIFF"u8`, also joined with `+`, as a value (#3128) | `ViewOf` of a constant table, one per text: `Utf8_RIFF`, or `Utf8_2`, the number of the table, for more than 16 bytes, for other characters than ASCII letters and digits and for a text that differs from another in case alone |
 | `"RIFF"u8.ToArray()` | `ArrayOf` of the bytes; the value of a `static readonly byte[]` is a constant table |
 | `array.AsSpan()`, `AsSpan(start)`, `AsSpan(start, length)`, `new Span<T>(array[, start, length])` | `ViewOf` |
-| `.Slice(a)`, `.Slice(a, n)`, `v[a..b]`, `v[..b]`, `v[a..]`, `v[^n..]`, `v[a..^n]` | `Slice` (an end from the end needs a view in a variable) |
+| `.Slice(a)`, `.Slice(a, n)`, `v[a..b]`, `v[..b]`, `v[a..]`, `v[^n..]`, `v[a..^n]` | `Slice` (an end from the end needs a view in a variable; a start that is more than a variable is evaluated once into a temporary, #4526) |
 | `array[a..b]` | `ViewToArray` of the slice: C# copies |
 | `v[i]`, `v[^n]`, `.Length`, `.IsEmpty`, `foreach` | element load and store, `ViewLength` |
 | `stackalloc T[n]` into a span | `StackAlloc` |
 | `stackalloc T[] { … }`, `stackalloc T[n] { … }`, `stackalloc[] { … }` into a span (#3895) | `ViewOf` of an `ArrayOf` of the values, as `[ … ]` |
 | `CopyTo`, `TryCopyTo`, `Fill`, `Clear`, `SequenceEqual`, `ToArray` | `ViewCopy`, `ViewTryCopy`, `ViewFill`, `ViewEqual`, `ViewToArray` |
 | `v.StartsWith(p)`, `v.EndsWith(p)` of two views or arrays (#3454) | `ViewLength(v) >= ViewLength(p)`, then `ViewEqual` of that part of `v` and `p`; the length of a table and of an array of constants is a constant; an operand that is not the same when read again is held in a temporary. The overloads of one value and of a comparer are refused |
+| `IndexOf(value)`, `IndexOf(span)`, `LastIndexOf(value)`, `IndexOfAny(a, b)`, `IndexOfAnyExcept(value)`, `Contains(value)`, `CommonPrefixLength(span)` of integers (#3933) | a call of a private function of the module, one per member and element type, `IndexOfByte(span, value)`: a loop from the front or from the back. An empty run is found at 0. Floating-point numbers, a comparer and the overloads that take a set of values are refused |
+| `v.Reverse()` as a statement (#3932) | a loop that swaps the two ends, as for an array and a list; refused on a part in an `async` method or an iterator |
 | `MemoryMarshal.Cast<TFrom, TTo>`, `AsBytes` into a read-only span | `Reinterpret` |
 | `MemoryMarshal.Read<T>`, `Write<T>` of a number of more than one byte; `BinaryPrimitives.Read…`/`Write…` on any span of bytes | `LoadLittle`, `StoreLittle`, … |
-| `Memory<T>`, `ReadOnlyMemory<T>` of the same number types as locals, parameters, results and fields of a class that is no record | the memory types |
+| `Memory<T>`, `ReadOnlyMemory<T>` of the same number types as locals, parameters, results and fields of a class or a record class | the memory types |
+| an array that may be `null`, made a span or a memory in one of these ways (#4427) | the empty view of .NET, `a == null ? ViewOf([]) : ViewOf(a)`, so that a view that is returned is of no array made for it; `a.AsSpan(1)` of it lies outside. Where no `null` can arrive nothing is added |
 | `array.AsMemory()`, `AsMemory(start)`, `AsMemory(start, length)`, `new Memory<T>(array[, start, length])`, an array converted to a memory, a memory to a read-only one | `ViewOf` |
 | `m.Span`, `m.Slice(a)`, `m.Slice(a, n)`, `m.Length`, `m.IsEmpty`, `m.ToArray()` | `ViewOf` as a span, `Slice`, `ViewLength`, `ViewToArray` |
 
 The frontend refuses each of these with `PLY1002`, naming it: `MemoryMarshal.GetReference`,
 `CreateSpan` and `CreateReadOnlySpan`; a `ref` local; `==` and `!=` of two spans, which compare addresses; a span of anything but a number; `stackalloc`
 with an initializer into a pointer; `MemoryMarshal.Cast` and `AsBytes` into a writable span; a cast to a span by an operator the source declares; and any member of the span types the table does not
-list, such as `MemoryExtensions.Reverse`; a member of the memory types the table does not list, such as
-`Memory<T>.CopyTo`; a memory field of a record and a static memory field. A `[SkipLocalsInit]` method needs unsafe code, which the
+list, such as `MemoryExtensions.Sort`; a member of the memory types the table does not list, such as
+`Memory<T>.CopyTo`; a memory field of a generic record and a static memory field. A `[SkipLocalsInit]` method needs unsafe code, which the
 compiler refuses (`PLY1000`).
 
 ## JavaScript frontend

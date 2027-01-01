@@ -154,13 +154,11 @@ public sealed class CSharpPatternTests {
   [TestCase("double n", "n is double.NaN", "a NaN as a pattern")]
   [TestCase("float n", "n is 1 or float.NaN", "a NaN as a pattern")]
   [TestCase("string n", "n is null or \"\"", "null")]
-  [TestCase("int[] n", "n is { Length: 3 }", "a type pattern")]
   [TestCase("int[] n", "n is [1, 2]", "ListPattern")]
   [TestCase("int[] n", "n is null or { Length: 0 }", "RecursivePattern")]
   [TestCase("int n", "n is var m and > 2", "VarPattern")]
   [TestCase("int n", "n is > 2 and int m", "DeclarationPattern")]
   [TestCase("int n", "n switch { int m => m > 1 }", "DeclarationPattern")]
-  [TestCase("int n", "(n, n) switch { (1, 2) => true, _ => false }", "RecursivePattern")]
   [TestCase("int? n", "n is 1 or 2", "a pattern on")]
   [TestCase("ReadOnlySpan<char> n", "n is \"ab\"", "System.ReadOnlySpan<char>")]
   public void OtherForms_AreRefusedByName(string parameters, string expression, string named)

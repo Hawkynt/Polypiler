@@ -1,4 +1,5 @@
 using System.Linq;
+using Polypiler.Core.Backends.Go.Passes;
 using Polypiler.Core.Backends.Go.Syntax;
 using Polypiler.Core.IR;
 
@@ -43,10 +44,13 @@ public static partial class GoEmitter {
       if (!IrViews.IsViewOperation(operation.Op))
         return null;
 
+      if (this._parts.TryGetValue(operation, out var part))
+        return this.PartInside(operation, part);
+
       var operands = this.Operands(operation.Arguments);
       var result = operation.Type;
-      if (operation.Op == IrIntrinsicOp.ViewOf)
-        operands[0] = this.Measured(operation.Arguments[0], operands[0]);
+      if (operation.Op == IrIntrinsicOp.ViewOf && this.MayBeNull(operation.Arguments[0]))
+        operands[0] = this.Measured(operation.Arguments[0], this.InFront(operation.Arguments, operands)[0]);
 
       if (operation.Op == IrIntrinsicOp.StackAlloc)
         return new GoCall(Name("make"), [this.TypeOf(result), operands[0]]) { Type = result };
@@ -85,8 +89,34 @@ public static partial class GoEmitter {
       }
     }
 
+    /// <summary>A part that lies in its array as Go's slice expression, <c>data[:min(6, len(data))]</c> (#4066).</summary>
+    private GoExpr PartInside(IrIntrinsic operation, GoPart part) {
+      var operands = this.Operands([operation.Arguments[0], .. new[] { part.Low, part.High }.OfType<IrExpr>()]);
+      var whole = operation.Op == IrIntrinsicOp.ViewOf ? this.Measured(operation.Arguments[0], operands[0]) : operands[0];
+      var low = part.Low is null ? null : Native(operands[1]) ?? operands[1];
+      var end = operands[^1];
+      if (part.MayCross)
+        end = this.Has(GoCapabilities.MinMax) ? new GoCall(Name("max"), [end, operands[1]]) : this.CallHelper(GoHelpers.Bound(false, part.High!.Type), part.High.Type, end, operands[1]);
+      var high = part.High is null ? null : Native(end) ?? end;
+      return low is null && high is null ? whole with { Type = operation.Type } : new GoSliceExpr(whole, low, high) { Type = operation.Type };
+    }
+
     /// <summary>A position in a slice as the <c>int</c> the helpers take, which holds every one of the IR.</summary>
-    private static GoExpr Position(GoExpr position) => IsUntyped(position) ? position : new GoCall(Name("int"), [position]);
+    private static GoExpr Position(GoExpr position) => IsUntyped(position) ? position : Native(position) ?? new GoCall(Name("int"), [position]);
+
+    /// <summary>
+    /// A length, one less a literal, a literal, or the lower or higher of such as the <c>int</c> of the same value:
+    /// <c>min(6, len(data))</c> for <c>min(int32(6), int32(len(data)))</c>; <see langword="null"/> for any other expression.
+    /// </summary>
+    private static GoExpr? Native(GoExpr position) => position switch {
+      GoCall { Callee: GoIdent { Name: "int32" }, Arguments: [var value] } when value is GoCall { Callee: GoIdent { Name: "len" } } || Literal(value) is not null => value,
+      GoCall { Callee: GoIdent { Name: "min" or "max" }, Arguments: var bounds } call when bounds.Select(Native).ToList() is var native && native.All(bound => bound is not null) => new GoCall(call.Callee, [.. native.OfType<GoExpr>()]),
+      // It never leaves the int32: a length is not negative.
+      GoBinary { Op: "+", Left: var left, Right: GoUnary { Op: "-", Operand: GoInt less } } when Native(left) is GoCall { Callee: GoIdent { Name: "len" } } length => new GoBinary(length, "-", less),
+      GoBinary { Op: "-", Left: var left, Right: GoInt less } when Native(left) is GoCall { Callee: GoIdent { Name: "len" } } length => new GoBinary(length, "-", less),
+      _ when Literal(position) is not null => position,
+      _ => null
+    };
 
     /// <summary>
     /// An access to a part of a view as one to the view (#3857): <c>h.Slice(5)</c> read at 0 is <c>h</c> read at 5. The
@@ -126,6 +156,9 @@ public static partial class GoEmitter {
         access = whole;
 
       var operands = this.Operands([.. access.Arguments.Select((argument, index) => index == 1 ? this.Unclamped(argument) : argument)]);
+      if (this.MayBeNull(access.Arguments[0]))
+        operands = this.InFront(access.Arguments, operands);
+
       var little = access.Op is IrIntrinsicOp.LoadLittle or IrIntrinsicOp.StoreLittle;
       var load = access.Op is IrIntrinsicOp.LoadLittle or IrIntrinsicOp.LoadBig;
       var type = load ? access.Type : access.Arguments[2].Type;
