@@ -157403,25 +157403,11 @@ def _ply_read_bytes(array: list, source: str, start: int, count: int) -> bytes:
     return data[start - first * width:start - first * width + count]
 
 
-def _ply_write_bytes(array: list, source: str, start: int, data: bytes) -> None:
-    width = struct.calcsize("<" + source)
-    first = start // width
-    last = (start + len(data) - 1) // width
-    buffer = bytearray(_ply_read_bytes(array, source, first * width, (last - first + 1) * width))
-    buffer[start - first * width:start - first * width + len(data)] = data
-    for index in range(first, last + 1):
-        at = (index - first) * width
-        array[index] = struct.unpack("<" + source, bytes(buffer[at:at + width]))[0]
-
-
 class _PlyView:
     def __init__(self, array: list, start: int, length: int) -> None:
         self.array = array
         self.start = start
         self.length = length
-        self.code = ""
-        self.source = ""
-        self.size = 1
 
     def __len__(self) -> int:
         return self.length
@@ -157429,24 +157415,11 @@ class _PlyView:
     def _at(self, index: int) -> int:
         if index < 0 or index >= self.length:
             raise IndexError("index out of range")
-        return self.start + index * self.size
+        return self.start + index
 
     def __getitem__(self, index: int) -> object:
         at = self._at(index)
-        if self.code == "":
-            return self.array[at]
-        return struct.unpack("<" + self.code, _ply_read_bytes(self.array, self.source, at, self.size))[0]
-
-    def __setitem__(self, index: int, value: object) -> None:
-        at = self._at(index)
-        if self.code == "":
-            self.array[at] = value
-        else:
-            _ply_write_bytes(self.array, self.source, at, struct.pack("<" + self.code, value))
-
-    def __iter__(self) -> object:
-        for index in range(self.length):
-            yield self[index]
+        return self.array[at]
 
 
 def _ply_view_of(source: object, start: int = 0, length: object = None) -> _PlyView:
@@ -157457,10 +157430,7 @@ def _ply_view_of(source: object, start: int = 0, length: object = None) -> _PlyV
         raise ArgumentOutOfRangeError("argument out of range")
     if not isinstance(source, _PlyView):
         return _PlyView(source, start, length)
-    view = _PlyView(source.array, source.start + start * source.size, length)
-    view.code = source.code
-    view.source = source.source
-    view.size = source.size
+    view = _PlyView(source.array, source.start + start, length)
     return view
 
 
@@ -157522,10 +157492,8 @@ def sum_slice(data: List[int], offset: int, length: int) -> int:
     view: _PlyView = _ply_view_of(_ply_view_of(data, offset, length))
     total: int = 0
     ptr: _PlyPointer = _ply_pin(view, "i")
-    i: int = 0
-    while i < len(view):
+    for i in range(len(view)):
         total = (((total + _ply_pointer_load(_ply_pointer_add(ptr, i, 4), "i")) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
-        i = (((i + 1) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
     return total
 
 
@@ -157595,25 +157563,11 @@ def _ply_read_bytes(array: list, source: str, start: int, count: int) -> bytes:
     return data[start - first * width:start - first * width + count]
 
 
-def _ply_write_bytes(array: list, source: str, start: int, data: bytes) -> None:
-    width = struct.calcsize("<" + source)
-    first = start // width
-    last = (start + len(data) - 1) // width
-    buffer = bytearray(_ply_read_bytes(array, source, first * width, (last - first + 1) * width))
-    buffer[start - first * width:start - first * width + len(data)] = data
-    for index in range(first, last + 1):
-        at = (index - first) * width
-        array[index] = struct.unpack("<" + source, bytes(buffer[at:at + width]))[0]
-
-
 class _PlyView:
     def __init__(self, array: list, start: int, length: int) -> None:
         self.array = array
         self.start = start
         self.length = length
-        self.code = ""
-        self.source = ""
-        self.size = 1
 
     def __len__(self) -> int:
         return self.length
@@ -157621,24 +157575,11 @@ class _PlyView:
     def _at(self, index: int) -> int:
         if index < 0 or index >= self.length:
             raise IndexError("index out of range")
-        return self.start + index * self.size
+        return self.start + index
 
     def __getitem__(self, index: int) -> object:
         at = self._at(index)
-        if self.code == "":
-            return self.array[at]
-        return struct.unpack("<" + self.code, _ply_read_bytes(self.array, self.source, at, self.size))[0]
-
-    def __setitem__(self, index: int, value: object) -> None:
-        at = self._at(index)
-        if self.code == "":
-            self.array[at] = value
-        else:
-            _ply_write_bytes(self.array, self.source, at, struct.pack("<" + self.code, value))
-
-    def __iter__(self) -> object:
-        for index in range(self.length):
-            yield self[index]
+        return self.array[at]
 
 
 def _ply_view_of(source: object, start: int = 0, length: object = None) -> _PlyView:
@@ -157649,10 +157590,7 @@ def _ply_view_of(source: object, start: int = 0, length: object = None) -> _PlyV
         raise ArgumentOutOfRangeError("argument out of range")
     if not isinstance(source, _PlyView):
         return _PlyView(source, start, length)
-    view = _PlyView(source.array, source.start + start * source.size, length)
-    view.code = source.code
-    view.source = source.source
-    view.size = source.size
+    view = _PlyView(source.array, source.start + start, length)
     return view
 
 
@@ -157714,10 +157652,8 @@ def sum_slice(data: list[int], offset: int, length: int) -> int:
     view: _PlyView = _ply_view_of(_ply_view_of(data, offset, length))
     total: int = 0
     ptr: _PlyPointer = _ply_pin(view, "i")
-    i: int = 0
-    while i < len(view):
+    for i in range(len(view)):
         total = (((total + _ply_pointer_load(_ply_pointer_add(ptr, i, 4), "i")) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
-        i = (((i + 1) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
     return total
 
 
