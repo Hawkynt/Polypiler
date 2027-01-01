@@ -14,7 +14,7 @@ using Reqnroll;
 namespace Polypiler.Tests.Acceptance.Go;
 
 /// <summary>
-/// The steps of <c>tests/features/lang/go/be-go-frontend-sources.feature</c> (#4512 to #4517, #4521, #4523, #4527): sources of the tests of the
+/// The steps of <c>tests/features/lang/go/be-go-frontend-sources.feature</c> (#4512 to #4517, #4521, #4523, #4527, #4819 to #4821): sources of the tests of the
 /// frontends, vetted, built and run by the pinned go, their values the written-out ones and the interpreter's.
 /// </summary>
 [Binding, Scope(Feature = "Go backend: sources of the tests of the frontends")]
