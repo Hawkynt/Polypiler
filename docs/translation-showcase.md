@@ -35386,10 +35386,10 @@ std::int32_t Accumulator::add_2(std::int32_t a, std::int32_t b) {
 }
 
 std::int32_t run(std::int32_t seed, std::int32_t x, std::int32_t y) {
-  std::shared_ptr<Accumulator> a = std::make_shared<Accumulator>();
-  std::shared_ptr<Accumulator> b = std::make_shared<Accumulator>(seed);
-  std::int32_t held_1 = a->add(x);
-  return static_cast<std::int32_t>(static_cast<std::uint32_t>(held_1) + static_cast<std::uint32_t>(b->add_2(x, y)));
+  Accumulator a;
+  Accumulator b(seed);
+  std::int32_t held_1 = a.add(x);
+  return static_cast<std::int32_t>(static_cast<std::uint32_t>(held_1) + static_cast<std::uint32_t>(b.add_2(x, y)));
 }
 
 } // namespace overloading_showcase
@@ -54093,13 +54093,13 @@ bool PointRecord::operator==(const PointRecord& other) const {
 }
 
 std::int32_t measure(std::int32_t scale, std::int32_t steps) {
-  std::shared_ptr<Meter> meter = std::make_shared<Meter>(scale);
-  meter->increment(steps);
-  std::int32_t held_1 = meter->count;
-  std::shared_ptr<PointRecord> p1 = std::make_shared<PointRecord>(held_1, meter->get_total());
-  std::int32_t held_2 = meter->count;
-  std::shared_ptr<PointRecord> p2 = std::make_shared<PointRecord>(held_2, meter->get_total());
-  return [&]() { auto ply_l = p1; auto ply_r = p2; return (!ply_l && !ply_r) || (ply_l && ply_r && (*ply_l == *ply_r)); }() ? meter->get_total() : -1;
+  Meter meter(scale);
+  meter.increment(steps);
+  std::int32_t held_1 = meter.count;
+  std::shared_ptr<PointRecord> p1 = std::make_shared<PointRecord>(held_1, meter.get_total());
+  std::int32_t held_2 = meter.count;
+  std::shared_ptr<PointRecord> p2 = std::make_shared<PointRecord>(held_2, meter.get_total());
+  return [&]() { auto ply_l = p1; auto ply_r = p2; return (!ply_l && !ply_r) || (ply_l && ply_r && (*ply_l == *ply_r)); }() ? meter.get_total() : -1;
 }
 
 } // namespace classes_showcase
@@ -79755,9 +79755,9 @@ static std::int64_t clamp_of_i64(std::int64_t value, std::int64_t min, std::int6
 }
 
 std::int64_t run(std::int32_t a, std::int64_t b) {
-  std::shared_ptr<BoxI32> int_box = std::make_shared<BoxI32>(clamp_of_i32(a, 0, 100));
-  std::shared_ptr<BoxI64> long_box = std::make_shared<BoxI64>(clamp_of_i64(b, -50LL, 50LL));
-  return static_cast<std::int64_t>(static_cast<std::uint64_t>(int_box->value) + static_cast<std::uint64_t>(long_box->value));
+  BoxI32 int_box(clamp_of_i32(a, 0, 100));
+  BoxI64 long_box(clamp_of_i64(b, -50LL, 50LL));
+  return static_cast<std::int64_t>(static_cast<std::uint64_t>(int_box.value) + static_cast<std::uint64_t>(long_box.value));
 }
 
 } // namespace generics_showcase
