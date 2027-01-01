@@ -19,8 +19,8 @@ public sealed class KotlinProbeRefusalTests {
   }
 
   // A map before it leaves statements pending; the outer mapValues probes its receiver, the inner one, whose lambda is refused.
-  [TestCase("fun f(): String = \"\" + listOf(1).map { it + 1 } + mapOf(\"a\" to 1).mapValues { it.value.run { this + 1 } }.mapValues { it.value }\n", "whose lambda sees its receiver as this")]
-  [TestCase("fun f(): String {\n  val n = listOf(1).map { it + 1 }.size + mapOf(\"a\" to 1).mapValues { it.value.run { this + 1 } }.mapValues { it.value }.size\n  return \"$n\"\n}\n", "whose lambda sees its receiver as this")]
+  [TestCase("fun f(): String = \"\" + listOf(1).map { it + 1 } + mapOf(\"a\" to 1).mapValues { it.value.run { x -> this + 1 } }.mapValues { it.value }\n", "its lambda sees its receiver as this")]
+  [TestCase("fun f(): String {\n  val n = listOf(1).map { it + 1 }.size + mapOf(\"a\" to 1).mapValues { it.value.run { x -> this + 1 } }.mapValues { it.value }.size\n  return \"$n\"\n}\n", "its lambda sees its receiver as this")]
   public void ARefusalInAProbe_IsItself(string source, string message)
     => Assert.That(Refusal(source), Does.Contain(message));
 
