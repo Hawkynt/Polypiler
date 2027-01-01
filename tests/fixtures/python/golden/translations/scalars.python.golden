@@ -36,7 +36,7 @@
   "outputs": [
     {
       "path": "scalars.py",
-      "sha256": "50a81f15a9c4079367b167aeb048afa96f0f7f568586c1eab2c1b04e871fa26d",
+      "sha256": "edeb6be39ef13ccd9c5bb80ab3b48c39a54d1412c932f58aaba7ae3005a5ec66",
       "role": "source"
     }
   ],
@@ -597,7 +597,7 @@
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.IR/Float/Operations/Arithmetic.cs",
       "callSites": 3,
-      "size": 458,
+      "size": 398,
       "dependsOn": []
     },
     {
@@ -643,7 +643,7 @@
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.IR/Float/Operations/Power.cs",
       "callSites": 2,
-      "size": 6594,
+      "size": 6564,
       "dependsOn": [
         "_float_fused_multiply_add",
         "_float_pow_dint_from_double",
@@ -753,7 +753,7 @@
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.IR/Float/Operations/Power.Extended.cs",
       "callSites": 4,
-      "size": 600,
+      "size": 548,
       "dependsOn": [
         "_leading_zero_count64"
       ]
@@ -763,7 +763,7 @@
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.IR/Float/Operations/Power.cs",
       "callSites": 1,
-      "size": 5279,
+      "size": 5175,
       "dependsOn": [
         "_float_multiply_high",
         "_float_pow_add_dint",
@@ -780,7 +780,7 @@
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.IR/Float/Operations/Power.cs",
       "callSites": 1,
-      "size": 2875,
+      "size": 2815,
       "dependsOn": [
         "_float_fused_multiply_add",
         "_ply_f2i_sat",
@@ -793,7 +793,7 @@
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.IR/Float/Operations/Power.Extended.cs",
       "callSites": 1,
-      "size": 2333,
+      "size": 2273,
       "dependsOn": [
         "_float_pow_add_dint",
         "_float_pow_add_dint11",
@@ -808,7 +808,7 @@
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.IR/Float/Operations/Power.Extended.cs",
       "callSites": 1,
-      "size": 1456,
+      "size": 1396,
       "dependsOn": [
         "_float_pow_add_qint",
         "_float_pow_exp_polynomial3",
@@ -872,7 +872,7 @@
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.IR/Float/Operations/Power.cs",
       "callSites": 1,
-      "size": 2688,
+      "size": 2636,
       "dependsOn": [
         "_float_fused_multiply_add",
         "_leading_zero_count64",
@@ -2750,7 +2750,7 @@ def _py_power_int(a: int, b: int) -> int:
         raise ValueError("negative exponent of an int whose sign is not known")
     result: int = 1
     while b > 0:
-        if ((b & 1) ^ 0x80000000) - 0x80000000 != 0:
+        if b & 1 != 0:
             result = result * a
         b = b >> 1
         if b > 0:
@@ -2938,7 +2938,7 @@ def _float_pow(x: float, y: float) -> float:
     cancel: int = _float_pow_log1(x, pair)
     lh: float = pair[0]
     ll: float = pair[1]
-    ey: int = (((uy >> 52) & 2047) ^ 0x80000000) - 0x80000000
+    ey: int = (uy >> 52) & 2047
     if ey < 54 or ey >= 2037:
         lh = struct.unpack("<d", struct.pack("<Q", 0xFFF8_0000_0000_0000))[0]
         ll = struct.unpack("<d", struct.pack("<Q", 0xFFF8_0000_0000_0000))[0]
@@ -3023,7 +3023,7 @@ def _float_pow_is_integer(x: float) -> bool:
 def _float_pow_log1(x: float, result: list[float]) -> int:
     bits: int = struct.unpack("<q", struct.pack("<d", x))[0] & 0xFFFF_FFFF_FFFF_FFFF
     m: int = bits & 4503599627370495
-    e: int = (((bits >> 52) & 2047) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000
+    e: int = (bits >> 52) & 2047
     t: int
     if e != 0:
         t = m | 4607182418800017408
@@ -3177,8 +3177,8 @@ def _float_pow_exp1(rh: float, rl: float, s: float, low: list[float]) -> float:
     zl: float = _float_fused_multiply_add(5.661735385366942e-21, -k, rl)
     big_k: int = _ply_f2i_sat(k, -9223372036854775808, 9223372036854775807)
     big_m: int = ((((big_k >> 12) + 1023) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000
-    i2: int = (((big_k >> 6) & 63) ^ 0x80000000) - 0x80000000
-    i1: int = ((big_k & 63) ^ 0x80000000) - 0x80000000
+    i2: int = (big_k >> 6) & 63
+    i1: int = big_k & 63
     t1h: float = _FLOATPOW_EXP2_HIGH[_ply_index((((2 * i2) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)]
     t1l: float = _FLOATPOW_EXP2_HIGH[_ply_index((((2 * i2 + 1) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)]
     t2h: float = _FLOATPOW_EXP2_LOW[_ply_index((((2 * i1) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)]
@@ -3283,7 +3283,7 @@ def _float_pow_is_exact(x: float, y: float) -> bool:
 
 def _float_pow_dint_from_double(b: float) -> list[int]:
     bits: int = struct.unpack("<q", struct.pack("<d", b))[0] & 0xFFFF_FFFF_FFFF_FFFF
-    e: int = (((bits >> 52) & 2047) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000
+    e: int = (bits >> 52) & 2047
     m: int = ((bits & 4503599627370495) + (4503599627370496 if e != 0 else 0)) & 0xFFFF_FFFF_FFFF_FFFF
     t: int = _leading_zero_count64(m)
     float_pow_dint: list[int] = [(m << (t & 63)) & 0xFFFF_FFFF_FFFF_FFFF, 0, (e - 1023 - ((((t - 12) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000 if t > 11 else 0)) & 0xFFFF_FFFF_FFFF_FFFF, 1 if b < 0.0 else 0]
@@ -3351,8 +3351,8 @@ def _float_pow_exp2(r: list[int], x: list[int]) -> None:
     y: list[int] = [0] * 4
     _float_pow_add_dint(y, x, big_k)
     big_m: int = k >> 12
-    i2: int = (((k >> 6) & 63) ^ 0x80000000) - 0x80000000
-    i1: int = ((k & 63) ^ 0x80000000) - 0x80000000
+    i2: int = (k >> 6) & 63
+    i1: int = k & 63
     _float_pow_multiply_dint11(r, y, _float_pow_dint_at(7, 0))
     _float_pow_add_dint11(r, _float_pow_dint_at(7, 1), r)
     _float_pow_multiply_dint11(r, y, r)
@@ -3375,7 +3375,7 @@ def _float_pow_exp2(r: list[int], x: list[int]) -> None:
 def _float_pow_exact_power(x: float, y: float, z: list[int], exact: bool) -> float:
     sign: int = -1 if z[3] != 0 else 1
     bits: int = struct.unpack("<q", struct.pack("<d", x))[0] & 0xFFFF_FFFF_FFFF_FFFF
-    biased: int = (((bits >> 52) & 2047) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000
+    biased: int = (bits >> 52) & 2047
     m: int = ((bits & 4503599627370495) + (4503599627370496 if biased != 0 else 0)) & 0xFFFF_FFFF_FFFF_FFFF
     value: int = m
     low2: int = value & 0xFFFFFFFF
@@ -3391,7 +3391,7 @@ def _float_pow_exact_power(x: float, y: float, z: list[int], exact: bool) -> flo
     if y < 0.0 or y > 34.0:
         return struct.unpack("<d", struct.pack("<Q", 0xFFF8_0000_0000_0000))[0]
     ybits: int = struct.unpack("<q", struct.pack("<d", y))[0] & 0xFFFF_FFFF_FFFF_FFFF
-    ybiased: int = (((ybits >> 52) & 2047) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000
+    ybiased: int = (ybits >> 52) & 2047
     n: int = ((ybits & 4503599627370495) + (4503599627370496 if ybiased != 0 else 0)) & 0xFFFF_FFFF_FFFF_FFFF
     value2: int = n
     low3: int = value2 & 0xFFFFFFFF
@@ -3514,8 +3514,8 @@ def _float_pow_exp3(r: list[int], x: list[int]) -> None:
     y: list[int] = [0] * 6
     _float_pow_add_qint(y, x, big_k)
     big_m: int = k >> 12
-    i2: int = (((k >> 6) & 63) ^ 0x80000000) - 0x80000000
-    i1: int = ((k & 63) ^ 0x80000000) - 0x80000000
+    i2: int = (k >> 6) & 63
+    i1: int = k & 63
     _float_pow_exp_polynomial3(r, y)
     _float_pow_multiply_qint(r, _float_pow_qint_at(12, i2), r, 0, 0)
     _float_pow_multiply_qint(r, _float_pow_qint_at(13, i1), r, 0, 0)
@@ -3546,9 +3546,9 @@ def _leading_zero_count64(value: int) -> int:
 
 def _float_fused_exponent(x: float) -> int:
     bits: int = struct.unpack("<q", struct.pack("<d", x))[0]
-    e: int = (((bits >> 52) & 2047) ^ 0x80000000) - 0x80000000
+    e: int = (bits >> 52) & 2047
     if e == 0:
-        e = (((struct.unpack("<q", struct.pack("<d", x * 9.223372036854776e+18))[0] >> 52) & 2047) ^ 0x80000000) - 0x80000000
+        e = (struct.unpack("<q", struct.pack("<d", x * 9.223372036854776e+18))[0] >> 52) & 2047
         e = (((e - 63) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000 if e != 0 else 2048
     return (((e - 1076) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
 

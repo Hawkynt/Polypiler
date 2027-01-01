@@ -82,7 +82,8 @@ public sealed class OperatorCallsTests {
     var value = Call("add32", Call("xor32", Int(Call("rotR32", R(_x), I(6))), Call("rotR32", R(_x), I(25))), Call("not32", Int(R(_y))));
     var module = Module(value, functions);
     Assert.That(Left(module), Is.Zero);
-    IrExpr rotations = Word(Bin(IrBinaryOp.Xor, Int(Rotate(R(_x), I(6))), Int(Rotate(R(_x), I(25)))));
+    // O0001 takes the wrap through the ^ to the rotations, which are u32 already (#3648).
+    IrExpr rotations = Bin(IrBinaryOp.Xor, Rotate(R(_x), I(6)), Rotate(R(_x), I(25)));
     Assert.That(IrShape.Same(((IrReturn)OperatorCalls.Run(module).Functions[0].Body.Statements[0]).Value!, Bin(IrBinaryOp.Add, rotations, Word(Not(Int(R(_y)))))), Is.True);
   }
 

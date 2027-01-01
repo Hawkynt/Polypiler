@@ -131,6 +131,32 @@ public sealed class PythonMaskSimplificationTests {
     }
   }
 
+  /// <summary>
+  /// The signed reading of a value a mask keeps below the sign bit is the value (#3648): a bit, (d &gt;&gt; s) &amp; 1, as
+  /// lzma's decoder takes it, and 2^31 - 1 on, 2^31 just past the bound; 16 bits as well, and a sign that is no power of two stays.
+  /// </summary>
+  [Test]
+  public void TheSignedReadingOfAMaskedValue_InRange_IsTheValue() {
+    PyExpression Reading(PyExpression value, BigInteger sign) => new PyBinary(new PyBinary(value, "^", N(sign)), "-", N(sign));
+    var bit = Signed(Masked(new PyBinary(X, ">>", N(3)), 1));
+    Assert.That(Run(bit), Is.EqualTo(("(x >> 3) & 1", new List<string> { "2 masked expressions" })));
+    SameValues(bit);
+    foreach (var (value, expected) in new (PyExpression, string)[] {
+      (Reading(Masked(X, 0x7FFFFFFF), 0x80000000), "x & 2147483647"),
+      (Reading(Masked(Masked(X, 1), 0xFFFFFFFF), 0x80000000), "x & 1"),
+      (Reading(Masked(X, 0x7FFF), 0x8000), "x & 32767"),
+      (Reading(Masked(X, 0), 0x80000000), "x & 0")
+    }) {
+      Assert.That(Run(value).Text, Is.EqualTo(expected));
+      SameValues(value);
+    }
+
+    foreach (var stays in new[] { Reading(Masked(X, 0x80000000), 0x80000000), Reading(Masked(X, 2), 3), Reading(new PyBinary(X, "|", N(1)), 0x80000000), Reading(Masked(X, 1), 0) }) {
+      Assert.That(Run(stays).Text, Does.Contain(" - "), PythonPrinter.Print(stays));
+      SameValues(stays);
+    }
+  }
+
   [Test]
   public void ANegativeMask_OrAnotherOperand_IsLeftAlone() {
     Assert.That(Run(Masked(Signed(X), -8)).Applied, Is.Empty);

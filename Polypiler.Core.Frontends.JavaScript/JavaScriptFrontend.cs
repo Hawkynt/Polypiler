@@ -429,8 +429,9 @@ public static partial class JavaScriptFrontend {
     List<Candidate> chosen;
     if (exports is null) {
       chosen = candidates;
-      if (candidates.Count == 0)
-        diagnostics.Add(UnsupportedDescriptor.At("'a file without a function' is not supported yet", path, 1, 1));
+      // What a file does when it loads is no function of its own: a file of nothing else has none (#3710).
+      if (candidates.All(candidate => candidate == collector.Initializer))
+        return Refused([UnsupportedDescriptor.At("'a file without a function' is not supported yet", path, 1, 1)]);
     } else {
       chosen = [];
       foreach (var name in exports) {
@@ -495,14 +496,8 @@ public static partial class JavaScriptFrontend {
       ModuleInitializer = collector.Initializer, Folded = folded, Hiders = [.. classes.SelectMany(type => type.Members).Where(member => member.Hides is not null && Held(member.Class!))],
       MayHold = Holds, Makes = Makes, Program = program
     };
-    // What the module does when it is loaded runs only where its functions have state it could change, where an importer reads a variable
-    // it exports (#3783), or where it throws (#2822); otherwise it is not looked at.
+    // What the module does when it is loaded runs, whether or not its functions have state it could change (#3710), up to a statement that throws (#2822).
     var initializer = collector.Initializer;
-    if (initializer is not null && collector.Throwing is null && !classes.Any(owner => owner.Statics.Count > 0) && !globals.Any(global => global.IsExported)
-        && !models.Where(model => model.Candidate != initializer).SelectMany(model => model.Bindings.Values).OfType<Variable>().Any(variable => variable.IsGlobal)) {
-      models = [.. models.Where(model => model.Candidate != initializer)];
-      initializer = null;
-    }
 
     ModuleState.KeepCopies(globals, collector.CopiedNames(program), models.Where(model => model.Candidate != initializer));
     var state = ModuleState.Lower(program, globals, models, inference.Initializers, lowering, diagnostics, classes.SelectMany(owner => owner.Statics.Values),
@@ -577,7 +572,7 @@ public static partial class JavaScriptFrontend {
     var casing = Lowering.Casing.Closure(lowering.CaseMappings);
     lowered.AddRange(casing);
 
-    lowered.AddRange(Classes.Define(classes, inference));
+    lowered.AddRange(Classes.Define(classes, inference, lowering.Helpers));
     // The helpers of JavaScript's semantics table the variants are computed with (#1593).
     lowered.AddRange(Polypiler.Core.Frontends.JavaScript.Semantics.JsHelpers.Closure(lowering.Helpers));
     lowering.CheckNames(diagnostics);
@@ -653,6 +648,11 @@ public static partial class JavaScriptFrontend {
 
     if (lowering.Helpers.Contains(Polypiler.Core.Frontends.JavaScript.Semantics.JsHelpers.LocaleCompare))
       caveats.Add(_localeCompare);
+    // A call at the top level of a name the file declares nowhere is the host's: named, as it does not run (#3710).
+    if (collector.HostCalls.Count > 0)
+      caveats.Add(new ImportCaveat(HostCall,
+        "a call at the top level of a name the file declares nowhere is left to the host and does not run in the translation: "
+        + string.Join(", ", collector.HostCalls.Select(call => $"{Shown(source[call.Start..call.End])} at {Where(call.Location.Start.Line, entryLine)}"))));
 
     // An int32 copy the module has not, as nothing lowers it or it lowers to no less, has no types to tell (#3410).
     var ordered = models.Where(model => !model.Candidate.IsNested && (!guardedCopies.ContainsKey(model.Candidate) || functions.ContainsKey(model.Candidate))).OrderBy(model => model.Candidate.Anchor.Start).ToList();
@@ -692,6 +692,19 @@ public static partial class JavaScriptFrontend {
       ? DroppedExportDescriptor.At($"export '{name}' is not part of the translation", path, at.Location.Start.Line, at.Location.Start.Column + 1)
       : DroppedExportDescriptor.At($"export '{name}' is not part of the translation", path, 1, 1))];
   }
+
+  /// <summary>The id of the caveat that names the calls the module leaves to its host (#3710).</summary>
+  public const string HostCall = "js-host-call";
+
+  /// <summary>A call as the caveat shows it: on one line, cut after 60 characters.</summary>
+  private static string Shown(string call) {
+    var line = string.Join(" ", call.Split(['\n', '\r', '\t', ' '], System.StringSplitOptions.RemoveEmptyEntries));
+    return line.Length <= 60 ? line : line[..57] + "...";
+  }
+
+  /// <summary>The line of the entry file a line of the script is, or the file it requires it stands in.</summary>
+  private static string Where(int line, int entryLine)
+    => entryLine == 0 ? $"line {line}" : line >= entryLine ? $"line {line - entryLine + 1}" : "a file it requires";
 
   /// <summary>The functions that have parameters of a kind, each as its name and those parameters.</summary>
   private static string Signatures(IEnumerable<FunctionModel> models, System.Func<Variable, bool> matches)
