@@ -161,3 +161,23 @@ Feature: C++ keeps a table that is only read as a constant
     Then the C++ contains "ply_g_t = powers(3)"
     And the program prints "9" for 1
     And the program prints "23" for 2
+
+  Scenario Outline: A table of rows a function is given stays a constant
+    Given the C# class body "static readonly uint[][] A = { new uint[] { 7u, 11u }, new uint[] { 13u, 17u } }; static readonly uint[][] B = { new uint[] { 1u, 2u }, new uint[] { 3u, 4u } }; static uint At(uint[][] t, int i) => t[1][i] + t[i][0]; public static uint F(int i) => At(A, i) * 100u + At(B, i);"
+    When it is translated to C++ for "<profile>" and compiled with g++
+    Then the C++ contains "const std::array<std::array<std::uint32_t, 2>, 2>& t"
+    And the C++ does not contain "std::vector"
+    And the program prints "3007" for 1
+    And the program prints "out of range" for 2
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: A table of rows a function writes stays an array of its own
+    Given the C# class body "static readonly uint[][] A = { new uint[] { 7u, 11u }, new uint[] { 13u, 17u } }; static uint Set(uint[][] t, int i) { t[1][0] = 5u; return t[1][i]; } public static uint F(int i) => Set(A, i) * 100u + A[1][0];"
+    When it is translated to C++ for "cpp/cpp20" and compiled with g++
+    Then the C++ does not contain "constexpr std::array"
+    And the program prints "505" for 0

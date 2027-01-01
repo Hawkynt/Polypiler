@@ -115,10 +115,11 @@ internal sealed class CppTableViews {
   private static IEnumerable<(Place Parameter, IrExpr Argument)> Passed(IrExpr call, IReadOnlyDictionary<string, Body> bodies)
     => CppWordFacts.Callee(call) is { } name && bodies.TryGetValue(name, out var called) ? called.Function.Parameters.Skip(First(call)).Zip(Arguments(call), (parameter, argument) => (new Place(name, parameter), argument)) : [];
 
-  private static IReadOnlyList<IrExpr> Arguments(IrExpr call) => call is IrMethodCall method ? method.Arguments : ((IrCall)call).Arguments;
+  /// <summary>The arguments of a call, the object of a method aside.</summary>
+  internal static IReadOnlyList<IrExpr> Arguments(IrExpr call) => call is IrMethodCall method ? method.Arguments : ((IrCall)call).Arguments;
 
   /// <summary>How many parameters stand in front of the arguments of a call: the object of a method.</summary>
-  private static int First(IrExpr call) => call is IrMethodCall { Target: not null } ? 1 : 0;
+  internal static int First(IrExpr call) => call is IrMethodCall { Target: not null } ? 1 : 0;
 
   /// <summary>Counts the uses again, as the places left are.</summary>
   private void Count() {

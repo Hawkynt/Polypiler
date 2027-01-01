@@ -24,16 +24,36 @@ internal sealed class CppTables {
   /// <summary>The same of the variables that are references to a row of a table.</summary>
   private readonly Dictionary<(string Function, IrLocal Local), IReadOnlyList<int>> _rows = [];
 
+  /// <summary>The functions with a parameter that is a table of rows.</summary>
+  private readonly HashSet<string> _taking;
+
   /// <summary>Finds the tables of a module.</summary>
   /// <param name="module">The module as it is written, its operands in order.</param>
   public CppTables(IrModule module) {
     this.Rows = new(module);
+    var parameters = new CppTableParameters(module).Given;
+    while (!this.Find(module, parameters)) {
+      this._ofModule.Clear();
+      this._ofFunctions.Clear();
+      this._rows.Clear();
+    }
+
+    this._taking = [.. parameters.Keys.Select(parameter => parameter.Function)];
+  }
+
+  /// <summary>Finds the tables where parameters are tables of rows, and leaves out those that are none.</summary>
+  /// <param name="module">The module.</param>
+  /// <param name="parameters">The parameters, with what they are given.</param>
+  /// <returns>Whether each of them is one; where not, a table one of the others is given may be none either.</returns>
+  private bool Find(IrModule module, Dictionary<(string Function, IrLocal Local), List<(string Function, IrExpr Value)>> parameters) {
     var uses = new Uses();
     foreach (var global in module.Globals)
       if (global.Initializer is { } initializer)
         uses.Add(IrTree.Nodes(initializer));
 
-    var references = module.Functions.Select(function => this.AddFunction(function, uses)).ToList();
+    var passed = parameters.Values.SelectMany(given => given).ToLookup(given => given.Function, given => given.Value);
+    var written = new HashSet<(string Function, IrLocal Local)>();
+    var references = module.Functions.Select(function => this.AddFunction(function, uses, passed[function.Name], [.. parameters.Keys.Where(parameter => parameter.Function == function.Name).Select(parameter => parameter.Local)], written)).ToList();
     foreach (var constant in module.Constants)
       if (constant.Type.IsArray && IsNumber(constant.Type.Element!) && uses.OnlyRead(constant))
         this._ofModule[constant] = [constant.Values.Count];
@@ -43,9 +63,22 @@ internal sealed class CppTables {
       if (!fields.Contains(global) && Lengths(global.Initializer) is { } lengths && uses.OnlyRead(global))
         this._ofModule[global] = lengths;
 
-    foreach (var (function, local, row) in references.SelectMany(found => found))
-      if (this.LengthsOf(function, row) is { } lengths)
-        this._rows[(function, local)] = lengths;
+    int known;
+    do {
+      known = this._ofFunctions.Count;
+      foreach (var (function, local, row) in references.SelectMany(found => found))
+        if (this.LengthsOf(function, row) is { } lengths)
+          this._rows[(function, local)] = lengths;
+      // A parameter may be given the one of the function that calls.
+      foreach (var (parameter, given) in parameters)
+        if (given.Count > 0 && !written.Contains(parameter) && this.LengthsOf(given[0].Function, given[0].Value) is { } lengths
+            && given.All(other => this.LengthsOf(other.Function, other.Value) is { } others && others.SequenceEqual(lengths)))
+          this._ofFunctions[parameter] = lengths;
+    } while (this._ofFunctions.Count > known);
+
+    var none = parameters.Keys.Where(parameter => !this._ofFunctions.ContainsKey(parameter)).ToList();
+    none.ForEach(parameter => parameters.Remove(parameter));
+    return none.Count == 0;
   }
 
   /// <summary>The variables of the module that are references to a row.</summary>
@@ -59,6 +92,13 @@ internal sealed class CppTables {
 
   /// <summary>Whether a variable of a function is a table.</summary>
   public bool Holds(string function, IrLocal local) => this._ofFunctions.ContainsKey((function, local));
+
+  /// <summary>The number of elements of a table of rows a parameter is given, and of the rows in it; <see langword="null"/> for any other parameter.</summary>
+  public IReadOnlyList<int>? LengthsOf(string function, IrLocal parameter) => this._ofFunctions.GetValueOrDefault((function, parameter));
+
+  /// <summary>Whether a parameter of a function is a table of rows.</summary>
+  /// <param name="function">The name of the function.</param>
+  public bool Takes(string function) => this._taking.Contains(function);
 
   /// <summary>Whether an expression names a table or a row of one.</summary>
   /// <param name="function">The function the expression stands in; empty for the initializer of a global.</param>
@@ -120,13 +160,23 @@ internal sealed class CppTables {
 
   /// <summary>Counts the uses of a function and finds the tables among its variables.</summary>
   /// <returns>The variables that are references to a row of an array and only read it, each behind those its row is in.</returns>
-  private List<(string Function, IrLocal Local, IrExpr Row)> AddFunction(IrFunction function, Uses ofModule) {
+  /// <param name="function">The function.</param>
+  /// <param name="ofModule">The counts of the module, to add to.</param>
+  /// <param name="passed">What the function gives to parameters that only read it.</param>
+  /// <param name="parameters">Its own parameters that may be tables.</param>
+  /// <param name="written">Takes those with another use than to be read.</param>
+  private List<(string Function, IrLocal Local, IrExpr Row)> AddFunction(IrFunction function, Uses ofModule, IEnumerable<IrExpr> passed, IReadOnlyList<IrLocal> parameters, HashSet<(string Function, IrLocal Local)> written) {
     var nodes = IrTree.Nodes(function.Body).ToList();
     ofModule.Add(nodes);
     var statements = nodes.OfType<IrLambda>().Select(lambda => lambda.Body).Prepend(function.Body).SelectMany(Statements).ToList();
     var declares = statements.OfType<IrDeclare>().ToList();
     var uses = new Uses();
     uses.Add(nodes);
+    foreach (var table in passed) {
+      uses.AddRead(table);
+      ofModule.AddRead(table);
+    }
+
     // The row of a row is declared behind it: what it is read by is known first.
     var references = new List<(string Function, IrLocal Local, IrExpr Row)>();
     foreach (var local in Enumerable.Reverse(declares).Select(declare => declare.Local))
@@ -137,6 +187,7 @@ internal sealed class CppTables {
       }
 
     references.Reverse();
+    written.UnionWith(parameters.Where(parameter => !uses.OnlyRead(parameter)).Select(parameter => (function.Name, parameter)));
     var declared = declares.ToLookup(declare => Lengths(declare.Initializer) is not null, declare => declare.Local);
     var candidates = declared[true].ToHashSet();
     // Tables of one name in blocks beside each other are told apart by nothing here: each of them has to be one, and the shortest counts.

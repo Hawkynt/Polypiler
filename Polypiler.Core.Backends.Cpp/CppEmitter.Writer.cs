@@ -687,6 +687,11 @@ public static partial class CppEmitter {
       if (CppExceptions.IsException(parameter.Type))
         return $"const {this.ReferredException(parameter.Type.ClassType!, inHeader)}&";
 
+      if (this._tables.LengthsOf(fn.Name, parameter) is { } lengths) {
+        (inHeader ? this._headerIncludes : this._sourceIncludes).Add("<array>");
+        return $"const {this.TableType(parameter.Type, lengths, inHeader)}&";
+      }
+
       var baseType = this.CppType(parameter.Type, inHeader, this._forms.Of(fn.Name, parameter));
       return mode switch {
         ParamMode.ConstRef => $"const {baseType}&",
