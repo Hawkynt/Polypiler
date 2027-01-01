@@ -80,7 +80,7 @@ internal sealed class CppClamps : CppMapper {
   public static bool IsLength(IrExpr expression) => expression is IrArrayLength or IrIntrinsic { Op: IrIntrinsicOp.StrLength or IrIntrinsicOp.ViewLength } or IrCollection { Op: IrCollectionOp.ListCount };
 
   /// <summary>Whether two expressions are written the same; an operation compares the list of its operands, not what is in it.</summary>
-  private static bool IsSame(IrExpr one, IrExpr other) => one.Equals(other)
+  internal static bool IsSame(IrExpr one, IrExpr other) => one.Equals(other)
     || ((one, other) switch {
       (IrIntrinsic first, IrIntrinsic second) => first.Op == second.Op && first.Type == second.Type,
       (IrCollection first, IrCollection second) => first.Op == second.Op && first.Type == second.Type,

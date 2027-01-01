@@ -177,6 +177,9 @@ Refused (`PLY3152`): `FormatVisualBasic`.
 
 `std::strtod` gets the digits and one exponent, never a point, so that no locale changes what it reads;
 `std::from_chars` of a floating-point type is missing in libc++ before LLVM 20. The parsers
+take a `std::string_view`: a part of a text that has a name, `parseInt(s.substr(i, 2), 16)`, is parsed where it is
+(#4675), with `std::string_view(s).substr(i, 2)` where the length is a constant or what is left (#4676) and with the
+helper `ply_str_view(s, start, length)`, which throws `std::out_of_range`, otherwise. They
 read a code unit per byte; `ply_number_text` gives them a `std::u16string` (#4078), its white space above U+00FF as U+00A0
 and any other unit there as a character of no number.
 
