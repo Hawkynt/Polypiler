@@ -70,7 +70,7 @@ public sealed class CppIdleAssignmentTests {
 
   [Test]
   public void AChoiceWithSomethingLeft_Stays() {
-    Assert.That(Emitted(Checked(Module(new IrIf(Less, Block(_idle), Block(_step))))), Does.Contain("if (x >= y) {\n    x ^= 5;\n  }\n"), "the other branch alone");
+    Assert.That(Emitted(Checked(Module(new IrIf(Less, Block(_idle), Block(_step))))), Does.Contain("if (!(x < y)) {\n    x ^= 5;\n  }\n"), "the other branch alone");
     Assert.That(Emitted(Checked(Module(new IrIf(Less, Block(_step), Block(_idle))))), Does.Contain("if (x < y) {\n    x ^= 5;\n  }\n"));
     Assert.That(Emitted(Checked(Module(new IrIf(Less, Block(_idle, _step), null)))), Does.Contain("if (x < y) {\n    x ^= 5;\n  }\n"));
   }
@@ -115,10 +115,25 @@ public sealed class CppIdleAssignmentTests {
   /// <summary>The object of a method is there; another one may not be, so that its store may trap.</summary>
   [Test]
   public void AField_IsLeftOutOfTheObjectOfTheMethodAlone() {
-    var text = Emitted(Checked(ImportCSharp("public class Cell { int v; volatile int w; public Cell(int v) { this.v = v; this.v = this.v; } public int Mix(Cell other) { this.v = this.v; this.w = this.w; other.v = other.v; this.v = other.v; return this.v; } } public static class C { public static int f(int x, int y) => new Cell(x).Mix(new Cell(y)); }")));
+    var text = Emitted(Checked(ImportCSharp("public class Cell { int v; public Cell(int v) { this.v = v; this.v = this.v; } public int Mix(Cell other) { this.v = this.v; other.v = other.v; this.v = other.v; return this.v; } } public static class C { public static int f(int x, int y) => new Cell(x).Mix(new Cell(y)); }")));
     Assert.That(text, Does.Not.Match(@"this->v = this->v;"));
-    Assert.That(text, Does.Match(@"this->w(\.store\(| = )").And.Match(@"this->v = .*other.*v;"));
+    Assert.That(text, Does.Match(@"this->v = .*other.*v;"));
     Assert.That(text, Does.Match(@"other\S*v = .*other.*v;"));
+  }
+
+  /// <summary>A store to a volatile field releases, so it is made whatever it stores.</summary>
+  [TestCase(false)]
+  [TestCase(true)]
+  public void AFieldOfTheObject_IsLeftOutUnlessItIsVolatile(bool isVolatile) {
+    var field = new IrField("w", IrType.I32, false) { IsVolatile = isVolatile };
+    var cell = new IrClassType("Cell");
+    cell.Define([field]);
+    var self = L("self", IrType.Object(cell));
+    var keep = Function("keep", IrType.Void, [self], new IrFieldStore(R(self), field, new IrFieldLoad(R(self), field)));
+    cell.DefineMembers([new IrConstructor("make")], [new IrMethod("keep", "keep", false)], [], []);
+    var module = Module(_step);
+    module = module with { Types = [cell], Functions = [.. module.Functions, Function("make", IrType.Void, [self]), keep] };
+    Assert.That(Checked(module).Functions.Single(function => function.Name == "keep").Body.Statements, Has.Count.EqualTo(isVolatile ? 1 : 0));
   }
 
   [Test]
