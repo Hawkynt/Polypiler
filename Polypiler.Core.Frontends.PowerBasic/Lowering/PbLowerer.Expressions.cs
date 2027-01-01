@@ -39,6 +39,9 @@ internal sealed class PbRecordPlace(PbType type, IReadOnlyDictionary<string, PbP
 
 }
 
+/// <summary>A place already evaluated, as the operand of an expression built around it, so that its subscripts are evaluated once.</summary>
+internal sealed record PbPlaced(PbPlace Place, PbAt At) : PbExpr(At);
+
 internal sealed class PbSlotPlace(PbSlot slot) : PbPlace(slot.Type) {
 
   public PbSlot Slot { get; } = slot;
@@ -128,6 +131,7 @@ internal sealed partial class PbLowerer {
     PbTernary ternary => this.Ternary(ternary),
     PbCoalesce coalesce => this.Coalesce(coalesce),
     PbNullMember member => this.NullMember(member),
+    PbPlaced placed => this.ValueAt(placed.Place, placed.At),
     PbAny => throw this.Unresolved(expression.At, "ANY stands only in INSTR, TALLY, EXTRACT$ and REMOVE$"),
     PbDeref deref => this.Deref(deref) is { Fields: null } target ? this.Read(target) : throw this.Unresolved(deref.At, "a record is no value here"),
     _ => throw this.Unsupported(expression.At, expression.GetType().Name)
@@ -514,7 +518,7 @@ internal sealed partial class PbLowerer {
     PbBinary binary => this.Calls(binary.Left) || this.Calls(binary.Right),
     PbTernary ternary => this.Calls(ternary.Condition) || this.Calls(ternary.WhenTrue) || this.Calls(ternary.WhenFalse),
     PbCoalesce coalesce => this.Calls(coalesce.Nullable) || this.Calls(coalesce.Default),
-    PbNullMember member => this.Calls(member.Nullable),
+    PbNullMember member => this._memberFunctions.Contains(member.Name) || this.Calls(member.Nullable),
     PbMember member => this._memberFunctions.Contains(member.Name) || this.Calls(member.Target),
     _ => false
   };
@@ -687,6 +691,7 @@ internal sealed partial class PbLowerer {
       PbCall { Target: PbName array } => this.ArrayOf(array.Name, array.Suffix)?.Element,
       PbCall { Target: PbMember member } => Holder(member.Target)?.Arrays.GetValueOrDefault(member.Name)?.Element,
       PbMember member => Holder(member.Target)?.Fields.GetValueOrDefault(member.Name),
+      PbPlaced placed => placed.Place.Type,
       _ => null
     };
   }
@@ -904,6 +909,8 @@ internal sealed partial class PbLowerer {
 
       case PbDeref deref:
         return this.Deref(deref);
+      case PbPlaced placed:
+        return placed.Place;
       case PbParenthesized:
         return null;
       default:

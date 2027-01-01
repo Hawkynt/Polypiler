@@ -538,6 +538,9 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
           case PbMember member when this._memberFunctions.Contains(member.Name):
             Mark(member.Target);
             break;
+          case PbNullMember member when this._memberFunctions.Contains(member.Name):
+            Mark(member.Nullable);
+            break;
         }
     }
 

@@ -198,9 +198,12 @@ runs after what stands before it in the statement and not at all in an arm that 
 a copy of a whole `TYPE` raises it too, where pbc's x64 target reads the empty one. `LEN` and `SIZEOF` take the
 record, `x.Value` and `x.HasValue` written out are plain fields. `x ?? d` is `IF(x.HasValue, x.Value, d)` at the
 loosest precedence, `x?.m` is `IF(x.HasValue, x.Value.m, d)` with the default of a `??` after it, else 0 or
-`""`; a subscript of `x` is evaluated once. `NOTHING` is reserved and stands nowhere else. As in pbc's lexer a
-`??` with a blank before it coalesces and one glued to a name is the `WORD` suffix, refused where a digit, a
-string or a `$` follows it (`a??15`) or a bracket or a string precedes it (`f(x)??5`).
+`""`; a subscript of `x` is evaluated once. Where the `TYPE` has no field `m`, `x?.m` calls its
+`FUNCTION` member `m` (#4177) on the value `x` holds, which the member may change, and not at all when `x` is
+empty; as in pbc it takes no arguments there, and `x.m` of the nullable itself is refused.
+`NOTHING` is reserved and stands nowhere else. As in pbc's lexer a `??` with a blank before it coalesces
+and one glued to a name is the `WORD` suffix, refused where a digit, a string
+or a `$` follows it (`a??15`) or a bracket or a string precedes it (`f(x)??5`).
 
 ## Output
 
