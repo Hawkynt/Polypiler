@@ -1267,6 +1267,7 @@ internal sealed partial class KotlinLowerer {
   /// </summary>
   private void ConstructorBody(Container container, IrLocal self, IReadOnlyList<IrLocal> parameters, List<IrStmt> body) {
     var type = container.Class!;
+    this._baseArguments = this.IsInner(container) ? (self, parameters[0]) : null;
     if (container.Base is { } @base) {
       // The constructor of the base class first, with the arguments the supertype gives it.
       var supertype = container.Supertypes.First(supertype => supertype.Arguments is not null);
@@ -1288,6 +1289,7 @@ internal sealed partial class KotlinLowerer {
       body.Add(new IrExprStmt(new IrCall(IrExceptionClass.Constructor(library, arguments.Length).Function, IrType.Void, [new IrLocalRef(self), .. arguments])));
     }
 
+    this._baseArguments = null;
     for (var index = 0; index < parameters.Count; ++index)
       if (type.Constructor![index].Binding is not null)
         body.Add(new IrFieldStore(new IrLocalRef(self), container.Members[type.Constructor[index].Name].Field!, new IrLocalRef(parameters[index])));
