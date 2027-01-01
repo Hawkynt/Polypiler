@@ -66,10 +66,18 @@ public sealed class SwitchToValueTable : IIrPass {
 
     private readonly HashSet<string> _names;
 
-    public Tables(IrModule module) => this._names = module.Constants.Select(constant => constant.Name)
-      .Concat(module.Functions.Select(function => function.Name))
-      .Concat(module.Globals.Select(global => global.Name))
-      .Concat(module.Types.Select(type => type.Name)).ToHashSet(StringComparer.Ordinal);
+    public Tables(IrModule module) {
+      this.Module = module.Constants.Select(constant => constant.Name)
+        .Concat(module.Functions.Select(function => function.Name))
+        .Concat(module.Globals.Select(global => global.Name))
+        .Concat(module.Types.Select(type => type.Name)).ToHashSet(StringComparer.Ordinal);
+      // A local hides the table in a target that writes both as plain names, and any function may come to read a table.
+      this._names = [.. this.Module, .. module.Functions.SelectMany(function => function.Parameters.Concat(function.Locals)
+        .Concat(IrTree.Nodes(function.Body).OfType<IrLambda>().SelectMany(lambda => lambda.Parameters.Concat(lambda.Locals)))).Select(local => local.Name)];
+    }
+
+    /// <summary>The names of the module before the pass, which a local it adds must not hide.</summary>
+    public HashSet<string> Module { get; }
 
     public List<IrModuleConst> Added { get; } = [];
 
@@ -110,7 +118,7 @@ public sealed class SwitchToValueTable : IIrPass {
 
   private sealed class Rewriter(string id, IrFunction function, Tables tables, Action<RewriteRemark> remark) {
 
-    private readonly HashSet<string> _names = [.. function.Parameters.Concat(function.Locals).Select(local => local.Name)];
+    private readonly HashSet<string> _names = [.. function.Parameters.Concat(function.Locals).Select(local => local.Name), .. tables.Module];
     private readonly List<IrLocal> _added = [];
     private readonly List<int> _position = [];
 

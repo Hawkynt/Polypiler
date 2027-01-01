@@ -150,6 +150,16 @@ public sealed class SwitchToValueTableTests {
     Assert.That(after.Functions.Single().Parameters.Concat(after.Functions.Single().Locals).Select(local => local.Name), Is.Unique);
   }
 
+  /// <summary>A local hides what a module names the same in many a target: neither a table nor its index takes such a name, not even one of another function, which may read the same table.</summary>
+  [TestCase("public static int F(int m) { var FValues = 7; switch (m) { case 1: FValues = 3; break; case 2: FValues = 4; break; case 3: FValues = 5; break; case 4: FValues = 9; break; } return FValues; }", "FValues2", "index")]
+  [TestCase("public static int F(int m) => G(m) + H(m); private static int G(int m) { switch (m) { case 1: return 3; case 2: return 4; case 3: return 5; case 4: return 9; } return 7; } private static int H(int GValues) { switch (GValues) { case 1: return 3; case 2: return 4; case 3: return 5; case 4: return 9; } return GValues; }", "GValues2", "index")]
+  [TestCase("private static readonly int[] index = [2, 3, 4]; public static int F(int m) { int r; switch (m) { case 1: r = 3; break; case 2: r = 4; break; case 3: r = 5; break; case 4: r = 9; break; default: r = 1; break; } return r + index[1]; }", "FValues", "index2")]
+  public void ALocalAndATable_HaveDifferentNames(string members, string table, string index) {
+    var after = Tabled(members, 1, Edges);
+    Assert.That(after.Constants[^1].Name, Is.EqualTo(table));
+    Assert.That(after.Functions.SelectMany(function => function.Locals).Select(local => local.Name), Does.Contain(index));
+  }
+
   [Test]
   public void TheReport_NamesTheTables() {
     var result = Only(Import(Days));
