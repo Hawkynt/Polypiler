@@ -1,6 +1,7 @@
 @EndToEnd @Layer.native
 Feature: C++ converts elements from where they are
   A copy that is made only to be converted is not made, and the conversion is the constructor of a range. A slice of a whole list is a copy.
+  A loop that only copies or converts the elements of a variable is a copy or that constructor.
 
   Scenario Outline: The bytes of a buffer become words with one copy
     Given the storing module "/** @param {uint8[]} b */ function sum(b) { const w = Uint32Array.from(b); let t = 0; for (let r = 0; r < 2; r++) for (let i = 0; i < w.length; i++) { w[i] = (w[i] << 7) ^ r; t = (t + w[i]) >>> 0; } return t; } export function f(n) { const b = []; for (let i = 0; i < 3; i++) b.push((n + i) & 255); return sum(b); }"
@@ -40,3 +41,21 @@ Feature: C++ converts elements from where they are
     When the storing module is translated to C++ with "cpp/cpp20" and compiled with g++
     Then the storing C++ contains "c = slice0_view("
     And "f" of the storing C++ gives 3090 for 0 and 3590 for 5
+
+  Scenario Outline: A loop that only converts the elements of a parameter is the constructor of a range
+    Given the storing module "/** @param {uint8[]} b */ function sum(b) { const w = new Uint32Array(b.length); for (let i = 0; i < b.length; i++) w[i] = b[i]; let t = b.length; for (let r = 0; r < 2; r++) for (let i = 0; i < w.length; i++) { w[i] = (w[i] << 7) ^ r; t = (t + w[i]) >>> 0; } return t; } export function f(n) { const b = []; for (let i = 0; i < 3; i++) b.push((n + i) & 255); return sum(b) + b.length; }"
+    When the storing module is translated to C++ with "<profile>" and compiled with g++
+    Then the storing C++ contains "b.end())"
+    And "f" of the storing C++ gives 49545 for 0 and 297225 for 5
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: A loop that leaves the first element out stays a loop
+    Given the storing module "/** @param {uint8[]} b */ function sum(b) { const w = new Uint32Array(b.length); for (let i = 1; i < b.length; i++) w[i] = b[i]; let t = b.length; for (let i = 0; i < w.length; i++) { w[i] = w[i] << 7; t = (t + w[i]) >>> 0; } return t; } export function f(n) { const b = []; for (let i = 0; i < 3; i++) b.push((n + i) & 255); return sum(b) + b.length; }"
+    When the storing module is translated to C++ with "cpp/cpp20" and compiled with g++
+    Then the storing C++ has 0 "b.end())"
+    And "f" of the storing C++ gives 390 for 0 and 1670 for 5

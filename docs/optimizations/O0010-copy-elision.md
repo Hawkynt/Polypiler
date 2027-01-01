@@ -75,6 +75,20 @@ loop alone, which runs right behind it, so nothing can change the source between
 may write anything. It does not fire where the copy or the counter is read again, where the loop leaves elements out, or where a
 conversion traps or saturates.
 
+A loop over a variable that is read elsewhere as well is such a copy too
+([#4765](https://github.com/Hawkynt/Polypiler/issues/4765)). `const result = Uint8Array.from(block)` came as
+
+```cpp
+std::vector<std::uint8_t> t0(block.size());
+for (std::int32_t t1 = 0; t1 < static_cast<std::int32_t>(block.size()); ++t1) {
+  t0[t1] = block[t1];
+}
+std::vector<std::uint8_t> result = std::move(t0);
+```
+
+and is `std::vector<std::uint8_t> result = std::vector<std::uint8_t>(block.begin(), block.end());`, which sets no element to zero
+first. It does not fire for a source in a field, a loop to another number than the length, or an array of anything but numbers.
+
 A slice of a whole list is such a copy too (`CppListCopies`, [#4401](https://github.com/Hawkynt/Polypiler/issues/4401)).
 `a.slice()` is a call of the function that slices from any position to any other, which clamps both:
 

@@ -9,7 +9,8 @@ namespace Polypiler.Core.Backends.Cpp;
 /// Copies nobody but the next step reads (#4365), a part of O0010. The frontends write <c>Uint32Array.from(bytes)</c> as a copy of
 /// the bytes, a loop that converts each and a copy of the result. A loop that only converts is one call of a function that takes a
 /// read-only view here, for which the writer has the constructor of a range, <c>std::vector&lt;std::uint32_t&gt;(b.begin(), b.end())</c>;
-/// a copy made for it alone is not written, nor is one of its result where nothing else names that.
+/// a copy made for it alone is not written, nor is one of its result where nothing else names that. A loop over a variable, which
+/// converts the elements or takes them as they are, is such a declaration as well (#4765).
 /// </summary>
 internal sealed class CppElementCopies : CppMapper {
 
@@ -56,6 +57,10 @@ internal sealed class CppElementCopies : CppMapper {
   };
 
   private IrFunction Function(IrFunction function) {
+    // The functions that stand for the constructor of a range are read by their bodies.
+    if (!function.IsPublic && CppCopyLoop.Whole(function) is not null)
+      return function;
+
     var before = this._made.Count;
     this._gone.Clear();
     this._uses = IrTree.Nodes(function.Body).OfType<IrLocalRef>().Select(reference => reference.Local).Concat(CppLookingParameters.Given(function.Body))
@@ -69,16 +74,19 @@ internal sealed class CppElementCopies : CppMapper {
     return inside is IrCall { Function: var name, Arguments: [var copied] } call && this._copying.TryGetValue(name, out var loop) ? this.Copy(loop, copied) with { Origins = call.Origins } : inside;
   }
 
-  /// <summary>A block with each loop that only converts as the declaration of what it makes, and what is made for the next statement alone in it.</summary>
+  /// <summary>A block with each loop that only converts or copies as the declaration of what it makes, and what is made for the next statement alone in it.</summary>
   protected override IrBlock Block(IrBlock block) {
     var (statements, written) = (block.Statements, new List<IrStmt>());
     for (var index = 0; index < statements.Count; ++index) {
-      if (this.Converted(statements, index) is not { } made) {
+      var made = this.Converted(statements, index);
+      if (made is not null)
+        ++index;
+      else if ((made = this.Copied(statements, index)) is null) {
         written.Add(this.Statement(statements[index]));
         continue;
       }
 
-      index += CppCopyLoop.Length;
+      index += CppCopyLoop.Length - 1;
       // The declaration, the store of the loop and what the next statement does with it.
       if (index + 1 < statements.Count && this._uses[made.Local] == 3 && Taking(statements[index + 1], made) is { } next) {
         this._gone.Add(made.Local);
@@ -94,14 +102,41 @@ internal sealed class CppElementCopies : CppMapper {
   /// <summary>The declaration that stands for a copy, and a loop behind it that alone reads it.</summary>
   private IrDeclare? Converted(IReadOnlyList<IrStmt> statements, int index) {
     if (statements[index] is not IrDeclare { Local: var source, Initializer: { } copied } declare || ReferenceEquals(Origin(copied), copied)
-        || CppCopyLoop.Find(statements, index + 1) is not { } loop || loop.Source != source || !(loop.IsRange || loop.IsSame)
-        // The declaration, the two lengths and the element; the declaration, the test, the step and the two indices.
-        || this._uses[source] != 4 || this._uses[loop.At] != 6)
+        || this.LoopAt(statements, index + 1) is not { } loop || loop.Source != source
+        // The declaration, the two lengths and the element.
+        || this._uses[source] != 4)
       return null;
 
     this._gone.UnionWith([source, loop.At]);
     var value = this.Value(copied);
     return new(loop.Copy, loop.IsSame ? value : this.Copy(loop, value)) { Origins = declare.Origins };
+  }
+
+  /// <summary>The declaration that stands for a loop over a variable that is read elsewhere as well (#4765): a copy of it, or the constructor of a range.</summary>
+  private IrDeclare? Copied(IReadOnlyList<IrStmt> statements, int index) {
+    if (this.LoopAt(statements, index) is not { Source: { Type.IsVolatile: false } source } loop
+        // A view is one of numbers.
+        || !(source.Type.IsList || loop.From.IsNumeric))
+      return null;
+
+    this._gone.Add(loop.At);
+    var elements = new IrLocalRef(source);
+    return new(loop.Copy, loop.IsSame ? Whole(elements) : this.Copy(loop, elements)) { Origins = statements[index].Origins };
+  }
+
+  /// <summary>The loop that starts at a statement, where a copy or a range does the same and nothing else reads its counter.</summary>
+  private CppCopyLoop? LoopAt(IReadOnlyList<IrStmt> statements, int first) => CppCopyLoop.Find(statements, first) is { } loop && (loop.IsRange || loop.IsSame)
+    // The declaration, the test, the step and the two indices.
+    && this._uses[loop.At] == 6 ? loop : null;
+
+  /// <summary>An array with the elements of an array, a list or a view.</summary>
+  private static IrExpr Whole(IrExpr elements) {
+    var (element, array) = (elements.Type.Element!, IrType.Array(elements.Type.Element!));
+    return elements.Type switch {
+      { IsList: true } => new IrCollection(IrCollectionOp.ListCopyToArray, array, [elements]),
+      { IsView: true } => new IrIntrinsic(IrIntrinsicOp.ViewToArray, array, [elements]),
+      _ => new IrIntrinsic(IrIntrinsicOp.ViewToArray, array, [new IrIntrinsic(IrIntrinsicOp.ViewOf, IrType.ReadOnlySpan(element), [elements])])
+    };
   }
 
   /// <summary>A statement that copies an array, or gives it on, with the new array itself; <see langword="null"/> for one that does something else first.</summary>
@@ -133,7 +168,7 @@ internal sealed class CppElementCopies : CppMapper {
     var name = Enumerable.Range(this._made.Count, int.MaxValue - this._made.Count).Select(number => $"$copy{number}").First(this._names.Add);
     this._made.Add(Converting(name, from, to));
     var array = source.Type.IsList ? new IrCollection(IrCollectionOp.ListCopyToArray, IrType.Array(source.Type.Element!), [source]) : source;
-    return new(name, to, [new IrIntrinsic(IrIntrinsicOp.ViewOf, from, [array])]);
+    return new(name, to, [array.Type == from ? array : new IrIntrinsic(IrIntrinsicOp.ViewOf, from, [array])]);
   }
 
   /// <summary>A function that makes an array of the elements of a view, each converted, which the writer has a constructor for.</summary>
