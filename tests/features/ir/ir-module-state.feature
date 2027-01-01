@@ -34,8 +34,3 @@ Feature: Mutable module state
     Given the C# class "public static class G { public static int Counter; public static int F() => ++Counter; }"
     When I run the translate command to JavaScript
     Then the exit code is 3 and the output contains "PLY1002" and "Counter"
-
-  Scenario: An exported variable is refused
-    Given the JavaScript module "export let counter = 0; export function f() { return ++counter; }"
-    When I run the translate command to C#
-    Then the exit code is 3 and the output contains "PLY1102" and "counter"

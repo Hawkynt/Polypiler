@@ -258,8 +258,17 @@ where `[]` for an array the JSDoc of a nested declaration states holds its eleme
 numeric and table constants of the enclosing scope;
 `let`,
 `var` and written `const` arrays at the top level of a module as [module state](../reference/module-state.md) that its functions share,
-typed like locals from every value that reaches them (an exported variable,
-a statement at the top level of a module with state and an initializer that reads a later variable or calls a function with state are refused);
+typed like locals from every value that reaches them (a statement at the top level of a module with state and an initializer that reads a later variable or calls a function with state are refused);
+an exported variable,
+read or not,
+and a value a CommonJS or UMD module hands out through `module.exports`,
+`exports.X` or its factory's result as a public member of the C#, JavaScript, Python, Perl and Rust translation (C++, Go and Kotlin keep it private, #4098),
+a value computed in the export as a constant where the export stands;
+an exported Array of numbers that is not frozen and that the module writes holds doubles,
+since an importer may store any number;
+a handed-out value no member holds,
+or a copy of a variable the module changes later,
+is the warning PLY1108 (#3783);
 typed arrays,
 array literals,
 `new Array(n)`;

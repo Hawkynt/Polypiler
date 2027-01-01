@@ -94,10 +94,6 @@ public sealed class JavaScriptGlobalImportTests {
   }
 
   /// <summary>Test design 8: what the construct table refuses, each with its code and the name of what it is about.</summary>
-  [TestCase("export let counter = 0; export function f() { return ++counter; }", JavaScriptFrontend.Unsupported, "'the exported variable counter' is not supported yet")]
-  [TestCase("export var counter = 0; export function f() { return counter; }", JavaScriptFrontend.Unsupported, "'the exported variable counter' is not supported yet")]
-  [TestCase("let counter = 0; export { counter }; export function f() { return counter; }", JavaScriptFrontend.Unsupported, "'the exported variable counter' is not supported yet")]
-  [TestCase("const t = new Uint8Array(1); export default t; export function f() { return t[0]; }", JavaScriptFrontend.Unsupported, "'the exported variable t' is not supported yet")]
   [TestCase("let a = b; let b = 1; export function f() { return a; }", JavaScriptFrontend.Unsupported, "'reading the variable b before its declaration' is not supported yet")]
   [TestCase("function g() { return y; } let x = g(); let y = 0; export function f() { return x; }", JavaScriptFrontend.Unsupported,
     "'an initializer that calls g, which reads or writes a variable of the module' is not supported yet")]

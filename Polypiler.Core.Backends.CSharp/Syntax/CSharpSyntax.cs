@@ -499,7 +499,12 @@ public sealed record CsAccessor(string Keyword, CsBlock? Body, CsExpression? Exp
 /// <param name="Name">The name.</param>
 /// <param name="Accessors">The accessors, or <see langword="null"/> for an expression body.</param>
 /// <param name="ExpressionBody">The expression body, or <see langword="null"/>.</param>
-public sealed record CsProperty(IReadOnlyList<string> Modifiers, CsType PropertyType, string Name, IReadOnlyList<CsAccessor>? Accessors, CsExpression? ExpressionBody) : CsMember;
+public sealed record CsProperty(IReadOnlyList<string> Modifiers, CsType PropertyType, string Name, IReadOnlyList<CsAccessor>? Accessors, CsExpression? ExpressionBody) : CsMember {
+
+  /// <summary>The value an automatic property starts with (C# 6), <c>{ get; private set; } = value;</c>, or <see langword="null"/>.</summary>
+  public CsExpression? Initializer { get; init; }
+
+}
 
 /// <summary>
 /// A type: a <c>class</c>, a <c>struct</c> or a <c>record struct</c>, with the parameters of a record
