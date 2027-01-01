@@ -76,6 +76,12 @@ public static partial class IrModuleFormat {
   /// </summary>
   private const byte PackedTable = 0xF6;
 
+  /// <summary>
+  /// The flag added to the visibility of a global of the module that the module exports (<see cref="IrGlobal.IsPublic"/>, #3783): no
+  /// visibility reaches it, so a global that is not exported keeps the bytes it always had.
+  /// </summary>
+  private const int ExportedGlobal = 16;
+
   /// <summary>The byte that opens the table of the frozen boundary (<see cref="IrModule.FrozenBoundary"/>, #3753), last, of a module that marks anything.</summary>
   private const byte FrozenTable = 0xF5;
 
@@ -289,7 +295,7 @@ public static partial class IrModuleFormat {
         this.Type(global.Type);
         this.Node(global.Initializer);
         this.Count((int)global.Mutability);
-        this.Count((int)global.Visibility);
+        this.Count((int)global.Visibility + (global.IsPublic ? ExportedGlobal : 0));
       }
 
       foreach (var type in classes) {
@@ -1652,9 +1658,11 @@ public static partial class IrModuleFormat {
 
     private TEnum Enum<TEnum>() where TEnum : struct, Enum {
       var number = this.Count();
-      var value = (TEnum)(object)number;
-      return System.Enum.IsDefined(value) ? value : throw new InvalidDataException($"{number} is no {typeof(TEnum).Name}.");
+      return Defined((TEnum)(object)number, number);
     }
+
+    private static TEnum Defined<TEnum>(TEnum value, int number) where TEnum : struct, Enum
+      => System.Enum.IsDefined(value) ? value : throw new InvalidDataException($"{number} is no {typeof(TEnum).Name}.");
 
     private IReadOnlyList<IrType> Types() => this.List(this.Type);
 
@@ -1679,12 +1687,14 @@ public static partial class IrModuleFormat {
         : throw new InvalidDataException($"{flags & ~VolatileField} is no {nameof(IrVisibility)}.");
     }
 
-    /// <summary>A global: its name, the byte of a volatile global where it is one, its type and its initializer.</summary>
+    /// <summary>A global: its name, the byte of a volatile global where it is one, its type, its initializer, and its visibility with the flag of an exported one.</summary>
     private IrGlobal Global() {
       var name = reader.ReadString();
       var marker = reader.ReadByte();
       var isVolatile = marker == VolatileGlobal;
-      return new IrGlobal(name, this.Type(isVolatile ? reader.ReadByte() : marker), this.OptionalNode<IrExpr>()) { IsVolatile = isVolatile, Mutability = this.Enum<IrGlobalMutability>(), Visibility = this.Enum<IrVisibility>() };
+      var global = new IrGlobal(name, this.Type(isVolatile ? reader.ReadByte() : marker), this.OptionalNode<IrExpr>()) { IsVolatile = isVolatile, Mutability = this.Enum<IrGlobalMutability>() };
+      var flags = this.Count();
+      return global with { Visibility = Defined((IrVisibility)(flags & ~ExportedGlobal), flags), IsPublic = (flags & ExportedGlobal) != 0 };
     }
 
     private IrType Type() => this.Type(reader.ReadByte());

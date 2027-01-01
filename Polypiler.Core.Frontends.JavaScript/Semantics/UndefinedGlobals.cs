@@ -16,7 +16,7 @@ namespace Polypiler.Core.Frontends.JavaScript;
 /// own (<see cref="_node"/>). A call only some evaluations reach - behind <c>&amp;&amp;</c>, <c>?:</c> or a call with an effect before it - stays
 /// as it is.</para>
 /// </summary>
-internal sealed class UndefinedGlobals : AstRewriter {
+internal sealed class UndefinedGlobals : PositionedRewriter {
 
   /// <summary>
   /// The own properties of node's global object, <c>Object.getOwnPropertyNames(globalThis)</c> of a script run by node v22.23.3, and the

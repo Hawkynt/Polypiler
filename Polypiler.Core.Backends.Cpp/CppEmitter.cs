@@ -75,6 +75,9 @@ public static partial class CppEmitter {
   /// <summary>The part of O0015 the legalization runs last (#4692): numbers in the bytes of a buffer at their offsets (<see cref="CppByteAccess"/>).</summary>
   public static PassEntry ByteAccess { get; } = new("O0015", "bounds-check elimination", PassStage.Target, PassKind.Optional);
 
+  /// <summary>The part of O0015 the legalization runs over a whole module: tests of an index against a length that is known (<see cref="CppDecidedSizes"/>).</summary>
+  public static PassEntry DecidedSizes { get; } = new("O0015", "bounds-check elimination", PassStage.Target, PassKind.Optional);
+
   /// <summary>The part of O0140 the legalization runs last (#4714): calls that make a word of consecutive bytes (<see cref="CppWordCalls"/>).</summary>
   public static PassEntry WordCalls { get; } = new("O0140", "endian load from byte loads", PassStage.Target, PassKind.Optional);
 
@@ -150,6 +153,7 @@ public static partial class CppEmitter {
       module = decides ? CppOperatorCalls.WithoutEmptied(module, CppDecidedConditions.Decide(words)) : words;
     // Again behind O0030: an index and a length that were floats are integers now, which have ranges and names.
     module = CppListStores.Settle(module);
+    module = Runs(DecidedSizes, passes ?? TargetPassOptions.Default) ? CppDecidedSizes.Run(module) : module;
     module = CppInPlace.Lower(IrMissingSets.ToStructs(module));
     var legalized = LibraryLegalization.Lower(SequenceFusion.Run(decides ? CppDecidedConditions.Tidy(module) : module), implementations,
       (expression, calls) => floats(expression, calls) ?? integers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
