@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Polypiler.Core.IR;
 
 namespace Polypiler.Backends.Testing;
@@ -136,7 +137,41 @@ internal static class ShadowingModules {
     return new("siblings", module, [(3, "9"), (-2, "-6")]);
   }
 
+  /// <summary>
+  /// Variables named and typed like those a loop over a list or a set is written with: the loop's own
+  /// <c>index</c>, <c>version</c>, <c>list</c>, <c>slot</c>, <c>iterator</c> and <c>step</c> are others.
+  /// </summary>
+  public static Case LoopNamesTaken() {
+    var n = new IrLocal("n", IrType.I32);
+    var (list, set) = (IrType.List(IrType.I32), IrType.Set(IrType.I32, MapOrder.Insertion));
+    var source = new IrLocal("source", list);
+    var gathered = new IrLocal("list", list);
+    var items = new IrLocal("items", set);
+    IrLocal[] counters = [.. new[] { "index", "version", "slot", "iterator", "step" }.Select(name => new IrLocal(name, IrType.I32))];
+    var (x, y, z) = (new IrLocal("x", IrType.I32), new IrLocal("y", IrType.I32), new IrLocal("z", IrType.I32));
+    IrStmt Add(IrLocal target, IrExpr value) => new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [Ref(target), value]));
+    IrStmt Count(int counter, int by) => new IrAssign(counters[counter], Op(IrBinaryOp.Add, Ref(counters[counter]), Int(by)));
+    var module = Module(IrType.I32, [n], [source, gathered, items, .. counters, x, y, z], [
+      new IrDeclare(source, new IrCollection(IrCollectionOp.ListNew, list, [])),
+      new IrDeclare(gathered, new IrCollection(IrCollectionOp.ListNew, list, [])),
+      new IrDeclare(items, new IrCollection(IrCollectionOp.SetNew, set, [])),
+      .. counters.Select(counter => (IrStmt)new IrDeclare(counter, Int(0))),
+      Add(source, Ref(n)),
+      Add(source, Int(5)),
+      Add(source, Int(6)),
+      new IrForEachCollection(Ref(source), EnumerationMode.Checked, x, null, new IrBlock([
+        Count(0, 1),
+        Count(1, 10),
+        new IrExprStmt(new IrCollection(IrCollectionOp.SetAdd, IrType.Bool, [Ref(items), Ref(x)]))
+      ])),
+      new IrForEachCollection(new IrCollection(IrCollectionOp.ListOf, list, [Ref(n), Int(7)]), EnumerationMode.Checked, y, null, new IrBlock([Add(gathered, Ref(y))])),
+      new IrForEachCollection(Ref(items), EnumerationMode.Checked, z, null, new IrBlock([Count(2, 100), Count(3, 1000), Count(4, 10000)])),
+      new IrReturn(counters.Select(counter => (IrExpr)Ref(counter)).Append(new IrCollection(IrCollectionOp.ListGet, IrType.I32, [Ref(gathered), Int(0)])).Aggregate((sum, next) => Op(IrBinaryOp.Add, sum, next)))
+    ]);
+    return new("names of a loop taken", module, [(1, "33334"), (5, "22238")]);
+  }
+
   /// <summary>Every case of the set.</summary>
-  public static IReadOnlyList<Case> All { get; } = [InnerAfterOuter(), OuterReadBeforeInner(), ParameterShadowed(), LoopVariableShadowed(), SuffixTaken(), Siblings()];
+  public static IReadOnlyList<Case> All { get; } = [InnerAfterOuter(), OuterReadBeforeInner(), ParameterShadowed(), LoopVariableShadowed(), SuffixTaken(), Siblings(), LoopNamesTaken()];
 
 }

@@ -88,6 +88,26 @@ public sealed class CSharpTupleTableTests {
   public void Texts_AreReadInALoop()
     => AgreesWithDotNet("private static readonly (string Name, int Id)[] T = [(\"a\", 1), (\"bcd\", 2)]; public static int F(int n) { var s = 0; foreach (var (name, id) in T) s = s * 10 + name.Length * id; return s + n; }");
 
+  /// <summary>#4480: an entry with a text is the object that stands for the tuple.</summary>
+  [TestCase("var t = T[n]; return t.Item1.Length * 10 + t.Item2;", TestName = "texts: an entry")]
+  [TestCase("var (a, b) = T[n]; return a.Length * 10 + b;", TestName = "texts: a deconstruction")]
+  [TestCase("return T[n].Item1.Length * 10 + T[n].Item2;", TestName = "texts: an element")]
+  [TestCase("var s = 0; foreach (var t in T) s = s * 10 + t.Item1.Length + t.Item2; return s + n;", TestName = "texts: a loop over the entries")]
+  [TestCase("static int G((string, int) t) => t.Item1.Length + t.Item2; return G(T[n]) * 10 + G(T[0]);", TestName = "texts: an argument")]
+  [TestCase("var l = new List<(string, int)> { T[n], (\"xyz\", n) }; return l[0].Item1.Length * 100 + l[1].Item2;", TestName = "texts: in a list")]
+  public void EntryWithAText_IsATuple(string body)
+    => AgreesWithDotNet($"private static readonly (string, int)[] T = [(\"a\", 1), (\"bb\", 2), (\"\", -3)]; public static int F(int n) {{ {body} }}");
+
+  /// <summary>#4480, test design 4: such a table that is written is refused as any other.</summary>
+  [TestCase("T[0] = (\"c\", 3); return n;"), TestCase("var t = T; return t.Length;")]
+  public void TableOfTexts_IsOnlyRead(string body)
+    => CSharpSourceAgreement.RequireRefusal(Source($"private static readonly (string, int)[] T = [(\"a\", 1), (\"bb\", 2)]; public static int F(int n) {{ {body} }}"), "the table T of tuples, which is not only read by element");
+
+  /// <summary>#4480, test design 4: an element that is written makes every tuple a value of its own, which one with a text is not.</summary>
+  [Test]
+  public void ElementOfATableOfTexts_IsNotWritten()
+    => CSharpSourceAgreement.RequireRefusal(Source("private static readonly (string, int)[] T = [(\"a\", 1)]; public static int F(int n) { T[0].Item2 = 3; return n; }"), "beside a tuple an element of which is written");
+
   /// <summary>Test design 4: a table without an entry.</summary>
   [Test]
   public void EmptyTable_IsRead()
@@ -141,7 +161,7 @@ public sealed class CSharpTupleTableTests {
   [TestCase("return N[n].Item2 + N[n].Item1.Item1;", "the table N of tuples with an element of the type (int, int)")]
   [TestCase("return B[n].A ? 1 : 0;", "the table B of tuples with an element of the type bool")]
   [TestCase("return S[n].A.Length;", "the table S of tuples with an element of the type string that is null")]
-  [TestCase("return P[n].A;", "a public mutable static field P")]
+  [TestCase("return P[n].A;", "a static field of the type Tuple_i32_i32[]")]
   [TestCase("return M[n].A;", "a static field of the type Tuple_i32_i32[]")]
   [TestCase("return D[n].A;", "a static field of the type Tuple_i32_i32[]")]
   [TestCase("return C[n].A;", "a static field of the type Tuple_i32_i32[]")]

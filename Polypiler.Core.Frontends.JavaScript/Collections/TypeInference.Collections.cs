@@ -69,10 +69,13 @@ internal sealed partial class TypeInference {
   /// <c>rows[r].push(x)</c> and the other changes of length of an array an element of a variable or a field holds (#2532): the
   /// arrays the holder holds are lists, of what is added as well. Says whether a type changed.
   /// </summary>
-  private bool ElementGrow(FunctionModel model, Flow flow) {
-    var holder = flow.Source is Identifier name ? (Variable)model.Bindings[name]
-      : this.Of(((MemberExpression)flow.Source!).Object).Class?.Field(Binder.KeyOf((MemberExpression)flow.Source)!)?.Variable;
-    if (holder?.Type is not { Kind: JsKind.Array, IsPlain: true, Element: { Kind: JsKind.Array, IsPlain: true } inner } outer)
+  private bool ElementGrow(FunctionModel model, Flow flow)
+    => flow.Source is Identifier name ? this.ElementGrow(model, flow, (Variable)model.Bindings[name])
+      : this.FieldsOf((MemberExpression)flow.Source!).Aggregate(false, (changed, field) => changed | this.ElementGrow(model, flow, field.Variable));
+
+  /// <summary>The growth of an array an element of one holder holds, a variable or a field; says whether its type changed.</summary>
+  private bool ElementGrow(FunctionModel model, Flow flow, Variable holder) {
+    if (holder.Type is not { Kind: JsKind.Array, IsPlain: true, Element: { Kind: JsKind.Array, IsPlain: true } inner } outer)
       return false;
 
     // A write into a row joins the value into the rows, which are lists unless it is proven inside the row (#2513).
@@ -154,6 +157,16 @@ internal sealed partial class TypeInference {
         && narrower.Kind == wider.Kind && given.IsGrowable == place.IsGrowable && narrower != wider && JsType.Join(narrower, wider) == wider)
       return this.Widen(model, source, place.IsGrowable ? JsType.ListOf(wider) : JsType.ArrayOf(wider, true));
 
+    // So does one of BigInts or of Numbers that reaches a place of both, as an Array of BigInts a helper clears with the Number 0 (#3015).
+    if (place is { Kind: JsKind.Array, IsPlain: true, Element: { IsBigOrNumber: true } both } && this.Of(source) is { Kind: JsKind.Array, IsPlain: true, IsView: false, Element: { Kind: JsKind.Number or JsKind.BigInt or JsKind.Conflict } kept } passed
+        && passed.IsGrowable == place.IsGrowable && kept != both && JsType.Join(kept, both) == both)
+      return this.Widen(model, source, place.IsGrowable ? JsType.ListOf(both) : JsType.ArrayOf(both, true));
+
+    // So does one of any kind that reaches a place of variants, as an Array of strings a helper clears with the Number 0 (#4159).
+    if (place is { Kind: JsKind.Array, IsPlain: true, IsView: false, Element: { IsDynamic: true } variant } && this.Of(source) is { Kind: JsKind.Array, IsPlain: true, IsView: false, Wrapped: null, Element: { } single } singles
+        && single != variant && (single.Kind == JsKind.Unknown || single.IsHeld) && JsType.Join(single, variant) == variant)
+      return this.Widen(model, source, place.IsGrowable || singles.IsGrowable ? JsType.ListOf(variant) : JsType.ArrayOf(variant, true));
+
     // So do rows of narrower numbers that reach rows of wider ones, which a write into a row widens (#2513).
     if (place is { Kind: JsKind.Array, IsPlain: true, Element: { Kind: JsKind.Array, IsPlain: true, Element: { Kind: JsKind.Number } widerRow } placeRow }
         && this.Of(source) is { Kind: JsKind.Array, IsPlain: true, Element: { Kind: JsKind.Array, IsPlain: true, Element: { Kind: JsKind.Number } narrowerRow } givenRow } givenRows
@@ -222,8 +235,8 @@ internal sealed partial class TypeInference {
       return true;
     }
 
-    if (source is MemberExpression { Computed: false } read && this.Of(read.Object).Class?.Field(Binder.KeyOf(read) ?? "") is { Variable: { Type: { Kind: JsKind.Array, IsPlain: true, IsGrowable: false } held } field })
-      return this.Reach(field, held.Grown, source);
+    if (source is MemberExpression { Computed: false } read && this.FieldsOf(read).Where(field => field.Variable.Type is { Kind: JsKind.Array, IsPlain: true, IsGrowable: false }).ToList() is { Count: > 0 } fields)
+      return fields.Aggregate(false, (changed, field) => changed | this.Reach(field.Variable, field.Variable.Type.Grown, source));
 
     // A parameter takes the list from its callers, whose arguments are the list in turn; one JSDoc states as T[] that
     // nothing decided is that list (#2372).
@@ -259,8 +272,8 @@ internal sealed partial class TypeInference {
       // The array a static getter returns widens what it returns, as a function's does (#2494).
       case MemberExpression { Computed: false } got when this.Names.StaticGetter(got) is { } getter:
         return this.Widened(this.ModelOf(getter), list);
-      case MemberExpression { Computed: false } read when this.Of(read.Object).Class?.Field(Binder.KeyOf(read) ?? "") is { } field:
-        return this.Reach(field.Variable, list, source);
+      case MemberExpression { Computed: false } read when this.FieldsOf(read) is { Count: > 0 } fields:
+        return fields.Aggregate(false, (changed, field) => changed | this.Reach(field.Variable, list, source));
       // An element of an Array of arrays widens the elements of the Array it is read of (#2438).
       case MemberExpression { Computed: true, Object: var outer } when this.Of(outer) is { Kind: JsKind.Array, IsPlain: true, IsView: false, Element.Kind: JsKind.Array } held:
         return this.Widen(model, outer, held.IsGrowable ? JsType.ListOf(list) : JsType.ArrayOf(list, true));

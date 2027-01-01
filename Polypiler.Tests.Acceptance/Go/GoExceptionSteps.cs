@@ -18,9 +18,10 @@ namespace Polypiler.Tests.Acceptance.Go;
 /// and the forms of the Cipher files in JavaScript, vetted, built and run by the pinned go, and compared with the
 /// C# compiler's build, with what node gives and with the interpreter; and of <c>be-go-exception-classes.feature</c>
 /// (#2960), the same for exception classes the module declares, for clauses of classes of the library (#3212) and for
-/// filters that test the class of the exception (#3231); and for the panics of indexes checked to be an int (#3461).
+/// filters that test the class of the exception (#3231); and for the panics of indexes checked to be an int (#3461);
+/// and of <c>be-go-inner-exceptions.feature</c> (#4657).
 /// </summary>
-[Binding, Scope(Feature = "Go backend: handlers of exceptions"), Scope(Feature = "Go backend: exception classes of the module")]
+[Binding, Scope(Feature = "Go backend: handlers of exceptions"), Scope(Feature = "Go backend: exception classes of the module"), Scope(Feature = "Go backend: inner exceptions")]
 public sealed class GoExceptionSteps {
 
   private IrModule? _module;
@@ -42,11 +43,26 @@ public sealed class GoExceptionSteps {
   [Given("^the C# handlers of an index outside a list$")]
   public void TheLists() => this.Compile(GoLibraryExceptionCases.Lists, GoLibraryExceptionCases.ListCalls);
 
+  [Given("^the C# handlers of an index outside a list beside one outside an array$")]
+  public void TheListsAndArrays() => this.Compile(GoLibraryExceptionCases.Both, GoLibraryExceptionCases.BothCalls);
+
   [Given("^the C# filters that test the class of the exception$")]
   public void TheFilters() => this.Compile(GoExceptionFilterCases.Source, GoExceptionFilterCases.Calls);
 
   [Given("^the C# indexes checked to be an int$")]
   public void TheIndexes() => this.Compile(GoIndexCases.Source, GoIndexCases.Calls);
+
+  [Given("^the C# exceptions with inner exceptions$")]
+  public void TheInner() => this.Compile(GoInnerExceptionCases.Source, GoInnerExceptionCases.Calls);
+
+  [Given("^the C# exceptions with inner exceptions told by class$")]
+  public void TheInnerByClass() => this.Compile(GoInnerExceptionCases.Classes, GoInnerExceptionCases.ClassCalls);
+
+  [Given("^a module with files that makes an (IoError|Exception) with an inner exception$")]
+  public void TheHosted(string name) {
+    var type = IrExceptionClass.All.First(known => known.Name == name);
+    this._module = GoInnerExceptionModules.Hosted(type, IrExceptionClass.Constructor(type, 2));
+  }
 
   private void Compile(string source, IReadOnlyList<PrototypeCall> calls) {
     this._module = PrototypeFixture.Import("Handlers.cs", source);
@@ -93,6 +109,18 @@ public sealed class GoExceptionSteps {
   public void Panics(string function, int argument, string message) {
     new RequiresToolchainAttribute("go").Check(Environment.GetEnvironmentVariable(ToolchainLocator.RequireVariable));
     Assert.That(GoDriver.Outcomes(this._translation!.Files!, this._translation.Names!, [new(function, [argument])]), Is.EqualTo(new[] { "exception: " + message }));
+  }
+
+  [Then("^\"([^\"]*)\" of the path \"([^\"]*)\" gives (.*)$")]
+  public void GivesOfAPath(string function, string path, string value) {
+    new RequiresToolchainAttribute("go").Check(Environment.GetEnvironmentVariable(ToolchainLocator.RequireVariable));
+    Assert.That(GoDriver.Outcomes(this._translation!.Files!, this._translation.Names!, [new(function, [path])]), Is.EqualTo(new[] { value }).IgnoreCase);
+  }
+
+  [Then("^\"([^\"]*)\" gives (.*)$")]
+  public void GivesOne(string function, string value) {
+    new RequiresToolchainAttribute("go").Check(Environment.GetEnvironmentVariable(ToolchainLocator.RequireVariable));
+    Assert.That(GoDriver.Outcomes(this._translation!.Files!, this._translation.Names!, [new(function, [])]), Is.EqualTo(new[] { value }).IgnoreCase);
   }
 
   [Then("^it is refused with \"(.*)\"$")]

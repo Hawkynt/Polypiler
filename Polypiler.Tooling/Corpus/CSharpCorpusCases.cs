@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Numerics;
+using System.Text;
 using Polypiler.Core.Verification.Generators;
 
 namespace Polypiler.Tooling.Corpus;
@@ -63,6 +64,9 @@ public static class CSharpCorpusCases {
   /// <summary>The lengths of the sequences made of few values and of copies of what came before, where a compressor finds matches.</summary>
   private static readonly int[] _repeating = [16, 64, 256, 1024, 5553, 65536];
 
+  /// <summary>The lengths of the texts a folder gets.</summary>
+  private static readonly int[] _text = [5, 80, 1000, 65535, 65536];
+
   /// <summary>The longest input whose stream is also damaged.</summary>
   private const int LongestDamaged = 1024;
 
@@ -80,11 +84,11 @@ public static class CSharpCorpusCases {
       var listed = Listed(entry, method, signature);
       if (streams is not null && streams.TryGetValue(method.Name, out var made)) {
         cases.AddRange(listed.SelectMany(values => made.Where(stream => stream.Values.All(value => values[value.Key] == value.Value))
-          .SelectMany(stream => Decoded(stream, method.Throws)).Select(arguments => Case(signature, values, arguments))).DistinctBy(checking => checking.Line));
+          .SelectMany(stream => Decoded(stream, method.Throws, entry.IsFolder)).Select(arguments => Case(signature, values, arguments))).DistinctBy(checking => checking.Line));
         continue;
       }
 
-      var generated = signature.Parameters.Select((type, index) => (Type: type, Index: index)).Where(parameter => !IsListed(method, signature, parameter.Index)).Select(parameter => Values(parameter.Type, Seed + (ulong)parameter.Index)).ToList();
+      var generated = signature.Parameters.Select((type, index) => (Type: type, Index: index)).Where(parameter => !IsListed(method, signature, parameter.Index)).Select(parameter => parameter.Type == CSharpCorpusSource.Span ? Spans(entry.IsFolder, Seed + (ulong)parameter.Index) : Values(parameter.Type, Seed + (ulong)parameter.Index)).ToList();
       foreach (var values in listed)
         for (var index = 0; index < generated.Select(list => list.Count).DefaultIfEmpty(1).Max(); ++index)
           cases.Add(Case(signature, values, [.. generated.Select(list => list[index % list.Count])]));
@@ -120,15 +124,33 @@ public static class CSharpCorpusCases {
     return new(signature.Name, [.. signature.Parameters.Select((_, index) => index < signature.Names.Count && listed.TryGetValue(signature.Names[index], out var value) ? value : others[next++])], null);
   }
 
-  /// <summary>The generated spans, as the case file writes them: also the inputs of an encoder.</summary>
-  public static IReadOnlyList<string> Spans() => Values(CSharpCorpusSource.Span, Seed);
+  /// <summary>The generated spans, as the case file writes them: also the inputs of an encoder. Those of a folder have text besides, and one byte less than 64 KiB (#4572).</summary>
+  /// <param name="folder">Whether they are for a folder.</param>
+  /// <param name="seed">The seed of the random ones.</param>
+  public static IReadOnlyList<string> Spans(bool folder = false, ulong seed = Seed) {
+    var spans = Values(CSharpCorpusSource.Span, seed);
+    if (!folder)
+      return spans;
+
+    var random = new SeededRandom(seed + 1);
+    return [.. spans, Bytes([.. Enumerable.Range(0, 65535).Select(_ => (byte)random.NextBits(8))]), .. _text.Select(length => Bytes(Text(random, length)))];
+  }
+
+  /// <summary>Lines of words, some of them more frequent than others.</summary>
+  private static byte[] Text(SeededRandom random, int length) {
+    string[] words = ["the", "a", "of", "stream", "window", "and", "match", "is", "longer", "than", "its", "distance", "literal", "byte", "copies", "before"];
+    var text = new StringBuilder(length + 16);
+    while (text.Length < length)
+      text.Append(words[Math.Min(random.NextBelow(words.Length), random.NextBelow(words.Length))]).Append(random.NextBelow(12) == 0 ? ".\n" : " ");
+    return Encoding.ASCII.GetBytes(text.ToString(0, length));
+  }
 
   /// <summary>
   /// The arguments a decoder gets for a stream: the stream and its length and, where it may reject them,
   /// the stream without its last byte, with other upper bits in its first - which in many formats say
-  /// what follows - and with three wrong lengths.
+  /// what follows - and with three wrong lengths. Those of a folder are also cut in half and changed in the middle (#4572).
   /// </summary>
-  private static IEnumerable<string[]> Decoded(CSharpCorpusStream stream, bool damaged) {
+  private static IEnumerable<string[]> Decoded(CSharpCorpusStream stream, bool damaged, bool folder) {
     string Length(int length) => length.ToString(CultureInfo.InvariantCulture);
 
     yield return [stream.Data, Length(stream.Length)];
@@ -141,6 +163,12 @@ public static class CSharpCorpusCases {
     yield return [stream.Data, Length(stream.Length - 1)];
     yield return [stream.Data, Length(stream.Length + 1)];
     yield return [stream.Data, Length(-1)];
+    if (!folder)
+      yield break;
+
+    var middle = data.Length / 2;
+    yield return [Bytes(data[..middle]), Length(stream.Length)];
+    yield return [Bytes([.. data[..middle], (byte)(data[middle] ^ 0x55), .. data[(middle + 1)..]]), Length(stream.Length)];
   }
 
   /// <summary>A number as the entry list writes it: decimal, or hexadecimal after <c>0x</c>; <see langword="null"/> for anything else.</summary>

@@ -22,7 +22,7 @@ public sealed class GoOptionalReferenceTests {
 
   /// <summary>Test design 4: every kind, each its own form; an empty map is one, not <c>nil</c>.</summary>
   [TestCase("array", "var held []int32", "held == nil")]
-  [TestCase("string", "var held *string", "held = &[]string{\"held\"}[0]")]
+  [TestCase("string", "var held *string", "held = new(\"held\")")]
   [TestCase("function", "var held func(int32) int32", "held = G")]
   [TestCase("list", "var held *[]int32", "held = &[]int32{}")]
   [TestCase("map", "var held map[string]int32", "held = map[string]int32{}")]

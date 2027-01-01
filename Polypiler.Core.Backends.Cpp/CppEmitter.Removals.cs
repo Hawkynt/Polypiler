@@ -44,7 +44,7 @@ public static partial class CppEmitter {
       text.Append(Indent(indent));
       if (MayThrow(into) || MayThrow(list))
         text.Append($"if ({count} > 0)\n").Append(Indent(indent + 1));
-      this.UseHelper(CppHelpers.ArrayAt);
+      this.UseHelper(this.ListElement);
       this.UseHelper(CppHelpers.ListRemoveAt);
       this.UseHelper(CppHelpers.ListTake);
       text.Append($"{CppHelpers.ListTake}({CppText.Alone(into)}, {CppText.Alone(list)}, {this.EmitAlone(removal.Index)}, {CppText.Alone(count)});\n");

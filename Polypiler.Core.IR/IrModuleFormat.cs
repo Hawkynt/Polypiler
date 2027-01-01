@@ -25,7 +25,7 @@ namespace Polypiler.Core.IR;
 public static partial class IrModuleFormat {
 
   /// <summary>The classes of the library a module names by their names: the exceptions and the root object type of the variants.</summary>
-  private static readonly IReadOnlyList<IrClassType> LibraryClasses = [.. IrExceptionClass.All, IrVariants.RootObject, IrHostFiles.TextFile, IrHostFiles.BinaryFile];
+  private static readonly IReadOnlyList<IrClassType> LibraryClasses = [.. IrExceptionClass.All, IrVariants.RootObject, IrHostFiles.TextFile, IrHostFiles.BinaryFile, IrXml.Document, IrXml.Node, IrHostDigests.Digest];
 
   /// <summary>The version of the layout; bytes of another version are refused.</summary>
   public const int Version = 16;
@@ -40,6 +40,12 @@ public static partial class IrModuleFormat {
   private const byte MissingType = 0xFA;
   /// <summary>The byte before a volatile pointer or view (<see cref="IrType.IsVolatile"/>), followed by the type without the qualifier; a plain type has none, so its bytes are those it always had.</summary>
   private const byte VolatileType = 0xF9;
+
+  /// <summary>The bit beside the visibility of a volatile field (<see cref="IrField.IsVolatile"/>, #2362); a plain field has none, so its bytes are those it always had.</summary>
+  private const int VolatileField = 0x40;
+
+  /// <summary>The byte before the type of a volatile global (<see cref="IrGlobal.IsVolatile"/>, #2362); a plain global has none.</summary>
+  private const byte VolatileGlobal = 0xF5;
 
   private static readonly byte[] _magic = "PLYIRMOD"u8.ToArray();
 
@@ -70,12 +76,18 @@ public static partial class IrModuleFormat {
   /// </summary>
   private const byte PackedTable = 0xF6;
 
+  /// <summary>The byte that opens the table of the frozen boundary (<see cref="IrModule.FrozenBoundary"/>, #3753), last, of a module that marks anything.</summary>
+  private const byte FrozenTable = 0xF5;
+
+  /// <summary>The byte at the end of a module whose functions make the instances of its classes (<see cref="IrModule.InstancesByFunctions"/>).</summary>
+  private const byte InstancesMark = 0xF4;
+
   /// <summary>
   /// The byte before the encoding of the standard streams of a module other than <see cref="IrTextEncoding.Utf8"/>
-  /// (<see cref="IrModule.StandardStreams"/>, #3977), after the table of packed records; a module of UTF-8 streams
+  /// (<see cref="IrModule.StandardStreams"/>, #3977), after the mark of the instances; a module of UTF-8 streams
   /// has none, so its bytes are those it always had.
   /// </summary>
-  private const byte StreamsTable = 0xF5;
+  private const byte StreamsTable = 0xF3;
 
   /// <summary>The kinds of origin, as the byte before each origin says.</summary>
   private enum OriginKind : byte {
@@ -103,7 +115,8 @@ public static partial class IrModuleFormat {
     BlockValue,
     Cursor,
     Ref, RefLoad, RefStore,
-    Alternative, AlternativeStmt
+    Alternative, AlternativeStmt,
+    Monitor
   }
 
   /// <summary>The kinds of declaration, as the byte after the name of a declaration says.</summary>
@@ -270,6 +283,9 @@ public static partial class IrModuleFormat {
       foreach (var global in module.Globals) {
         this._globals.Add(global, this._globals.Count);
         writer.Write(global.Name);
+        if (global.IsVolatile)
+          writer.Write(VolatileGlobal);
+
         this.Type(global.Type);
         this.Node(global.Initializer);
         this.Count((int)global.Mutability);
@@ -347,6 +363,9 @@ public static partial class IrModuleFormat {
 
       this.Overlays(module);
       this.PackedRecords(module);
+      this.FrozenBoundary(module);
+      if (module.InstancesByFunctions)
+        writer.Write(InstancesMark);
       this.Streams(module);
     }
 
@@ -486,7 +505,7 @@ public static partial class IrModuleFormat {
         writer.Write(field.Name);
         this.Type(field.Type);
         writer.Write(field.IsReadOnly);
-        this.Count((int)field.Visibility);
+        this.Count((int)field.Visibility | (field.IsVolatile ? VolatileField : 0));
       }
     }
 
@@ -954,6 +973,7 @@ public static partial class IrModuleFormat {
       IrRethrow => Tag.Rethrow,
       IrTry => Tag.Try,
       IrUsing => Tag.Using,
+      IrMonitor => Tag.Monitor,
       IrForEachCollection => Tag.ForEachCollection,
       IrYield => Tag.Yield,
       IrYieldBreak => Tag.YieldBreak,
@@ -1296,6 +1316,10 @@ public static partial class IrModuleFormat {
           this.Node(scope.Body);
           writer.Write(scope.IsDeclaration);
           break;
+        case IrMonitor monitor:
+          this.Node(monitor.Target);
+          this.Node(monitor.Body);
+          break;
         case IrForEachCollection loop:
           this.Node(loop.Collection);
           this.Count((int)loop.Mode);
@@ -1385,7 +1409,7 @@ public static partial class IrModuleFormat {
         return constant;
       });
       for (var count = this.Count(); count > 0; --count)
-        this._globals.Add(new IrGlobal(reader.ReadString(), this.Type(), this.OptionalNode<IrExpr>()) { Mutability = this.Enum<IrGlobalMutability>(), Visibility = this.Enum<IrVisibility>() });
+        this._globals.Add(this.Global());
 
       foreach (var type in classes) {
         type.DefineMembers(constructors[type], this.Methods(), properties[type], this.List(() => Of(this._globals, this.Count(), "global")));
@@ -1417,7 +1441,20 @@ public static partial class IrModuleFormat {
         Aliasing = this.Overlays()
       };
       this.PackedRecords();
-      return module with { StandardStreams = this.Streams() };
+      return module with { FrozenBoundary = this.FrozenBoundary(), InstancesByFunctions = this.InstancesByFunctions(), StandardStreams = this.Streams() };
+    }
+
+    /// <summary>Whether the bytes go on with the mark of a module whose functions make its instances; any other byte is left for the check of the end.</summary>
+    private bool InstancesByFunctions() {
+      var stream = reader.BaseStream;
+      if (stream.Position == stream.Length)
+        return false;
+
+      if (reader.ReadByte() == InstancesMark)
+        return true;
+
+      --stream.Position;
+      return false;
     }
 
     /// <summary>The language of the semantics table, when the bytes go on with one; any other byte is left for the check of the end.</summary>
@@ -1500,7 +1537,7 @@ public static partial class IrModuleFormat {
 
     private void Body(IrTypeDeclaration declaration, List<IrTypeDeclaration> defined, List<IrClassType> hierarchies) {
       if (defined.Contains(declaration))
-        declaration.Define(this.List(() => new IrField(reader.ReadString(), this.Type(), reader.ReadBoolean()) { Visibility = this.Enum<IrVisibility>() }));
+        declaration.Define(this.List(this.DeclaredField));
 
       if (declaration is not IrClassType type)
         return;
@@ -1633,8 +1670,27 @@ public static partial class IrModuleFormat {
       return (capabilities & ~(int)IrStreamCapabilities.All) == 0 ? (IrStreamCapabilities)capabilities : throw new InvalidDataException($"{capabilities} is no set of stream capabilities.");
     }
 
-    private IrType Type() {
+    /// <summary>A field of a declaration: its name, type, whether it is read-only, and its visibility with the bit of a volatile field.</summary>
+    private IrField DeclaredField() {
+      var field = new IrField(reader.ReadString(), this.Type(), reader.ReadBoolean());
+      var flags = this.Count();
+      var visibility = (IrVisibility)(flags & ~VolatileField);
+      return System.Enum.IsDefined(visibility) ? field with { Visibility = visibility, IsVolatile = (flags & VolatileField) != 0 }
+        : throw new InvalidDataException($"{flags & ~VolatileField} is no {nameof(IrVisibility)}.");
+    }
+
+    /// <summary>A global: its name, the byte of a volatile global where it is one, its type and its initializer.</summary>
+    private IrGlobal Global() {
+      var name = reader.ReadString();
       var marker = reader.ReadByte();
+      var isVolatile = marker == VolatileGlobal;
+      return new IrGlobal(name, this.Type(isVolatile ? reader.ReadByte() : marker), this.OptionalNode<IrExpr>()) { IsVolatile = isVolatile, Mutability = this.Enum<IrGlobalMutability>(), Visibility = this.Enum<IrVisibility>() };
+    }
+
+    private IrType Type() => this.Type(reader.ReadByte());
+
+    /// <summary>The type whose first byte is read already.</summary>
+    private IrType Type(byte marker) {
       if (marker == LogicalType) {
         var logical = this.Enum<IrLogicalType>();
         return this.Type().As(logical);
@@ -1780,7 +1836,7 @@ public static partial class IrModuleFormat {
         return Of(this._nodes, index, "node") as T ?? throw new InvalidDataException($"The node {index} is no {typeof(T).Name}.");
       }
 
-      if (tag > Tag.AlternativeStmt)
+      if (tag > Tag.Monitor)
         throw new InvalidDataException($"{(int)tag} is no kind of node.");
 
       var slot = this._nodes.Count;
@@ -1918,6 +1974,7 @@ public static partial class IrModuleFormat {
       Tag.Throw => new IrThrow(this.Node<IrExpr>()),
       Tag.Rethrow => new IrRethrow(),
       Tag.Try => new IrTry(this.Node<IrBlock>(), this.List(this.Catch), this.OptionalNode<IrBlock>()),
+      Tag.Monitor => new IrMonitor(this.Node<IrExpr>(), this.Node<IrBlock>()),
       Tag.Using => new IrUsing(this.Local(), this.Node<IrExpr>(), this.Method(), this.Node<IrBlock>()) { IsDeclaration = reader.ReadBoolean() },
       Tag.Yield => new IrYield(this.Node<IrExpr>()),
       Tag.YieldBreak => new IrYieldBreak(),

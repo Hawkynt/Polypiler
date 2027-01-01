@@ -146,6 +146,7 @@ public sealed class IdleCopyTests {
   [TestCase("r := make([]uint8, 2)\nwalk:\nfor i := range r {\nif i > 0 {\nbreak walk\n}\n}\nreturn r")]
   [TestCase("r := make([]uint8, 2)\nfor {\nif !(len(r) > 1) {\nreturn r\n}\nr = r[1:]\n}")]
   [TestCase("r := make([]uint8, 2)\nvar x, y int32 = 1, 2\nuse(x, y)\nswitch {\ndefault:\nreturn r\n}\nreturn r")]
+  [TestCase("r := [4]uint8{}\nr[2] = 1\nreturn r[1:]")]
   public void AFunctionThatGivesOnlyWhatItMade_MakesIt(string body) => Assert.That(Copied($"func g(a []uint8) []uint8 {{\n{body}\n}}"), Is.False);
 
   [TestCase("table = make([]uint8, 1)\nreturn table")]
@@ -182,7 +183,6 @@ public sealed class IdleCopyTests {
   [TestCase("r := make([]uint8, 1)\nholder.data = r.(*T)\nreturn r")]
   [TestCase("r := make([]uint8, 1)\nq := &r[0].Part\nuse(q)\nreturn r")]
   [TestCase("r := make([]uint8, 1)\ngo_ := map[string][]uint8{\"a\": r}\nuse(go_)\nreturn r")]
-  [TestCase("r := [4]uint8{}\nreturn r[1:]")]
   [TestCase("r := [][4]uint8{}\nq := r[0][1:]\nuse(q)\nreturn r[1][1:]")]
   public void AFunctionThatGivesWhatIsHeld_DoesNot(string body)
     => Assert.That(Copied($"var rows [][]uint8 = nil\n\nfunc hold(a []uint8) {{\ntable = a\n}}\n\nfunc g(a []uint8) []uint8 {{\n{body}\n}}"), Is.True);
@@ -347,11 +347,27 @@ public sealed class IdleCopyTests {
     Assert.That(GoPrinter.Print(GoIdleCopies.Run(tree, false)), Is.EqualTo(GoPrinter.Print(tree)));
   }
 
+  /// <summary>Whether <c>slices.Clone</c> of what a method gives stays.</summary>
+  private static bool IsMethodCopied(string methods, string call = "s.made()")
+    => GoPrinter.Print(Tree(methods + $"\n\nfunc (s *S) join(o *O) []uint8 {{\nreturn slices.Clone({call})\n}}\n").Declarations[^1]).Contains("slices.Clone", StringComparison.Ordinal);
+
   [Test]
-  public void AMethod_IsRewrittenAndNotKnown() {
-    var tree = Tree("func (s *S) made() []uint8 {\nreturn slices.Clone(join(s.data, s.data))\n}\n\nfunc (s *S) join(a, b []uint8) []uint8 {\nreturn slices.Clone(s.made())\n}\n");
-    Assert.That(GoPrinter.Print(tree.Declarations[^2]), Does.Contain("return join(s.data, s.data)"));
-    Assert.That(GoPrinter.Print(tree.Declarations[^1]), Does.Contain("return slices.Clone(s.made())"));
+  public void AMethod_IsKnownByAllThatHaveItsName() {
+    const string Made = "func (s *S) made() []uint8 {\nreturn slices.Clone(join(s.data, s.data))\n}";
+    Assert.That(GoPrinter.Print(Tree(Made + "\n").Declarations[^1]), Does.Contain("return join(s.data, s.data)"));
+    Assert.That(IsMethodCopied(Made), Is.False);
+    Assert.That(IsMethodCopied(Made, "s.other.made()"), Is.False);
+    Assert.That(IsMethodCopied(Made + "\n\nfunc (t *T) made() []uint8 {\nreturn t.data\n}"), Is.True, "The method of another type.");
+    Assert.That(IsMethodCopied(Made + "\n\ntype T struct {\nmade func() []uint8\n}"), Is.True, "A field.");
+  }
+
+  [Test]
+  public void AMethodOfAnExportedName_IsKnownOfTheReceiverAlone() {
+    const string Made = "func (s *S) Made() []uint8 {\nreturn make([]uint8, 2)\n}";
+    Assert.That(IsMethodCopied(Made, "s.Made()"), Is.False);
+    Assert.That(IsMethodCopied(Made, "o.Made()"), Is.True, "What may be of the standard library.");
+    Assert.That(IsMethodCopied(Made + "\n\ntype I interface {\nMade() []uint8\n}", "s.Made()"), Is.True, "What somebody else may have written.");
+    Assert.That(IsMethodCopied("func (s *S) made() []uint8 {\nreturn make([]uint8, 2)\n}\n\ntype I interface {\nmade() []uint8\n}"), Is.False, "Nobody else writes one.");
   }
 
   [Test]

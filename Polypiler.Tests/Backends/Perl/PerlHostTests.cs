@@ -69,10 +69,10 @@ public sealed class PerlHostTests {
     Assert.That((exit, stdout, stderr), Is.EqualTo((0, "\u00C9codec can't encode a character above 255\n", "w\n")));
   }
 
-  [TestCase(IrHostOp.WallClock)]
+  [TestCase(IrHostOp.LocalOffset)]
   [TestCase(IrHostOp.Input)]
   public void FilesAndClock_AreRefused(IrHostOp op) {
-    var module = new IrModule("Refused", [Function("f", IrType.Void, [], new IrExprStmt(IrHost.Of(op)), new IrReturn(null))]);
+    var module = new IrModule("Refused", [Function("f", IrType.Void, [], new IrExprStmt(op == IrHostOp.LocalOffset ? IrHost.Of(op, new IrConst(IrType.I64, 0L)) : IrHost.Of(op)), new IrReturn(null))]);
     Assert.That(Problems(module), Has.Some.Contains($"PLY1751: operation '{IrHostOperations.Name(op)}'"));
   }
 

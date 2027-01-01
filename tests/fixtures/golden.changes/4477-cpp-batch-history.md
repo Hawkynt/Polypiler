@@ -1,0 +1,1 @@
+- tests/fixtures/javascript/golden/trees/infra_cipher-cpp_algorithms_random_stepped.js.tree.golden: the same bytes as on main; the branch of #4477 contains the commit that recorded it, which #4407 landed as part of a squash (source: Acornima by JsGrammarTests.Record, recorded for #4433, see 4433-cipher-cpp-stepped-tree.md)
