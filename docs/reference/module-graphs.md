@@ -47,7 +47,11 @@ module, a cycle of required files, and a factory its wrapper does not call with 
 Everything the entry file declares or does, and what every file does besides declaring, is reached;
 so is everything a reached declaration names, a class with all its members, and a function of an
 object literal held by a `const` - a namespace such as `OpCodes` - that reached code takes from it
-(the whole namespace where it is used as a value). The rest of the required files is left out, so a
+(the whole namespace where it is used as a value). An object inside such a namespace, as
+`OpCodes.UInt64` is, is taken the same way: `OpCodes.UInt64.create(…)` brings in `create`, what
+`create` names, and the properties of `UInt64` that are no functions. It is taken whole where it is
+used as a value or through a computed member, where it has no member of that name, and where it
+holds a `this`, a spread or a key that is no identifier. The rest of the required files is left out, so a
 construct the subset does not take in an unused helper never refuses the entry. Names are matched
 without regard to scopes, which only ever keeps more.
 
