@@ -187,6 +187,7 @@ public static class Optimizer {
       Facts = options.Facts.GetValueOrDefault(module.Functions[index].Name) ?? [], Authorised = options.Authorised
     };
     private Node _root = null!;
+    private FlowFacts? _flow;
 
     /// <summary>The work units of the pass: one for every statement and every expression offered to the rules.</summary>
     public long Units { get; private set; }
@@ -248,7 +249,7 @@ public static class Optimizer {
         StatementRewrite? rewrite = null;
         var at = flat[position];
         var rule = rules.FirstOrDefault(candidate => {
-          this._context.BeginAttempt(() => this.Position(at), candidate.Id);
+          this._context.BeginAttempt(() => this.Position(at), candidate.Id, () => this.FlowAt(at));
           return this.Checked(candidate, () => candidate.TryApply(statements, position, this._context, out rewrite))
             && !this._context.Lacks(candidate.Id, statements.Skip(position).Take(rewrite!.Count).SelectMany(IrStatements.AllExpressions), rewrite.Statements.SelectMany(IrStatements.AllExpressions))
             && !HoldsBlockValue(statements.Skip(position).Take(rewrite.Count));
@@ -320,7 +321,7 @@ public static class Optimizer {
       IrExpr? replacement = null;
       // A rule that would put back what is there - its own result, met again - does not apply.
       var rule = rules.FirstOrDefault(candidate => {
-        this._context.BeginAttempt(() => this.Position(node), candidate.Id);
+        this._context.BeginAttempt(() => this.Position(node), candidate.Id, () => this.FlowAt(node));
         return this.Checked(candidate, () => candidate.TryApply(expression, this._context, out replacement)) && !IrShape.Same(replacement!, expression)
           && !this._context.Lacks(candidate.Id, [expression], [replacement!]) && !HoldsBlockValue(expression);
       });
@@ -369,6 +370,7 @@ public static class Optimizer {
     private IrFunction? Before() => options.ValidateRewrites is null ? null : IrAlternatives.Chosen(this.Current());
 
     private void Applied(IrRule rule, string position, IrFunction? previous) {
+      this._flow = null;
       applications.Add(new(rule.Id, rule.Name, this._function.Name, position));
       var (proof, detail) = this._context.ReportApplication();
       remarks.Add(new AppliedRemark(rule.Id, new(this._function.Name, position), proof, detail));
@@ -383,6 +385,34 @@ public static class Optimizer {
       var problems = IrVerifier.Verify(module with { Functions = functions }, new HashSet<string>(StringComparer.Ordinal) { this._function.Name });
       if (problems.Count > 0)
         throw new PassVerificationException(rule.Id, this._function.Name, [.. problems.Select(problem => problem.Message)]);
+    }
+
+    /// <summary>What the flow of the function as it is now says at the statement a node belongs to. No rule is offered the body of a lambda, which runs at another time.</summary>
+    private IRuleFacts FlowAt(Node node) {
+      var path = new List<FlowFacts.Step>();
+      var block = -1;
+      for (var current = node; current.Parent is { } parent; current = parent) {
+        // The statements of the chosen part of an alternative stand in the block of the alternative.
+        if (parent.Value is not IrBlock) {
+          if (current.Value is IrBlock && parent.Value is IrStmt and not IrAlternativeStmt)
+            block = parent.Children.Where(child => child.Value is IrBlock).ToList().IndexOf(current);
+
+          continue;
+        }
+
+        if (current.Value is IrAlternativeStmt)
+          continue;
+
+        if (current.Value is IrBlock)
+          block = 0;
+
+        var home = parent.Parent is { Value: IrAlternativeStmt } alternative ? alternative.Parent! : parent;
+        path.Add(new(Flat(home).IndexOf(current), block));
+      }
+
+      path.Reverse();
+      this._flow ??= new FlowFacts(IrAlternatives.Chosen(this.Current()));
+      return this._flow.At(path);
     }
 
     /// <summary>The path of the statement a node belongs to, 1-based from the body inwards.</summary>
