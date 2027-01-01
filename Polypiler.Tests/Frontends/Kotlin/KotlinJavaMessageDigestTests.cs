@@ -160,7 +160,7 @@ public sealed class KotlinJavaMessageDigestTests {
   [TestCase("fun f(): Boolean = MessageDigest.isEqual(ByteArray(1), ByteArray(1))", "MessageDigest.isEqual of 2 arguments is outside the imported subset")]
   [TestCase("fun f(): String = MessageDigest.getInstance(\"MD5\").toString()", "the member 'toString' of java.security.MessageDigest is outside the imported subset")]
   [TestCase("fun f(): String = MessageDigest.getInstance(\"MD5\").provider", "the member 'provider' of java.security.MessageDigest is outside the imported subset")]
-  [TestCase("fun f(): Unit = MessageDigest.getInstance(\"MD5\").update(1)", "update of a i32, which is no ByteArray and no Byte, is outside the imported subset")]
+  [TestCase("fun f(): Unit = MessageDigest.getInstance(\"MD5\").update(1)", "update of a Int, which is no ByteArray and no Byte, is outside the imported subset")]
   public void WhatTheSubsetLacks_IsRefused(string source, string expected)
     => Assert.That(Refusal(source), Does.Contain(expected));
 

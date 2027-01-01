@@ -45,7 +45,7 @@ public sealed class KotlinArrayConversionsTests {
     => Assert.That(Run(source), Is.EqualTo(expected));
 
   // Elements of another type on either side, which kotlinc rejects or makes another collection of.
-  [TestCase("fun f(a: Int): Int = listOf(\"a\").toIntArray().size", "whose elements are no i32")]
+  [TestCase("fun f(a: Int): Int = listOf(\"a\").toIntArray().size", "whose elements are no Int")]
   [TestCase("fun f(a: Int): Int = (intArrayOf(1) + longArrayOf(2)).size", "whose elements are of another type")]
   [TestCase("fun f(a: Int): Int = (intArrayOf(1) + listOf(2L)).size", "whose elements are of another type")]
   public void ElementsOfAnotherType_AreRefused(string source, string message) {
