@@ -170,7 +170,9 @@ public sealed class CSharpFolderTests {
       var root = Path.GetDirectoryName(Path.GetDirectoryName(project))!;
       string[] needed = ["Dictionary/Lzrle/LzrleCompressor.cs", "Dictionary/Lzrle/LzrleConstants.cs", "Dictionary/Lzrle/LzrleDecompressor.cs", "Dictionary/MatchFinders/HashChainMatchFinder.cs", "Dictionary/MatchFinders/IMatchFinder.cs", "Dictionary/MatchFinders/Match.cs", "Simd/SimdMatchLength.cs"];
       var manifest = ManifestReader.Read(Path.Combine(output, Manifest.FileName), new DiagnosticBag())!;
-      Assert.That(manifest.Inputs.Select(input => input.Path).Where(path => path.EndsWith(".cs", StringComparison.Ordinal) && path.Contains("/Compression.Core/")).Select(path => path.Split("/Compression.Core/")[1]), Is.EquivalentTo(needed));
+
+      // By name: a manifest keeps no folders of an input that shares none with the output. The eighth file is the global using of a referenced project.
+      Assert.That(manifest.Inputs.Select(input => Path.GetFileName(input.Path)).Where(name => name.EndsWith(".cs", StringComparison.Ordinal)), Is.EquivalentTo(needed.Select(Path.GetFileName).Append("GlobalUsings.cs")));
 
       var original = Original([.. needed.Select(file => new CSharpSource(file, File.ReadAllText(Path.Combine(root, "Compression.Core", file))))]);
       var compress = Method<Compressor>(original, "LzrleCompressor", "Compress");

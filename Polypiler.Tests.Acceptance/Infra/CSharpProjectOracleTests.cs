@@ -12,7 +12,6 @@ namespace Polypiler.Tests.Acceptance.Infra;
 
 /// <summary>A project read without MSBuild (#4570), against what MSBuild itself lists for the same files.</summary>
 [TestFixture]
-[Layer("core")]
 [Category("EndToEnd")]
 public sealed class CSharpProjectOracleTests {
 
@@ -33,6 +32,7 @@ public sealed class CSharpProjectOracleTests {
   }
 
   /// <summary>Test design 3: the default globs, Include, Exclude and Remove, properties from above, the usings and the symbols.</summary>
+  [Layer("core")]
   [TestCase("net10.0", "")]
   [TestCase("net8.0", "<PropertyGroup><ImplicitUsings>enable</ImplicitUsings><DefineConstants>$(DefineConstants);X</DefineConstants></PropertyGroup><ItemGroup><Using Remove=\"System.IO\"/><Using Include=\"System.Text\"/><Compile Remove=\"a.cs;LIB\\**\"/><Compile Include=\"../q/?.cs\"/></ItemGroup>")]
   [TestCase("netstandard2.0", "<PropertyGroup Condition=\"'1.0' == '1' and ('$(Above)' == 'YES' or Exists('x'))\"><EnableDefaultCompileItems>false</EnableDefaultCompileItems></PropertyGroup><ItemGroup><Compile Include=\"**/*.cs\" Exclude=\"sub/**;$(Above)/*\"/><Compile Include=\"sub/../sub/C.cs\"/></ItemGroup>")]
