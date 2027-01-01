@@ -254,6 +254,7 @@ an element of a table or of a `std::array` at an index the ranges of the variabl
 an element of any array, list, view or table at an index that a condition, an access in an earlier statement or the length it was made with
 shows to be inside as `(*a)[i]` below `i < a->size()` (#4522, #4589),
 a test of an index that one of these answers is left out, `result[15] = t;` for `if (result.size() > 15u) { result[15] = t; }` (O0015, #4763),
+a unit of a text at such an index as `static_cast<std::uint8_t>(text[i])`, or `text[i]` of a `std::u16string`, without the test of `charCodeAt` (O0015, #4863),
 any other one with its test (#4128),
 at an index of 64 bits with that one test alone as `ply_at(b, offset + 1LL)` (#4510),
 [parameters passed by reference](../reference/storage-references.md) `ref`,

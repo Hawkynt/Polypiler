@@ -7,7 +7,8 @@ The C++ backend has a part of it of its own ([#4128](https://github.com/Hawkynt/
 [#4522](https://github.com/Hawkynt/Polypiler/issues/4522),
 [#4589](https://github.com/Hawkynt/Polypiler/issues/4589),
 [#4692](https://github.com/Hawkynt/Polypiler/issues/4692),
-[#4763](https://github.com/Hawkynt/Polypiler/issues/4763)), described in [C++](#c).
+[#4763](https://github.com/Hawkynt/Polypiler/issues/4763),
+[#4863](https://github.com/Hawkynt/Polypiler/issues/4863)), described in [C++](#c).
 
 ## What it does
 
@@ -91,6 +92,17 @@ The index has to be from 0 on and below the length where the test stands. So the
 reach 16, for an array that one path replaces by a shorter one, and for an array somebody else made. The variable `t4` of the frontend goes
 where nothing else reads it; it stays where its value reads an element, unless the length the array was made with is the proof, as C++ leaves
 open which side of an assignment is looked up first. `--disable-opt O0015` switches this part off.
+
+The units of a text go by the same facts ([#4863](https://github.com/Hawkynt/Polypiler/issues/4863)). `charCodeAt` is `NaN` outside of it, so the
+frontend of JavaScript tests both ends of the index:
+
+```
+for (let i = 0; i < s.length; i++)      bytes.push_back(static_cast<std::uint8_t>((((i >= 0) && (i < …size())) ? … ply_str_at(s, i) : 0) & 127));      before
+  bytes.push(s.charCodeAt(i) & 127);    bytes.push_back(static_cast<std::uint8_t>(static_cast<std::uint8_t>(s[i]) & 127));                              after
+```
+
+A text never changes, so what is known of it lasts until its variable, field or global is given another one. `i >= 0` is answered by the range
+of `i` alone. A unit at an index nothing shows to be inside is `ply_str_at(s, i)`, which throws.
 
 ## When it applies
 

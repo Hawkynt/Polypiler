@@ -36,6 +36,14 @@ public static partial class CppEmitter {
       return $"{this.TextType}(1, static_cast<{(this._isWide ? "char16_t" : "char")}>({unit}))";
     }
 
+    /// <summary>The character of a unit at an index that is known to be inside of its text (#4863); <see langword="null"/> for any other expression.</summary>
+    private string? EmitCharacter(IrExpr value) => value is IrIntrinsic { Op: IrIntrinsicOp.StrCodeUnitAt, Arguments: [var text, var index] } && this._known.IsInside(text, index, this._proven)
+      ? $"{CppText.Operand(this.EmitHeld(text))}[{this.EmitInside(index)}]"
+      : null;
+
+    /// <summary>The same as the number it is: a <c>char</c> may have a sign.</summary>
+    private string? EmitUnit(IrExpr value) => this.EmitCharacter(value) is not { } character ? null : this._isWide ? character : this.Cast(IrType.U8, character);
+
     /// <summary>A <c>std::string</c> of ASCII characters, the text of a number, as a string of the module.</summary>
     private string Ascii(string code) => this._isWide ? $"{this.Helper(CppHelpers.Widen)}({code})" : code;
 
