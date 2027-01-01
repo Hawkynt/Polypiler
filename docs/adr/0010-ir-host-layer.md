@@ -216,20 +216,22 @@ module may ask for another one, opt-in, as `IrModule.StandardStreams`:
   frontend sets it: `PRINT CHR$(201)` writes the byte `C9`, as the DOS program does, and `LINE INPUT`
   of the bytes `C9 CD` reads the characters 201 and 205.
 
-The module format carries a module's encoding other than UTF-8 after the table of packed records
-(`0xF5`), and the printed IR names it as `streams Latin1`.
+The module format carries a module's encoding other than UTF-8 last (`0xF3`), and the printed IR
+names it as `streams Latin1`.
 
-A backend writes the streams in the encoding the module asks for, or refuses the module where it writes
-standard output or standard error or reads standard input, with `PLY0104`, which names the encoding and
-the backend; a module that uses no standard stream is written as it was. The C# backend writes the
-streams of a byte per character itself: each character is the byte of its code, flushed with every
-write, and a character above 255 is the `IoError` of invalid data; standard input is the text file of
-`latin-1`. JavaScript does the same on node. Python, Perl, Go, Rust, the JVM and Visual Basic .NET,
-which have no file system and so refuse standard input as before, write the bytes through a helper that
-ends in an error of the language's own on a character above 255: `UnicodeEncodeError`, `die`, a panic, a
-panic, `IllegalArgumentException` and `EncoderFallbackException`. A C++ string holds a byte for each
-character already, so its streams are written as they were, and it has no character above 255 to refuse.
-The backends that write no standard stream (PowerBASIC, Kotlin, VBScript, Batch, MSIL and ELF) refuse them.
+A backend writes the streams in the encoding the module asks for, or refuses the module where it
+writes standard output or standard error or reads standard input, with `PLY0104`, which names the
+encoding and the backend; a module that uses no standard stream is written as it was. The C# backend
+writes the streams of a byte per character itself: each character is the byte of its code, flushed
+with every write, and a character above 255 is the `IoError` of invalid data; standard input is the
+text file of `latin-1`. JavaScript does the same on node. Python, Perl, Go, Rust, the JVM and Visual
+Basic .NET write the bytes through a helper that ends in an error of the language's own on a
+character above 255: `UnicodeEncodeError`, `die`, a panic, a panic, `IllegalArgumentException` and
+`EncoderFallbackException`. Of these only Go reads standard input, as a text file of `latin-1`; the
+others refuse it as before. A C++ string holds a byte for each character already, so its streams are
+written as they were; where the strings of the module are UTF-16 (#4078), a helper writes their
+bytes and throws `std::range_error` above 255. The backends that write no standard stream
+(PowerBASIC, Kotlin, VBScript, Batch, MSIL and ELF) refuse them.
 
 ## Evidence
 
