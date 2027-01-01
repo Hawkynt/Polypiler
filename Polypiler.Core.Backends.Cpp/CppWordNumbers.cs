@@ -8,7 +8,7 @@ namespace Polypiler.Core.Backends.Cpp;
 /// <summary>
 /// The part of O0030 for numbers nothing but words is read of, or nothing but words written to (#3605): variables,
 /// parameters and results of type <c>f64</c>, the fields nobody else names (#4292) and the elements of arrays and lists of
-/// them, followed through the calls of the module. <c>ToInt32</c> and <c>ToUint32</c> depend on a number modulo 2^32 alone, so a number only they read may be
+/// them, those in variables of the module among them (#4840), followed through the calls of the module. <c>ToInt32</c> and <c>ToUint32</c> depend on a number modulo 2^32 alone, so a number only they read may be
 /// held as what they make of it, whatever it is; and one that is only ever given integers of one type is that integer to
 /// every reader. Arrays and lists that may be the same object are one. What is read and written is collected first; then
 /// what does not hold is given up until all that is left holds together, and saves conversions.
@@ -135,7 +135,7 @@ internal static partial class CppWordNumbers {
   public static IrModule Run(IrModule module) {
     ArgumentNullException.ThrowIfNull(module);
     // What became an integer may make the next change worth it, which it did not before.
-    for (var round = 0; round < Rounds && (module.Functions.Any(function => function.Locals.Concat(function.Parameters).Any(local => IsFollowed(local.Type))) || module.Types.Any(type => type.Fields.Any(field => IsFollowed(field.Type)))); ++round) {
+    for (var round = 0; round < Rounds && (module.Functions.Any(function => function.Locals.Concat(function.Parameters).Any(local => IsFollowed(local.Type))) || module.Types.Any(type => type.Fields.Any(field => IsFollowed(field.Type))) || module.Globals.Any(global => IsList(global.Type))); ++round) {
       var lowered = new Calls(module).Lowered();
       if (ReferenceEquals(lowered, module))
         break;
@@ -146,12 +146,16 @@ internal static partial class CppWordNumbers {
     return module;
   }
 
-  private static bool IsList(IrType type) => type == IrType.Array(IrType.F64) || type == IrType.List(IrType.F64);
+  /// <summary>Whether a type is an array or a list of floats, or one of such (#4842): the floats of all its rows are one number.</summary>
+  private static bool IsList(IrType type) => (type.IsArray || type.IsList) && IsFollowed(type.Element!);
+
+  /// <summary>Whether the elements of an array or a list are its numbers, and no rows of them.</summary>
+  private static bool IsFlat(IrType type) => type.Element == IrType.F64;
 
   private static bool IsFollowed(IrType type) => type == IrType.F64 || IsList(type);
 
   /// <summary>The type of what a number was, with integers in it.</summary>
-  private static IrType Of(IrType type, IrType integer) => type.IsArray ? IrType.Array(integer) : type.IsList ? IrType.List(integer) : integer;
+  private static IrType Of(IrType type, IrType integer) => type.IsArray ? IrType.Array(Of(type.Element!, integer)) : type.IsList ? IrType.List(Of(type.Element!, integer)) : integer;
 
   /// <summary>The functions of a module and which body a call goes to.</summary>
   private sealed class Calls {
@@ -185,6 +189,15 @@ internal static partial class CppWordNumbers {
     /// <summary>The fields that hold integers, by what they were.</summary>
     private readonly Dictionary<IrField, IrField> _retyped = new(ReferenceEqualityComparer.Instance);
 
+    /// <summary>The numbers in the arrays and lists of the variables only the module names, by the name of the variable (#4840).</summary>
+    private readonly Dictionary<string, Number> _globals = new(StringComparer.Ordinal);
+
+    /// <summary>The variables of the module that changed, by their names.</summary>
+    private readonly Dictionary<string, IrGlobal> _changed = new(StringComparer.Ordinal);
+
+    /// <summary>The first values of the variables of the module, each as a function that assigns it, in the order of the variables.</summary>
+    private readonly IReadOnlyList<Body> _first;
+
     /// <summary>What <see cref="IsSmall"/> found, by the function and its arguments.</summary>
     private readonly Dictionary<(string Function, string Arguments), bool> _small = [];
 
@@ -203,7 +216,11 @@ internal static partial class CppWordNumbers {
       var methods = classes.SelectMany(type => type.Methods).ToLookup(method => method.Function, StringComparer.Ordinal);
       // The code of a library stays what its notices name, and a constructor is called by what makes an object.
       var left = module.Implementations.Select(pair => pair.Function).Concat(classes.SelectMany(type => type.Constructors).Select(constructor => constructor.Function)).ToHashSet(StringComparer.Ordinal);
-      var named = module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).SelectMany(Elsewhere).Concat(module.Globals.Select(global => global.Initializer).OfType<IrExpr>().SelectMany(IrTree.Nodes).Select(Name).OfType<string>()).ToHashSet(StringComparer.Ordinal);
+      var named = module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).SelectMany(Elsewhere).Concat(module.Globals.Select(global => global.Initializer).OfType<IrExpr>().SelectMany(IrTree.Nodes).SelectMany(Elsewhere)).ToHashSet(StringComparer.Ordinal);
+      var ofClasses = classes.SelectMany(type => type.StaticFields).Select(global => global.Name).ToHashSet(StringComparer.Ordinal);
+      foreach (var global in module.Globals.Where(global => IsList(global.Type) && !global.IsPublic && !ofClasses.Contains(global.Name)))
+        this._globals.Add(global.Name, new());
+      this._first = [.. module.Globals.Select(global => new Body(new("", false, IrType.Void, [], [], new(global.Initializer is { } value ? [new IrGlobalAssign(global, value)] : [])), this, false, false, false))];
       foreach (var function in module.Functions) {
         var isMethod = methods.Contains(function.Name);
         // What copies an array is asked for by the types of each call.
@@ -220,6 +237,12 @@ internal static partial class CppWordNumbers {
 
     /// <summary>The field that holds integers in place of another one, or that one.</summary>
     public IrField Now(IrField field) => this._retyped.GetValueOrDefault(field, field);
+
+    /// <summary>What the array or the list of a variable of the module holds; <see langword="null"/> for one that stays.</summary>
+    public Number? Table(IrGlobal global) => this._globals.GetValueOrDefault(global.Name)?.Root;
+
+    /// <summary>What a variable of the module is now: one of integers, or with another first value.</summary>
+    public IrGlobal Now(IrGlobal global) => this._changed.GetValueOrDefault(global.Name, global);
 
     private static IEnumerable<IrType> Signature(IrFunction function) => function.Parameters.Select(parameter => parameter.Type).Append(function.ReturnType);
 
@@ -260,13 +283,13 @@ internal static partial class CppWordNumbers {
     }
 
     public IrModule Lowered() {
-      foreach (var body in this._originals.Values)
+      foreach (var body in this._originals.Values.Concat(this._first))
         body.Walk();
       while (this._pending.TryDequeue(out var copy))
         copy.Walk();
       this.Deepen();
 
-      this.Choose([.. this._originals.Values.Concat(this._copies.Values).SelectMany(body => body.Numbers).Concat(this._fields.Values).Select(number => number.Root).Distinct()]);
+      this.Choose([.. this._originals.Values.Concat(this._copies.Values).Concat(this._first).SelectMany(body => body.Numbers).Concat(this._fields.Values).Concat(this._globals.Values).Select(number => number.Root).Distinct()]);
       foreach (var (field, number) in this._fields)
         if (number.Root.Type is { } type)
           this._retyped.Add(field, field with { Type = Of(field.Type, type) });
@@ -278,9 +301,20 @@ internal static partial class CppWordNumbers {
           copy.Name = $"{function}$words{number}";
       }
 
+      // A first value reads only the variables in front of its own.
+      var first = new List<IrFunction>();
+      foreach (var (global, body) in this._module.Globals.Zip(this._first)) {
+        var value = body.Lowered();
+        first.Add(value);
+        if (this.Table(global)?.Type is { } type)
+          this._changed.Add(global.Name, global with { Type = Of(global.Type, type), Initializer = Value(value) });
+        else if (!ReferenceEquals(value, body.Function))
+          this._changed.Add(global.Name, global with { Initializer = Value(value) });
+      }
+
       // A copy only the copy of a function calls that has none in the end is called by nobody.
       var written = this._originals.Values.ToDictionary(body => body, body => body.Lowered());
-      var pending = new Queue<IrFunction>(written.Values);
+      var pending = new Queue<IrFunction>(written.Values.Concat(first));
       var copies = this._copies.Values.Where(copy => copy.IsChanged).ToDictionary(copy => copy.Name, StringComparer.Ordinal);
       while (pending.TryDequeue(out var function))
         foreach (var name in IrTree.Nodes(function.Body).OfType<IrCall>().Select(call => call.Function))
@@ -289,15 +323,18 @@ internal static partial class CppWordNumbers {
             pending.Enqueue(written[copy]);
           }
 
-      if (this._originals.Values.All(body => ReferenceEquals(written[body], body.Function)))
+      if (this._changed.Count == 0 && this._originals.Values.All(body => ReferenceEquals(written[body], body.Function)))
         return this._module;
 
-      return CppWordClasses.Run(this._module with { Functions = this.Copies.Called([.. this._module.Functions.SelectMany(function => new[] { this._originals[function.Name], this._copies.GetValueOrDefault(function.Name) }).Where(body => body is not null && written.ContainsKey(body)).Select(body => written[body!])]) }, this._retyped);
+      IReadOnlyList<IrGlobal> globals = [.. this._module.Globals.Select(this.Now)];
+      return CppWordClasses.Run(this._module with { Globals = globals, Functions = this.Copies.Called(globals, [.. this._module.Functions.SelectMany(function => new[] { this._originals[function.Name], this._copies.GetValueOrDefault(function.Name) }).Where(body => body is not null && written.ContainsKey(body)).Select(body => written[body!])]) }, this._retyped);
     }
+
+    private static IrExpr? Value(IrFunction first) => first.Body.Statements is [IrGlobalAssign assignment] ? assignment.Value : null;
 
     /// <summary>Counts the loops around the calls of every body.</summary>
     private void Deepen() {
-      var pending = new Queue<Body>(this._originals.Values.Concat(this._copies.Values));
+      var pending = new Queue<Body>(this._originals.Values.Concat(this._copies.Values).Concat(this._first));
       while (pending.TryDequeue(out var caller))
         foreach (var (callee, depth) in caller.Sites)
           if (Math.Min(caller.Depth + depth, Deepest) is var around && around > callee.Depth) {

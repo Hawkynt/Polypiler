@@ -109,6 +109,9 @@ internal static partial class CppWordNumbers {
           this.Visit(store.Target);
           this.Into(field, store.Value);
           return;
+        case IrGlobalAssign assignment when calls.Table(assignment.Global) is { } table:
+          this.Into(table, assignment.Value);
+          return;
         case IrExprStmt { Expression: var left } when IsList(left.Type):
           this.List(left);
           return;
@@ -162,6 +165,8 @@ internal static partial class CppWordNumbers {
         case IrFieldLoad load when calls.Field(load.Field) is { } field:
           this.Visit(load.Target);
           return field;
+        case IrGlobalRef reference when calls.Table(reference.Global) is { } table:
+          return table;
         case IrBind bind when this._locals.TryGetValue(bind.Local, out var bound):
           return Number.Join(bound, this.List(bind.Value));
         case IrConditional choice:
@@ -176,10 +181,18 @@ internal static partial class CppWordNumbers {
           return this.Elements(expression, elements);
         case IrCollection { Op: IrCollectionOp.ListNew or IrCollectionOp.ListOf, Arguments: var elements }:
           return this.Elements(expression, elements);
-        // The elements of one are written to the other. Nobody else has the array that is made for it: one type for both.
+        // A row has the numbers all rows have.
+        case IrArrayLoad { Array: var rows, Index: var row } when IsList(rows.Type):
+          this.Visit(row);
+          return this.List(rows);
+        case IrCollection { Op: IrCollectionOp.ListGet, Arguments: [var outer, var place] } when IsList(outer.Type):
+          this.Visit(place);
+          return this.List(outer);
+        // The elements of one are written to the other. Nobody else has the array that is made for it: one type for both,
+        // and rows are in both.
         case var copy when Source(copy) is { } source:
           var (read, written) = (this.List(source), this.Made(expression));
-          if (IsNew(source))
+          if (IsNew(source) || !IsFlat(source.Type))
             return Number.Join(written, read);
 
           calls.Flows.Add((read, written));
@@ -225,7 +238,7 @@ internal static partial class CppWordNumbers {
     private Number Elements(IrExpr expression, IReadOnlyList<IrExpr> elements) {
       var number = this.Made(expression);
       foreach (var element in elements)
-        this.Value(element, number, Use.Float);
+        this.Into(number, element);
       return number;
     }
 
@@ -392,6 +405,8 @@ internal static partial class CppWordNumbers {
             this.Pin(local);
           foreach (var field in FieldsOf(lambda))
             calls.Field(field)?.Pin();
+          foreach (var global in GlobalsOf(lambda))
+            calls.Table(global)?.Pin();
           return;
         // The place itself: it is written as well.
         case IrStep { Target: var place }:
@@ -408,11 +423,15 @@ internal static partial class CppWordNumbers {
     }
 
     /// <summary>The fields a closure reads and writes, those inside of it too.</summary>
-    private static IEnumerable<IrField> FieldsOf(IrLambda lambda) {
-      var nodes = IrTree.Nodes(lambda.Body).ToList();
-      var bodies = nodes.Select(node => node switch { IrLambda inner => inner.Body, IrBlockValue value => value.Body, _ => null }).OfType<IrBlock>().Prepend(lambda.Body);
-      return nodes.OfType<IrFieldLoad>().Select(load => load.Field).Concat(bodies.SelectMany(IrBodies.Statements).OfType<IrFieldStore>().Select(store => store.Field));
-    }
+    private static IEnumerable<IrField> FieldsOf(IrLambda lambda)
+      => IrTree.Nodes(lambda.Body).OfType<IrFieldLoad>().Select(load => load.Field).Concat(StatementsOf(lambda).OfType<IrFieldStore>().Select(store => store.Field));
+
+    /// <summary>The variables of the module a closure reads and writes, those inside of it too.</summary>
+    private static IEnumerable<IrGlobal> GlobalsOf(IrLambda lambda)
+      => IrTree.Nodes(lambda.Body).OfType<IrGlobalRef>().Select(reference => reference.Global).Concat(StatementsOf(lambda).OfType<IrGlobalAssign>().Select(assignment => assignment.Global));
+
+    private static IEnumerable<IrStmt> StatementsOf(IrLambda lambda)
+      => IrTree.Nodes(lambda.Body).Select(node => node switch { IrLambda inner => inner.Body, IrBlockValue value => value.Body, _ => null }).OfType<IrBlock>().Prepend(lambda.Body).SelectMany(IrBodies.Statements);
 
     private static bool IsWhole(IrExpr side) => side is IrConvert { Operand.Type.IsInteger: true } || (side is IrConst constant && Holding(BitConverter.Int64BitsToDouble(constant.Value)) != Held.Any);
 
@@ -420,7 +439,7 @@ internal static partial class CppWordNumbers {
     private void Filled(IReadOnlyList<IrExpr> operands) {
       var number = this.List(operands[0]);
       foreach (var operand in operands.Skip(1))
-        this.Into(operand.Type == IrType.F64 ? number : null, operand);
+        this.Into(IsFollowed(operand.Type) ? number : null, operand);
     }
 
     private void Place(IrExpr place) {
@@ -517,6 +536,8 @@ internal static partial class CppWordNumbers {
           return assignment with { Local = local, Value = Typed(expressions[0], local.Type) };
         case IrFieldStore store when calls.Now(store.Field) is var field && !ReferenceEquals(field, store.Field):
           return store with { Target = expressions[0], Field = field, Value = Typed(expressions[1], field.Type) };
+        case IrGlobalAssign assignment when calls.Now(assignment.Global) is var global && !ReferenceEquals(global, assignment.Global):
+          return assignment with { Global = global, Value = expressions[0] };
         case IrStore store when expressions[0].Type != store.Array.Type:
           return store with { Array = expressions[0], Index = expressions[1], Value = Typed(expressions[2], expressions[0].Type.Element!) };
         case IrReturn { Value: { } } when this._result.Root.Type is { } type:
@@ -539,6 +560,8 @@ internal static partial class CppWordNumbers {
           return ReferenceEquals(body, value.Body) && ReferenceEquals(last, value.Value) ? value : new IrBlockValue(body, last) { Origins = value.Origins };
         case IrFieldLoad load when calls.Now(load.Field) is var field && !ReferenceEquals(field, load.Field):
           return Read(new IrFieldLoad(this.Lowered(load.Target), field) { Origins = load.Origins });
+        case IrGlobalRef reference when calls.Now(reference.Global) is var global && !ReferenceEquals(global, reference.Global):
+          return new IrGlobalRef(global) { Origins = reference.Origins };
         case IrLambda:
           return expression;
       }
@@ -597,7 +620,7 @@ internal static partial class CppWordNumbers {
         return type is null ? null : operand!.Type.Element != type ? calls.Copies.Of(operand, type) : operand is not IrNull && IsNew(operand) ? operand
           // Nothing to convert is left: a copy of the words as they are.
           : new IrIntrinsic(IrIntrinsicOp.ViewToArray, operand.Type, [new IrIntrinsic(IrIntrinsicOp.ViewOf, IrType.Span(type), [operand])]) { Origins = copy.Origins };
-      if (Source(copy) is null)
+      if (Source(copy) is not { } copied || !IsFlat(copied.Type))
         return null;
 
       var source = operand is IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Arguments: [var viewed] } ? viewed : operand!;

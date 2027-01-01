@@ -77,7 +77,7 @@ Feature: C++ holds numbers only words are read of in words
     And "f" of the whole-number C++ gives 1349561083 for -70000 and 147377489 for 2147483647
 
   Scenario Outline: A state of words stays one where copies of it are kept as numbers
-    Given the whole-number module "/** @param {number[]} s @param {int32} k */ function mix(s, k) { for (let i = 0; i < 4; i++) s[i] = (s[i] ^ (s[(i + 1) & 3] << 3) ^ k) >>> 0; } export function f(n) { const kept = []; const s = new Array(4); s.fill(0); s[1] = n >>> 0; for (let r = 0; r < 3; r++) { mix(s, r); kept.push([...s]); } return (kept[0][1] / 2 + kept[2][0] / 4 + kept[1][3]) | 0; }"
+    Given the whole-number module "/** @param {number[]} s @param {int32} k */ function mix(s, k) { for (let i = 0; i < 4; i++) s[i] = (s[i] ^ (s[(i + 1) & 3] << 3) ^ k) >>> 0; } export function f(n) { const kept = []; const s = new Array(4); s.fill(0); s[1] = n >>> 0; for (let r = 0; r < 3; r++) { mix(s, r); kept.push([...s]); } kept.push([n / 4]); return (kept[0][1] / 2 + kept[2][0] / 4 + kept[1][3]) | 0; }"
     When the whole-number module is translated to C++ with "--profile <profile>"
     Then the whole-number C++ contains "std::array<std::uint32_t, 4> s{};"
     And the whole-number C++ contains "kept.push_back(std::vector<double>(s.begin(), s.end()));"
@@ -114,6 +114,55 @@ Feature: C++ holds numbers only words are read of in words
     And the whole-number C++ does not contain "converted"
     And "f" of the whole-number C++ gives 21 for 5 and -1535115273 for -1
     And "f" of the whole-number C++ gives -1535195221 for -70000 and -1841299465 for 2147483647
+
+  Scenario Outline: The numbers of a table that is made when the module is loaded are integers
+    Given the whole-number module "function hex(s) { const r = []; for (let i = 0; i < s.length; i += 2) r.push(parseInt(s.substr(i, 2), 16)); return r; } const S = hex('0C0A0D030E0B0F07'); const V = [5, 0, 7, 2, 1, 4, 6, 3]; function sub(s, other) { const t = other ? V : S; for (let i = 0; i < 4; i++) s[i] = t[s[i] & 7]; } export function f(n) { const s = [n & 7, (n >>> 3) & 7, (n >>> 6) & 7, n >>> 29]; for (let r = 0; r < 5; r++) { sub(s, (r & 1) === 1); s[r & 3] = s[r & 3] ^ S[r]; } return (s[0] << 12) | (s[1] << 8) | (s[2] << 4) | s[3]; }"
+    When the whole-number module is translated to C++ with "--profile <profile>"
+    Then the whole-number C++ contains "constexpr std::array<std::int32_t, 8> ply_g_s = {12, 10, 13, 3, 14, 11, 15, 7};"
+    And the whole-number C++ does not contain "double"
+    And "f" of the whole-number C++ gives 15678 for 5 and 2042 for -1
+    And "f" of the whole-number C++ gives 13274 for -70000 and 2039 for 2147483647
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: The numbers of a table a function fills are integers
+    Given the whole-number module "const P = []; function fill() { for (let i = 0; i < 8; i++) P.push((i * 5 + 3) % 8); } export function f(n) { if (P.length === 0) fill(); let t = 0; for (let i = 0; i < 8; i++) t = (t << 3) ^ (((n >>> i) & 1) << P[i]); return t | 0; }"
+    When the whole-number module is translated to C++ with "--profile cpp/cpp20"
+    Then the whole-number C++ contains "std::shared_ptr<std::vector<std::int32_t>> ply_g_p"
+    And "f" of the whole-number C++ gives 17825792 for 5 and 18170960 for -1
+    And "f" of the whole-number C++ gives 65600 for -70000 and 18170960 for 2147483647
+
+  Scenario: A table that is read as a fraction stays one of doubles
+    Given the whole-number module "const S = [0.5, 1, 2.25, 4]; export function f(n) { let t = 0; for (let i = 0; i < 4; i++) t = t + (n & 255) * S[(i + n) & 3]; return t | 0; }"
+    When the whole-number module is translated to C++ with "--profile cpp/cpp20"
+    Then the whole-number C++ contains "constexpr std::array<double, 4> ply_c_s"
+    And "f" of the whole-number C++ gives 38 for 5 and 1976 for -1
+    And "f" of the whole-number C++ gives 1116 for -70000 and 1976 for 2147483647
+
+  Scenario Outline: The numbers of round keys in a list of lists are words
+    Given the whole-number module "/** @param {number[]} k @param {int32} r */ function next(k, r) { const o = new Array(4); for (let i = 0; i < 4; i++) o[i] = (k[i] ^ (k[(i + 1) & 3] << 3) ^ r) >>> 0; return o; } export function f(n) { const keys = [[n >>> 0, 5, 9, 3000000000]]; for (let r = 0; r < 4; r++) keys.push(next(keys[r], r)); let t = 0; for (let r = 4; r >= 0; r--) { const k = keys[r]; for (let i = 0; i < 4; i++) t = (t << 1) ^ k[i] ^ (k[i] >>> 7); } return t; }"
+    When the whole-number module is translated to C++ with "--profile <profile>"
+    Then the whole-number C++ contains "std::vector<std::shared_ptr<std::vector<std::uint32_t>>> keys"
+    And the whole-number C++ does not contain "double"
+    And "f" of the whole-number C++ gives 457786418 for 5 and -206158230 for -1
+    And "f" of the whole-number C++ gives 996924002 for -70000 and 2075543146 for 2147483647
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: A list of lists with a fraction in one of them stays one of doubles
+    Given the whole-number module "/** @param {number[]} k @param {int32} r */ function next(k, r) { const o = new Array(4); for (let i = 0; i < 4; i++) o[i] = (k[i] ^ (k[(i + 1) & 3] << 3) ^ r) >>> 0; return o; } export function f(n) { const keys = [[n >>> 0, 5, 9, 0.5]]; for (let r = 0; r < 4; r++) keys.push(next(keys[r], r)); let t = 0; for (let r = 4; r >= 0; r--) { const k = keys[r]; for (let i = 0; i < 4; i++) t = t / 2 + k[i]; } return t | 0; }"
+    When the whole-number module is translated to C++ with "--profile cpp/cpp20"
+    Then the whole-number C++ contains "std::vector<std::shared_ptr<std::vector<double>>> keys"
+    And "f" of the whole-number C++ gives 15 for 5 and 851312646 for -1
+    And "f" of the whole-number C++ gives 851257241 for -70000 and 564989958 for 2147483647
 
   Scenario: The pass is switched off
     Given the whole-number module "export function mix(r, k) { r[0] = (r[0] ^ k ^ (r[2] & r[3])) | 0; r[1] = (r[1] ^ (r[0] << 3)) >>> 0; } export function f(n) { const r = [n | 0, n >>> 16, 3000000000, -7]; for (let i = 0; i < 4; i++) mix(r, i); return r[0] ^ (r[1] << 8) ^ r[2]; }"
