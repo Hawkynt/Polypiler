@@ -103,12 +103,12 @@ Feature: Go backend: handlers of exceptions
     Then the package contains "defer func() {"
     And the package does not contain "plyTry"
 
-  Scenario Outline: What Go's panics do not tell is refused
+  Scenario Outline: A list whose index has to be told is indexed through a helper
     Given the C# source "<source>"
-    When it is checked for Go
-    Then it is refused with "<code>"
+    When it is translated to Go for "go1.27"
+    Then the package contains "<form>"
 
     Examples:
-      | source                                                                                                                                                                                                      | code    |
-      | public static class S { public static int F(System.Collections.Generic.List<int> l, int[] a, int k) { try { return l[k] + a[k]; } catch (System.IndexOutOfRangeException) { return 0; } } }                 | PLY2160 |
-      | public static class S { public static bool F(System.Collections.Generic.List<int> l, int[] a, int k) { try { return l[k] > a[k]; } catch (System.Exception e) { return e is System.ArgumentException; } } } | PLY2151 |
+      | source                                                                                                                                                                                                      | form                     |
+      | public static class S { public static int F(System.Collections.Generic.List<int> l, int[] a, int k) { try { return l[k] + a[k]; } catch (System.IndexOutOfRangeException) { return 0; } } }                 | *plyAt(l, int(k)) + a[k] |
+      | public static class S { public static bool F(System.Collections.Generic.List<int> l, int[] a, int k) { try { return l[k] > a[k]; } catch (System.Exception e) { return e is System.ArgumentException; } } } | *plyAt(l, int(k))        |
