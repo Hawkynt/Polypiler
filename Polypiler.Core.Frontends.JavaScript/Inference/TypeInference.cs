@@ -44,10 +44,10 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   /// module, which a function may meet before the module's initializer gives the array its type. Each waits until the bound has one,
   /// or until nothing else changes, then steps as any counter does.
   /// </summary>
-  private readonly HashSet<UpdateExpression> _waitingSteps = new(ReferenceEqualityComparer.Instance);
+  private readonly HashSet<Expression> _waitingSteps = new(ReferenceEqualityComparer.Instance);
 
   /// <summary>The steps that waited and no longer wait, because nothing else gave their bound a type (#3844).</summary>
-  private readonly HashSet<UpdateExpression> _releasedSteps = new(ReferenceEqualityComparer.Instance);
+  private readonly HashSet<Expression> _releasedSteps = new(ReferenceEqualityComparer.Instance);
 
   /// <summary>Whether a stated type is a 64-bit integer, which the values decide to be a Number or a <c>BigInt</c> (#1401).</summary>
   private static bool IsStatedLong(JsType stated) => stated is { Kind: JsKind.BigInt, IsStated: true };
@@ -548,6 +548,12 @@ internal sealed partial class TypeInference(string path, string source, List<Can
         return this.ElementGrow(model, flow);
       case FlowKind.Entry:
         return this.Entry(flow);
+      // The counter of a for loop stepped by += or -= of a literal stays a 32-bit integer as one stepped by ++ does (#3196).
+      // It waits for a bound without a type as well (#3844).
+      case FlowKind.Compound when this.Waits(model, (AssignmentExpression)flow.Node):
+        return false;
+      case FlowKind.Compound when this.Counts(model, (AssignmentExpression)flow.Node):
+        return this.Reach(flow.Target!, JsType.I32, flow.Node);
       case FlowKind.Compound:
         return this.Reach(flow.Target!, this.Combined((AssignmentExpression)flow.Node), flow.Node);
       // ++ of a local JSDoc states an integer is the exact integer one past it, which the local takes checked, as it takes x += 1 (#2394).
@@ -1170,19 +1176,21 @@ internal sealed partial class TypeInference(string path, string source, List<Can
 
   /// <summary>
   /// Whether a step is the update of a loop counter that stays a 32-bit integer (#2398): its start and its
-  /// bound are integers of 32 bits, and a step from a value the test admitted cannot leave them - an
-  /// inclusive bound is no extreme of the range.
+  /// bound are integers of 32 bits, and a step from a value the test admitted cannot leave them - the last
+  /// value the test admits, the bound or one short of it, plus the step is still one (#3196 for <c>+=</c> and <c>-=</c>).
   /// </summary>
-  public bool Counts(FunctionModel model, UpdateExpression step) {
+  public bool Counts(FunctionModel model, Expression step) {
     if (!model.Counters.TryGetValue(step, out var counter) || this.Of(counter.Start) is not { IsInteger: true } start || !start.Within(IrType.I32)
         || this.Of(counter.Bound) is not { IsExactInteger: true } bound || !bound.Within(IrType.I32))
       return false;
 
-    return !counter.Inclusive || (counter.Up ? bound.High < int.MaxValue : bound.Low > int.MinValue);
+    return counter.Up
+      ? (counter.Inclusive ? bound.High : bound.High - 1) + counter.By <= int.MaxValue
+      : (counter.Inclusive ? bound.Low : bound.Low + 1) - counter.By >= int.MinValue;
   }
 
   /// <summary>Whether the step of a loop counter waits for its bound to have a type (#3844); a step that waits is kept for <see cref="Promote"/>.</summary>
-  private bool Waits(FunctionModel model, UpdateExpression step) {
+  private bool Waits(FunctionModel model, Expression step) {
     if (this._releasedSteps.Contains(step) || !model.Counters.TryGetValue(step, out var counter) || this.Of(counter.Bound).Kind != JsKind.Unknown)
       return false;
 
@@ -1196,7 +1204,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   /// </summary>
   private System.Int128? CountedFrom(Node value)
     => value is Identifier name && this._scope is { } model && model.Bindings.GetValueOrDefault(name) is Variable counter
-      && model.Counters.FirstOrDefault(entry => entry.Value.Up && entry.Key.Argument is Identifier stepped && model.Bindings.GetValueOrDefault(stepped) == counter && this.Counts(model, entry.Key)) is { Value: { } loop }
+      && model.Counters.FirstOrDefault(entry => entry.Value.Up && entry.Value.Variable == counter && this.Counts(model, entry.Key)) is { Value: { } loop }
       && this.Of(loop.Start) is { IsInteger: true } start && start.Low >= 0 ? start.Low : null;
 
   /// <summary>What <c>++</c> leaves in a place: the old value plus one, in double arithmetic or as a <c>BigInt</c> without a bound; either in a place of both (#4394).</summary>
