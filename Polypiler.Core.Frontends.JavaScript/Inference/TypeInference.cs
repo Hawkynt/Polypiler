@@ -637,9 +637,23 @@ internal sealed partial class TypeInference(string path, string source, List<Can
           | (called is { Declared: null } && !flow.Missing && !this.IsCopiedPerArray(this.ModelOf(reached), called) && !(this.Of(flow.Node).IsView && !called.Type.IsView)
             && this.Alias(model, flow.Node, called.Type))
           | (called is { Declared: not null } absent && flow.Missing && this.LeftOut(this.ModelOf(flow.Callee!), absent))
-          | (called is { Declared: null } && !flow.Missing && this.Overrun(model, flow.Node, this.ModelOf(flow.Callee!), called));
+          | (called is { Declared: null } && !flow.Missing && this.Overrun(model, flow.Node, this.ModelOf(flow.Callee!), called))
+          | (called is { Type: { IsView: true, IsMemory: true } } && !flow.Missing && this.Kept(model, flow.Node));
     }
   }
+
+  /// <summary>Whether a function stores a parameter, or a part of it, into a field of an object.</summary>
+  private static bool KeptInField(FunctionModel model, Variable parameter)
+    => model.Flows.Exists(flow => flow is { Kind: FlowKind.FieldStore, Node: AssignmentExpression { Right: var stored } } && Origin(stored) is Identifier read
+      && model.Bindings.GetValueOrDefault(read) == parameter);
+
+  /// <summary>
+  /// A view a variable holds and passes to a parameter a field keeps is that memory where it is made as well (#2851): the span it
+  /// would be could be of the stack, and a memory made again of a span could not say what it views.
+  /// </summary>
+  private bool Kept(FunctionModel model, Node argument)
+    => argument is Expression given && Origin(given) is Identifier read && model.Bindings.GetValueOrDefault(read) is Variable { Type: { IsView: true, IsMemory: false } } source
+      && this.Reach(source, source.Type.Stored(), argument);
 
   /// <summary>
   /// Lets an argument a call passes reach a parameter JSDoc states, a contract or a hint: the shape of a stated type, an integer
@@ -901,7 +915,9 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       return false;
 
     // A function called from outside keeps the array it states: the calls that pass a view call a copy of it for views (#2839).
-    if (shaped.IsView && this._binders.Keys.FirstOrDefault(model => model.Parameters.Contains(parameter)) is { IsPublic: true })
+    // A constructor has no copy: one that keeps the parameter in a field keeps the memory of what it is given, a typed array the
+    // memory of all of it (#2851).
+    if (shaped.IsView && this._binders.Keys.FirstOrDefault(model => model.Parameters.Contains(parameter)) is { IsPublic: true } outside && !KeptInField(outside, parameter))
       return false;
 
     // An Array or a list of wider numbers than JSDoc states is that array, which holds what it holds: the stated elements are a hint (ADR 0300, #2428).

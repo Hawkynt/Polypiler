@@ -296,6 +296,8 @@ which reads in the host's byte order);
 a view goes where JSDoc states a typed array (#2839),
 and one that may be null is an optional memory,
 which the Rust backend refuses (#2848);
+a view a variable holds that a field keeps is that memory where the view is made,
+also through the constructor of a class the module exports (#2851);
 a `const` table of rows that mix strings with other values,
 read at constant positions,
 is rows of a class (#2847),
