@@ -122,10 +122,11 @@ public static class ModuleReachability {
     }
 
     var effects = IrEffectQuery.Of(module);
+    // An exported global is a member callers outside the module read, as an exported function is (#3783).
     foreach (var global in module.Globals)
-      if (options.AllGlobalsLive || options.GlobalRoots.Contains(global.Name)
+      if (options.AllGlobalsLive || options.GlobalRoots.Contains(global.Name) || global.IsPublic
           || global.Initializer is { } value && !CanDiscard(value, effects))
-        MarkGlobal(global, "global " + global.Name);
+        MarkGlobal(global, (global.IsPublic ? "export " : "global ") + global.Name);
 
     while (pending.TryDequeue(out var declaration)) {
       if (declaration is IrFunction function) {

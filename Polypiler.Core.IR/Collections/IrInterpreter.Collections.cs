@@ -329,6 +329,10 @@ public static partial class IrInterpreter {
       var collection = constructs ? operation.Type : operation.Arguments[0].Type;
       switch (operation.Op) {
         case IrCollectionOp.ListNew:
+          // The room for its elements is nothing a program sees, but a number below zero is none.
+          if (arguments is [var room] && System.Convert.ToInt64(room) is < 0 and var capacity)
+            throw new ArgumentOutOfRangeException(nameof(operation), capacity, "A list is made with room for less than no element.");
+
           return new ListValue();
         case IrCollectionOp.ListFromArray:
           var made = new ListValue();

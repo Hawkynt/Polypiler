@@ -167,6 +167,46 @@ public sealed class KotlinObjectInitTests {
 
   // An empty `init` block of an object whose initializers are all pure adds nothing: the object stays
   // eager, with no initializer and no guard.
+  // Objects and a companion that read variables, elements and a list of the file, of another object and of their own, as kotlinc 2.4.21 prints them.
+  private const string Readers = "var count = 1\n"
+    + "val table = intArrayOf(1, 2, 3)\n"
+    + "val names = mutableListOf(\"a\")\n"
+    + "object C { val at = count; val n = table.size }\n"
+    + "object D { val at = count; val list = intArrayOf(count, 2, 3); init { count += 10 }; val after = count }\n"
+    + "object T { val first = table[0]; val many = names.size; val text = \"c$count\" }\n"
+    + "object V { var v = 1 }\n"
+    + "object W { val w = V.v + 1 }\n"
+    + "class K { companion object { val at = count * 2; val fix = 7 } }\n"
+    + "object Own { var a = 1; val b = a + 1; init { a = 5 }; val c = a; val arr = intArrayOf(a, 1) }\n"
+    + "object Lazy { val x = count; fun g() = x + 1 }\n"
+    + "object Two { val x = Lazy.x + count }\n"
+    + "fun f() {\n"
+    + "count = 4; println(C.at); println(C.n)\n"
+    + "  println(D.at); println(D.list[0]); println(D.after); println(count)\n"
+    + "  table[0] = 9; names.add(\"b\"); println(T.first); println(T.many); println(T.text)\n"
+    + "  V.v = 6; println(W.w)\n"
+    + "  println(K.at); println(K.fix)\n"
+    + "  Own.a = 8; println(Own.b); println(Own.c); println(Own.arr[0]); println(Own.a)\n"
+    + "  count = 30; println(Lazy.g()); count = 31; println(Lazy.x); println(Two.x)\n"
+    + "}\n";
+
+  private const string ReadersPrint = "4~3~4~4~14~14~9~2~c14~7~28~7~2~5~5~8~31~30~61~";
+
+  [Test]
+  public void AnObjectThatReadsWhatMayChange_ReadsItOnItsFirstUse() {
+    var lines = new List<string>();
+    IrInterpreter.Instantiate(Import(Readers), lines.Add).Call("f");
+    Assert.That(string.Concat(lines.Select(line => line + "~")), Is.EqualTo(ReadersPrint), "the interpreter");
+    Assert.That(Printed(Readers), Is.EqualTo(ReadersPrint), "C#");
+  }
+
+  /// <summary>A property that reads a <c>val</c>, an array itself or an earlier static of its object needs no first use.</summary>
+  [TestCase("val n = 3\nobject O { val p = n + 1 }")]
+  [TestCase("val t = intArrayOf(1, 2)\nobject O { val p = t }\nfun g() { t[0] = 5 }")]
+  [TestCase("object O { var a = 1; val p = a + 1 }")]
+  public void APropertyThatReadsNothingThatChanges_StaysStatic(string source)
+    => Assert.That(Import(source).Functions.Select(function => function.Name), Has.None.Contains("kotlin_initialize"));
+
   [Test]
   public void AnEmptyInitBlockOfAPureObject_KeepsItEager() {
     const string source = "object K {\n  val a = 2 * 21\n  val s = \"x\" + a\n  init {\n  }\n}\n\nfun f() {\n  println(K.a)\n  println(K.s)\n}";
