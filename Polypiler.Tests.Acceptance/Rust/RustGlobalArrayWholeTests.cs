@@ -71,4 +71,46 @@ public sealed class RustGlobalArrayWholeTests {
   [Test]
   public Task GlobalsAVariableNames_ReadIntoAField() => Runs(Fugue, new("fugue", [1.0]), new("fugue", [2.0]));
 
+  // whipPositions of asymmetric/mayo.js (#4830): a table by its number, or null, read by its caller and by what that hands it to.
+  private const string Mayo = """
+    const WHIP_2 = [1, 1, 0, 0, 1, 0];
+    const WHIP_3 = [2, 1, 0, 2];
+    /** @param {int32} k @returns {int32[]|null} */
+    function whip(k) { switch (k) { case 2: return WHIP_2; case 3: return WHIP_3; default: return null; } }
+    /** @param {int32[]} t @returns {int32} */
+    function last(t) { return t[t.length - 1]; }
+    /** @param {int32} k @returns {int32} */
+    export function label(k) { const t = whip(k); if (!t) return -1; let s = last(t); for (let i = 0; i < t.length; ++i) s = s * 3 + t[i]; return s; }
+    """;
+
+  // BuildFieldTables and RainbowField of asymmetric/rainbow.js (#4830): tables a function fills when the module loads, one from the
+  // other and from its own elements, and read while it fills them; each object keeps one of them.
+  private const string Rainbow = """
+    const SMALL = new Uint8Array(4);
+    const LARGE = new Uint8Array(8);
+    class Field {
+      /** @param {int32} size */
+      constructor(size) { /** @type {Uint8Array} */ this.inv = size === 4 ? SMALL : LARGE; }
+      /** @param {int32} i @returns {int32} */
+      at(i) { return this.inv[i]; }
+    }
+    /** @param {int32} i */
+    function large(i) { LARGE[i] = SMALL[i & 3] + LARGE[i - 1]; }
+    function build() { for (let i = 0; i < 4; ++i) SMALL[i] = i * 3 + 1; for (let i = 1; i < 8; ++i) { large(i); if (LARGE[i] === 200) break; } }
+    const EARLY = LARGE[3] + 1;
+    build();
+    const LATE = new Field(8).at(3);
+    /** @param {int32} size @param {int32} i @returns {int32} */
+    export function field(size, i) { return new Field(size).at(i) * 1000 + EARLY * 100 + LATE; }
+    """;
+
+  /// <summary>What node gives for the two shapes of #4830.</summary>
+  [TestCase(Mayo, "label", new[] { 2, 3, 5 }, new[] { "327", "227", "-1" }, TestName = "ATableAFunctionReturns_RunsAsNodeDoes")]
+  [TestCase(Rainbow, "field", new[] { 4, 2, 8, 7 }, new[] { "7121", "43121" }, TestName = "TablesAFunctionFillsAtTheStart_RunAsNodeDoes")]
+  public async Task TablesCompleteOnceTheModuleHasLoaded(string source, string function, int[] arguments, string[] node) {
+    var module = JavaScriptFrontend.Import("globals.mjs", source).Module!;
+    var calls = arguments.Chunk(arguments.Length / node.Length).Select(chunk => new PrototypeCall(function, [.. chunk.Cast<object>()])).ToArray();
+    Assert.That(await RustRun.OutcomesAsync(module, calls, OverflowChecks.Panic), Is.EqualTo(node));
+  }
+
 }

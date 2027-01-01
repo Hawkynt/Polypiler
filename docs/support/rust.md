@@ -341,7 +341,9 @@ one written and given back where every caller takes the result back into the var
 a collection parameter a function changes and gives back as a `Vec<T>` moved in and out;
 a copy of a global array (`slice()`) taken under its lock,
 a list that names a global array and whose rows are only read,
-a field given a choice of one;
+a field given a choice of one,
+a table a function returns whose callers only read it,
+also where the tables are filled by a function only the module's start calls, or one that gives the same when it runs again (#4830);
 variables that hand an array parameter, other array parameters of its type and new arrays back and forth (a merge sort's source and target) as positions in a local list;
 the array a getter gives back from a field or a list element as a copy that nothing writes;
 a field's array taken out (`std::mem::take`) where the field is replaced,
