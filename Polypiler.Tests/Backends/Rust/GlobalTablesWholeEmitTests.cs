@@ -290,6 +290,7 @@ public sealed class GlobalTablesWholeEmitTests {
   [TestCase("T[i] += 1;", "", true, TestName = "APublicFill_ThatAddsUp_IsRefused")]
   [TestCase("T[i] = S[i] + 1;", "S[0] = k;", true, TestName = "APublicFill_FromATableSomebodyWrites_IsRefused")]
   [TestCase("T[i] = S[i] + 1;", "", false, TestName = "APublicFill_FromATableNobodyWrites_IsAPartOfTheStart")]
+  [TestCase("T[i] = S[i] + 1;", "", true, "S[0] = 9;", TestName = "APublicFill_FromATableTheStartWritesAfterIt_IsRefused")]
   [TestCase("T[i] = count;", "count = k;", true, TestName = "APublicFill_FromAVariableOfTheModule_IsRefused")]
   [TestCase("T[i] = i > 0 ? T[i - 1] + 1 : 7;", "", true, TestName = "APublicFill_ThatReadsTheTableItFills_IsRefused")]
   [TestCase("T[i] = i; } for (let i = 0; i < 2; ++i) { U[i] = T[i];", "", false, TestName = "APublicFill_FromATableItFilledBefore_IsAPartOfTheStart")]

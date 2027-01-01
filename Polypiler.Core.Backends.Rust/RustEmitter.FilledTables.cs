@@ -138,8 +138,13 @@ public static partial class RustEmitter {
 
         // Filled by the function alone: no other one stores into it, nor calls a function of this one that does.
         var fillers = run.Where(Filling).ToList();
-        if (fillers.Count == 0)
-          return !this._module.Functions.Any(other => other != start && Filling(other));
+        if (fillers.Count == 0) {
+          // A table it only reads: complete before the start calls it first, and stored into by nothing else.
+          var statements = start.Body.Statements.ToList();
+          var first = statements.FindIndex(top => this.WithCallees(this.Called(top)).Contains(function));
+          return !this._module.Functions.Any(other => other != start && Filling(other)) && statements.FindLastIndex(top => IrClosures.Within(top).Any(statement => Fills(statement, Itself))) < first;
+        }
+
         if (this._module.Functions.Any(other => !run.Contains(other) && (Filling(other)
             || IrTree.Nodes(other.Body).OfType<IrCall>().Any(call => call.Function != function.Name && fillers.Any(filler => filler.Name == call.Function)))))
           return false;
