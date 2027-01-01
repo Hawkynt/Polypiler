@@ -285,6 +285,11 @@ public static partial class VisualBasicEmitter {
     if (csharpOnly.Count > 0)
       return [.. csharpOnly.Select(item => InexpressibleDescriptor.At($"'{item.Construct}' cannot be expressed in Visual Basic profile '{profile.Name}'") with { Cause = $"in {item.Name}" })];
 
+    // A digest (#2993) has no form here; the C# backend keeps it.
+    var digests = IrHostDigests.Of(module);
+    if (digests.Count > 0)
+      return [.. digests.Select(name => InexpressibleDescriptor.At($"'a digest' cannot be expressed in Visual Basic profile '{profile.Name}'") with { Cause = $"in {name}" })];
+
     if (profile.IsNet) {
       var net = new VbNetWriter(profile, VbNetCapabilities.Standard, FloatMode.Accurate);
       net.Module(module);

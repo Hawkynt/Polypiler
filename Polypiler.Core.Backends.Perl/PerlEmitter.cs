@@ -178,6 +178,11 @@ public static partial class PerlEmitter {
     if (csharpOnly.Count > 0)
       return [.. csharpOnly.Select(item => Diagnostic.Create(OperationUnsupported, null, item.Construct) with { Cause = $"in {item.Name}" })];
 
+    // A digest (#2993) has no form here; the C# backend keeps it.
+    var digests = IrHostDigests.Of(module);
+    if (digests.Count > 0)
+      return [.. digests.Select(name => Diagnostic.Create(OperationUnsupported, null, "a digest") with { Cause = $"in {name}" })];
+
     var writer = new Writer(profile ?? PerlProfile.Default, options ?? PerlEmitOptions.Default);
     writer.EmitModule(module);
     return writer.Problems;

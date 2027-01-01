@@ -99,6 +99,8 @@ public static partial class CppEmitter {
     private string EmitBigConvert(IrConvert convert) {
       if (this.EmitShiftedWord(convert) is { } shifted)
         return shifted;
+      if (BehindBigInt(convert) is { } direct)
+        return this.EmitExpr(direct);
 
       var operand = this.EmitExpr(convert.Operand);
       if (convert.Type.IsBigInt) {
@@ -114,6 +116,16 @@ public static partial class CppEmitter {
         : convert.Type.Representation == IrType.U64 ? CppText.Member(operand, "low()")
         : $"static_cast<{target}>({CppText.Member(operand, "low()")})";
     }
+
+    /// <summary>
+    /// A machine integer made of a number that is one of any size only in between (#4751), made of the number itself: of
+    /// an integer with the same contract, of a float where it throws for what does not fit, which both ways do for the same
+    /// numbers. <see langword="null"/> for any other conversion.
+    /// </summary>
+    private static IrExpr? BehindBigInt(IrConvert convert) => convert is not { Type: { IsInteger: true, IsEnum: false }, Contract: IrConversion.Wrap or IrConversion.Trap, Operand: IrConvert { Type.IsBigInt: true, Operand: var number } } ? null
+      : number.Type is { IsInteger: true, IsEnum: false } ? number.Type == convert.Type ? number : new IrConvert(convert.Type, number, convert.Contract)
+      : number.Type.IsFloat && convert.Contract == IrConversion.Trap ? new IrConvert(convert.Type, number, convert.Contract)
+      : null;
 
     /// <summary>
     /// The low bits of a machine integer shifted to the right as an integer of any size, read from the word itself

@@ -70,6 +70,12 @@ public static partial class CppEmitter {
     /// <summary>The constants of the classes that stand for fields, by these fields (#4563).</summary>
     private IReadOnlyDictionary<IrField, CppFieldTables.Constant> _fieldTables = null!;
 
+    /// <summary>The parameters that show what they are given while their function runs, by their numbers.</summary>
+    private IReadOnlySet<(string Function, int Index)> _shown = null!;
+
+    /// <summary>The variables that are views of slices.</summary>
+    private IReadOnlySet<(string Function, IrLocal Local)> _slices = null!;
+
     /// <summary>The arrays in the frames of their functions.</summary>
     private CppFrameArrays _frames = null!;
 
@@ -90,12 +96,13 @@ public static partial class CppEmitter {
     public IReadOnlyList<GeneratedFile> EmitModule(IrModule module) {
       this._steps = CppTwoSteps.Of(module, module.Types.OfType<IrClassType>().Where(IsUserClass));
       module = CppFieldTables.Run(CppCauses.Drop(module), given => CppTableCopies.Run(CppFrameCopies.Run(given, this._steps)), out this._fieldTables);
-      module = CppReadSlices.Run(CppReadViews.Narrow(module), out var slices);
-      module = CppOperandOrder.Keep(module, this._steps, out this._order);
+      module = CppReadSlices.Run(CppKeptHalves.Run(CppReadViews.Narrow(module)), out var slices);
+      (this._shown, this._slices) = (slices.Parameters, slices.Variables);
+      module = CppOperandOrder.Keep(module, this._steps, this._shown, out this._order);
       module = CppViewOwners.Hold(module, (function, construct) => {
         this._currentFunction = function;
         this.ReportUnsupportedConstruct(construct);
-      });
+      }, slices.Variables);
       this._module = module;
       this._joins = [.. CppJoins.Written(module), .. CppElementCopies.Written(module), .. CppFills.Written(module)];
       this._readsOrigins = CppJoins.ReadsOrigins(module);

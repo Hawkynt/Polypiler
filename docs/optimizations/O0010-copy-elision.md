@@ -107,6 +107,38 @@ A use is no last one where the statement names the variable twice, where a state
 around it or the next round of a loop may read it, or where a closure, a view, a sequence or a row still reads the elements. It does not fire for parameters, tables
 and shared containers.
 
+A variable that is given another container before anything reads it shows the old one to nobody either
+([#4673](https://github.com/Hawkynt/Polypiler/issues/4673)):
+
+```cpp
+// before
+left = right;
+right = std::move(next);
+// after
+left = std::move(right);
+right = std::move(next);
+```
+
+It stays a copy where a `break` or a `continue` between the two goes to a statement that reads `right`, and in a `try` whose handler,
+`finally` block or what follows it reads `right`, as the new value may throw.
+
+A round that copies a half before it computes the new one needs the copy in that order only. `CppKeptHalves`
+([#4674](https://github.com/Hawkynt/Polypiler/issues/4674)) computes first:
+
+```cpp
+// before
+std::vector<std::uint8_t> temp = std::vector<std::uint8_t>(right);
+right = this->xor_bits(left, this->feistel_function(right, key));
+left = std::move(temp);
+// after
+std::vector<std::uint8_t> temp = this->xor_bits(left, this->feistel_function(right, key));
+left = std::move(right);
+right = std::move(temp);
+```
+
+It does not fire where the round, or a function it calls, writes into the half or replaces it before that, where the copy is named once
+more, or where a closure captures one of the two.
+
 ## Slices that are views in C++
 
 A block of a message is mostly a slice that is only looked into. `CppReadSlices`
@@ -121,9 +153,11 @@ std::span<const std::uint8_t> block = slice0_view(ply_view_of<std::span<const st
 
 `slice0_view` clamps the positions as `slice0` does. Every use of the variable reads an element or the length, or copies them.
 From the slice to the last of these uses nothing writes the elements or changes the length of the list, in the function or in what it
-calls, and while the variable is in scope nothing gives the variable, field or global that holds the list another one. It does not fire
-where the slice is passed on, kept, captured by a closure or shown by a view that lasts longer, for slices of rows, of results of calls and
-of slices that are views themselves, or where a write goes through a
+calls, and nothing gives the variable, field or global that holds the list another one. What follows the last use counts no longer, and
+an array or a list the function makes itself is none it was given
+([#4670](https://github.com/Hawkynt/Polypiler/issues/4670)): `const tag = this.buffer.slice(-16)` is a view where `this.buffer = []` ends the
+function, and so is a block beside which `const out = []` is filled. It does not fire
+where the slice is kept, captured by a closure or shown by a view that lasts longer, for slices of rows and of results of calls, or where a write goes through a
 view or a second name that may show the same elements:
 
 ```js
@@ -131,6 +165,42 @@ const c = d.slice(0, 2);
 d[0] = 9;
 return c[0]; // the element before the write: a copy
 ```
+
+A block that is passed on is one as well where the function only reads it
+([#4664](https://github.com/Hawkynt/Polypiler/issues/4664)). `CppReadParameters` finds the parameters of functions and methods that only
+read an element or the length, copy or slice what they are given, or pass it to such a parameter, and those a view is passed to become views:
+
+```cpp
+// before
+std::vector<std::uint8_t> encrypt_block(const std::vector<std::uint8_t>& block);
+std::vector<std::uint8_t> block = slice0(*this->input_buffer, i, i + 16);
+std::vector<std::uint8_t> out = this->encrypt_block(block);
+// after
+std::vector<std::uint8_t> encrypt_block(std::span<const std::uint8_t> block);
+std::span<const std::uint8_t> block = slice0_view(*this->input_buffer, i, i + 16);
+std::vector<std::uint8_t> out = this->encrypt_block(block);
+```
+
+All methods of a slot change together. The block stays a copy where the function, or anything it calls, writes the block or what it is taken
+from, keeps it, gives it back, tests it for `null` or walks it by `foreach`, where a list it may be taken from changes its length meanwhile,
+and for constructors, function values, iterators and functions a caller of the module can name that are no methods:
+
+```js
+function hit(c, d) { d[0] = 66; return c[0]; }
+return hit(d.slice(0, 2), d); // the element before the write: a copy
+```
+
+A slice that is made for a join or a conversion of elements is read where it is
+([#4669](https://github.com/Hawkynt/Polypiler/issues/4669)). `[...a.slice(n), ...a.slice(0, n)]` allocates the result alone:
+
+```cpp
+// before
+return ply_join<std::uint8_t>(slice0(a, n, 2147483647), slice0(a, 0, n));
+// after
+return ply_join<std::uint8_t>(slice0_view(a, n, 2147483647), slice0_view(a, 0, n));
+```
+
+It is copied where another part writes the elements, `[...a.slice(0, 2), ...change(a)]`.
 
 ## Interactions with other passes
 

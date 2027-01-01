@@ -51,9 +51,6 @@ public sealed class GoFrontendSourceSteps {
     Assert.That(this._translation.Problems, Is.Empty);
   }
 
-  [Then("^Go refuses it with \"(.*)\"$")]
-  public void Refuses(string code) => Assert.That(GoFixtures.Translate(this._module!).Problems, Has.Some.Contains(code));
-
   private string Text => string.Join("\n", this._translation!.Files!.Where(file => file.Path.EndsWith(".go", StringComparison.Ordinal)).Select(file => file.Content));
 
   [Then("^the package contains \"(.*)\"$")]

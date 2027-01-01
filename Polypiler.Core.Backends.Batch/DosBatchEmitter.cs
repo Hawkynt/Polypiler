@@ -87,6 +87,11 @@ public static partial class DosBatchEmitter {
     if (csharpOnly.Count > 0)
       return ([], [.. csharpOnly.Select(item => Diagnostic.Create(Unsupported, null, $"{item.Construct} in {item.Name}"))]);
 
+    // A digest (#2993) has no form here; the C# backend keeps it.
+    var digests = IrHostDigests.Of(module);
+    if (digests.Count > 0)
+      return ([], [.. digests.Select(name => Diagnostic.Create(Unsupported, null, $"a digest in {name}"))]);
+
     try {
       var lowered = SequenceFusion.Run(module);
       var writer = new Writer(lowered);

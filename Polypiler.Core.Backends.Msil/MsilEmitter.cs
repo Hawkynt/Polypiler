@@ -104,6 +104,11 @@ public static class MsilEmitter {
     if (csharpOnly.Count > 0)
       return [.. csharpOnly.Select(item => Diagnostic.Create(UnsupportedConstruct, null, item.Construct) with { Cause = $"in {item.Name}" })];
 
+    // A digest (#2993) has no form here; the C# backend keeps it.
+    var digests = IrHostDigests.Of(module);
+    if (digests.Count > 0)
+      return [.. digests.Select(name => Diagnostic.Create(UnsupportedConstruct, null, "a digest") with { Cause = $"in {name}" })];
+
     return MsilChecker.Check(module);
   }
 

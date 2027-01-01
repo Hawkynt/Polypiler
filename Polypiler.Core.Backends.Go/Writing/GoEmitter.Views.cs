@@ -169,6 +169,9 @@ public static partial class GoEmitter {
       GoExpr Order(string method, params GoExpr[] value) {
         // Go refuses a negative constant as an index.
         var start = access.Arguments[1] is IrConst { Value: < 0 } ? this.Hoist(operands[1], access.Arguments[1].Type) : operands[1];
+        if (isList && this._tellsLists)
+          return Call(new GoSelector(Member("binary", little ? "LittleEndian" : "BigEndian"), method), this.CallHelper(GoHelpers.Part, IrType.Array(IrType.U8), operands[0], Position(operands[1]), new GoInt(type.Size)));
+
         var array = isList ? Items(operands[0]) : this.Measured(access.Arguments[0], operands[0]);
         return Call(new GoSelector(Member("binary", little ? "LittleEndian" : "BigEndian"), method), [start is GoInt { Value.IsZero: true } ? array : new GoSliceExpr(array, start, null), .. value]);
       }

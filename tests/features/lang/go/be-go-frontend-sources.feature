@@ -151,9 +151,12 @@ Feature: Go backend: sources of the tests of the frontends
     Then the package does not contain "plyNotNil"
     And "F" of 0 is "4" and of 1 is "-9"
 
-  Scenario: A list beside an array is still refused
-    Given the C# source "using System; using System.Collections.Generic; public static class S { public static int F(List<int> a, int[] b, int k) { try { return a[k] + b[k]; } catch (IndexOutOfRangeException) { return 1; } } }"
-    Then Go refuses it with "PLY2160"
+  Scenario: A list beside an array has the clause of its own class
+    Given the C# source "using System; using System.Collections.Generic; public static class S { public static int F(int n) { var a = new List<int> { 1, 2, 3 }; var b = new int[] { 4, 5 }; try { return a[n] + b[n]; } catch (IndexOutOfRangeException) { return -1; } catch (ArgumentOutOfRangeException) { return -2; } } }"
+    When it is translated to Go
+    Then the package contains "*plyAt(&a, int(n))"
+    And "F" of 0 is "5" and of 1 is "7"
+    And "F" of 2 is "-1" and of 3 is "-2"
 
   Scenario: The length of a missing array of a list
     Given the C# source "using System; using System.Collections.Generic; public static class S { public static int F(int i) { var l = new List<int[]> { new[] { 2 }, null }; return l[i].Length; } }"
