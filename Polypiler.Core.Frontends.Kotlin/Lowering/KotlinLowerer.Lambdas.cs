@@ -190,6 +190,7 @@ internal sealed partial class KotlinLowerer {
     var locals = new List<IrLocal>();
     foreach (var (name, type) in names.Zip(types)) {
       var local = this.NewLocal(name == "_" ? "unused" : name, type, declare);
+      this.MarkChar(local, lambda.Parameters.ElementAtOrDefault(locals.Count)?.Type);
       if (name != "_")
         this.Scope.Add(name, new Variable(local, false));
 
@@ -351,8 +352,11 @@ internal sealed partial class KotlinLowerer {
 
     var function = this.Once(callee, "function");
     var values = arguments.Zip(signature.Parameters).Select(pair => this.Coerce(this.Expression(pair.First, pair.Second), pair.Second, pair.First)).ToList();
-    return new IrInvoke(signature.Result, function, values);
+    return this.Invoked(callee, new IrInvoke(signature.Result, function, values));
   }
+
+  /// <summary>The value of a call of a function value: a character where the local function it calls gives one.</summary>
+  private IrExpr Invoked(IrExpr callee, IrInvoke call) => callee is IrLocalRef { Local: var held } && this._charFunctions.Contains(held) ? this.Char(call) : call;
 
   /// <summary>
   /// A call of a local function of a member of a class that names arguments (#4305): each goes to the parameter of
@@ -405,7 +409,7 @@ internal sealed partial class KotlinLowerer {
       values[index] = reordered ? this.Once(value, names[index]) : value;
     }
 
-    return new IrInvoke(signature.Result, function, values);
+    return this.Invoked(callee, new IrInvoke(signature.Result, function, values));
   }
 
   #endregion

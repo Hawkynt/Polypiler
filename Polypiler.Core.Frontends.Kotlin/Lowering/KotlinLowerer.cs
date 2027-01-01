@@ -125,6 +125,7 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
     // The objects with supertypes are read last: their classes are known by reference, which the rewriting of inner classes copies.
     parsed = Closeables([.. this.Innered(this.WithSaxExceptions([.. parsed.Select(Undelegated)])).Select(this.Singled)]);
     this.FindUnorderedHashes(parsed);
+    this._sharing = KotlinSharing.Find(parsed);
     foreach (var file in parsed)
       foreach (var declaration in file.Declarations)
         if (declaration switch { KClass type => type.Name, KObject single => single.Name, _ => null } is { } name)

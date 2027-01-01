@@ -293,6 +293,7 @@ trimming and splitting - `lowercase` and `uppercase` by Unicode's full case mapp
 `maxOf` and `minOf` of three and more numbers (#2694),
 local functions that assign the `var`s of their function,
 which take them by reference (#2695),
+or share them with the closures they give back, store or run (#4869; a recursive one that does is refused),
 and local functions of members of a class as function values capturing the instance (#2709),
 called with named arguments too (#4305),
 and with defaults left out (#4333),

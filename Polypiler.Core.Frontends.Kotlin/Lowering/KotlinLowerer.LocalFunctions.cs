@@ -19,6 +19,9 @@ internal sealed partial class KotlinLowerer {
   /// <summary>The local functions of members of classes, by the local holding each: a callable reference names one (#3759).</summary>
   private readonly Dictionary<IrLocal, KFunction> _memberFunctions = new(ReferenceEqualityComparer.Instance);
 
+  /// <summary>The locals that hold a local function whose result is a <c>Char</c>, which the function type has as its code unit (#4869).</summary>
+  private readonly HashSet<IrLocal> _charFunctions = new(ReferenceEqualityComparer.Instance);
+
   /// <summary>
   /// The defaults of the parameters of a local function of a member (#4333), by its function value: each parameter's default
   /// or <see langword="null"/>, and the variables the defaults read as the declaration sees them, which a call must still see.
@@ -28,13 +31,17 @@ internal sealed partial class KotlinLowerer {
   /// <summary>The parameters a local function takes by reference, by its signature: the names of the values of its function it assigns.</summary>
   private readonly Dictionary<Signature, IReadOnlySet<string>> _referenceParameters = new(ReferenceEqualityComparer.Instance);
 
+  /// <summary>The local functions that share a variable with a closure, which a copy of it would part (#4869).</summary>
+  private IReadOnlySet<KFunction> _sharing = new HashSet<KFunction>();
+
   /// <summary>
   /// <c>fun inner(…) { … }</c> in a function: a function of the module named after both, taking the
   /// values of the enclosing function it reads as parameters after its own. A call passes them as
   /// they are when it is made, which is what the local function reads. A value it assigns - itself
   /// or through a local function it calls - it takes by reference (#2695): the call passes the
   /// variable, the function works on a copy of it and writes the copy back on every way out, a
-  /// return or a throw, so the function around it sees each assignment once the call is over.
+  /// return or a throw, so the function around it sees each assignment once the call is over. One that
+  /// shares a variable with a closure (<see cref="KotlinSharing"/>) is a function value, as in a member of a class.
   /// </summary>
   private void DeclareLocalFunction(KFunction function, List<IrStmt> into) {
     if (function.Receiver is not null)
@@ -43,7 +50,7 @@ internal sealed partial class KotlinLowerer {
     if (function.TypeParameters.Count > 0)
       throw Refuse(KotlinFrontend.Type, function, $"the generic local function '{function.Name}' is outside the imported subset");
 
-    if (this._this is not null) {
+    if (this._this is not null || this._sharing.Contains(function)) {
       this.MemberLocalFunction(function, into);
       return;
     }
@@ -116,15 +123,16 @@ internal sealed partial class KotlinLowerer {
   }
 
   /// <summary>
-  /// A local function of a member of a class (#2709): a function value of the member, an <c>IrLambda</c>
+  /// A local function of a member of a class (#2709), or one that shares a variable with a closure (#4869): a function value of the function around, an <c>IrLambda</c>
   /// declared where the function stands, which captures the instance and the variables around by
   /// reference - an assignment it makes is the member's - and whose plain <c>return</c> returns from it.
   /// Its result is declared, inferred from an expression body, or <c>Unit</c>. A default is evaluated at each call that
   /// leaves its parameter out (#4333). One that calls itself, or has a <c>vararg</c>, which a function value cannot take, is refused.
   /// </summary>
   private void MemberLocalFunction(KFunction function, List<IrStmt> into) {
+    var where = this._this is not null ? "of a member of a class" : "that shares a variable with a closure";
     if (function.Parameters.FirstOrDefault(parameter => parameter.Vararg || parameter.Type is null) is { } parameter)
-      throw Refuse(KotlinFrontend.Function, parameter, $"the parameter '{parameter.Name}' of the local function '{function.Name}' of a member of a class, {(parameter.Vararg ? "with a vararg" : "without a type")}, is outside the imported subset");
+      throw Refuse(KotlinFrontend.Function, parameter, $"the parameter '{parameter.Name}' of the local function '{function.Name}' {where}, {(parameter.Vararg ? "with a vararg" : "without a type")}, is outside the imported subset");
 
     // A default is evaluated at the call (#4333): one that reads a parameter has nothing to read there.
     var own = function.Parameters.Select(each => each.Name).ToHashSet();
@@ -139,7 +147,7 @@ internal sealed partial class KotlinLowerer {
         }
 
     if (KotlinAstWalker.Descendants(function).Any(pair => pair.Node is KCall { Callee: KName { Name: var called } } && called == function.Name))
-      throw Refuse(KotlinFrontend.Function, function, $"the recursive local function '{function.Name}' of a member of a class is outside the imported subset");
+      throw Refuse(KotlinFrontend.Function, function, $"the recursive local function '{function.Name}' {where} is outside the imported subset");
 
     var types = function.Parameters.Select(own => this.TypeOf(own.Type!)).ToList();
     IReadOnlyList<KStatement> body = function.Body is { } block ? block.Statements : [new KExpressionStatement(function.Expression!) { At = function.Expression!.At }];
@@ -151,6 +159,8 @@ internal sealed partial class KotlinLowerer {
     var value = this.LambdaValue(lambda, type, localFunction: true);
     var local = this.NewLocal(function.Name, type);
     this._memberFunctions[local] = function;
+    if (function.Result is { } written ? Unqualified(written.Name) == "Char" : value is IrLambda { Body: var lowered } && Returned(lowered).Any(this.IsChar))
+      this._charFunctions.Add(local);
     this._parameterNames[local] = [.. function.Parameters.Select(parameter => parameter.Name)];
     if (function.Parameters.Any(each => each.Default is not null))
       this._parameterDefaults[local] = ([.. function.Parameters.Select(each => each.Default)], reads);
@@ -158,6 +168,13 @@ internal sealed partial class KotlinLowerer {
     into.Add(new IrDeclare(local, value));
     this.Scope.Add(function.Name, new Variable(local, false));
   }
+
+  /// <summary>The values the returns of a body give, those of the lambdas in it left out.</summary>
+  private static IEnumerable<IrExpr> Returned(IrStmt statement) => statement switch {
+    IrReturn { Value: { } value } => [value],
+    IrBlock block => block.Statements.SelectMany(Returned),
+    _ => IrTree.Blocks(statement).SelectMany(Returned)
+  };
 
   /// <summary>Whether a function assigns a name, or steps it with <c>++</c> or <c>--</c>.</summary>
   private static bool Assigned(KFunction function, string name) => KotlinAstWalker.Descendants(function).Any(pair => pair.Node switch {
