@@ -59,3 +59,21 @@ Feature: C++ has no condition the types decide
     When the decided module is translated to C++ with "--profile cpp/cpp20"
     Then the decided C++ does not contain "static_cast<double>(this->step());"
     And "f" of the decided C++ gives 10 for 5 and 3 for -2
+
+  Scenario Outline: The typeof of a value that may be missing asks whether it is there
+    Given the decided module "class A { constructor(name) { /** @type {string|null} */ this.name = name; } } /** @param {A} a */ function size(a) { if (typeof a.name !== 'string') return -1; return a.name.length; } export function f(n) { return size(new A(n > 2 ? 'abc' : null)); }"
+    When the decided module is translated to C++ with "--profile <profile>"
+    Then the decided C++ does not contain "object"
+    And "f" of the decided C++ gives 3 for 5 and -1 for 1
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: The typeof of a value that may be missing is compared where the pass is switched off
+    Given the decided module "class A { constructor(name) { /** @type {string|null} */ this.name = name; } } /** @param {A} a */ function size(a) { if (typeof a.name !== 'string') return -1; return a.name.length; } export function f(n) { return size(new A(n > 2 ? 'abc' : null)); }"
+    When the decided module is translated to C++ with "--opt none"
+    Then the decided C++ contains "object"
+    And "f" of the decided C++ gives 3 for 5 and -1 for 1

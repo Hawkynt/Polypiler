@@ -59,6 +59,18 @@ ply_view_of<std::span<const std::uint8_t>>(a, 0, std::min<std::int32_t>(4, stati
 
 `a.slice(4, 2)` keeps its `max`: the end may stand in front of the start.
 
+A choice between two texts compared with a text is its condition or the negation of it ([#4880](https://github.com/Hawkynt/Polypiler/issues/4880)),
+which the `typeof` of a value that may be missing is made of. `CppDecidedConditions` does it, switched off with `--disable-opt O0005`.
+
+```cpp
+// typeof x !== 'string', before
+!((!x.has_value() ? std::string("object") : std::string("string")) == "string")
+// after
+!x.has_value()
+```
+
+`(f() ? "a" : "b") == "c"` stays: `f()` still has to run.
+
 ## When it applies
 
 - Every operand of a unary, binary, conversion or integer intrinsic node is a constant and the result is
