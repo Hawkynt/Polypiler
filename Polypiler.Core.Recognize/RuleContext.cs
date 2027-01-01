@@ -60,6 +60,9 @@ public sealed record RuleTarget(bool RemainderFromQuotient) {
   /// </summary>
   public bool ValueTables { get; init; }
 
+  /// <summary>Whether a loop over blocks of passes with one remainder behind each is cheaper than a remainder in every pass, which the optimization O0624 asks.</summary>
+  public bool DelayedReductions { get; init; }
+
   /// <summary>
   /// The target whose capability set is what the backend's legalization leaves as it is and its check
   /// accepts: an operation is native when legalizing a function that only computes it keeps that function

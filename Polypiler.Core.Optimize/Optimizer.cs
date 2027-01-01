@@ -125,6 +125,7 @@ public static class Optimizer {
       Saturate(module, functions, costs, rules, options, applications, notes, remarks, stops);
 
     module = TableValues(module, functions, options, applications, remarks);
+    DelayReductions(module, functions, options, applications, remarks);
     if (!options.KeepAlternatives)
       functions = [.. functions.Select(IrAlternatives.Chosen)];
 
@@ -159,6 +160,32 @@ public static class Optimizer {
       throw new PassVerificationException(ValueTables.Id, changed.First(), [.. problems.Select(problem => problem.Message)]);
 
     return result;
+  }
+
+  /// <summary>O0624, which runs once after the rules: sums modulo a constant are reduced once in many passes of a loop.</summary>
+  internal static DelayedModularReduction ModularSums { get; } = new();
+
+  private static void DelayReductions(IrModule module, List<IrFunction> functions, OptimizerOptions options, List<RuleApplication> applications, Remarks remarks) {
+    if (!options.Target.DelayedReductions || options.Disabled.Contains(ModularSums.Id))
+      return;
+
+    var changed = new HashSet<string>(StringComparer.Ordinal);
+    var result = ModularSums.Run(module with { Functions = [.. functions] }, function => !IrBlockValues.Holds(function), remark => {
+      remarks.Add(remark);
+      if (remark is not AppliedRemark)
+        return;
+
+      changed.Add(remark.Site.Function);
+      applications.Add(new(ModularSums.Id, ModularSums.Name, remark.Site.Function, remark.Site.Position));
+    });
+    if (changed.Count == 0)
+      return;
+
+    for (var index = 0; index < functions.Count; ++index)
+      functions[index] = result.Functions[index];
+
+    if (options.Verify && IrVerifier.Verify(result, changed) is { Count: > 0 } problems)
+      throw new PassVerificationException(ModularSums.Id, changed.First(), [.. problems.Select(problem => problem.Message)]);
   }
 
   /// <summary>
