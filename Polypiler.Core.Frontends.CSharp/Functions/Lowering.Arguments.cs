@@ -24,6 +24,7 @@ internal sealed partial class Lowering {
     var values = new IrExpr?[method.Parameters.Length];
     var handed = new List<(IParameterSymbol Parameter, Cursor Cursor, ExpressionSyntax Named)>();
     var written = new List<(int Position, IrExpr Value)>();
+    var walked = new Dictionary<int, List<IrExpr>>();
     var single = this.IsExpanded(method, arguments) ? method.Parameters.Length - 1 : arguments.Count;
     for (var index = 0; index < arguments.Count; ++index) {
       if (index >= single) {
@@ -34,6 +35,11 @@ internal sealed partial class Lowering {
       var position = arguments[index].NameColon is { Name.Identifier.ValueText: var name } ? method.Parameters.First(parameter => parameter.Name == name).Ordinal : index;
       if (this.HandedCursor(method.Parameters[position]) is { } cursor) {
         handed.Add((method.Parameters[position], cursor, arguments[index].Expression));
+        continue;
+      }
+
+      if (this.IsWalked(method.Parameters[position])) {
+        written.AddRange((walked[position] = this.WalkedArguments(arguments[index].Expression, method.Parameters[position])).Select(value => (position, value)));
         continue;
       }
 
@@ -48,7 +54,8 @@ internal sealed partial class Lowering {
     // C# passes where a cursor is, so its fields are read behind the other arguments.
     this.RefuseSecondNames(handed, arguments);
     return [
-      .. values.Select((value, index) => (Value: value, Parameter: method.Parameters[index])).Where(entry => this.HandedCursor(entry.Parameter) is null).Select(entry => entry.Value ?? this.LeftOut(entry.Parameter, node)),
+      .. values.Select((value, index) => (Value: value, Parameter: method.Parameters[index])).Where(entry => this.HandedCursor(entry.Parameter) is null)
+        .SelectMany(entry => walked.GetValueOrDefault(entry.Parameter.Ordinal) ?? [entry.Value ?? this.LeftOut(entry.Parameter, node)]),
       .. handed.OrderBy(entry => entry.Parameter.Ordinal).SelectMany(entry => this.HandedArguments(entry.Cursor, entry.Parameter, entry.Named))
     ];
   }
@@ -76,7 +83,7 @@ internal sealed partial class Lowering {
     if (!IsListed(parameter) || this.Map(parameter.Type, node) is not { IsArray: true } type)
       throw new UnsupportedException(node, $"a params parameter of the type {parameter.Type.ToDisplayString()}");
 
-    return new(IrIntrinsicOp.ArrayOf, type, [.. arguments.Select(argument => this.Converted(this.Value(argument.Expression), type.Element!))]);
+    return new(IrIntrinsicOp.ArrayOf, type, [.. arguments.Select(argument => InArray(this.Converted(this.Value(argument.Expression), type.Element!), type.Element!))]);
   }
 
   /// <summary>
@@ -94,7 +101,7 @@ internal sealed partial class Lowering {
     return parameter.ExplicitDefaultValue switch {
       string text when type.IsString => new IrStrConst(text),
       null when type.IsOptional => new IrNone(type),
-      null when type.IsObject || type.IsArray || type.Kind == IrTypeKind.Function => new IrNull(type),
+      null when type.IsObject || type.IsArray || type.IsString || type.Kind == IrTypeKind.Function => new IrNull(type),
       null when type.IsView || type.IsMemory => EmptyView(type),
       not (null or string) and var value when !type.IsOptional => new IrConst(type, Carried(value)),
       _ => throw new UnsupportedException(node, $"a default parameter value of the type {parameter.Type.ToDisplayString()}")

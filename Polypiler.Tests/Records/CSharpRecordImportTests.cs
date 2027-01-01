@@ -127,7 +127,7 @@ public sealed class CSharpRecordImportTests {
   /// <summary>A struct that is refused is named once, at its declaration, whatever creates it (#2983).</summary>
   [TestCase("public ref struct R : System.IDisposable { public int A; public R(int a) { A = a; } public void Dispose() { } }", "a ref struct that implements an interface")]
   [TestCase("public struct R { public int A; public R(int a) { this = default; A = a; } }", "this assigned as a whole")]
-  [TestCase("public readonly record struct R(int A) { public static readonly R Zero = new(0); }", "a static field of the type R")]
+  [TestCase("public readonly record struct R(int A) { internal static R Zero = new(0); }", "a static field of the type R")]
   public void CreationOfARefusedStruct_ReportsTheStructAlone(string declaration, string what) {
     foreach (var body in new[] { "{ var r = new R(x); return 0; }", "{ R r = new(x); return 0; }", "{ G(new R(x)); return 0; }" }) {
       var result = CSharpFrontend.Import("Snippet.cs", declaration + " public static class C { private static void G(R r) { } public static int F(int x) " + body + " }");
@@ -194,18 +194,15 @@ public sealed class CSharpRecordImportTests {
   }
 
   /// <summary>Test design 10: the uses of a struct the construct table refuses.</summary>
-  [TestCase("public static Vec F(Vec v) => v with { X = 1 };", "a with expression", "Vec")]
   [TestCase("public static void F(Vec v) { v.ToString(); }", "ValueType.ToString", "Vec")]
   [TestCase("public static void F(R r) { r.ToString(); }", "R.ToString", "R")]
   [TestCase("public static int F(Vec v) => v.GetHashCode();", "ValueType.GetHashCode", "Vec")]
   [TestCase("public static int F(R r) => r.GetHashCode();", "R.GetHashCode", "R")]
   [TestCase("public static bool F(R r) => r.Equals((object)r);", "R.Equals", "R")]
   [TestCase("public static bool F(Vec v) => v.Equals(v);", "ValueType.Equals", "Vec")]
-  [TestCase("public static double F(ref Vec v) => v.X;", "ref", "Vec")]
-  [TestCase("public static double F(in Vec v) => v.X;", "in", "Vec")]
   [TestCase("public static double F(Vec v) => v.X + v.X++;", "a step of a field whose value is used", "Vec")]
   [TestCase("public static Vec F() => new Vec { X = 1, Y = { } };", "a nested object initializer", "Vec")]
-  [TestCase("private static readonly Vec Origin = new Vec(); public static double F() => Origin.X;", "a static field of the type Vec", "Vec")]
+  [TestCase("private static Vec Origin = new Vec(); public static double F() => Origin.X;", "a static field of the type Vec", "Vec")]
   [TestCase("public static double F() => new B().D.Length;", "the default value of B, which has a field of an array type", "B")]
   [TestCase("public static int F() => new B[1].Length;", "the default value of B, which has a field of an array type", "B")]
   [TestCase("public static int F() => new B { }.D.Length;", "an object initializer that leaves an array field without a value", "B")]

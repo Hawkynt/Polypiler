@@ -6,6 +6,7 @@ using Polypiler.Core.Backends.PowerBasic.Printing;
 using Polypiler.Core.Backends.PowerBasic.Syntax;
 using Polypiler.Core.IR;
 using Polypiler.Core.Legalize;
+using Polypiler.Core.Optimize;
 using Polypiler.Core.Optimize.Target;
 
 namespace Polypiler.Core.Backends.PowerBasic;
@@ -119,9 +120,12 @@ public static partial class PowerBasicEmitter {
     if (Check(module, profile).FirstOrDefault() is { } problem)
       throw new ArgumentException($"The module '{module.Name}' cannot be emitted: {problem.Message}.", nameof(module));
 
-    var writer = new Writer(profile);
+    var release = PowerBasicTargetPasses.RegionRelease;
+    var writer = new Writer(profile) { Releases = passes.Level != OptimizationLevel.None && !passes.Disabled.Contains(release.Id) };
     var tree = writer.Module(SequenceFusion.Run(module));
-    return (PowerBasicTargetPasses.Pipeline.Run(tree, profile, passes), writer.Helpers);
+    var result = PowerBasicTargetPasses.Pipeline.Run(tree, profile, passes);
+    IReadOnlyList<TargetPassApplication> regions = [.. writer.RegionReport.Select(line => new TargetPassApplication(release.Id, release.Name, line))];
+    return (result with { Applications = [.. regions, .. result.Applications] }, writer.Helpers);
   }
 
   /// <summary>Says why a module cannot be emitted for a profile.</summary>
@@ -156,9 +160,14 @@ public static partial class PowerBasicEmitter {
       return [.. streams.Select(name => InexpressibleDescriptor.At($"'stream' cannot be expressed in PowerBASIC profile '{profile.Name}'") with { Cause = $"in {name}" })];
 
     // A map or a set in the JVM's order (#2777) has no form here; the C# backend keeps it.
-    var javaHashed = IrCollections.JavaHashed(module);
-    if (javaHashed.Count > 0)
-      return [.. javaHashed.Select(name => InexpressibleDescriptor.At($"'a map or a set in the JVM's order' cannot be expressed in PowerBASIC profile '{profile.Name}'") with { Cause = $"in {name}" })];
+    var csharpOnly = IrCollections.CSharpOnlyKeyed(module);
+    if (csharpOnly.Count > 0)
+      return [.. csharpOnly.Select(item => InexpressibleDescriptor.At($"'{item.Construct}' cannot be expressed in PowerBASIC profile '{profile.Name}'") with { Cause = $"in {item.Name}" })];
+
+    // A digest (#2993) has no form here; the C# backend keeps it.
+    var digests = IrHostDigests.Of(module);
+    if (digests.Count > 0)
+      return [.. digests.Select(name => InexpressibleDescriptor.At($"'a digest' cannot be expressed in PowerBASIC profile '{profile.Name}'") with { Cause = $"in {name}" })];
 
     var writer = new Writer(profile);
     writer.Module(module);

@@ -257,7 +257,7 @@ Dimensions[PbDimensions]:
 
 Bound[PbBound]: a=&&(Expression) b=(('TO' | ':') e=&&(Expression) { e })? { b is null ? new PbBound(null, a) : new PbBound(a, b) }
 
-TypeRef[PbTypeRef]: t=NAME s=('*' e=&&(Expression) { e })? p='PTR'? { new PbTypeRef(t.Text.ToUpperInvariant(), s, At(t)) { IsPointer = p is not null } }
+TypeRef[PbTypeRef]: t=NAME s=('*' e=&&(Expression) { e })? p='PTR'? q='?'? { this.TypeReference(t, s, p, q) }
 
 Parameters[List<PbParameter>]:
     | '(' ')' { [] }
@@ -348,7 +348,9 @@ CallTail[PbCallTail]:
 
 # ---------------------------------------------------------------- Expressions
 
-Expression[PbExpr]: &&(B1)
+# pb36's ?? (#4208) binds loosest of all, left to right
+Expression[PbExpr]: l=&&(B1) r=[CoalesceOps] { Fold(l, r) }
+CoalesceOps[List<PbOperation>]: (k='??' x=&&(B1) { new PbOperation(this.Coalescing(k), x) })+
 
 B1[PbExpr]: l=&&(B2) r=[ImpOps] { Fold(l, r) }
 B2[PbExpr]: l=&&(B3) r=[EqvOps] { Fold(l, r) }
@@ -370,8 +372,9 @@ B14[PbExpr]: l=&&(Postfix) r=[PowOps] { Fold(l, r) }
 ImpOps[List<PbOperation>]: ('IMP' x=&&(B2) { new PbOperation("IMP", x) })+
 EqvOps[List<PbOperation>]: ('EQV' x=&&(B3) { new PbOperation("EQV", x) })+
 XorOps[List<PbOperation>]: ('XOR' x=&&(B4) { new PbOperation("XOR", x) })+
-OrOps[List<PbOperation>]: ('OR' x=&&(B5) { new PbOperation("OR", x) })+
-AndOps[List<PbOperation>]: ('AND' x=&&(B6) { new PbOperation("AND", x) })+
+# pb36's ANDALSO and ORELSE (#4198) have the precedence of AND and OR
+OrOps[List<PbOperation>]: (k=('OR' | 'ORELSE') x=&&(B5) { new PbOperation(this.Logical(k), x) })+
+AndOps[List<PbOperation>]: (k=('AND' | 'ANDALSO') x=&&(B6) { new PbOperation(this.Logical(k), x) })+
 CompareOps[List<PbOperation>]: (o=COMPARISON x=&&(B8) { new PbOperation(o.Text, x) })+
 ConcatOps[List<PbOperation>]: ('&' x=&&(BS) { new PbOperation("+", x) })+
 ShiftOps[List<PbOperation>]: (o=SHIFT x=&&(B9) { new PbOperation(this.ShiftOperator(o), x) })+
@@ -388,17 +391,19 @@ MulOps[List<PbOperation>]: (o=('*' | '/') x=&&(B13) { new PbOperation(o.Text, x)
 PowOps[List<PbOperation>]: ('^' x=&&(PowOperand) { new PbOperation("^", x) })+
 PowOperand[PbExpr]: k='-' o=&&(PowOperand) { new PbUnary("-", o, At(k)) } | '+' o=&&(PowOperand) { o } | &&(Postfix)
 
-Postfix[PbExpr]: p=&&(Primary) s=[Suffix+] { Suffixes(p, s) }
+Postfix[PbExpr]: p=&&(Primary) s=[Suffix+] { this.Suffixes(p, s) }
 Suffix[PbSuffix]:
     | '.' n=&&(NAME) { new PbSuffix(n.Text, null, n.Suffix) }
+    | q='?' '.' n=&&(NAME) { this.Conditional(q, n) }
     | '(' ')' { new PbSuffix(null, []) }
     | '(' f=&&(Argument) r=(',' e=&&(Argument) { e })* &&')' { new PbSuffix(null, Gathered(f, r)) }
 
 Primary[PbExpr]:
-    | t=IDENT { new PbName(t.Text, t.Suffix, At(t)) }
+    | t=IDENT { this.Named(t) }
     | t=EQUATE { new PbName(t.Text, "", At(t)) }
     | t=INTEGER { new PbInteger(t.Integer, t.Suffix, t.Radix, t.Digits, At(t)) }
     | t=STRING { new PbString(t.Text, At(t)) }
     | t=FLOAT { new PbFloat(t.Float, t.Suffix, t.Digits, At(t)) }
     | t='(' e=&&(Expression) &&')' { new PbParenthesized(e, At(t)) }
+    | k='IF' '(' c=&&(Expression) &&',' a=&&(Expression) &&',' b=&&(Expression) &&')' { this.Ternary(k, c, a, b) }
     | k='@' n=&&(IDENT) i=('[' e=&&(Expression) &&']' { e })? { new PbDeref(new PbName(n.Text, n.Suffix, At(n)), i, At(k)) }

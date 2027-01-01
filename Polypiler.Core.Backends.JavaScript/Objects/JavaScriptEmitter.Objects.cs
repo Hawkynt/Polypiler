@@ -21,6 +21,9 @@ public static partial class JavaScriptEmitter {
     /// <summary>Whether a class of the module has a private member that is written as a property with a leading underscore.</summary>
     private bool _underscored;
 
+    /// <summary>Whether a private member is written as a property with a leading underscore because code outside its class uses it (#4718).</summary>
+    private bool _opened;
+
     /// <summary>Whether the constructor being written skips its base classes and makes its object in <see cref="Self"/>, as a derived class cannot through <c>this</c> (#1388).</summary>
     private bool _detached;
 
@@ -34,14 +37,20 @@ public static partial class JavaScriptEmitter {
     /// Takes note of the classes of a module and names their members: a private member is
     /// <c>#name</c> where the level has private names and <c>_name</c> where it has not - the leading
     /// underscores of the source name dropped first - and an overloaded method gets <c>$k</c> appended.
+    /// One that code outside its class uses is <c>_name</c> at every level, as <c>#name</c> is out of
+    /// reach there (#4718). One written <c>_name</c> that a base class or a derived class has as well is
+    /// <c>_name$Class</c>, as both are properties of one object (#4741).
     /// </summary>
     private void NameClasses(IrModule module) {
-      foreach (var type in module.Types.OfType<IrClassType>()) {
+      var classes = module.Types.OfType<IrClassType>().ToList();
+      foreach (var type in classes)
         foreach (var function in type.Functions)
           this._owners[function] = type;
 
+      var opened = this.Native("#private") ? this.UsedOutside(module) : [];
+      foreach (var type in classes) {
         var taken = new HashSet<string>();
-        string Named(string name, IrVisibility visibility) {
+        string Named(string name, IrVisibility visibility, object? member = null, string? source = null) {
           // A protected member is reached by the classes derived from its own, which a private name would hide from them.
           if (visibility == IrVisibility.Protected)
             return Named("_" + name.TrimStart('_'), IrVisibility.Public);
@@ -49,9 +58,17 @@ public static partial class JavaScriptEmitter {
           if (visibility != IrVisibility.Private)
             return taken.Add(name) ? name : Named(name + "$", IrVisibility.Public);
 
+          if (member is not null && opened.Contains(member)) {
+            this._opened = true;
+            return Named(Opened(type, name, classes), IrVisibility.Public);
+          }
+
           // A record compares its fields in a helper outside the class, which no private name reaches.
           var hidden = this.Native("#private") && !type.IsRecord ? "#" : "_";
           this._underscored |= hidden == "_";
+          if (hidden == "_" && HasNamesake(type, source ?? name, classes))
+            return Named($"{Underscored(name)}${type.Name}", IrVisibility.Public);
+
           var bare = name.TrimStart('_');
           var chosen = hidden + (bare.Length == 0 ? name : bare);
           for (var number = 1; !taken.Add(chosen); ++number)
@@ -61,13 +78,13 @@ public static partial class JavaScriptEmitter {
         }
 
         foreach (var field in type.Fields)
-          this._memberNames[field] = Named(type.PropertyOf(field) is { } property ? property.Name : field.Name, field.Visibility);
+          this._memberNames[field] = Named(type.PropertyOf(field) is { } property ? property.Name : field.Name, field.Visibility, field);
 
         foreach (var property in type.Properties.Where(property => property.BackingField is null))
-          this._memberNames[property] = Named(property.Name, property.Visibility);
+          this._memberNames[property] = Named(property.Name, property.Visibility, property);
 
         foreach (var method in type.Methods.Where(method => method.Kind == IrMethodKind.Method))
-          this._memberNames[method] = Named(method.Name, method.Visibility);
+          this._memberNames[method] = Named(method.Name, method.Visibility, method);
 
         // The specialisations of one method of the source (#2744): the name is a method that tests the
         // parameter they differ in and calls the one of its kind, each of them a name of its own with a $ and its number.
@@ -75,7 +92,7 @@ public static partial class JavaScriptEmitter {
           var specialisations = group.ToList();
           this._dispatchers[specialisations[^1]] = (this._memberNames[specialisations[0]], specialisations);
           foreach (var specialisation in specialisations)
-            this._memberNames[specialisation] = Named($"{specialisation.Name}${specialisations.IndexOf(specialisation) + 1}", specialisation.Visibility);
+            this._memberNames[specialisation] = Named($"{specialisation.Name}${specialisations.IndexOf(specialisation) + 1}", specialisation.Visibility, specialisation, specialisation.Name);
         }
 
         foreach (var global in type.StaticFields) {
@@ -91,6 +108,101 @@ public static partial class JavaScriptEmitter {
         foreach (var method in contract.Methods)
           this._memberNames[method] = method.Name;
       }
+    }
+
+    /// <summary>
+    /// The private members - fields, properties with accessors and methods, by identity - that code outside
+    /// their class uses, as an inner class uses the instance around the class it stands in (#4718).
+    /// </summary>
+    private HashSet<object> UsedOutside(IrModule module) {
+      var used = new HashSet<object>(ReferenceEqualityComparer.Instance);
+      var declaring = new Dictionary<object, IrClassType>(ReferenceEqualityComparer.Instance);
+      foreach (var type in module.Types.OfType<IrClassType>()) {
+        foreach (var field in type.Fields.Where(field => field.Visibility == IrVisibility.Private))
+          declaring[field] = type;
+
+        foreach (var property in type.Properties.Where(property => property.BackingField is null && property.Visibility == IrVisibility.Private))
+          declaring[property] = type;
+
+        foreach (var method in type.Methods.Where(method => method.Kind == IrMethodKind.Method && method.Visibility == IrVisibility.Private))
+          declaring[method] = type;
+      }
+
+      if (declaring.Count == 0)
+        return used;
+
+      foreach (var function in module.Functions) {
+        var owner = this._owners.GetValueOrDefault(function.Name);
+        void Use(object member) {
+          if (declaring.TryGetValue(member, out var type) && type != owner)
+            used.Add(member);
+        }
+
+        // An accessor is written as its property.
+        void Call(IrMethod method)
+          => Use(method.Kind == IrMethodKind.Method ? method : (object?)this._owners.GetValueOrDefault(method.Function)?.PropertyOf(method) ?? method);
+
+        void Stores(IrBlock block) {
+          foreach (var store in IrBodies.Statements(block).OfType<IrFieldStore>())
+            Use(store.Field);
+        }
+
+        // The nodes of a body hold those of its lambdas and block values, the statements of a block do not.
+        Stores(function.Body);
+        foreach (var node in IrTree.Nodes(function.Body))
+          switch (node) {
+            case IrFieldLoad load:
+              Use(load.Field);
+              break;
+            case IrMethodCall call:
+              Call(call.Method);
+              break;
+            case IrBoundMethod bound:
+              Call(bound.Method);
+              break;
+            case IrLambda lambda:
+              Stores(lambda.Body);
+              break;
+            case IrBlockValue value:
+              Stores(value.Body);
+              break;
+          }
+      }
+
+      return used;
+    }
+
+    /// <summary>
+    /// The name of a private member that code outside its class uses: <c>_name</c>, and <c>_name$Class</c>
+    /// where a base class or a derived class has a member of that name, as both are properties of one
+    /// object, or the class itself one that is not private and keeps its name.
+    /// </summary>
+    private static string Opened(IrClassType type, string name, List<IrClassType> classes) {
+      var opened = Underscored(name);
+      return Relatives(type, classes).Any(other => Writes(other, opened, other != type)) ? $"{opened}${type.Name}" : opened;
+    }
+
+    /// <summary>
+    /// Whether a base class or a derived class of <paramref name="type"/> writes a member with the name <c>_name</c>
+    /// of a private member of <paramref name="type"/>, which is then the same property of an object of both (#4741).
+    /// </summary>
+    private static bool HasNamesake(IrClassType type, string name, List<IrClassType> classes)
+      => Relatives(type, classes).Any(other => other != type && Writes(other, Underscored(name), true));
+
+    /// <summary>A name with one underscore in front, whatever number of them the source writes.</summary>
+    private static string Underscored(string name) => "_" + (name.TrimStart('_') is { Length: > 0 } bare ? bare : name);
+
+    /// <summary>The class itself, its base classes and the classes derived from it.</summary>
+    private static IEnumerable<IrClassType> Relatives(IrClassType type, List<IrClassType> classes)
+      => classes.Where(other => other.Lineage.Contains(type) || type.Lineage.Contains(other));
+
+    /// <summary>Whether a class has a member whose property is <paramref name="written"/>; its private members count where <paramref name="privates"/> says so.</summary>
+    private static bool Writes(IrClassType type, string written, bool privates) {
+      bool Is(string name, IrVisibility visibility)
+        => (privates || visibility != IrVisibility.Private) && (visibility is IrVisibility.Private or IrVisibility.Protected ? Underscored(name) : name) == written;
+      return type.Fields.Any(field => Is(type.PropertyOf(field)?.Name ?? field.Name, field.Visibility))
+        || type.Properties.Any(property => Is(property.Name, property.Visibility))
+        || type.Methods.Any(method => method.Kind == IrMethodKind.Method && Is(method.Name, method.Visibility));
     }
 
     /// <summary>
@@ -120,6 +232,13 @@ public static partial class JavaScriptEmitter {
       body.Add(Call(specialisations[^1]));
       return new JsBlock(body);
     }
+
+    /// <summary>
+    /// The method that takes a Number for the setter of a property of a BigInt, <c>set_k_number</c> (#4775): the only specialisation
+    /// of its name, as the setter is the other one. <see langword="null"/> where the class has none.
+    /// </summary>
+    private static IrMethod? NumberSetter(IrClassType type, IrProperty property)
+      => property.Setter is null ? null : type.Methods.SingleOrDefault(method => method.IsSpecialisation && method.Name == $"set_{property.Name}_number");
 
     /// <summary>What <c>typeof</c> gives of every value of a type, or <see langword="null"/> where values of the type differ in it.</summary>
     private static string? TypeOf(IrType type)
@@ -222,7 +341,9 @@ public static partial class JavaScriptEmitter {
             after.Add(new JsExpressionStatement(new JsAssignment(new JsMember(Prototype(), initializer), "=", new JsFunctionExpression(null, written, block))));
         }
 
-      foreach (var method in type.Methods.Where(method => method.Kind == IrMethodKind.Method && method.Dispatch != IrDispatch.Abstract)) {
+      // A setter tells a Number from a BigInt itself (#4775): what the method beside the property does for a Number stands in front of its body.
+      var numbers = type.Properties.Where(property => NumberSetter(type, property) is not null).ToDictionary(property => property, property => NumberSetter(type, property)!);
+      foreach (var method in type.Methods.Where(method => method.Kind == IrMethodKind.Method && method.Dispatch != IrDispatch.Abstract && !numbers.ContainsValue(method))) {
         var (written, block) = this.Member(functions[method.Function], type);
         var member = this.MemberName(method, type);
         if (classes)
@@ -242,6 +363,11 @@ public static partial class JavaScriptEmitter {
         var member = this._memberNames[property];
         var getter = property.Getter is { } read ? this.Member(functions[read.Function], type) : default;
         var setter = property.Setter is { } write ? this.Member(functions[write.Function], type) : default;
+        if (numbers.TryGetValue(property, out var number)) {
+          var (taken, converting) = this.Member(functions[number.Function], type);
+          setter.Body = new JsBlock([new JsIf(new JsBinary(new JsUnary("typeof", Id(taken[0])), "===", new JsString("number")), new JsBlock([.. converting.Statements, new JsReturn(null)]), null), .. setter.Body.Statements]);
+        }
+
         if (accessors) {
           if (property.Getter is not null)
             members.Add(new JsClassMember(JsClassMemberKind.Getter, member, false, [], getter.Body, null));

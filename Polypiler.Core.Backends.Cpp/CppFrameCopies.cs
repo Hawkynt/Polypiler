@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Polypiler.Core.IR;
@@ -19,15 +20,15 @@ internal sealed class CppFrameCopies : CppCopies {
   private Dictionary<string, IrFunction> _written = [];
   private CppForms _forms = null!;
 
-  private CppFrameCopies(IrModule module, IReadOnlySet<string> steps)
+  private CppFrameCopies(IrModule module, IReadOnlySet<string> steps, IReadOnlySet<string> inner)
     : base(module, "Frames", Limit, function => !function.IsAsync && !IrSequences.IsIterator(function)
-      && (CppFrameArrays.IsArray(function.ReturnType) || function.Parameters.Any(parameter => !parameter.IsReference && CppFrameArrays.IsArray(parameter.Type)))) => this._steps = steps;
+      && (CppFrameArrays.IsArray(function.ReturnType) || function.Parameters.Any(parameter => !parameter.IsReference && CppFrameArrays.IsArray(parameter.Type))), inner) => this._steps = steps;
 
   /// <summary>The module with its copies; itself where none has an array in a frame.</summary>
   /// <param name="module">The legalized module.</param>
   /// <param name="steps">The constructors of the classes made in two steps.</param>
   public static IrModule Run(IrModule module, IReadOnlySet<string> steps) {
-    var copies = new CppFrameCopies(module, steps);
+    var copies = new CppFrameCopies(module, steps, Inner(module, steps));
     if (copies.Names.Count == 0)
       return module;
 
@@ -35,17 +36,41 @@ internal sealed class CppFrameCopies : CppCopies {
     return copies.Names.Count == 0 ? module : copied;
   }
 
+  /// <summary>
+  /// The copies O0030 made of functions others can call (<c>$words</c>, <c>$whole</c>) that have an array on the heap: one
+  /// call that gives them such an array, or returns theirs to others (#4331), keeps it there for all of them.
+  /// </summary>
+  private static HashSet<string> Inner(IrModule module, IReadOnlySet<string> steps) {
+    var copies = module.Functions.Where(function => IsNumberCopy(function.Name) && (CppFrameArrays.IsArray(function.ReturnType) || function.Parameters.Any(parameter => !parameter.IsReference && CppFrameArrays.IsArray(parameter.Type)))).Select(function => function.Name).ToHashSet();
+    if (copies.Count == 0)
+      return copies;
+
+    var (written, forms) = Forms(module, steps);
+    copies.RemoveWhere(name => written.Functions.Single(function => function.Name == name) is var function
+      && (!CppFrameArrays.IsArray(function.ReturnType) || forms.ResultOf(function) is { Length: not null })
+      && function.Parameters.Where(parameter => !parameter.IsReference && CppFrameArrays.IsArray(parameter.Type)).All(parameter => forms.Of(name, parameter) is { Length: not null }));
+    return copies;
+  }
+
+  private static bool IsNumberCopy(string name) => name.Contains("$words", StringComparison.Ordinal) || name.Contains("$whole", StringComparison.Ordinal);
+
+  /// <summary>The module as the writer has it, which holds operands and views of its own first, and the forms of its places.</summary>
+  private static (IrModule Written, CppForms Forms) Forms(IrModule module, IReadOnlySet<string> steps) {
+    var written = CppViewOwners.Hold(CppOperandOrder.Keep(CppReadViews.Narrow(module), steps, CppReadPlaces.None.Parameters, out _), (_, _) => { });
+    var tables = new CppTables(written);
+    var forms = CppForms.Of(written, tables);
+    _ = new CppFrameArrays(written, tables, forms);
+    return (written, forms);
+  }
+
   protected override bool TellsCallsApart => true;
 
-  /// <summary>Finds the arrays as the writer does, which holds operands and views of its own first.</summary>
+  /// <summary>Finds the arrays as the writer does.</summary>
   protected override IrModule Look(IrModule module) {
     if (this.Names.Count == 0)
       return module;
 
-    var written = CppViewOwners.Hold(CppOperandOrder.Keep(CppReadViews.Narrow(module), this._steps, out _), (_, _) => { });
-    var tables = new CppTables(written);
-    this._forms = CppForms.Of(written, tables);
-    _ = new CppFrameArrays(written, tables, this._forms);
+    (var written, this._forms) = Forms(module, this._steps);
     this._written = written.Functions.ToDictionary(function => function.Name);
     return module;
   }

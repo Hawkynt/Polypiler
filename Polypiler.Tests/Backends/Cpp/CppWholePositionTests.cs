@@ -161,7 +161,7 @@ public sealed class CppWholePositionTests {
       Assert.That(Of(int.MaxValue - 4.0, Next()), Is.EqualTo("i64 Greater"), "past the largest");
       Assert.That(Of(0, Mod(Next(), F64(4))), Is.EqualTo("i32 Greater Remainder"));
       Assert.That(Of(0, Bin(IrBinaryOp.Multiply, Next(), F64(0.5))), Does.StartWith("f64 LogicalAnd Greater"), "a fraction");
-      Assert.That(Of(0, Bin(IrBinaryOp.Multiply, Next(), F64(-1))), Does.StartWith("f64 LogicalAnd Greater"), "-0");
+      Assert.That(Of(0, Bin(IrBinaryOp.Multiply, Next(), F64(-1))), Is.EqualTo("i32 LogicalAnd Greater Multiply GreaterOrEqual"), "no index tells -0 from 0");
       // The length is asked first: a count of its own is no less than what it was.
       Assert.That(Of(0, Next(), Bin(IrBinaryOp.And, Index(R(_i)), I(3))), Does.StartWith("f64").Or.StartWith("i32"), "a length that reads the position");
     });
@@ -227,7 +227,7 @@ public sealed class CppWholePositionTests {
     Assert.That(Of(new IrGlobal("TRUNC", IrType.F64, new IrIntrinsic(IrIntrinsicOp.Truncate, IrType.F64, [root]))), Is.EqualTo("f64"), "nor what is cut off");
     Assert.That(Of(new IrGlobal("LEAST", IrType.F64, Bin(IrBinaryOp.Add, F64(1), root))), Is.EqualTo("f64"), "nor a sum of it");
     Assert.That(Of(new IrGlobal("HALF", IrType.F64, F64(0.5))), Is.EqualTo("f64"), "a fraction");
-    Assert.That(Of(new IrGlobal("ZERO", IrType.F64, F64(-0.0))), Is.EqualTo("f64"), "-0");
+    Assert.That(Of(new IrGlobal("ZERO", IrType.F64, F64(-0.0))), Is.EqualTo("i32"), "-0, which nothing tells from 0");
   });
 
   /// <summary>A static field a caller of the package may write is no number; one of the class alone is.</summary>
@@ -290,13 +290,14 @@ public sealed class CppWholePositionTests {
   public void TheDivisor_IsAWholeNumberAboveZero(double divisor, bool integer)
     => Assert.That(TypeOf(Remainders(F64(0), Add(R(_i), F64(3)), Mod(R(_i), F64(divisor)))), Is.EqualTo(integer ? "i32" : "f64"));
 
-  /// <summary>A remainder has the sign of its dividend: one that may be negative may be <c>-0</c>, which a variable must keep and a conversion does not see.</summary>
+  /// <summary>A remainder has the sign of its dividend: one that may be negative may be <c>-0</c>, which a variable keeps where something sees it, and no conversion does.</summary>
   [Test]
   public void TheDividend_MayBeNegativeWhereNothingSeesTheZero() => Assert.Multiple(() => {
     var remainder = Mod(R(_i), F64(4));
     Assert.That(TypeOf(Remainders(F64(-9), Add(R(_i), F64(3)), remainder)), Is.EqualTo("i32"), "converted");
-    IrModule Kept(double first) => Module(new IrDeclare(_i, F64(first)), Times(I(9), new IrDeclare(_j, remainder), Sum(Add(R(_j), R(_i))), Step(_i, 1)));
-    Assert.That(TypeOf(Kept(-9), "j"), Is.EqualTo("f64"), "a variable");
+    IrModule Kept(double first, IrExpr? sees = null) => Module(new IrDeclare(_i, F64(first)), Times(I(9), new IrDeclare(_j, remainder), Sum(Add(R(_j), R(_i))), Sum(new IrConditional(Less(sees ?? F64(1), F64(0)), F64(1), F64(2))), Step(_i, 1)));
+    Assert.That(TypeOf(Kept(-9), "j"), Is.EqualTo("i32"), "a variable nothing sees the zero of (#4331)");
+    Assert.That(TypeOf(Kept(-9, Bin(IrBinaryOp.Divide, F64(1), R(_j))), "j"), Is.EqualTo("f64"), "1 / -0 is below 0");
     Assert.That(TypeOf(Kept(0), "j"), Is.EqualTo("i32"));
     var between = Module(new IrDeclare(_i, F64(1)), new IrDeclare(_j, Float(new IrConvert(IrType.U8, R(_n)))), Times(I(3), Sum(Mod(F64(100), Add(R(_i), R(_j)))), Step(_i, 1)));
     Assert.That(TypeOf(between), Is.EqualTo("i32"), "a divisor known by its interval");

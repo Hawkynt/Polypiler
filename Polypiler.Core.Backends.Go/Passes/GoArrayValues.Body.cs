@@ -184,8 +184,16 @@ public static partial class GoArrayValues {
         this.Index(place, index);
       } else if (target is GoIdent { Name: var whole })
         this.Keep(whole);
-      else
+      else {
+        this.Assigned(target);
         this.Read(target);
+      }
+    }
+
+    /// <summary>Notes the function whose result has an element that is assigned or named by its address.</summary>
+    private void Assigned(GoExpr element) {
+      if (element is GoIndex { Target: var target } && this.Called(target) is { } called)
+        called.IsAssigned = true;
     }
 
     private void Keep(string name) {
@@ -281,6 +289,10 @@ public static partial class GoArrayValues {
           break;
         case GoUnary { Op: "&", Operand: GoIndex { Target: GoIdent { Name: var target } } }:
           this.Keep(target);
+          break;
+        case GoUnary { Op: "&", Operand: GoIndex element }:
+          this.Assigned(element);
+          this.Read(element);
           break;
         case GoBinary { Op: "<<" or ">>" } shift:
           this.Read(shift.Left);

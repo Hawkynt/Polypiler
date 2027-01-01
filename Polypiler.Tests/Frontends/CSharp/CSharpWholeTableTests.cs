@@ -168,12 +168,6 @@ public sealed class CSharpWholeTableTests {
   }
 
   /// <summary>Test design 7: what stays refused, by name.</summary>
-  [TestCase("public static readonly int[] T = [1]; private static int G(int[] v) => v[0]; public static int F() => G(T);", "the static readonly array 'T' used as a value")]
-  [TestCase("public static readonly int[] T = [1]; public static int F() { Span<int> t = T; return t[0]; }", "the static readonly array 'T' used as a value")]
-  [TestCase("public static readonly int[] T = [1]; public static int F() => T.AsSpan()[0];", "a write to the static readonly array 'T'")]
-  [TestCase("public static readonly int[] T = [1]; public static int F() => T.Count(x => x > 0);", "the static readonly array 'T' used as a value")]
-  [TestCase("public static readonly byte[] T = [1, 2]; public static void F(byte[] a) { a.CopyTo(T.AsSpan()); }", "a write to the static readonly array 'T'")]
-  [TestCase("public static readonly byte[] T = [1, 2]; public static void F(short x) { BinaryPrimitives.WriteInt16LittleEndian(T, x); }", "BinaryPrimitives.WriteInt16LittleEndian on the static readonly array 'T'")]
   [TestCase("private static readonly int[][] Rows = [T]; private static readonly int[] T = [1]; public static int F() => 1;", "an initializer that reads the field T, which is not initialised before it")]
   public void WhatIsLeftOut_IsRefusedByName(string members, string what) {
     var result = CSharpFrontend.Import("Snippet.cs", Source(members));

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/Hawkynt/Polypiler/spec/schemas/gate-record.schema.json",
   "title": "Gate record",
-  "description": "artifacts/gates/<from>--<to>--<source-profile>--<target-profile>.json: how far each fixture of a language pair got, with the files that show it (PRD §23.6). The state names and evidence kinds are checked by GateStore, which names an unknown one.",
+  "description": "artifacts/gates/<from>--<to>--<source-profile>--<target-profile>.json: how far each fixture of a language pair got, with the files that show it (PRD §23.6). The state names and evidence kinds are checked by GateStore, which names an unknown one. A record with 'refused' is the run of a corpus (#4575): its pair is at the highest state an entry reached, and the refused entries are counted beside it.",
   "type": "object",
   "required": ["schemaVersion", "pair", "commit", "fixtures"],
   "additionalProperties": false,
@@ -43,6 +43,19 @@
               }
             }
           }
+        }
+      }
+    },
+    "refused": {
+      "type": "array",
+      "description": "The entries of a corpus run without any evidence, because polypiler refused to translate them; present, though maybe empty, in every record of a corpus run.",
+      "items": {
+        "type": "object",
+        "required": ["fixture", "reason"],
+        "additionalProperties": false,
+        "properties": {
+          "fixture": { "type": "string", "minLength": 1 },
+          "reason": { "type": "string", "minLength": 1 }
         }
       }
     }

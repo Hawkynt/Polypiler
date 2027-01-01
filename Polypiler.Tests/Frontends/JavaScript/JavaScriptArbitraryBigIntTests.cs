@@ -109,7 +109,7 @@ public sealed class JavaScriptArbitraryBigIntTests {
   /// Error paths: a BigInt mixed with a Number, a view of an array of BigInts and fill of a part of an array of BigInts stay
   /// refused; an absent BigInt in arithmetic traps where node throws (#2850, JavaScriptOptionalBigIntTests).
   /// </summary>
-  [TestCase("let t = 1; export function f() { const x = 1n + t; return 0; }", "'+ on bigint and number' is not supported yet")]
+  [TestCase("export function f(t) { const x = 1n + t; return 0; }", "'+ on bigint and number' is not supported yet")]
   [TestCase("/** @type {bigint[]} */ const H = [1n]; export function f() { return H.subarray(0).length; }", "'subarray on a plain Array' is not supported yet")]
   [TestCase("export function f(n) { const c = [1n, 2n, BigInt(n)]; c.fill(3n, 1); return Number(c[1] + c[0]); }", "'fill on bigint[]' is not supported yet")]
   public void ABigIntOutsideTheSubset_IsRefused(string source, string message)

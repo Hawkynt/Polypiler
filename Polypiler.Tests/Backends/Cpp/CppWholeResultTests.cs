@@ -129,7 +129,7 @@ public sealed class CppWholeResultTests {
     var both = Module(Add(Index(Call("g", Float(Few(R(_n))))), Word(Call("g", R(_y)))), Mod8());
     Assert.That(Shapes(both), Is.EqualTo("g(f64) f64; g$whole(i32) i32"));
     Assert.That(Calls(Lowered(both)), Is.EqualTo("g$whole, g"));
-    Assert.That(Shapes(Module(Index(Call("g", Float(R(_n)))), Mod8())), Is.EqualTo("g(f64) f64"), "-8 % 8 is -0");
+    Assert.That(Shapes(Module(Index(Call("g", Float(R(_n)))), Mod8())), Is.EqualTo("g(i32) i32"), "-8 % 8 is -0, which the conversion does not tell from 0");
     Assert.That(Shapes(Module(Word(Call("g", R(_y))), Mod8())), Is.EqualTo("g(f64) f64"), "no call passes a whole number");
   });
 
@@ -169,7 +169,7 @@ public sealed class CppWholeResultTests {
   [TestCase(9007199254740990.0, "i64")]
   [TestCase(9007199254740992.0, "f64")]
   [TestCase(0.5, "f64")]
-  [TestCase(-0.0, "f64")]
+  [TestCase(-0.0, "i32")]
   [TestCase(double.NaN, "f64")]
   [TestCase(double.PositiveInfinity, "f64")]
   public void TheLargestResult_GivesTheType(double value, string type)

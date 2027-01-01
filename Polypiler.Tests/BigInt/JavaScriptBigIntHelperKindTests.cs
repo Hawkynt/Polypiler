@@ -115,12 +115,12 @@ public sealed class JavaScriptBigIntHelperKindTests {
     Assert.That(IrInterpreter.Call(result.Module!, "f", [])!.ToString(), Is.EqualTo(expected));
   }
 
-  /// <summary>Error path: one call that passes a Number and a BigInt together, which throws a TypeError in JavaScript, stays refused.</summary>
+  /// <summary>Error path: one call that passes a Number and a BigInt together throws the TypeError it throws in JavaScript (#4387).</summary>
   [Test]
-  public void ANumberBesideABigInt_IsRefused() {
+  public void ANumberBesideABigInt_Throws() {
     var result = JavaScriptFrontend.Import("mixed.mjs", "/**\n * @param {BigInt} a\n * @param {BigInt} b\n * @returns {BigInt}\n */\nfunction XorN(a, b) { return a ^ b; }\nexport function mixed() { return XorN(1, 2n); }", ["mixed"]);
-    Assert.That(result.Module, Is.Null);
-    Assert.That(string.Join("\n", result.Diagnostics), Does.Contain("^ on number and bigint"));
+    Assert.That(result.Diagnostics, Is.Empty);
+    Assert.That(() => IrInterpreter.Call(result.Module!, "mixed", []), Throws.Exception.With.Message.Contains("Cannot mix BigInt and other types"));
   }
 
 }

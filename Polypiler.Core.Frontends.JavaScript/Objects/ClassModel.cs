@@ -158,6 +158,12 @@ internal sealed class ClassModel(string name, Node declaration, IrClassType? lib
   /// </summary>
   public Candidate? Initial => this.Lineage.Select(type => type.Constructor).FirstOrDefault(constructor => constructor is not null);
 
+  /// <summary>The methods in the IR that take a Number for a setter of a BigInt (#4775), by the setter, once the types are known.</summary>
+  public Dictionary<Candidate, IrMethod> NumberSetters { get; } = [];
+
+  /// <summary>The name of the method that takes a Number for the setter of a key (#4775).</summary>
+  public static string NumberSetterName(string key) => $"set_{IrName(key)}_number";
+
   /// <summary>The constructor in the IR, once the types are known.</summary>
   public IrConstructor? Creator { get; set; }
 
@@ -208,6 +214,9 @@ internal sealed class ClassModel(string name, Node declaration, IrClassType? lib
   /// class lacks are then added to (#1388): a genuine <c>C</c> with those properties as fields of its own.
   /// </summary>
   public bool IsExtension { get; init; }
+
+  /// <summary>Whether the frontend made the declaration, as for the rows of a table of tuples (#2843): the source has no such class, so none is in its temporal dead zone.</summary>
+  public bool IsMade { get; init; }
 
   /// <summary>Whether the file declares no such class: it is synthesized for a record or an extension.</summary>
   public bool IsSynthesized => this.RecordKeys is not null || this.IsExtension;

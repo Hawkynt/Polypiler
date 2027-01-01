@@ -271,7 +271,7 @@ internal sealed class PbLexer {
 
         // PRINT#1 is PRINT #1: after the statements of the files a '#' is the file number's, not a suffix.
         var suffix = at < line.Length && line[at] == '#' && _fileStatements.Contains(word) ? "" : Suffix(line, ref at);
-        tokens.Add(Make(PbTokenKind.Name, word, start) with { Suffix = suffix });
+        tokens.Add(Make(PbTokenKind.Name, word, start) with { Suffix = suffix, GluedCoalesce = suffix is "??" or "???" && GluedValue(line, at) });
         continue;
       }
 
@@ -325,6 +325,20 @@ internal sealed class PbLexer {
         }
       }
 
+      // pb36's ?? (#4208) where it is no suffix; after a bracket or a string it needs a blank, as pbc's lexer has it
+      if (two == "??") {
+        tokens.Add(Make(PbTokenKind.Symbol, "??", at) with { GluedCoalesce = at > 0 && line[at - 1] is ')' or ']' or '}' or '"' });
+        at += 2;
+        continue;
+      }
+
+      // pb36's nullable mark apart from its type, LONG ?, and x?.m of an element or parentheses
+      if (c == '?' && line[..at].TrimEnd() is [.., var before] && (IsPart(before) || before == ')')) {
+        tokens.Add(Make(PbTokenKind.Symbol, "?", at));
+        ++at;
+        continue;
+      }
+
       if ("()=<>+-*/\\^&,.:;#[]@{}".Contains(c, StringComparison.Ordinal)) {
         tokens.Add(Make(PbTokenKind.Symbol, c.ToString(), at));
         statementStart = c == ':';
@@ -340,6 +354,13 @@ internal sealed class PbLexer {
 
   /// <summary>pb36's operators of more than one character the lexer reads as one symbol, longest first, with the removed <c>&lt;&lt;&lt;</c> and <c>|</c> that the parser names the replacement of.</summary>
   private static readonly string[] _operators = ["<>>=", "<<>=", ">>>=", "<<<=", "<<=", ">>=", ">>>", "<<>", "<>>", "<<<", "<<", ">>", "+=", "-=", "*=", "/=", "\\=", "^=", "&=", "|=", "|"];
+
+  /// <summary>Whether a value - a digit, a string, a <c>$</c> - follows a suffix after blanks, as PB-Compiler's lexer tests it.</summary>
+  private static bool GluedValue(string line, int at) {
+    while (at < line.Length && line[at] is ' ' or '\t')
+      ++at;
+    return at < line.Length && (char.IsAsciiDigit(line[at]) || line[at] is '"' or '$');
+  }
 
   private static bool IsPart(char c) => char.IsAsciiLetterOrDigit(c) || c == '_';
 

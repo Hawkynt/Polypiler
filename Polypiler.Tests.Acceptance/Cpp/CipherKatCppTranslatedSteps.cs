@@ -13,7 +13,7 @@ using Reqnroll;
 namespace Polypiler.Tests.Acceptance.Cpp;
 
 /// <summary>
-/// The steps of <c>tests/features/infra/infra-cipher-kat-cpp-translated.feature</c> (#3375, #3385): polypiler, the
+/// The steps of <c>tests/features/infra/infra-cipher-kat-cpp-translated.feature</c> (#3375, #3385, #4433): polypiler, the
 /// harness and the pinned g++ on <c>tests/fixtures/infra/cipher-cpp</c>, whose answers node gave.
 /// </summary>
 [Binding, Scope(Feature = "cipher kat runs a translation to C++ by polypiler")]

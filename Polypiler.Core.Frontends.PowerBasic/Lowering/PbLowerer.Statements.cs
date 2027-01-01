@@ -205,6 +205,8 @@ internal sealed partial class PbLowerer {
         break;
       case PbIncrement increment: {
         var place = this.Target(increment.Target);
+        if (place.Fields is not null)
+          throw this.Unresolved(at, $"type mismatch: {(increment.Decrement ? "DECR" : "INCR")} of a {place.Type}");
         var amount = increment.Amount is { } written ? this.Expression(written) : new PbValue(new IrConst(IrType.I16, 1), PbType.Integer);
         var value = this.Operate(increment.Decrement ? "-" : "+", this.Read(place), amount, at);
         this.Store(place, value, at, into);
@@ -303,29 +305,28 @@ internal sealed partial class PbLowerer {
     into.Add(place.Store(converted));
   }
 
-  /// <summary>The name an expression is, in parentheses or not.</summary>
-  private static string? Bare(PbExpr expression) => expression switch {
-    PbParenthesized parenthesized => Bare(parenthesized.Inner),
-    PbName name => name.Name,
-    _ => null
-  };
-
   private void Assign(PbAssign assign, List<IrStmt> into) {
     // pb36 reads a bare FUNCTION after += and -= only on an EVENT, as arithmetic on a silent call is no
     // more than a slip (#4233, docs/PB36-LANGUAGE.md "Compound assignment").
-    if (assign is { Compound: "+=" or "-=", Value: PbBinary { Right: var addend } } && Bare(addend) is { } called && this.ProcedureOf(called) is { IsFunction: true } && this._scope.Signature?.Name.Equals(called, StringComparison.OrdinalIgnoreCase) != true) {
+    if (assign is { Compound: "+=" or "-=", Value: PbBinary { Right: var addend } } && Bare(addend) is PbName { Name: var called } && this.ProcedureOf(called) is { IsFunction: true } && this._scope.Signature?.Name.Equals(called, StringComparison.OrdinalIgnoreCase) != true) {
       var target = assign.Target is PbName name ? name.Name + name.Suffix : "the target";
       throw this.Unresolved(assign.At, $"'{assign.Compound}' takes a bare procedure name only on an EVENT, and '{target}' is not one: write {called}() to use its result, or CODEPTR32({called}) for its address");
     }
 
     var place = this.Target(assign.Target);
+    if (IsNullable(place)) {
+      this.AssignNullable(place, assign, into);
+      return;
+    }
+
     if (place.Fields is not null) {
-      // A record is assigned field by field.
-      var source = this.PlaceOf(assign.Value);
-      if (source?.Type.Record != place.Type.Record)
+      // A record is assigned field by field, a pb36 nullable's value once it is known to hold one.
+      var source = this.WholeRecord(assign.Value);
+      if (source?.Place.Type.Record != place.Type.Record)
         throw this.Unresolved(assign.At, $"type mismatch: a {place.Type} is assigned something else");
       into.AddRange(this.TakePending());
-      into.AddRange(Leaves(place).Zip(Leaves(source!), (target, value) => target.Store(value.Load())));
+      into.AddRange(source!.Value.Check);
+      CopyRecord(source.Value.Place, place, into);
       return;
     }
 
@@ -523,17 +524,11 @@ internal sealed partial class PbLowerer {
         return;
       }
 
-      var condition = this.LoopCondition(loop);
-      var pending = this.TakePending();
-      var body = this.Block(loop.Body);
-      if (!loop.PreTest) {
-        into.Add(new IrDoWhile(new IrBlock([.. body, .. pending]), condition));
-      } else if (pending.Count == 0) {
-        into.Add(new IrWhile(condition, new IrBlock(body)));
-      } else {
-        // A condition that needs statements is tested inside the loop, after them.
-        into.Add(new IrWhile(Truth(true), new IrBlock([.. pending, new IrIf(Not(condition), new IrBlock([new IrBreak()]), null), .. body])));
-      }
+      // The statements a condition needs run each time it is tested.
+      var tested = this.LoopCondition(loop);
+      var condition = After(this.TakePending(), tested);
+      var body = new IrBlock(this.Block(loop.Body));
+      into.Add(loop.PreTest ? new IrWhile(condition, body) : new IrDoWhile(body, condition));
     } finally {
       this._loops.RemoveAt(this._loops.Count - 1);
     }
