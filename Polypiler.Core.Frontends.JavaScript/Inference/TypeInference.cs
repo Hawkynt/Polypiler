@@ -44,10 +44,10 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   /// module, which a function may meet before the module's initializer gives the array its type. Each waits until the bound has one,
   /// or until nothing else changes, then steps as any counter does.
   /// </summary>
-  private readonly HashSet<UpdateExpression> _waitingSteps = new(ReferenceEqualityComparer.Instance);
+  private readonly HashSet<Expression> _waitingSteps = new(ReferenceEqualityComparer.Instance);
 
   /// <summary>The steps that waited and no longer wait, because nothing else gave their bound a type (#3844).</summary>
-  private readonly HashSet<UpdateExpression> _releasedSteps = new(ReferenceEqualityComparer.Instance);
+  private readonly HashSet<Expression> _releasedSteps = new(ReferenceEqualityComparer.Instance);
 
   /// <summary>Whether a stated type is a 64-bit integer, which the values decide to be a Number or a <c>BigInt</c> (#1401).</summary>
   private static bool IsStatedLong(JsType stated) => stated is { Kind: JsKind.BigInt, IsStated: true };
@@ -548,6 +548,12 @@ internal sealed partial class TypeInference(string path, string source, List<Can
         return this.ElementGrow(model, flow);
       case FlowKind.Entry:
         return this.Entry(flow);
+      // The counter of a for loop stepped by += or -= of a literal stays a 32-bit integer as one stepped by ++ does (#3196).
+      // It waits for a bound without a type as well (#3844).
+      case FlowKind.Compound when this.Waits(model, (AssignmentExpression)flow.Node):
+        return false;
+      case FlowKind.Compound when this.Counts(model, (AssignmentExpression)flow.Node):
+        return this.Reach(flow.Target!, JsType.I32, flow.Node);
       case FlowKind.Compound:
         return this.Reach(flow.Target!, this.Combined((AssignmentExpression)flow.Node), flow.Node);
       // ++ of a local JSDoc states an integer is the exact integer one past it, which the local takes checked, as it takes x += 1 (#2394).
@@ -637,9 +643,23 @@ internal sealed partial class TypeInference(string path, string source, List<Can
           | (called is { Declared: null } && !flow.Missing && !this.IsCopiedPerArray(this.ModelOf(reached), called) && !(this.Of(flow.Node).IsView && !called.Type.IsView)
             && this.Alias(model, flow.Node, called.Type))
           | (called is { Declared: not null } absent && flow.Missing && this.LeftOut(this.ModelOf(flow.Callee!), absent))
-          | (called is { Declared: null } && !flow.Missing && this.Overrun(model, flow.Node, this.ModelOf(flow.Callee!), called));
+          | (called is { Declared: null } && !flow.Missing && this.Overrun(model, flow.Node, this.ModelOf(flow.Callee!), called))
+          | (called is { Type: { IsView: true, IsMemory: true } } && !flow.Missing && this.Kept(model, flow.Node));
     }
   }
+
+  /// <summary>Whether a function stores a parameter, or a part of it, into a field of an object.</summary>
+  private static bool KeptInField(FunctionModel model, Variable parameter)
+    => model.Flows.Exists(flow => flow is { Kind: FlowKind.FieldStore, Node: AssignmentExpression { Right: var stored } } && Origin(stored) is Identifier read
+      && model.Bindings.GetValueOrDefault(read) == parameter);
+
+  /// <summary>
+  /// A view a variable holds and passes to a parameter a field keeps is that memory where it is made as well (#2851): the span it
+  /// would be could be of the stack, and a memory made again of a span could not say what it views.
+  /// </summary>
+  private bool Kept(FunctionModel model, Node argument)
+    => argument is Expression given && Origin(given) is Identifier read && model.Bindings.GetValueOrDefault(read) is Variable { Type: { IsView: true, IsMemory: false } } source
+      && this.Reach(source, source.Type.Stored(), argument);
 
   /// <summary>
   /// Lets an argument a call passes reach a parameter JSDoc states, a contract or a hint: the shape of a stated type, an integer
@@ -901,7 +921,9 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       return false;
 
     // A function called from outside keeps the array it states: the calls that pass a view call a copy of it for views (#2839).
-    if (shaped.IsView && this._binders.Keys.FirstOrDefault(model => model.Parameters.Contains(parameter)) is { IsPublic: true })
+    // A constructor has no copy: one that keeps the parameter in a field keeps the memory of what it is given, a typed array the
+    // memory of all of it (#2851).
+    if (shaped.IsView && this._binders.Keys.FirstOrDefault(model => model.Parameters.Contains(parameter)) is { IsPublic: true } outside && !KeptInField(outside, parameter))
       return false;
 
     // An Array or a list of wider numbers than JSDoc states is that array, which holds what it holds: the stated elements are a hint (ADR 0300, #2428).
@@ -1154,19 +1176,21 @@ internal sealed partial class TypeInference(string path, string source, List<Can
 
   /// <summary>
   /// Whether a step is the update of a loop counter that stays a 32-bit integer (#2398): its start and its
-  /// bound are integers of 32 bits, and a step from a value the test admitted cannot leave them - an
-  /// inclusive bound is no extreme of the range.
+  /// bound are integers of 32 bits, and a step from a value the test admitted cannot leave them - the last
+  /// value the test admits, the bound or one short of it, plus the step is still one (#3196 for <c>+=</c> and <c>-=</c>).
   /// </summary>
-  public bool Counts(FunctionModel model, UpdateExpression step) {
+  public bool Counts(FunctionModel model, Expression step) {
     if (!model.Counters.TryGetValue(step, out var counter) || this.Of(counter.Start) is not { IsInteger: true } start || !start.Within(IrType.I32)
         || this.Of(counter.Bound) is not { IsExactInteger: true } bound || !bound.Within(IrType.I32))
       return false;
 
-    return !counter.Inclusive || (counter.Up ? bound.High < int.MaxValue : bound.Low > int.MinValue);
+    return counter.Up
+      ? (counter.Inclusive ? bound.High : bound.High - 1) + counter.By <= int.MaxValue
+      : (counter.Inclusive ? bound.Low : bound.Low + 1) - counter.By >= int.MinValue;
   }
 
   /// <summary>Whether the step of a loop counter waits for its bound to have a type (#3844); a step that waits is kept for <see cref="Promote"/>.</summary>
-  private bool Waits(FunctionModel model, UpdateExpression step) {
+  private bool Waits(FunctionModel model, Expression step) {
     if (this._releasedSteps.Contains(step) || !model.Counters.TryGetValue(step, out var counter) || this.Of(counter.Bound).Kind != JsKind.Unknown)
       return false;
 
@@ -1180,7 +1204,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   /// </summary>
   private System.Int128? CountedFrom(Node value)
     => value is Identifier name && this._scope is { } model && model.Bindings.GetValueOrDefault(name) is Variable counter
-      && model.Counters.FirstOrDefault(entry => entry.Value.Up && entry.Key.Argument is Identifier stepped && model.Bindings.GetValueOrDefault(stepped) == counter && this.Counts(model, entry.Key)) is { Value: { } loop }
+      && model.Counters.FirstOrDefault(entry => entry.Value.Up && entry.Value.Variable == counter && this.Counts(model, entry.Key)) is { Value: { } loop }
       && this.Of(loop.Start) is { IsInteger: true } start && start.Low >= 0 ? start.Low : null;
 
   /// <summary>What <c>++</c> leaves in a place: the old value plus one, in double arithmetic or as a <c>BigInt</c> without a bound; either in a place of both (#4394).</summary>

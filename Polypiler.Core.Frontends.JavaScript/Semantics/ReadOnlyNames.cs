@@ -12,7 +12,7 @@ namespace Polypiler.Core.Frontends.JavaScript;
 /// <para>A class that declares a static member of the name has a property of its own there, and one the file defines the property of
 /// may have a writable one; those, a name the file declares twice or assigns, and a property the file reads stay as they are.</para>
 /// </summary>
-internal sealed class ReadOnlyNames : AstRewriter {
+internal sealed class ReadOnlyNames : PositionedRewriter {
 
   private readonly string _source;
 

@@ -179,7 +179,7 @@ holds an object.
 | `b.k` of an object of a class `B` lacks `k`, which unrelated classes below declare alike, as deoxys-ii's `algorithm.SupportedKeySizes` of the `AeadAlgorithm` it states (#2437, #3556) | the object evaluated once, then tested against each nearest declaring class in the order the file declares them and read as the one it is (`IrTypeTest`, `IrCast`); an object of none traps on the last cast, where JavaScript reads `undefined`; a store into the Array it reads, `b.k[0] = 2.5` or `b.k.push(x)`, widens or grows the field of every declaring class | supported where every declaring class gives the property one IR type; two types are `PLY1102` "the property k of B, which the classes below declare as T and U", and `typeof b.k`, `Array.isArray(b.k)` and a test of `b.k` for `undefined` or `null`, which the kind of `k` would decide, are `PLY1102` "…, which only some of the classes below declare" |
 | `m(a, b)` of a derived class over `m(a)` of its base: a method declared again with another number of parameters (#2371) | a method of its own that hides the base's, no override; a call of `m` through the base class stays where no object of the hiding class can reach it - the module neither makes (`new W(…)`) nor exports the hiding class or one below it, or the call is `this.m(…)` in a method every hiding class replaces without `super.m` | supported |
 | a call through the base class that objects of the hiding class may run | - | `PLY1102`: "a call of m through B, whose objects may be W, which takes 2 parameters for its 1", at the call |
-| a method whose parameter JSDoc states as a union of supported types, `@param {string\|uint8[]} data`, that a `typeof`, `Array.isArray` or `ArrayBuffer.isView` test of the body separates (#2744) | one method of the name per alternative, each with the `typeof` tests of the parameter decided and the branches they rule out neither typed nor lowered; the one of the alternative its base class's method takes overrides that method and comes first; a call of the file calls the one of the kind it passes. C# writes overloads (a `null` argument cast to the parameter's type), JavaScript, Python and Perl one method of the name that tests the value with `typeof`, `isinstance` or `ref` and calls the one of its kind, Rust one function per alternative, the one the trait or base class declares under the name and every other after what it takes (`feed` and `feed_str`, or `feed_bytes` beside a string `feed`; a type of no word of its own, or two alternatives of one word, spelled out: `size_i32`) | supported |
+| a method whose parameter JSDoc states as a union of supported types, `@param {string\|uint8[]} data`, that a `typeof`, `Array.isArray` or `ArrayBuffer.isView` test of the body separates (#2744) | one method of the name per alternative, each with the `typeof` tests of the parameter decided and the branches they rule out neither typed nor lowered, those of a `?:` and the rest of a block behind an `if` that leaves it among them (#4759); the one of the alternative its base class's method takes overrides that method and comes first; a call of the file calls the one of the kind it passes. C# writes overloads (a `null` argument cast to the parameter's type), JavaScript, Python and Perl one method of the name that tests the value with `typeof`, `isinstance` or `ref` and calls the one of its kind, Rust one function per alternative, the one the trait or base class declares under the name and every other after what it takes (`feed` and `feed_str`, or `feed_bytes` beside a string `feed`; a type of no word of its own, or two alternatives of one word, spelled out: `size_i32`) | supported |
 | a union no test separates, one of a parameter of a function of the module, of a method a derived class overrides, of an override whose base method takes none of the alternatives, or of two alternatives of one type | - | `PLY1101`: "parameter 'd' of 'C.Size' has no supported JSDoc type": no alternative is picked |
 | specialisations a target's test cannot tell apart: a number and a string in Perl, a double before another alternative in Python, a 64-bit integer in JavaScript | - | the target refuses them by name |
 | `get k()` of one type and `set k(v)` of another, as a setter that copies an Array into the typed array its getter returns (#2376) | getter and setter methods; in C# a getter-only property and a method `set_k(v)`, which an assignment of the property calls | supported |
@@ -247,7 +247,7 @@ helper of its own; `PLY1053` is unreachable.
 | --- | --- | --- | --- |
 | class | `function C(…) { … }` with methods on `C.prototype` | `class C { constructor(…) { … } m() { … } }` | same |
 | instance field | `this.f = default;` first in the constructor, then the initializers | same | `f = default;` class field |
-| private member | property `_name` (not enforced; the header says so) | same | `#name`; `_name` where code outside the class uses it (#4718) |
+| private member | property `_name` (not enforced; the header says so); `_name$Class` where a base or derived class has one of that name (#4741) | same | `#name`; `_name` where code outside the class uses it (#4718) |
 | computed property | `Object.defineProperty(C.prototype, "p", { get: …, set: …, configurable: true })` | `get p() {…}` / `set p(v) {…}` | same |
 | auto-property | a field of the property's name | same | same |
 | static method | `C.s = function (…) {…};` | `static s(…) {…}` | same |
@@ -280,6 +280,12 @@ underscore at es5…es2020. The translated program cannot observe the difference
 exported class can, which the header of the file states
 (`// Private members are '_'-prefixed properties at this level.`). A `WeakMap`-based emulation is not
 used: it changes the cost of every field access.
+
+**Decision (private members of one name in a hierarchy, #4741).** The private members of a base class and
+of a derived class are properties of one object below es2022. A private member whose `_name` is written
+by a base class or a derived class too - by a private member of that name, a `protected` one, or a public
+one the source calls `_name` - is therefore `_name$Class`; a member that is not private keeps its name,
+and so does every private member without such a namesake.
 
 **Decision (private members used outside their class, #4718).** JavaScript lets only the class that
 declares `#name` read it, while the IR lets another class of the module use a private member, as an
@@ -354,6 +360,8 @@ interface is one of Go, whose value is the object itself or `nil` (#3628). See
 [Go backend](../architecture/GO-BACKEND.md#lowering).
 
 **C++.** A constructor of the source is a C++ constructor, and `new Tree(…)` is `std::make_shared<Tree>(…)`.
+An object only its function and private functions it is passed to use is a variable, `Tree tree(…)` and `Tree& tree`
+(#4749, [O0340](../optimizations/O0340-stack-promotion.md)).
 A C++ constructor runs before a `std::shared_ptr` owns the object and before the object is one of its
 derived class. Where a constructor hands its object on, itself or through a method it calls, or calls a
 method a derived class overrides, every class of its hierarchy is made in two steps (#3281):

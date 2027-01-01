@@ -100,6 +100,9 @@ public static partial class GoArrayValues {
     /// <summary>Whether something calls or names it that needs a slice.</summary>
     public bool IsNeeded { get; set; }
 
+    /// <summary>Whether an element of its result is assigned, or has its address taken, where it is called: Go does neither with an array that is no variable (#4690).</summary>
+    public bool IsAssigned { get; set; }
+
     /// <summary>The length the elements need that are read of its result where it is called; 0 for none.</summary>
     public int Needed { get; set; }
 
@@ -180,7 +183,7 @@ public static partial class GoArrayValues {
         place.IsValue = !place.IsKept && place.Given.Count > 0 && !(place.IsWalked && place.IsWritten);
 
       foreach (var function in this.Functions)
-        function.IsValue = function is { IsKnown: true, Declaration: { IsHelper: false, TypeParameters.Count: 0, Signature.Results: [{ Names.Count: 0, FieldType: GoArrayType { Length: null } }] }, Returned.Count: > 0 };
+        function.IsValue = function is { IsKnown: true, IsAssigned: false, Declaration: { IsHelper: false, TypeParameters.Count: 0, Signature.Results: [{ Names.Count: 0, FieldType: GoArrayType { Length: null } }] }, Returned.Count: > 0 };
 
       while (this.Measured(variables) || this.Dropped(variables))
         ;

@@ -320,6 +320,8 @@ public static partial class RustEmitter {
     module = Polypiler.Core.Backends.Rust.Emit.FieldListLoops.Run(module);
     // A variable given its own value, through a constant condition too, is no store (#2897).
     module = Polypiler.Core.Backends.Rust.Emit.SelfAssignments.Run(module);
+    // A field's array a method gives back, written by the caller, is written as the field itself (#4119).
+    module = Polypiler.Core.Backends.Rust.Emit.ReturnedFields.Run(module);
     // A loop of known passes that swaps two arrays each pass, two passes a round without the swap (#3904).
     module = Polypiler.Core.Backends.Rust.Emit.PingPongLoops.Run(module);
     // O0030 before the floats are legalized: integral float arithmetic as i64 and i32.

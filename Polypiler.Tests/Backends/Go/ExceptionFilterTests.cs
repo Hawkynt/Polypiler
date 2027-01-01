@@ -54,8 +54,8 @@ public sealed class ExceptionFilterTests {
   [TestCase("public static int F(List<int> a, int[] b, int k) { k = a[k]; try { return b[k]; } catch (Exception e) { e = new Exception(\"x\"); return e is IndexOutOfRangeException ? 1 : 2; } }", TestName = "Go exception filter: a variable that is assigned")]
   [TestCase("public static int F(List<int> a, int[] b, Exception o, int k) { k = a[k]; try { return b[k]; } catch (Exception) { return o is IndexOutOfRangeException ? 1 : 2; } }", TestName = "Go exception filter: another exception")]
   [TestCase("public static int F(List<int> a, int[] b, int k) { try { k = a[k]; } catch (Exception) { try { if (k > 1) throw; return b[k]; } catch (Exception e) when (e is IndexOutOfRangeException) { return 1; } } return k; }", TestName = "Go exception filter: a body that throws again what was caught around it")]
-  public void AnIndexThatMayBeOfBoth_IsRefused(string members)
-    => Assert.That(Problems(Import(members)), Has.Some.Contains("PLY2151").And.Some.Contains("TypeTest of an exception to IndexOutOfRangeException"));
+  public void AnIndexThatMayBeOfBoth_IsTestedForTheList(string members)
+    => Assert.That(Text(members), Does.Contain("*plyAt(a, int(k))").And.Contain("func plyIsIndexOutOfRangeException("));
 
   /// <summary>Two bodies that index differently have a test each, and so a conversion each.</summary>
   [Test]
@@ -67,7 +67,7 @@ public sealed class ExceptionFilterTests {
   /// <summary>The clause itself asks the same question of a body that throws again.</summary>
   [Test]
   public void AClauseAroundAThrowAgain_AsksTheModule()
-    => Assert.That(Problems(Import("public static int F(List<int> a, int[] b, int k) { try { k = a[k]; } catch (Exception) { try { if (k > 1) throw; return b[k]; } catch (IndexOutOfRangeException) { return 1; } } return k; }")), Has.Some.Contains("PLY2160").And.Some.Contains("catch of IndexOutOfRangeException"));
+    => Assert.That(Text("public static int F(List<int> a, int[] b, int k) { try { k = a[k]; } catch (Exception) { try { if (k > 1) throw; return b[k]; } catch (IndexOutOfRangeException) { return 1; } } return k; }"), Does.Contain("*plyAt(a, int(k))"));
 
   [Test]
   public void AThrowAgainInsideTheBody_IsOfTheBody()

@@ -147,6 +147,8 @@ public static class JavaScriptSyntaxReader {
           return new JsClass(type.Id!.Name, [.. type.Body.Body.Select(this.ClassMember)]) { Base = (type.SuperClass as Identifier)?.Name };
         case ExportNamedDeclaration { Declaration: Statement declared }:
           return new JsExport(this.Statement(declared));
+        case ExportNamedDeclaration { Source: null, Specifiers: [{ Local: Identifier local, Exported: Identifier exported }] }:
+          return new JsExportName(local.Name, exported.Name);
         default:
           throw Unknown(statement);
       }

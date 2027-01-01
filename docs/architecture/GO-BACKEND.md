@@ -101,7 +101,7 @@ the functions with one Go name is called so (`get_id`, `getId`), they are `PLY21
 | padding (#3053) | `plyPadStart(s, n, t)`, `plyPadEnd(s, n, t)`, the width in code units |
 | code point, its code units (#3053) | `plyCodePointAt(s, i)`, `plyCodePointUnits(s, i)`; `index out of range` outside |
 | string of an array of code units, its code units (#3053) | `plyTextOfUnits(a)`, `plyTextOfUnitRange(a, i, n)`; `utf16.Encode([]rune(s))` |
-| test of a regular expression (#2994) | `plyPattern.MatchString(s)`, with `var plyPattern = regexp.MustCompile("…")` once per pattern and flags; [below](#regular-expressions) |
+| test of a regular expression (#2994) | `plyPattern.MatchString(s)`, with `var plyPattern = regexp.MustCompile("…")` once per pattern and flags, or `plyPattern.MatchString(plySplitPairs(s))` for one of halves of surrogate pairs (#4689); [below](#regular-expressions) |
 | match of a regular expression with its groups (#4557) | `plyRegexExec(s, pattern, start)`, the start and the length of each as `[]int32`; [below](#regular-expressions) |
 | text of an `f64` by ECMA-262, `parseInt` (#2933) | `plyFormatEcma(x)`, the shortest digits of `strconv.FormatFloat` in ECMA-262's layout; `plyParseIntEcma(s, radix)`, the radix 0 where the source names none |
 | text of an `f64` by ECMA-262 that can only be whole, `"#" + (index + 1)` (#4025) | `strconv.FormatInt(int64(index)+1, 10)`: the text of the integer O0030 computes. `GoWholeTexts` runs O0030 with these texts in it. `-0` is `0` in both; .NET's text, which keeps the sign, is not one of them |
@@ -249,6 +249,8 @@ its alternatives do, or nothing (#3068); a function whose end Go cannot see ends
 rejects as idle is not written either (#3493), nor what stands behind a throw or a jump (#4562): a variable assigned to itself once the value is written, with `_ = x`
 in its place where nothing else uses the local, and a `return` of nothing or of a constant behind a loop without a
 `break` or another terminating statement.
+A function whose result has an element assigned, stepped or named by its address where it is called, `fresh()[0] = 9`,
+gives a slice: Go assigns no element of an array that is no variable (#4690).
 
 A constant is converted as the IR wraps it, `uint32(2147483648)` for the `int32` -2147483648, since Go refuses a
 constant its type does not hold (#4512).
@@ -294,7 +296,7 @@ UTF-8 becomes U+FFFD (#3059). Before `go1.22` a random number is no function of 
 source starts every run of a program with the same seed.
 
 Refused: a reference to an element of a list or to a field of one, which a longer list leaves behind, or to a string Go makes itself for a function that writes `null`; a loop over a map or a set that needs the slots or the count of changes of .NET; a stream of other values than bytes or over a view (#378); the identity of two arrays of a struct without fields, whose elements have no address of their own; two methods of one hierarchy for one method of an interface, the identity of an interface and a class that does not implement it, a test or cast of an interface for an exception of the library,
-a clause or a type test for an index out of range that may be of two classes ([exceptions](#exceptions)), an exception class of the module that hands a kind to `IoError`, a string that may be `null` as an element of a list or of an array whose type cannot follow (#3123), a member of a union or for a function value, the equality of a record in a hierarchy or with a field that is an exception or an interface some record implements, [cursors](../reference/sequences.md#cursors), and `==` of a union with a struct member or an optional slice or function
+an exception class of the module that hands a kind to `IoError`, a string that may be `null` as an element of a list or of an array whose type cannot follow (#3123), a member of a union or for a function value, the equality of a record in a hierarchy or with a field that is an exception or an interface some record implements, [cursors](../reference/sequences.md#cursors), and `==` of a union with a struct member or an optional slice or function
 value (`PLY2150`, `PLY2151`, `PLY2160`, `PLY2170`).
 
 ## Interfaces
@@ -309,6 +311,7 @@ and in every class that implements it, and so do two methods of interfaces that 
 names are given before a class names anything else, methods before accessors: a public `Size` beside an
 explicit `ISized.Size` becomes `Size2`. They share their parameters and result as well: a string that may be
 `null` in one of the classes is a `*string` in all of them.
+A text nobody uses is the pointer, `maybe(n)`, `_ = a.name`, which nothing reads through (#4690).
 
 A class is one of an interface because it declares it. Go's assertion `x.(IFast)` would take any type with the
 methods, so a test lists the classes; `Object().(IFast)` stands only where the class is known to implement it.
@@ -323,8 +326,15 @@ Go's `regexp` matches code points, ECMA-262 code units (#2994). Both find a matc
 no set of characters of the pattern holds a surrogate, `^[0-9A-Fa-f]*$`, and where the whole pattern is one
 set, or a run of one, with every surrogate in it, `[^0-9]`: then a character above U+FFFF is in the set, as
 its halves are. Such a pattern is written with the sets of `RegexOperations`, so that no class, flag or
-anchor of Go decides anything. `PLY2151` refuses any other, `^.{2}$` for one, and a pattern that repeats a
-part more than 1000 times, nested repetitions multiplied: `regexp` would panic while the package is loaded.
+anchor of Go decides anything.
+
+Any other pattern, `^.{2}$` for one, tests `plySplitPairs(s)` (#4689): the text with each character above U+FFFF as the
+two halves of its surrogate pair, a half as the character 0x100000 above it, U+10D800 to U+10DFFF. Nothing else of that
+text is there, and the sets of the pattern name the halves by the same characters, so `regexp` matches code units, in
+linear time. A text without a character above U+FFFF is not copied.
+
+`PLY2151` refuses a pattern that repeats a part more than 1000 times, nested repetitions multiplied: `regexp` would
+panic while the package is loaded.
 
 A match with its groups, `RegexExec` of a pattern in the
 [canonical form](../reference/string-operations.md#a-pattern-made-when-the-program-runs), is
@@ -566,7 +576,8 @@ func (i *Instance) Valid(k float64) bool {
 
 | IR | Go |
 | --- | --- |
-| exception of the library as a value | `error`; made `errors.New("…")`, its message `e.Error()`, `null` `nil`. Its class is kept only where the module asks for one (#3212); its inner exception is not kept, and what reads it is refused |
+| exception of the library as a value | `error`; made `errors.New("…")`, its message `e.Error()`, `null` `nil`. Its class is kept only where the module asks for one (#3212), its inner exception where the module reads one or computes one (#4657) |
+| inner exception (#4657) | made `&plyCausedError{error: errors.New("…"), inner: e}`, read `errors.Unwrap(e)`, so `errors.Is` and `errors.As` of a caller find it; `null` is `nil`. In a module with operations of the host, whose errors wrap those of the system, `plyInner(e)`, which gives `nil` for any the program did not make. That of an `IoError` is refused where the module has files or asks for a kind or a path |
 | `throw e;`, `throw;` | `panic(e)` with the error itself, `panic(plyNotNilError(e))` where it may be `nil`: `null reference` |
 | filters and several clauses | `if e.Error() == "one" { … }`, in order; `panic(e)` where none takes it. A test of the class of the exception caught gives the same after the `finally` blocks inside the `try` (#3231): `if plyIsFormatException(e) \|\| plyIsOverflowException(e) { … }`. So does a field of it that nothing but the constructors of its class writes (#4466): `if e := plyErrorAsCoded(err); e != nil && e.Code > 5 { … }`. A filter that has to run before them is `PLY2160` |
 | a clause without a statement | `_ = plyTry(…)` |
@@ -593,16 +604,18 @@ func (c *Coded) Error() string {
 | IR | Go |
 | --- | --- |
 | `new Coded("a", 3)`, `throw` of it | `NewCoded("a", 3)`; `panic(NewCoded("a", 3))`, which a caller of the package gets with `recover` or `errors.As` |
+| inner exception | `c.Unwrap()` |
 | message | `c.Error()`; made without one or with `null` the text .NET gives |
 | a clause for a class nothing derives from | `if e, ok := err.(*Coded); ok { … }`, the next clause in the `else`, `panic(err)` at the end |
 | a clause for a class others derive from | `if e := plyErrorAsCoded(err); e != nil { … }`, a type switch with a case for each class |
 | type test, `as`, cast from an exception of the library | `plyErrorAsCoded(e) != nil`, `plyErrorAsCoded(e)`, `plyErrorToCoded(e)`, which panics with `invalid cast` |
 | such an object as an exception of the library | the pointer; `plyCodedAsError(c)` where it may be `nil`, which gives a `nil` error, and `c.Object().(error)`, the whole object, where classes derive from its class |
 
+Where the module keeps inner exceptions (#4657), the struct has the field `inner error` beside the message, and the method `Unwrap() error` gives it.
+
 A method of the source named `Error` becomes `Error2`, and so does a class of that name others derive from, whose
 struct would hide the method in theirs. Refused (`PLY2151`): the message of an object made without
-one where its class derives from `Exception` and another class from it, since only the object knows its class; the
-inner exception, as of any other. A filter of such a clause that needs statements and the variable is `PLY2160`.
+one where its class derives from `Exception` and another class from it, since only the object knows its class. A filter of such a clause that needs statements and the variable is `PLY2160`.
 
 A module that asks for a class of the library other than `Exception` (#3212), in a clause, a type test, `as` or a cast,
 throws those exceptions as values of an error type of their class, and tells the traps by the text of Go's panic:
@@ -639,7 +652,13 @@ test of the variable of a clause that does not assign it (#3231); of the whole m
 held in a variable is thrown, the body throws again what a clause around the `try` caught, or for a type test of any other value.
 An index that a test in front keeps inside, `if (i < 0 || i >= l.Count) throw …;` as one condition or as two, is none of them
 (#4456), so an `except IndexError` of Python is translated: the frontend's functions test the index and throw themselves.
-Where that leaves classes the clause takes and classes it does not, the clause is `PLY2160` and the type test `PLY2151`. So is one for an `IoError`, whose panic is an error of package `os`.
+Where that leaves classes the clause takes and classes it does not, an index outside a list gets a text of its own in the
+whole module (#4753): its elements are `*plyAt(l, i)`, a helper the go compiler inlines, which gives the address of the
+element and panics with `argument out of range`; a removal asks it first, and an insertion tests its index against the
+length. The value that is written is evaluated in front of the test, as .NET does. An index a test in front keeps inside
+stays `(*l)[i]`, and no other module has the helper.
+Copies, fills, views and joins ask an array that may be `null` for it, so they raise none of the two, and a word read from
+a list (#3360) is `binary.LittleEndian.Uint32(plyPart(l, i, 4))` there.
 
 A stack that overflows ends
 a Go program; no `recover` stops that.

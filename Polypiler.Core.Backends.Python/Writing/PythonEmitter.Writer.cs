@@ -61,14 +61,14 @@ public static partial class PythonEmitter {
       this.NameFunctions(module);
       this.NameForeignFunctions(module);
       foreach (var constant in module.Constants)
-        this._constants[constant.Name] = this.Take(PythonNaming.Constant(constant.Name));
+        this._constants[constant.Name] = this.Take(PythonNaming.Constant(constant.Name, constant.IsPublic));
 
       foreach (var type in module.Types.OfType<IrClassType>())
         foreach (var global in type.StaticFields)
           this._staticOwners[global.Name] = type;
 
       foreach (var global in module.Globals.Where(global => !this._staticOwners.ContainsKey(global.Name)))
-        this._globals[global.Name] = this.Take(PythonNaming.Global(global.Name));
+        this._globals[global.Name] = this.Take(PythonNaming.Global(global));
 
       this._plainViews = PlainViews(module);
       var types = this.Types(module);
@@ -89,7 +89,11 @@ public static partial class PythonEmitter {
       var body = new List<PyStatement>();
       var exported = module.Functions.Where(function => function.IsPublic && !this.IsMember(function)).Select(function => this._functions[function.Name])
         .Concat(module.ForeignFunctions.Where(foreign => foreign.IsPublic).Select(foreign => this._foreignNames[foreign.Name]))
-        .Concat(this.PublicTypes(module)).Order(StringComparer.Ordinal);
+        .Concat(this.PublicTypes(module))
+        // A value the source exports is a global of the module in __all__ (#3783).
+        .Concat(module.Constants.Where(constant => constant.IsPublic).Select(constant => this._constants[constant.Name]))
+        .Concat(module.Globals.Where(global => global.IsPublic && this._globals.ContainsKey(global.Name)).Select(global => this._globals[global.Name]))
+        .Order(StringComparer.Ordinal);
       body.Add(new PyAssign(new PyName("__all__"), new PyList([.. exported.Select(name => new PyString(name))])) { Leading = PyTrivia.Blank });
       // A helper declares what it calls and raises: other helpers and the exception classes of the library.
       // No helper reinterprets on its own, so whether the module does is known before their closure is.

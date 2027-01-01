@@ -47,6 +47,19 @@ public static partial class CppEmitter {
     /// <summary>What a part of a join is a copy of; the join converts the elements as the copy would (#4365).</summary>
     private IrExpr Origin(IrExpr part) => CppElementCopies.Origin(part) is IrCall { Arguments: [var copied] } made && this.IsJoin(made) ? CppElementCopies.Origin(Whole(copied)) : CppElementCopies.Origin(part);
 
+    /// <summary>A text of all units of an array (#4774): the constructor of a range over the elements the array is a copy of, or a helper where they have no name.</summary>
+    private string EmitText(IrIntrinsic text) {
+      var source = this.Origin(text.Arguments[0]);
+      if (!IsNamed(source)) {
+        this.UseHelper(CppHelpers.StrOfCodeUnits);
+        return $"{CppHelpers.StrOfCodeUnits}({this.EmitArguments(text, text.Arguments)[0]})";
+      }
+
+      this._sourceIncludes.Add("<string>");
+      var held = this.EmitHeld(source);
+      return $"{this.TextType}({CppText.Member(held, "begin()")}, {CppText.Member(held, "end()")})";
+    }
+
     /// <summary>A new array of the elements of a container or a view, each converted by the constructor.</summary>
     private string EmitElementCopy(IrCall call, IrExpr source) => this.EmitCopy(call, source, CppText.Alone(this.EmitHeld(source)));
 

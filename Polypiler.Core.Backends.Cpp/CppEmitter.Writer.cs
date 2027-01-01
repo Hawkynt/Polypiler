@@ -79,6 +79,9 @@ public static partial class CppEmitter {
     /// <summary>The arrays in the frames of their functions.</summary>
     private CppFrameArrays _frames = null!;
 
+    /// <summary>The objects in the frames of their functions, and the parameters that refer to them.</summary>
+    private CppFrameObjects _objects = null!;
+
     /// <summary>The functions whose calls are steps of a field.</summary>
     private IReadOnlyDictionary<string, CppFieldSteps.Step> _fieldSteps = null!;
 
@@ -93,7 +96,7 @@ public static partial class CppEmitter {
     public IReadOnlyList<GeneratedFile> EmitModule(IrModule module) {
       this._steps = CppTwoSteps.Of(module, module.Types.OfType<IrClassType>().Where(IsUserClass));
       module = CppFieldTables.Run(CppCauses.Drop(module), given => CppTableCopies.Run(CppFrameCopies.Run(given, this._steps)), out this._fieldTables);
-      module = CppReadSlices.Run(CppReadViews.Narrow(module), out var slices);
+      module = CppReadSlices.Run(CppKeptHalves.Run(CppReadViews.Narrow(module)), out var slices);
       (this._shown, this._slices) = (slices.Parameters, slices.Variables);
       module = CppOperandOrder.Keep(module, this._steps, this._shown, out this._order);
       module = CppViewOwners.Hold(module, (function, construct) => {
@@ -129,6 +132,7 @@ public static partial class CppEmitter {
       this._carried = new(module, this._forms, this._exceptions);
       this._isWide = CppTextUnits.IsWide(module, this._carried);
       this._frames = new(module, this._tables, this._forms);
+      this._objects = new(module, this._steps);
       this._presence = new(module, this._order.Receivers);
       this._throws = new(module, this._presence.Holds);
       this._fronts = new(module);
@@ -686,6 +690,9 @@ public static partial class CppEmitter {
       // The parameter names the exception of the caller, whatever its class is.
       if (CppExceptions.IsException(parameter.Type))
         return $"const {this.ReferredException(parameter.Type.ClassType!, inHeader)}&";
+
+      if (this._objects.Holds(fn.Name, parameter))
+        return $"{this._typeNames[parameter.Type.ClassType!]}&";
 
       var baseType = this.CppType(parameter.Type, inHeader, this._forms.Of(fn.Name, parameter));
       return mode switch {

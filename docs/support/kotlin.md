@@ -19,6 +19,7 @@ named arguments and trailing commas, #2346),
 `const val` (also read above its line, #2702),
 properties of an object declared further down read by an initializer (#3862),
 objects and companions initialized on their first use, with `init` blocks (#3879),
+their properties reading the variables and elements outside of them at that moment (#4732),
 an exception that leaves such an initializer as the `cause` of an `ExceptionInInitializerError` and every later use as a
 `NoClassDefFoundError`, in a program that catches exceptions (#3968), `e.cause` and `e::class.simpleName` of an exception,
 one whose initializers are all pure eager: the module's initializer gives its values and it keeps
@@ -277,6 +278,7 @@ nested classes, enum classes and objects imported by their full name and used by
 in the file of the import and before what the top of the files declares (#4320),
 inner classes holding the instance around them,
 with `this@Outer` (#2725),
+an inner class of the same class or of one further out as their base class (#4742),
 the String members of case,
 numbers,
 trimming and splitting - `lowercase` and `uppercase` by Unicode's full case mapping,
@@ -433,6 +435,11 @@ and `addAll` and `putAll` of the collections (#2835),
 the JDK's index messages and a surrogate pair kept by `reverse` (#3395),
 `run`,
 `apply` and `with` over a `File`, a `StringBuilder` (#3760), a `Properties` (#4032) or a `ByteBuffer` (#4409) as the lambda's implicit receiver,
+and over an instance of a class of the program,
+a text,
+a number,
+a collection or a `MessageDigest`,
+the innermost receiver that has a name first (#3145),
 `@Volatile` and `@Synchronized` (the lock dropped with the warning PLY1641, #2361),
 annotations without meaning at run time (`@OptIn`,
 `@Throws` …) and the others dropped with the same warning (`@Serializable`, #2581),
@@ -483,7 +490,7 @@ keys of data classes, pairs and triples compared by value in maps and sets of th
 keys of data classes with a property of another type, such as a collection or an unsigned number, in a `HashMap`/`HashSet` whose order is read,
 floating-point numbers and characters in a `HashMap`/`HashSet`,
 delegation with `by` and local delegated properties,
-`run`/`apply` and exception classes of the module are refused (PLY1600–PLY1640).
+`run`/`apply` over a type whose members the subset does not know and exception classes of the module are refused (PLY1600–PLY1640).
 The backend writes a typed Kotlin tree read back for the parse-back sweep:
 scalars,
 every integer and floating-point operation of the IR,
