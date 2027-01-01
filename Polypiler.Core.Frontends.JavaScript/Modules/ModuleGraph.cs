@@ -919,8 +919,12 @@ internal sealed class ModuleGraph {
     private void Member(string key, Node value, Node at) {
       // exports.A = exports.B = value exports both names; exports.A = void 0 is what a compiler writes before the export itself.
       if (value is AssignmentExpression { Operator: Operator.Assignment, Left: MemberExpression { Computed: false, Property: Identifier { Name: var other } } chained, Right: var shared }
-          && IsExportsObject(chained.Object) && Last(shared) is Identifier or UnaryExpression { Operator: Operator.Void }) {
-        this.Member(key, Last(shared), at);
+          && IsExportsObject(chained.Object)) {
+        // A value computed there is declared once, under the last name of the chain.
+        if (Last(shared) is Identifier or UnaryExpression { Operator: Operator.Void })
+          this.Member(key, Last(shared), at);
+        else
+          this.Dropped(at, key);
         this.Member(other, shared, at);
         return;
       }

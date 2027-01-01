@@ -62,6 +62,30 @@ public sealed class JavaScriptExportedValuesTests {
     => Assert.That(Exported(Imported(Script(source))), Is.EqualTo(names.Split(',')));
 
   /// <summary>
+  /// Equivalence: what a module does as it loads runs where only an importer sees it: an exported variable is state of the module, though
+  /// no function reads it. A statement that changes none of it, as a freeze, refuses the module no longer either.
+  /// </summary>
+  [TestCase("m.js", "const T = [1, 2]; T[0] = 7; function run() { return 1; } module.exports = { T, run };", 7)]
+  [TestCase("m.js", "const T = [1, 2]; for (let i = 0; i < 2; i++) T[i] = i + 8; function run() { return 1; } exports.T = T; exports.run = run;", 8)]
+  [TestCase("m.js", "const T = [1, 2]; Object.freeze(T); function run() { return 1; } module.exports = { T, run };", 1)]
+  [TestCase("m.mjs", "export const T = [1, 2]; T[0] = 7; export function run() { return 1; }", 7)]
+  public void AStatementOfAModuleWhoseStateIsOnlyExported_RunsAsItLoads(string file, string source, int first) {
+    var module = Imported(JavaScriptFrontend.Import(file, source, read: _ => null));
+    Assert.That(Exported(module), Is.EqualTo(new[] { "T" }));
+    var table = module.Globals.Single(global => global.Name == "T");
+    var read = new IrFunction("read", true, table.Type.Element!, [], [], new IrBlock([new IrReturn(new IrArrayLoad(new IrGlobalRef(table), new IrConst(IrType.I32, 0)))]));
+    Assert.That(Convert.ToInt32(IrInterpreter.Call(module with { Functions = [.. module.Functions, read] }, "read", [])), Is.EqualTo(first));
+  }
+
+  /// <summary>Boundary: a line to the console as a module loads, beside a table only an importer reads, is part of the translation and refuses nothing.</summary>
+  [Test]
+  public void ALineToTheConsoleBesideAnExportedTable_IsTranslated() {
+    var module = Imported(Script("const T = [1, 2]; console.log(\"loaded\"); function run() { return 1; } module.exports = { T, run };"));
+    Assert.That(Exported(module), Is.EqualTo(new[] { "T" }));
+    Assert.That(module.Initializer, Is.Not.Null);
+  }
+
+  /// <summary>
   /// Equivalence: a value a CommonJS module computes in the export itself, a plain expression, is declared under its key where the export
   /// stood and exported, in each of the three forms.
   /// </summary>
@@ -166,6 +190,75 @@ public sealed class JavaScriptExportedValuesTests {
     var result = Script(source);
     Assert.That(string.Join(",", Exported(Imported(result))), Is.EqualTo(names));
     Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), warned.Length == 0 ? Is.Empty : Is.EqualTo(new[] { $"export '{warned}' is not part of the translation" }));
+  }
+
+  /// <summary>
+  /// Equivalence: a chain of exports of a value computed there, <c>exports.A = exports.B = 7</c>, declares the value under the last name and
+  /// warns of each other one; no name of the chain is lost without a word.
+  /// </summary>
+  [TestCase("function run() { return 1; } exports.A = exports.B = 7; exports.run = run;", "B", "A")]
+  [TestCase("function run() { return 1; } exports.A = module.exports.B = exports.C = [1, 2]; exports.run = run;", "C", "A,B")]
+  [TestCase("function run() { return 1; } exports.A = exports.B = () => 2; exports.run = run;", "", "A,B")]
+  public void AChainOfExportsOfAComputedValue_LosesNoNameSilently(string source, string names, string warned) {
+    var result = Script(source);
+    Assert.That(string.Join(",", Exported(Imported(result))), Is.EqualTo(names));
+    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message).Order(StringComparer.Ordinal), Is.EqualTo(warned.Split(',').Select(name => $"export '{name}' is not part of the translation")));
+  }
+
+  /// <summary>
+  /// Error path: an importer would read the objects the translation makes of the rows of a table of tuples, and the tagged values of an
+  /// Array or a variable of several types, where node gives rows and plain values: neither is a member, each with a warning.
+  /// </summary>
+  [TestCase("m.mjs", "export const T = [[\"a\", 1], [\"b\", 2]]; export function run(n) { return T[n & 1][1]; }")]
+  [TestCase("m.js", "const T = [[\"a\", 1], [\"b\", 2]]; function run() { return 1; } module.exports = { T, run };")]
+  [TestCase("m.mjs", "export const T = [\"a\", 1]; export function run() { return 1; }")]
+  [TestCase("m.mjs", "export let T = 1; export function run(n) { if (n > 1) T = \"a\"; return 1; }")]
+  public void AnExportedValueOnlyTheTranslationCanRead_IsAWarning(string file, string source) {
+    var result = JavaScriptFrontend.Import(file, source, read: _ => null);
+    Assert.That(Exported(Imported(result)), Is.Empty);
+    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Is.EqualTo(new[] { "export 'T' is not part of the translation" }));
+  }
+
+  /// <summary>
+  /// Equivalence: a function of a CommonJS module that a pass over the syntax rebuilds - for a table of tuples, a call of <c>Array</c>, a probe
+  /// of the host, a store to a read-only name - is exported as one it leaves alone: the rebuilt node keeps its line, by which the import
+  /// tells the functions of the file from those of the files it requires. It was lost without a word.
+  /// </summary>
+  [TestCase("const T = [[\"a\", 1], [\"b\", 2]]; function run(n) { return T[n & 1][1]; } module.exports = { run };")]
+  [TestCase("function run(n) { return Array(3).length + n; } module.exports = { run };")]
+  [TestCase("function run(n) { return typeof window !== \"undefined\" ? 1 : n; } module.exports = { run };")]
+  [TestCase("function run(n) { run.name = \"x\"; return n; } module.exports = { run };")]
+  public void AFunctionASyntaxPassRebuilds_IsExported(string source) {
+    var result = Script(source);
+    Assert.That(Imported(result).Functions.Where(function => function.IsPublic).Select(function => function.Name), Is.EqualTo(new[] { "run" }));
+    Assert.That(result.Diagnostics, Is.Empty);
+  }
+
+  /// <summary>Equivalence: the JSDoc of a function such a pass rebuilds states its types, as that of any other function.</summary>
+  [TestCase("m.js", "/** @param {int32} n @returns {number} */ function run(n) { return Array(3).length + n; } module.exports = { run };")]
+  [TestCase("m.mjs", "/** @param {int32} n @returns {number} */ export function run(n) { return Array(3).length + n; }")]
+  public void TheCommentOfAFunctionASyntaxPassRebuilds_StatesItsTypes(string file, string source)
+    => Assert.That(Imported(JavaScriptFrontend.Import(file, source, read: _ => null)).Functions.Single(function => function.Name == "run").Parameters[0].Type, Is.EqualTo(IrType.I32));
+
+  /// <summary>Boundary: a warning at a declaration such a pass rebuilt points at its line.</summary>
+  [Test]
+  public void AWarningAtARebuiltDeclaration_PointsAtItsLine() {
+    var result = Script("\"use strict\";\n\nconst T = [[\"a\", 1], [\"b\", 2]];\nfunction run() { return 1; }\nmodule.exports = { T, run };\n");
+    Assert.That(result.Diagnostics.Select(diagnostic => (diagnostic.Message, diagnostic.Line, diagnostic.Column)), Is.EqualTo(new[] { ("export 'T' is not part of the translation", 3, 7) }));
+  }
+
+  /// <summary>Boundary: an exported table of rows of one type and one of records, which an importer reads as the source gives them, stay members.</summary>
+  [TestCase("export const T = [[1, 2], [3, 4]]; export function run() { return 1; }")]
+  [TestCase("export const T = [{ a: 1, b: \"x\" }, { a: 2, b: \"y\" }]; export function run(n) { return T[n & 1].a; }")]
+  public void AnExportedTableAnImporterReadsAsTheSource_IsExported(string source)
+    => Assert.That(Exported(Imported(Module(source))), Is.EqualTo(new[] { "T" }));
+
+  /// <summary>Error path: an exported value that nothing but its export names, beside a local of its name, keeps its declaration in JavaScript.</summary>
+  [Test]
+  public void AnExportedValueNothingReads_KeepsItsDeclarationInJavaScript() {
+    var (exitCode, error, text) = this.Translate("export const list = [1, 2]; export function f(n) { let list = n + 1; return list; }", "m.mjs", "javascript");
+    Assert.That(exitCode, Is.Zero, error);
+    Assert.That(text, Does.Contain("const list$g = ").And.Contain("export { list$g as list };"), text);
   }
 
   /// <summary>

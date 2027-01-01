@@ -477,10 +477,10 @@ public static partial class JavaScriptFrontend {
       ModuleInitializer = collector.Initializer, Folded = folded, Hiders = [.. classes.SelectMany(type => type.Members).Where(member => member.Hides is not null && Held(member.Class!))],
       MayHold = Holds, Makes = Makes, Program = program
     };
-    // What the module does when it is loaded runs only where its functions have state it could change, or where it throws (#2822);
-    // otherwise it is not looked at.
+    // What the module does when it is loaded runs only where its functions have state it could change, where an importer reads a variable
+    // it exports (#3783), or where it throws (#2822); otherwise it is not looked at.
     var initializer = collector.Initializer;
-    if (initializer is not null && collector.Throwing is null && !classes.Any(owner => owner.Statics.Count > 0)
+    if (initializer is not null && collector.Throwing is null && !classes.Any(owner => owner.Statics.Count > 0) && !globals.Any(global => global.IsExported)
         && !models.Where(model => model.Candidate != initializer).SelectMany(model => model.Bindings.Values).OfType<Variable>().Any(variable => variable.IsGlobal)) {
       models = [.. models.Where(model => model.Candidate != initializer)];
       initializer = null;
