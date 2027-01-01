@@ -104,6 +104,26 @@ Feature: Go backend: an array of the package that a statement replaces
       | stored    | 8     |
       | between 1 | 209   |
 
+  Scenario: A replacement inside an expression gives the new array
+    Given the JavaScript module
+      """
+      let N = [1, 2, 3];
+      function swap(k) { N = [k | 0, (k | 0) + 1, 7]; return 1; }
+      export function inside() { return N[0] + (N = [5, 6, 8])[1]; }
+      export function index(k) { return N[swap(k | 0)] * 100 + N[0]; }
+      export function compound(k) { N[1] += swap(k | 0); return N[1]; }
+      export function choice(k) { return (k > 1 ? (N = [2, 2, 2]) : N)[0] * 10 + N.length; }
+      """
+    When it is translated to Go for "go1.27"
+    Then the calls give in this order
+      | call       | value |
+      | inside     | 7     |
+      | index 3    | 603   |
+      | compound 5 | 6     |
+      | choice 0   | 53    |
+      | choice 2   | 23    |
+      | inside     | 8     |
+
   Scenario: Two array variables may hold one array
     Given the JavaScript module
       """

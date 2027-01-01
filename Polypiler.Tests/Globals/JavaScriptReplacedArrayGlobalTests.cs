@@ -220,7 +220,6 @@ public sealed class JavaScriptReplacedArrayGlobalTests {
   }
 
   /// <summary>Exception: so is a replacement that stands inside an expression.</summary>
-  [TestCase("go")]
   [TestCase("cpp")]
   [TestCase("jvm")]
   public void ABackendWithoutTheForm_RefusesAReplacementInsideAnExpression(string target) {
