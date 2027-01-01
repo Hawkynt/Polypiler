@@ -38,7 +38,7 @@ internal sealed class CppWordCalls : CppMapper {
     // The code of a library stays called: the notices of a package name what is in it.
     var copied = module.Implementations.Select(pair => pair.Function).ToHashSet(StringComparer.Ordinal);
     this._functions = module.Functions.Where(function => IsCandidate(function) && !copied.Contains(function.Name)).ToDictionary(function => function.Name, StringComparer.Ordinal);
-    this._tellsRangesApart = new(() => new CppExceptions(module).Asked.Any(type => type == IrExceptionClass.IndexOutOfRangeException || type == IrExceptionClass.ArgumentOutOfRangeException));
+    this._tellsRangesApart = new(() => CppExceptions.TellsRangesApart(module));
   }
 
   /// <summary>The module with such calls written as loads of a word, without the functions that leaves without a call.</summary>

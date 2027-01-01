@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 using Polypiler.Cli;
 using Polypiler.Core.Backends.Cpp;
@@ -144,6 +145,26 @@ public sealed class CppWordCallTests {
     Assert.That(Written("static int _c; " + row + "static int Next() => ++_c; public static uint F(List<byte[]> rows) => Little(Row(rows, Next())[0], Row(rows, Next())[1], Row(rows, Next())[2], Row(rows, Next())[3]);"), Does.Contain("little(").And.Not.Contain("ply_load_endian"));
   });
 
+  /// <summary>A word of a table is a read of it: the table stays a constant.</summary>
+  [TestCase("static byte[] _t = { 1, 2, 3, 4, 5 }; public static uint F(int n) => Little(_t[n], _t[n + 1], _t[n + 2], _t[n + 3]);", "_t", true)]
+  [TestCase("public static uint F(int n) { var t = new List<byte>(new byte[] { 1, 2, 3, 4, 5 }); return Little(t[n], t[n + 1], t[n + 2], t[n + 3]); }", "t", true)]
+  [TestCase("public static uint F(int n) { var t = new byte[] { 1, 2, 3, 4, 5 }; return Little(t[n], t[n + 1], t[n + 2], t[n + 3]); }", "t", true)]
+  [TestCase("static byte[] _t = { 1, 2, 3, 4, 5 }; public static void S(int n) => _t[n] = 1; public static uint F(int n) => Little(_t[n], _t[n + 1], _t[n + 2], _t[n + 3]);", "_t", false)]
+  public void AWordOfATable_LeavesItAConstant(string members, string name, bool isConstant) {
+    var written = Written(members);
+    Assert.Multiple(() => {
+      Assert.That(written, Does.Contain("ply_load_endian<std::uint32_t, true>(").And.Not.Contain("little("));
+      Assert.That(Regex.IsMatch(written, $@"constexpr std::array<std::uint8_t, 5> \w*{name}\b"), Is.EqualTo(isConstant), written);
+    });
+  }
+
+  /// <summary>A parameter given only tables is a view of them, also where it reads words.</summary>
+  [TestCase("byte[]", "new byte[] { 1, 2, 3, 4, 5 }")]
+  [TestCase("List<byte>", "new List<byte>(new byte[] { 1, 2, 3, 4, 5 })")]
+  public void AParameterGivenATable_ReadsWordsOfAView(string type, string table)
+    => Assert.That(Written($"static uint R({type} a, int n) => Little(a[n], a[n + 1], a[n + 2], a[n + 3]); public static uint F(int n) {{ var t = {table}; return R(t, n) + R(t, n + 1); }}"),
+      Does.Contain("r(std::span<const std::uint8_t> a, std::int32_t n)").And.Contain("return ply_load_endian<std::uint32_t, true>(a, n);").And.Contain("constexpr std::array<std::uint8_t, 5> t"));
+
   [Test]
   public void BytesThatFillAPartOfTheResult_AreOneLoadConverted() => Assert.Multiple(() => {
     Assert.That(Of(Little(2, IrType.I32), From(R(_a), R(_n), 2)), Is.EqualTo("i32(little.u16 a[n])"));
@@ -241,13 +262,15 @@ public sealed class CppWordCallTests {
   public void AModuleThatTellsTheExceptionsApart_KeepsTheBytesOfAListAndAView() => Assert.Multiple(() => {
     static string Asked(string type, string exception) => Written($"static uint R({type} a, int n) => Little(a[n], a[n + 1], a[n + 2], a[n + 3]); public static uint F(int n) {{ var b = new {(type == "List<byte>" ? type : "byte[]")} {{ 1, 2, 3, 4 }}; try {{ return R(b, n); }} catch ({exception}) {{ return 0; }} }}");
     foreach (var exception in new[] { "IndexOutOfRangeException", "ArgumentOutOfRangeException" }) {
-      Assert.That(Asked("byte[]", exception), Does.Contain("ply_load_endian<std::uint32_t, true>(a, n)"));
+      // The array is a table, and its parameter no view of it.
+      Assert.That(Asked("byte[]", exception), Does.Contain("ply_load_endian<std::uint32_t, true>(a, n)").And.Not.Contain("ply_load_view"));
       Assert.That(Asked("List<byte>", exception), Does.Contain("little(").And.Not.Contain("ply_load"));
       Assert.That(Asked("ReadOnlySpan<byte>", exception), Does.Contain("little(").And.Not.Contain("ply_load"));
     }
 
     foreach (var type in new[] { "List<byte>", "ReadOnlySpan<byte>" })
       Assert.That(Asked(type, "Exception"), Does.Contain("ply_load_endian<std::uint32_t, true>(a, n)"));
+    Assert.That(Asked("byte[]", "Exception"), Does.Contain("ply_load_endian<std::uint32_t, true>(a, n)").And.Contain("constexpr std::array<std::uint8_t, 4> b"));
   });
 
   /// <summary>The IR reads the elements of a constant table and has no value for the whole of it.</summary>

@@ -56,3 +56,18 @@ Feature: C++ reads a word a function makes of consecutive bytes with one load
     And the program prints "967305992" for 0
     And the program prints "984149001" for 1
     And the program prints "out of range" for 2
+
+  Scenario: A table words are read from stays a constant
+    Given the C# class body "static int Pair(uint a, uint b) => (int)((b & 255) << 8 | (a & 255)); static int At(byte[] a, int n) => Pair(a[n], a[n + 1]); public static int F(int n) { var t = new byte[] { 1, 2, 3, 4 }; return At(t, n) + Pair(t[0], t[1]); }"
+    When it is translated to C++ for "cpp/cpp20" and compiled with g++
+    Then the C++ contains "constexpr std::array<std::uint8_t, 4> t"
+    And the C++ contains "ply_load_endian<std::uint16_t, true>("
+    And the program prints "1026" for 0
+    And the program prints "1540" for 2
+    And the program prints "out of range" for 3
+
+  Scenario: A word outside of a table is an index out of range where a module asks
+    Given the C# class body "static int Pair(uint a, uint b) => (int)((b & 255) << 8 | (a & 255)); static int At(byte[] a, int n) => Pair(a[n], a[n + 1]); public static int F(int n) { var t = new byte[] { 1, 2, 3 }; try { return At(t, n); } catch (System.ArgumentOutOfRangeException) { return -2; } catch (System.IndexOutOfRangeException) { return -1; } }"
+    When it is translated to C++ for "cpp/cpp20" and compiled with g++
+    Then the program prints "513" for 0
+    And the program prints "-1" for 2
