@@ -28,7 +28,7 @@ public static partial class PerlEmitter {
       if (type.IsList)
         return "[]";
       if (type.Kind is IrTypeKind.Map or IrTypeKind.Set)
-        return "{}";
+        return this.NewKeyed(type);
       return "undef";
     }
 
@@ -193,23 +193,7 @@ public static partial class PerlEmitter {
         IrCollectionOp.ListClear => $"@{{{Deref(args[0])}}} = ()",
         IrCollectionOp.ListContains or IrCollectionOp.ListIncludesSameValueZero => this.EmitListSearch(collection.Arguments[0].Type.Element!, args[0], args[1], returnIndex: false),
         IrCollectionOp.ListIndexOfEquals or IrCollectionOp.ListIndexOfStrict => this.EmitListSearch(collection.Arguments[0].Type.Element!, args[0], args[1], returnIndex: true),
-        IrCollectionOp.MapNew => "{}",
-        IrCollectionOp.MapCount => $"scalar(keys %{{{args[0]}}})",
-        IrCollectionOp.MapGet => $"do {{ my ($_m, $_k) = ({args[0]}, {args[1]}); die \"KeyNotFound: missing key\\n\" unless exists $_m->{{$_k}}; $_m->{{$_k}} }}",
-        IrCollectionOp.MapTryGet => $"do {{ my ($_m, $_k) = ({args[0]}, {args[1]}); exists $_m->{{$_k}} ? $_m->{{$_k}} : undef }}",
-        IrCollectionOp.MapContainsKey => $"(exists(({args[0]})->{{{args[1]}}}) ? 1 : 0)",
-        IrCollectionOp.MapPut => $"(({args[0]})->{{{args[1]}}} = {args[2]})",
-        IrCollectionOp.MapAdd => $"do {{ my ($_m, $_k, $_v) = ({args[0]}, {args[1]}, {args[2]}); die \"ContractViolation: duplicate key\\n\" if exists $_m->{{$_k}}; $_m->{{$_k}} = $_v; }}",
-        IrCollectionOp.MapTryAdd => $"do {{ my ($_m, $_k, $_v) = ({args[0]}, {args[1]}, {args[2]}); exists $_m->{{$_k}} ? 0 : do {{ $_m->{{$_k}} = $_v; 1 }} }}",
-        IrCollectionOp.MapRemove => $"do {{ my ($_m, $_k) = ({args[0]}, {args[1]}); exists $_m->{{$_k}} ? do {{ delete $_m->{{$_k}}; 1 }} : 0 }}",
-        IrCollectionOp.MapClear => $"%{{{args[0]}}} = ()",
-        IrCollectionOp.SetNew => "{}",
-        IrCollectionOp.SetCount => $"scalar(keys %{{{args[0]}}})",
-        IrCollectionOp.SetAdd => $"do {{ my ($_s, $_k) = ({args[0]}, {args[1]}); exists $_s->{{$_k}} ? 0 : do {{ $_s->{{$_k}} = 1; 1 }} }}",
-        IrCollectionOp.SetRemove => $"do {{ my ($_s, $_k) = ({args[0]}, {args[1]}); exists $_s->{{$_k}} ? do {{ delete $_s->{{$_k}}; 1 }} : 0 }}",
-        IrCollectionOp.SetContains => $"(exists(({args[0]})->{{{args[1]}}}) ? 1 : 0)",
-        IrCollectionOp.SetClear => $"%{{{args[0]}}} = ()",
-        _ => this.UnsupportedOp(collection.Op.ToString())
+        _ => this.EmitKeyed(collection, args)
       };
     }
 
@@ -221,26 +205,16 @@ public static partial class PerlEmitter {
     }
 
     private void EmitForEachCollection(IrForEachCollection each, StringBuilder text, int indent) {
-      var pad = Indent(indent);
-      var col = this.EmitExpr(each.Collection);
-      var label = this.NextLabel();
-      if (each.Collection.Type.IsList) {
-        var elem = this.LocalName(each.Element!);
-        text.Append(pad).Append(label).Append(": for my ").Append(elem).Append(" (@{").Append(col).Append("}) {\n");
-        this._loops.Push(new(label, null, this._tryFrames.Count));
-        this.EmitBlockStatements(each.Body, text, indent + 1);
-        this._loops.Pop();
-        text.Append(pad).Append("}\n");
+      if (!each.Collection.Type.IsList) {
+        this.EmitForEachKeyed(each, text, indent);
         return;
       }
 
-      var mapTmp = this.Temp("_col");
-      var keyVar = each.Element is not null ? this.LocalName(each.Element) : this.Temp("_k");
-      text.Append(pad).Append("my ").Append(mapTmp).Append(" = ").Append(col).Append(";\n");
-      text.Append(pad).Append(label).Append(": for my ").Append(keyVar).Append(" (sort keys %{").Append(mapTmp).Append("}) {\n");
-      if (each.Value is not null)
-        text.Append(Indent(indent + 1)).Append("my ").Append(this.LocalName(each.Value)).Append(" = ")
-          .Append(mapTmp).Append("->{").Append(keyVar).Append("};\n");
+      var pad = Indent(indent);
+      var col = this.EmitExpr(each.Collection);
+      var label = this.NextLabel();
+      var elem = this.LocalName(each.Element!);
+      text.Append(pad).Append(label).Append(": for my ").Append(elem).Append(" (@{").Append(col).Append("}) {\n");
       this._loops.Push(new(label, null, this._tryFrames.Count));
       this.EmitBlockStatements(each.Body, text, indent + 1);
       this._loops.Pop();

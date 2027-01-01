@@ -92,6 +92,7 @@ public static partial class PerlEmitter {
       this.AssignEnums(module);
       this.AssignConstantsAndGlobals(module);
       this.FindCopiedReads(module);
+      this.FindKeyedUses(module);
 
       var testFunctions = module.Functions.Where(f => this._options.TestFunctions.Contains(f.Name)).ToList();
       var codeFunctions = module.Functions.Where(f =>
@@ -562,6 +563,10 @@ public static partial class PerlEmitter {
       }
       if (name == PerlHelpers.TrapMatches)
         this._usedHelpers.Add(PerlHelpers.TrapKind);
+      if (name == PerlHelpers.KeyedPut)
+        this._usedHelpers.Add(PerlHelpers.KeyedAdd);
+      if (name is PerlHelpers.Keyed or PerlHelpers.KeyedPut or PerlHelpers.KeyedAdd or PerlHelpers.KeyedRemove or PerlHelpers.KeyedClear)
+        this._usedHelpers.Add(PerlHelpers.KeyedOrder);
     }
 
     /// <summary>An expression inside <c>@{...}</c> or <c>${...}</c>: a <c>do</c> block in parentheses, which perl would read as a slice of <c>%do</c>.</summary>

@@ -77,6 +77,15 @@ internal static class PerlHelpers {
   public const string HostMonotonicClock = "_ply_host_monotonic_clock";
   public const string HostWallClock = "_ply_host_wall_clock";
 
+  public const string FloatKey = "_ply_float_key";
+  public const string ObjectKey = "_ply_object_key";
+  public const string KeyedOrder = "_ply_keyed_order";
+  public const string Keyed = "_ply_keyed";
+  public const string KeyedAdd = "_ply_keyed_add";
+  public const string KeyedPut = "_ply_keyed_put";
+  public const string KeyedRemove = "_ply_keyed_remove";
+  public const string KeyedClear = "_ply_keyed_clear";
+
   public static IReadOnlyList<string> Order { get; } = [
     FloatSignBit, FloatDivide, FloatDivide56, FloatRemainder, FloatRemainder56,
     FloatTrunc, FloatRoundAway, FloatRoundEven, FloatCopySign, FloatIsNormal,
@@ -87,7 +96,8 @@ internal static class PerlHelpers {
     BigNormal, BigOfMagnitude, BigParts, BigSum, BigCompare, BigAdd, BigSubtract, BigSubtractTwoTo64, BigMultiply, BigAnd, BigOr, BigXor, BigNegate, BigNot, BigText, BigToFloat,
     BigWrapAdd, BigWrapSubtract, BigWrapMultiply,
     BigDivide, BigShift, BigShiftLow, BigToInteger, FloatToBig, RoundHalfUp, FixedEcma, HostWrite, HostPlatform, HostSecure,
-    HostMonotonicClock, HostWallClock
+    HostMonotonicClock, HostWallClock,
+    FloatKey, ObjectKey, KeyedOrder, Keyed, KeyedAdd, KeyedPut, KeyedRemove, KeyedClear
   ];
 
   public static IReadOnlyDictionary<string, string> Bodies { get; } = new Dictionary<string, string> {
@@ -415,6 +425,96 @@ internal static class PerlHelpers {
           my $text = $n->bstr();
           $text = ('0' x ($digits + 1 - length($text))) . $text if length($text) <= $digits;
           return $sign . ($digits == 0 ? $text : substr($text, 0, length($text) - $digits) . '.' . substr($text, -$digits));
+      }
+      """,
+    [FloatKey] = """
+      sub _ply_float_key {
+          my ($key) = @_;
+          return 'NaN' if $key != $key;
+          return '0' if $key == 0;
+          return "$key" == $key ? "$key" : sprintf('%.17g', $key);
+      }
+      """,
+    [ObjectKey] = """
+      sub _ply_object_key {
+          return defined $_[0] ? 0 + $_[0] : 0;
+      }
+      """,
+    [KeyedOrder] = """
+      # The order of a hash, kept until the hash is freed: the keys by slot, the slot of each key's text, the freed
+      # slots and the number of insertions. A hash that comes from elsewhere starts in the order of its sorted keys.
+      BEGIN {
+          *Ply::Keyed::DESTROY = sub { delete $Ply::Keyed::order{0 + $_[0]}; } unless defined &Ply::Keyed::DESTROY;
+      }
+      sub _ply_keyed_order {
+          my ($map) = @_;
+          my $order = $Ply::Keyed::order{0 + $map};
+          return $order if $order && keys(%{$order->[1]}) == keys(%$map);
+          if (!$order) {
+              bless $map, 'Ply::Keyed';
+              $order = $Ply::Keyed::order{0 + $map} = [[], {}, [], 0];
+          }
+          my ($keys, $slots) = @$order;
+          for my $text (grep { !exists $map->{$_} } keys %$slots) {
+              $keys->[delete $slots->{$text}] = \0;
+          }
+          for my $text (sort grep { !exists $slots->{$_} } keys %$map) {
+              $slots->{$text} = @$keys;
+              push @$keys, $text;
+          }
+          return $order;
+      }
+      """,
+    [Keyed] = """
+      sub _ply_keyed {
+          my ($map) = @_;
+          _ply_keyed_order($map);
+          return $map;
+      }
+      """,
+    [KeyedAdd] = """
+      sub _ply_keyed_add {
+          my ($map, $key, $value, $text) = @_;
+          $text = $key unless defined $text;
+          return 0 if exists $map->{$text};
+          my $order = _ply_keyed_order($map);
+          my ($keys, $slots, $free) = @$order;
+          my $slot = @$free ? pop @$free : @$keys;
+          $keys->[$slot] = $key;
+          $slots->{$text} = $slot;
+          ++$order->[3];
+          $map->{$text} = $value;
+          return 1;
+      }
+      """,
+    [KeyedPut] = """
+      sub _ply_keyed_put {
+          my ($map, $key, $value, $text) = @_;
+          $map->{defined $text ? $text : $key} = $value unless _ply_keyed_add($map, $key, $value, $text);
+          return;
+      }
+      """,
+    [KeyedRemove] = """
+      sub _ply_keyed_remove {
+          my ($map, $text, $reuse) = @_;
+          return 0 unless exists $map->{$text};
+          my ($keys, $slots, $free) = @{_ply_keyed_order($map)};
+          my $slot = delete $slots->{$text};
+          $keys->[$slot] = \0;
+          push @$free, $slot if $reuse;
+          delete $map->{$text};
+          return 1;
+      }
+      """,
+    [KeyedClear] = """
+      sub _ply_keyed_clear {
+          my ($map, $live) = @_;
+          my ($keys, $slots, $free) = @{_ply_keyed_order($map)};
+          @$keys = $live ? (\0) x @$keys : ();
+          %$slots = ();
+          @$free = ();
+          %$map = ();
+          return;
       }
       """,
     [HostWrite] = """

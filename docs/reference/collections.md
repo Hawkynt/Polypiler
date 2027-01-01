@@ -225,6 +225,26 @@ It is known behind a read or write of the element, behind the append itself, and
 the index with the length; it is forgotten when a variable, field or global it names is written or a list of
 the type may get shorter, also in a function that is called.
 
+## Perl backend
+
+A list is an array reference, a map and a set are hash references, `$m->{$k}`, read by perl's own subscript. perl
+keeps no order of a hash, so a type the module walks somewhere has a record of its order beside each hash (#4430):
+the keys as they were put in, by slot, the slot of each key's text, the freed slots and the number of insertions.
+Such a map is made by `_ply_keyed({})`, and only an insertion, a removal and a clear go through a helper; a map
+nothing walks stays a hash alone.
+
+| IR | Perl |
+| --- | --- |
+| loop whose body changes nothing | `for my $k (@{$_order->[0]})`; with a test for empty slots where the module removes from the type |
+| loop whose body may change what it walks | slot by slot, up to the count at each step; a checked one dies with `InvalidOperation` before the step behind an insertion |
+| `SlotReuse` | an insertion takes the slot freed last; a clear drops the slots |
+| `Insertion` | an insertion takes the next slot; a clear drops the slots, or empties them where a live loop may go on behind them |
+| key of a floating-point number | as many digits as tell it from every other; every NaN is one key, both zeros are one |
+| key that is an object | its address; the record holds the object, so a map or a set of objects always has one |
+
+A loop gives the keys as they were put in, a number as a number. The record ends with its hash. A hash a caller
+made itself is walked in the order of its sorted keys; keys a caller wrote past the helpers follow the others.
+
 ## Go backend
 
 A list is a pointer to a slice, `*[]T`, which `append`, the index, `range` and the package `slices`
