@@ -188,7 +188,7 @@ internal sealed partial class KotlinLowerer {
     if (element.Type == IrType.U16)
       return Binary(IrBinaryOp.GreaterOrEqual, new IrIntrinsic(IrIntrinsicOp.StrIndexOf, IrType.I32, [text, element]), Integer(0));
 
-    throw Refuse(KotlinFrontend.Memory, at, $"an in test of a {Spelled(element.Type)} in a String is outside the imported subset");
+    throw Refuse(KotlinFrontend.Memory, at, $"an in test of {this.An(element)} in a String is outside the imported subset");
   }
 
   /// <summary>
@@ -558,7 +558,7 @@ internal sealed partial class KotlinLowerer {
     var text = this.Once(receiver, "text");
     var produced = IsNullLambda(lambda) ? IrType.Optional(IrType.String) : this.InferResult(lambda, [], name);
     var type = produced.IsString ? IrType.String : produced.IsOptional && produced.Underlying is { IsString: true } ? IrType.Optional(IrType.String)
-      : throw Refuse(KotlinFrontend.Memory, lambda, $"{name} with a lambda of a {produced} is outside the imported subset");
+      : throw Refuse(KotlinFrontend.Memory, lambda, $"{name} with a lambda of {this.An(produced)} is outside the imported subset");
     var result = this.NewLocal("text", type);
     var statements = new List<IrStmt>();
     var saved = this._pending.ToList();
@@ -599,7 +599,7 @@ internal sealed partial class KotlinLowerer {
     }
 
     if (units.Type != IrType.Array(IrType.U16) || arguments.Count is 2 or 4)
-      throw Refuse(KotlinFrontend.Function, call, $"String of a {Spelled(units.Type)} is outside the imported subset: a CharArray, or a ByteArray with a charset, is in it");
+      throw Refuse(KotlinFrontend.Function, call, $"String of {this.An(units)} is outside the imported subset: a CharArray, or a ByteArray with a charset, is in it");
 
     if (arguments.Count == 1)
       return new IrIntrinsic(IrIntrinsicOp.StrFromCodeUnits, IrType.String, [units]);

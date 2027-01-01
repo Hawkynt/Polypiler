@@ -85,7 +85,7 @@ public sealed class KotlinSpreadArraysTests {
 
   [Test]
   public void ASpreadOfAnotherType_IsRefusedByName()
-    => Assert.That(string.Join("\n", KotlinFrontend.Import("Snippet.kt", Names + "fun f(): String = names(\"a\", *intArrayOf(1))").Diagnostics.Select(diagnostic => diagnostic.Message)), Does.Contain("a spread of a i32[] into a vararg of str[]"));
+    => Assert.That(string.Join("\n", KotlinFrontend.Import("Snippet.kt", Names + "fun f(): String = names(\"a\", *intArrayOf(1))").Diagnostics.Select(diagnostic => diagnostic.Message)), Does.Contain("a spread of an IntArray into a vararg of Array<String>"));
 
   [TestCase("fun f(): Int = mapOf(1 to 2).toTypedArray().size")]
   [TestCase("fun f(): Int = listOf(1).toTypedArray(1).size")]

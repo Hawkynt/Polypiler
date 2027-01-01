@@ -171,12 +171,15 @@ Refused (`PLY3152`): `FormatVisualBasic`.
 | `FixedDotNet` | helper `ply_fixed_net(x, d)` (#3409): `std::to_chars` in fixed notation, which rounds as .NET does and keeps the sign of -0; NaN and the infinities by name |
 | `FormatRadix` | helper `ply_to_radix<Radix, Digits, Upper>` (#3266): `std::to_chars` into a buffer on the stack, of the unsigned type of the same width for two's complement; the zeros behind the sign and the upper-case letters without a locale |
 | `ParseNumberEcma`, `ParseFloatEcma` | helpers `ply_parse_number_ecma(s)`, `ply_parse_float_ecma(s)` (#3423): the longest decimal literal of ECMA-262, its value from `std::strtod` |
-| `ParseIntEcma` | helper `ply_parse_int_ecma(s, radix)`, which also reads `0x`, `0o` and `0b` for `ParseNumberEcma` |
+| `ParseIntEcma` | helper `ply_parse_int_ecma(s, radix)`, which also reads `0x`, `0o` and `0b` for `ParseNumberEcma`; converted to an integer at once `ply_parse_int<T, Trap>(s, radix)`, and by ToInt32 or ToUint32 `ply_parse_int32(s, radix)`, which read one to eight digits without a double and give every other text to it (#4744) |
 | `ParseDotNet` of an integer | helper `ply_parse_net<T>(s)` (#3423): the form of the text first, then `std::from_chars`; `std::invalid_argument` and `std::overflow_error` |
 | `ParseDotNet` of `f64`, `f32` | helper `ply_parse_real_net<T>(s)` (#3423): the grammar of .NET with its group separators and names, the value from `std::strtod` or `std::strtof` |
 
 `std::strtod` gets the digits and one exponent, never a point, so that no locale changes what it reads;
 `std::from_chars` of a floating-point type is missing in libc++ before LLVM 20. The parsers
+take a `std::string_view`: a part of a text that has a name, `parseInt(s.substr(i, 2), 16)`, is parsed where it is
+(#4675), with `std::string_view(s).substr(i, 2)` where the length is a constant or what is left (#4676) and with the
+helper `ply_str_view(s, start, length)`, which throws `std::out_of_range`, otherwise. They
 read a code unit per byte; `ply_number_text` gives them a `std::u16string` (#4078), its white space above U+00FF as U+00A0
 and any other unit there as a character of no number.
 

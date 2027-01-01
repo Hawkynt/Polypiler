@@ -92,8 +92,8 @@ public sealed class KotlinFieldObjectsTests {
   // The constructor a field's type needed is declared before its class is refused.
   [Test]
   public void AClassRefusedAfterItsConstructorWasRead_IsRefusedByName()
-    => Assert.That(string.Join("\n", KotlinFrontend.Import("Snippet.kt", "class T { val z = Z(3).a }\nclass Z(n: Int) {\n  val a = b(n)\n  fun b(i: Int): Int = i\n}\nfun f(): Int = T().z\n").Diagnostics.Select(diagnostic => diagnostic.Message)),
-      Does.Contain("the function 'b' is not declared"));
+    => Assert.That(string.Join("\n", KotlinFrontend.Import("Snippet.kt", "class T { val z = Z(3).a }\nclass Z(n: Int) {\n  val a = b(n)\n  fun b(i: Int): Int = i\n  fun b(s: String): String = s\n}\nfun f(): Int = T().z\n").Diagnostics.Select(diagnostic => diagnostic.Message)),
+      Does.Contain("the result of the function 'b' is needed before it is declared"));
 
   [Test]
   public void ANestedNameThatIsNoObject_IsRefusedByName()

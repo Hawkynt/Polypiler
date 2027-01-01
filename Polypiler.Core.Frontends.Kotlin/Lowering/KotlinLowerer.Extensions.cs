@@ -48,7 +48,7 @@ internal sealed partial class KotlinLowerer {
       this._receiverTakes[call] = takes = this.Lowers(() => this.Method(through, call with { Callee = through }, expected));
 
     return takes || !this.LibraryHas(name, call) ? takes
-      : throw Refuse(KotlinFrontend.Function, call, $"the function '{name}' of a {Spelled(this._this!.Type)}, which wins over the one declared around the extension, is outside the imported subset");
+      : throw Refuse(KotlinFrontend.Function, call, $"the function '{name}' of {this.An(new IrLocalRef(this._this!))}, which wins over the one declared around the extension, is outside the imported subset");
   }
 
   /// <summary>Whether the library has a function of a name for the receiver of an extension that takes as many arguments as a call gives.</summary>

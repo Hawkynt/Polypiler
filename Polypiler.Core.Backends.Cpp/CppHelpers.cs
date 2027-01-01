@@ -68,6 +68,7 @@ internal static partial class CppHelpers {
   public const string StrToCodeUnits = "ply_str_to_units";
   public const string StrRepeat = "ply_str_repeat";
   public const string StrSubstring = "ply_str_sub";
+  public const string StrView = "ply_str_view";
   public const string StrCompare = "ply_str_cmp";
   public const string StrIndexOf = "ply_str_index_of";
   public const string StrLastIndexOf = "ply_str_last_index_of";
@@ -133,13 +134,13 @@ internal static partial class CppHelpers {
     PlyBigInt, PlyTask, PlySpan, PlyMemory, PlyMap, PlySet, PlyVariant,
     CheckedAdd, CheckedSub, CheckedMul, CheckedNeg, IntDiv, IntRem, ArithShiftRight, ShiftedWord,
     PostIncrement, PostDecrement, PreIncrement, PreDecrement,
-    CheckedConv, FloatToInt, ToInt32, RoundHalfUp, NumberText, ParseIntEcma, DecimalEnd, DecimalValue, ParseRealEcma, ParseNumberEcma, ParseFloatEcma, NetNumber, ParseNet, ParseRealNet, FloatMin, FloatMax, Clamp, RoundDigits, IntAbs, FloatSign, IntSign,
+    CheckedConv, FloatToInt, ToInt32, RoundHalfUp, NumberText, ParseIntEcma, ShortDigits, ParseInt, ParseInt32, DecimalEnd, DecimalValue, ParseRealEcma, ParseNumberEcma, ParseFloatEcma, NetNumber, ParseNet, ParseRealNet, FloatMin, FloatMax, Clamp, RoundDigits, IntAbs, FloatSign, IntSign,
     BitCast17, Rotl17, Rotr17, Clz17, Ctz17, PopCount17, ByteSwap, Pext, Pdep,
     LoadEndian, StoreEndian, LoadView, StoreView, NewArray, FilledArray, FilledFrame, ArrayAt, ListItem, ArrayCopy, TableCopy, Append, AppendItems, AppendAll, Join,
     Unwrap, NonNull, Deref, NonNullFn, Cast, UnionAs, AnyObject, ScopeGuard, ThrowingGuard, WhenAll,
     ViewOf, ViewSlice, ViewCopy, ViewTryCopy, ViewEqual, ViewReinterpret, ToVector, Fill,
     Pin, PtrLoad, PtrStore, PtrAdd,
-    StrCodeUnitAt, StrFromCodeUnits, StrOfCodeUnits, StrToCodeUnits, StrRepeat, StrSubstring,
+    StrCodeUnitAt, StrFromCodeUnits, StrOfCodeUnits, StrToCodeUnits, StrRepeat, StrSubstring, StrView,
     StrCompare, StrIndexOf, StrLastIndexOf, StrStartsWith, StrEndsWith,
     StrReplaceAll, StrReplaceFirst, StrSplit, StrJoin, StrTrim, StrPad,
     AllUnits, AnyUnit, RegexTest,
@@ -162,6 +163,9 @@ internal static partial class CppHelpers {
     [ListTake] = ListTakeSpec,
     [ListFront] = ListFrontSpec,
     [Kept] = KeptSpec,
+    [ShortDigits] = ShortDigitsSpec,
+    [ParseInt] = ParseIntSpec,
+    [ParseInt32] = ParseInt32Spec,
     [Clamp] = ClampSpec,
     [RoundDigits] = RoundDigitsSpec,
 
@@ -360,8 +364,8 @@ internal static partial class CppHelpers {
     // conversion rounds as the whole number would. For the radices ECMA-262 leaves open the runs of 32-bit products
     // are V8's (NumberTextOperations.Approximated). A decimal text is digits alone, which no locale changes.
     [ParseIntEcma] = new("""
-      double ply_parse_int_ecma(const std::string& text, std::int32_t radix) {
-        const auto digit = [&text](std::size_t i) -> std::int32_t {
+      double ply_parse_int_ecma(std::string_view text, std::int32_t radix) {
+        const auto digit = [text](std::size_t i) -> std::int32_t {
           const auto c = static_cast<unsigned char>(text[i]);
           if (c >= '0' && c <= '9')
             return c - '0';
@@ -409,7 +413,7 @@ internal static partial class CppHelpers {
           if (dropped > 0)
             value = std::ldexp(value, dropped * bits);
         } else if (base == 10) {
-          value = std::strtod(text.substr(at, end - at).c_str(), nullptr);
+          value = std::strtod(std::string(text.substr(at, end - at)).c_str(), nullptr);
         } else {
           while (at < end && text[at] == '0')
             ++at;
@@ -426,7 +430,7 @@ internal static partial class CppHelpers {
         }
         return negative ? -value : value;
       }
-      """, ["<cmath>", "<cstddef>", "<cstdint>", "<cstdlib>", "<limits>", "<string>"]),
+      """, ["<cmath>", "<cstddef>", "<cstdint>", "<cstdlib>", "<limits>", "<string>", "<string_view>"]),
 
     // Behind the longest decimal literal without a sign from a position on, or the position itself without one: ECMA-262's
     // StrUnsignedDecimalLiteral without Infinity, and with Groups the one of .NET, whose digits in front of the point take commas.
@@ -527,13 +531,13 @@ internal static partial class CppHelpers {
             text.remove_prefix(2);
             if (text.find_first_not_of(radix == 16 ? digits : digits.substr(0, static_cast<std::size_t>(radix))) != std::string_view::npos)
               return std::numeric_limits<double>::quiet_NaN();
-            return ply_parse_int_ecma(std::string(text), radix);
+            return ply_parse_int_ecma(text, radix);
           }
         }
         const auto [value, length] = ply_parse_real_ecma(text);
         return length == text.size() ? value : std::numeric_limits<double>::quiet_NaN();
       }
-      """, ["<cstddef>", "<cstdint>", "<limits>", "<string>", "<string_view>"]),
+      """, ["<cstddef>", "<cstdint>", "<limits>", "<string_view>"]),
 
     // ECMA-262's parseFloat.
     [ParseFloatEcma] = new("""
@@ -1068,6 +1072,15 @@ internal static partial class CppHelpers {
         return s.substr(static_cast<std::size_t>(start), static_cast<std::size_t>(length));
       }
       """, ["<cstddef>", "<cstdint>", "<stdexcept>", "<string>"]),
+
+    // A part of a text that lives until it is read (#4675).
+    [StrView] = new("""
+      std::string_view ply_str_view(std::string_view s, std::int32_t start, std::int32_t length) {
+        if (start < 0 || length < 0 || static_cast<std::size_t>(start) + static_cast<std::size_t>(length) > s.size())
+          throw std::out_of_range("index out of range");
+        return s.substr(static_cast<std::size_t>(start), static_cast<std::size_t>(length));
+      }
+      """, ["<cstddef>", "<cstdint>", "<stdexcept>", "<string_view>"]),
 
     [StrCompare] = new("""
       std::int32_t ply_str_cmp(const std::string& a, const std::string& b) {

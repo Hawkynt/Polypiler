@@ -247,7 +247,7 @@ helper of its own; `PLY1053` is unreachable.
 | --- | --- | --- | --- |
 | class | `function C(…) { … }` with methods on `C.prototype` | `class C { constructor(…) { … } m() { … } }` | same |
 | instance field | `this.f = default;` first in the constructor, then the initializers | same | `f = default;` class field |
-| private member | property `_name` (not enforced; the header says so) | same | `#name` |
+| private member | property `_name` (not enforced; the header says so) | same | `#name`; `_name` where code outside the class uses it (#4718) |
 | computed property | `Object.defineProperty(C.prototype, "p", { get: …, set: …, configurable: true })` | `get p() {…}` / `set p(v) {…}` | same |
 | auto-property | a field of the property's name | same | same |
 | static method | `C.s = function (…) {…};` | `static s(…) {…}` | same |
@@ -280,6 +280,14 @@ underscore at es5…es2020. The translated program cannot observe the difference
 exported class can, which the header of the file states
 (`// Private members are '_'-prefixed properties at this level.`). A `WeakMap`-based emulation is not
 used: it changes the cost of every field access.
+
+**Decision (private members used outside their class, #4718).** JavaScript lets only the class that
+declares `#name` read it, while the IR lets another class of the module use a private member, as an
+inner class at the second level reads the instance around the class it stands in. Such a member - a
+field, a property with accessors or a method - is a property `_name` at es2022 too, and the header
+says so (`// A private member that code outside its class uses is a '_'-prefixed property.`); every
+other private member stays `#name`. Where a base class or a derived class has a member of that name,
+or the class itself one that is not private, it is `_name$Class`, as both are properties of one object.
 
 ## Inheritance, interfaces and dispatch
 
