@@ -247,7 +247,8 @@ public enum IrConversion {
 /// <summary>
 /// A conversion between numeric types. Between integers it wraps or traps; from floating point to
 /// an integer it saturates or traps; to floating point it rounds to nearest even, has no value it
-/// cannot convert and carries <see cref="IrConversion.Wrap"/>.
+/// cannot convert and carries <see cref="IrConversion.Wrap"/>. A truth value becomes the integer 1 or 0,
+/// with the same contract.
 /// </summary>
 /// <param name="Type">The target type.</param>
 /// <param name="Operand">The value converted.</param>

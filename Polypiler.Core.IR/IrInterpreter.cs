@@ -1052,6 +1052,9 @@ public static partial class IrInterpreter {
       if (from.Representation == to.Representation)
         return operand;
       (from, to) = (from.Representation, to.Representation);
+      if (operand is bool truth)
+        return truth ? 1L : 0L;
+
       if (from.IsBigInt || to.IsBigInt)
         return ConvertBig(from, to, conversion.Contract, operand);
 
