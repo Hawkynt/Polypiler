@@ -21,6 +21,9 @@ internal sealed class CppReadSlices {
   private readonly CppTables _tables;
   private readonly CppForms _forms;
 
+  /// <summary>Whether a word outside of a view is another exception to the module than one outside of an array (#4714).</summary>
+  private readonly bool _keepsWords;
+
   /// <summary>What the statements of a function write, <see langword="null"/> where it may be anything.</summary>
   private readonly Dictionary<string, List<IrExpr>?> _written = new(StringComparer.Ordinal);
 
@@ -35,6 +38,7 @@ internal sealed class CppReadSlices {
     this._functions = module.Functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
     this._tables = new(module);
     this._forms = CppForms.Of(module, this._tables);
+    this._keepsWords = CppExceptions.TellsRangesApart(module);
   }
 
   /// <summary>The module with its slices that are only read as views.</summary>
@@ -86,6 +90,8 @@ internal sealed class CppReadSlices {
   /// <summary>The variable as a view of the elements it held.</summary>
   private static IrLocal View(IrLocal local) => local with { Type = IrType.ReadOnlySpan(local.Type.Element!) };
 
+  private static bool IsWord(IrExpr node) => node is IrIntrinsic { Op: IrIntrinsicOp.LoadLittle or IrIntrinsicOp.LoadBig };
+
   private static bool Names(IrExpr node, IrLocal local) => node is IrLocalRef { Local: var named } && named == local;
 
   /// <summary>What a node reads an element or the length of, or copies; <see langword="null"/> for any other node.</summary>
@@ -117,7 +123,7 @@ internal sealed class CppReadSlices {
           var last = behind.FindLastIndex(statement => IrTree.Nodes(new IrBlock([statement])).Any(node => Names(node, local)));
           var rest = new IrBlock(behind);
           // A part of a view would show the elements longer than that view is asked about.
-          if (last >= 0 && !(source is IrLocalRef { Local: var whole } && this._views.Contains((function.Name, whole))) && OnlyRead(rest, local) && CppRowReferences.Stays(source, new HashSet<IrLocal>([.. CppLookingParameters.Given(rest), .. captured]), this._writes.Of(behind))
+          if (last >= 0 && !(source is IrLocalRef { Local: var whole } && this._views.Contains((function.Name, whole))) && OnlyRead(rest, local) && !(this._keepsWords && IrTree.Nodes(rest).Any(node => IsWord(node) && Names(((IrIntrinsic)node).Arguments[0], local))) && CppRowReferences.Stays(source, new HashSet<IrLocal>([.. CppLookingParameters.Given(rest), .. captured]), this._writes.Of(behind))
               && !this.IsRow(function.Name, source) && !this.MayWrite(function, behind.GetRange(0, last + 1), source))
             this._views.Add((function.Name, local));
         }
@@ -244,7 +250,10 @@ internal sealed class CppReadSlices {
       ? declare with { Local = this.Local(local), Initializer = this.Viewed(first) }
       : base.Statement(statement);
 
-    protected override IrExpr Value(IrExpr expression) => ReadBy(expression) is IrLocalRef { Local: var local } name && this.IsView(local)
+    // The list a word is read from is named in a copy (CppWordCalls), a view itself.
+    protected override IrExpr Value(IrExpr expression) => IsWord(expression) && expression is IrIntrinsic { Arguments: [IrCollection { Op: IrCollectionOp.ListCopyToArray, Arguments: [IrLocalRef { Local: var held } list] }, var index] } load && this.IsView(held)
+      ? load with { Arguments = [new IrLocalRef(this.Local(held)) { Origins = list.Origins }, this.Value(index)] }
+      : ReadBy(expression) is IrLocalRef { Local: var local } name && this.IsView(local)
       ? this.Read(expression, new IrLocalRef(this.Local(local)) { Origins = name.Origins }) with { Origins = expression.Origins }
       : this.Inside(expression);
 

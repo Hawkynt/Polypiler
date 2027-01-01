@@ -100,6 +100,8 @@ public static partial class CppEmitter {
       IrConditional choice => IsExact(choice.WhenTrue) && IsExact(choice.WhenFalse),
       // EmitBitCall and the helpers of C++17 give a rotation in its type.
       IrIntrinsic { Op: IrIntrinsicOp.RotateLeft or IrIntrinsicOp.RotateRight } => true,
+      // The helper of a number in bytes names its type.
+      IrIntrinsic { Op: IrIntrinsicOp.LoadLittle or IrIntrinsicOp.LoadBig } => true,
       // The one is a helper that returns std::int32_t, the other a cast of it.
       IrIntrinsic { Op: IrIntrinsicOp.ToInt32 or IrIntrinsicOp.ToUint32 } => true,
       // Lengths are cast where they are read, an element has the type its list names.
