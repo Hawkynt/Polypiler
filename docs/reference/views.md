@@ -199,6 +199,10 @@ class where the key is known only at run time (#2955). A function of
 the module then takes the view itself, in a copy of it for views. A member of a class, and a function that keeps the
 parameter, has no such copy, and the call is refused with `PLY1102`. Two arrays a caller from outside passes, or
 stores into two fields, are taken as two, as for an Array copied at the boundary (#2431).
+The other copies of a call - a typed array into a list (#2431), a list into an array (#2453), rows (#2759), an array of
+narrower numbers into one of wider ones (#2519) - are not taken either where the function keeps the parameter past the
+call (#3787): a closure that runs later would miss what the caller writes into its array by then, so the call is
+refused with `PLY1102`. A parameter or a local of the closure's own of that name captures nothing.
 A view that escapes into a variable of the module or a closure is not imported yet. `for…of` over
 a plain `Array` is refused.
 
