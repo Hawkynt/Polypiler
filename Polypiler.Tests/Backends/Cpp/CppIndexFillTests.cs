@@ -62,7 +62,7 @@ public sealed class CppIndexFillTests {
     /** @param {number} n */ export function renewed(n) { let renewed = []; for (let i = 0; i < 3; i++) { renewed[i] = (n + i) & 255; if (i === n) renewed = []; } return sum(renewed); }
     """;
 
-  private static string Append(string list) => $@"ply_put\((\*|ply_deref\()?{list}[,)]";
+  private static string Append(string list) => $@"ply_put\((ply_deref\(|[*(])*{list}[,)]";
 
   [Test, Category("Slow")]
   public void AListFilledByItsIndex_IsAppendedTo([Values] CppStandard standard) {
