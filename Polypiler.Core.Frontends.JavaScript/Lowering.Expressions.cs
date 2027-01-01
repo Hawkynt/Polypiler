@@ -232,7 +232,11 @@ internal sealed partial class Lowering {
   /// array stores, which is not what JavaScript's prefix form yields, so that form is refused.
   /// </summary>
   private IrExpr StepValue(UpdateExpression step) {
-    this.RefuseUnionStep(step);
+    // A step of a BigInt or a Number adds a one of the kind it holds (#4394).
+    var stepping = new List<IrStmt>();
+    if (this.StepUnion(step, stepping, true) is { } kept)
+      return new IrBlockValue(new IrBlock(stepping), kept);
+
     if (step.Argument is MemberExpression member && this.FieldStepValue(step, member) is { } field)
       return field;
 
@@ -372,6 +376,10 @@ internal sealed partial class Lowering {
 
   /// <summary>Applies a binary operator the way <see cref="TypeInference.Decide"/> says it is computed; a compound assignment comes here as well.</summary>
   private Typed Binary(Operator op, Node left, Node right, Coercion coercion, Node whole) {
+    // A step of a BigInt or a Number is the assignment of the member it holds, one further (#4394).
+    if (this._unionSteps.TryGetValue(right, out var step))
+      return this.Stepped(step, left);
+
     if (new[] { left, right }.FirstOrDefault(this.Diverges) is { } nothing)
       throw this.NoValue(nothing);
 
@@ -440,6 +448,9 @@ internal sealed partial class Lowering {
         break;
       case Plan.UnionIdentity:
         expression = this.UnionIdentity(op, left, right);
+        break;
+      case Plan.UnionTags:
+        expression = this.UnionTags(op, left, right, operation.Result, whole);
         break;
       case Plan.Dynamic:
         expression = this.DynamicBinary(op, left, right);
@@ -545,7 +556,8 @@ internal sealed partial class Lowering {
     if (this.Diverges(choice.Consequent) || this.Diverges(choice.Alternate))
       throw this.NoValue(choice);
 
-    if (types.Of(choice).Ir is not { IsStorable: true } type) {
+    // An operator that takes one member of a choice of a BigInt and a Number takes it of the whole value (#4394).
+    if (types.Whole(choice).Ir is not { IsStorable: true } type) {
       this.Condition(choice.Test);
       this.Expression(choice.Consequent);
       this.Expression(choice.Alternate);

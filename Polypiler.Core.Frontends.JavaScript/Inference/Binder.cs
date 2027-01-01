@@ -713,6 +713,8 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
           this.Expression(step.Argument);
           if (this.Holder(step.Argument) is { } holder)
             model.Flows.Add(new Flow(FlowKind.StepElement, step, holder));
+          else if (step.Argument is MemberExpression { Computed: true, Object: MemberExpression held } && KeyOf(held) is not null)
+            model.Flows.Add(new Flow(FlowKind.FieldStepElement, step, Source: held));
         }
 
         break;

@@ -249,6 +249,9 @@ internal enum FlowKind {
   /// <summary>The node is an assignment to an element of the array a field holds, the field <see cref="Flow.Source"/> reads (#2438).</summary>
   FieldElement,
 
+  /// <summary>The node steps an element of the array a field holds, the field <see cref="Flow.Source"/> reads (#4394).</summary>
+  FieldStepElement,
+
   /// <summary>The node is a <c>return</c>.</summary>
   Return,
 
