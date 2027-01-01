@@ -166,7 +166,7 @@ internal sealed partial class KotlinLowerer {
     if (value.Type.IsString)
       return new IrCall(this.FileNormalized(), IrType.String, [value]);
 
-    throw Refuse(KotlinFrontend.Function, argument, $"{name} of a {Spelled(value.Type)}, which is no File and no String, is outside the imported subset");
+    throw Refuse(KotlinFrontend.Function, argument, $"{name} of {this.An(value)}, which is no File and no String, is outside the imported subset");
   }
 
   /// <summary>A file opened as an input stream, or created as an output stream.</summary>

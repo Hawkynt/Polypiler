@@ -299,7 +299,7 @@ internal sealed partial class KotlinLowerer {
     var value = this.Value(given);
     var kind = this.IsStringBuilder(value.Type) ? IrTypeKind.String
       : this.IsJavaFile(value.Type) || this.IsJavaProperties(value.Type) || this.IsByteBuffer(value.Type) ? IrTypeKind.Object
-      : throw Refuse(KotlinFrontend.Function, at, $"{name} of a {Spelled(value.Type)}, whose lambda sees its receiver as this, is outside the imported subset: a File's, a StringBuilder's, a Properties' and a ByteBuffer's are in it");
+      : throw Refuse(KotlinFrontend.Function, at, $"{name} of {this.An(value)}, whose lambda sees its receiver as this, is outside the imported subset: a File's, a StringBuilder's, a Properties' and a ByteBuffer's are in it");
 
     var (functions, properties) = kind == IrTypeKind.String ? (_textBuilderMembers, _textReceiverProperties)
       : this.IsJavaProperties(value.Type) ? (_propertiesReceiverMembers, _propertiesReceiverProperties)

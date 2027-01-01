@@ -38,7 +38,7 @@ internal sealed partial class KotlinLowerer {
   /// <summary>An array of the element type, refused where the IR holds no such array.</summary>
   private IrType Arrayed(IrType element, KNode at) {
     var type = IrType.Array(element);
-    return type.IsStorable ? type : throw Refuse(KotlinFrontend.Type, at, $"an Array of {Spelled(element)} is outside the imported subset");
+    return type.IsStorable ? type : throw Refuse(KotlinFrontend.Type, at, $"an Array of {this.Spelled(element)} is outside the imported subset");
   }
 
   /// <summary>The type of the value an array's initializer ends with, found by lowering it for nothing else.</summary>
@@ -246,7 +246,7 @@ internal sealed partial class KotlinLowerer {
       case ("decodeToString", 0) when element == IrType.I8:
         return this.Decoded(receiver, Charset.Utf8);
       default:
-        throw Refuse(KotlinFrontend.Memory, call, $"the member '{name}' of a {type} is outside the imported subset");
+        throw Refuse(KotlinFrontend.Memory, call, $"the member '{name}' of {this.An(type)} is outside the imported subset");
     }
   }
 
@@ -273,7 +273,7 @@ internal sealed partial class KotlinLowerer {
     var source = this.Once(receiver, "source");
     var destination = this.Once(this.Expression(target, receiver.Type), "destination");
     if (destination.Type != receiver.Type)
-      throw Refuse(KotlinFrontend.Memory, target, $"copyInto of a {receiver.Type} into a {destination.Type}");
+      throw Refuse(KotlinFrontend.Memory, target, $"copyInto of {this.An(receiver)} into {this.An(destination)}");
 
     IrExpr Int(KExpression? argument, IrExpr otherwise) => argument is null ? otherwise : this.Coerce(this.Expression(argument, IrType.I32), IrType.I32, argument);
     var offset = Int(bound[1], Integer(0));

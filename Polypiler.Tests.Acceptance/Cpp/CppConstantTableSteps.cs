@@ -16,6 +16,7 @@ namespace Polypiler.Tests.Acceptance.Cpp;
  Scope(Feature = "C++ passes a row by the reference that names it"), Scope(Feature = "C++ methods of one slot write into the array of the caller"),
  Scope(Feature = "C++ keeps the fields and the base class of an exception class"), Scope(Feature = "C++ selects the clause of the source for every exception"),
  Scope(Feature = "C++ throws the exception of a finally block"),
+ Scope(Feature = "C++ reads what a function computes of a byte from a constant table"),
  Scope(Feature = "C++ exchanges two values with std::swap"), Scope(Feature = "C++ makes a new array with the value the next statement fills it with"),
  Scope(Feature = "C++ reads and writes an element whose index is proven by its subscript"), Scope(Feature = "C++ divides by a constant with its operator"),
  Scope(Feature = "C++ names a constant of an enumeration by its member"),

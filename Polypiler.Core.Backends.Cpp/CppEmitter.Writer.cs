@@ -61,6 +61,9 @@ public static partial class CppEmitter {
     /// <summary>The elements whose index something ahead of them shows to be inside.</summary>
     private CppKnownIndices _known = null!;
 
+    /// <summary>The parts of texts that start below the length.</summary>
+    private CppTextParts _parts = null!;
+
     /// <summary>The arrays that are constants of the C++ program.</summary>
     private CppTables _tables = null!;
 
@@ -132,6 +135,7 @@ public static partial class CppEmitter {
       this._fieldSteps = CppFieldSteps.Of(module);
       this._proven = new(module);
       this._known = CppListStores.Known(module);
+      this._parts = new(module);
       this.AssignTypesAndMembers(module);
       this.AssignFunctions(module);
       this.AssignConstantsAndGlobals(module);
