@@ -859,6 +859,11 @@ and the parameter,
 with that of every override of the method,
 holds the class above,
 so the cast comes only at a member the class below alone has (#2824, #2753);
+a setter takes such an object too,
+and an Array of them,
+or of rows of them,
+is passed where JSDoc states one of the class below,
+while an Array of the class below that another place holds is refused by name where the parameter takes the class above (#4156);
 a branch that throws assigns nothing a later read needs (#2621);
 a parameter stated `int64` or `uint64` that its function tests with `Number.isInteger` is a Number (#2623);
 a stated `uint64[]` widens to the BigInts past 64 bits an argument holds (#2628).

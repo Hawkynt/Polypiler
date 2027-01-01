@@ -657,7 +657,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       | this.Hint(called, this.Of(argument))
       | (called is { Declared: { Kind: JsKind.Array, IsStated: false } } && this.Listed(called, this.Of(argument)))
       | (called is { Declared: { Kind: JsKind.Array, IsStated: false } } && this.NullArray(called, this.Of(argument)))
-      | (called is { Declared.Kind: JsKind.Object } && this.Generalized(called, this.Of(argument)))
+      | (called is { Declared.Kind: JsKind.Object or JsKind.Array } && this.Generalized(called, this.Of(argument)))
       // A view passed for an array of its own is copied where the callee only reads it, or calls a copy for views: no alias (#2839).
       | (!this.IsCopiedPerArray(reached, called) && !(this.Of(argument).IsView && !called.Type.IsView) && this.Alias(model, argument, called.Type))
       // A call through a function value leaves the absent values to Nulled, which tells null from undefined (#2936).
@@ -816,17 +816,29 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   /// <summary>
   /// A parameter JSDoc states a class of, which a call of the file passes an object of a class above (#2824): JavaScript has no
   /// casts and uses the object as it is, so the parameter holds the class above. A member only the class below has is read through
-  /// a cast at that member (#2619, #2437), which traps where JavaScript throws, and nowhere earlier.
+  /// a cast at that member (#2619, #2437), which traps where JavaScript throws, and nowhere earlier. So do the elements of an Array
+  /// JSDoc states, and those of its rows (#4156).
   /// </summary>
   private bool Generalized(Variable parameter, JsType argument) {
-    if (argument is not { Kind: JsKind.Object, Class: { } general } || parameter.Entry is not { Kind: JsKind.Object, Class: { } special }
-        || special == general || !special.Lineage.Contains(general))
+    if (Above(parameter.Entry, argument) is not { } general)
       return false;
 
-    parameter.Type = parameter.Entry = JsType.Join(parameter.Entry, argument);
+    parameter.Type = parameter.Entry = general;
     parameter.Reason = $"@param {{{JsType.Spell(parameter.Declared!.Ir!)}}} as a hint, widened to the class the calls of the file pass";
     this._known.Clear();
     return true;
+  }
+
+  /// <summary>
+  /// A type with the class of its objects - its own, or that of the elements of an Array at any depth - given way to the class above
+  /// another has in the same place (#4156); <see langword="null"/> where the other has none.
+  /// </summary>
+  private static JsType? Above(JsType stated, JsType given) {
+    if (stated is { Kind: JsKind.Object, Class: { } special } && given is { Kind: JsKind.Object, Class: { } general })
+      return special != general && special.Lineage.Contains(general) ? JsType.Join(stated, given) : null;
+
+    return stated is { Kind: JsKind.Array, IsPlain: true, IsView: false, Element: { } element } && given is { Kind: JsKind.Array, IsPlain: true, IsView: false, Element: { } held }
+      && Above(element, held) is { } above ? stated.Holding(above) : null;
   }
 
   /// <summary>
