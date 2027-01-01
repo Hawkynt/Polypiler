@@ -984,10 +984,14 @@ internal sealed partial class KotlinLowerer {
     if (this._concurrentContains.Contains(call))
       throw Refuse(KotlinFrontend.Function, call, "'in' and 'contains' of a ConcurrentHashMap mean containsValue (KT-18053), which the imported subset does not take: call containsKey or containsValue");
 
+    if (this._concurrentGetOrPut.Contains(call))
+      throw Refuse(KotlinFrontend.Function, call, "getOrPut of a ConcurrentHashMap, which keeps what its lambda stored under the key, is outside the imported subset: call putIfAbsent");
+
     if (call.Arguments.Count > 0 || call.Trailing is not null)
       throw Refuse(KotlinFrontend.Function, call, "a ConcurrentHashMap of a capacity or a copy is outside the imported subset");
 
-    if (call.TypeArguments.Any(argument => argument.Nullable))
+    // The types, not their spelling: the type parameter of a class may stand for a nullable one.
+    if (call.TypeArguments.Any(argument => this.TypeOf(argument).IsOptional))
       throw ConcurrentNullRefused(call);
 
     return this._unorderedHashes.Contains(call)
@@ -997,7 +1001,7 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>The type <c>ConcurrentHashMap&lt;K, V&gt;</c>: that of an insertion-ordered map where nothing reads its order, else refused.</summary>
   private IrType ConcurrentMapType(KTypeRef type, IrType key, IrType value)
-    => type.Arguments.Any(argument => argument.Nullable) ? throw ConcurrentNullRefused(type)
+    => key.IsOptional || value.IsOptional ? throw ConcurrentNullRefused(type)
       : this._unorderedHashes.Contains(type) ? IrType.Map(key, value, MapOrder.Insertion)
       : throw ConcurrentOrderRefused(type);
 

@@ -45,6 +45,13 @@ public sealed class KotlinConcurrentMapTests {
   public void PutIfAbsent_StoresWhereNoValueIs(string source, string expected)
     => Assert.That(Run(source), Is.EqualTo(expected));
 
+  // The map's own member wins over a function of the file or of the class around the lambda.
+  [TestCase("fun putIfAbsent(k: String, v: Int): Int? = -1\nfun f(): String {\n  val m = buildMap { putIfAbsent(\"b\", 2); putIfAbsent(\"b\", 3) }\n  return \"$m\"\n}", "{b=2}", TestName = "{m}(in buildMap)")]
+  [TestCase("class H {\n  fun putIfAbsent(k: String, v: Int): Int? = -1\n  fun g(): String {\n    val m = linkedMapOf(\"a\" to 1)\n    val r = m.run { putIfAbsent(\"a\", 2) }\n    m.apply { putIfAbsent(\"b\", 3) }\n    return \"$r $m\"\n  }\n}\nfun f(): String = H().g()", "1 {a=1, b=3}", TestName = "{m}(in run and apply)")]
+  [TestCase("fun putIfAbsent(k: String, v: Int): Int? = -1\nfun MutableMap<String, Int>.first(k: String): Int? = putIfAbsent(k, 1)\nfun f(): String {\n  val m = linkedMapOf(\"a\" to 5)\n  return \"${m.first(\"a\")} ${m.first(\"b\")} $m\"\n}", "5 null {a=5, b=1}", TestName = "{m}(in an extension)")]
+  public void PutIfAbsentOfTheReceiver_IsTheMaps(string source, string expected)
+    => Assert.That(Run(source), Is.EqualTo(expected));
+
   [Test]
   public void InCSharp_ItIsAMap() {
     var text = LegalizedCSharp.Emit(Import(Log), CSharpProfile.Default)[0].Content;
@@ -56,6 +63,9 @@ public sealed class KotlinConcurrentMapTests {
   [TestCase(Imported + "fun f(): Int {\n  val m = ConcurrentHashMap<String, String?>()\n  m.put(\"a\", \"b\")\n  return m.size\n}", "nullable", TestName = "{m}(nullable values)")]
   [TestCase(Imported + "class C {\n  private val m: ConcurrentHashMap<String?, Int> = ConcurrentHashMap()\n  fun n(): Int = m.size\n}\nfun f(): Int = C().n()", "nullable", TestName = "{m}(declared nullable keys)")]
   [TestCase(Imported + "fun f(): Boolean {\n  val m = ConcurrentHashMap<String, Int>()\n  m[\"a\"] = 1\n  return m.contains(1)\n}", "containsValue", TestName = "{m}(contains)")]
+  // putIfAbsent(k, d) ?: d there (kotlinc: 5, where a HashMap gives 1).
+  [TestCase(Imported + "fun f(): Int {\n  val m = ConcurrentHashMap<String, Int>()\n  return m.getOrPut(\"a\") { m[\"a\"] = 5; 1 }\n}", "getOrPut", TestName = "{m}(getOrPut)")]
+  [TestCase(Imported + "class C<V> {\n  private val m = ConcurrentHashMap<String, V>()\n  fun n(): Int = m.size\n}\nfun f(): Int = C<Int?>().n()", "nullable", TestName = "{m}(nullable values by the type argument of a class)")]
   [TestCase(Imported + "fun f(): Int {\n  val m = ConcurrentHashMap<String, Int>(32)\n  return m.size\n}", "capacity", TestName = "{m}(a capacity)")]
   [TestCase(Imported + "fun take(m: ConcurrentHashMap<String, Int>): Int = m.size\nfun f(): Int = 0", "order", TestName = "{m}(a parameter)")]
   [TestCase(Imported + "fun <K, V> ConcurrentHashMap(): String = \"mine\"\nfun f(): String {\n  val m = ConcurrentHashMap<String, Int>()\n  return \"${m.size}\"\n}", "a declaration of the file", TestName = "{m}(a function of the file beside the import)")]

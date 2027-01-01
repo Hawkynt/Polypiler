@@ -21,7 +21,8 @@ namespace Polypiler.Core.Frontends.Kotlin.Lowering;
 /// <c>putIfAbsent</c> reads and writes one entry too (#3986). A <c>ConcurrentHashMap</c> of
 /// <c>java.util.concurrent</c> is decided the same way: it enumerates in an order of its own, which is
 /// HashMap's no longer once the table grows, so only one whose order nothing reads is taken; one whose
-/// name meets <c>in</c> or <c>contains</c>, which mean <c>containsValue</c> there (KT-18053), is refused.
+/// name meets <c>in</c> or <c>contains</c>, which mean <c>containsValue</c> there (KT-18053), or
+/// <c>getOrPut</c>, which keeps what its lambda stored under the key there, is refused.
 /// </summary>
 internal sealed partial class KotlinLowerer {
 
@@ -64,6 +65,9 @@ internal sealed partial class KotlinLowerer {
   /// <summary>The calls making a <c>ConcurrentHashMap</c> whose name meets <c>in</c> or <c>contains</c>, which mean <c>containsValue</c> on one.</summary>
   private readonly HashSet<KNode> _concurrentContains = new(ReferenceEqualityComparer.Instance);
 
+  /// <summary>The calls making a <c>ConcurrentHashMap</c> whose name meets <c>getOrPut</c>, which is <c>putIfAbsent(k, d) ?: d</c> on one.</summary>
+  private readonly HashSet<KNode> _concurrentGetOrPut = new(ReferenceEqualityComparer.Instance);
+
   /// <summary>Whether a class, an object or a function at the top of the files is named <c>ConcurrentHashMap</c>.</summary>
   private bool _declaresConcurrentMap;
 
@@ -98,6 +102,11 @@ internal sealed partial class KotlinLowerer {
       var uses = nodes.Where(node => NameOf(node) == name).ToList();
       if (IsConcurrentMaker(made) && uses.Any(use => IsContainsUse(use, parents))) {
         this._concurrentContains.Add(made);
+        continue;
+      }
+
+      if (IsConcurrentMaker(made) && uses.Any(use => parents[use] is KMember { Name: "getOrPut" })) {
+        this._concurrentGetOrPut.Add(made);
         continue;
       }
 
