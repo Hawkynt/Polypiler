@@ -135,12 +135,59 @@ public static class SupportMatrix {
   /// <returns>The document, or <see langword="null"/> when it does not hold the two marks once each, in order.</returns>
   public static string? Replace(string document, string block, string content) {
     ArgumentNullException.ThrowIfNull(document);
+    return Bounds(document, block) is var (from, to) ? document[..from] + content + document[to..] : null;
+  }
+
+  /// <summary>What stands between the two marks of a block.</summary>
+  /// <param name="document">The document.</param>
+  /// <param name="block">The name of the block.</param>
+  /// <returns>The content, or <see langword="null"/> when the document does not hold the two marks once each, in order.</returns>
+  public static string? Content(string document, string block) {
+    ArgumentNullException.ThrowIfNull(document);
+    return Bounds(document, block) is var (from, to) ? document[from..to] : null;
+  }
+
+  /// <summary>
+  /// What a table of the README claims that the files do not: a direction shown above the one its file
+  /// states, a name without a file, and a row that cannot be read. One that claims less is behind, which the
+  /// refresh on the default branch puts right.
+  /// </summary>
+  /// <param name="table">The text between the marks of the block.</param>
+  /// <param name="rows">All rows.</param>
+  /// <param name="directory">The directory of the files, relative to the document.</param>
+  /// <returns>The problems.</returns>
+  public static IReadOnlyList<string> Claims(string table, IReadOnlyList<SupportRow> rows, string directory) {
+    ArgumentNullException.ThrowIfNull(table);
+    ArgumentNullException.ThrowIfNull(rows);
+    var problems = new List<string>();
+    foreach (var line in ReadmeStatus.Body(table)) {
+      var cells = ReadmeStatus.Cells(line);
+      if (cells.Length != 7 || Rank(cells[3]) < 0 || Rank(cells[4]) < 0) {
+        problems.Add($"the row '{line}' cannot be read");
+        continue;
+      }
+
+      if (rows.FirstOrDefault(row => cells[1] == $"[{row.Name}]({directory}/{row.Id}.md)") is not { } row) {
+        problems.Add($"{cells[1]} has no file under '{directory}'");
+        continue;
+      }
+
+      foreach (var (shown, stated, direction) in new[] { (cells[3], row.Reads, "reads"), (cells[4], row.Writes, "writes") })
+        if (Rank(shown) > Rank(Sign(stated)))
+          problems.Add($"{row.Name} is shown with {shown} but '{directory}/{row.Id}.md' says '{direction}: {stated}'");
+    }
+
+    return problems;
+  }
+
+  private static int Rank(string sign) => Array.IndexOf(["—", "⚠️", "✅"], sign);
+
+  private static (int From, int To)? Bounds(string document, string block) {
     var (start, end) = ($"<!-- {block}:start -->\n", $"<!-- {block}:end -->");
     var (from, to) = (document.IndexOf(start, StringComparison.Ordinal), document.IndexOf(end, StringComparison.Ordinal));
-    if (from < 0 || to < from || document.LastIndexOf(start, StringComparison.Ordinal) != from || document.LastIndexOf(end, StringComparison.Ordinal) != to)
-      return null;
-
-    return document[..(from + start.Length)] + content + document[to..];
+    return from < 0 || to < from || document.LastIndexOf(start, StringComparison.Ordinal) != from || document.LastIndexOf(end, StringComparison.Ordinal) != to
+      ? null
+      : (from + start.Length, to);
   }
 
   private static string Cell(SupportRow row, IReadOnlyList<ShowcaseTarget> targets) {
