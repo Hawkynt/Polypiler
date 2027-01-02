@@ -933,8 +933,8 @@ public sealed class PerlEcmaOperationsTests {
       dies(sub { Elements::third([1, 2]) }, "IndexOutOfRange: index 2\n", 'a constant index past the end');
       is(Elements::at_next([1, 2], 0), 2, 'a computed index');
       is(Elements::item([4, 5], 1), 5, 'an item');
-      dies(sub { Elements::item([4], -1) }, "ContractViolation: index -1\n", 'an item before the start');
-      dies(sub { Elements::item_next([4], 0) }, "ContractViolation: index 1\n", 'a computed index past the end');
+      dies(sub { Elements::item([4], -1) }, "ArgumentOutOfRange: index -1\n", 'an item before the start');
+      dies(sub { Elements::item_next([4], 0) }, "ArgumentOutOfRange: index 1\n", 'a computed index past the end');
       """);
   }
 

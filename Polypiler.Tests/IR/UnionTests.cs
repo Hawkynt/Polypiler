@@ -7,7 +7,6 @@ using Polypiler.Core.Backends.Batch;
 using Polypiler.Core.Backends.CSharp;
 using Polypiler.Core.Backends.JavaScript;
 using Polypiler.Core.Backends.Msil;
-using Polypiler.Core.Backends.Perl;
 using Polypiler.Core.Backends.Python;
 using Polypiler.Core.Backends.Rust;
 using Polypiler.Core.Backends.VBScript;
@@ -468,14 +467,12 @@ public sealed class UnionTests {
   private static IEnumerable<TestCaseData> Backends() {
     yield return new TestCaseData("rust", (Func<IrModule, IReadOnlyList<Diagnostic>>)(module => RustEmitter.Check(module, RustProfile.Default)));
     yield return new TestCaseData("msil", (Func<IrModule, IReadOnlyList<Diagnostic>>)(module => MsilEmitter.Check(module, MsilProfile.Default)));
-    yield return new TestCaseData("perl", (Func<IrModule, IReadOnlyList<Diagnostic>>)(module => PerlEmitter.Check(module, PerlProfile.Default)));
     yield return new TestCaseData("batch", (Func<IrModule, IReadOnlyList<Diagnostic>>)(module => BatchEmitter.Check(module)));
     yield return new TestCaseData("vbscript", (Func<IrModule, IReadOnlyList<Diagnostic>>)(module => VBScriptEmitter.Check(module, VBScriptProfile.Default)));
   }
 
   private static IEnumerable<TestCaseData> BackendsWithoutBigNumberUnions() {
     yield return new TestCaseData("vb6", (Func<IrModule, IReadOnlyList<Diagnostic>>)(module => Polypiler.Core.Backends.VisualBasic.VisualBasicEmitter.Check(module, Polypiler.Core.Backends.VisualBasic.VisualBasicProfile.Vb6)));
-    yield return new TestCaseData("perl", (Func<IrModule, IReadOnlyList<Diagnostic>>)(module => PerlEmitter.Check(module, PerlProfile.Default)));
     yield return new TestCaseData("rust", (Func<IrModule, IReadOnlyList<Diagnostic>>)(module => RustEmitter.Check(module, RustProfile.Default)));
   }
 

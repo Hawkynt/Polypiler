@@ -31,6 +31,7 @@ public static partial class PerlEmitter {
       this._ctorNames.Clear();
       this._classFunctionOwners.Clear();
       this._interfaceFunctionNames.Clear();
+      this._readsInnerException = module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).Concat(module.Globals.Select(global => global.Initializer).OfType<IrExpr>().SelectMany(IrTree.Nodes)).Any(node => node is IrFieldLoad { Field: var field } && field == IrExceptionClass.InnerException);
 
       foreach (var iface in module.Types.OfType<IrInterfaceType>()) {
         this._interfacePackages[iface] = $"{package}::{PerlNaming.Package(iface.Name)}";
@@ -49,7 +50,8 @@ public static partial class PerlEmitter {
 
       var classes = OrderClassesByHierarchy(module.Types.OfType<IrClassType>().Where(IsUserClass).ToList());
       foreach (var cls in classes) {
-        this.AssignFieldKeys(cls.Fields, [.. cls.AllFields.Take(cls.AllFields.Count - cls.Fields.Count).Select(this.FieldKey)]);
+        IEnumerable<string> inherited = cls.AllFields.Take(cls.AllFields.Count - cls.Fields.Count).Select(this.FieldKey);
+        this.AssignFieldKeys(cls.Fields, IrExceptionClass.IsException(cls) ? inherited.Prepend("kind") : inherited);
         this._classPackages[cls] = $"{package}::{PerlNaming.Package(cls.Name)}";
         for (var i = 0; i < cls.Constructors.Count; ++i) {
           var ctor = cls.Constructors[i];
@@ -58,14 +60,14 @@ public static partial class PerlEmitter {
         }
 
         var taken = new HashSet<string>(StringComparer.Ordinal) { "new", "DESTROY", "meta" };
-        if (this._profile.ObjectModel == PerlObjectModel.Moose) {
+        if (this.ModelOf(cls) == PerlObjectModel.Moose) {
           foreach (var field in cls.AllFields) {
             var attr = this.MooseAttrName(field);
             taken.Add(attr);
             if (field.IsReadOnly)
               taken.Add("_set_" + attr);
           }
-        } else if (this._profile.ObjectModel == PerlObjectModel.InsideOut) {
+        } else if (this.ModelOf(cls) == PerlObjectModel.InsideOut) {
           foreach (var field in cls.AllFields)
             if (field.Visibility is IrVisibility.Public or IrVisibility.Internal)
               taken.Add(FieldPerlIdentifier(field));
@@ -128,8 +130,10 @@ public static partial class PerlEmitter {
     /// <summary>The hash key of a field, as <see cref="AssignFieldKeys"/> gave it; the key of its name for a field of no type of the module.</summary>
     private string FieldKey(IrField field) => this._fieldKeys.TryGetValue(field, out var key) ? key : PerlNaming.HashKey(field.Name);
 
-    private static bool IsUserClass(IrClassType cls)
-      => !cls.IsLibrary && !IrExceptionClass.IsException(cls);
+    private static bool IsUserClass(IrClassType cls) => !cls.IsLibrary;
+
+    /// <summary>The object model a class is written in: the profile's, and for an exception class always the blessed hash, whose message and kind the handlers read.</summary>
+    private PerlObjectModel ModelOf(IrClassType cls) => IrExceptionClass.IsException(cls) ? PerlObjectModel.Blessed : this._profile.ObjectModel;
 
     private static List<IrClassType> OrderClassesByHierarchy(List<IrClassType> classes) {
       var ordered = new List<IrClassType>(classes.Count);
@@ -137,7 +141,7 @@ public static partial class PerlEmitter {
       void Visit(IrClassType cls) {
         if (!visited.Add(cls))
           return;
-        if (cls.Base is { } b)
+        if (cls.Base is { IsLibrary: false } b)
           Visit(b);
         ordered.Add(cls);
       }
@@ -190,7 +194,7 @@ public static partial class PerlEmitter {
 
       var classes = OrderClassesByHierarchy(module.Types.OfType<IrClassType>().Where(IsUserClass).ToList());
       foreach (var cls in classes) {
-        switch (this._profile.ObjectModel) {
+        switch (this.ModelOf(cls)) {
           case PerlObjectModel.Moose:
             this.EmitMooseClassPackage(cls, functionMap, text);
             break;
@@ -224,12 +228,15 @@ public static partial class PerlEmitter {
       text.Append("{\n");
       text.Append("    package ").Append(pkg).Append(";\n");
       text.Append("    use strict;\n    use warnings;\n");
-      if (cls.Base is { } baseCls)
+      if (cls.Base is { IsLibrary: false } baseCls)
         text.Append("    our @ISA = ('").Append(this.ClassPackage(baseCls)).Append("');\n");
       text.Append('\n');
 
-      foreach (var iface in cls.AllInterfaces)
-        text.Append("    sub _ply_does_").Append(PerlNaming.Snake(iface.Name)).Append(" { return 1; }\n");
+      if (this._profile.ObjectModel != PerlObjectModel.Moose) {
+        foreach (var iface in cls.AllInterfaces)
+          text.Append("    sub _ply_does_").Append(PerlNaming.Snake(iface.Name)).Append(" { return 1; }\n");
+      } else if (cls.AllInterfaces.Any())
+        text.Append("    sub does { return scalar grep { $_[1] eq $_ } (").AppendJoin(", ", cls.AllInterfaces.Where(iface => !iface.IsDisposable).Select(iface => $"'{this.InterfacePackage(iface)}'")).Append("); }\n");
 
       // Emit per-constructor init subs and public `new` factory
       foreach (var ctor in cls.Constructors)
@@ -415,13 +422,16 @@ public static partial class PerlEmitter {
       // 1. Factory `$class->_ctor_N(@args)` that allocates/blesses the instance and invokes `_init_ctor_N`
       text.Append("    sub ").Append(ctorSub).Append(" {\n");
       text.Append("        my $class = shift;\n");
-      if (this._profile.ObjectModel == PerlObjectModel.Moose) {
+      var model = this.ModelOf(cls);
+      if (model == PerlObjectModel.Moose) {
         text.Append("        my $self = $class->new();\n");
-      } else if (this._profile.ObjectModel == PerlObjectModel.InsideOut) {
+      } else if (model == PerlObjectModel.InsideOut) {
         text.Append("        my $self = bless \\(my $_id), $class;\n");
         text.Append("        $self->_ply_init_fields();\n");
       } else {
-        var fields = cls.AllFields.Select(f => $"{this.FieldKey(f)} => {this.DefaultValue(f.Type)}");
+        var fields = IrExceptionClass.IsException(cls)
+          ? this.ExceptionFields(cls)
+          : cls.AllFields.Select(f => $"{this.FieldKey(f)} => {this.DefaultValue(f.Type)}");
         text.Append("        my $self = bless { ").Append(string.Join(", ", fields)).Append(" }, $class;\n");
       }
       text.Append("        ").Append(this.ClassPackage(cls)).Append("::").Append(initSub).Append("($self, @_);\n");
@@ -530,6 +540,9 @@ public static partial class PerlEmitter {
       if (load.Field == IrExceptionClass.Message)
         return $"{this.HelperCall(PerlHelpers.TrapMessage)}({target})";
 
+      if (load.Field == IrExceptionClass.InnerException)
+        return this.EmitInnerException(target);
+
       var cls = load.Target.Type.ClassType!;
       var owner = cls.OwnerOf(load.Field)!;
       if (this.IsReceiver(load.Target))
@@ -556,10 +569,11 @@ public static partial class PerlEmitter {
     }
 
     private string FormatObjectFieldRead(IrClassType owner, IrField field, string objVar) {
-      if (this._profile.ObjectModel == PerlObjectModel.Moose)
+      var model = this.ModelOf(owner);
+      if (model == PerlObjectModel.Moose)
         return $"{objVar}->{this.MooseAttrName(field)}()";
 
-      if (this._profile.ObjectModel == PerlObjectModel.InsideOut) {
+      if (model == PerlObjectModel.InsideOut) {
         if (ReferenceEquals(this._currentClass, owner))
           return InsideOutHashElement(field, this.InsideOutKey(objVar));
         if (field.Visibility == IrVisibility.Protected)
@@ -571,13 +585,14 @@ public static partial class PerlEmitter {
     }
 
     private string FormatObjectFieldWrite(IrClassType owner, IrField field, string objVar, string valVar) {
-      if (this._profile.ObjectModel == PerlObjectModel.Moose) {
+      var model = this.ModelOf(owner);
+      if (model == PerlObjectModel.Moose) {
         var attr = this.MooseAttrName(field);
         var writer = field.IsReadOnly ? $"_set_{attr}" : attr;
         return $"{objVar}->{writer}({valVar})";
       }
 
-      if (this._profile.ObjectModel == PerlObjectModel.InsideOut) {
+      if (model == PerlObjectModel.InsideOut) {
         if (ReferenceEquals(this._currentClass, owner))
           return $"{InsideOutHashElement(field, this.InsideOutKey(objVar))} = {valVar}";
         if (field.Visibility == IrVisibility.Protected)
@@ -590,8 +605,8 @@ public static partial class PerlEmitter {
 
     private string EmitClassObjectNew(IrNew objNew) {
       var cls = objNew.Type.ClassType!;
-      if (IrExceptionClass.IsException(cls))
-        return this.EmitExceptionConstruction(cls, objNew.Arguments);
+      if (cls.IsLibrary)
+        return this.EmitExceptionConstruction(cls, objNew);
 
       // perl calls a constant that has the name of the class before it reads the name as a class (#4060).
       var pkg = this.ClassPackage(cls);
@@ -627,8 +642,8 @@ public static partial class PerlEmitter {
 
     private string EmitInstanceCheck(string varName, IrType targetType) {
       if (targetType.ClassType is { } targetCls) {
-        if (IrExceptionClass.IsException(targetCls))
-          return $"{this.HelperCall(PerlHelpers.TrapMatches)}({varName}, '{ExceptionKindName(targetCls)}')";
+        if (targetCls.IsLibrary)
+          return $"{this.HelperCall(PerlHelpers.TrapMatches)}({varName}, '{CaughtKind(targetCls)}')";
         return $"(ref({varName}) && UNIVERSAL::isa({varName}, '{this.ClassPackage(targetCls)}'))";
       }
       var targetIface = targetType.InterfaceType!;

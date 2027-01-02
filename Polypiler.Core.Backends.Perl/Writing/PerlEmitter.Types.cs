@@ -14,6 +14,9 @@ public static partial class PerlEmitter {
     private string DefaultValue(IrType type) {
       if (type.IsOptional || type.IsNullable)
         return "undef";
+      // A union holds its first member's zero (#3337); the elements of a new array share the one pair.
+      if (IrUnions.Fresh(type) is { } fresh)
+        return this.EmitExpr(fresh);
       if (type.Representation == IrType.Bool)
         return "0";
       if (type.IsFloat)
@@ -28,7 +31,7 @@ public static partial class PerlEmitter {
       if (type.IsList)
         return "[]";
       if (type.Kind is IrTypeKind.Map or IrTypeKind.Set)
-        return "{}";
+        return this.NewKeyed(type);
       return "undef";
     }
 
@@ -99,44 +102,6 @@ public static partial class PerlEmitter {
 
     private string EmitObjectNew(IrNew objNew) => this.EmitClassObjectNew(objNew);
 
-    private string EmitExceptionConstruction(IrClassType cls, IReadOnlyList<IrExpr> arguments) {
-      var kind = ExceptionKindName(cls);
-      if (arguments.Count == 0) {
-        var def = PerlNaming.StringLiteral(IrExceptionClass.DefaultMessage(cls));
-        return $"\"{kind}: \" . {def} . \"\\n\"";
-      }
-      var msg = this.EmitExpr(arguments[0]);
-      var safeMsg = this._profile.HasDefinedOr ? $"({msg} // '')" : $"do {{ my $_m = {msg}; defined($_m) ? $_m : '' }}";
-      if (IrExceptionClass.IsLibrary(cls))
-        return $"\"{kind}: \" . {safeMsg} . \"\\n\"";
-      return $"{{ kind => '{kind}', message => {safeMsg} }}";
-    }
-
-    private string EmitExceptionValue(IrExpr exception) {
-      if (exception is IrNew { Type.ClassType: { } cls } n && IrExceptionClass.IsException(cls))
-        return this.EmitExceptionConstruction(cls, n.Arguments);
-      return this.EmitExpr(exception);
-    }
-
-    private static readonly Dictionary<string, string> _exceptionKinds = new(StringComparer.Ordinal) {
-      ["DivideByZeroException"] = "DivideByZero",
-      ["OverflowException"] = "Overflow",
-      ["IndexOutOfRangeException"] = "IndexOutOfRange",
-      ["NullReferenceException"] = "NullReference",
-      ["InvalidCastException"] = "InvalidCast",
-      ["InvalidOperationException"] = "InvalidOperation",
-      ["ArgumentException"] = "ContractViolation",
-      ["ArgumentOutOfRangeException"] = "ContractViolation",
-      ["KeyNotFoundException"] = "KeyNotFound",
-      ["FormatException"] = "InvalidFormat",
-      ["AssertionException"] = "Assertion",
-      ["ArithmeticException"] = "ArithmeticException",
-      ["Exception"] = "User"
-    };
-
-    private static string ExceptionKindName(IrClassType cls)
-      => _exceptionKinds.GetValueOrDefault(cls.Name, cls.Name);
-
     private string EmitMethodCall(IrMethodCall call) => this.EmitClassMethodCall(call);
 
     private string EmitReferenceEquals(IrReferenceEquals refEq) {
@@ -186,33 +151,17 @@ public static partial class PerlEmitter {
         IrCollectionOp.ListFromArray => $"[@{{{Deref(args[0])}}}]",
         IrCollectionOp.ListCopyToArray => $"[@{{{Deref(args[0])}}}]",
         IrCollectionOp.ListCount => $"scalar(@{{{Deref(args[0])}}})",
-        IrCollectionOp.ListGet when IsPlain(args[0]) && IsPlain(args[1]) => CheckedElement(args[0], args[1], "ContractViolation"),
-        IrCollectionOp.ListGet => $"do {{ my ($_l, $_i) = ({args[0]}, {args[1]}); die \"ContractViolation: index $_i\\n\" if $_i < 0 || $_i > $#$_l; $_l->[$_i] }}",
-        IrCollectionOp.ListSet => $"do {{ my ($_l, $_i, $_v) = ({args[0]}, {args[1]}, {args[2]}); die \"ContractViolation: index $_i\\n\" if $_i < 0 || $_i > $#$_l; $_l->[$_i] = $_v; }}",
+        IrCollectionOp.ListGet when IsPlain(args[0]) && IsPlain(args[1]) => CheckedElement(args[0], args[1], "ArgumentOutOfRange"),
+        IrCollectionOp.ListGet => $"do {{ my ($_l, $_i) = ({args[0]}, {args[1]}); die \"ArgumentOutOfRange: index $_i\\n\" if $_i < 0 || $_i > $#$_l; $_l->[$_i] }}",
+        IrCollectionOp.ListSet => $"do {{ my ($_l, $_i, $_v) = ({args[0]}, {args[1]}, {args[2]}); die \"ArgumentOutOfRange: index $_i\\n\" if $_i < 0 || $_i > $#$_l; $_l->[$_i] = $_v; }}",
         IrCollectionOp.ListAdd => $"push(@{{{Deref(args[0])}}}, {args[1]})",
-        IrCollectionOp.ListInsert => $"do {{ my ($_l, $_i, $_v) = ({args[0]}, {args[1]}, {args[2]}); die \"ContractViolation: index $_i\\n\" if $_i < 0 || $_i > scalar(@$_l); splice(@$_l, $_i, 0, $_v); }}",
-        IrCollectionOp.ListRemoveAt => $"do {{ my ($_l, $_i) = ({args[0]}, {args[1]}); die \"ContractViolation: index $_i\\n\" if $_i < 0 || $_i > $#$_l; splice(@$_l, $_i, 1); }}",
+        IrCollectionOp.ListInsert => $"do {{ my ($_l, $_i, $_v) = ({args[0]}, {args[1]}, {args[2]}); die \"ArgumentOutOfRange: index $_i\\n\" if $_i < 0 || $_i > scalar(@$_l); splice(@$_l, $_i, 0, $_v); }}",
+        IrCollectionOp.ListRemoveAt => $"do {{ my ($_l, $_i) = ({args[0]}, {args[1]}); die \"ArgumentOutOfRange: index $_i\\n\" if $_i < 0 || $_i > $#$_l; splice(@$_l, $_i, 1); }}",
         IrCollectionOp.ListRemoveLast => $"do {{ my $_l = {args[0]}; @$_l ? pop(@$_l) : undef }}",
         IrCollectionOp.ListClear => $"@{{{Deref(args[0])}}} = ()",
         IrCollectionOp.ListContains or IrCollectionOp.ListIncludesSameValueZero => this.EmitListSearch(collection.Arguments[0].Type.Element!, args[0], args[1], returnIndex: false),
         IrCollectionOp.ListIndexOfEquals or IrCollectionOp.ListIndexOfStrict => this.EmitListSearch(collection.Arguments[0].Type.Element!, args[0], args[1], returnIndex: true),
-        IrCollectionOp.MapNew => "{}",
-        IrCollectionOp.MapCount => $"scalar(keys %{{{args[0]}}})",
-        IrCollectionOp.MapGet => $"do {{ my ($_m, $_k) = ({args[0]}, {args[1]}); die \"KeyNotFound: missing key\\n\" unless exists $_m->{{$_k}}; $_m->{{$_k}} }}",
-        IrCollectionOp.MapTryGet => $"do {{ my ($_m, $_k) = ({args[0]}, {args[1]}); exists $_m->{{$_k}} ? $_m->{{$_k}} : undef }}",
-        IrCollectionOp.MapContainsKey => $"(exists(({args[0]})->{{{args[1]}}}) ? 1 : 0)",
-        IrCollectionOp.MapPut => $"(({args[0]})->{{{args[1]}}} = {args[2]})",
-        IrCollectionOp.MapAdd => $"do {{ my ($_m, $_k, $_v) = ({args[0]}, {args[1]}, {args[2]}); die \"ContractViolation: duplicate key\\n\" if exists $_m->{{$_k}}; $_m->{{$_k}} = $_v; }}",
-        IrCollectionOp.MapTryAdd => $"do {{ my ($_m, $_k, $_v) = ({args[0]}, {args[1]}, {args[2]}); exists $_m->{{$_k}} ? 0 : do {{ $_m->{{$_k}} = $_v; 1 }} }}",
-        IrCollectionOp.MapRemove => $"do {{ my ($_m, $_k) = ({args[0]}, {args[1]}); exists $_m->{{$_k}} ? do {{ delete $_m->{{$_k}}; 1 }} : 0 }}",
-        IrCollectionOp.MapClear => $"%{{{args[0]}}} = ()",
-        IrCollectionOp.SetNew => "{}",
-        IrCollectionOp.SetCount => $"scalar(keys %{{{args[0]}}})",
-        IrCollectionOp.SetAdd => $"do {{ my ($_s, $_k) = ({args[0]}, {args[1]}); exists $_s->{{$_k}} ? 0 : do {{ $_s->{{$_k}} = 1; 1 }} }}",
-        IrCollectionOp.SetRemove => $"do {{ my ($_s, $_k) = ({args[0]}, {args[1]}); exists $_s->{{$_k}} ? do {{ delete $_s->{{$_k}}; 1 }} : 0 }}",
-        IrCollectionOp.SetContains => $"(exists(({args[0]})->{{{args[1]}}}) ? 1 : 0)",
-        IrCollectionOp.SetClear => $"%{{{args[0]}}} = ()",
-        _ => this.UnsupportedOp(collection.Op.ToString())
+        _ => this.EmitKeyed(collection, args)
       };
     }
 
@@ -224,26 +173,16 @@ public static partial class PerlEmitter {
     }
 
     private void EmitForEachCollection(IrForEachCollection each, StringBuilder text, int indent) {
-      var pad = Indent(indent);
-      var col = this.EmitExpr(each.Collection);
-      var label = this.NextLabel();
-      if (each.Collection.Type.IsList) {
-        var elem = this.LocalName(each.Element!);
-        text.Append(pad).Append(label).Append(": for my ").Append(elem).Append(" (@{").Append(col).Append("}) {\n");
-        this._loops.Push(new(label, null, this._tryFrames.Count));
-        this.EmitBlockStatements(each.Body, text, indent + 1);
-        this._loops.Pop();
-        text.Append(pad).Append("}\n");
+      if (!each.Collection.Type.IsList) {
+        this.EmitForEachKeyed(each, text, indent);
         return;
       }
 
-      var mapTmp = this.Temp("_col");
-      var keyVar = each.Element is not null ? this.LocalName(each.Element) : this.Temp("_k");
-      text.Append(pad).Append("my ").Append(mapTmp).Append(" = ").Append(col).Append(";\n");
-      text.Append(pad).Append(label).Append(": for my ").Append(keyVar).Append(" (sort keys %{").Append(mapTmp).Append("}) {\n");
-      if (each.Value is not null)
-        text.Append(Indent(indent + 1)).Append("my ").Append(this.LocalName(each.Value)).Append(" = ")
-          .Append(mapTmp).Append("->{").Append(keyVar).Append("};\n");
+      var pad = Indent(indent);
+      var col = this.EmitExpr(each.Collection);
+      var label = this.NextLabel();
+      var elem = this.LocalName(each.Element!);
+      text.Append(pad).Append(label).Append(": for my ").Append(elem).Append(" (@{").Append(col).Append("}) {\n");
       this._loops.Push(new(label, null, this._tryFrames.Count));
       this.EmitBlockStatements(each.Body, text, indent + 1);
       this._loops.Pop();
@@ -321,7 +260,6 @@ public static partial class PerlEmitter {
 
       var rethrowVar = this.Temp("_rethrow");
       if (@try.Catches.Count > 0) {
-        var trapMatchFn = this.HelperCall(PerlHelpers.TrapMatches);
         text.Append(pad).Append("my ").Append(rethrowVar).Append(" = 0;\n");
         text.Append(pad).Append("if (!").Append(okVar).Append(") {\n");
         text.Append(innerPad).Append("my $_e = ").Append(errVar).Append(";\n");
@@ -331,8 +269,7 @@ public static partial class PerlEmitter {
         this._tryFrames.Push(frame);
         var first = true;
         foreach (var @catch in @try.Catches) {
-          var targetKind = @catch.Class == IrExceptionClass.Exception ? "Exception" : ExceptionKindName(@catch.Class);
-          var matchExpr = $"{trapMatchFn}($_e, '{targetKind}')";
+          var matchExpr = this.EmitInstanceCheck("$_e", IrType.Object(@catch.Class));
           if (@catch.Filter is { } filter) {
             var bind = @catch.Local is not null ? $"my {this.LocalName(@catch.Local)} = $_e; " : "";
             matchExpr = $"({matchExpr} && do {{ {bind}{this.EmitExpr(filter)} }})";

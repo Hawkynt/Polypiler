@@ -82,6 +82,7 @@ public sealed class PerlSignaturesTests {
   [TestCase("IndexOutOfRange: 5 at T.pm line 2.\nmore", "bounds", "IndexOutOfRange: 5")]
   [TestCase("NullReference: x", "null", "NullReference: x")]
   [TestCase("ContractViolation: x", "invalid-argument", "ContractViolation: x")]
+  [TestCase("ArgumentOutOfRange: x", "invalid-argument", "ArgumentOutOfRange: x")]
   [TestCase("Unreachable: x", "unreachable", "Unreachable: x")]
   [TestCase("Unknown: x", "other:Unknownx", "Unknown: x")]
   [TestCase("custom failure at T.pm line 3.\n", "other:customfailure", "custom failure")]
@@ -102,7 +103,7 @@ public sealed class PerlSignaturesTests {
 
   [Test]
   public void TheDriver_DeclaresTheKinds()
-    => Assert.That(PerlTrapTable.Script, Is.EqualTo("my %KINDS = (Overflow => 'overflow', IndexOutOfRange => 'bounds', NullReference => 'null', ContractViolation => 'invalid-argument', Unreachable => 'unreachable');"));
+    => Assert.That(PerlTrapTable.Script, Is.EqualTo("my %KINDS = (Overflow => 'overflow', IndexOutOfRange => 'bounds', NullReference => 'null', ContractViolation => 'invalid-argument', ArgumentOutOfRange => 'invalid-argument', Unreachable => 'unreachable');"));
 
   [Test]
   public void NullArguments_AreRefused() {
