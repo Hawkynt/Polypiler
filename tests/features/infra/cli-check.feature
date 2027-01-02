@@ -20,7 +20,7 @@ Feature: Check a project
     And the file "out" does not exist
 
   Scenario: What the target refuses is told apart from what the import refuses
-    Given the file "p/A.cs" with content "public static class A { public static int F(System.Span<int> x) => x[0]; public static decimal G(decimal x) => x; }"
+    Given the file "p/A.cs" with content "public static class A { public static int F(System.Memory<int> x) => 1; public static decimal G(decimal x) => x; }"
     When I run "polypiler check p --from csharp --to powerbasic"
     Then the exit code is 3
     And stdout contains "PLY1250 (backend) blocks 1 function"
