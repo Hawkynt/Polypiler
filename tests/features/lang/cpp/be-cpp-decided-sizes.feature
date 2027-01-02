@@ -21,3 +21,22 @@ Feature: C++ tests no index against a length that is known
     Then the C++ contains "if (3 < static_cast<std::int32_t>(r.size()))"
     And the program prints "2" for 1
     And the program prints "23" for 2
+
+  Scenario Outline: An element of an array every caller makes long enough is not tested in the function it is given to
+    Given the C# class body "static void Turn(int[] s, int k) { var t = s[0]; for (var i = 0; i < 3; ++i) s[i] = s[i + 1] ^ k; s[3] = t; } public static int F(int n) { var a = new int[4]; a[0] = n; var b = new int[6]; b[1] = n; for (var r = 0; r < 5; ++r) { Turn(a, r); Turn(b, n); } return a[0] * 1000 + a[3] * 100 + b[0] * 10 + b[3]; }"
+    When it is translated to C++ for "<profile>" and compiled with g++
+    Then the C++ does not contain "ply_at("
+    And the program prints "5333" for 3
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: An element of an array one caller makes too short keeps its test
+    Given the C# class body "static int Third(int[] s) => s[2] + 1; public static int F(int n) { try { return Third(new int[4]) + Third(new int[n]); } catch (System.IndexOutOfRangeException) { return -1; } }"
+    When it is translated to C++ for "cpp/cpp20" and compiled with g++
+    Then the C++ contains "ply_at("
+    And the program prints "-1" for 2
+    And the program prints "2" for 3

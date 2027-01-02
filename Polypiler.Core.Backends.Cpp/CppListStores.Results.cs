@@ -31,9 +31,21 @@ internal sealed partial class CppListStores {
 
   }
 
+  /// <summary>The function whose result is looked for.</summary>
+  private string? _self;
+
+  /// <summary>The calls of itself it gives back the result of.</summary>
+  private readonly List<IrExpr> _again = [];
+
   /// <summary>Remembers how many elements the list or array a place is given has.</summary>
-  private void Remember(Place place, IrExpr value, State state) {
-    if (this.LengthOf(value, state) is not { } length)
+  /// <param name="place">The place.</param>
+  /// <param name="value">What it is given.</param>
+  /// <param name="state">What is known.</param>
+  /// <param name="known">The least number of elements that is known anyway.</param>
+  private void Remember(Place place, IrExpr value, State state, int known = 0) {
+    if (known > 0)
+      state.Least[place] = known;
+    if (known > 0 || this.LengthOf(value, state) is not { } length)
       return;
 
     // A number below zero is a very great one without a sign, so the list has at least as many elements as the signed one says.
@@ -52,13 +64,35 @@ internal sealed partial class CppListStores {
     IrNewArray created => created.Length,
     IrCollection { Op: IrCollectionOp.ListNew } => new IrConst(IrType.I32, 0),
     IrCollection { Op: IrCollectionOp.ListFromArray, Arguments: [var array] } => this.LengthOf(array, state),
-    IrCall call when this.ResultOf(call.Function) is { } result => this.Simple(new Arguments(this._functions[call.Function].Parameters, call.Arguments).In(result), state),
+    // An argument that writes a variable leaves another array in it than the one that was passed.
+    _ when CppWordFacts.Callee(value) is { } called && this.ResultOf(called) is { } result && !IrTree.Operands(value).SelectMany(IrTree.Nodes).Any(node => node is IrBind) => this.Simple(new Arguments(this._functions[called].Parameters, [.. IrTree.Operands(value)]).In(result), state),
     { Type.IsArray: true } when this.PlaceOf(value, state) is { } place => state.Least.TryGetValue(place, out var least) ? new IrConst(IrType.I32, least) : state.Made.GetValueOrDefault(place)?.Value ?? new IrArrayLength(value),
+    IrConditional { WhenTrue: var one, WhenFalse: var other } => Smaller(this.LengthOf(one, state), this.LengthOf(other, state)),
     _ => CppFrameArrays.Elements(value) is { Count: > 0 and var count } ? new IrConst(IrType.I32, count) : null
   };
 
   /// <summary>The length of an array that was put in the place of a parameter by what it is made of.</summary>
-  private IrExpr? Simple(IrExpr length, State state) => length is IrArrayLength { Array: var array } ? this.LengthOf(array, state) : length;
+  private IrExpr? Simple(IrExpr length, State state) => length switch {
+    IrArrayLength { Array: var array } => this.LengthOf(array, state),
+    IrIntrinsic { Op: IrIntrinsicOp.Min, Arguments: [var one, var other] } => Smaller(this.Simple(one, state), this.Simple(other, state)),
+    _ => length
+  };
+
+  /// <summary>The smaller of two lengths: a number where both are one, <see langword="null"/> where one of them is not known.</summary>
+  private static IrExpr? Smaller(IrExpr? one, IrExpr? other) => one is null || other is null || one.Type != other.Type ? null
+    : (CppLengthTerm.Constant(one), CppLengthTerm.Constant(other)) is ({ } first, { } second) ? first <= second ? one : other
+    : new IrIntrinsic(IrIntrinsicOp.Min, one.Type, [one, other]);
+
+  /// <summary>Notes what a return gives back.</summary>
+  private void NoteReturned(IrExpr result, State state) {
+    if (result is IrConditional choice) {
+      this.NoteReturned(choice.WhenTrue, state);
+      this.NoteReturned(choice.WhenFalse, state);
+    } else if (this._self is { } self && CppWordFacts.Callee(result) == self)
+      this._again.Add(result);
+    else
+      this._returned.Add(this.Returned(result, state));
+  }
 
   /// <summary>A number with its variables replaced by what they were made from.</summary>
   private IrExpr Resolved(IrExpr value, State state) {
@@ -90,7 +124,7 @@ internal sealed partial class CppListStores {
     if (Statements(function.Body).Any(statement => statement is IrTry or IrUsing))
       return null;
 
-    var walk = new CppListStores(this);
+    var walk = new CppListStores(this) { _self = name };
     walk.Settle(function);
     return this._results[name] = walk.Result(function);
   }
@@ -100,12 +134,19 @@ internal sealed partial class CppListStores {
     if (this._returned.Count == 0)
       return null;
 
-    var (made, written) = (this._returned[0].Made, this.ChangesOf(function.Body.Statements).Locals);
-    if (made is not null && this._returned.All(result => made.Equals(result.Made))
-      && IrTree.Nodes(made.Value!).OfType<IrLocalRef>().All(read => function.Parameters.Contains(read.Local) && !written.Contains(read.Local)))
-      return made.Value;
+    var written = this.ChangesOf(function.Body.Statements).Locals;
+    bool IsGiven(IrExpr read) => read is IrLocalRef { Local: var local } && function.Parameters.Contains(local) && !written.Contains(local);
+    var made = this._returned.Where(result => result.Least == 0).Select(result => result.Made).Distinct().ToList();
+    if (made.Any(term => term is null || !IrTree.Nodes(term.Value!).OfType<IrLocalRef>().All(IsGiven)))
+      return null;
 
-    return this._returned.Min(result => result.Least) is > 0 and var least ? new IrConst(IrType.I32, least) : null;
+    // A call of itself gives no shorter one where it only passes on, in any order, what the length depends on.
+    var parameters = made.SelectMany(term => IrTree.Nodes(term!.Value!)).OfType<IrLocalRef>().Select(read => read.Local).ToHashSet();
+    if (this._again.Any(call => function.Parameters.Zip(IrTree.Operands(call)).Any(pair => parameters.Contains(pair.First) && !(made.All(term => term!.Value is IrArrayLength) && IsGiven(pair.Second) && parameters.Contains(((IrLocalRef)pair.Second).Local)))))
+      return null;
+
+    return this._returned.Where(result => result.Least > 0).Select(result => result.Least).Distinct().Order().Take(1).Select(least => (IrExpr?)new IrConst(IrType.I32, least))
+      .Concat(made.Select(term => term!.Value!)).Aggregate(Smaller);
   }
 
   /// <summary>The number a call gives back where its function does nothing but test it, such as <c>PlyJsInteger(n)</c>.</summary>

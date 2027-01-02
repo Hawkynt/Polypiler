@@ -138,7 +138,7 @@ public static partial class CppEmitter {
       this._fronts = new(module);
       this._fieldSteps = CppFieldSteps.Of(module);
       this._proven = new(module);
-      this._known = CppListStores.Known(module);
+      this._known = CppListStores.Known(module, isComplete: true);
       this._parts = new(module);
       this.AssignTypesAndMembers(module);
       this.AssignFunctions(module);

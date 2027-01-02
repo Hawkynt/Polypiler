@@ -226,7 +226,8 @@ internal sealed partial class CppListStores {
       this._gone.Clear();
       this._kept.Clear();
       this._returned.Clear();
-      body = this.Block(function.Body, new(), out _);
+      this._again.Clear();
+      body = this.Block(function.Body, this.Entry(function), out _);
     } while (this._unrun.RemoveWhere(append => !this._gone.Contains(append) || this._kept.Contains(append)) > 0 && this._counts);
 
     this._unrun.Clear();
@@ -514,8 +515,15 @@ internal sealed partial class CppListStores {
     }
 
     var operands = new List<IrExpr>();
-    foreach (var operand in IrTree.Operands(expression))
+    var passed = this._calls is not null && CppWordFacts.Callee(expression) is { } called && this._calls.ContainsKey(called) ? new int[IrTree.Operands(expression).Count()] : null;
+    foreach (var operand in IrTree.Operands(expression)) {
       operands.Add(this.Expression(operand, ref state));
+      if (passed is not null)
+        this.NoteArgument(passed, operands, state);
+    }
+
+    if (passed is not null)
+      this._passed[expression] = this._passed.TryGetValue(expression, out var before) ? [.. passed.Zip(before, int.Min)] : passed;
 
     var changes = new Changes();
     this.AddNode(expression, changes, function => this.AddCall(function, changes));
@@ -549,6 +557,8 @@ internal sealed partial class CppListStores {
   /// <summary>A variable has another value: what was known with it goes, and it stands for the place or the index it was made from.</summary>
   private void Written(IrLocal local, IrExpr? value, State state) {
     var changes = new Changes { Locals = { local } };
+    // A value made from the one before is as long as that says, state = Mix(state).
+    var least = (local.Type.IsList || local.Type.IsArray) && value is not (null or IrLocalRef) && !this._captured.Contains(local) ? this.LeastOf(value, state) : 0;
     state.Forget(changes);
     if (value is null || this._captured.Contains(local))
       return;
@@ -560,7 +570,7 @@ internal sealed partial class CppListStores {
     if (this.PlaceOf(value, state) is { } place && !changes.Writes(place))
       state.Lists[local] = place;
     else if (local.Type.IsList || local.Type.IsArray)
-      this.Remember(new(local.Type, local, null, null), value, state);
+      this.Remember(new(local.Type, local, null, null), value, state, least);
     else if (local.Type == IrType.I32 && this.IndexOf(value, state) is { } index && !changes.Writes(index))
       state.Indexes[local] = index;
   }
@@ -650,15 +660,18 @@ internal sealed partial class CppListStores {
     var entry = state;
     into.Add(IrTree.With(statement, expressions, [.. blocks.Select(block => this.Block(block, entry.Copy(), out _))]));
     if (statement is IrReturn && expressions is [{ Type: { IsList: true } or { IsArray: true } } result])
-      this._returned.Add(this.Returned(result, state));
+      this.NoteReturned(result, state);
 
     if (statement is IrReturn or IrThrow or IrRethrow or IrBreak or IrContinue)
       state = state.Copy(true);
   }
 
-  /// <summary>A loop: every pass starts without what one of them changes, and so does what follows.</summary>
+  /// <summary>A loop: every pass starts without what one of them changes, and so does what follows; a variable given arrays as long as its first one keeps the length (#4927).</summary>
   private IrStmt Loop(IrStmt loop, State state) {
-    state.Forget(this.ChangesOf([loop]));
+    var changes = this.ChangesOf([loop]);
+    var lengths = this.LengthsIn(changes, state);
+    state.Forget(changes);
+    this.KeepLengths(loop, lengths, state);
     var blocks = IrTree.Blocks(loop);
     var pass = state.Copy();
     if (loop is IrDoWhile) {

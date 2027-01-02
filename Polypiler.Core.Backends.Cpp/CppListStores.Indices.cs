@@ -17,10 +17,10 @@ internal sealed partial class CppListStores {
 
   /// <summary>Finds the elements of a module whose index is known to be inside.</summary>
   /// <param name="module">The module as it is written: the nodes asked about are the ones in it.</param>
-  public static CppKnownIndices Known(IrModule module) {
+  /// <param name="isComplete">Whether no call is added any more; before that, a library function may still get one.</param>
+  public static CppKnownIndices Known(IrModule module, bool isComplete = false) {
     var stores = new CppListStores(module) { _elements = new() };
-    foreach (var function in module.Functions)
-      stores.Settle(function);
+    stores.SettleCallersFirst(module, isComplete);
     return stores._elements;
   }
 

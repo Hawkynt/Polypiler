@@ -7,7 +7,8 @@ The C++ backend has a part of it of its own ([#4128](https://github.com/Hawkynt/
 [#4522](https://github.com/Hawkynt/Polypiler/issues/4522),
 [#4589](https://github.com/Hawkynt/Polypiler/issues/4589),
 [#4692](https://github.com/Hawkynt/Polypiler/issues/4692),
-[#4763](https://github.com/Hawkynt/Polypiler/issues/4763)), described in [C++](#c).
+[#4763](https://github.com/Hawkynt/Polypiler/issues/4763),
+[#4927](https://github.com/Hawkynt/Polypiler/issues/4927)), described in [C++](#c).
 
 ## What it does
 
@@ -66,6 +67,22 @@ A test of `(int)n` with an `n` of 64 bits tells of its low 32 bits alone: the su
 the range of `n` is known to fit.
 The check of a number read from bytes counts for each of them: behind `ply_load_endian<std::uint32_t, true>(a, n)` the elements `a[n]` to
 `a[n + 3]` are subscripts ([#4714](https://github.com/Hawkynt/Polypiler/issues/4714)).
+
+What the callers of a function know goes on into it ([#4927](https://github.com/Hawkynt/Polypiler/issues/4927)): where only calls of the
+module reach it, each parameter starts with the least number of elements any of them passes.
+
+```cpp
+// every call passes an array of 4 elements or more: before
+static void turn(std::vector<std::int32_t>& s, std::int32_t k) { std::int32_t t = ply_at(s, 0); … ply_at(s, 3) = t; }
+// after
+static void turn(std::vector<std::int32_t>& s, std::int32_t k) { std::int32_t t = s[0]; … s[3] = t; }
+```
+
+A public function, a function used as a value, one with default values, a constructor and a virtual method keep their tests, as other code may call
+them; so do the functions of a circle of calls through others, and the body of a sequence, which runs later. One call with an array of an
+unknown length, or `null`, is enough to keep them. A function that calls itself has what all of its calls pass.
+A variable keeps its length where it is given another array as long: `acc = Mix(acc, x)`, also in a loop, where every array the loop gives
+it has to be. A function that gives back a new array on one path and a parameter on another gives the shorter of both.
 
 A number read or written at the start of a part of a buffer is read at the offset of the part, so that one check is left of two:
 
