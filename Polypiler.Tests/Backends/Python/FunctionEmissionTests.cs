@@ -73,6 +73,16 @@ public sealed class FunctionEmissionTests {
     Assert.That(() => PythonEmitter.Emit(exit), Throws.ArgumentException.With.Message.Contains("Host"));
   }
 
+  /// <summary>Standard streams of a byte per character (#3977) are written to the buffer of the stream.</summary>
+  [Test]
+  public void ByteStreams_AreWrittenToTheBuffer() {
+    var text = L("text", IrType.String);
+    var content = PythonEmitter.Emit(new IrModule("Log", [
+      Function("Log", IrType.Void, [text], new IrExprStmt(IrHost.Of(IrHostOp.WriteOutput, R(text))), new IrReturn(null))
+    ]) { StandardStreams = IrTextEncoding.Latin1 }).Single().Content;
+    Assert.That(content, Does.Contain("    _ply_write_octets(sys.stdout, text)\n").And.Contain("        data = text.encode(\"latin-1\")\n").And.Not.Contain("def _ply_write("));
+  }
+
   [Test]
   public void Module_IsTyped_AndListsItsPublicFunctionsInAll() {
     var data = L("data", IrType.Array(IrType.U8));

@@ -213,8 +213,8 @@ public static partial class PythonEmitter {
         case IrHost { Op: IrHostOp.SecureRandomBytes } host:
           return this.Helper(PythonHelpers.SecureBytes, this.Expression(host.Arguments[0]));
         case IrHost { Op: IrHostOp.WriteOutput or IrHostOp.WriteError } host:
-          // console.log and console.warn of JavaScript: the text as it is, flushed with the stream.
-          return this.Helper(PythonHelpers.Write, new PyAttribute(Name("sys"), host.Op == IrHostOp.WriteOutput ? "stdout" : "stderr"), this.Expression(host.Arguments[0]));
+          // console.log and console.warn of JavaScript: the text as it is, flushed with the stream; or a byte per character (#3977).
+          return this.Helper(this._streams == IrTextEncoding.Latin1 ? PythonHelpers.WriteOctets : PythonHelpers.Write, new PyAttribute(Name("sys"), host.Op == IrHostOp.WriteOutput ? "stdout" : "stderr"), this.Expression(host.Arguments[0]));
         case IrHost { Op: IrHostOp.Random or IrHostOp.MonotonicClock or IrHostOp.WallClock } host when this.Host(host.Op) is { } call:
           // Math.random, performance.now and Date.now of JavaScript (#2585).
           return call;

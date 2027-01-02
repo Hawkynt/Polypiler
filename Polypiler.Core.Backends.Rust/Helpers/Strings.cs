@@ -598,6 +598,18 @@ internal static partial class Strings {
           }
       }
       """, []),
+    ["ply_write_bytes"] = ("""
+      fn ply_write_bytes<T: std::io::Write>(stream: &mut T, text: &[u16]) {
+          let mut bytes: Vec<u8> = Vec::with_capacity(text.len());
+          for &unit in text {
+              if unit > 255 {
+                  panic!("codec can't encode a character above 255");
+              }
+              bytes.push(unit as u8);
+          }
+          stream.write_all(&bytes).expect("failed printing");
+      }
+      """, []),
     ["ply_view_mut"] = ("""
       fn ply_view_mut<T>(source: &mut [T], start: i32, length: i32) -> &mut [T] {
           if start < 0 || length < 0 || start as usize + length as usize > source.len() {
