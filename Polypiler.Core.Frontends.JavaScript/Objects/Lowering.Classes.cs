@@ -85,7 +85,8 @@ internal sealed partial class Lowering {
       case NewExpression creation when types.Names.ClassNamed(creation.Callee) is { } created:
         return types.Shapes.Classes.ExtensionsOf(creation) is { } extension
           ? this.Extended(extension)
-          : this.Kinded(new IrNew(IrType.Object(created.Ir), created.Creator!, this.Arguments(creation, creation.Arguments, created.Initial)), created, creation.Arguments);
+          : this.InFront(this.Unplaced(creation.Arguments, created.Initial),
+            this.Kinded(new IrNew(IrType.Object(created.Ir), created.Creator!, this.Arguments(creation, creation.Arguments, created.Initial)), created, creation.Arguments));
       case MemberExpression { Object: ThisExpression self } when this._receiver is null:
         throw this.Unsupported(self, "this");
       case CallExpression { Callee: CallExpression called }:
@@ -106,7 +107,7 @@ internal sealed partial class Lowering {
       case CallExpression { Callee: MemberExpression callee } call when types.Names.Callee(callee) is { Class: { } owner, IsStatic: true } named:
         // The specialisation of the kind the call passes (#2744).
         var method = types.Specialised(named, call);
-        return new IrMethodCall(types.ModelOf(method).ReturnType, owner.Methods[method], null, this.Arguments(call, call.Arguments, method));
+        return this.InFront(this.Unplaced(call.Arguments, method), new IrMethodCall(types.ModelOf(method).ReturnType, owner.Methods[method], null, this.Arguments(call, call.Arguments, method)));
       case CallExpression { Callee: MemberExpression { Computed: false } callee } call when types.Of(callee.Object).Class is { } owner:
         // A field holds a function value, which the call calls; it hides a method of the same key (#1408).
         if (Binder.KeyOf(callee) is { } held && owner.Field(held) is not null)
@@ -132,6 +133,8 @@ internal sealed partial class Lowering {
           passed = [.. passed.Select(argument => argument is IrConst ? argument : this.Kept(argument, before))];
         }
 
+        // The object is read before the arguments no parameter takes (#4508).
+        target = this.Before(target, this.Unplaced(call.Arguments, invoked));
         var invocation = this.Site(new IrMethodCall(types.ModelOf(invoked).ReturnType, reached, target, passed) { Kind = Dispatch(reached) }, call);
         return before.Count == 0 ? invocation : new IrBlockValue(new IrBlock(before), invocation);
       case MemberExpression { Object: MemberExpression { Property: Identifier { Name: "prototype" } } } member:
@@ -218,13 +221,25 @@ internal sealed partial class Lowering {
     if (callee is not null && types.ModelOf(callee).Problem is not null)
       throw this.Unsupported(call, $"a call of {callee.Name}, which cannot be imported");
 
-    // A parameter left out takes its default or is undefined (#1365, #2495); an argument past the parameters is dropped.
+    // A parameter left out takes its default or is undefined (#1365, #2495); an argument past the parameters is evaluated behind the
+    // last one, and by the caller where no parameter takes any (#4508).
     if (callee is null ? arguments.Count > 0 : Extra(arguments, parameters.Count))
       throw this.Unsupported(call, $"a call with {arguments.Count} arguments for {parameters.Count} parameters");
 
-    return [.. arguments.Take(parameters.Count).Select((argument, index) => this.Argument(call, argument, parameters[index])),
+    List<IrExpr> passed = [.. arguments.Take(parameters.Count).Select((argument, index) => this.Argument(call, argument, parameters[index])),
       .. callee is null ? [] : this.Missing(call, types.ModelOf(callee), System.Math.Min(arguments.Count, parameters.Count))];
+    if (passed.Count > 0)
+      passed[^1] = this.Before(passed[^1], this.Surplus(arguments, parameters.Count));
+
+    return passed;
   }
+
+  /// <summary>The statements of the arguments of a call of a member without parameters, which <see cref="Arguments"/> has no place for (#4508).</summary>
+  private List<IrStmt> Unplaced(IReadOnlyList<Node> arguments, Candidate? callee)
+    => callee is null || types.ModelOf(callee).Parameters.Count > 0 || Extra(arguments, 0) ? [] : this.Surplus(arguments, 0);
+
+  /// <summary>An expression behind the statements that run in front of it.</summary>
+  private IrExpr InFront(List<IrStmt> steps, IrExpr value) => steps.Count == 0 ? value : new IrBlockValue(new IrBlock(steps), value);
 
   /// <summary>
   /// The truth of <c>obj.method</c> of an object of a class (#2823): a method is a function, which counts as true, and a key no
@@ -435,17 +450,23 @@ internal sealed partial class Lowering {
         return new IrCall(forwarded.Function, IrType.Void, [self, .. given]);
       }
 
-      return reference.Owner.IsLibrary ? this.LibraryConstructor(reference, node, self)
-        : new IrCall(reference.Owner.Creator!.Function, IrType.Void, [self, .. this.Arguments(node, reference.Arguments, reference.Member)]);
+      if (reference.Owner.IsLibrary)
+        return this.LibraryConstructor(reference, node, self);
+
+      // The call stands first in the constructor, with no statement in front of it or in its arguments (#4508).
+      if (reference.Member is { } chained && types.ModelOf(chained).Parameters.Count is var taken && !Extra(reference.Arguments, taken) && this.Surplus(reference.Arguments, taken).Count > 0)
+        throw this.Unsupported(node, $"a call of the constructor of {reference.Owner.Name} with an argument past its {taken} parameters that has an effect or may throw");
+
+      return new IrCall(reference.Owner.Creator!.Function, IrType.Void, [self, .. this.Arguments(node, reference.Arguments, reference.Member)]);
     }
 
     if (reference.Member is not { } method)
       throw this.Unsupported(node, $"the method {reference.Key} of {reference.Owner.Name}, which it does not have");
 
     var called = ClassModel.MethodOf(method);
-    return new IrMethodCall(types.ModelOf(method).ReturnType, called, self, this.Arguments(node, reference.Arguments, method)) {
+    return this.InFront(this.Unplaced(reference.Arguments, method), new IrMethodCall(types.ModelOf(method).ReturnType, called, self, this.Arguments(node, reference.Arguments, method)) {
       Kind = called.IsVirtual ? IrMethodCallKind.Base : IrMethodCallKind.Direct
-    };
+    });
   }
 
   /// <summary>
@@ -518,7 +539,7 @@ internal sealed partial class Lowering {
       throw this.Unsupported(node, $"the method {reference.Key} of {reference.Owner.Name} on an object whose class may replace it");
 
     var called = ClassModel.MethodOf(method);
-    return this.Site(new IrMethodCall(types.ModelOf(method).ReturnType, called, this.Expression(receiver), this.Arguments(node, reference.Arguments, method)) { Kind = Dispatch(called) }, node);
+    return this.Site(new IrMethodCall(types.ModelOf(method).ReturnType, called, this.Before(this.Expression(receiver), this.Unplaced(reference.Arguments, method)), this.Arguments(node, reference.Arguments, method)) { Kind = Dispatch(called) }, node);
   }
 
   /// <summary><c>++</c> and <c>--</c> of a static field or of a field of an object, as statements, in doubles; says whether it was one.</summary>

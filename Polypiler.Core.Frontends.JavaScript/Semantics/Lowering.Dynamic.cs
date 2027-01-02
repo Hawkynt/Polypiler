@@ -149,9 +149,9 @@ internal sealed partial class Lowering {
   private IrExpr NumberTest(JavaScriptFloatMember member, Typed value, Node argument) {
     var no = new IrConst(IrType.Bool, 0);
     if (value.Expr.Type != IrType.Variant)
-      return IrTree.Nodes(value.Expr).Any(part => part is IrCall or IrStep or IrMethodCall or IrNew or IrBind)
+      return IrTree.Nodes(Given(value.Expr)).Any(part => part is IrCall or IrStep or IrMethodCall or IrNew or IrBind)
         ? throw this.Unsupported(argument, $"{member.Name} of {value.Type.Describe()} with an effect")
-        : no;
+        : this.Behind(value.Expr, no);
 
     var held = new IrLocal($"$t{this._locals.Count}", IrType.Variant);
     this._locals.Add(held);

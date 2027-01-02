@@ -145,6 +145,10 @@ internal sealed partial class Lowering {
   /// a place both absent values reach cannot be told apart.
   /// </summary>
   private IrExpr TypeOf(UnaryExpression unary) {
+    // A function written in place is made, never run, and nothing reads it (#4509).
+    if (unary.Argument is ArrowFunctionExpression or FunctionExpression)
+      return new IrStrConst("function");
+
     var type = types.Of(unary.Argument);
     // Of a variant the tag tells (#1989): null is "object", undefined "undefined".
     if (type.IsDynamic)
@@ -320,8 +324,9 @@ internal sealed partial class Lowering {
   /// A position a method clamps to the string: ToIntegerOrInfinity of the number - a NaN is 0, a
   /// fraction is cut off - as an <c>i32</c> that saturates; the method clamps it to the length.
   /// </summary>
-  private IrExpr StringPosition(Node node) {
-    var value = this.Evaluate(node);
+  private IrExpr StringPosition(Node node) => this.StringPosition(node, this.Evaluate(node));
+
+  private IrExpr StringPosition(Node node, Typed value) {
     if (value.Type.Kind != JsKind.Number)
       throw this.Unsupported(node, $"{value.Type.Describe()} as a position");
 
@@ -398,18 +403,18 @@ internal sealed partial class Lowering {
 
         // substring takes the smaller of its two positions as the start: the two are swapped when they come in the other order.
         start = this.Twice(start);
-        var end = this.Twice(Clamped(this.StringPosition(arguments[1]), Length()));
+        var end = this.Twice(Clamped(this.StringPosition(arguments[1], this.End(arguments[1])), Length()));
         return Str(IrIntrinsicOp.StrSubstring, _str, text, Min(start, end), new IrBinary(IrBinaryOp.Subtract, Max(start, end), Min(start, end)));
       case "slice":
         Takes(1, 2);
         text = this.Twice(text);
-        IrExpr Relative(Node position) {
-          var value = this.Twice(this.StringPosition(position));
+        IrExpr Relative(Node position, Typed given) {
+          var value = this.Twice(this.StringPosition(position, given));
           return new IrConditional(new IrBinary(IrBinaryOp.Less, value, I32(0)), Max(new IrBinary(IrBinaryOp.Add, Length(), value), I32(0)), Min(value, Length()));
         }
 
-        var first = this.Twice(Relative(arguments[0]));
-        var last = arguments.Count == 1 ? Length() : Relative(arguments[1]);
+        var first = this.Twice(Relative(arguments[0], this.Evaluate(arguments[0])));
+        var last = arguments.Count == 1 ? Length() : Relative(arguments[1], this.End(arguments[1]));
         return Str(IrIntrinsicOp.StrSubstring, _str, text, first, Max(new IrBinary(IrBinaryOp.Subtract, last, first), I32(0)));
       case "substr":
         // Annex B (B.2.2.1): the start counts from the end where it is negative, the length is cut to what the string has left.
@@ -419,7 +424,7 @@ internal sealed partial class Lowering {
         begin = this.Twice(new IrConditional(new IrBinary(IrBinaryOp.Less, begin, I32(0)),
           Max(new IrBinary(IrBinaryOp.Add, Length(), begin), I32(0)), Min(begin, Length())));
         var left = new IrBinary(IrBinaryOp.Subtract, Length(), begin);
-        var taken = arguments.Count == 1 ? left : Min(Max(this.StringPosition(arguments[1]), I32(0)), left);
+        var taken = arguments.Count == 1 ? left : Min(Max(this.StringPosition(arguments[1], this.End(arguments[1])), I32(0)), left);
         return Str(IrIntrinsicOp.StrSubstring, _str, text, begin, taken);
       case "indexOf":
         Takes(1, 2);

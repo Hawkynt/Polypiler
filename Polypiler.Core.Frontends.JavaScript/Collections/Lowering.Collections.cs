@@ -188,14 +188,14 @@ internal sealed partial class Lowering {
   /// saturated - then clamps them into the list, a negative one counted from its end.
   /// </summary>
   private IrCall Sliced(CallExpression call, IrType list, IrExpr source)
-    => new(this.ListSlice(list), list, [source, this.SlicePosition(call, 0, 0), this.SlicePosition(call, 1, int.MaxValue)]);
+    => new(this.ListSlice(list), list, [source, this.SlicePosition(call, 0, 0), this.SlicePosition(call, 1, int.MaxValue, true)]);
 
-  /// <summary>An argument of <c>slice</c> or <c>splice</c> as ToIntegerOrInfinity makes it, saturated into an <c>int32</c>; the value given where it is missing.</summary>
-  private IrExpr SlicePosition(CallExpression call, int index, int missing) {
+  /// <summary>An argument of <c>slice</c> or <c>splice</c> as ToIntegerOrInfinity makes it, saturated into an <c>int32</c>; the value given where it is missing, and the length where an end is undefined.</summary>
+  private IrExpr SlicePosition(CallExpression call, int index, int missing, bool end = false) {
     if (index >= call.Arguments.Count)
       return I32(missing);
 
-    var position = this.Evaluate(call.Arguments[index]);
+    var position = end ? this.End(call.Arguments[index]) : this.Evaluate(call.Arguments[index]);
     return position.Type.IsWord && position.Type.Within(IrType.I32) ? Convert(position.Expr, IrType.I32) : new IrConvert(IrType.I32, this.Float(position, call.Arguments[index]), IrConversion.Saturate);
   }
 

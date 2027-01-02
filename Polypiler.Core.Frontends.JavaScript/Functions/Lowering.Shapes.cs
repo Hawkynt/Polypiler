@@ -31,7 +31,7 @@ internal sealed partial class Lowering {
     => $"{model.Candidate.Name}_without_{string.Join("_", model.Parameters.Skip(given).Select(parameter => parameter.Name))}";
 
   /// <summary>A call of a function with copies by shape: the arguments in the types JSDoc states, and the copy of the call's shape.</summary>
-  private IrCall ShapedCall(CallExpression call, string name, FunctionModel target) {
+  private IrExpr ShapedCall(CallExpression call, string name, FunctionModel target) {
     if (call.Arguments.Any(argument => argument is SpreadElement))
       throw this.Unsupported(call, $"a spread argument of {name}, which calls of the file leave arguments out of");
 
@@ -46,7 +46,7 @@ internal sealed partial class Lowering {
     }
 
     if (given == target.Parameters.Count)
-      return new IrCall(name, target.ReturnType, arguments);
+      return this.WithSurplus(arguments, this.Surplus(call.Arguments, given), new IrCall(name, target.ReturnType, arguments));
 
     if (!this._shapes.Contains((target, given)))
       this._shapes.Add((target, given));
