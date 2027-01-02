@@ -65,7 +65,8 @@ to claim issues. Once you're on the list, `/claim` works on every `state:ready` 
   `tests/fixtures/golden.changes/<issue>-<slug>.md`, in a commit of its own. Each pull request writes
   its own file, so two never conflict; the single log
   [`tests/fixtures/golden.changes.md`](tests/fixtures/golden.changes.md) holds the changes before
-  #1793 and is frozen - a line added to it does not count.
+  #1793 and is frozen - a line added to it does not count. A golden file that is in main already as the
+  branch has it needs no line: a branch stacked on a pull request that has landed.
 - Licences are checked against [`tooling/licensing/policy.yaml`](tooling/licensing/policy.yaml).
   `polypiler-tooling licenses scan --mode corpus` checks every imported corpus file;
   `licenses scan --mode distribution --root <dir>` checks a tree that ships, where reference-only
