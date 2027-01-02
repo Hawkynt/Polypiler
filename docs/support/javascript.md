@@ -778,7 +778,7 @@ truth values and BigInts writes each element as ToString does (#2739).
 gives JavaScript's pieces (#2743).
 `Object.freeze(a)` of an Array is `a`,
 and a write to it once frozen throws node's `TypeError` where the freeze is known and is refused by name where it is only possible (#3477),
-while one that only an Array outside code passes in could make throw is made as written with the warning PLY1109 on a target that does not type the frozen boundary read-only (#3753);
+while one that only an Array outside code passes in could make throw is made as written with the warning PLY1109 on a target that does not type the frozen boundary read-only (#3753; C# does, #3754);
 `Array.from(a)` of an array,
 a list or a typed array the copy `[...a]` makes (#2343),
 which of a typed array that may be `null` is a copy of what it holds and traps where it holds none (#3842),
