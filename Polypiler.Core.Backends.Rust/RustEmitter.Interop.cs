@@ -103,7 +103,20 @@ public static partial class RustEmitter {
         return;
       }
 
-      this.Write(host.Arguments[0], host.Op == IrHostOp.WriteError ? "eprint" : "print", into);
+      if (this._module.StandardStreams == IrTextEncoding.Latin1)
+        this.WriteBytes(host, into);
+      else
+        this.Write(host.Arguments[0], host.Op == IrHostOp.WriteError ? "eprint" : "print", into);
+    }
+
+    /// <summary>A string written to a standard stream of a byte per character (#3977): a helper, which panics on a unit above 255.</summary>
+    private void WriteBytes(IrHost host, List<RsStatement> into) {
+      var value = host.Arguments[0];
+      var stream = new RsReference(true, new RsCall(new RsPath(host.Op == IrHostOp.WriteError ? "std::io::stderr" : "std::io::stdout"), []));
+      var text = this.IsNullableString(value)
+        ? new RsMethodCall(new RsMethodCall(this.Receiver(this.NullableStringPlace(value) ?? this.NullableStringValue(value)), "as_deref", []), "unwrap_or_default", [])
+        : this.StringArgument(value);
+      into.Add(new RsExpressionStatement(new RsCall(new RsPath(this.StringHelper("ply_write_bytes")), [stream, text])));
     }
 
     /// <summary>A string written by a macro of the standard library: <c>println!</c>, <c>print!</c> or <c>eprint!</c>.</summary>

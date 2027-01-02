@@ -27,6 +27,9 @@ public static partial class PythonEmitter {
 
     private string _function = "";
 
+    /// <summary>The encoding of the standard streams of the module written (#3977).</summary>
+    private IrTextEncoding _streams;
+
     /// <summary>What the profile cannot express of the module written; empty when it can express all of it.</summary>
     public IReadOnlyList<Diagnostic> Problems => this._problems;
 
@@ -53,6 +56,7 @@ public static partial class PythonEmitter {
     private static string KindOf(object node) => node.GetType().Name[2..];
 
     public PyModule Module(IrModule module) {
+      this._streams = module.StandardStreams;
       this.Reserve();
       foreach (var foreign in module.ForeignFunctions)
         this._foreign.TryAdd(foreign.Name, foreign);
