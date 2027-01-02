@@ -89,12 +89,15 @@ public sealed class PerlOperandOrderTests {
 
   private static readonly string[] _functions = ["Sum", "Handed", "ListElement", "Virtual", "Interface", "EntryKey", "EntryByCalls", "StructElement", "StructVariable", "StructOfAClosure", "Nested"];
 
+  private static readonly PrototypeCall[] _calls = [.. _functions.Select(name => new PrototypeCall(name, [1])), new("Wide", [7L]), new("Real", [2.0])];
+
+  /// <summary>What .NET gives, computed once: the functions share static fields, which the profiles' tests, run side by side, would write at the same time.</summary>
+  private static readonly Lazy<string[]> _expected = new(() => [.. _calls.Select(call => $"{call}: {PrototypeFixture.InvokedOutcome(_compiled.Value.Method(call.Method), call)}")]);
+
   /// <summary>Test design, happy path and equivalence: every kind of operand, before every kind of write, in each profile.</summary>
   [TestCase("perl/5"), TestCase("perl/5.8"), TestCase("perl/5.6")]
   public void CSharpOperands_GiveWhatDotNetGives(string profile) {
-    PrototypeCall[] calls = [.. _functions.Select(name => new PrototypeCall(name, [1])), new("Wide", [7L]), new("Real", [2.0])];
-    var expected = calls.Select(call => $"{call}: {PrototypeFixture.InvokedOutcome(_compiled.Value.Method(call.Method), call)}");
-    Assert.That(PerlReferenceTests.Outcomes(_module.Value, calls, profile), Is.EqualTo(expected));
+    Assert.That(PerlReferenceTests.Outcomes(_module.Value, _calls, profile), Is.EqualTo(_expected.Value));
   }
 
   /// <summary>Test design, happy path: the operands of a script whose functions, closures and steps write them.</summary>

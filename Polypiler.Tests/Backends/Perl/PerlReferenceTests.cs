@@ -38,6 +38,9 @@ public sealed class PerlReferenceTests {
 
   private static readonly Lazy<GeneratedCSharp> _compiled = new(() => GeneratedCSharp.CompileSource(GoReferenceCases.Source));
 
+  /// <summary>What .NET gives, computed once: the functions share static fields, which the profiles' tests, run side by side, would write at the same time.</summary>
+  private static readonly Lazy<string[]> _expected = new(() => [.. GoReferenceCases.Calls.Select(call => $"{call}: {PrototypeFixture.InvokedOutcome(_compiled.Value.Method(call.Method), call)}")]);
+
   private static readonly string[] _profiles = ["perl/5", "perl/5.8", "perl/5.6"];
 
   private static IrCall Next(IrExpr place) => new("Next", IrType.I32, [new IrRef(place)]);
@@ -54,9 +57,7 @@ public sealed class PerlReferenceTests {
   /// <summary>Test design, happy path and boundaries: every place, type and order of evaluation gives what .NET gives, in each profile, without a warning.</summary>
   [TestCaseSource(nameof(_profiles))]
   public void TheFunctions_GiveWhatDotNetGives(string profile) {
-    var calls = GoReferenceCases.Calls;
-    var expected = calls.Select(call => $"{call}: {PrototypeFixture.InvokedOutcome(_compiled.Value.Method(call.Method), call)}");
-    Assert.That(Outcomes(_source.Value, calls, profile), Is.EqualTo(expected));
+    Assert.That(Outcomes(_source.Value, GoReferenceCases.Calls, profile), Is.EqualTo(_expected.Value));
   }
 
   /// <summary>Test design, happy path: structs and strings that may be null by reference, reference locals, variables a pass knows something of.</summary>
