@@ -75,6 +75,7 @@ running the user's JavaScript.
 | A branch a kind test rules out: `typeof x`, `typeof x.length`, `Array.isArray(x)` or the truth of `x`, under `!`, `&&` and `\|\|` (#2373, #2875, #2912) | Left out, and what it does says nothing of the types, where the type the inference gives `x` decides the test against it. JSDoc is a hint here, never a guarantee: the deciding type is the join of what the callers of the file pass, so one that passes `null`, a number or a string keeps the branch. Only a function nobody of the file calls takes its stated type, the type it is translated with, which its signature enforces; a value outside it is a contract violation in the target - C# throws where JavaScript would read the value - not an input the dropped branch handles |
 | Calls and assignments | Constraints propagated through parameters, locals and results |
 | Private functions called with different supported kinds | Specialized copies where the inference can separate the calls |
+| Private functions whose JSDoc int32 parameters the calls widen to doubles | One int32 copy where it lowers to less, its other parameters typed as the function's (#3881); the calls of the file call a guard that runs the copy for arguments that are int32 and not -0 and the function, unchanged, for any other (#3410) |
 | Bounded `BigInt` expressions | A fixed-width integer where the bounds prove it fits; unbounded values are refused |
 | Numbers, truth values, strings, `null` and `undefined` reaching one place | A `variant` (#1593): its operators are calls of the helpers of JavaScript's semantics table (`Semantics/JsHelpers.cs`), and the module names the table in `DynamicSemantics`, so the shared de-dynamicization narrows what the values prove after all |
 
@@ -137,6 +138,7 @@ claim that every JavaScript input has the same behavior after translation.
 | `js-param-array-inferred` | An unannotated array parameter takes the element/type contract of the arrays its calls supply |
 | `js-sort-order` | An inconsistent double comparator, including NaN cases, is given the translation's stable-sort order |
 | `js-throw-string` | Text thrown out of a function becomes an `Error` carrying that message |
+| `js-host-call` | A call at the top level of a name the file declares nowhere, `Register(f)`, is left to the host and does not run in the translation; the caveat names each call and its line; a function of the language, a timer and a call whose arguments do something are no host's (#3710) |
 | `js-locale-compare` | `localeCompare` is ICU's root collation of ASCII strings: a string with a code unit beyond U+007F raises a `NotSupportedException` where JavaScript returns its order, and a default locale that orders ASCII otherwise than root (`da`, `lt`) gives JavaScript another order (#3007) |
 
 ## Refusals and diagnostics

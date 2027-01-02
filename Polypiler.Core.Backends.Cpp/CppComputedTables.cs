@@ -29,22 +29,44 @@ internal static class CppComputedTables {
   public static IrModule Run(IrModule module) {
     var assigned = module.Functions.SelectMany(function => CppInPlace.Statements(function.Body).Concat(CppInPlace.Closures(function.Body).SelectMany(lambda => CppInPlace.Statements(lambda.Body))))
       .OfType<IrGlobalAssign>().Select(assign => assign.Global).ToHashSet<object>(ReferenceEqualityComparer.Instance);
-    // A static field is declared in the header, whose types stay as they are, and its class names it as it is.
+    // A static field is declared in the header, whose types stay as they are, and has a copy of the table it names where nobody writes into either (#4807).
+    var uses = CppTables.Uses.Of(module);
     foreach (var field in module.Types.OfType<IrClassType>().SelectMany(type => type.StaticFields))
-      assigned.UnionWith(Named(field.Initializer).Prepend(field));
+      assigned.UnionWith((uses.IsCopy(field) ? [] : Named(field.Initializer)).Prepend(field));
+
+    var holders = CppTableNames.Holders(module, assigned);
+    while (holders.Count > 0) {
+      var computed = Computed(CppTableNames.Joined(module, holders), assigned);
+      var held = Held(TablesOf(computed, out var prepared), prepared);
+      // Another name is gone: what it names is the table.
+      if (holders.RemoveWhere(name => !held.Contains(CppTableNames.Named(module, name))) == 0)
+        return computed;
+    }
+
+    return Computed(module, assigned);
+  }
+
+  /// <summary>The tables of a module as the writer has them.</summary>
+  private static CppTables TablesOf(IrModule module, out IrModule prepared) {
+    prepared = CppFieldTables.Run(module, CppTableCopies.Run, out _);
+    return new(CppReadViews.Narrow(prepared));
+  }
+
+  private static HashSet<string> Held(CppTables tables, IrModule module) => module.Globals.Where(tables.Holds).Select(global => global.Name).ToHashSet(StringComparer.Ordinal);
+
+  /// <summary>The module with its tables computed.</summary>
+  private static IrModule Computed(IrModule module, HashSet<object> assigned) {
     var candidates = module.Globals.Where(global => !assigned.Contains(global) && IsComputed(global)).ToList();
     if (candidates.Count == 0)
       return module;
 
     var values = Values(module, candidates);
     while (values.Count > 0) {
-      var written = new Writer(module, values).Module;
-      var prepared = CppFieldTables.Run(written, CppTableCopies.Run, out _);
-      var tables = new CppTables(CppReadViews.Narrow(prepared));
-      var held = prepared.Globals.Where(tables.Holds).Select(global => global.Name).ToHashSet(StringComparer.Ordinal);
-      var others = values.Keys.Where(name => !held.Contains(name)).ToList();
+      var writer = new Writer(module, values);
+      var held = Held(TablesOf(writer.Module, out var prepared), prepared);
+      var others = values.Keys.Where(name => !held.Contains(writer.NameOf(name))).ToList();
       if (others.Count == 0)
-        return CppOperatorCalls.WithoutEmptied(module, written);
+        return CppOperatorCalls.WithoutEmptied(module, writer.Module);
 
       others.ForEach(name => values.Remove(name));
     }
@@ -52,16 +74,18 @@ internal static class CppComputedTables {
     return module;
   }
 
-  /// <summary>Whether the first value of a variable is an array of numbers a function of the module makes, and none a variable declared before it holds.</summary>
-  private static bool IsComputed(IrGlobal global) => global is { IsVolatile: false, Initializer: { } first, Type: { IsArray: true } or { IsList: true } }
-    && global.Type.Element is { IsEnum: false } element && (element.IsNumeric || element.Representation == IrType.Bool)
-    && IrTree.Nodes(first).OfType<IrCall>().Any() && !Named(first).Any(named => Holds(named.Type, global.Type));
+  /// <summary>Whether the first value of a variable is an array of numbers, or of rows of them (#4790), a function of the module makes.</summary>
+  private static bool IsComputed(IrGlobal global) => global is { IsVolatile: false, Initializer: { } first } && IsTable(global.Type) && IrTree.Nodes(first).OfType<IrCall>().Any();
+
+  /// <summary>Whether a type is an array or a list of numbers, or of rows of them.</summary>
+  internal static bool IsTable(IrType type) => type is { IsArray: true } or { IsList: true }
+    && type.Element is { IsEnum: false } element && (element.IsNumeric || element.Representation == IrType.Bool || IsTable(element));
 
   /// <summary>The variables a first value reads.</summary>
-  private static IEnumerable<IrGlobal> Named(IrExpr? first) => first is null ? [] : IrTree.Nodes(first).OfType<IrGlobalRef>().Select(reference => reference.Global);
+  internal static IEnumerable<IrGlobal> Named(IrExpr? first) => first is null ? [] : IrTree.Nodes(first).OfType<IrGlobalRef>().Select(reference => reference.Global);
 
-  /// <summary>Whether a value of a type is one of another type, or may hold one.</summary>
-  private static bool Holds(IrType type, IrType held) => type == held || (type.Element is { } element && Holds(element, held));
+  /// <summary>An array or a list and the rows in it, each the one object it is.</summary>
+  private static IEnumerable<object> Lists(object? value) => value is IList list ? list.Cast<object?>().SelectMany(Lists).Prepend(list) : [];
 
   private static bool IsContainer(IrGlobal global) => global.Type.IsArray || global.Type.IsCollection || global.Type.IsObject;
 
@@ -85,9 +109,13 @@ internal static class CppComputedTables {
         }
 
       var loaded = Loaded(module, globals);
+      // A variable that is, or has a row of, the array of another one may see what is written there.
+      var shared = loaded.Values.SelectMany(value => Lists(value).Distinct(ReferenceEqualityComparer.Instance)).GroupBy(list => list, ReferenceEqualityComparer.Instance)
+        .Where(lists => lists.Count() > 1).Select(lists => lists.Key).ToHashSet(ReferenceEqualityComparer.Instance);
       foreach (var (candidate, _) in computed)
-        if (loaded[candidate] is IList { Count: > 0 } elements && elements.Count <= Math.Max(Limit, IrTree.Nodes(candidate.Initializer!).OfType<IrStrConst>().Sum(text => text.Value.Length)))
-          values[candidate.Name] = Written(candidate.Type, elements);
+        if (!Lists(loaded[candidate]).Any(shared.Contains) && Written(candidate.Type, loaded[candidate]) is { } written
+            && CppTables.Lengths(written) is { } lengths && lengths.Aggregate(1L, (one, other) => one * other) is var count and > 0 && (count <= Limit || count <= Size(module, candidate.Initializer!)))
+          values[candidate.Name] = written;
     } catch (Exception exception) when (exception is IrException or IrBudgetException or ArgumentException or InvalidOperationException) {
       // The program computes them when it is loaded, and fails then where they do.
     }
@@ -97,6 +125,9 @@ internal static class CppComputedTables {
 
   /// <summary>A variable and those its first value reads, whose first values may read others.</summary>
   private static HashSet<IrGlobal> Needs(IrGlobal global) => new(Named(global.Initializer).SelectMany(Needs).Prepend(global), ReferenceEqualityComparer.Instance);
+
+  /// <summary>The static fields of the classes, and the variables their first values need.</summary>
+  internal static HashSet<IrGlobal> OfFields(IrModule module) => new(module.Types.OfType<IrClassType>().SelectMany(type => type.StaticFields).SelectMany(Needs), ReferenceEqualityComparer.Instance);
 
   /// <summary>The values of variables once the first ones are computed. The functions these call name no variable.</summary>
   private static IReadOnlyDictionary<IrGlobal, object?> Loaded(IrModule module, IEnumerable<IrGlobal> globals) {
@@ -108,32 +139,62 @@ internal static class CppComputedTables {
   private static bool Same(object? first, object? second)
     => first is IList left && second is IList right ? left.Count == right.Count && left.Cast<object?>().Zip(right.Cast<object?>()).All(pair => Same(pair.First, pair.Second)) : Equals(first, second);
 
-  /// <summary>An array or a list of numbers as the source writes one down.</summary>
-  private static IrExpr Written(IrType type, IList elements) {
-    var constants = elements.Cast<object>().Select(element => (IrExpr)new IrConst(type.Element!, element switch {
+  /// <summary>How many characters of text and numbers the source writes down for a value, also in the constants it names and the functions it calls.</summary>
+  private static long Size(IrModule module, IrExpr value) {
+    var functions = module.Functions.ToLookup(function => function.Name, StringComparer.Ordinal);
+    var seen = new HashSet<object>(ReferenceEqualityComparer.Instance);
+    long Of(IEnumerable<IrExpr> nodes) => nodes.Sum(node => node switch {
+      IrStrConst text => text.Value.Length,
+      IrConstRef { Constant: var constant } when seen.Add(constant) => constant.Values.Count + constant.Strings.Sum(text => (long)text.Length),
+      IrCall call => functions[call.Function].Where(seen.Add).Sum(function => Of(IrTree.Nodes(function.Body))),
+      _ => CppTables.Listed(node)?.Count(element => element is IrConst) ?? 0
+    });
+    return Of(IrTree.Nodes(value));
+  }
+
+  /// <summary>An array or a list of numbers, or of rows of them, as the source writes one down; nothing where a row is missing.</summary>
+  private static IrExpr? Written(IrType type, object? value) {
+    if (value is not IList elements)
+      return null;
+
+    var written = elements.Cast<object?>().Select(element => IsTable(type.Element!) ? Written(type.Element!, element) : new IrConst(type.Element!, element switch {
       bool truth => truth ? 1 : 0,
       double or float => IrOperators.Bits(type.Element!, Convert.ToDouble(element, CultureInfo.InvariantCulture)),
       ulong word => unchecked((long)word),
       _ => Convert.ToInt64(element, CultureInfo.InvariantCulture)
-    })).ToList();
-    return type.IsArray ? new IrIntrinsic(IrIntrinsicOp.ArrayOf, type, constants) : new IrCollection(IrCollectionOp.ListOf, type, constants);
+    })).OfType<IrExpr>().ToList();
+    return written.Count < elements.Count ? null
+      : type.IsArray ? new IrIntrinsic(IrIntrinsicOp.ArrayOf, type, written) : new IrCollection(IrCollectionOp.ListOf, type, written);
   }
 
-  /// <summary>Writes the module with other first values: what reads a variable names the new one.</summary>
+  /// <summary>
+  /// Writes the module with other first values: what reads a variable names the new one. One a static field names stays
+  /// beside its table, with what its first value needs, as the class keeps the field it was declared with (#4807).
+  /// </summary>
   private sealed class Writer : CppMapper {
 
     private readonly Dictionary<IrGlobal, IrGlobal> _globals = new(ReferenceEqualityComparer.Instance);
 
     public Writer(IrModule module, IReadOnlyDictionary<string, IrExpr> values) {
+      var kept = OfFields(module);
+      var names = module.Globals.Select(global => global.Name).Concat(module.Functions.Select(function => function.Name)).Concat(module.Constants.Select(constant => constant.Name)).ToHashSet(StringComparer.Ordinal);
       foreach (var global in module.Globals)
-        this._globals[global] = values.TryGetValue(global.Name, out var written) ? global with { Initializer = written }
-          : Named(global.Initializer).Any(named => !ReferenceEquals(this._globals[named], named)) ? global with { Initializer = this.Value(global.Initializer!) }
+        this._globals[global] = values.TryGetValue(global.Name, out var written) ? global with { Name = kept.Contains(global) ? Unique(global.Name + "Table", names) : global.Name, Initializer = written }
+          : !kept.Contains(global) && Named(global.Initializer).Any(named => !ReferenceEquals(this._globals[named], named)) ? global with { Initializer = this.Value(global.Initializer!) }
           : global;
 
-      this.Module = module with { Globals = [.. module.Globals.Select(global => this._globals[global])], Functions = [.. module.Functions.Select(function => function with { Body = this.Block(function.Body) })] };
+      this.Module = module with {
+        Globals = [.. module.Globals.SelectMany(global => kept.Contains(global) ? new[] { global, this._globals[global] }.Distinct<IrGlobal>(ReferenceEqualityComparer.Instance) : [this._globals[global]])],
+        Functions = [.. module.Functions.Select(function => function with { Body = this.Block(function.Body) })]
+      };
     }
 
+    private static string Unique(string name, HashSet<string> names) => names.Add(name) ? name : Unique(name + "_", names);
+
     public IrModule Module { get; }
+
+    /// <summary>The name of the table of a variable.</summary>
+    public string NameOf(string variable) => this._globals.First(global => global.Key.Name == variable).Value.Name;
 
     protected override IrStmt Statement(IrStmt statement) => base.Statement(statement) switch {
       IrGlobalAssign assign => assign with { Global = this._globals[assign.Global] },

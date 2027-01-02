@@ -55,6 +55,56 @@ public static partial class JvmEmitter {
       return name;
     }
 
+    /// <summary>
+    /// A string printed to a stream of a byte per character (#3977), nothing for null; a character above 255 is an
+    /// <c>IllegalArgumentException</c>, where <c>getBytes</c> alone would write a question mark.
+    /// </summary>
+    private string EnsureHostPrintBytesHelper() {
+      const string name = "$hostPrintBytes", charsetClass = "java/nio/charset/Charset", streamClass = "java/io/PrintStream";
+      if (!this._helperNames.TryAdd(name, name))
+        return name;
+
+      var (stream, text) = (this.HostReference(streamClass), this.HostReference(HostTextClass));
+      var (charset, bytes) = (this.HostReference(charsetClass), this.HostReference("[B"));
+      var code = new JvmCodeBuilder(this._pool, [stream, text]);
+      var (latin, written) = (code.AllocateLocal(charset), code.AllocateLocal(bytes));
+      var (some, narrow) = (code.DefineLabel(), code.DefineLabel());
+      code.EmitLoad(1, text);
+      code.EmitBranch(JvmOpcode.Ifnonnull, some);
+      code.EmitReturn(JvmOpcode.Return);
+      code.MarkLabel(some);
+      code.EmitConstString("ISO-8859-1");
+      code.EmitInvoke(JvmOpcode.Invokestatic, charsetClass, "forName", "(Ljava/lang/String;)Ljava/nio/charset/Charset;", 1, charset);
+      code.EmitStore(latin, charset);
+      code.EmitLoad(latin, charset);
+      code.EmitInvoke(JvmOpcode.Invokevirtual, charsetClass, "newEncoder", "()Ljava/nio/charset/CharsetEncoder;", 0, this.HostReference("java/nio/charset/CharsetEncoder"));
+      code.EmitLoad(1, text);
+      code.EmitInvoke(JvmOpcode.Invokevirtual, "java/nio/charset/CharsetEncoder", "canEncode", "(Ljava/lang/CharSequence;)Z", 1, VType.Int);
+      code.EmitBranch(JvmOpcode.Ifne, narrow);
+      const string refused = "java/lang/IllegalArgumentException";
+      code.EmitNew(refused);
+      code.EmitDup();
+      code.EmitConstString("codec can't encode a character above 255");
+      code.EmitInvoke(JvmOpcode.Invokespecial, refused, "<init>", "(Ljava/lang/String;)V", 1);
+      code.EmitAthrow();
+      code.MarkLabel(narrow);
+      code.EmitLoad(1, text);
+      code.EmitLoad(latin, charset);
+      code.EmitInvoke(JvmOpcode.Invokevirtual, HostTextClass, "getBytes", "(Ljava/nio/charset/Charset;)[B", 1, bytes);
+      code.EmitStore(written, bytes);
+      code.EmitLoad(0, stream);
+      code.EmitLoad(written, bytes);
+      code.EmitConstInt(0);
+      code.EmitLoad(written, bytes);
+      code.EmitOp(JvmOpcode.Arraylength, 1, VType.Int);
+      code.EmitInvoke(JvmOpcode.Invokevirtual, streamClass, "write", "([BII)V", 3);
+      code.EmitLoad(0, stream);
+      code.EmitInvoke(JvmOpcode.Invokevirtual, streamClass, "flush", "()V", 0);
+      code.EmitReturn(JvmOpcode.Return);
+      this.AddHostHelper(name, HostPrintDescriptor, code);
+      return name;
+    }
+
     /// <summary>An environment variable; that of a null name is null, where <c>getenv</c> throws.</summary>
     private string EnsureHostEnvironmentHelper() {
       const string name = "$hostEnv";
@@ -208,6 +258,9 @@ public static partial class JvmEmitter {
         // A constant is never null, so that it needs no check.
         var isConstant = operation.Arguments is [IrStrConst];
         switch (operation.Op) {
+          case IrHostOp.WriteOutput or IrHostOp.WriteError when this._owner._module.StandardStreams == IrTextEncoding.Latin1:
+            this.EmitHostHelper(this._owner.EnsureHostPrintBytesHelper(), HostPrintDescriptor, 2);
+            break;
           case IrHostOp.WriteOutput or IrHostOp.WriteError when isConstant:
             this.Code.EmitInvoke(JvmOpcode.Invokevirtual, "java/io/PrintStream", "print", "(Ljava/lang/String;)V", 1);
             break;

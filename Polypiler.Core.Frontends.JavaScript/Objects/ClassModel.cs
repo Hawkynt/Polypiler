@@ -158,6 +158,12 @@ internal sealed class ClassModel(string name, Node declaration, IrClassType? lib
   /// </summary>
   public Candidate? Initial => this.Lineage.Select(type => type.Constructor).FirstOrDefault(constructor => constructor is not null);
 
+  /// <summary>The methods in the IR that take a Number for a setter of a BigInt (#4775), by the setter, once the types are known.</summary>
+  public Dictionary<Candidate, IrMethod> NumberSetters { get; } = [];
+
+  /// <summary>The name of the method that takes a Number for the setter of a key (#4775).</summary>
+  public static string NumberSetterName(string key) => $"set_{IrName(key)}_number";
+
   /// <summary>The constructor in the IR, once the types are known.</summary>
   public IrConstructor? Creator { get; set; }
 
