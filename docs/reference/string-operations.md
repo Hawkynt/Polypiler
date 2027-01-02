@@ -22,7 +22,7 @@ and the type is [`spec/types/text/str.yaml`](../../spec/types/text/str.yaml).
 | `StrToCodeUnits` | `str → u16[]` | a new array of the code units | — |
 | `StrRepeat` | `(u16, i32) → str`, `(str, i32) → str` | the value `count` times | `IntegerOverflow` for a negative count |
 | `StrSubstring` | `(str, i32, i32) → str`, `(str, i32) → str` | a range, or from a start to the end | `IndexOutOfRange` outside the string |
-| `StrEquals` | `(str, str) → bool` | the same code units in the same order | — |
+| `StrEquals` | `(str, str) → bool` | the same code units in the same order; two nulls are equal, null and a string are not | — |
 | `StrCompareOrdinal` | `(str, str) → i32` | -1, 0 or 1 by the first differing code unit, a proper prefix first | — |
 | `StrIndexOf` | `(str, str \| u16[, i32]) → i32` | the first start at or after `from` (0), or -1; an empty needle stands at `from` | `IndexOutOfRange` for `from` outside `[0, length]` |
 | `StrLastIndexOf` | `(str, str \| u16[, i32]) → i32` | the last start at or before `from` (the length), or -1 | as `StrIndexOf` |

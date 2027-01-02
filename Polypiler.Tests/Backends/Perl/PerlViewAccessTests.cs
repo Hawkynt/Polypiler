@@ -106,7 +106,7 @@ public sealed class PerlViewAccessTests {
   [Test]
   public void AnEndianLoad_EndsAtTheLastByteOfTheView([ValueSource(nameof(_profiles))] string profile)
     => Assert.That(Run(profile, $"sub {{ Snippet::load({Bytes}, 8, 1) }}, sub {{ Snippet::load({Bytes}, 9, 1) }}, sub {{ Snippet::load({Bytes}, 7, 4) }}, sub {{ Snippet::load({Bytes}, 11, 1) }}"),
-      Is.EqualTo("35082,ContractViolation,ContractViolation,ContractViolation"));
+      Is.EqualTo("35082,ArgumentOutOfRange,ArgumentOutOfRange,ArgumentOutOfRange"));
 
   [Test]
   public void AnEndianStore_WritesTheElementsOfTheView([ValueSource(nameof(_profiles))] string profile)
@@ -116,7 +116,7 @@ public sealed class PerlViewAccessTests {
       Assert.That(Run(profile, "map { my $k = $_; sub { Snippet::store(1, $k, 0x01020304 * 4294967296 + 0x05060708) } } 0 .. 5"),
         Is.EqualTo("0.0.8.7.0.0.0.0.0.0.0.0,0.0.7.8.0.0.0.0.0.0.0.0,0.0.8.7.6.5.0.0.0.0.0.0,0.0.5.6.7.8.0.0.0.0.0.0,0.0.8.7.6.5.4.3.2.1.0.0,0.0.1.2.3.4.5.6.7.8.0.0"));
       Assert.That(Run(profile, "sub { Snippet::store(8, 0, 513) }, sub { Snippet::store(9, 0, 513) }, sub { Snippet::stack(5) }"),
-        Is.EqualTo("0.0.0.0.0.0.0.0.0.1.2.0,ContractViolation,6.0.0.0.5.0.0.0"));
+        Is.EqualTo("0.0.0.0.0.0.0.0.0.1.2.0,ArgumentOutOfRange,6.0.0.0.5.0.0.0"));
     });
 
   [Test]
