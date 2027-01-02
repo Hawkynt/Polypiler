@@ -122,7 +122,7 @@ internal sealed partial class KotlinLowerer {
         : new IrBinary(greatest ? IrBinaryOp.Less : IrBinaryOp.Greater, new IrCall(compared!, IrType.I32, [new IrLocalRef(best), new IrLocalRef(next)]), new IrConst(IrType.I32, 0));
       IrStmt empty = orNull
         ? new IrReturn(new IrNone(result))
-        : new IrThrow(new IrNew(IrType.Object(IrExceptionClass.KeyNotFoundException), IrExceptionClass.Constructor(IrExceptionClass.KeyNotFoundException, 0), []));
+        : NoElement();
       return [
         new IrIf(new IrBinary(IrBinaryOp.Equal, Count(), new IrConst(IrType.I32, 0)), new IrBlock([empty]), null),
         new IrDeclare(best, At(new IrConst(IrType.I32, 0))),

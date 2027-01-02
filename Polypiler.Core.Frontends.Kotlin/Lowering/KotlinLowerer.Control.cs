@@ -530,6 +530,9 @@ internal sealed partial class KotlinLowerer {
       if (this.IsProgression(container.Type))
         return this.ProgressionContains(container, value, at);
 
+      if (container.Type is { IsArray: true, Element.IsFloat: false })
+        return this.ArrayContains(container, this.Coerce(value, container.Type.Element!, at));
+
       throw Refuse(KotlinFrontend.Control, at, "an in test of anything but a range, a progression, a string or a collection is outside the imported subset");
     }
 

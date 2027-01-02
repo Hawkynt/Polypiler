@@ -163,7 +163,7 @@ public sealed class KotlinMembersTests {
   [TestCase("fun f(a: IntArray): IntArray = a.copyInto(a, 1, 2, 3, 4)", "PLY1620")]
   [TestCase("fun f(a: IntArray): IntArray = a.copyInto(a, destination = a)", "PLY1630")]
   [TestCase("fun f(a: Array<String>): Array<String> = a.copyOf()", "PLY1620")]
-  [TestCase("fun f(a: CharArray): Char? = a.maxOrNull()", "PLY1620")]
+  [TestCase("fun f(a: DoubleArray): Int = a.indexOf(0.0)", "PLY1620")]
   [TestCase("fun f(a: IntArray): Boolean = a.contentEquals(LongArray(1))", "PLY1620")]
   [TestCase("fun f(a: IntArray): Int = a.reversed().size", "PLY1620")]
   public void OutsideTheSubset_IsRefused(string source, string code) {

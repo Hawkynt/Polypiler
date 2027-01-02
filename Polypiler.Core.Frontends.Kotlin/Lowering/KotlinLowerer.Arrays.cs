@@ -240,8 +240,6 @@ internal sealed partial class KotlinLowerer {
         var array = this.Once(receiver, "array");
         return Held(new IrConditional(new IrBinary(IrBinaryOp.Equal, Size(array), Integer(1)), new IrSome(new IrArrayLoad(array, Integer(0))), new IrNone(IrType.Optional(element))));
       }
-      case ("maxOrNull" or "minOrNull", 0) when element.IsInteger && !isChar:
-        return new IrCall(this.ArrayExtreme(type, name == "maxOrNull"), IrType.Optional(element), [receiver]);
       case ("sum", 0) when element.IsInteger && !isChar || element.IsFloat:
         return this.ArraySum(receiver);
       case ("toList", 0):
@@ -253,7 +251,8 @@ internal sealed partial class KotlinLowerer {
       case ("decodeToString", 0) when element == IrType.I8:
         return this.Decoded(receiver, Charset.Utf8);
       default:
-        throw Refuse(KotlinFrontend.Memory, call, $"the member '{name}' of {this.An(type)} is outside the imported subset");
+        return this.ArrayAggregate(name, receiver, call)
+          ?? throw Refuse(KotlinFrontend.Memory, call, $"the member '{name}' of {this.An(type)} is outside the imported subset");
     }
   }
 
@@ -380,26 +379,6 @@ internal sealed partial class KotlinLowerer {
         new IrReturn(Local(copy))
       ];
     });
-
-  /// <summary>The function of <c>maxOrNull()</c> or <c>minOrNull()</c> of integers: null for an empty array.</summary>
-  private string ArrayExtreme(IrType type, bool largest) {
-    var element = type.Element!;
-    var result = IrType.Optional(element);
-    return this.Helper($"{(largest ? "max" : "min")}OrNull {type}", result, [new IrLocal("array", type)], parameters => {
-      var array = Local(parameters[0]);
-      var (best, index) = (new IrLocal("best", element), new IrLocal("index", IrType.I32));
-      return [
-        new IrIf(new IrBinary(IrBinaryOp.Equal, new IrArrayLength(array), Integer(0)), new IrBlock([new IrReturn(new IrNone(result))]), null),
-        new IrDeclare(best, new IrArrayLoad(array, Integer(0))),
-        new IrDeclare(index, Integer(1)),
-        new IrFor(new IrBinary(IrBinaryOp.Less, Local(index), new IrArrayLength(array)),
-          new IrBlock([new IrIf(new IrBinary(largest ? IrBinaryOp.Greater : IrBinaryOp.Less, new IrArrayLoad(array, Local(index)), Local(best)),
-            new IrBlock([new IrAssign(best, new IrArrayLoad(array, Local(index)))]), null)]),
-          new IrBlock([new IrAssign(index, new IrBinary(IrBinaryOp.Add, Local(index), Integer(1)))])),
-        new IrReturn(new IrSome(Local(best)))
-      ];
-    });
-  }
 
   /// <summary>
   /// <c>sum()</c> of an array of numbers, added in order: an <c>Int</c> for arrays of <c>Byte</c>,

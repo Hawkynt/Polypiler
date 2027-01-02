@@ -235,7 +235,9 @@ internal sealed partial class KotlinLowerer {
       if (this.IsChar(part) && wanted is null)
         this.RequireChars(parts[index], "a Pair");
 
-      values.Add(wanted is null ? part : this.Coerce(part, wanted.Fields[index].Type, parts[index]));
+      // A variable a test proved not null is the value it holds, as kotlinc's smart cast makes it (#4999).
+      values.Add(wanted is not null ? this.Coerce(part, wanted.Fields[index].Type, parts[index])
+        : part.Type.IsOptional && this.SurelyHolds(parts[index], part) ? this.Value(part) : part);
     }
 
     wanted ??= this.Tuple([.. values.Select(value => value.Type)], at);
@@ -1546,6 +1548,8 @@ internal sealed partial class KotlinLowerer {
         return this.Reversed(receiver, call);
       case ("sum", 0) when !type.IsMap() && call.Trailing is null && (element.IsSigned || element.IsFloat):
         return this.CollectionSum(receiver);
+      case ("average", 0) when !type.IsMap() && call.Trailing is null && (element.IsSigned || element.IsFloat):
+        return this.Average(receiver);
       case ("toTypedArray", 0) when !type.IsMap(): {
         // A new array of the elements in order (#4373), a set's through a list of them.
         var list = type.IsList ? receiver : this.Copy(receiver, IrType.List(element));

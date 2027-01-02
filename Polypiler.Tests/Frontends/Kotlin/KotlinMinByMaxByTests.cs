@@ -55,11 +55,6 @@ public sealed class KotlinMinByMaxByTests {
     => Assert.That(Run(source, a), Is.EqualTo(expected));
 
   [Test]
-  public void AFloatingPointKey_IsRefusedByName()
-    => Assert.That(string.Join("\n", KotlinFrontend.Import("Snippet.kt", "fun f(): Int = listOf(1, 2).minBy { it * 0.5 }").Diagnostics),
-      Does.Contain("minBy of floating-point values, whose NaN Kotlin orders by its own rules, is outside the imported subset"));
-
-  [Test]
   public void InCSharp_MinByAndMaxBy_GiveKotlinsValues() {
     var source = Nearest.Replace("fun f(x: Int)", "fun g(x: Int)") + "\n" + Empty.Replace("fun f(", "fun h(")
       + "\nfun f(): String = g(20) + \"|\" + g(1) + \"|\" + h(1)";

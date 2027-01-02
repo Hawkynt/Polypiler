@@ -1133,7 +1133,9 @@ internal sealed partial class KotlinLowerer {
         choice = this.Exhaustive(choice, subject);
         var otherwise = choice.Entries.FirstOrDefault(entry => entry.Conditions.Count == 0)
           ?? throw Refuse(KotlinFrontend.Control, choice, "a when whose value is used needs an else branch in the imported subset");
-        var fallback = this.Branch(() => this.Narrowed(this.Proven(otherwise, subject is not null), () => this.Expression(Last(otherwise.Body)!, expected)));
+        // A last branch that throws has no type to give: it is that of the branches with a value (#5000).
+        var wanted = expected ?? (Last(otherwise.Body) is { } last && Throws(last) ? this.BranchType(choice) : null);
+        var fallback = this.Branch(() => this.Narrowed(this.Proven(otherwise, subject is not null), () => this.Expression(Last(otherwise.Body)!, wanted)));
         var type = fallback.Type;
         var result = fallback;
         var tested = choice.Entries.Where(entry => entry.Conditions.Count > 0).ToList();
