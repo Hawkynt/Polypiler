@@ -442,6 +442,12 @@ to, and a hot one of up to 325; it never compiles one of 8,000 bytes or more, wh
 every access was written out in place. The view, the index and the value are computed before the call and so
 before the check, as in .NET.
 
+A word at the start of a slice made for it, `ReadUInt64LittleEndian(data[at..])`, is `data.getLongLE(at)` without
+the slice ([#4831](https://github.com/Hawkynt/Polypiler/issues/4831)): the slice and the word check together that the
+word lies in the view, and both throw the same exception. So is one of `data.Slice(at, 8)`, whose length is the
+size of the word. The slice is made where it has another length, where the word is not at its start, and for a word
+written whose value has an effect or may throw, since the slice fails before that value is computed.
+
 A local span over a whole new array needs no such object ([#3736](https://github.com/Hawkynt/Polypiler/issues/3736)):
 `JvmWholeViews` makes `Span<int> t = stackalloc int[64]` an `int[]`, so `t[i]` is `iaload`, `t.Length` is
 `arraylength` and `t.Fill(v)` is `Arrays.fill`. Every value of the local has to be a `stackalloc`, a new array, a
