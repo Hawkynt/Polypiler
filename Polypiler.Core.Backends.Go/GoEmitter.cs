@@ -316,7 +316,8 @@ public static partial class GoEmitter {
       return settings;
 
     var writer = new Writer(profile, capabilities ?? GoCapabilities.Standard, FloatMode.Accurate, PackageName(module, options));
-    writer.Module(module);
+    // As Build does: what the writer proves of a string holds for a node in one place.
+    writer.Module(GoSingleNodes.Run(module));
     return writer.Problems;
   }
 

@@ -182,6 +182,28 @@ public sealed class DecidedConditionTests {
     Assert.That(GoDecidedConditions.Run(last), Is.SameAs(last));
   });
 
+  // #4925: do { ...; break; } while (false) is how C# and C write a block that can be left early.
+  [Test]
+  public void ATestBehindABodyThatAlwaysLeaves_IsNotWritten() => Assert.Multiple(() => {
+    var thrown = new IrThrow(new IrNull(IrType.Object(IrExceptionClass.Exception)));
+    var inner = new IrWhile(R(_t), Block(new IrContinue()));
+    foreach (var body in new[] { Block(Set(1), new IrBreak()), Block(new IrReturn(I(1))), Block(thrown), Block(new IrIf(R(_t), Block(new IrBreak()), Block(thrown))), Block(inner, new IrBreak()) })
+      foreach (var test in new[] { _no, _call, R(_t) })
+        Assert.That(Folded(new IrDoWhile(body, test), _end).Statements[0], Is.EqualTo(new IrDoWhile(body, _yes)));
+    Assert.That(Text(new IrDoWhile(Block(Set(1), new IrBreak()), _no), _end), Is.EqualTo("\tfor {\n\t\tx = 1\n\t\tbreak\n\t}\n\treturn x"));
+    var always = Module(IrType.I32, new IrDoWhile(Block(new IrBreak()), _yes), _end);
+    Assert.That(GoDecidedConditions.Run(always), Is.SameAs(always));
+  });
+
+  [Test]
+  public void ATestSomethingReaches_Stays() {
+    var again = new IrIf(R(_t), Block(new IrContinue()), null);
+    foreach (var body in new[] { Block(Set(1)), Block(again, new IrBreak()), Block(Block(again), new IrBreak()), Block(new IrContinue()), Block(new IrIf(R(_t), Block(new IrBreak()), null)) }) {
+      var module = Module(IrType.I32, new IrDoWhile(body, _call), _end);
+      Assert.That(GoDecidedConditions.Run(module), Is.SameAs(module));
+    }
+  }
+
   [Test]
   public void AYieldBehindAnEnd_StillMakesAnIterator() => Assert.Multiple(() => {
     var thrown = new IrThrow(new IrNull(IrType.Object(IrExceptionClass.Exception)));

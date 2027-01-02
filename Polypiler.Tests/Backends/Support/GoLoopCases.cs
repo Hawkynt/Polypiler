@@ -55,6 +55,25 @@ internal static class GoLoopCases {
     }
     """;
 
+  /// <summary>Loops over collections nothing but the method has, which call function values of a type that comes from outside as well (#4924).</summary>
+  public const string Own = """
+    using System;
+    using System.Collections.Generic;
+    public class Hook { public Func<int, int> Call; public Hook(Func<int, int> call) { Call = call; } public virtual int Next(int x) => x + 1; }
+    public class Other : Hook { public Other() : base(x => x * 2) { } public override int Next(int x) => x - 5; }
+    public static class Own {
+      private static List<int> _seen = new List<int>();
+      private static int See(int x) { _seen.Add(x); return _seen.Count; }
+      public static int Calls(int n) { var all = new List<Func<int, int>> { See, new Hook(See).Next, new Other().Next }; all.Add(new Other().Call); _seen = new List<int>(); var s = n; foreach (var f in all) s = s * 3 + f(s); return s + all.Count; }
+      public static int Nested(int n) { var h = n > 4 ? new Other() : new Hook(See); var l = new List<int>(); for (var i = 0; i < n; ++i) l.Add(i * i); var s = 0; _seen = new List<int>(); foreach (var x in l) foreach (var y in l) s += h.Call(x) - h.Next(y); l.Add(s); return l.Count + s; }
+      public static int Renewed(int n) { var h = new Hook(See); var l = new List<int> { n, 2, 3 }; _seen = new List<int>(); var s = 0; foreach (var x in l) { l = new List<int>(); s = s * 10 + h.Call(x) + l.Count; } return s; }
+      public static int Keyed(int n) { var h = new Other(); var d = new Dictionary<int, int>(); d[1] = n; d[n] = 7; var u = new HashSet<int>(); u.Add(n); u.Add(3); var s = 0; foreach (var p in d) s = s * 3 + h.Call(p.Value) + p.Key; foreach (var x in u) s += h.Call(x); return s; }
+    }
+    """;
+
+  /// <summary>The calls of <see cref="Own"/>.</summary>
+  public static IReadOnlyList<PrototypeCall> OwnCalls { get; } = [.. new[] { "Calls", "Nested", "Renewed", "Keyed" }.SelectMany(method => new[] { 0, 1, 3, 6 }.Select(number => new PrototypeCall(method, [number])))];
+
   /// <summary>Dictionaries and sets keys are taken from.</summary>
   public const string Slots = """
     using System;

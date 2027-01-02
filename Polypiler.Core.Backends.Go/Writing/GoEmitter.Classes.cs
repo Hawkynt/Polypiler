@@ -499,10 +499,10 @@ public static partial class GoEmitter {
     /// </summary>
     private GoExpr BoundMethod(IrBoundMethod bound) {
       if (bound.Receiver is not { } receiver)
-        return this.FunctionValue(bound.Method.Function);
+        return Name(this._functions[bound.Method.Function]);
 
       var method = receiver.Type.ClassType?.Implementation(bound.Method) ?? bound.Method;
-      GoExpr Value(GoExpr target, string name) => this.AsFunctionValue(method.Function, new GoSelector(target, name) { Type = bound.Type });
+      GoExpr Value(GoExpr target, string name) => new GoSelector(target, name) { Type = bound.Type };
       if (this._contractMethods.TryGetValue(method.Function, out var shared))
         return Value(this.Expression(receiver), shared);
 

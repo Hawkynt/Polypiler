@@ -285,13 +285,26 @@ public sealed class NullTests {
     Assert.That(Problems(Function("f", element.Type, [_text], [], new IrIf(IsNull(Read(_text)), Block(Return(new IrNull(element.Type))), null), Return(element))), Is.Empty, "the test proves it");
   }
 
+  /// <summary>A parameter one function value of a type may be given null for is a pointer in all of them (#4921).</summary>
   [Test]
-  public void AFunctionValueOfANullString_IsRefused() {
+  public void AFunctionValueOfANullString_TakesAPointer() {
     var signature = IrType.Function(IrType.Bool, IrType.String);
     var tested = Function("tested", IrType.Bool, [_text], [], Return(IsNull(Read(_text))));
     var lambda = new IrLambda(signature, [], [_text], [], Block(Return(IsNull(Read(_text)))));
-    Assert.That(Problems(tested, Function("f", signature, [], [], Return(new IrFunctionRef(signature, "tested")))), Has.Some.Contains("the function value 'tested' of a string that may be null"));
-    Assert.That(Problems(Function("f", signature, [], [], Return(lambda))), Has.Some.Contains("a parameter of a function value that is a string that may be null"));
+    var plain = Function("plain", IrType.Bool, [_text], [], Return(new IrIntrinsic(IrIntrinsicOp.StrEquals, IrType.Bool, [Read(_text), new IrStrConst("x")])));
+    Assert.That(Emit(tested, Function("f", signature, [], [], Return(new IrFunctionRef(signature, "tested")))), Does.Contain("func Tested(s *string) bool {").And.Contain("func F() func(*string) bool {\n\treturn Tested\n}"));
+    Assert.That(Emit(Function("f", signature, [], [], Return(lambda))), Does.Contain("return func(s *string) bool {\n\t\treturn s == nil\n\t}"));
+    Assert.That(Emit(plain, Function("f", signature, [], [], Return(new IrFunctionRef(signature, "plain"))), Function("g", signature, [], [], Return(lambda))), Does.Contain("func Plain(s *string) bool {"), "one type of the two");
+    Assert.That(Emit(plain, Function("f", signature, [], [], Return(new IrFunctionRef(signature, "plain")))), Does.Contain("func Plain(s string) bool {").And.Contain("func F() func(string) bool {"));
+  }
+
+  /// <summary>What the writer proves holds for a node in one place, in the check as in the package (#4922).</summary>
+  [Test]
+  public void ANodeInTwoPlaces_IsNotRefused() {
+    var read = Read(_text);
+    var text = new IrConditional(IsNull(read), new IrStrConst(""), read);
+    var joined = new IrIntrinsic(IrIntrinsicOp.StrJoin, IrType.String, [new IrStrConst(","), new IrIntrinsic(IrIntrinsicOp.ArrayOf, IrType.Array(IrType.String), [text, text])]);
+    Assert.That(Problems(Function("f", IrType.String, [_text], [], Return(joined))), Is.Empty);
   }
 
   [TestCase("go1.18"), TestCase("go1.27")]

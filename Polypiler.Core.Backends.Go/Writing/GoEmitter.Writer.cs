@@ -258,7 +258,8 @@ public static partial class GoEmitter {
     /// <summary>
     /// The Go name of every function. Exported functions keep their MixedCaps name. Of several with one
     /// name the function the source calls so keeps it, and the others take the next free ones once all
-    /// exported names are given (#3096); where none is called so, nothing tells a caller which one has
+    /// exported names are given (#3096). Of names that differ in the underscores at their end alone, which a frontend
+    /// puts there to tell its functions apart, the shortest is the one of the source; where else none is called so, nothing tells a caller which one has
     /// the name (<see cref="NameCollision"/>): Go has no overloading. An unexported one takes the
     /// next free name, the initializer of the module, which nothing calls, Go's own.
     /// </summary>
@@ -266,8 +267,9 @@ public static partial class GoEmitter {
       var numbered = new List<(IrFunction Function, string Wanted)>();
       foreach (var group in module.Functions.Where(function => function.IsPublic && !this.IsMethod(function)).GroupBy(function => GoNaming.Function(function.Name, true), StringComparer.Ordinal)) {
         var functions = group.ToList();
-        var first = functions.Find(function => function.Name == group.Key) ?? functions[0];
-        if (functions.Count > 1 && first.Name != group.Key)
+        var plain = functions.MinBy(function => function.Name.Length)!;
+        var first = functions.Find(function => function.Name == group.Key) ?? plain;
+        if (functions.Count > 1 && first.Name != group.Key && functions.Exists(function => function.Name.TrimEnd('_') != plain.Name.TrimEnd('_')))
           this.Refuse(NameCollisionDescriptor, $"functions '{first.Name}' and '{functions[1].Name}' collide as '{group.Key}'");
 
         numbered.AddRange(functions.Where(function => function != first).Select(function => (function, group.Key)));
@@ -365,8 +367,8 @@ public static partial class GoEmitter {
         case var _ when IsMap(type):
           return this.MapTypeOf(type);
         case { IsFunction: true, Signature: { } signature }:
-          return new GoFuncType([.. signature.Parameters.Select(parameter => new GoField([], this.TypeOf(parameter)))],
-            signature.Result == IrType.Void ? [] : [new GoField([], this.TypeOf(signature.Result))]);
+          return new GoFuncType([.. signature.Parameters.Select((_, index) => new GoField([], this.TypeOf(this.ParameterType(type, index))))],
+            signature.Result == IrType.Void ? [] : [new GoField([], this.TypeOf(this.ResultType(type)))]);
         case { IsOptional: true, Underlying: { } held } when IsOptionalReference(type):
           return this.OptionalTypeOf(held);
         case { IsStruct: true, Declaration: { } declaration } when this._types.TryGetValue(declaration, out var name):

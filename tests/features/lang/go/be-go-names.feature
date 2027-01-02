@@ -2,7 +2,8 @@
 Feature: Go backend: names
   Go exports a function by the case of its first letter, so two functions of the source can have one
   Go name (#3096). The one the source calls so keeps it; where none is called so, nothing tells a
-  caller which one it is, and the module is refused. go vet holds a method named as one of Go's own
+  caller which one it is, and the module is refused, unless the names differ in the underscores at their
+  end alone, as a frontend writes them (#4923): the shortest keeps the name. go vet holds a method named as one of Go's own
   interfaces to the signature of that interface, so such a method takes another name (#3199), and Go
   refuses a variable nothing reads, also beside a read one of its name (#3200).
 
@@ -13,6 +14,14 @@ Feature: Go backend: names
     And the package contains "func FFunc2(a int32) int32 {"
     And "FFunc" of 2 is 30 and of 3 is 40
     And "fFunc" of 2 is 3 and of 3 is 4
+
+  Scenario: Two functions that differ in an underscore at the end are two Go functions
+    Given the C# source "public static class S { public static int get_id_(int a) => -a; public static int get_id(int a) => a; }"
+    When it is translated to Go
+    Then the package contains "func GetID(a int32) int32 {"
+    And the package contains "func GetID2(a int32) int32 {"
+    And "get_id" of 5 is 5 and of 6 is 6
+    And "get_id_" of 5 is -5 and of 6 is -6
 
   Scenario: Two functions neither of which has the Go name are refused
     Given the C# source "public static class S { public static int get_id(int a) => a; public static int getId(int a) => -a; }"

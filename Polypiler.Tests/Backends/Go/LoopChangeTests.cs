@@ -252,6 +252,27 @@ public sealed class LoopChangeTests {
     Assert.That(Problems(head + "} return d.Count; }"), Has.One.Items.And.All.Contain("PLY2160").And.All.Contain("may insert"));
   }
 
+  // #4924: no function value reaches a collection the function keeps to itself, whoever wrote it.
+  private const string Open = "public interface I { int G(int x); } public class H { public Func<int, int> Call; } private static List<int> _k; private static int Count(List<int> l) => l.Count; ";
+
+  [TestCase("public static int F(H h) { var l = new List<int>(); l.Add(1); var s = 0; foreach (var x in l) s += h.Call(x); l.Add(2); return s + l.Count; }", TestName = "Go list out of reach: a function from outside")]
+  [TestCase("public static int F(H h) { var l = new List<int> { 1, 2 }; var s = 0; foreach (var x in l) s += h.Call(x); return s; }", TestName = "Go list out of reach: filled through a temporary")]
+  [TestCase("public static int F(I i) { var l = new List<int>(); l.Add(1); var s = 0; foreach (var x in l) foreach (var y in l) s += i.G(x + y); return s; }", TestName = "Go list out of reach: an interface no class implements, two loops")]
+  [TestCase("public static int F(H h) { var l = new List<int>(); l.Add(1); var s = 0; foreach (var x in l) { l = new List<int>(); s += h.Call(x); } return s + l.Count; }", TestName = "Go list out of reach: the variable gets a new one")]
+  [TestCase("public static int F(H h) { var d = new Dictionary<int, int>(); d[1] = 2; var s = 0; foreach (var p in d) s += h.Call(p.Value); return s; }", TestName = "Go list out of reach: a dictionary")]
+  [TestCase("public static int F(H h) { var d = new HashSet<int>(); d.Add(2); var s = 0; foreach (var x in d) s += h.Call(x); return s; }", TestName = "Go list out of reach: a set")]
+  public void ACollectionOnlyTheFunctionHas_IsChangedByNoFunctionValue(string members) => Assert.That(Problems(Open + members), Is.Empty);
+
+  [TestCase("public static int F(H h) { var l = new List<int>(); l.Add(1); _k = l; var s = 0; foreach (var x in l) s += h.Call(x); return s; }", TestName = "Go list in reach: stored")]
+  [TestCase("public static List<int> F(H h) { var l = new List<int>(); l.Add(1); foreach (var x in l) h.Call(x); return l; }", TestName = "Go list in reach: returned")]
+  [TestCase("public static int F(H h) { var l = new List<int>(); l.Add(1); var s = Count(l); foreach (var x in l) s += h.Call(x); return s; }", TestName = "Go list in reach: passed on")]
+  [TestCase("public static int F(H h) { var l = new List<int>(); l.Add(1); var m = l; var s = 0; foreach (var x in l) s += h.Call(x); return s + m.Count; }", TestName = "Go list in reach: a second variable")]
+  [TestCase("public static int F(H h) { var l = new List<int>(); l.Add(1); h.Call = x => { l.Add(x); return x; }; var s = 0; foreach (var x in l) s += h.Call(x); return s; }", TestName = "Go list in reach: captured")]
+  [TestCase("public static int F(H h) { Func<int> g = () => { var l = new List<int>(); l.Add(1); _k = l; var s = 0; foreach (var x in l) s += h.Call(x); return s; }; return g(); }", TestName = "Go list in reach: made in a closure and stored")]
+  [TestCase("public static int F(H h, List<int> l) { var s = 0; foreach (var x in l) s += h.Call(x); return s; }", TestName = "Go list in reach: a parameter")]
+  [TestCase("public static int F(H h) { var l = new List<int>(); l.Add(1); var s = 0; foreach (var x in l) { s += h.Call(x); if (s < 9) l.Add(s); } return s; }", TestName = "Go list in reach: the loop adds to it")]
+  public void ACollectionAnyoneElseMayHave_IsRefused(string members) => Assert.That(Problems(Open + members), Has.Some.Contains("PLY2160"));
+
   /// <summary>A function value whose body is not in the module, or which a virtual call selects, may do anything.</summary>
   [Test]
   public void ABoundVirtualMethod_IsNotKnown()

@@ -2,7 +2,7 @@
 Feature: Go backend: conditions the types decide
   A test whose answer the types give is not written, nor the code it switches off (#3113); a test that
   calls a function runs all the same. The length of null is 0 and answers the test for null (#3402). A slice just made is not copied again (#3114).
-  A return nothing reaches is not written (#3493), nor any other statement behind a throw or a jump (#4562). The kind of a text that may be missing is a test for nil, and no test is asked twice (#4034).
+  A return nothing reaches is not written (#3493), nor any other statement behind a throw or a jump (#4562), the test of a loop whose body always leaves among them (#4925). The kind of a text that may be missing is a test for nil, and no test is asked twice (#4034).
 
   Scenario: A test of an array that always is one is not written
     Given the JavaScript source "class B { constructor() { this.b = []; } feed(n) { if (!this.b) this.b = []; this.b.push(n | 0); } size() { return this.b ? this.b.length : 0; } } export function f(n) { n = n | 0; const x = new B(); x.feed(n); x.feed(n); return x.size() + n; }"
@@ -112,3 +112,15 @@ Feature: Go backend: conditions the types decide
     Then the package does not contain "= 77"
     And the package does not contain "= 78"
     And "f" of 5 is 5 and of 1 is 1
+
+  Scenario: The test behind a body that always leaves is not written
+    Given the JavaScript source "export function f(n) { n = n | 0; let r = n; do { if (n > 3) break; r = (r + 5) | 0; break; } while (r < 0); return r; }"
+    When it is translated to Go
+    Then the package does not contain "< 0"
+    And the package does not contain ">= 0"
+    And "f" of 1 is 6 and of 9 is 9
+
+  Scenario: The test a continue reaches stays
+    Given the JavaScript source "export function f(n) { n = n | 0; let r = 0; do { r = (r + 1) | 0; if (r < 3) continue; break; } while (r < n); return r; }"
+    When it is translated to Go
+    Then "f" of 1 is 1 and of 9 is 3

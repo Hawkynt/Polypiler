@@ -46,6 +46,9 @@ public sealed class GoLookupSteps {
   [Given("^the C# methods that hand arrays and lists on$")]
   public void TheCopies() => this.Take(GoIdleCopyCases.Source, GoIdleCopyCases.Calls);
 
+  [Given("^the C# methods that loop over a list of their own$")]
+  public void TheirOwn() => this.Take(GoLoopCases.Own, GoLoopCases.OwnCalls);
+
   [Given("^the C# methods that remove from dictionaries and sets$")]
   public void TheSlots() => this.Take(GoLoopCases.Slots, GoLoopCases.SlotCalls);
 

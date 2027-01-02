@@ -14,7 +14,7 @@ using Reqnroll;
 namespace Polypiler.Tests.Acceptance.Go;
 
 /// <summary>
-/// The steps of <c>tests/features/lang/go/be-go-null.feature</c> (#2965, #3123): arrays that may be null in C#
+/// The steps of <c>tests/features/lang/go/be-go-null.feature</c> (#2965, #3123, #4922): arrays that may be null in C#
 /// and strings that may be in JavaScript, vetted, built and run by the pinned go, and compared with the C#
 /// compiler's build, with what node gives and with the interpreter.
 /// </summary>
@@ -36,6 +36,13 @@ public sealed class GoNullSteps {
     this._module = PrototypeFixture.Import("Nulls.cs", GoNullCases.Source);
     var compiled = GeneratedCSharp.CompileSource(GoNullCases.Source);
     this._cases = [.. GoNullCases.Calls.Select(call => (call, PrototypeFixture.InvokedOutcome(compiled.Method(call.Method), call)))];
+  }
+
+  [Given("^the C# functions that join strings that may be null$")]
+  public void TheJoined() {
+    this._module = PrototypeFixture.Import("Joined.cs", GoNullFunctionCases.Joined);
+    var compiled = GeneratedCSharp.CompileSource(GoNullFunctionCases.Joined);
+    this._cases = [.. GoNullFunctionCases.JoinedCalls.Select(call => (call, PrototypeFixture.InvokedOutcome(compiled.Method(call.Method), call)))];
   }
 
   [Given("^the JavaScript classes with strings that may be null$")]
