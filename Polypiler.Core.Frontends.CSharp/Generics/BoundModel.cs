@@ -117,7 +117,12 @@ internal sealed class BoundModel {
       SimpleNameSyntax { Parent: MemberAccessExpressionSyntax parent } name when parent.Name == name => parent,
       _ => node
     };
-    if (access is not MemberAccessExpressionSyntax { Expression: var owner })
+    var owner = access switch {
+      MemberAccessExpressionSyntax member => member.Expression,
+      ElementAccessExpressionSyntax element => element.Expression,
+      _ => null
+    };
+    if (owner is null)
       return null;
 
     var reached = symbol.IsStatic ? ModelExtensions.GetSymbolInfo(this.For(owner), owner).Symbol : ModelExtensions.GetTypeInfo(this.For(owner), owner).Type;

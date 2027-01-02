@@ -543,6 +543,13 @@
     {
       "repository": "Hawkynt/CompressionWorkbench",
       "commit": "21e609396e8fceb80e49185cc34cab7bce7f6483",
+      "path": "Compression.Core/Transforms/SuffixArraySais.cs",
+      "sha256": "dcb42229da6a79baa61e54b3d7b2826cf3993248e5ea4aab683e98170bbb1a32",
+      "bytes": 8155
+    },
+    {
+      "repository": "Hawkynt/CompressionWorkbench",
+      "commit": "21e609396e8fceb80e49185cc34cab7bce7f6483",
       "path": "Compression.Core/Transforms/ZleEncoding.cs",
       "sha256": "059dd3739c56b35a1e1b4571652aad4e38adf77cdba39e6d05e46e9c37b0459d",
       "bytes": 4168

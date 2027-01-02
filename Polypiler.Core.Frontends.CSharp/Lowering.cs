@@ -851,7 +851,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
         break;
       case InvocationExpressionSyntax invocation when this.ConsoleWriteLine(invocation, into) || this.LookupStatement(invocation, into):
         break;
-      case InvocationExpressionSyntax invocation when this.ArgumentGuard(invocation, into) || this.NullGuard(invocation, into) || this.WholeArrayCopy(invocation, into) || this.ArrayResize(invocation, into) || this.Reversal(invocation, into) || this.Returned(invocation) || this.TruthFill(invocation, into) || this.TruthCopy(invocation, into) || this.PartFill(invocation, into) || this.Appending(invocation, into) || this.BufferWrite(invocation, into) || this.EndianStore(invocation, into) || this.UnsafeBlock(invocation, into) || this.UnalignedStore(invocation, into):
+      case InvocationExpressionSyntax invocation when this.ArgumentGuard(invocation, into) || this.NullGuard(invocation, into) || this.WholeArrayCopy(invocation, into) || this.ArrayResize(invocation, into) || this.Reversal(invocation, into) || this.Returned(invocation) || this.TruthFill(invocation, into) || this.TruthCopy(invocation, into) || this.PartFill(invocation, into) || this.Appending(invocation, into) || this.Removal(invocation, into) || this.BufferWrite(invocation, into) || this.EndianStore(invocation, into) || this.UnsafeBlock(invocation, into) || this.UnalignedStore(invocation, into):
         break;
       // The body of what returns nothing, "=> throw e".
       case ThrowExpressionSyntax thrown:

@@ -100,11 +100,10 @@ internal sealed partial class Lowering {
   /// <summary>What a diagnostic calls a member a class of the subset cannot have.</summary>
   private static string? Refused(MemberDeclarationSyntax member) => member switch {
     EventDeclarationSyntax or EventFieldDeclarationSyntax => "an event",
-    IndexerDeclarationSyntax => member.Parent is InterfaceDeclarationSyntax ? "an indexer of an interface" : null,
     OperatorDeclarationSyntax or ConversionOperatorDeclarationSyntax => "an operator",
     DestructorDeclarationSyntax => "a finalizer",
     BaseTypeDeclarationSyntax or DelegateDeclarationSyntax => member.Parent is InterfaceDeclarationSyntax ? "a type nested in an interface" : "a type nested in a generic class",
-    FieldDeclarationSyntax or ConstructorDeclarationSyntax or MethodDeclarationSyntax or PropertyDeclarationSyntax => null,
+    FieldDeclarationSyntax or ConstructorDeclarationSyntax or MethodDeclarationSyntax or PropertyDeclarationSyntax or IndexerDeclarationSyntax => null,
     _ => member.Kind().ToString()
   };
 
@@ -254,7 +253,8 @@ internal sealed partial class Lowering {
         method.IsStatic ? null : Receiver(declared), null, member.Body, member.ExpressionBody?.Expression));
     }
 
-    foreach (var member in members.OfType<IndexerDeclarationSyntax>()) {
+    // One that implements an indexer of an interface takes the name its accessors have there, before any other takes it.
+    foreach (var member in members.OfType<IndexerDeclarationSyntax>().OrderBy(member => this.IsContracted(model.GetDeclaredSymbol(member)!) ? 0 : 1)) {
       this.Enter(member);
       this.Indexer(member, declared, methods, names);
     }

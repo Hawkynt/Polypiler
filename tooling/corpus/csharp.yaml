@@ -1529,6 +1529,25 @@ entries:
           - { arguments: ['050000006E6E62616161'], expected: '6E616E616261', source: 'M. Burrows and D. J. Wheeler, SRC report 124: the last of the sorted rotations of banana' }
           - { arguments: ['060000006E6E62616161'], expected: throws, source: 'M. Burrows and D. J. Wheeler, SRC report 124: six rotations have no row 6' }
           - { arguments: ['FFFFFFFF6E6E62616161'], expected: throws, source: 'M. Burrows and D. J. Wheeler, SRC report 124: no row is negative' }
+  - id: transform.suffix-array
+    fixture: cwb.transforms.sais
+    type: SuffixBlock
+    uses: [SuffixArraySais]
+    adapter: |
+      public static byte[] Build(ReadOnlySpan<byte> data) {
+        var starts = SuffixArraySais.Build(data);
+        var bytes = new byte[starts.Length * 4];
+        for (var i = 0; i < starts.Length; ++i)
+          System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(i * 4), starts[i]);
+        return bytes;
+      }
+    methods:
+      - name: Build
+        vectors:
+          - { arguments: ['6D6D6969737369697373696970706969'], expected: '0F0000000E0000000A00000006000000020000000B000000070000000300000001000000000000000D0000000C00000009000000050000000800000004000000', source: 'G. Nong, S. Zhang and W. H. Chan, Linear Suffix Array Construction by Almost Pure Induced-Sorting, DCC 2009, 2: the starts of the suffixes in ascending order, of the text of its example' }
+          - { arguments: ['62616E616E61'], expected: '050000000300000001000000000000000400000002000000', source: 'G. Nong, S. Zhang and W. H. Chan, Linear Suffix Array Construction by Almost Pure Induced-Sorting, DCC 2009, 2: the definition, of banana' }
+          - { arguments: ['61616161'], expected: '03000000020000000100000000000000', source: 'G. Nong, S. Zhang and W. H. Chan, Linear Suffix Array Construction by Almost Pure Induced-Sorting, DCC 2009, 2: the definition, where each suffix is a prefix of the one before it' }
+          - { arguments: [''], expected: '', source: 'G. Nong, S. Zhang and W. H. Chan, Linear Suffix Array Construction by Almost Pure Induced-Sorting, DCC 2009, 2: the definition, of no text' }
   - id: image.bmp-rle
     fixture: png.bmp.microsoft-rle
     type: BmpRle

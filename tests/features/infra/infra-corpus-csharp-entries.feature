@@ -43,6 +43,11 @@ Feature: Entries of the pinned C# corpus are held against the original run by do
     Then every case of "csharp" passes
     And the original and "csharp" both throw on "Inverse 060000006e6e62616161"
 
+  Scenario: An indexer of an interface is read through a type parameter
+    Given the pinned C# corpus
+    When the entry "transform.suffix-array" is checked on "csharp"
+    Then every case of "csharp" passes
+
   Scenario: A stream that ends before its declared length is rejected
     Given the pinned C# corpus
     When the entry "codec.refpack-decompress" is checked on "csharp"

@@ -9,9 +9,10 @@ using Polypiler.Core.IR;
 namespace Polypiler.Core.Frontends.CSharp;
 
 /// <summary>
-/// Indexers of classes and structs (#3955). The accessors are methods of the class, <c>GetItem</c> and <c>SetItem</c>,
+/// Indexers of classes, structs (#3955) and interfaces (#4047). The accessors are methods of the class, <c>GetItem</c> and <c>SetItem</c>,
 /// or functions of the module that take the struct first, <c>Kernel_GetItem</c>; <c>x[i]</c> and <c>x[i] = v</c> are calls
-/// of them. A name the type has already, for a second indexer too, gets the first number from 2 on.
+/// of them. A name the type has already, for a second indexer too, gets the first number from 2 on. An accessor that
+/// implements one of an interface has the name it has there.
 /// </summary>
 internal sealed partial class Lowering {
 
@@ -52,8 +53,13 @@ internal sealed partial class Lowering {
     RefuseIndexer(member);
     foreach (var (accessor, body, expression) in AccessorsOf(member, model.GetDeclaredSymbol(member)!)) {
       // Each has a name of its own: a target writes a constant index without its type, which would not tell two of one name apart.
-      var name = this.KeptName(accessor.ContainingType, AccessorName(accessor), methods.Select(method => method.Name).Concat(this.InheritedAccessors(accessor.ContainingType)));
-      var method = new IrMethod(name, names.Next(name), false) { Visibility = this.VisibilityOf(accessor) };
+      var implemented = this.InterfaceMembers(accessor);
+      var wanted = implemented.Count > 0 ? implemented[0].Name : AccessorName(accessor);
+      var name = this.KeptName(accessor.ContainingType, wanted, methods.Select(method => method.Name).Concat(this.InheritedAccessors(accessor.ContainingType)));
+      if (implemented.Find(signature => signature.Name != name) is { } other)
+        throw new UnsupportedException(member, $"an indexer of an interface whose accessor is {other.Name} there and {name} in the class");
+
+      var method = new IrMethod(name, names.Next(name), false) { Visibility = this.VisibilityOf(accessor), Implements = implemented };
       methods.Add(method);
       this._methods[accessor] = method;
       this.Body(owner, () => this.Function(method.Function, false, accessor, member, member.ParameterList.Parameters, Receiver(owner), null, body, expression));
@@ -67,6 +73,10 @@ internal sealed partial class Lowering {
         if (accessor.AssociatedSymbol is IPropertySymbol { IsIndexer: true } && this._methods.TryGetValue(accessor, out var method))
           yield return method.Name;
   }
+
+  /// <summary>The names of the accessors of the indexers of the interfaces an interface extends, which are declared before it.</summary>
+  private IEnumerable<string> ExtendedAccessors(INamedTypeSymbol type)
+    => type.AllInterfaces.SelectMany(contract => contract.GetMembers().OfType<IMethodSymbol>()).Select(accessor => this._methods.GetValueOrDefault(accessor)?.Name).OfType<string>();
 
   /// <summary>Names the functions the accessors of the indexers of a struct are.</summary>
   private void NameStructIndexers(TypeDeclarationSyntax type, INamedTypeSymbol symbol) {
@@ -125,7 +135,7 @@ internal sealed partial class Lowering {
       return new IrCall(this.NameOf(accessor), type, [owner, .. arguments]);
 
     return this.MethodOf(accessor) is { } method
-      ? this.Site(new IrMethodCall(type, method, owner, arguments), element)
+      ? this.Site(new IrMethodCall(type, method, owner, arguments) { Kind = this.CallKind(element, method) }, element)
       : throw new UnsupportedException(element, $"an indexer of {accessor.ContainingType.Name}, which is refused");
   }
 
