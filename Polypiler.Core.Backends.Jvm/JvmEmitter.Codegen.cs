@@ -97,6 +97,7 @@ public static partial class JvmEmitter {
       }
 
       this.NameByteOrderFields();
+      this.NameMatchWords();
 
       foreach (var global in this._module.Globals)
         this._globalFieldNames[global] = JvmTypeMapper.SanitizeIdentifier(global.Name);
@@ -767,10 +768,11 @@ public static partial class JvmEmitter {
 
         var condLabel = this.Code.DefineLabel();
         var breakLabel = this.Code.DefineLabel();
+        this.EmitMatching(loop, breakLabel);
         this.Code.MarkLabel(condLabel);
         this.EmitJump(loop.Condition, false, breakLabel);
         this._controls.Push((breakLabel, condLabel, this._tries.Count));
-        this.EmitStmt(loop.Body);
+        this.EmitLoopBody(loop.Body, loop);
         this._controls.Pop();
         this.Code.EmitGoto(condLabel);
         this.Code.MarkLabel(breakLabel);
@@ -782,7 +784,7 @@ public static partial class JvmEmitter {
         var breakLabel = this.Code.DefineLabel();
         this.Code.MarkLabel(bodyLabel);
         this._controls.Push((breakLabel, condLabel, this._tries.Count));
-        this.EmitStmt(loop.Body);
+        this.EmitLoopBody(loop.Body, loop);
         this._controls.Pop();
         this.Code.MarkLabel(condLabel);
         this.EmitJump(loop.Condition, true, bodyLabel);
@@ -797,10 +799,11 @@ public static partial class JvmEmitter {
         var stepLabel = this.Code.DefineLabel();
         var breakLabel = this.Code.DefineLabel();
         this.EmitClonePerIterationCells(loop.PerIteration);
+        this.EmitMatching(loop, breakLabel);
         this.Code.MarkLabel(condLabel);
         this.EmitJump(loop.Condition, false, breakLabel);
         this._controls.Push((breakLabel, stepLabel, this._tries.Count));
-        this.EmitStmt(loop.Body);
+        this.EmitLoopBody(loop.Body, loop);
         this._controls.Pop();
         this.Code.MarkLabel(stepLabel);
         this.EmitClonePerIterationCells(loop.PerIteration);
