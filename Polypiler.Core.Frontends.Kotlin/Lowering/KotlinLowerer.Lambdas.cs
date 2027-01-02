@@ -191,6 +191,7 @@ internal sealed partial class KotlinLowerer {
     foreach (var (name, type) in names.Zip(types)) {
       // The key of a function value's parameter, argument@1.0, is no name a target can spell.
       var local = this.NewLocal(name == "_" ? "unused" : name.Split('@')[0], type, declare);
+      this.MarkChar(local, lambda.Parameters.ElementAtOrDefault(locals.Count)?.Type);
       if (name != "_")
         this.Scope.Add(name, new Variable(local, false));
 
@@ -352,8 +353,11 @@ internal sealed partial class KotlinLowerer {
 
     var function = this.Once(callee, "function");
     var values = arguments.Zip(signature.Parameters).Select(pair => this.Coerce(this.Expression(pair.First, pair.Second), pair.Second, pair.First)).ToList();
-    return new IrInvoke(signature.Result, function, values);
+    return this.Invoked(callee, new IrInvoke(signature.Result, function, values));
   }
+
+  /// <summary>The value of a call of a function value: a character where the local function it calls gives one.</summary>
+  private IrExpr Invoked(IrExpr callee, IrInvoke call) => callee is IrLocalRef { Local: var held } && this._charFunctions.Contains(held) ? this.Char(call) : call;
 
   /// <summary>
   /// A call of a local function of a member of a class that names arguments (#4305): each goes to the parameter of
@@ -406,7 +410,7 @@ internal sealed partial class KotlinLowerer {
       values[index] = reordered ? this.Once(value, names[index]) : value;
     }
 
-    return new IrInvoke(signature.Result, function, values);
+    return this.Invoked(callee, new IrInvoke(signature.Result, function, values));
   }
 
   #endregion
@@ -424,6 +428,7 @@ internal sealed partial class KotlinLowerer {
   private IrLocal? Inline(KLambda lambda, string name, IReadOnlyList<IrExpr> arguments, IrType result, List<IrStmt> into) {
     var label = lambda.Label ?? name;
     var frame = new LambdaFrame(label, result, inline: true);
+    var declared = into.Count;
     if (result != IrType.Void) {
       frame.Target = this.NewLocal("value", result);
       into.Add(new IrDeclare(frame.Target, null));
@@ -468,6 +473,10 @@ internal sealed partial class KotlinLowerer {
 
           return new IrWhile(new IrConst(IrType.Bool, 1), new IrBlock(body));
         });
+        // A return out of a loop inside goes by a flag, past which C# does not see that the result is assigned (#4547).
+        if (frame is { Target: { } held, Exit.BreakFlag: not null })
+          into[declared] = new IrDeclare(held, Placeholder(result));
+
         return 0;
       });
     } finally {
@@ -476,6 +485,14 @@ internal sealed partial class KotlinLowerer {
 
     return frame.Target;
   }
+
+  /// <summary>A value of a type no path reads, for a declaration a compiler would take for unassigned; none of a function type, which has no such value.</summary>
+  private static IrExpr? Placeholder(IrType type)
+    => type.IsOptional ? new IrNone(type)
+      : type.IsString ? new IrStrConst("")
+      : type.IsInteger || type.IsFloat || type == IrType.Bool || type.IsEnum ? new IrConst(type, 0)
+      : type.IsCollection ? new IrCollection(type.IsList ? IrCollectionOp.ListNew : type.Kind == IrTypeKind.Set ? IrCollectionOp.SetNew : IrCollectionOp.MapNew, type, [])
+      : type.Signature is null ? new IrNull(type) : null;
 
   /// <summary>
   /// A loop of the library over a list, a set, an array, a string or a range: <paramref name="body"/>

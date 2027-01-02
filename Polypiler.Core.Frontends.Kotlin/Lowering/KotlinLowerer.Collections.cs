@@ -1458,16 +1458,20 @@ internal sealed partial class KotlinLowerer {
     return new IrCall(helper, result, [receiver]);
   }
 
-  /// <summary>
-  /// <c>getOrElse(i) { j -> d }</c> of a list (#4298): the element inside the list, else the lambda's value
-  /// for the index, run only then.
-  /// </summary>
+  /// <summary><c>getOrElse(i) { j -> d }</c> of a list (#4298).</summary>
   private IrExpr ListElementOrElse(IrExpr receiver, Func<int, IrType, IrExpr> argument, KLambda fallback, KCall call) {
     var list = this.Once(receiver, "list");
-    var index = this.Once(argument(0, IrType.I32), "index");
+    return this.ElementOrElse(receiver.Type.Element!, this.Once(argument(0, IrType.I32), "index"), index => Outside(list, index), index => Get(list, index), fallback, call);
+  }
+
+  /// <summary>
+  /// <c>getOrElse(i) { j -> d }</c> of a list or an array: the element where the index is inside, else the lambda's
+  /// value for the index, run only then.
+  /// </summary>
+  private IrExpr ElementOrElse(IrType element, IrExpr index, Func<IrExpr, IrExpr> outside, Func<IrExpr, IrExpr> get, KLambda fallback, KCall call) {
     var saved = this._pending.ToList();
     this._pending.Clear();
-    var type = this.WithDefault(receiver.Type.Element!, fallback, call);
+    var type = this.WithDefault(element, fallback, call);
     var otherwise = new List<IrStmt>();
     // A default that reads no index binds none, so that no variable stands unread.
     var reads = fallback.Parameters.Count > 0 || KotlinAstWalker.Descendants(fallback).Any(pair => pair.Node is KName { Name: "it" });
@@ -1481,7 +1485,7 @@ internal sealed partial class KotlinLowerer {
 
     List<IrStmt> statements = [
       new IrDeclare(result, null),
-      new IrIf(Outside(list, index), new IrBlock(otherwise), new IrBlock([new IrAssign(result, this.Coerce(Get(list, index), type, call))]))
+      new IrIf(outside(index), new IrBlock(otherwise), new IrBlock([new IrAssign(result, this.Coerce(get(index), type, call))]))
     ];
     this.Restore(saved, statements);
     return Local(result);
@@ -1492,6 +1496,10 @@ internal sealed partial class KotlinLowerer {
   /// of where it is of one, and nullable where the default is, as Kotlin infers the type argument of the call.
   /// </summary>
   private IrType WithDefault(IrType element, KLambda fallback, KNode at) {
+    // null alone has no type of its own: xs.getOrElse(i) { null } is of the element's, nullable.
+    if (fallback.Body is [.., KExpressionStatement { Expression: KNull }])
+      return Nullable(element, at);
+
     IrType given;
     try {
       given = this.InferResult(fallback, [IrType.I32], "getOrElse", nullable: true);

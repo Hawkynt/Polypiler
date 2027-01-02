@@ -97,7 +97,7 @@ public sealed class KotlinListGetOrElseTests {
   // The scope of #4298 is a lambda behind the call; a default of another type is Kotlin's List<Any>.
   [TestCase("fun f(): Int = listOf(1).getOrElse(1, { 5 })", "PLY1620")]
   [TestCase("fun f(): String = \"\" + listOf(1).getOrElse(1) { \"x\" }", "PLY1601")]
-  [TestCase("fun f(): String = \"\" + listOf(1).getOrElse(1) { null }", "PLY1640")]
+  [TestCase("fun f(): String = \"\" + listOf(setOf(1)).getOrElse(1) { null }", "PLY1640")]
   [TestCase("fun f(): String = mapOf(1 to \"a\").getOrElse(1) { \"z\" }", "PLY1620")]
   public void GetOrElse_OutsideTheSubset_IsRefusedByName(string source, string code)
     => Assert.That(KotlinFrontend.Import("Snippet.kt", source).Diagnostics.Select(diagnostic => diagnostic.Code), Has.Some.EqualTo(code));

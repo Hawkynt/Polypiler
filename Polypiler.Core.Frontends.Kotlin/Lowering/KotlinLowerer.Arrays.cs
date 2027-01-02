@@ -202,18 +202,7 @@ internal sealed partial class KotlinLowerer {
       }
       case ("getOrElse", 1) when LambdaOf(call) is { } lambda: {
         var array = this.Once(receiver, "array");
-        var index = this.Once(Int(0), "index");
-        var saved = this._pending.ToList();
-        this._pending.Clear();
-        var fallback = new List<IrStmt>();
-        var produced = this.Inline(lambda, "getOrElse", [index], element, fallback)!;
-        var result = this.NewLocal("element", element);
-        List<IrStmt> statements = [
-          new IrDeclare(result, null),
-          new IrIf(Outside(array, index), new IrBlock([.. fallback, new IrAssign(result, Local(produced))]), new IrBlock([new IrAssign(result, new IrArrayLoad(array, index))]))
-        ];
-        this.Restore(saved, statements);
-        return Held(Local(result));
+        return Held(this.ElementOrElse(element, this.Once(Int(0), "index"), index => Outside(array, index), index => new IrArrayLoad(array, index), lambda, call));
       }
       case ("first" or "last", 0) when call.Trailing is null: {
         var array = this.Once(receiver, "array");

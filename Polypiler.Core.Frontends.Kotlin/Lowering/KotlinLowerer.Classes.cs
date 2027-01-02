@@ -498,7 +498,7 @@ internal sealed partial class KotlinLowerer {
       if (parameter.Modifiers.FirstOrDefault(modifier => !_memberModifiers.Contains(modifier)) is { } modifier)
         throw Refuse(KotlinFrontend.Type, parameter, $"the modifier '{modifier}' of the property '{parameter.Name}' is outside the imported subset");
 
-      this.AddMember(container, parameter.Name, this.TypeOf(parameter.Type), parameter.Binding == "var", parameter.Modifiers.Contains("private"), privateSetter: false, parameter, parameter.Modifiers, IsVolatile(parameter.Annotations));
+      this.AddMember(container, parameter.Name, this.TypeOf(parameter.Type), parameter.Binding == "var", parameter.Modifiers.Contains("private"), privateSetter: false, parameter, parameter.Modifiers, IsVolatile(parameter.Annotations), isShared: container.Class?.Modifiers.Contains("data") == true);
       if (Unqualified(parameter.Type.Name) == "Char")
         this._charFields.Add(container.Fields[^1]);
     }
@@ -720,7 +720,11 @@ internal sealed partial class KotlinLowerer {
     => !name.Contains('.') && this.DeclaresFunction(name) ? null
       : this.TypeNamed(name) is { Type: { } type, Class: not null, Interface: null, Enum: null, IsAbstract: false, Failed: false } ? IrType.Object(type) : null;
 
-  private void AddMember(Container container, string name, IrType type, bool mutable, bool isPrivate, bool privateSetter, KNode at, IReadOnlyList<string>? modifiers = null, bool isVolatile = false) {
+  /// <summary>
+  /// A property with a field. A private one that is shared is the module's: the equality and the text of a data class are
+  /// functions of the module that read what its constructor declares (#4587).
+  /// </summary>
+  private void AddMember(Container container, string name, IrType type, bool mutable, bool isPrivate, bool privateSetter, KNode at, IReadOnlyList<string>? modifiers = null, bool isVolatile = false, bool isShared = false) {
     if (container.Members.ContainsKey(name))
       throw Refuse(KotlinFrontend.Function, at, $"the property '{name}' is declared twice");
 
@@ -734,7 +738,7 @@ internal sealed partial class KotlinLowerer {
 
     // A property that overrides one of an interface keeps its value in a field of its own name and
     // is read through the getter that implements the interface's.
-    var field = new IrField(implemented.Count > 0 ? name + "_" : name, type, !mutable) { Visibility = isPrivate ? this.Hidden(container) : IrVisibility.Public, IsVolatile = isVolatile };
+    var field = new IrField(implemented.Count > 0 ? name + "_" : name, type, !mutable) { Visibility = !isPrivate ? IrVisibility.Public : isShared ? IrVisibility.Internal : this.Hidden(container), IsVolatile = isVolatile };
     container.Fields.Add(field);
     if (implemented.Count > 0) {
       var irName = this.TakeName($"{container.Type!.Name}.get_{name}");

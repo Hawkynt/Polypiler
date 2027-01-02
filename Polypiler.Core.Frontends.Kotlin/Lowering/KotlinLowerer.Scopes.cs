@@ -118,11 +118,16 @@ internal sealed partial class KotlinLowerer {
   private T Probe<T>(Func<T> step) {
     // The statements pending are kept as they were, not by their count: a step that sets them aside and is refused before it puts them back leaves fewer.
     var (locals, names, pending, helpers, flags, lowered) = (this._locals.Count, this._localNames.ToList(), this._pending.ToList(), this._helpers.Keys.ToList(), this._flags.Count, this._lowered.Count);
+    // A jump to a loop further out makes the loop's flag, which goes with the locals of the probe (#4547).
+    var jumps = this._loops.Select(loop => (Loop: loop, loop.BreakFlag, loop.ContinueFlag)).ToList();
     ++this._probing;
     try {
       return step();
     } finally {
       --this._probing;
+      foreach (var (loop, broke, next) in jumps)
+        (loop.BreakFlag, loop.ContinueFlag) = (broke, next);
+
       this._locals.RemoveRange(locals, this._locals.Count - locals);
       this._flags.RemoveRange(flags, this._flags.Count - flags);
       this._localNames.Clear();
