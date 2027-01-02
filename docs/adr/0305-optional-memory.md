@@ -54,7 +54,7 @@ That traps with `IrTrap.MissingValue` where it holds none, where node throws a T
 | Python | `_PlyView \| None` | `None` | `_ply_unwrap(x)`, then the view; raises where None |
 | Perl | the view's triple `[buffer, offset, length]`, or `undef` | `undef` | `die` where undef, then the triple itself. `ViewOf` of a memory is that memory: the triple it already is |
 | JavaScript | the typed array view, or `null` | `null` | the view; a TypeError where null, as the source does |
-| Rust | refused by name, `'the type memory<u8>?' cannot be expressed` | — | Rust expresses no memory yet. Once it does (a shared buffer with a range), the optional is `Option<...>` of it |
+| Rust | `Option<Vec<T>>` where nothing writes a memory of the module or its array afterwards (#4920); otherwise refused by name, `'the type memory<u8>?' cannot be expressed` | `None` | the vector, a panic where none. A written memory needs a shared buffer with a range (#3181); the optional is then `Option<...>` of it |
 
 The interpreter holds none as it does for any optional value, and the memory as the view it keeps.
 
@@ -63,5 +63,5 @@ The interpreter holds none as it does for any optional value, and the memory as 
 - faest's `message` and cross's `root`/`merkle` locals import. What stops either file now is something else.
 - A backend that takes memory takes its optional form through the paths it has for optional values. The
   Perl backend needed one fix: `ViewOf` over a memory is the memory, not a view of an array.
-- Rust keeps refusing until it has a memory of its own. That limit belongs to the Rust backend and is
+- Rust keeps refusing a written memory until it has a memory of its own. That limit belongs to the Rust backend and is
   reported by name.

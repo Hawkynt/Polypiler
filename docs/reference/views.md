@@ -179,7 +179,8 @@ parameter in a field is that memory from where the view is made (#2851), so a wr
 seen by the array. A constructor or a function the module exports takes the memory of what it is given, a
 typed array as the memory of all of it. A second name of the view (`const t = s`), a view of a view, and
 a parameter an exported constructor hands on to `super` or to a local first are still refused with
-`PLY1102`, and the Rust backend, which has no memory type, refuses the field with `PLY1550`.
+`PLY1102`. The Rust backend, which has no memory type, writes the field as an array of its own where nothing in
+the module writes a memory or the array it is made of afterwards (#4920), and otherwise refuses it with `PLY1550`.
 A typed array and a view of the same elements that reach one place - a parameter, a variable, the arms of
 a conditional - make it a view, and the typed array goes in as the view of all of it (#2757): a write
 through the parameter is seen by the array, as it is in node, and no copy is made. A parameter JSDoc

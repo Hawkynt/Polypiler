@@ -440,6 +440,10 @@ public static partial class RustEmitter {
         return this.IsSharedCollection(type) ? this.SharedCollection(empty, type) : empty;
       }
 
+      // A copy of an array written out is the list of its elements where a row may be null: each is then an `Option` (#4920, asymmetric/cross.js).
+      if (operation is { Op: IrCollectionOp.ListFromArray, Arguments: [IrIntrinsic { Op: IrIntrinsicOp.ArrayOf } rows] } && this._arrayNulls.ElementsMayBeNull(type))
+        operation = operation with { Op = IrCollectionOp.ListOf, Arguments = arguments = rows.Arguments };
+
       if (operation.Op == IrCollectionOp.ListFromArray) {
         this.CollectionType(type);
         // A method borrows its receiver itself: `array.to_vec()`, never `(&array).to_vec()` (clippy's needless_borrow).
