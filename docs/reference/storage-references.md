@@ -116,6 +116,14 @@ Both are checked against the interpreter on the same modules, results and traps 
   elements is a `std::shared_ptr`, and the call holds it, as it holds the object of a field. A reference to an
   element of a list, which a longer list moves, and to one of an array of `bool`, whose elements are bits, is
   refused by name.
+- **Perl** writes a reference parameter as a reference to a scalar ([#3042](https://github.com/Hawkynt/Polypiler/issues/3042)):
+  `my ($data, $pos) = @_;`, read and written as `$$pos`, called as `_next($data, \$pos)`, `_inc(\$a->[$i])` or
+  `_inc(\$o->{'value'})`; the array, the index and the object are checked where the reference is made. A value passed
+  `in` is a reference to a copy of it, and a caller in Perl passes `\$x` to an exported function. perl puts a variable
+  on its stack as an alias, so an operand that a call behind it writes is copied first: `(do { my $_h = $x }) + _next(\$x)`.
+  An element of a byte string (`--byte-storage string`) is `\vec($$b, $i, 8)`. A reference to an element of a list,
+  which a shorter list no longer has, and, with `--object-model inside-out`, one to a field of another class, whose hash
+  only that class sees, are refused by name.
 - **JavaScript and Python** write the accessor box. An exported function keeps its native signature:
   one that takes a parameter `in` takes the value and calls a private implementation `<name>Refs`,
   which every call inside the module calls directly (`ReferenceLegalization.Exported`); one that takes
