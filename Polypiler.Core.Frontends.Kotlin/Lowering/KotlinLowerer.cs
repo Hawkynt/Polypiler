@@ -164,6 +164,7 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
     this.MakeSingletons();
 
     this.FindWritten(kotlin);
+    this.FindWhollyRead(kotlin);
     this.FindSortedMapEscapes(kotlin);
     this.FindEarlierOperands(kotlin, []);
     this.DeclareInitializerErrors(kotlin);
@@ -391,7 +392,7 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
       .Where(property => property.Receiver is null).Select(property => property.Name).ToHashSet(StringComparer.Ordinal);
     foreach (var (node, parent) in KotlinAstWalker.Descendants(kotlin)) {
       switch (node) {
-        case KName name when properties.Contains(name.Name) && !(parent is KIndex index && ReferenceEquals(index.Receiver, node) && !this._collectionOperators.Contains("get")
+        case KName name when properties.Contains(name.Name) && !(parent is KIndex index && ReferenceEquals(index.Receiver, node)
             || parent is KMember { Name: "size" or "indices" or "lastIndex" } member && ReferenceEquals(member.Receiver, node)
             || parent is KFor loop && ReferenceEquals(loop.Range, node)):
           this._written.Add(name.Name);

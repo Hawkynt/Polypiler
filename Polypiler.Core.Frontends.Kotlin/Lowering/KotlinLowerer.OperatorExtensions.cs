@@ -34,6 +34,16 @@ internal sealed partial class KotlinLowerer {
   /// <summary>The names of the operators the program declares for an array or a collection, whose bodies see all of it where the library's see one element.</summary>
   private HashSet<string> _collectionOperators = [];
 
+  /// <summary>An array read by a <c>get</c> of the program is no table: the body sees all of it.</summary>
+  private void FindWhollyRead(KFile kotlin) {
+    if (!this._collectionOperators.Contains("get"))
+      return;
+
+    foreach (var index in KotlinAstWalker.Descendants(kotlin).Select(pair => pair.Node).OfType<KIndex>())
+      if (index.Receiver switch { KName name => name.Name, KMember member => member.Name, _ => null } is { } read)
+        this._written.Add(read);
+  }
+
   private static bool IsCollectionOperator(KFunction function)
     => function.Modifiers.Contains(OperatorMark) && function.Receiver is { Name: var type } && (type.EndsWith("Array", StringComparison.Ordinal) || type.EndsWith("Map", StringComparison.Ordinal)
       || type.EndsWith("Set", StringComparison.Ordinal) || type.EndsWith("Collection", StringComparison.Ordinal) || type == "Iterable");
