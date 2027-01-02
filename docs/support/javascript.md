@@ -277,6 +277,10 @@ since an importer may store any number;
 a handed-out value no member holds,
 or a copy of a variable the module changes later,
 is the warning PLY1108 (#3783);
+a module of values alone,
+tables and constants with no function,
+is a module of them,
+and a file that hands out nothing is refused rather than written empty (#4140);
 typed arrays,
 array literals,
 `new Array(n)`;
