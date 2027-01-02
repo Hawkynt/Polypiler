@@ -162,12 +162,26 @@ public sealed class PythonDoubleIndexTests {
       Bin(IrBinaryOp.LogicalAnd, Fits(R(_i), Saturated(R(_x))), Same(_x)),
       Bin(IrBinaryOp.LogicalAnd, Fits(length, R(_i)), Same(_x)),
       Bin(IrBinaryOp.LogicalOr, Fits(length, Saturated(R(_x))), Same(_x)),
+      Bin(IrBinaryOp.LogicalAnd, Bin(IrBinaryOp.Greater, new IrConvert(IrType.U64, length, IrConversion.Wrap), new IrConvert(IrType.U64, Saturated(R(_x)), IrConversion.Wrap)), Same(_x)),
       Fits(length, Saturated(R(_x)))
     ];
     foreach (var other in others) {
       var text = Emit(Module(Function("f", IrType.U32, [_a, _x, _y, _i], new IrReturn(Read(other)))));
       Assert.That(text, Does.Contain("a[_ply_index(_ply_f2i_sat(x").And.Not.Contain("int(x)"), text);
     }
+  }
+
+  [Test]
+  public void AGuardOverAListOrAView_MeasuresItsLength() {
+    var items = L("items", IrType.List(IrType.U32));
+    var view = L("view", IrType.Span(IrType.U32));
+    IrExpr Inside(IrExpr length) => Bin(IrBinaryOp.LogicalAnd,
+      Bin(IrBinaryOp.Greater, new IrConvert(IrType.U32, length, IrConversion.Wrap), new IrConvert(IrType.U32, Saturated(R(_x)), IrConversion.Wrap)),
+      Bin(IrBinaryOp.Equal, new IrConvert(IrType.F64, Saturated(R(_x)), IrConversion.Wrap), R(_x)));
+    var counted = Emit(Module(Function("f", IrType.Bool, [items, _x], new IrReturn(Inside(new IrCollection(IrCollectionOp.ListCount, IrType.I32, [R(items)]))))));
+    Assert.That(counted, Does.Contain("return len(items) > x >= 0.0 and x == int(x)"));
+    var viewed = Emit(Module(Function("f", IrType.Bool, [view, _x], new IrReturn(Inside(new IrIntrinsic(IrIntrinsicOp.ViewLength, IrType.I32, [R(view)]))))));
+    Assert.That(viewed, Does.Contain("return len(view) > x >= 0.0 and x == int(x)"));
   }
 
   [Test]
