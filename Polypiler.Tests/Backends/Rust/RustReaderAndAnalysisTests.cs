@@ -58,6 +58,31 @@ public sealed class RustReaderAndAnalysisTests {
   private static RsFunction Function(params RsStatement[] statements) => new("f", "", [], null, new RsBlock(statements, null));
 
   [Test]
+  public void Liveness_AValueEveryPassOfAnEndlessLoopReplaces_IsDead() {
+    // let mut x = 0; loop { x = g(); if c { break; } } return x; - rustc: value assigned to `x` is never read (#4963).
+    var function = Function(
+      new RsLet("x", true, null, L("0")),
+      new RsExpressionStatement(new RsLoop(null, new RsBlock([
+        new RsExpressionStatement(new RsAssign(P("x"), "=", new RsCall(P("g"), []))),
+        new RsExpressionStatement(new RsIf(P("c"), new RsBlock([new RsExpressionStatement(new RsBreak(null, null))], null), null))
+      ], null))),
+      new RsExpressionStatement(new RsReturn(P("x"))));
+    Assert.That(RustLiveness.DeadStores(function), Is.EqualTo(new[] { "x" }));
+  }
+
+  [TestCase("ply_unhandled")]
+  [TestCase("ply_uncaught")]
+  [TestCase("ply_thrown")]
+  public void Liveness_ACallThatNeverComesBack_ReadsNothingAfterIt(string leaving) {
+    var function = Function(
+      new RsLet("x", true, null, L("0")),
+      new RsExpressionStatement(new RsIf(P("c"), new RsBlock([new RsExpressionStatement(new RsAssign(P("x"), "=", L("1")))], null),
+        new RsBlockExpression(new RsBlock([new RsExpressionStatement(new RsCall(P(leaving), [P("error")]))], null)))),
+      new RsExpressionStatement(new RsReturn(P("x"))));
+    Assert.That(RustLiveness.DeadStores(function), Is.EqualTo(new[] { "x" }));
+  }
+
+  [Test]
   public void Liveness_SeesThroughEveryExit() {
     // A declaration without a value, a break with a value out of a labelled loop, a continue, a bare return.
     var function = Function(

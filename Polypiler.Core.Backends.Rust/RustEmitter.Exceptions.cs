@@ -551,8 +551,8 @@ public static partial class RustEmitter {
     /// so the body runs in <c>std::panic::catch_unwind</c> and the clause where it panics. Only where the body is left by nothing but its
     /// end, a panic or a <c>return</c> - handed out of the closure as <c>Some</c> of the value, returned after it - and the clause names
     /// no exception, which a panic does not carry: no <c>try</c> around, no <c>break</c> or <c>continue</c> out of the body, no
-    /// exception that propagates as a value thrown there, no call of a function that hands one back, no closure made there, and no
-    /// variable declared outside with no value given one there.
+    /// exception that propagates as a value thrown there, no call of a function that hands one back and no closure made
+    /// there. A variable declared outside with no value starts as the empty one of its type (<see cref="FirstValues"/>).
     /// </summary>
     private bool Unwound(IrTry attempt, List<RsStatement> into) {
       var clause = attempt.Catches[0];
@@ -566,13 +566,6 @@ public static partial class RustEmitter {
             || node is IrMethodCall method && Implementations(method, this._classes).Any(this._throwing.Contains)
             || node is IrNew creation && creation.Type.ClassType is { IsLibrary: false } && this._throwing.Contains(creation.Constructor.Function))
           || statements.Any(statement => statement is IrThrow thrown && this.Propagates(thrown.Exception) || statement is IrRethrow or IrYield or IrYieldBreak or IrYieldFrom or IrUsing))
-        return false;
-
-      // A variable declared with no value outside the body cannot be given one in a closure (E0381).
-      var inside = IrClosures.Within(attempt.Body).OfType<IrDeclare>().Select(declare => declare.Local).ToHashSet(ReferenceEqualityComparer.Instance);
-      var unset = IrClosures.Within(this._function.Body).OfType<IrDeclare>().Where(declare => declare.Initializer is null && !inside.Contains(declare.Local))
-        .Select(declare => declare.Local).ToHashSet(ReferenceEqualityComparer.Instance);
-      if (nodes.Any(node => node is IrBind bind && unset.Contains(bind.Local)) || statements.Any(statement => statement is IrAssign assign && unset.Contains(assign.Local)))
         return false;
 
       var body = new List<RsStatement>();
@@ -631,7 +624,7 @@ public static partial class RustEmitter {
     /// <c>std::panic::catch_unwind</c>, where a trap is a panic: <c>ply_unwound</c> makes the exception of the trap's class from its
     /// payload, with the message the IR gives the trap. A <c>return</c> in the body leaves the closure as <c>Ok(Some(value))</c>,
     /// returned after it. Only where the module has exception objects, no <c>try</c> stands around, nothing breaks or continues out of
-    /// the body, it ends in no endless loop, no closure made there returns, and no variable declared outside with no value is given one there.
+    /// the body, it ends in no endless loop and no closure made there returns.
     /// </summary>
     private bool UnwoundValues(IrTry attempt, List<RsStatement> into) {
       if (!this.PlyErrors || this._tries.Count > 0 || Escapes(attempt.Body.Statements, false))
@@ -646,12 +639,7 @@ public static partial class RustEmitter {
       if (attempt.Body.Statements is [.., IrWhile { Condition: IrConst } endless] && !IrClosures.Within(endless.Body).Any(statement => statement is IrBreak))
         return false;
 
-      // A variable declared with no value outside the body cannot be given one in a closure (E0381).
       var inside = statements.OfType<IrDeclare>().Select(declare => declare.Local).ToHashSet(ReferenceEqualityComparer.Instance);
-      var unset = IrClosures.Within(this._function.Body).OfType<IrDeclare>().Where(declare => declare.Initializer is null && !inside.Contains(declare.Local))
-        .Select(declare => declare.Local).ToHashSet(ReferenceEqualityComparer.Instance);
-      if (nodes.Any(node => node is IrBind bind && unset.Contains(bind.Local)) || statements.Any(statement => statement is IrAssign assign && unset.Contains(assign.Local)))
-        return false;
 
       var completes = CanComplete(attempt.Body);
       var frame = new TryFrame(this.NewLabel("t"), completes, this._breakables.Count);
