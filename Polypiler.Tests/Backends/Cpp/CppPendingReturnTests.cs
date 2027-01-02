@@ -50,6 +50,7 @@ public sealed class CppPendingReturnTests {
   [TestCase("static int[] A(int n) { var x = new int[] { n }; try { Zero(x); return new int[1]; } catch (Exception) { return x; } finally { x[0]++; } } public static int F(int n) => A(n)[0];", "std::make_shared", TestName = "a handler")]
   [TestCase("static O A(int n) { using (var x = new O()) { return x; } } public static int F(int n) => A(n).V;", "x->dispose()", TestName = "a using")]
   [TestCase("public static int F(int n) { Func<int, int[]> g = k => { var x = new int[] { k }; try { return x; } finally { x[0]++; } }; return g(n)[0]; }", "std::make_shared", TestName = "a closure with a try")]
+  [TestCase("public static int F(int n) { Func<int, int> g = k => { Func<int, int[]> h = j => { var x = new int[] { j }; try { return x; } finally { x[0]++; } }; return h(k)[0]; }; return g(n); }", "std::make_shared", TestName = "a closure in a closure")]
   public void EveryPendingBlock_Counts(string members, string expected) => Assert.That(Written(members), Does.Contain("return std::as_const(x);").And.Contain(expected));
 
   private const string Program = """
