@@ -132,7 +132,8 @@ Feature: C++ holds numbers only words are read of in words
   Scenario: The numbers of a table a function fills are integers
     Given the whole-number module "const P = []; function fill() { for (let i = 0; i < 8; i++) P.push((i * 5 + 3) % 8); } export function f(n) { if (P.length === 0) fill(); let t = 0; for (let i = 0; i < 8; i++) t = (t << 3) ^ (((n >>> i) & 1) << P[i]); return t | 0; }"
     When the whole-number module is translated to C++ with "--profile cpp/cpp20"
-    Then the whole-number C++ contains "std::shared_ptr<std::vector<std::int32_t>> ply_g_p"
+    Then the whole-number C++ contains "std::vector<std::int32_t> ply_g_p = {};"
+    And the whole-number C++ does not contain "shared_ptr"
     And "f" of the whole-number C++ gives 17825792 for 5 and 18170960 for -1
     And "f" of the whole-number C++ gives 65600 for -70000 and 18170960 for 2147483647
 
