@@ -62,11 +62,11 @@ public sealed class CppComputedTableTests {
   public void ATableComputedFromConstants_IsAConstant([Values] CppStandard standard) {
     var source = Check(Computed, standard);
     Assert.Multiple(() => {
-      foreach (var table in new[] { "std::uint32_t, 8> ply_g_words", "std::uint8_t, 7> ply_g_bytes", "std::uint8_t, 4> ply_g_box", "std::int32_t, 4> ply_g_inverse", "std::uint64_t, 5> ply_g_wide", "std::int64_t, 5> ply_g_longs", "double, 6> ply_g_reals", "float, 4> ply_g_singles", "bool, 7> ply_g_truths" })
+      foreach (var table in new[] { "std::uint32_t, 8> ply_g_words", "std::uint8_t, 7> ply_g_bytes", "std::uint8_t, 4> ply_g_box", "std::uint8_t, 4> ply_g_inverse", "std::uint64_t, 5> ply_g_wide", "std::int64_t, 5> ply_g_longs", "double, 6> ply_g_reals", "float, 4> ply_g_singles", "bool, 7> ply_g_truths" })
         Assert.That(source, Does.Contain($"constexpr std::array<{table} = {{"));
-      Assert.That(source, Does.Contain("ply_g_inverse = {1, 3, 2, 0};"));
+      Assert.That(source, Does.Contain("ply_g_inverse = {1u, 3u, 2u, 0u};"));
       // It is given an array of its own type, and is another one (#4790).
-      Assert.That(source, Does.Contain("constexpr std::array<std::int32_t, 6> ply_g_twice = {0, 2, 8, 18, 32, 50};"));
+      Assert.That(source, Does.Contain("constexpr std::array<std::uint8_t, 6> ply_g_twice = {0u, 2u, 8u, 18u, 32u, 50u};"));
       Assert.That(source, Does.Contain("+= ply_g_words[k]").Or.Contain("ply_g_words[k];"));
     });
   }
@@ -121,7 +121,7 @@ public sealed class CppComputedTableTests {
       """, standard);
     Assert.Multiple(() => {
       Assert.That(source, Does.Contain("constexpr std::array<std::array<std::int32_t, 4>, 3> ply_g_words = {{{0, 3, 6, 9}, {100, 103, 106, 109}, {200, 203, 206, 209}}};"));
-      Assert.That(source, Does.Contain("constexpr std::array<std::array<std::int32_t, 3>, 4> ply_g_turned = {{{0, 100, 200}, "));
+      Assert.That(source, Does.Contain("constexpr std::array<std::array<std::uint8_t, 3>, 4> ply_g_turned = {{{0u, 100u, 200u}, "));
       Assert.That(source, Does.Contain("constexpr std::array<std::array<std::uint8_t, 2>, 4> ply_g_bytes = "));
       Assert.That(source, Does.Contain("constexpr std::array<std::array<std::array<std::uint64_t, 1>, 2>, 2> ply_g_deep = "));
     });
