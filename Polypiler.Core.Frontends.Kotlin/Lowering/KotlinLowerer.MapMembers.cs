@@ -220,16 +220,16 @@ internal sealed partial class KotlinLowerer {
   private static IrStmt PutPair(IrExpr map, IrExpr pair, Container tuple)
     => new IrExprStmt(new IrCollection(IrCollectionOp.MapPut, IrType.Void, [map, new IrFieldLoad(pair, tuple.Fields[0]), new IrFieldLoad(pair, tuple.Fields[1])]));
 
-  /// <summary>A copy of a map in its order, a <c>LinkedHashMap</c> whatever the order of the source.</summary>
-  private IrExpr MapCopy(IrExpr source, KNode at) {
+  /// <summary>A copy of a map in its order, a <c>LinkedHashMap</c> whatever the order of the source, of the types of the source or those given.</summary>
+  private IrExpr MapCopy(IrExpr source, KNode at, IrType? keys = null, IrType? values = null) {
     var type = source.Type;
-    var result = this.Checked(IrType.Map(type.Key!, type.Element!, MapOrder.Insertion), at);
+    var result = this.Checked(IrType.Map(keys ?? type.Key!, values ?? type.Element!, MapOrder.Insertion), at);
     var name = this.Helper($"copy {type} {result}", result, [new IrLocal("source", type)], parameters => {
       var (made, key, value) = (new IrLocal("made", result), new IrLocal("key", type.Key!), new IrLocal("value", type.Element!));
       return [
         new IrDeclare(made, new IrCollection(IrCollectionOp.MapNew, result, [])),
         new IrForEachCollection(Local(parameters[0]), EnumerationMode.Checked, key, value,
-          new IrBlock([new IrExprStmt(new IrCollection(IrCollectionOp.MapPut, IrType.Void, [Local(made), Local(key), Local(value)]))])),
+          new IrBlock([new IrExprStmt(new IrCollection(IrCollectionOp.MapPut, IrType.Void, [Local(made), this.Coerce(Local(key), result.Key!, at), this.Coerce(Local(value), result.Element!, at)]))])),
         new IrReturn(Local(made))
       ];
     });

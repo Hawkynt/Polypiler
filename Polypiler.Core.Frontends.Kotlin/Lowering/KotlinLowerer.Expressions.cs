@@ -550,6 +550,9 @@ internal sealed partial class KotlinLowerer {
     if (this.IsListElement(target))
       return this.ElementStep((KIndex)target, increment, postfix);
 
+    if (target is KName or KMember { Receiver: KName, Safe: false } && this.ReadsGetter(target))
+      return this.AccessorStep(target, increment, postfix);
+
     IrExpr place;
     switch (target) {
       case KName name:
@@ -621,6 +624,40 @@ internal sealed partial class KotlinLowerer {
       var value = old is null ? this.Value(this.Expression(target, null)) : new IrLocalRef(old);
       this.Flush(body);
       return new IrBlockValue(new IrBlock(body), value);
+    } finally {
+      this._pending.InsertRange(0, outer);
+    }
+  }
+
+  /// <summary>Whether a name or a member reads a number or a character through the getter of an instance.</summary>
+  private bool ReadsGetter(KExpression target) {
+    try {
+      return this.Probe(() => this.Value(this.Expression(target, null))) is IrMethodCall { Type.IsNumeric: true, Method.Kind: IrMethodKind.Getter };
+    } catch (KotlinRefusal) {
+      return false;
+    }
+  }
+
+  /// <summary>
+  /// <c>i.x++</c>, <c>++i.x</c> of a property with accessors, used as a value (#5006): the getter once, the setter with the
+  /// value a step on, and for a prefix the getter again, as Kotlin calls them.
+  /// </summary>
+  private IrExpr AccessorStep(KExpression target, bool increment, bool postfix) {
+    var outer = new List<IrStmt>(this._pending);
+    this._pending.Clear();
+    var body = new List<IrStmt>();
+    try {
+      var (type, store) = target is KMember member && this.MemberPlace(member, once: false) is var (held, written, _) ? (held, written) : this.Place((KName)target);
+      var before = this.Value(this.Expression(target, null));
+      var old = this.NewLocal("old", before.Type);
+      this.Flush(body);
+      body.Add(new IrDeclare(old, before));
+      var stepped = this.Compound(increment ? "+" : "-", this.IsChar(before) ? this.Char(new IrLocalRef(old)) : new IrLocalRef(old), new KInteger(1, false, false) { At = target.At }, type, target);
+      this.Flush(body);
+      body.Add(store(stepped));
+      var value = postfix ? new IrLocalRef(old) : this.Value(this.Expression(target, null));
+      this.Flush(body);
+      return this.IsChar(before) ? this.Char(new IrBlockValue(new IrBlock(body), value)) : new IrBlockValue(new IrBlock(body), value);
     } finally {
       this._pending.InsertRange(0, outer);
     }

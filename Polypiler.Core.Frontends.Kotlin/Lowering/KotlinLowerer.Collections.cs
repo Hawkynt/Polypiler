@@ -870,6 +870,10 @@ internal sealed partial class KotlinLowerer {
             return this.Copy(source, this.Checked(kind == IrTypeKind.List ? IrType.List(element) : IrType.Set(element, MapOrder.Insertion), call));
           }
 
+          // LinkedHashMap(m) (#5008): a copy in the order of the map, of the types wanted where they are wider.
+          if (kind == IrTypeKind.Map && source.Type.IsMap())
+            return this.MapCopy(source, call, element, this.ElementWanted(call, expected, IrTypeKind.Map, 1));
+
           if (source is not IrConst { Type.IsInteger: true })
             throw Refuse(KotlinFrontend.Function, call, $"{name} of {this.An(source)} is outside the imported subset: a capacity is a constant here");
         }
