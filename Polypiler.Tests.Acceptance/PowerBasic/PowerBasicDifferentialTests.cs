@@ -117,6 +117,22 @@ public sealed class PowerBasicDifferentialTests {
   }
 
   /// <summary>
+  /// The spans in variables (#4574): every call of <c>SpanParameters.cs</c>, its methods with span parameters
+  /// called with arrays, has the outcome of the C# compiler's build. Each part is a third of the methods.
+  /// </summary>
+  [Test]
+  public void SpanParameters_AndCompiledFixture_Agree([Values("pb35", "pb36")] string dialect, [Range(0, 2)] int part) {
+    var profile = PowerBasicProfile.Parse("powerbasic/" + dialect);
+    var translated = PowerBasicFixtures.Translate(SpanParameterCalls.Imported(), profile);
+    Assert.That(translated.Problems, Is.Empty, string.Join("\n", translated.Problems));
+    var methods = SpanParameterCalls.All().Select(call => call.Method).Distinct().Where((_, index) => index % 3 == part).ToHashSet(StringComparer.Ordinal);
+    var calls = SpanParameterCalls.All().Where(call => methods.Contains(call.Method)).ToList();
+    var outcomes = PowerBasicDriver.Outcomes(PowerBasicRunnerCaseTests.Runner(this._workspace!.FullName), translated.Files!, translated.Module!, translated.Names!, calls, profile.Name);
+    var mismatches = calls.Zip(outcomes).Where(pair => pair.Second != SpanParameterCalls.DotNet(pair.First)).Select(pair => $"{pair.First}: oracle {SpanParameterCalls.DotNet(pair.First)}, powerbasic {pair.Second}");
+    Assert.That(mismatches, Is.Empty, string.Join("\n", translated.Files!.Select(generated => generated.Content)));
+  }
+
+  /// <summary>
   /// The class and dispatch fixtures (#2546): objects in pools, fields, constructors that chain,
   /// properties, identity, virtual and interface calls, type tests and casts - each call with the
   /// outcome the C# compiler's build and the interpreter give it.

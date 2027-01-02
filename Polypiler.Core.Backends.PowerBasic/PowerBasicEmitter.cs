@@ -205,14 +205,17 @@ public static partial class PowerBasicEmitter {
     ArgumentNullException.ThrowIfNull(profile);
     // No object is seen outside a PowerBASIC program, so a field nothing reads goes (O0334, #2821).
     module = PowerBasicUnreadFields.Run(module);
+    // A span in a variable is an array with its bounds (#4574).
+    var spans = PowerBasicSpans.Run(module);
     // A view an operation takes as it is made is a copy or a loop over the array (#3587).
-    module = PowerBasicViews.Run(module);
+    module = PowerBasicViews.Run(spans.Module);
     // The text of a double that is an integer by its form is the integer's, without the helpers of any double (#3623).
     module = PowerBasicIntegerTexts.Run(module);
     var floats = FloatLegalization.Rewrite(intrinsic => !FloatLegalization.IsReplaceable(intrinsic) || Writes(intrinsic));
     LibraryRewrite integers = (expression, calls) => expression is IrIntrinsic intrinsic && intrinsic.Arguments.Count > 0 && IntegerLibrary.Operand(intrinsic).IsInteger
       ? IntegerLibrary.Call(intrinsic, calls) : null;
-    return LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.None)), implementations,
+    module = PowerBasicSpans.Prove(spans with { Module = IrBlockValues.Lower(module, IrBlockValueForms.None) });
+    return LibraryLegalization.Lower(SequenceFusion.Run(module), implementations,
       (expression, calls) => floats(expression, calls) ?? (WritesLong(expression, profile) ? null : WideIntegerLibrary.Call(expression, calls)) ?? integers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
   }
 
