@@ -54,6 +54,12 @@ public sealed class JavaScriptKeptClosureCopyTests {
     function Later(d) { return () => d[0][0]; }
     export function f() { const l = [[1, 2], [3]]; l[1].push(4); const g = Later(l); l[0][0] = 9; return g(); }
     """, 9.0)]
+  // Rows that are lists where a typed array is among the rows passed (#3131).
+  [TestCase("""
+    /** @param {float64[][]} d */
+    function Later(d) { return () => d[0][0]; }
+    export function f() { const l = [1, 2]; l.push(3); const u = new Float64Array([4, 5]); const g = Later([u, l]); u[0] = 9; return g(); }
+    """, 9.0)]
   // The closure lies in another closure, and the name it takes is a local's of neither.
   [TestCase("""
     /** @param {float64[]} d */
