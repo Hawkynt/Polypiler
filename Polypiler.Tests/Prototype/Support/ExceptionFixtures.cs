@@ -20,7 +20,7 @@ internal static class ExceptionFixtures {
   public const string Namespace = "Polypiler.Fixtures.Prototype.Exceptions";
 
   /// <summary>The C# fixtures that translate to every profile, by file name, each with the name of its static class.</summary>
-  public static readonly (string File, string Class)[] CSharp = [("Traps", "TrapsDemo"), ("Classes", "ClassesDemo")];
+  public static readonly (string File, string Class)[] CSharp = [("Traps", "TrapsDemo"), ("Classes", "ClassesDemo"), ("Filters", "FiltersDemo")];
 
   /// <summary>The path of a fixture file of the folder, its extension included.</summary>
   public static string PathOf(string file) => Path.Combine(PrototypeFixture.RepositoryRoot, "tests", "fixtures", "prototype", "exceptions", file);
@@ -72,6 +72,10 @@ internal static class ExceptionFixtures {
     }
 
     yield return Call("Classes", "ClassesDemo", "Rethrow");
+    for (var k = 0; k <= 8; ++k)
+      foreach (var method in new[] { "Listed", "Others", "OverFinally", "Each" })
+        yield return Call("Filters", "FiltersDemo", method, k);
+
     foreach (var fail in new[] { true, false }) {
       yield return Call("Regions", "RegionsDemo", "Observed", fail);
       yield return Call("Regions", "RegionsDemo", "Declined", fail);

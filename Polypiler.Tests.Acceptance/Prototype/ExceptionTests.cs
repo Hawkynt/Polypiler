@@ -62,7 +62,7 @@ public sealed class ExceptionTests {
   }
 
   /// <summary>Test design 1: every call of every C# fixture computes in every C# profile what .NET computes.</summary>
-  [TestCase("Traps", "TrapsDemo"), TestCase("Classes", "ClassesDemo")]
+  [TestCase("Traps", "TrapsDemo"), TestCase("Classes", "ClassesDemo"), TestCase("Filters", "FiltersDemo")]
   public void CSharpFixture_RunsInEveryCSharpProfileLikeDotNet(string file, string className) {
     var calls = ExceptionFixtures.Calls().Where(call => call.File == file).Select(call => call.Call).ToList();
     var expected = calls.Select(call => PrototypeFixture.InvokedOutcome(ExceptionFixtures.Compiled(className, call.Method), call)).ToList();

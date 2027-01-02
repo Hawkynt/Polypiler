@@ -141,6 +141,13 @@ public sealed class ExceptionSteps(PrototypeScenario scenario) {
     }
   }
 
+  /// <summary>The filters that test the class of the exception select the clause they select in .NET.</summary>
+  [Then(@"^Listed, Others, OverFinally and Each return for k = (\d+) to (\d+) what \.NET returns$")]
+  public void Filters(int first, int last) {
+    List<PrototypeCall> calls = [.. Enumerable.Range(first, last - first + 1).SelectMany(k => new[] { "Listed", "Others", "OverFinally", "Each" }.Select(method => new PrototypeCall(method, [k])))];
+    this.Everywhere("FiltersDemo", calls, [.. calls.Select(call => PrototypeFixture.InvokedOutcome(ExceptionFixtures.Compiled("FiltersDemo", call.Method), call))]);
+  }
+
   /// <summary>The order of the filter, the inner finally block and the handler.</summary>
   [Then("^running it logs " + StepText.Quoted + ", as \\.NET does$")]
   public void Logs(string expected) => this.Everywhere("OrderDemo", [new("Run", [])], [expected]);

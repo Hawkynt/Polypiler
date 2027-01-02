@@ -50,7 +50,7 @@ internal sealed class ExceptionFixtureTests {
   }
 
   /// <summary>Test design 1 and 12: every fixture is written in every C# profile, and compiles there.</summary>
-  [TestCase("Traps"), TestCase("Classes")]
+  [TestCase("Traps"), TestCase("Classes"), TestCase("Filters")]
   [Category("Slow")]
   public void EveryCSharpProfile_WritesTheFixture(string file) {
     var module = ExceptionFixtures.Imported(file);
@@ -62,7 +62,7 @@ internal sealed class ExceptionFixtureTests {
   }
 
   /// <summary>Test design 1 and 12: every fixture is written at every JavaScript level, at that level.</summary>
-  [TestCase("Traps"), TestCase("Classes")]
+  [TestCase("Traps"), TestCase("Classes"), TestCase("Filters")]
   public void EveryJavaScriptLevel_WritesTheFixture(string file) {
     var module = ExceptionFixtures.Imported(file);
     foreach (var profile in _levels) {
