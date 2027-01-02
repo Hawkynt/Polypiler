@@ -149,6 +149,10 @@ public static partial class CppEmitter {
     private string EmitConditional(IrConditional choice) {
       var form = this.FormOf(choice);
       string Branch(IrExpr branch, bool whenTrue) {
+        // Two closures have two types, and nullptr has a third: the first one names the type of both.
+        if (whenTrue && branch is (IrLambda or IrFunctionRef or IrBoundMethod or IrNull { Type.IsFunction: true }))
+          return $"{this.TypeOf(choice)}({this.EmitAlone(branch)})";
+
         if (!this._forms.IsShownPresent(this.FunctionName, choice, whenTrue))
           return CppForm.IsText(branch.Type) ? this.EmitTyped(branch, branch.Type, form) : this.EmitExpr(branch);
 

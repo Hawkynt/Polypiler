@@ -319,6 +319,7 @@ a reference tested for `null` at its first use and not again until something may
 `p->m` (#3471),
 closures (`std::function` with shared capture cells),
 a local function that calls itself, alone or through others, as a closure that is given itself, `fib(fib, n)`, and owns nothing that owns it (#4952),
+a condition that chooses between two functions, `c ? std::function<F>([…]) : […]` (#4972),
 [statements inside expressions](../reference/functions-and-closures.md) as lambdas called in place (#3241),
 collections (`list`/`PlyMap`/`PlySet`),
 [integers of any size](../reference/integer-operations.md#the-arbitrary-precision-integer) as the value type `PlyBigInt` with C++'s operators (#3239),
