@@ -21,10 +21,14 @@ internal sealed partial class PbLowerer {
   /// <summary>
   /// The type of pb36's <c>DIM x = value</c> (#4143), which names none: the one PB-Compiler's binder gives the
   /// value, <c>42</c> an <c>INTEGER</c>, <c>100000</c> a <c>LONG</c>, <c>K% + 1</c> a <c>LONG</c>, <c>1 / 3</c> a
-  /// <c>SINGLE</c>, a fixed-length string one of its length.
+  /// <c>SINGLE</c>, a fixed-length string one of its length, a constructor call <c>Type(args)</c> (#4180) its <c>TYPE</c>.
   /// </summary>
   private PbTypeRef InferredType(Parsing.PbVariable variable) {
     var value = variable.Initializer!;
+    if (this.ConstructedBy(value) is { } constructed)
+      return this.HasConstructor(constructed)
+        ? new PbTypeRef(constructed.Name.ToUpperInvariant(), null, variable.At)
+        : throw this.Unresolved(variable.At, $"TYPE {constructed.Name} has no constructor (a member SUB {constructed.Name}): write DIM {variable.Name} AS {constructed.Name}");
     var kind = this.InferredKind(value);
     if (kind is PbKind.Record or PbKind.Asciiz)
       throw this.Unsupported(variable.At, "DIM x = value of a record or an ASCIIZ string");

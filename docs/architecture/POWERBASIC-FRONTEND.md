@@ -153,7 +153,23 @@ record, so `a(F()).M` calls `F` once; a member call on a value that is no record
 `TYPE` lacks, is refused. A procedure that calls a member on a parameter, or gives a member one, takes that
 parameter by reference, as the member may write it. pbc refuses a member call on an array element, which
 this frontend makes as on any other record, and its x64 target does not hand a `REDIM` in a member back to
-the caller's array, which this frontend does as for any `SUB`. Constructors and `USING` are not read yet.
+the caller's array, which this frontend does as for any `SUB`.
+
+A `SUB` member named like its `TYPE` is its constructor (#4180, "Constructors"):
+`r = Type(args)` calls it with `r` as `THIS`, which it overwrites in place, so it reads what `r` held; a
+`TYPE` without one refuses the assignment. `USING r = Type(args)` declares `r` as the `TYPE`, runs the
+constructor and defers `r.Dispose`; `USING r AS Type` does the same without a constructor, and the former
+`USING r AS Type(args)` is refused with pbc's message. A `TYPE` without `Dispose` refuses the `USING`.
+`DIM r = Type(args)` declares `r` as the `TYPE` and runs the constructor. `m = Type(args)` of a
+nullable of the `TYPE` (#4208) runs it on the value `m` holds, which `m` then has; `DIM m AS Type? = Type(args)` is
+refused, as in pbc.
+
+pb36's `DEFER statement` (#4194, "DEFER") runs the statement when the enclosing block - a procedure body,
+the main program, an `IF` branch, one pass of a loop - exits, normally or while a fault unwinds; several
+run last-in-first-out. As pbc does, the rest of the block after a `DEFER` becomes the body of a try whose
+finally is the deferred statement, so `EXIT SUB` and an error that a caller's handler takes run it too
+(pbc skips it on `EXIT SUB`, PB-Compiler#1024, against its specification). A body that jumps - labels,
+`GOTO`, `GOSUB`, `ON ERROR` - is a state machine, where a `DEFER` is refused.
 
 A pb36 `PROPERTY GET P [AS T]` member (#4178, "TYPE properties") is lifted to a `FUNCTION Type.get_P`, a
 `PROPERTY SET P [AS T]` to a `SUB Type.set_P` whose second parameter is `BYVAL VALUE`; a `SET` without `AS`

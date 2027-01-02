@@ -104,6 +104,34 @@ internal sealed partial class PbParser {
   /// <summary>The counter of the element an array initializer fills next, and that of its ranges and spreads.</summary>
   private const string InitIndex = "PLYINITK", InitItem = "PLYINITT";
 
+  /// <summary>pb36's <c>DEFER statement</c> (#4194).</summary>
+  private PbDefer Defer(PbToken keyword, PbStatement statement)
+    => this._pb36 ? new(statement, At(keyword)) : throw new PbSyntaxException(keyword.File, keyword.Line, "DEFER needs the pb36 dialect");
+
+  /// <summary>
+  /// pb36's <c>USING v = Type(args)</c> or <c>USING v AS Type</c> (#4180): <c>v</c> declared as the <c>TYPE</c>, its
+  /// constructor run by the assignment, and <c>v.Dispose</c> deferred to the end of the enclosing block.
+  /// </summary>
+  private List<PbStatement> Using(PbToken keyword, PbToken name, PbTypeRef? type, PbExpr? value) {
+    if (!this._pb36)
+      throw new PbSyntaxException(keyword.File, keyword.Line, "USING needs the pb36 dialect");
+    var at = At(keyword);
+    if (type is null && value is not PbCall { Target: PbName constructor })
+      throw new PbSyntaxException(keyword.File, keyword.Line, $"USING {name.Text} = needs a constructor call: write USING {name.Text} = <type>(...)");
+    type ??= new PbTypeRef(((PbName)((PbCall)value!).Target).Name.ToUpperInvariant(), null, at);
+    List<PbStatement> statements = [new PbDim(PbDeclareKind.Dim, false, false, [new PbVariable(name.Text, name.Suffix, [], false, type, false, at)], at)];
+    if (value is not null)
+      statements.Add(new PbAssign(new PbName(name.Text, name.Suffix, at), value, at));
+    statements.Add(new PbDefer(new PbMemberCall(new PbName(name.Text, name.Suffix, at), "Dispose", "", [], at), at));
+    return statements;
+  }
+
+  /// <summary>The <c>USING v AS Type(args)</c> pb36 removed.</summary>
+  private List<PbStatement> UsingAsCall(PbToken keyword, PbToken name, PbToken type)
+    => throw new PbSyntaxException(keyword.File, keyword.Line, this._pb36
+      ? $"USING {name.Text} AS {type.Text}(...) was removed in pb36: write USING {name.Text} = {type.Text}(...) to run the constructor, as DIM {name.Text} = {type.Text}(...) does"
+      : "USING needs the pb36 dialect");
+
   /// <summary>
   /// pb36's <c>DIM a() = { ... }</c> (#4127) as the statements PB-Compiler lowers it to: the <c>DIM</c>, from 0 to
   /// the count of the elements less one where it gives no bounds, then each element stored in turn, values, the

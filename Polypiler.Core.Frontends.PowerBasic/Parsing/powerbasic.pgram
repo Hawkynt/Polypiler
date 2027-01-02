@@ -60,6 +60,7 @@ Blanks[object]: (EOL | ':')+
 Statements[List<PbStatement>]:
     | l=Label &LINEEND { [l] }
     | s=ArrayInitializer &&(StatementTail) { s }
+    | s=Using &&(StatementTail) { s }
     | l=Label s=&&(Statement) &&(StatementTail) { [l, s] }
     | s=&&(Statement) &&(StatementTail) { [s] }
 
@@ -104,6 +105,7 @@ Statement[PbStatement]:
     | k='RESUME' 'NEXT' { new PbResume(PbResumeKind.Next, null, At(k)) }
     | k='RESUME' l=&&(LabelRef) { new PbResume(l.Text == "0" ? PbResumeKind.Same : PbResumeKind.Label, l.Text == "0" ? null : l.Text, At(k)) }
     | k='ERROR' c=&&(Expression) { new PbRaise(c, At(k)) }
+    | k='DEFER' s=&&(Statement) { this.Defer(k, s) }
     | k='ERRCLEAR' { new PbErrClear(At(k)) }
     # an event trap - ON KEY(1) GOSUB 10 - is no computed jump
     | k='ON' n=('KEY' | 'TIMER' | 'COM' | 'PEN' | 'PLAY' | 'STRIG') (?more ANY)* { new PbUnsupported("ON " + n.Text.ToUpperInvariant(), At(k)) }
@@ -235,6 +237,12 @@ DimVariableList[List<PbVariable>]: f=&&(DimVariable) r=(',' v=&&(DimVariable) { 
 DimVariable[PbVariable]: v=&&(Variable) i=('=' e=&&(Expression) { e })? { this.WithInitializer(v, i) }
 
 Variable[PbVariable]: n=&&(IDENT) d=Dimensions? t=('AS' s='SHARED'? r=&&(TypeRef) { new PbAsClause(r, s is not null) })? { Variable(n, d, t) }
+
+# pb36: USING v = Type(args) or USING v AS Type declares v and defers v.Dispose (#4180)
+Using[List<PbStatement>]:
+    | k='USING' n=IDENT 'AS' t=NAME '(' { this.UsingAsCall(k, n, t) }
+    | k='USING' n=IDENT 'AS' t=&&(TypeRef) { this.Using(k, n, t, null) }
+    | k='USING' n=IDENT '=' v=&&(Expression) { this.Using(k, n, null, v) }
 
 # pb36: DIM a%() = { v, lo TO hi, ..arr } fills the array, auto-sized from 0 without bounds (#4127)
 ArrayInitializer[List<PbStatement>]: k='DIM' &((?more !'=' ANY)* '=' ('{' | '[')) v=&&(Variable) &&'=' l=&&(Collection) { Initialized(k, v, l) }

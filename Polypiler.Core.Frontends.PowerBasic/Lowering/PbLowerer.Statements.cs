@@ -119,8 +119,18 @@ internal sealed partial class PbLowerer {
   /// <summary>Statements lowered structured.</summary>
   private List<IrStmt> Block(IReadOnlyList<PbStatement> statements) {
     var block = new List<IrStmt>();
-    foreach (var statement in statements)
-      this.Lower(statement, block);
+    for (var index = 0; index < statements.Count; ++index) {
+      // pb36's DEFER (#4194) runs its statement when the rest of the block is left, whichever way
+      if (statements[index] is PbDefer defer) {
+        var rest = this.Block([.. statements.Skip(index + 1)]);
+        var deferred = this.Block([defer.Statement]);
+        block.Add(new IrTry(new IrBlock(rest), [], new IrBlock(deferred)));
+        return block;
+      }
+
+      this.Lower(statements[index], block);
+    }
+
     return block;
   }
 
@@ -172,6 +182,11 @@ internal sealed partial class PbLowerer {
     var at = statement.At;
     this._current = at;
     switch (statement) {
+      case PbDefer:
+        throw this.Unsupported(at, "DEFER in a body that jumps (a label, GOTO, GOSUB, ON ERROR or RESUME)");
+      case PbAssign assign when this.ConstructorOf(assign) is { } constructor:
+        this.CallStatement(constructor, into);
+        break;
       case PbAssign assign when this.SetterOf(assign) is { } setter:
         this.CallStatement(setter, into);
         break;
@@ -848,6 +863,8 @@ internal sealed partial class PbLowerer {
     foreach (var variable in dim.Variables) {
       if (variable.Initializer is { } initializer) {
         // pb36's DIM x [AS type] = value (#4143): the scope has declared the variable, here it takes its value
+        if (variable.Type is { IsNullable: true } && this.ConstructedBy(initializer) is { } constructed)
+          throw this.Unresolved(variable.At, $"{constructed.Name}(...) constructs a {constructed.Name}, but the AS clause of {variable.Name} names another type: write DIM {variable.Name} = {constructed.Name}(...)");
         this.Lower(new PbAssign(new PbName(variable.Name, variable.Suffix, variable.At), initializer, variable.At), into);
         continue;
       }

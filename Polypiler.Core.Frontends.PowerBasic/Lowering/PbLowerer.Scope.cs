@@ -349,6 +349,7 @@ internal sealed partial class PbLowerer {
         PbSelect select => select.Cases.SelectMany(arm => arm.Body).Concat(select.Else ?? []),
         PbFor loop => loop.Body,
         PbDo loop => loop.Body,
+        PbDefer defer => [defer.Statement],
         _ => []
       };
       foreach (var nested in Walk([.. inner]))
