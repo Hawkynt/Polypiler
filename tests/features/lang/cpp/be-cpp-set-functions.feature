@@ -4,11 +4,12 @@ Feature: C++ calls a function value that is never null without a test
   one that may be null is tested in front of the call.
 
   Scenario: A function every call gives is called without a test
-    Given the C# class body "static int Twice(System.Func<int, int> g, int n) => g(g(n)); public static int F(int n) => Twice(x => x * 3 + 1, n);"
+    Given the C# class body "static int Ap(System.Func<int, int> g, int n) => n <= 0 ? g(n) : Ap(g, n - 1) + g(n); public static int F(int n) => Ap(x => x * 3 + 1, n);"
     When it is translated to C++ for "cpp/cpp20" and compiled with g++
-    Then the C++ does not contain "ply_nonnull_fn"
-    And the program prints "4" for 0
-    And the program prints "22" for 2
+    Then the C++ contains "? g(n) : "
+    And the C++ does not contain "ply_nonnull_fn"
+    And the program prints "1" for 0
+    And the program prints "12" for 2
 
   Scenario: A function one call leaves out is still tested
     Given the C# class body "static int Ap(System.Func<int, int> g, int n) { try { return g(n); } catch (System.NullReferenceException) { return -1; } } public static int F(int n) => Ap(n > 1 ? null : x => x + 5, n);"
@@ -18,8 +19,8 @@ Feature: C++ calls a function value that is never null without a test
     And the program prints "-1" for 2
 
   Scenario: A closure is indented with the statement it is part of
-    Given the C# class body "static int Ap(System.Func<int, int> g, int n) => g(n); public static int F(int n) { int s = 0; for (int i = 0; i < 2; i++) s += Ap(x => { int y = x * 2; return y + 1; }, n); return s; }"
+    Given the C# class body "static int Ap(System.Func<int, int> g, int n) => n <= 0 ? g(n) : Ap(g, n - 1) + g(n); public static int F(int n) { int s = 0; for (int i = 0; i < 2; i++) s += Ap(x => x * 2 + i, n); return s; }"
     When it is translated to C++ for "cpp/cpp20" and compiled with g++
-    Then the C++ contains "      return "
-    And the program prints "2" for 0
-    And the program prints "10" for 2
+    Then the C++ contains "        return static_cast<std::int32_t>("
+    And the program prints "1" for 0
+    And the program prints "15" for 2
