@@ -121,8 +121,15 @@ public sealed class ListedCopiesEmitTests {
 
   [TestCase("keys[r][1][0] = 5; s = s + keys[r][0][1];", TestName = "AListOfVariablesGivenToAnArray_WhoseRowIsWrittenElsewhere_IsRefused")]
   [TestCase("for (const row of keys[r]) s = s + row[0];", TestName = "AListOfVariablesGivenToAnArray_WhoseRowsAreWalked_IsRefused")]
-  [TestCase("const last = keys[r].pop(); s = s + last[0];", TestName = "AListOfVariablesGivenToAnArray_WhoseRowIsTakenOff_IsRefused")]
+  [TestCase("const last = keys[r].pop(); last[0] = 9; s = s + last[0];", TestName = "AListOfVariablesGivenToAnArray_WhoseRowIsTakenOffAndWritten_IsRefused")]
+  [TestCase("const last = keys[r].pop(); const two = last; two[0] = 9; s = s + last[0];", TestName = "AListOfVariablesGivenToAnArray_WhoseRowIsTakenOffAndWrittenByAnotherName_IsRefused")]
   public void AListOfVariablesGivenToAnArray_WhoseRowsMayBeWritten_IsRefused(string use)
     => Assert.That(Problems(Round(use)), Has.Some.Contains(Refusal));
+
+  /// <summary>A row taken off and only read; a variable of another function with the same name, `w` of xor64, is another one (#4830).</summary>
+  [TestCase("const last = keys[r].pop(); s = s + last[0];", TestName = "AListOfVariablesGivenToAnArray_WhoseRowIsTakenOffAndRead_HoldsCopies")]
+  [TestCase("const w = keys[r].pop(); s = s + w[0];", TestName = "AListOfVariablesGivenToAnArray_WhoseRowIsTakenOffUnderAnotherFunctionsName_HoldsCopies")]
+  public void AListOfVariablesGivenToAnArray_WhoseRowIsOnlyRead_IsNotRefused(string use)
+    => Assert.That(Problems(Round(use)), Is.Empty);
 
 }

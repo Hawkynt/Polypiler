@@ -212,6 +212,10 @@ internal sealed partial class KotlinLowerer {
       if (!value.Type.IsFloat)
         throw Refuse(KotlinFrontend.Scalar, call, $"{name} of {this.An(value)}: kotlin.math takes Float and Double");
 
+      // java.lang.Math.round, unlike kotlin.math's, gives a Long or an Int: halves go up, NaN is 0 and the rest saturates (#4453).
+      if (name == "round" && mathOnly && call.Callee is KMember { Receiver: KName { Name: "Math" } or KMember { Name: "Math" } })
+        return new IrConvert(value.Type == IrType.F64 ? IrType.I64 : IrType.I32, new IrIntrinsic(IrIntrinsicOp.RoundHalfUp, value.Type, [value]), IrConversion.Saturate);
+
       return new IrIntrinsic(op, value.Type, [value]);
     }
 
@@ -332,6 +336,13 @@ internal sealed partial class KotlinLowerer {
       }
 
     throw Refuse(KotlinFrontend.Function, call, $"no function '{name}' takes these {call.Arguments.Count} arguments");
+  }
+
+  /// <summary>Whether one of the overloads takes the arguments of a call, which are lowered to find out and forgotten.</summary>
+  private bool Takes(List<Signature> overloads, KCall call, IrExpr? receiver) {
+    call = this.Folded(call);
+    return overloads.Any(candidate => candidate.Parameters.Count >= Packed(candidate.Declaration.Parameters, call).Arguments.Count
+      && this.Probe(() => this.Arguments(candidate, call, receiver)) is not null);
   }
 
   /// <summary>
@@ -562,7 +573,7 @@ internal sealed partial class KotlinLowerer {
   private IrExpr Default(Signature signature, int index, IrExpr?[] values, IrExpr? receiver, IrLocal? dispatch = null) {
     var (container, self, scope, extending, extended, around) = (this._container, this._this, this._scope, this._extending, this._extended, this._dispatch);
     var before = this._pending.Count;
-    this._dispatch = signature.Dispatch is null ? null : dispatch ?? this.Bound(this.ThisOf(signature.Dispatch)!, "dispatch");
+    this._dispatch = signature.Dispatch is null ? null : dispatch ?? this.Bound(this.Dispatching(signature.Dispatch)!, "dispatch");
     this._container = signature.Owner;
     // A constant is the receiver as it is: 5.f(), whose default reads it (#4301).
     this._this = receiver is IrLocalRef or IrConst or IrConstRef or IrStrConst ? this.Bound(receiver, "receiver") : null;
@@ -659,19 +670,21 @@ internal sealed partial class KotlinLowerer {
     if (this.IsStringFormat(member))
       return this.StringFormat(call);
 
-    if (this.GeneratedSequence(member, call) is { } sequence)
+    // A method of the receiver's class or an extension of the program comes before the library's function of its name (#4493).
+    var declared = this.CallsDeclared(member, call);
+    if (!declared && this.GeneratedSequence(member, call) is { } sequence)
       return sequence;
 
-    if (this.ResultLambdaCall(member, call, expected) is { } folded)
+    if (!declared && this.ResultLambdaCall(member, call, expected) is { } folded)
       return folded;
 
-    if (this.HigherOrder(member, call, expected) is { } inlined)
+    if (!declared && this.HigherOrder(member, call, expected) is { } inlined)
       return inlined;
 
     if (member.Safe)
-      return this.Safe(member.Receiver, receiver => call with { Callee = member with { Receiver = receiver, Safe = false } }, expected);
+      return this.Safe(member.Receiver, receiver => this.Moved(call, call with { Callee = member with { Receiver = receiver, Safe = false } }), expected);
 
-    if (this.ComparedElements(member, call) is { } compared)
+    if (!declared && this.ComparedElements(member, call) is { } compared)
       return compared;
 
     var arguments = call.Arguments;
@@ -709,7 +722,7 @@ internal sealed partial class KotlinLowerer {
 
     // toString() of a character, a number, a boolean or a string is its text in a template; of a nullable one, null where it holds none.
     if (member.Name == "toString" && arguments.Count == 0 && call.Trailing is null && (raw.Type.IsOptional ? raw.Type.Underlying! : raw.Type) is { } primitive
-        && (primitive.IsNumeric || primitive.IsString || primitive == IrType.Bool))
+        && (primitive.IsNumeric || primitive.IsString || primitive == IrType.Bool || raw.Type.IsOptional && !this.SurelyHolds(member.Receiver, raw)))
       return this.Text(raw, member);
 
     // hashCode() and contentHashCode() are functions of Any? and of DoubleArray?: 0 for null (#3514).
@@ -741,6 +754,9 @@ internal sealed partial class KotlinLowerer {
 
     if (_conversions.TryGetValue(member.Name, out var target) && arguments.Count == 0)
       return this.Conversion(receiver, target, member, member.Name == "toChar");
+
+    if (this.IsChar(receiver) && this.CharFunction(member.Name, receiver, call) is { } ofChar)
+      return ofChar;
 
     if (type.IsInteger && !this.IsChar(receiver))
       return this.IntegerMethod(member.Name, receiver, arguments, call);

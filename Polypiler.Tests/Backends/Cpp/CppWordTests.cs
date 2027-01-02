@@ -167,6 +167,15 @@ public sealed class CppWordTests {
   [TestCase("for (let i = 0; i < n && i <= 7; i++) z = (z << 8n) | 1n;")]
   public void ABoundedCounter_GathersAWord(string loop) => Holds($"let z = 0n; {loop} return (z >> 3n).toString();", "f.z", true);
 
+  /// <summary>What is put behind the word may be cut out of another number, or stand in a variable of the same pass (#4815).</summary>
+  [TestCase("let y = BigInt(n) & M; for (let i = 0; i < 8; i++) { z = (z << 8n) | (y & 0xFFn); y = y >> 8n; }", true)]
+  [TestCase("for (let i = 0; i < 8; i++) { const b = BigInt((n + i) & 255); z = (z << 8n) | b; }", true)]
+  [TestCase("for (let i = 0; i < 8; i++) { const at = 8 * (7 - i); z = z | BigInt((n + i) & 255) << BigInt(at); }", true)]
+  [TestCase("for (let i = 0; i < 8; i++) { const b = BigInt((n + i) & 511); z = (z << 8n) | b; }", false)]
+  [TestCase("for (let i = 0; i < 8; i++) { let b = BigInt((n + i) & 255); if (n > 5) b = BigInt(n) * 1000n; z = (z << 8n) | b; }", false)]
+  [TestCase("let b = 5n; for (let i = 0; i < 8; i++) { z = (z << 8n) | b; b = BigInt(n) * 1000n; }", false)]
+  public void WhatIsGathered_MayBeAVariableOfThePass(string loop, bool isWord) => Holds($"let z = 0n; {loop} return (z >> 3n).toString();", "f.z", isWord);
+
   [TestCase("for (let i = 0; i < n; i++) z = (z << 8n) | 1n;")]
   [TestCase("for (let i = 0; i < 8; i++) { z = (z << 8n) | 1n; if (z < 0x10000000000n) i--; }")]
   [TestCase("for (let i = 0; i < 8; i++) { z = (z << 8n) | 1n; z = (z << 8n) | 1n; }")]

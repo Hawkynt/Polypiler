@@ -264,7 +264,8 @@ internal sealed class CppWords {
       case IrBinary { Op: IrBinaryOp.ShiftLeft } shift when this.IsCount(shift.Right):
         return new IrBinary(shift.Op, this.Word(shift.Left, needed), this.Value(shift.Right));
       // The bits a shift to the right brings down are there in a word, and those below them in any number.
-      case IrBinary { Op: IrBinaryOp.ShiftRight } shift when this.IsCount(shift.Right) && (this.IsWord(shift.Left) || needed + this._facts.MostOf(shift.Right) <= 64):
+      case IrBinary { Op: IrBinaryOp.ShiftRight } shift when this.IsCount(shift.Right) && (this.IsWord(shift.Left) || needed + this._facts.MostOf(shift.Right) <= 64
+        || shift.Left is IrLocalRef { Local: var local } && this._words.ContainsKey(local) && this._facts.IsTakenApart(this._function.Name, local)):
         return new IrBinary(shift.Op, this.Word(shift.Left), this.Value(shift.Right));
       default:
         return Converted(IrType.U64, this.Inside(expression));

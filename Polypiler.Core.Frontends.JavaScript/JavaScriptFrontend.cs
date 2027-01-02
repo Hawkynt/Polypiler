@@ -364,7 +364,7 @@ public static partial class JavaScriptFrontend {
     // The values of the variables of the module a call computes when it loads, which an import folds, are constants of the next (#2754).
     var folded = new Dictionary<string, object>();
     // The functions whose JSDoc int32 parameters the calls widen are imported once more with an int32 copy each (#3410).
-    var guarded = new HashSet<IFunction>();
+    var guarded = new Dictionary<IFunction, IReadOnlySet<(int Parameter, string Key)>>();
     ImportResult Run(Dictionary<CallSite, (IFunction Function, int Copy)> given, bool regroup, out Dictionary<CallSite, (IFunction Function, int Copy)> wanted) {
       var run = Imported(path, source, program, comments, exports, entryLine, contracts, exported ?? [], handedOut ?? [], given, regroup, folded, guarded, out wanted, out var computed, out var guards);
       if (guards.Count > 0) {
@@ -396,8 +396,8 @@ public static partial class JavaScriptFrontend {
   /// and the file has to be imported again.
   /// </summary>
   private static ImportResult Imported(string path, string source, Program program, List<Comment> comments, IReadOnlyCollection<string>? exports, int entryLine, bool contracts,
-      IReadOnlyCollection<string> exported, IReadOnlyCollection<string> handedOut, Dictionary<CallSite, (IFunction Function, int Copy)> copies, bool regroup, Dictionary<string, object> folded, IReadOnlySet<IFunction> guarded,
-      out Dictionary<CallSite, (IFunction Function, int Copy)> wanted, out Dictionary<string, object> computed, out HashSet<IFunction> guards) {
+      IReadOnlyCollection<string> exported, IReadOnlyCollection<string> handedOut, Dictionary<CallSite, (IFunction Function, int Copy)> copies, bool regroup, Dictionary<string, object> folded, IReadOnlyDictionary<IFunction, IReadOnlySet<(int Parameter, string Key)>> guarded,
+      out Dictionary<CallSite, (IFunction Function, int Copy)> wanted, out Dictionary<string, object> computed, out Dictionary<IFunction, IReadOnlySet<(int Parameter, string Key)>> guards) {
     wanted = [];
     computed = [];
     guards = [];
@@ -429,8 +429,9 @@ public static partial class JavaScriptFrontend {
     List<Candidate> chosen;
     if (exports is null) {
       chosen = candidates;
-      // What a file does when it loads is no function of its own: a file of nothing else has none (#3710).
-      if (candidates.All(candidate => candidate == collector.Initializer))
+      // What a file does when it loads is no function of its own: a file of nothing else has none (#3710), unless it hands out values (#4140).
+      if (candidates.All(candidate => candidate == collector.Initializer) && classes.Count == 0 && enums.Count == 0
+          && !globals.Any(global => global.IsExported) && !constants.Any(constant => constant.Constant.IsPublic))
         return Refused([UnsupportedDescriptor.At("'a file without a function' is not supported yet", path, 1, 1)]);
     } else {
       chosen = [];
@@ -516,7 +517,7 @@ public static partial class JavaScriptFrontend {
     var guardNames = new Dictionary<string, (string Copy, string Guard)>();
     foreach (var (copy, original) in guardedCopies)
       if (functions.TryGetValue(copy, out var copied) && functions.TryGetValue(original, out var function))
-        if (Alike(inference.ModelOf(original), inference.ModelOf(copy)) && Guarded(function, copied, GuardName(original.Name, source)) is var (kept, guard)) {
+        if (Alike(inference.ModelOf(original), inference.ModelOf(copy)) && Guarded(function, copied, GuardName(original.Name, "Guarded", source), GuardName(original.Name, "Bounded", source)) is var (kept, guard)) {
           functions[copy] = kept;
           guardFunctions[original] = guard;
           guardNames[function.Name] = (kept.Name, guard.Name);
@@ -593,9 +594,9 @@ public static partial class JavaScriptFrontend {
       DynamicSemantics = lowering.Helpers.Count > 0 ? Semantics.Language : null
     };
 
-    // A module of no function, no type and no constant it hands out would be written as an empty one, which the importer would find without
-    // the values the file hands out: refused by name instead (#4146).
-    if (module is { Functions.Count: 0, Types.Count: 0 } && !module.Constants.Any(constant => constant.IsPublic))
+    // A module of no function, no type and no value it hands out would be written as an empty one: refused by name instead (#4140).
+    // What it does when it loads is no function of its own (#3710).
+    if (module.Types.Count == 0 && module.Functions.All(function => function.Name == module.Initializer) && !module.Globals.Any(global => global.IsPublic) && !module.Constants.Any(constant => constant.IsPublic))
       diagnostics.Add(UnsupportedDescriptor.At("'a file without a function' is not supported yet", path, 1, 1));
 
     // An overridden method called on the object a constructor is making would run before the fields of the derived class have their values in C#'s order and after it in JavaScript's.

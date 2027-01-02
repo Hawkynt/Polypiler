@@ -201,3 +201,28 @@ Feature: C++ keeps a table that is only read as a constant
     When it is translated to C++ for "cpp/cpp20" and compiled with g++
     Then the C++ does not contain "static constexpr"
     And the program prints "505" for 1
+
+  Scenario Outline: A table has the narrowest type that holds its numbers
+    Given the C# class body "static readonly int[] T = { 7, 200, 255 }; public static int F(int i) => T[i] * 1000 - 300;"
+    When it is translated to C++ for "<profile>" and compiled with g++
+    Then the C++ contains "constexpr std::array<std::uint8_t, 3>"
+    And the program prints "199700" for 1
+    And the program prints "out of range" for 3
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: A table with a number below zero has a signed type
+    Given the C# class body "static readonly int[] T = { -1, 5, -128 }; public static int F(int i) => T[i] >> 1;"
+    When it is translated to C++ for "cpp/cpp20" and compiled with g++
+    Then the C++ contains "constexpr std::array<std::int8_t, 3>"
+    And the program prints "-64" for 2
+
+  Scenario: A table a function takes the type from stays one of int
+    Given the C# class body "static readonly int[] T = { 7, 200, 255 }; public static int F(int i) => System.Math.Max(T[i], 9);"
+    When it is translated to C++ for "cpp/cpp20" and compiled with g++
+    Then the C++ contains "constexpr std::array<std::int32_t, 3>"
+    And the program prints "9" for 0

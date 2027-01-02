@@ -31,10 +31,19 @@ internal sealed partial class KotlinLowerer {
     if (!_sequenceEnds.Contains(member.Name) || call.Arguments.Count > 0 && call.Trailing is not null)
       return null;
 
+    if (call is { Trailing: null, Arguments: [not KLambda] } && this.StepLambda(call) is { } calling)
+      call = call with { Arguments = [calling] };
+
     var steps = new List<(string Name, KLambda Lambda)>();
     var source = member.Receiver;
-    while (source is KCall { Callee: KMember { Safe: false } inner } step && _sequenceSteps.Contains(inner.Name) && LambdaOf(step) is { } lambda && step.Arguments.Count == (step.Trailing is null ? 1 : 0)) {
-      steps.Insert(0, (inner.Name, lambda));
+    while (source is KCall { Callee: KMember { Safe: false } inner } step) {
+      if (InstanceFilter(inner, step) is { } instances)
+        steps.Insert(0, ("mapNotNull", instances));
+      else if (_sequenceSteps.Contains(inner.Name) && step.Arguments.Count == (step.Trailing is null ? 1 : 0) && this.StepLambda(step) is { } lambda)
+        steps.Insert(0, (inner.Name, lambda));
+      else
+        break;
+
       source = inner.Receiver;
     }
 
@@ -60,7 +69,7 @@ internal sealed partial class KotlinLowerer {
     // The element: the seed, then what the function of the next element gives; a null ends the sequence.
     IrExpr? seed = given.Count == 2 ? this.Expression(given[0], null) : null;
     if (seed is not null && this.IsChar(seed))
-      throw Refuse(KotlinFrontend.Type, given[0], "a sequence of Char elements is outside the imported subset: the IR holds their codes");
+      this.RequireChars(given[0], "a sequence");
 
     var produced = this.InferResult(next, seed is null ? [] : [seed.Type.IsOptional ? seed.Type.Underlying! : seed.Type], "generateSequence");
     var element = seed?.Type.Underlying ?? seed?.Type ?? produced.Underlying ?? produced;
@@ -195,7 +204,7 @@ internal sealed partial class KotlinLowerer {
     }
 
     if (member.Name != "associate" && this.IsChar(value))
-      throw Refuse(KotlinFrontend.Type, steps[^1].Lambda, "a sequence of Char elements is outside the imported subset: the IR holds their codes");
+      this.RequireChars(steps.Count > 0 ? steps[^1].Lambda : call, "a sequence");
 
     switch (member.Name) {
       case "toList": {
