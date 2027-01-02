@@ -57,6 +57,27 @@ public sealed class PowerBasicTypeConstructorTests {
   public void AConstructorOrUsing_Runs(string program, string expected)
     => Assert.That(Run(program), Is.EqualTo(expected));
 
+  private const string Nullable = "TYPE C\n  V AS INTEGER\n  SUB C(BYVAL a AS INTEGER)\n    THIS.V = THIS.V + a\n  END SUB\n  FUNCTION G() AS INTEGER = THIS.V + 1\nEND TYPE\nDIM n AS INTEGER, k AS INTEGER?\nDIM m AS C?\n";
+
+  /// <summary><c>m = Type(args)</c> of a nullable (#4208) runs the constructor in place on what it holds, as on a record, and it then holds one; the arguments may be ternaries and <c>??</c> (#4198).</summary>
+  [TestCase(Nullable + "m = C(3)\nPRINT m.Value.V; m.HasValue\nm = C(4)\nPRINT m.Value.V\n", " 3 -1\n 7")]
+  [TestCase(Nullable + "m = C(k ?? 3)\nPRINT m?.G ?? 9\nm = NOTHING\nPRINT m?.G ?? 9\n", " 4\n 9")]
+  [TestCase(Nullable + "m = NOTHING\nm = C(3)\nm = C(m.Value.V * 2)\nPRINT m?.V\n", " 9")]
+  [TestCase(Nullable + "U m\nPRINT m?.V ?? 7\nSUB U(z AS C?)\n  z = C(5)\nEND SUB\n", " 5")]
+  [TestCase(Nullable + "DIM r = C(IF(n = 0, 4, 5))\nPRINT r.V\n", " 4")]
+  [TestCase(Nullable + "DIM r = C(k ?? 6)\nPRINT r.V\n", " 6")]
+  [TestCase(Nullable + "DIM r AS C\nr = C(3)\nm = r\nPRINT m?.G ?? 1\n", " 4")]
+  [TestCase("TYPE C\n  V AS INTEGER\n  SUB C()\n    THIS.V = 5\n  END SUB\nEND TYPE\nDIM m AS C?\nm = C()\nPRINT m?.V ?? 1\n", " 5")]
+  public void AConstructorOfANullable_Runs(string program, string expected)
+    => Assert.That(Run(program), Is.EqualTo(expected));
+
+  [TestCase(Nullable + "DIM q AS C? = C(3)\n", "C(...) constructs a C, but the AS clause of q names another type: write DIM q = C(...)")]
+  [TestCase(Nullable + "m = C(1, 2)\n", "'C.C' takes 1 argument(s), not 2")]
+  [TestCase(Nullable + "k = C(3)\n", "")]
+  [TestCase("TYPE C\n  V AS INTEGER\nEND TYPE\nDIM m AS C?\nm = C(3)\n", "TYPE C has no constructor (a member SUB C)")]
+  public void AWrongConstructorOfANullable_IsRefused(string program, string message)
+    => AssertRefused(program, "pb36", message);
+
   /// <summary>pbc loses the second USING's constructor values (PB-Compiler#1025) and skips Dispose on EXIT SUB (PB-Compiler#1024); the specification, as here, does neither.</summary>
   [Test]
   public void TwoUsings_DisposeLastInFirstOut_AlsoOnExitSub()

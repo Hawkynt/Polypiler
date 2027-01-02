@@ -90,7 +90,7 @@ internal sealed partial class PbLowerer {
     return value with { Expr = After([this.RequireValue(place)], value.Expr) };
   }
 
-  /// <summary><c>x = NOTHING</c> clears the flag, another nullable of the type is copied whole, a value sets both fields.</summary>
+  /// <summary><c>x = NOTHING</c> clears the flag, another nullable of the type is copied whole, a value sets both fields, a constructor (#4180) runs on the one held.</summary>
   private void AssignNullable(PbPlace place, PbAssign assign, List<IrStmt> into) {
     var (has, held) = (place.Fields![HasValue], place.Fields[NullableField]);
     if (this.IsNothing(assign.Value)) {
@@ -99,7 +99,9 @@ internal sealed partial class PbLowerer {
       return;
     }
 
-    if (this.RecordNamed(assign.Value) is { } source) {
+    if (this.ConstructedBy(assign.Value) is { } constructed && constructed == held.Type.Record) {
+      this.CallStatement(this.Construction(constructed, new PbPlaced(held, assign.At), assign), into);
+    } else if (this.RecordNamed(assign.Value) is { } source) {
       var target = source.Type.Record == place.Type.Record ? place
         : source.Type.Record == held.Type.Record ? held
         : throw this.Unresolved(assign.At, $"type mismatch: a {source.Type} is assigned to a {place.Type}");

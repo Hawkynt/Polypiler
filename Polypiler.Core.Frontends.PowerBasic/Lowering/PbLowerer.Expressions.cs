@@ -704,13 +704,16 @@ internal sealed partial class PbLowerer {
   /// <c>TYPE</c> called with <c>r</c> as <c>THIS</c>, which it overwrites in place; <see langword="null"/> for any
   /// other assignment.
   /// </summary>
-  private PbCallStatement? ConstructorOf(PbAssign assign) {
-    if (this.ConstructedBy(assign.Value) is not { } record || this.OperandType(assign.Target)?.Record != record)
-      return null;
-    return this.HasConstructor(record)
-      ? new(ConstructorName(record), "", [assign.Target, .. ((PbCall)assign.Value).Arguments], assign.At)
+  private PbCallStatement? ConstructorOf(PbAssign assign)
+    => this.ConstructedBy(assign.Value) is { } record && this.OperandType(assign.Target)?.Record == record
+      ? this.Construction(record, assign.Target, assign)
+      : null;
+
+  /// <summary>The call of the constructor of a <c>TYPE</c> on the record it overwrites, with the arguments of the value assigned.</summary>
+  private PbCallStatement Construction(PbRecord record, PbExpr target, PbAssign assign)
+    => this.HasConstructor(record)
+      ? new(ConstructorName(record), "", [target, .. ((PbCall)assign.Value).Arguments], assign.At)
       : throw this.Unresolved(assign.At, $"TYPE {record.Name} has no constructor (a member SUB {record.Name})");
-  }
 
   /// <summary>The <c>TYPE</c> a value <c>Type(args)</c> constructs, <see langword="null"/> for any other value: an array or a procedure of that name is what it names.</summary>
   private PbRecord? ConstructedBy(PbExpr value)

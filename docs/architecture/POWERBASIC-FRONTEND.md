@@ -160,7 +160,9 @@ A `SUB` member named like its `TYPE` is its constructor (#4180, "Constructors"):
 `TYPE` without one refuses the assignment. `USING r = Type(args)` declares `r` as the `TYPE`, runs the
 constructor and defers `r.Dispose`; `USING r AS Type` does the same without a constructor, and the former
 `USING r AS Type(args)` is refused with pbc's message. A `TYPE` without `Dispose` refuses the `USING`.
-`DIM r = Type(args)` declares `r` as the `TYPE` and runs the constructor.
+`DIM r = Type(args)` declares `r` as the `TYPE` and runs the constructor. `m = Type(args)` of a
+nullable of the `TYPE` (#4208) runs it on the value `m` holds, which `m` then has; `DIM m AS Type? = Type(args)` is
+refused, as in pbc.
 
 pb36's `DEFER statement` (#4194, "DEFER") runs the statement when the enclosing block - a procedure body,
 the main program, an `IF` branch, one pass of a loop - exits, normally or while a fault unwinds; several

@@ -863,6 +863,8 @@ internal sealed partial class PbLowerer {
     foreach (var variable in dim.Variables) {
       if (variable.Initializer is { } initializer) {
         // pb36's DIM x [AS type] = value (#4143): the scope has declared the variable, here it takes its value
+        if (variable.Type is { IsNullable: true } && this.ConstructedBy(initializer) is { } constructed)
+          throw this.Unresolved(variable.At, $"{constructed.Name}(...) constructs a {constructed.Name}, but the AS clause of {variable.Name} names another type: write DIM {variable.Name} = {constructed.Name}(...)");
         this.Lower(new PbAssign(new PbName(variable.Name, variable.Suffix, variable.At), initializer, variable.At), into);
         continue;
       }
