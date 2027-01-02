@@ -7,9 +7,10 @@ namespace Polypiler.Core.Backends.Rust.Emit;
 
 /// <summary>
 /// The functions of a module that are methods of one slot - a virtual method and its overrides, an
-/// interface method and its implementations (#1422). The trait writes the slot with one signature,
-/// so what a nullness analysis finds of one of them - a result or a parameter that may be null - holds
-/// for all of them.
+/// interface method and its implementations (#1422), and the slots one method joins: a virtual method
+/// that implements the methods of two interfaces (#3656). The trait writes the slot with one signature,
+/// and the methods of a struct hand on what they are given and what they get, so what a nullness analysis
+/// finds of one of them - a result or a parameter that may be null - holds for all of them.
 /// </summary>
 internal static class SlotGroups {
 
@@ -18,12 +19,25 @@ internal static class SlotGroups {
   public static IReadOnlyList<IReadOnlyList<IrFunction>> Of(IrModule module) {
     var byName = module.Functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
     var methods = module.Types.OfType<IrClassType>().SelectMany(type => type.Methods)
-      .Concat(module.Types.OfType<IrInterfaceType>().SelectMany(type => type.Methods))
-      .Concat(module.Types.OfType<IrClassType>().SelectMany(type => type.AllInterfaces.SelectMany(face => face.Methods)
-        .Select(member => (Member: member, Implementation: type.Implementation(member))).Where(pair => pair.Implementation is not null)
-        .Select(pair => pair.Implementation!)));
+      .Concat(module.Types.OfType<IrInterfaceType>().SelectMany(type => type.Methods)).Where(method => !method.IsStatic).ToList();
+    // The slot each root belongs to: an implementation joins its own slot with that of every interface method it implements.
+    var joined = new Dictionary<IrMethod, IrMethod>(ReferenceEqualityComparer.Instance);
+    IrMethod Slot(IrMethod method) {
+      var root = method.Root;
+      while (joined.TryGetValue(root, out var next))
+        root = next;
+
+      return root;
+    }
+
+    foreach (var (method, member) in methods.SelectMany(method => method.Implements.Select(member => (method, member)))) {
+      var (own, implemented) = (Slot(method), Slot(member));
+      if (!ReferenceEquals(own, implemented))
+        joined[own] = implemented;
+    }
+
     var groups = new List<IReadOnlyList<IrFunction>>();
-    foreach (var group in methods.Where(method => !method.IsStatic).GroupBy(method => method.Root, ReferenceEqualityComparer.Instance)) {
+    foreach (var group in methods.GroupBy(Slot, ReferenceEqualityComparer.Instance)) {
       var functions = group.Select(method => byName.GetValueOrDefault(method.Function)).OfType<IrFunction>().Distinct().ToList();
       if (functions.Count > 1)
         groups.Add(functions);

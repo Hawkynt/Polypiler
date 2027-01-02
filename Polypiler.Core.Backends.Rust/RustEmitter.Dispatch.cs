@@ -134,10 +134,9 @@ public static partial class RustEmitter {
 
       foreach (var type in module.Types.OfType<IrInterfaceType>()) {
         this._traits.Add(type);
-        foreach (var method in type.Methods) {
+        this.NameSlots(type.Methods);
+        foreach (var method in type.Methods)
           this._bodiless.Add(method.Function);
-          this._slots[method] = this.SlotName(method);
-        }
       }
 
       foreach (var type in this._classes.Where(type => type.Base is not null || this._traits.Contains(type) || type.Interfaces.Count > 0)) {
@@ -147,9 +146,9 @@ public static partial class RustEmitter {
             this._bodiless.Add(method.Function);
           else if (!method.IsStatic)
             this._free[method.Function] = type;
-          if (method.IsVirtual && method.Overrides is null)
-            this._slots[method] = this.SlotName(method);
         }
+
+        this.NameSlots(type.Methods.Where(method => method.IsVirtual && method.Overrides is null));
 
         foreach (var constructor in type.Constructors)
           this._free[constructor.Function] = type;
@@ -167,6 +166,13 @@ public static partial class RustEmitter {
 
     /// <summary>The name of a slot's method in its trait: the method's own, <c>set_</c> before a setter's, which shares its name with the getter.</summary>
     private string SlotName(IrMethod method) => RustNames.Snake((method.Kind == IrMethodKind.Setter ? "set_" : "") + method.Name, this.Edition);
+
+    /// <summary>Names the slots a trait declares, overloads of one name apart as the functions of a class are, <c>add</c> and <c>add_2</c> (#3185).</summary>
+    private void NameSlots(IEnumerable<IrMethod> declared) {
+      var slots = declared.ToList();
+      foreach (var (method, name) in slots.Zip(RustNames.Unique([.. slots.Select(this.SlotName)], name => name, new HashSet<string>(StringComparer.Ordinal))))
+        this._slots[method] = name;
+    }
 
     /// <summary>The traits a struct implements: its own class's, its base classes', its interfaces' and theirs.</summary>
     private IEnumerable<IrTypeDeclaration> TraitsOf(IrClassType type)

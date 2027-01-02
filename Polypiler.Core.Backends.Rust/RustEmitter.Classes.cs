@@ -604,6 +604,9 @@ public static partial class RustEmitter {
         if (maker.Parameters[index].Type.IsArray && !this._arrayNulls.MayBeNull(maker.Name, maker.Parameters[index])
             && this._arrayNulls.MayBeNull(constructor.Name, constructor.Parameters[index + 1]))
           arguments[index] = new RsCall(new RsPath("Some"), [arguments[index]]);
+        else if (maker.Parameters[index].Type.IsString && this.TakesNullString(constructor.Name, index + 1) && !this.TakesNullString(maker.Name, index))
+          // A text the same way, a copy of the borrowed one (#4202).
+          arguments[index] = new RsCall(new RsPath("Some"), [new RsMethodCall(arguments[index], "to_vec", []) { Type = IrType.String }]);
         else if (maker.Parameters[index].Type.IsObject && !this.IsPlain(maker.Parameters[index].Type)
             && !this._nullness.MayBeNull(maker.Name, maker.Parameters[index]) && this._nullness.MayBeNull(constructor.Name, constructor.Parameters[index + 1]))
           // The constructor keeps its own reference: a borrowed one is cloned into the Some.
