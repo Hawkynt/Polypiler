@@ -3,9 +3,11 @@ using System.Collections;
 using System.Linq;
 using System.Text;
 using NUnit.Framework;
+using Polypiler.Backends.Testing;
 using Polypiler.Core.Backends.CSharp;
 using Polypiler.Core.IR;
 using Polypiler.Prototype.Testing;
+using Polypiler.Tests.Xml;
 
 namespace Polypiler.Tests.Backends.CSharp;
 
@@ -113,13 +115,23 @@ public sealed class CSharpXmlTests {
     }
   }
 
+  /// <summary>The recorded documents of the JDK and those of <see cref="XmlDocuments"/>, which the interpreter's tests hold to the JDK (#4862).</summary>
+  [Test, NonParallelizable]
+  public void TheGeneratedTree_IsTheInterpretersTree_ForTheDocumentsOfTheJdk() {
+    var generated = GeneratedCSharp.Compile(CSharpEmitter.Emit(Module(), CSharpProfile.Net100).Single().Content, checkOverflow: true);
+    var parse = generated.Type(generated.ClassName + "+" + CSharpXml.TreeName).GetMethod("Parse")!;
+    var documents = GoXmlCases.Recorded.Select(row => row.Call.Arguments).Concat(XmlDocuments.Rows().Select(row => row.Arguments)).Select(row => (Text: (string)row[0]!, Options: (int)row[1]!)).ToList();
+    Assert.That(documents.Select(document => $"{document}: {Dump(parse.Invoke(null, [document.Text, document.Options])!)}"),
+      Is.EqualTo(documents.Select(document => $"{document}: {Dump(XmlRuntime.Parse(document.Text, document.Options))}")));
+  }
+
   [Test, NonParallelizable]
   public void TheGeneratedEncodedParse_IsTheInterpreters_ForEveryCharsetDeclarationAndMark() {
     var generated = GeneratedCSharp.Compile(CSharpEmitter.Emit(Module(), CSharpProfile.Net100).Single().Content, checkOverflow: true);
     var tree = generated.Type(generated.ClassName + "+" + CSharpXml.TreeName);
     var parse = tree.GetMethod("ParseEncoded")!;
     string[] declarations = ["", "UTF-8", "ISO-8859-1", "US-ASCII", "UTF-16", "UTF-16BE", "UTF-16LE", "latin1", "windows-1252"];
-    string[] bodies = ["<m>a</m>", "<m>\u00e9\u20ac</m>", "<m>a\uD800b</m>"];
+    string[] bodies = ["<m>a</m>", "<m>\u00e9\u20ac</m>", "<m>a\uD800b</m>", "<m>\uD800\U0001F600\U00010000\uDC00</m>"];
     for (var charset = IrXml.Utf8; charset <= IrXml.Ascii; ++charset) {
       foreach (var declaration in declarations) {
         foreach (var mark in new[] { "", "\uFEFF" }) {

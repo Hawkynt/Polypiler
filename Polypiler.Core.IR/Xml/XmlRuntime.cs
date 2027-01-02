@@ -79,14 +79,78 @@ public static class XmlRuntime {
     XmlDocument parsed;
     try {
       parsed = Load(text, options);
-    } catch (XmlException) {
+    } catch (Exception exception) when (exception is XmlException or ArgumentException) {
+      // XmlDocument refuses a version its reader let through, 1.0?, with an ArgumentException.
       return new XmlTreeDocument(failed: true);
     }
 
+    // Both let 1.00 through.
+    if (parsed.FirstChild is XmlDeclaration { Version: not "1.0" })
+      return new XmlTreeDocument(failed: true);
+
     var document = new XmlTreeDocument(failed: false);
     Copy(parsed, document.Root);
-    return document;
+    return (options & IrXml.Namespaces) == 0 || document.Root.Children.TrueForAll(child => IsBound(child, [])) ? document : new XmlTreeDocument(failed: true);
   }
+
+  /// <summary>The namespaces of the prefixes <c>xml</c> and <c>xmlns</c>, Namespaces in XML 1.0 §3.</summary>
+  private const string XmlSpace = "http://www.w3.org/XML/1998/namespace", XmlnsSpace = "http://www.w3.org/2000/xmlns/";
+
+  /// <summary>
+  /// Whether the names of a node and of those below it are bound as Namespaces in XML 1.0 asks and the JDK's
+  /// parser checks it. <c>System.Xml</c> reads the document without namespaces: with them it refuses a colon in
+  /// the target of a processing instruction and takes the namespace of <c>xml</c> for any prefix.
+  /// </summary>
+  private static bool IsBound(XmlTreeNode node, List<(string Prefix, string Space)> scope) {
+    if (node.Kind != IrXml.Element)
+      return true;
+
+    var outer = scope.Count;
+    foreach (var (name, value) in node.Attributes) {
+      if (name == "xmlns" && value is XmlSpace or XmlnsSpace)
+        return false;
+
+      if (!name.StartsWith("xmlns:", StringComparison.Ordinal))
+        continue;
+
+      var prefix = name["xmlns:".Length..];
+      if (!IsLocal(prefix) || prefix == "xmlns" || value is "" or XmlnsSpace || (prefix == "xml") != (value == XmlSpace))
+        return false;
+
+      scope.Add((prefix, value));
+    }
+
+    if (SpaceOf(node.Name, scope) is null)
+      return false;
+
+    var seen = new HashSet<(string Space, string Name)>();
+    foreach (var (name, _) in node.Attributes.Where(attribute => attribute.Name.Contains(':') && !attribute.Name.StartsWith("xmlns:", StringComparison.Ordinal))) {
+      if (SpaceOf(name, scope) is not { } space || !seen.Add((space, name[(name.IndexOf(':') + 1)..])))
+        return false;
+    }
+
+    if (!node.Children.TrueForAll(child => IsBound(child, scope)))
+      return false;
+
+    scope.RemoveRange(outer, scope.Count - outer);
+    return true;
+  }
+
+  /// <summary>The namespace of a name's prefix, empty without one; <see langword="null"/> where no namespace is bound to it or the name is none with a prefix.</summary>
+  private static string? SpaceOf(string name, List<(string Prefix, string Space)> scope) {
+    var colon = name.IndexOf(':');
+    // A name that starts with its only colon has no prefix for the JDK's parser.
+    if (colon < 0 || colon == 0 && name.LastIndexOf(':') == 0)
+      return "";
+
+    if (!IsLocal(name[(colon + 1)..]))
+      return null;
+
+    return name[..colon] == "xml" ? XmlSpace : scope.FindLast(bound => bound.Prefix == name[..colon]).Space;
+  }
+
+  /// <summary>Whether what stands behind the colon of a name is a name itself, without a colon.</summary>
+  private static bool IsLocal(string name) => name.Length > 0 && XmlConvert.IsStartNCNameChar(name[0]) && !name.Contains(':');
 
   /// <summary>
   /// The text encoded in a charset of <see cref="IrXml"/> and parsed as bytes are (#2746): the encoding found
@@ -114,14 +178,16 @@ public static class XmlRuntime {
 
   /// <summary>The bytes of a text in a charset, as the JDK's encoders make them: <c>?</c> for a character the charset lacks, U+FFFD in UTF-16, which writes a big-endian mark first.</summary>
   private static byte[] Encoded(string text, int charset) {
+    // The fallback writes its replacement twice for a surrogate pair, which is one character.
+    static string Single(string text) => Regex.Replace(text, "[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]", "?");
     static byte[] In(int page, string replacement, string text) => Encoding.GetEncoding(page, new EncoderReplacementFallback(replacement), DecoderFallback.ExceptionFallback).GetBytes(text);
     return charset switch {
       IrXml.Utf8 => In(Utf8Page, "?", text),
       IrXml.Utf16 => [0xFE, 0xFF, .. In(BigEndianPage, "\uFFFD", text)],
       IrXml.Utf16BigEndian => In(BigEndianPage, "\uFFFD", text),
       IrXml.Utf16LittleEndian => In(LittleEndianPage, "\uFFFD", text),
-      IrXml.Latin1 => In(Latin1Page, "?", text),
-      IrXml.Ascii => In(AsciiPage, "?", text),
+      IrXml.Latin1 => In(Latin1Page, "?", Single(text)),
+      IrXml.Ascii => In(AsciiPage, "?", Single(text)),
       _ => throw new IrTrapException(IrTrap.ArgumentOutOfRange)
     };
   }
@@ -178,7 +244,7 @@ public static class XmlRuntime {
     XmlResolver resolver = (options & IrXml.ExternalEntitiesEmpty) != 0 ? new EmptyResolver() : new RefusingResolver();
     var dtd = (options & IrXml.DoctypeRefused) != 0 ? DtdProcessing.Prohibit : DtdProcessing.Parse;
     using var source = new XmlTextReader(new StringReader(text)) {
-      Namespaces = (options & IrXml.Namespaces) != 0,
+      Namespaces = false,
       DtdProcessing = dtd,
       XmlResolver = resolver,
       WhitespaceHandling = WhitespaceHandling.All,
@@ -198,7 +264,8 @@ public static class XmlRuntime {
   private static void Copy(XmlNode from, XmlTreeNode into) {
     foreach (XmlNode child in from.ChildNodes) {
       var kind = KindOf(child);
-      if (kind == 0)
+      // Whitespace beside the root is no node of the document.
+      if (kind == 0 || kind == IrXml.Text && into.Kind == IrXml.DocumentNode)
         continue;
 
       if (kind == IrXml.Text && into.Children.Count > 0 && into.Children[^1].Kind == IrXml.Text) {

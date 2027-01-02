@@ -54,7 +54,7 @@ empty text; without it a document that refers to one fails the parse. Nothing is
 UTF-8 (1), UTF-16 (2, big-endian after the mark FE FF), UTF-16BE (3), UTF-16LE (4), ISO-8859-1 (5)
 and US-ASCII (6).
 
-- Writing: a character a charset lacks, a lone surrogate among them, is `?`; in UTF-16 it is U+FFFD.
+- Writing: a character a charset lacks, a lone surrogate or a whole pair among them, is one `?`; in UTF-16 it is U+FFFD.
 - The encoding of the bytes: EF BB BF is UTF-8 and is removed, FE FF and FF FE are UTF-16 in big- and
   little-endian order and are removed, `00 3C 00 3F` and `3C 00 3F 00` are UTF-16 without a mark;
   anything else is read as UTF-8 until the declaration says otherwise.
@@ -82,8 +82,9 @@ trees the JDK makes of 207 small documents in `tests/fixtures/xml/trees.jdk.txt`
   its spaces collapsed and trimmed.
 - The DTD's defaults of attributes are attributes of the element, after those written.
 - Comments and processing instructions before and after the root element are children of the
-  document node; the XML declaration and the whitespace beside the root are no nodes. The interpreter and C# still
-  make text nodes of that whitespace ([#4862](https://github.com/Hawkynt/Polypiler/issues/4862)).
+  document node; the XML declaration and the whitespace beside the root are no nodes.
+- With `Namespaces` a name that starts with its only colon has no prefix, and the target of a processing instruction
+  may have a colon.
 - Attributes are in source order. The JDK keeps them sorted by name, a difference only its
   `attributes` map shows, which the Kotlin frontend refuses.
 
@@ -91,7 +92,9 @@ These fail the parse, as they do in the JDK: an empty text, mismatched tags, an 
 document without an external DTD, an attribute written twice, character references to U+0000, U+FFFF
 or a surrogate, a raw control character, a byte order mark inside the text (a decoder removes one, a
 `String` keeps it), whitespace before the XML declaration, text after the root element, two roots,
-and with `Namespaces` an unbound prefix.
+a version that is not `1.0` (`1.0?`, `1.00`), and with `Namespaces` an unbound prefix, the prefix `xmlns` of an
+element, a prefix bound to no namespace, one attribute written by two prefixes, and a declaration that gives `xml`
+another namespace, or the namespace of `xml` or `xmlns` to anything else.
 
 ### Known differences from the JDK
 
@@ -99,6 +102,7 @@ and with `Namespaces` an unbound prefix.
 | --- | --- | --- |
 | XML 1.1 (`<?xml version="1.1"?>`) | parsed | the parse fails |
 | an undeclared entity in a document with an external DTD read as empty | dropped | the parse fails |
+| a name the DTD gives a default attribute that is none of Namespaces in XML (`a::b`, `a:1`), with `Namespaces` | parsed | the parse fails |
 | an external DTD or entity without the resolver that reads it as empty | fetched; the exception of the fetch where that fails | never fetched: the parse fails |
 | entities that expand into a great deal | the parse fails past 64,000 expansions (JDK 21) or 2,500 (JDK 27), a limit its properties move | the parse fails past `System.Xml`'s 10,000,000 characters read from entities |
 | the position of an error | `lineNumber`, `columnNumber` | not kept; the Kotlin frontend refuses both by name |
@@ -148,8 +152,9 @@ The Kotlin frontend lowers `org.w3c.dom` and `javax.xml.parsers` onto the operat
 ## C#
 
 `CSharpXml.Tree` is a class the generated class nests, `XmlTree` with its `Node`, over `System.Xml`
-set up to read as the JDK does: an `XmlTextReader` with `Namespaces` from the option,
-`DtdProcessing.Parse`, `WhitespaceHandling.All`, `EntityHandling.ExpandEntities` and
+set up to read as the JDK does: an `XmlTextReader` without `Namespaces`, since with them it refuses a colon in the
+target of a processing instruction and lets any prefix have the namespace of `xml` (the tree checks its prefixes itself
+where the option asks for it), `DtdProcessing.Parse`, `WhitespaceHandling.All`, `EntityHandling.ExpandEntities` and
 `Normalization`, wrapped by an `XmlReader` that applies the DTD's defaults and types without
 validating, loaded into an `XmlDocument` that preserves whitespace and copied into the tree. An
 `XmlResolver` reads every external entity as empty or refuses it; `DoctypeRefused` sets
@@ -171,7 +176,7 @@ above:
 | --- | --- | --- |
 | `<!NOTATION n PUBLIC 'p''u'>`, no space between the two | parsed | the parse fails |
 | a carriage return an entity gives, `<!ENTITY e "&#13;">` and `&e;` in the content | a line feed | a carriage return, as the recommendation has it |
-| the namespace of a name that starts with a colon, `<:a/>` with `Namespaces` | parsed | the parse fails |
+| a name that starts with a colon, `<:a/>` with `Namespaces` | parsed | the parse fails |
 
 ## Other backends
 

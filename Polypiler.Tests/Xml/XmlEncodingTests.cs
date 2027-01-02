@@ -94,6 +94,26 @@ public sealed class XmlEncodingTests {
     Assert.That(Outcome("<m>a\uD800b</m>", _charsets[charset]), Is.EqualTo(expected.StartsWith("org.xml.sax.") ? "SAXParseException" : "text " + expected));
   }
 
+  /// <summary>A character outside the charset is one <c>?</c>, also where it is a surrogate pair, as the JDK's encoders write it (#4862).</summary>
+  [TestCase("\U00010000", IrXml.Latin1, "?")]
+  [TestCase("\U0001F600", IrXml.Latin1, "?")]
+  [TestCase("\U0010FFFF", IrXml.Ascii, "?")]
+  [TestCase("a\U0001F600\U0001F600b", IrXml.Ascii, "a??b")]
+  [TestCase("\uFFFD", IrXml.Latin1, "?")]
+  [TestCase("\u00FF", IrXml.Latin1, "\\u00ff")]
+  [TestCase("\u00FF", IrXml.Ascii, "?")]
+  [TestCase("\U0001F600", IrXml.Utf8, "\\ud83d\\ude00")]
+  [TestCase("\U0001F600", IrXml.Utf16, "\\ud83d\\ude00")]
+  public void ACharacterOutsideTheCharset_IsOneQuestionMark(string body, int charset, string expected) {
+    var head = charset == IrXml.Latin1 ? "<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?>" : "";
+    Assert.That(Outcome($"{head}<m>{body}</m>", charset), Is.EqualTo("text " + expected));
+  }
+
+  /// <summary>Halves of pairs, which are malformed for the encoder, are a <c>?</c> each.</summary>
+  [Test]
+  public void LoneSurrogatesAroundAPair_AreAQuestionMarkEach()
+    => Assert.That(Outcome("<m>\uD800\U0001F600\uDC00</m>", IrXml.Ascii), Is.EqualTo("text ???"));
+
   [TestCase("utf-16le")]
   [TestCase("Utf-16")]
   [TestCase("iso-8859-1")]

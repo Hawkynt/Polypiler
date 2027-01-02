@@ -1,7 +1,9 @@
 using System.Linq;
 using System.Text;
 using NUnit.Framework;
+using Polypiler.Backends.Testing;
 using Polypiler.Core.IR;
+using Polypiler.Prototype.Testing;
 
 namespace Polypiler.Tests.Xml;
 
@@ -172,6 +174,16 @@ public sealed class XmlRuntimeTests {
     var document = XmlRuntime.Parse($"<!DOCTYPE m [{entities}]><m>&e{levels - 1};</m>", Lenient);
     Assert.That(document.Failed ? "failed" : "text " + document.Root.Children[^1].Children.Single().Value.Length, Is.EqualTo(expected));
   }
+
+  /// <summary>The documents of <c>tests/fixtures/xml/trees.jdk.txt</c>, each with the tree the JDK made of it (#4862).</summary>
+  [Test]
+  public void EveryRecordedDocument_HasTheTreeOfTheJdk()
+    => Assert.That(GoXmlCases.Recorded.Select(row => $"{row.Call}: {PrototypeFixture.InterpretedOutcome(GoXmlCases.Module, row.Call)}"), Is.EqualTo(GoXmlCases.Recorded.Select(row => $"{row.Call}: {row.Tree}")));
+
+  /// <summary>The documents <see cref="XmlDocuments"/> holds beside the recording (#4862).</summary>
+  [TestCaseSource(typeof(XmlDocuments), nameof(XmlDocuments.Rows))]
+  public void ADocument_IsReadAsTheJdkReadsIt(string text, int options, string expected)
+    => Assert.That(string.Join("|", Dump(text, options).Split('\n').Select(line => line.TrimStart(' '))), Is.EqualTo(expected));
 
   [Test]
   public void ANode_KnowsItsParentAndItsDocument() {
