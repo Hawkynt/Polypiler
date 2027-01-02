@@ -58,6 +58,9 @@ internal sealed partial class PbLowerer {
       return new(Int32(SizeOfField(this.TypeOf(alias.Name, "", aliased, alias.At))), PbType.Long);
     if (this.RecordPlace(argument) is { } place)
       return new(Int32(Leaves(place).Sum(leaf => SizeOfField(leaf.Type))), PbType.Long);
+    // before anything reads the name, which would make it a variable
+    if (argument is PbName { Suffix: "" } name && !this.SeesVariable(name) && !this._procedures.ContainsKey(name.Name))
+      this.RefuseRemoved(name.Name, name.At);
     if (this.IsFix(argument))
       return new(Int32(SizeOf(PbType.Fix)), PbType.Long);
     var value = this.Expression(argument);
