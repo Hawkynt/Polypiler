@@ -68,8 +68,16 @@ public static partial class CppEmitter {
     /// <param name="isExact">Whether half of a surrogate pair can be read back, which is no valid UTF-8 then.</param>
     private string Utf8(string code, bool isExact) => $"{this.Helper(CppHelpers.ToUtf8)}<{(isExact ? "true" : "false")}>({code})";
 
-    /// <summary>A string as a stream of <c>char</c> takes it; <c>null</c> writes nothing.</summary>
-    private string EmitWritten(IrExpr text) => this._isWide ? this.Utf8(CppText.Alone(this.EmitText(text)), isExact: false) : this.EmitText(text);
+    /// <summary>A string as a stream of <c>char</c> takes it, in UTF-8 or a byte per character where the module asks for it (#3977); <c>null</c> writes nothing.</summary>
+    private string EmitWritten(IrExpr text) {
+      var written = this.EmitText(text);
+      if (!this._isWide)
+        return written;
+
+      return this._module.StandardStreams == IrTextEncoding.Latin1
+        ? $"{this.Helper(CppHelpers.ToBytes)}({CppText.Alone(written)})"
+        : this.Utf8(CppText.Alone(written), isExact: false);
+    }
 
   }
 

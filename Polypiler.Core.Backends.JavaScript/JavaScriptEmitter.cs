@@ -987,7 +987,7 @@ public static partial class JavaScriptEmitter {
     /// a destructured Kotlin lambda (#4136), gets it in front.
     /// </summary>
     private string Name(string identifier) {
-      var aliased = this.Naming.References.GetValueOrDefault(identifier, identifier);
+      var aliased = this.Naming.References.TryGetValue(identifier, out var reference) ? reference : WithoutArguments(identifier);
       return this._reserved.Contains(aliased) ? aliased + "$" : aliased.Length > 0 && char.IsAsciiDigit(aliased[0]) ? "$" + aliased : aliased;
     }
 
