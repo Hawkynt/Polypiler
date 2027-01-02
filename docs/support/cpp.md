@@ -58,7 +58,8 @@ of a static field or a variable of the module as well, #4371,
 and of a field `this->pos++`,
 without a call that takes the object, #4598,
 and an assignment `(t = v)`, #3505;
-a call of a function value as `ply_nonnull_fn(f)(a, b)`,
+a call of a function value as `f(a, b)`,
+or as `ply_nonnull_fn(f)(a, b)` where it may be `null`, #4993,
 its operands held in variables only where their order counts, #3580;
 `x ?? c` as `x.value_or(c)` or `x.has_value() ? *x : f()`, #3581;
 an operation of a place on itself as `ply_at(x, a) ^= t`,

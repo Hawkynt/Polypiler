@@ -96,6 +96,12 @@ Related: [repository README](../../README.md) · [classes](classes.md) · [gener
   that nothing writes once it has its value needs none: the closure holds a copy, `[n]` (#4983). These are numbers, truth
   values, characters, enumerations, objects, shared containers and parameters that are functions; texts, big integers,
   structs, containers held by value and functions in variables keep the cell, as does a variable declared without a value.
+- **Function values that are never `null` in C++.** Where every value the module gives a parameter, a field or a variable
+  is a function, a call is `finalize(block)`, without a test in front of it (#4993). That holds for the parameters of private
+  functions, of constructors and of methods that are neither virtual nor of an interface, and for fields each constructor
+  stores before anything else sees the object. Elements of collections, results of functions, parameters of closures and of
+  exported functions are tested. A caller in C++ who gives a method or a constructor an empty function gets
+  `std::bad_function_call` in place of `std::runtime_error`, both a `std::exception`.
 
 ## Nodes and verifier rules
 

@@ -40,7 +40,7 @@ public sealed class CppCalledFunctionTests {
     => Assert.That(Written(body), Does.Contain(expected).And.Contain("std::function<std::int32_t(std::int32_t)>").And.Not.Contain(Test));
 
   /// <summary>Boundaries: two values, a call before the value, another variable of the name, and no lambda.</summary>
-  [TestCase("Func<int, int> g = x => x + 1; int r = g(n); g = x => x * 3; return r + g(n);", TestName = "given two functions")]
+  [TestCase("Func<int, int> g = x => x + 1; int r = g(n); if (r > 9) g = null; return r + g(n);", TestName = "given a function and null")]
   [TestCase("Func<int, int> g = null; int r = Ap(g, 1); if (n > 1) r = g(n); g = x => x + 1; return r + g(n);", TestName = "called before its value")]
   [TestCase("Func<int, int> g = null; Func<int> h = () => g(n); int r = n > 2 ? h() : 0; g = x => x + 5; return r + h();", TestName = "called by another one before its value")]
   [TestCase("int s = 0; foreach (var g in new List<Func<int, int>>()) s += g(n); { Func<int, int> g = x => x + n; s += g(1); } return s;", TestName = "another variable of its name")]

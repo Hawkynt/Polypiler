@@ -1203,7 +1203,8 @@ public static partial class CppEmitter {
         return $"{this._locals[local]}({string.Join(", ", (functions.Form == CppRecursiveFunctions.Form.GivenItself ? this.NamesOf(functions) : []).Concat(invoke.Arguments.Select(this.EmitGiven)))})";
 
       var arguments = string.Join(", ", invoke.Arguments.Select(this.EmitGiven));
-      if (CppOperandOrder.IsMade(invoke.Callee) || invoke.Callee is IrLocalRef { Local: var held } && this._recursive.IsAlwaysSet(held))
+      if (CppOperandOrder.IsMade(invoke.Callee) || invoke.Callee is IrLocalRef { Local: var held } && this._recursive.IsAlwaysSet(held)
+        || invoke.Callee is IrLocalRef or IrFieldLoad && this._setFunctions.IsSet(this.FunctionName, invoke.Callee) && !this._forms.MayBeLetGo(this.FunctionName, invoke.Callee, null))
         return $"{this.EmitExpr(invoke.Callee)}({arguments})";
 
       this.UseHelper(CppHelpers.NonNullFn);

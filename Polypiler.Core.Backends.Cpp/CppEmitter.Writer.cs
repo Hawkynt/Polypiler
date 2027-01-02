@@ -38,6 +38,9 @@ public static partial class CppEmitter {
     /// <summary>The local functions of the function being written that call themselves; none of them is among the captured ones.</summary>
     private CppRecursiveFunctions _recursive = new();
 
+    /// <summary>The function values that are never <c>null</c> (#4993).</summary>
+    private CppSetFunctions _setFunctions = null!;
+
     /// <summary>The variables of the function that are never read.</summary>
     private HashSet<IrLocal> _unread = [];
 
@@ -144,6 +147,7 @@ public static partial class CppEmitter {
       this._objects = new(module, this._steps);
       this._presence = new(module, this._order.Receivers);
       this._throws = new(module, this._presence.Holds);
+      this._setFunctions = new(module);
       this._fronts = new(module);
       this._fieldSteps = CppFieldSteps.Of(module);
       this._proven = new(module);
