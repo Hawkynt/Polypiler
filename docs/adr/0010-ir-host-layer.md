@@ -234,6 +234,11 @@ written as they were; where the strings of the module are UTF-16 (#4078), a help
 bytes and throws `std::runtime_error` above 255. The backends that write no standard stream
 (PowerBASIC, Kotlin, VBScript, Batch, MSIL and ELF) refuse them.
 
+The interpreter honours the encoding too (#3997): it hands the host the text with its bytes in the
+module's encoding (`IIrHost.Write(stream, text, bytes)`, `FixedHost.OutputBytes`), raises the same
+`IoError` on a character the encoding cannot hold, and reads standard input in it, so that it stays the
+oracle of the compiled program byte for byte.
+
 ## Evidence
 
 - The `with` survey of #1758 found the managers of the 65 files of `Lib/*.py` that use `with`: files
