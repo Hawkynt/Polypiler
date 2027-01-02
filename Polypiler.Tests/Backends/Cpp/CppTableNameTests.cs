@@ -123,7 +123,7 @@ public sealed class CppTableNameTests {
   public void AListMadeFromNames_IsAConstant() {
     var module = Legalize(ImportCSharp("using System.Collections.Generic; public static class C { private static int[] _a = { 1, 2 }, _b = { 3, 4 }; private static List<int[]> _t = new List<int[]>(new[] { _a, _b }); public static int F(int n) => _t[n][1] * 10 + _a[n]; }"), CppProfile.Cpp20);
     var source = Source(module, CppProfile.Cpp20);
-    Assert.That(source, Does.Contain("constexpr std::array<std::array<std::int32_t, 2>, 2> ply_g_t = {{{1, 2}, {3, 4}}};"));
+    Assert.That(source, Does.Contain("constexpr std::array<std::array<std::uint8_t, 2>, 2> ply_g_t = {{{1u, 2u}, {3u, 4u}}};"));
     Assert.That(Eval(CppComputedTables.Run(module), "F", 1), Is.EqualTo(Eval(module, "F", 1)));
   }
 

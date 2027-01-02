@@ -21,6 +21,7 @@ public static partial class PerlEmitter {
     private readonly Dictionary<IrModuleConst, string> _constNames = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<IrGlobal, string> _globalNames = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<IrEnumType, Dictionary<IrEnumMember, string>> _enumMembers = new(ReferenceEqualityComparer.Instance);
+    private readonly HashSet<string> _constantSubs = new(StringComparer.Ordinal);
     private readonly Dictionary<IrLocal, string> _locals = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<IrField, string> _fieldKeys = new(ReferenceEqualityComparer.Instance);
     private readonly Stack<LoopFrame> _loops = new();
@@ -229,6 +230,7 @@ public static partial class PerlEmitter {
           map[member] = clashNames.Contains(baseName) ? prefix + baseName : baseName;
         }
         this._enumMembers[@enum] = map;
+        this._constantSubs.UnionWith(map.Values.Select(name => $"{this._package}::{name}"));
       }
     }
 

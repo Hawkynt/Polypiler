@@ -208,7 +208,7 @@ public sealed class HostEmissionTests {
 
   [Test]
   public void EveryOtherOperation_IsWritten() {
-    // A digest (#2993) is refused by Go, as HostDigestBackendTests checks.
+    // The digests (#4865) have tests of their own, DigestEmissionTests.
     foreach (var op in Enum.GetValues<IrHostOp>().Where(op => !IrHostOperations.IsFile(op) && !IrHostDigests.IsDigest(op))) {
       var operands = IrHostOperations.OperandsOf(op).Select(type => type.IsString ? (IrExpr)new IrStrConst("p") : C(type, 1));
       var module = new IrModule("M", [Function("f", IrType.Void, [], new IrExprStmt(IrHost.Of(op, [.. operands])), new IrReturn(null))]);

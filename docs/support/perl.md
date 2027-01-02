@@ -186,7 +186,9 @@ virtual/override/base dispatch,
 `is`/`as`/casts and record equality under `--object-model blessed` (blessed hashes),
 `--object-model moose` (`use Moose;` / `use Moose::Role;`,
 Perl 5.8+),
-or `--object-model inside-out` (blessed opaque scalar references with lexically encapsulated private field hashes that external code cannot access);
+or `--object-model inside-out` (blessed opaque scalar references with lexically encapsulated private field hashes that external code cannot access),
+a class that has the name of a constant of the module created by its quoted name, `'Snippet::X86'->…` (#4060),
+a span and a memory as `[$buffer, $offset, $length]`, whose element, endian and pointer accesses are checked against that length (#4275, #2948);
 unsupported constructs are refused with `PLY1750`–`PLY1783`.
 An `f64` expression of integers converted to an integer or compared is computed with Perl's integers under `use integer`,
 as are the `f64` variables only such expressions write and,

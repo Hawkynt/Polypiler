@@ -349,6 +349,11 @@ internal sealed partial class KotlinLowerer {
     if (!this._earlierOperands.TryGetValue(call, out var earlier) || earlier.All(this.IsSettled))
       return lower();
 
+    return this.Standing(lower);
+  }
+
+  /// <summary>What is lowered, with the statements it needs kept where it stands as a block value, unless one of them jumps.</summary>
+  private IrExpr Standing(Func<IrExpr> lower) {
     var before = this._pending.Count;
     var value = lower();
     var needed = this._pending.Skip(before).ToList();
@@ -361,7 +366,12 @@ internal sealed partial class KotlinLowerer {
   }
 
   /// <summary>An operand evaluated before a call in its statement, as a value or as the receiver of a call.</summary>
-  private readonly record struct EarlierOperand(KExpression Value, bool IsReceiver);
+  private readonly record struct EarlierOperand(KExpression Value, bool IsReceiver) {
+
+    /// <summary>Whether it decides if what follows runs at all: the left of <c>&amp;&amp;</c> and <c>||</c>, behind which the statements of the right go.</summary>
+    public bool Decides { get; init; }
+
+  }
 
   /// <summary>The calls, each with what Kotlin evaluates before it in the statement it stands in.</summary>
   private readonly Dictionary<KNode, IReadOnlyList<EarlierOperand>> _earlierOperands = new(ReferenceEqualityComparer.Instance);
@@ -395,6 +405,15 @@ internal sealed partial class KotlinLowerer {
       case KBinary { Operator: "?:" } elvis:
         this.FindEarlierOperands(elvis.Left, earlier);
         this.FindEarlierOperands(elvis.Right, [.. earlier, new(elvis, false)]);
+        break;
+      case KBinary { Operator: "&&" or "||" } choice:
+        this.FindEarlierOperands(choice.Left, earlier);
+        this.FindEarlierOperands(choice.Right, [.. earlier, new(choice.Left, false) { Decides = true }]);
+        break;
+      // contains of the right operand: its parts come before the value (#4544).
+      case KBinary { Operator: "in" or "!in" } test:
+        this._earlierOperands[test] = earlier;
+        this.FindInOrder([test.Right, test.Left], earlier);
         break;
       case KAssignment { Operator: "=", Target: KName } assignment:
         this.FindEarlierOperands(assignment.Value, []);

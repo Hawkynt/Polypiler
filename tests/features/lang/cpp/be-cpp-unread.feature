@@ -26,7 +26,7 @@ Feature: C++ compiles without a warning where a variable is never read
     When the kept class is translated to C++ with "--profile <profile>"
     Then the kept C++ does not contain 'ply_c_passes'
     And the kept C++ does not contain 'ply_c_hidden'
-    And the kept C++ contains 'ply_c_steps = {8, 4};'
+    And the kept C++ contains 'ply_c_steps = {8u, 4u};'
     And the kept C++ does not contain 'n = n;'
     And the kept C++ does not contain 'ply_g_count = ply_g_count;'
     And the kept C++ contains 'static_cast<void>(data.size());'

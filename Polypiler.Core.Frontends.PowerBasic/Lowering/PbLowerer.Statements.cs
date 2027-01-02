@@ -172,6 +172,9 @@ internal sealed partial class PbLowerer {
     var at = statement.At;
     this._current = at;
     switch (statement) {
+      case PbAssign assign when this.SetterOf(assign) is { } setter:
+        this.CallStatement(setter, into);
+        break;
       case PbAssign assign:
         this.Assign(assign, into);
         break;
