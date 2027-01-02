@@ -41,7 +41,20 @@ public sealed class KotlinDifferentialTests {
   });
 
   /// <summary>One compile of every translated fixture; a unit the compiler rejects fails only its own tests.</summary>
-  private static readonly Lazy<KotlinSharedBuild> _build = new(() => new([.. _translations.Value.Values.Where(translation => translation.Source is not null).Select(Unit)]));
+  private static readonly Lazy<KotlinSharedBuild> _build = new(() => new(Units));
+
+  /// <summary>The units of the shared build, which <see cref="WarmKotlincTests"/> compiles with the command-line compiler too.</summary>
+  internal static IReadOnlyList<KotlinUnit> Units => [.. _translations.Value.Values.Where(translation => translation.Source is not null).Select(Unit)];
+
+  /// <summary>The jar of <see cref="Units"/>.</summary>
+  internal static Task<ReadOnlyMemory<byte>> Jar => _build.Value.JarOf(Units[0]);
+
+  /// <summary>The integer operations as the Kotlin of the newest JVM target, and the jar of them.</summary>
+  internal static Lazy<(KotlinUnit Unit, Task<ReadOnlyMemory<byte>> Jar)> NewestIntegers { get; } = new(() => {
+    var profile = KotlinProfile.Parse("kotlin2.4-jvm21");
+    var unit = Unit(KotlinFixtures.Translate(IntegerCases.Module(IntegerCases.All), profile));
+    return (unit, KotlinDriver.BuildAsync([unit], profile.CompilerOptions));
+  });
 
   private static KotlinUnit Unit(KotlinTranslation translation) => new(translation.Source!, translation.Package!, translation.Module!, translation.Names!);
 
@@ -80,7 +93,7 @@ public sealed class KotlinDifferentialTests {
     // Every integer operation has a Kotlin form: a refusal here would pass the comparison by running nothing.
     var translated = KotlinFixtures.Translate(module, profile);
     Assert.That(translated.Problems, Is.Empty);
-    var jar = await KotlinDriver.BuildAsync([Unit(translated)], profile.CompilerOptions);
+    var jar = name == "kotlin2.4-jvm21" ? await NewestIntegers.Value.Jar : await KotlinDriver.BuildAsync([Unit(translated)], profile.CompilerOptions);
     await Compare("integer operations", translated, [.. cases.Keys], call => IntegerCases.Expected(cases[call], call), call => PrototypeFixture.InterpretedOutcome(module, call), jar);
   }
 

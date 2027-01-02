@@ -42,7 +42,7 @@ internal sealed partial class Lowering {
     var arguments = new List<IrExpr>();
     for (var index = 0; index < given; ++index) {
       var parameter = target.Parameters[index];
-      arguments.Add(this.Argument(call.Arguments[index], parameter, parameter.IsLeftOutByFile ? this.Storable(parameter.Declared!, call.Arguments[index]) : null));
+      arguments.Add(this.Argument(call, call.Arguments[index], parameter, parameter.IsLeftOutByFile ? this.Storable(parameter.Declared!, call.Arguments[index]) : null));
     }
 
     if (given == target.Parameters.Count)

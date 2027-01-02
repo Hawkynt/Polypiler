@@ -51,7 +51,7 @@ internal sealed partial class VbNetWriter {
 
   /// <summary>An operation of the host (#3316): a write to the console or a random number, secure random bytes (#3346); any other is refused by its name.</summary>
   private VnExpression Host(IrHost operation) => operation.Op switch {
-    IrHostOp.WriteOutput or IrHostOp.WriteError => new VnInvoke(this.Helper(VbNetHelpers.Write),
+    IrHostOp.WriteOutput or IrHostOp.WriteError => new VnInvoke(this.Helper(this._module.StandardStreams == IrTextEncoding.Latin1 ? VbNetHelpers.WriteBytes : VbNetHelpers.Write),
       [this.Outer(this._shared[operation.Op == IrHostOp.WriteOutput ? Output : ErrorOutput]), this.Expression(operation.Arguments[0])]),
     IrHostOp.Random => new VnInvoke(this.Helper(VbNetHelpers.RandomNumber), [this.Outer(this._shared[Generator])]),
     IrHostOp.SecureRandomBytes => new VnInvoke(this.Helper(VbNetHelpers.SecureBytes), [this.Outer(this._shared[SecureGenerator]), this.Expression(operation.Arguments[0])]),

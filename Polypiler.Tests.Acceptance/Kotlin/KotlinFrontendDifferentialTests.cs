@@ -31,7 +31,13 @@ public sealed class KotlinFrontendDifferentialTests {
   // call and the round trips by another, each fixture in a package of its own (#3574).
   private static readonly Lazy<IReadOnlyDictionary<string, KotlinUnit>> _originals = new(() => KotlinFixture.Names.ToDictionary(fixture => fixture, Original, StringComparer.Ordinal));
 
-  private static readonly Lazy<KotlinSharedBuild> _originalsBuild = new(() => new KotlinSharedBuild([.. _originals.Value.Values]));
+  private static readonly Lazy<KotlinSharedBuild> _originalsBuild = new(() => new KotlinSharedBuild(Originals));
+
+  /// <summary>The units of the build of the originals, which <see cref="WarmKotlincTests"/> compiles with the command-line compiler too.</summary>
+  internal static IReadOnlyList<KotlinUnit> Originals => [.. _originals.Value.Values];
+
+  /// <summary>The jar of <see cref="Originals"/>.</summary>
+  internal static Task<ReadOnlyMemory<byte>> OriginalsJar => _originalsBuild.Value.JarOf(Originals[0]);
 
   private static readonly Lazy<IReadOnlyDictionary<string, KotlinTranslation>> _roundTrips = new(() => KotlinFixture.Names
     .Select(fixture => (fixture, module: KotlinFixture.Import(fixture)))

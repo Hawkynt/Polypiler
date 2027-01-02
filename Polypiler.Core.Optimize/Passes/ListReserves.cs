@@ -1,63 +1,85 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Polypiler.Core.Analysis.Loops;
 using Polypiler.Core.IR;
 
-namespace Polypiler.Core.Backends.Cpp;
+namespace Polypiler.Core.Optimize.Passes;
 
 /// <summary>A new list a counted loop appends to (#3604).</summary>
 /// <param name="List">The list, as the first append names it.</param>
 /// <param name="End">The end of the counter, which starts at 0: an integer constant, a length, the smaller of two, a variable, or a given number and zero, whichever is greater.</param>
 /// <param name="Step">What the counter is raised by after every pass.</param>
 /// <param name="Appends">The least number of appends in a pass that comes to its end.</param>
-internal sealed record CppReserve(IrLocalRef List, IrExpr End, long Step, int Appends);
+/// <param name="IsFromOutside">Whether the end is a number the program is only given and a pass may throw: it may be far above what the loop appends.</param>
+public sealed record ListReserve(IrLocalRef List, IrExpr End, long Step, int Appends, bool IsFromOutside);
+
+/// <summary>What is known of a new list a loop appends to somewhere: its reserve, or the first check that refused it.</summary>
+/// <param name="List">The variable.</param>
+/// <param name="Reserve">What the loop appends; <see langword="null"/> where that is not known.</param>
+/// <param name="Reason">Why it is not known.</param>
+public sealed record ListGrowth(IrLocal List, ListReserve? Reserve, string? Reason);
 
 /// <summary>
-/// The lists a <c>reserve</c> in front of a loop saves from growing pass by pass (#3604). It changes nothing the
+/// The lists a capacity saves from growing pass by pass (#3604, #4648), for the C++ backend, which writes a
+/// <c>reserve</c> in front of the loop, and for the pass <see cref="ReserveKnownSize"/>. It changes nothing the
 /// program sees, but asks for all of the memory at once: a number the program is only given may be far above
 /// what the loop appends before it throws, so the end is one that something of that length exists for, or a
-/// small constant. A given number is one only where no pass can do anything but append (#3750). A pass appends what stands
-/// in it, what a loop between constants in it does in all of its passes, and what both branches of a condition do (#4667).
+/// small constant. A given number is one only where no pass can do anything but append (#3750); any other is marked.
+/// A pass appends what stands in it, what a loop between constants in it does in all of its passes, and what both
+/// branches of a condition do (#4667).
 /// </summary>
-internal static class CppReserves {
+public static class ListReserves {
 
-  /// <summary>The greatest constant that counts as a small one, for an end and for a step.</summary>
-  private const long Most = 65536;
+  /// <summary>The greatest number that counts as small, for an end and for a step.</summary>
+  public const int Most = 65536;
 
-  /// <summary>The new lists a loop appends to in every pass, in the order of their first appends.</summary>
+  /// <summary>The new lists a loop appends to, in the order of their first appends.</summary>
   /// <param name="before">The statements in front of the loop in its block.</param>
   /// <param name="counter">The counter.</param>
   /// <param name="first">The value the counter starts with.</param>
   /// <param name="loop">The loop.</param>
-  public static IEnumerable<CppReserve> Of(IReadOnlyList<IrStmt> before, IrLocal counter, IrExpr first, IrFor loop) {
+  public static IEnumerable<ListGrowth> Of(IReadOnlyList<IrStmt> before, IrLocal counter, IrExpr first, IrFor loop) {
+    ArgumentNullException.ThrowIfNull(before);
+    ArgumentNullException.ThrowIfNull(counter);
+    ArgumentNullException.ThrowIfNull(loop);
     var statements = IrBodies.Statements(loop.Body).ToList();
-    if (!counter.Type.IsInteger || statements.Any(statement => statement is IrBreak or IrContinue or IrReturn) || EndOf(before, counter, first, loop) is not var (end, step))
+    var lists = statements.Select(Appended).OfType<IrLocalRef>().DistinctBy(list => list.Local).Where(list => IsNew(list.Local, before)).ToList();
+    if (lists.Count == 0)
       return [];
+    if (statements.Any(statement => statement is IrBreak or IrContinue or IrReturn))
+      return lists.Select(list => new ListGrowth(list.Local, null, "a pass may end before it adds an element"));
+    if (!counter.Type.IsInteger || EndOf(before, counter, first, loop) is not var (end, step, isFromOutside))
+      return lists.Select(list => new ListGrowth(list.Local, null, "the number of passes is not known"));
 
     var most = Passes(counter, first, loop) is { } passes ? Most / Math.Max(passes, 1) : Most;
-    return statements.Select(Appended).OfType<IrLocalRef>().GroupBy(list => list.Local)
-      .Where(appends => IsNew(appends.Key, before) && !IsLost(appends.Key, loop) && !IrTree.Nodes(end).Any(node => node is IrLocalRef { Local: var named } && named == appends.Key))
-      .Select(appends => new CppReserve(appends.First(), end, step, AppendsOf(loop.Body, appends.Key, most)))
-      .Where(reserve => reserve.Appends > 0);
+    return lists.Select(list => {
+      if (IsLost(list.Local, loop) || IrTree.Nodes(end).Any(node => node is IrLocalRef { Local: var named } && named == list.Local))
+        return new ListGrowth(list.Local, null, "the loop does more with the list than add to it");
+
+      var appends = AppendsOf(loop.Body, list.Local, most);
+      return appends > 0 ? new(list.Local, new(list, end, step, appends, isFromOutside), null) : new(list.Local, null, "not every pass adds an element");
+    });
   }
 
   /// <summary>The end of a counter from 0 and what it is raised by; the number of passes and 1 for a loop between other constants.</summary>
-  private static (IrExpr End, long Step)? EndOf(IReadOnlyList<IrStmt> before, IrLocal counter, IrExpr first, IrFor loop) {
+  private static (IrExpr End, long Step, bool IsFromOutside)? EndOf(IReadOnlyList<IrStmt> before, IrLocal counter, IrExpr first, IrFor loop) {
     if (first is not IrConst { Value: 0 }
-      || CppCounters.StepOf(loop.Step.Statements[0]) is not { IsUp: true, Amount.Value: > 0 and <= Most and var step }
+      || LoopCounters.StepOf(loop.Step.Statements[0]) is not { IsUp: true, Amount.Value: > 0 and <= Most and var step }
       || loop.Condition is not IrBinary { Op: IrBinaryOp.Less, Left: var compared, Right: var bound } || Whole(compared) is not IrLocalRef { Local: var tested } || tested != counter)
-      return Passes(counter, first, loop) is { } passes ? (new IrConst(IrType.I32, passes), 1) : null;
+      return Passes(counter, first, loop) is { } passes ? (new IrConst(IrType.I32, passes), 1, false) : null;
 
     var end = Whole(bound);
     if (IsKnown(end, before))
-      return (end, step);
+      return (end, step, false);
 
     end = Kept(bound);
-    if (!IsGiven(end, counter) || !AreCertain(loop.Body.Statements))
+    var isCertain = AreCertain(loop.Body.Statements);
+    if (!IsGiven(end, counter) || (!isCertain && !IsKept(end, loop)))
       return null;
 
     // A number below zero is no pass; as a size it would be a very great one.
-    return (end.Type.IsSigned ? new IrIntrinsic(IrIntrinsicOp.Max, end.Type, [end, new IrConst(end.Type, 0)]) : end, step);
+    return (end.Type.IsSigned ? new IrIntrinsic(IrIntrinsicOp.Max, end.Type, [end, new IrConst(end.Type, 0)]) : end, step, !isCertain);
   }
 
   /// <summary>
@@ -65,10 +87,10 @@ internal static class CppReserves {
   /// loop, one that writes its counter itself, and more than <see cref="Most"/> passes.
   /// </summary>
   private static long? Passes(IrLocal counter, IrExpr first, IrFor loop) {
-    if (counter.Type is not { IsInteger: true, IsEnum: false, Bits: >= 32 } || CppCounters.StepOf(loop.Step.Statements[0]) is not { Amount.Value: > 0 and <= Most and var step } moved || moved.Counter != counter
+    if (counter.Type is not { IsInteger: true, IsEnum: false, Bits: >= 32 } || LoopCounters.StepOf(loop.Step.Statements[0]) is not { Amount.Value: > 0 and <= Most and var step } moved || moved.Counter != counter
       || loop.Condition is not IrBinary { Op: var op, Left: var compared, Right: var bound } || Whole(compared) is not IrLocalRef { Local: var tested } || tested != counter
-      || CppWholeNumbers.Number(first, CppWholeNumbers.NoConstants) is not { } from || CppWholeNumbers.Number(Whole(bound), CppWholeNumbers.NoConstants) is not { } to
-      || CppWholeNumbers.WrittenOrDeclared(loop.Body.Statements).Contains(counter))
+      || ConstantNumbers.Of(first) is not { } from || ConstantNumbers.Of(Whole(bound)) is not { } to
+      || LoopCounters.WrittenOrDeclared(loop.Body.Statements).Contains(counter))
       return null;
 
     // Without a sign no number is below zero, where a loop down may end.
@@ -104,11 +126,11 @@ internal static class CppReserves {
 
   /// <summary>The loop between constants a statement of a block is, whose counter the statement in front of it declares, and its passes.</summary>
   private static (IrFor Loop, long Passes)? Inner(IReadOnlyList<IrStmt> statements, int index)
-    => index > 0 && statements[index - 1] is IrDeclare { Local: var counter, Initializer: { } first } && CppCounters.LoopOf(statements[index], counter) is { } loop && Passes(counter, first, loop) is { } passes
+    => index > 0 && statements[index - 1] is IrDeclare { Local: var counter, Initializer: { } first } && LoopCounters.LoopOf(statements[index], counter) is { } loop && Passes(counter, first, loop) is { } passes
       ? (loop, passes) : null;
 
   /// <summary>Whether a loop gives the variable of a list another one, or takes elements from it: what it appends is then not what the list holds.</summary>
-  private static bool IsLost(IrLocal list, IrFor loop) => CppWholeNumbers.WrittenOrDeclared(loop.Body.Statements).Contains(list)
+  private static bool IsLost(IrLocal list, IrFor loop) => LoopCounters.WrittenOrDeclared(loop.Body.Statements).Contains(list)
     || IrTree.Nodes(loop.Body).Any(node => node is IrCollection { Op: IrCollectionOp.ListClear or IrCollectionOp.ListRemoveAt or IrCollectionOp.ListRemoveLast, Arguments: [IrLocalRef { Local: var shortened }, ..] } && shortened == list);
 
   /// <summary>The variable a statement appends to, or <see langword="null"/>.</summary>
@@ -125,8 +147,8 @@ internal static class CppReserves {
     IrConstRef { Constant: { Type.IsInteger: true, Values: [var value] } } => value is >= 0 and <= Most,
     IrIntrinsic { Op: IrIntrinsicOp.Min, Arguments: [var left, var right] } => IsKnown(Whole(left), before) && IsKnown(Whole(right), before),
     IrLocalRef { Local: var local } => Declaration(local, before) is var at and >= 0 && before[at] is IrDeclare { Initializer: { } made }
-      && IsKnown(Whole(made), [.. before.Take(at)]) && !before.Skip(at + 1).Any(statement => CppCounters.Writes(statement, local)),
-    _ => Measured(end) is { } sequence && (sequence is IrConstRef || CppAppends.IsPath(sequence))
+      && IsKnown(Whole(made), [.. before.Take(at)]) && !before.Skip(at + 1).Any(statement => LoopCounters.Writes(statement, local)),
+    _ => Measured(end) is { } sequence && (sequence is IrConstRef || IsPath(sequence))
   };
 
   /// <summary>Whether an end is an integer a variable or a field holds, other than the counter.</summary>
@@ -158,7 +180,21 @@ internal static class CppReserves {
     _ => null
   };
 
-  private static int Declaration(IrLocal local, IReadOnlyList<IrStmt> before) {
+  /// <summary>Whether an expression is a variable, or a field of one: it is read again without a second effect.</summary>
+  /// <param name="expression">The expression.</param>
+  public static bool IsPath(IrExpr expression) => expression switch {
+    IrLocalRef or IrGlobalRef => true,
+    IrFieldLoad load => IsPath(load.Target),
+    _ => false
+  };
+
+  /// <summary>Whether a given number is a variable no pass writes.</summary>
+  private static bool IsKept(IrExpr end, IrFor loop) => end is IrLocalRef { Local: var local } && !LoopCounters.Writes(loop.Body, local);
+
+  /// <summary>Where a variable is declared among the statements in front of a loop; -1 where it is not.</summary>
+  /// <param name="local">The variable.</param>
+  /// <param name="before">The statements.</param>
+  public static int Declaration(IrLocal local, IReadOnlyList<IrStmt> before) {
     var at = before.Count - 1;
     while (at >= 0 && !(before[at] is IrDeclare declare && declare.Local == local))
       --at;

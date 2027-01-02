@@ -70,6 +70,7 @@ public sealed class CSharpCollectionImportTests {
   [TestCase("public static int F() { var d = new " + Dictionary + "<int, int>(); int[] a = new int[1]; if (d.TryGetValue(1, out a[0])) return 1; return 0; }", "an out argument of TryGetValue other than a variable of the value type")]
   [TestCase("public static int F() { var d = new " + Dictionary + "<int, int>(); foreach ((int k, int v) in d) { } return 0; }", "a foreach over a dictionary that deconstructs its entry into anything but two new variables")]
   [TestCase("public static int F() { var d = new " + Dictionary + "<P, int>(); return d.Count; } public struct P { public int X; }", "Dictionary<Snippet.P, int>")]
+  [TestCase("public static int F() { var d = new " + Dictionary + "<int?, int>(); return d.Count; }", "Dictionary<int?, int>")]
   [TestCase("public static int F() { return Make(new System.Collections.Generic.List<int> { 1 }); } static int Make(System.Collections.Generic.List<int> l) => l.Count;", "a collection initializer other than the value of a variable or a return")]
   [TestCase("static int L(System.Collections.Generic.List<int> l) => l.Count; public static int F(int n) { for (; L([.. new int[1], 2]) > n; ++n) { } return n; }", "a spread beside other elements of a collection expression")]
   [TestCase("public static int F() { var d = new " + Dictionary + "<int, B> { [1] = { V = 2 } }; return d.Count; } public sealed class B { public int V; }", "ObjectInitializerExpression")]

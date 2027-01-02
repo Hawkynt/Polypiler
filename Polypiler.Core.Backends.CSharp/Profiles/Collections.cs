@@ -12,6 +12,8 @@ internal static class CSharpCollectionRows {
   /// <summary>Every row of the collections.</summary>
   public static IEnumerable<CSharpCapability> All => [
     CSharpCapability.OfApi("List<T>", CSharpProfile.Net20),
+    // The read-only face of a frozen Array (#3754): IReadOnlyList<T>, which an Array converts to, from .NET Framework 4.5 on.
+    CSharpCapability.OfApi("IReadOnlyList<T>", CSharpProfile.Net46),
     CSharpCapability.OfApi("Array.prototype.pop of ECMA-262 on a List<T> of values", CSharpProfile.Net20, CSharpEmitter.PopValue),
     CSharpCapability.OfApi("Array.prototype.pop of ECMA-262 on a List<T> of references", CSharpProfile.Net20, CSharpEmitter.PopReference),
     CSharpCapability.OfApi("Array.prototype.includes of ECMA-262 on a List<T> of references", CSharpProfile.Net20, CSharpEmitter.ContainsReference),

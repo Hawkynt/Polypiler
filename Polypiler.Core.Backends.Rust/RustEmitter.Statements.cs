@@ -141,8 +141,9 @@ public static partial class RustEmitter {
         case IrDeclare declare:
           into.Add(new RsLet(this._locals[declare.Local], this._mutable.Contains(declare) || this.IsWrittenVector(declare.Local) || this._fieldWritten.Contains(declare.Local) || this.IsChangedCollection(declare.Local) && !this.IsBorrowedCollection(declare.Local)
             || this.IsFieldAlias(declare.Local) && this._arrayFacts.MutableLocals.Contains(declare.Local) && (this._takenAliases.Contains(declare.Local) || this._arrayFacts.FieldAliases[declare.Local].Target.Type is { IsObject: true } owner && !this.IsPlain(owner))
-            || this.IsMutatedObject(declare.Local), this.LocalType(declare.Local),
+            || this.IsMutatedObject(declare.Local) || this.StartsEmpty(declare) && IrClosures.Within(this._function.Body).Any(statement => statement is IrAssign assign && assign.Local == declare.Local), this.LocalType(declare.Local),
             declare.Initializer switch {
+              null when this.StartsEmpty(declare) => new RsPath(this.Kind(IrVariantTag.Empty)),
               null => null,
               var value when declare.Local.Type.IsArray => this.ArrayInitial(declare.Local, value),
               var value when declare.Local.Type.IsString && this.IsNullableString(declare.Local) => this.NullableStringValue(value),
@@ -284,7 +285,7 @@ public static partial class RustEmitter {
             { Type.IsArray: true } value => this.ArrayResult(this._function, value),
             { Type.IsString: true } value when this._stringNulls.ReturnsNull(this._function.Name) => this.NullableStringValue(value),
             { Type.IsString: true } value => this.StringValue(value, true),
-            IrLocalRef { Type.IsBigInt: true } value when !this._shared.Contains(value.Local) => new RsPath(this._locals[value.Local]) { Type = IrType.BigInt },
+            IrLocalRef { Type: { IsBigInt: true } or { IsVariant: true } } value when !this._shared.Contains(value.Local) && !this.IsBorrowedVariant(value.Local) => new RsPath(this._locals[value.Local]) { Type = value.Type },
             { Type.IsObject: true } value => this.ObjectValueAs(value, this._nullness.ReturnsNull(this._function.Name), returnType),
             { Type.IsFunction: true } value => this.FunctionValue(value),
             { Type.IsCollection: true } value => this.CollectionValue(value),

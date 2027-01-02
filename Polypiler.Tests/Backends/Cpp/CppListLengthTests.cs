@@ -74,9 +74,9 @@ public sealed class CppListLengthTests {
     return text[start..text.IndexOf("\n}\n", start, StringComparison.Ordinal)];
   }
 
-  private static void Plain(params IrStmt[] body) => Assert.That(Text(body), Does.Not.Contain("push_back(9)"));
+  private static void Plain(params IrStmt[] body) => Assert.That(Text(body), Does.Not.Contain("ply_put("));
 
-  private static void Tested(params IrStmt[] body) => Assert.That(Text(body), Does.Contain("push_back(9)"));
+  private static void Tested(params IrStmt[] body) => Assert.That(Text(body), Does.Contain("ply_put("));
 
   // ---- a known number of elements ----
 
@@ -86,7 +86,7 @@ public sealed class CppListLengthTests {
   [TestCase(5, true)]
   [TestCase(-1, false)]
   public void AConstantIndex_IsInsideBelowTheNumberOfElements(int index, bool tests)
-    => Assert.That(Text(Make(I(4)), Write(X, I(index))).Contains("push_back(", StringComparison.Ordinal), Is.EqualTo(tests));
+    => Assert.That(Text(Make(I(4)), Write(X, I(index))).Contains("ply_put(", StringComparison.Ordinal), Is.EqualTo(tests));
 
   /// <summary>Test design of #4211, 2: the largest number of a range.</summary>
   [TestCase(3, 0, false)]
@@ -94,7 +94,7 @@ public sealed class CppListLengthTests {
   [TestCase(1, 2, false)]
   [TestCase(1, 3, true)]
   public void AnIndexOfARange_IsInsideWhereItsLargestIs(int mask, int added, bool tests)
-    => Assert.That(Text(Make(I(4)), Write(X, Plus(Bin(IrBinaryOp.And, R(K), I(mask)), added))).Contains("push_back(", StringComparison.Ordinal), Is.EqualTo(tests));
+    => Assert.That(Text(Make(I(4)), Write(X, Plus(Bin(IrBinaryOp.And, R(K), I(mask)), added))).Contains("ply_put(", StringComparison.Ordinal), Is.EqualTo(tests));
 
   [Test]
   public void ACounterOfALoop_IsInsideUpToTheLength() {
@@ -124,7 +124,7 @@ public sealed class CppListLengthTests {
     var write = Write(X, I(3));
     Assert.Multiple(() => {
       Plain(Make(I(4)), new IrExprStmt(new IrCall("nothing", IrType.Void, [])), write);
-      Assert.That(Text(Make(I(4)), Do(IrCollectionOp.ListAdd, R(X), I(1)), write).Split("push_back(9)"), Has.Length.EqualTo(1));
+      Assert.That(Text(Make(I(4)), Do(IrCollectionOp.ListAdd, R(X), I(1)), write).Split("ply_put("), Has.Length.EqualTo(1));
       Plain(Make(I(4)), Call("grows", R(X)), write);
       Plain(Make(I(4)), new IrDeclare(Z, R(X)), Write(Z, I(3)));
       Tested(Make(I(4)), Do(IrCollectionOp.ListRemoveAt, R(X), I(0)), write);
@@ -141,7 +141,7 @@ public sealed class CppListLengthTests {
   [TestCase(3, true)]
   public void TwoPaths_KnowTheSmallerNumber(int index, bool tests) {
     var text = Text(new IrDeclare(X, Op(IrCollectionOp.ListNew, Ints)), new IrIf(Less(R(N), I(0)), Block(new IrAssign(X, Zeros(I(4)))), Block(new IrAssign(X, Zeros(I(2))))), Write(X, I(index)));
-    Assert.That(text.Contains("push_back(9)", StringComparison.Ordinal), Is.EqualTo(tests));
+    Assert.That(text.Contains("ply_put(", StringComparison.Ordinal), Is.EqualTo(tests));
   }
 
   [Test]
@@ -308,8 +308,8 @@ public sealed class CppListLengthTests {
     Assert.Multiple(() => {
       Plain(Loop(Write()));
       Plain(Loop(Write(Y, R(K)), Write()));
-      Assert.That(Text(Loop(Write(Y, R(J)), Write())).Split("push_back(9)"), Has.Length.EqualTo(3), "y may get longer, so x may be the shorter one");
-      Assert.That(Text(Loop(Write(), Write(Y, R(J)))).Split("push_back(9)"), Has.Length.EqualTo(3), "in the pass before as well");
+      Assert.That(Text(Loop(Write(Y, R(J)), Write())).Split("ply_put("), Has.Length.EqualTo(3), "y may get longer, so x may be the shorter one");
+      Assert.That(Text(Loop(Write(), Write(Y, R(J)))).Split("ply_put("), Has.Length.EqualTo(3), "in the pass before as well");
     });
   }
 
@@ -343,9 +343,9 @@ public sealed class CppListLengthTests {
   /// <summary>Test design of #4212, 4, 5 and 7: a field of an object as length.</summary>
   [Test]
   public void AField_IsKnownUntilOneOfItsNameIsWrittenAndWhereNoneHidesIt() => Assert.Multiple(() => {
-    Assert.That(FieldText(new IrAssign(J, I(1)), false), Does.Not.Contain("push_back(9)"));
-    Assert.That(FieldText(new IrAssign(J, I(1)), true), Does.Contain("push_back(9)"));
-    Assert.That(FieldText(null, false), Does.Contain("push_back(9)"));
+    Assert.That(FieldText(new IrAssign(J, I(1)), false), Does.Not.Contain("ply_put("));
+    Assert.That(FieldText(new IrAssign(J, I(1)), true), Does.Contain("ply_put("));
+    Assert.That(FieldText(null, false), Does.Contain("ply_put("));
   });
 
   /// <summary>Test design of #4211 and #4212, 1: the values of the interpreter, in three standards.</summary>

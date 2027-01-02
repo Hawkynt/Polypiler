@@ -68,6 +68,12 @@ internal static class Classes {
           Overrides = member.Overrides is { } replaced ? ClassModel.MethodOf(replaced) : member.OverridesField is { } field ? Accessor(field, member.Member) : null
         };
 
+      // The one specialisation of a class that has no other of its name: the setter of the property is the alternative of the BigInt (#4775).
+      foreach (var member in owner.Members.Where(member => member.TakesNumber && inference.ModelOf(member).Parameters[0].Entry.Ir is { IsBigInt: true })) {
+        var name = ClassModel.NumberSetterName(member.Key);
+        owner.NumberSetters[member] = new IrMethod(name, $"{owner.Name}.{name}", false) { IsSpecialisation = true };
+      }
+
       // An accessor over a field of a base class has the type of the property the field is (#1402).
       foreach (var member in owner.Members.Where(member => member.OverridesField is not null)) {
         var field = member.OverridesField!;
@@ -114,12 +120,21 @@ internal static class Classes {
   public static List<ClassField> RecordFields(ClassModel owner)
     => [.. owner.RecordKeys!.Select(key => owner.Field(key)!), .. (owner.Base?.Lineage ?? []).Reverse().SelectMany(type => type.Fields).Where(field => !field.IsPrivate && !owner.RecordKeys!.Contains(field.Key))];
 
+  /// <summary>The method that takes a Number for a setter of a BigInt (#4775), <c>this.k = BigInt(v)</c>: no integer is the RangeError of <c>BigInt</c>, before the setter runs.</summary>
+  private static IrFunction NumberSetter(ClassModel owner, Candidate setter, IrMethod method, TypeInference inference) {
+    var receiver = new IrLocal("this", IrType.Object(owner.Ir));
+    var number = new IrLocal(inference.ModelOf(setter).Parameters[0].Parameter!.Name, IrType.F64);
+    var integer = new IrCall(Semantics.JsHelpers.Integer, IrType.F64, [new IrLocalRef(number)]);
+    return new IrFunction(method.Function, false, IrType.Void, [receiver, number], [],
+      new IrBlock([new IrExprStmt(new IrMethodCall(IrType.Void, owner.Methods[setter], new IrLocalRef(receiver), [new IrConvert(IrType.BigInt, integer, IrConversion.Trap)]))]));
+  }
+
   /// <summary>
   /// Gives every class its members once they are lowered: the constructor - one that does nothing for
   /// a class without one - the methods, the properties of its accessors and its static fields.
   /// </summary>
-  /// <returns>The functions of the module that only a class has: the constructors made here.</returns>
-  public static List<IrFunction> Define(IReadOnlyList<ClassModel> classes, TypeInference inference) {
+  /// <returns>The functions of the module that only a class has: the constructors and the methods made here.</returns>
+  public static List<IrFunction> Define(IReadOnlyList<ClassModel> classes, TypeInference inference, ISet<string> helpers) {
     var made = new List<IrFunction>();
     foreach (var owner in classes) {
       if (owner.Forwards) {
@@ -154,6 +169,11 @@ internal static class Classes {
         made.Add(new IrFunction(owner.Creator!.Function, false, IrType.Void, [receiver, .. parameters], [], new IrBlock(inherited)));
       }
 
+      foreach (var (setter, method) in owner.NumberSetters) {
+        made.Add(NumberSetter(owner, setter, method, inference));
+        helpers.Add(Semantics.JsHelpers.Integer);
+      }
+
       var properties = new List<IrProperty>();
       // A getter that hides one of another type is a property of its own; its setter, if any, stays in the inherited one (#4158).
       foreach (var accessors in owner.Members.Where(member => member.Member is MemberKind.Getter or MemberKind.Setter && !member.IsStatic).GroupBy(member => owner.Methods[member].Name)) {
@@ -176,7 +196,7 @@ internal static class Classes {
         properties.Add(new IrProperty(ClassModel.IrName(field.Key), field.Ir.Type) { Getter = field.Getter, Setter = field.Setter });
       }
 
-      owner.Ir.DefineMembers([owner.Creator!, .. owner.Forwarding.Values], [.. owner.Members.Select(member => owner.Methods[member]), .. virtuals.SelectMany(field => (IrMethod[])[field.Getter!, field.Setter!])], properties,
+      owner.Ir.DefineMembers([owner.Creator!, .. owner.Forwarding.Values], [.. owner.Members.Select(member => owner.Methods[member]), .. owner.NumberSetters.Values, .. virtuals.SelectMany(field => (IrMethod[])[field.Getter!, field.Setter!])], properties,
         [.. owner.Statics.Values.Select(field => field.Global!)]);
       // An error that names itself has the text node gives it, name: message, as its own (#3703): the text an uncaught error
       // shows where a target makes it the object's text, as C#'s ToString.
