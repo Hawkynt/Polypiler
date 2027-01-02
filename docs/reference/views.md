@@ -186,7 +186,8 @@ through the parameter is seen by the array, as it is in node, and no copy is mad
 states as `uint8[]` and its kin is a view where a view of the stated elements reaches it. Two views that
 reach one place join what they view, whichever comes first. An array or a view that may be `null`
 where a view is expected makes the place an optional memory, which traps on a read where it holds none, as
-node throws there (#2848, [ADR 0305](../adr/0305-optional-memory.md)). An array that may be `undefined`
+node throws there (#2848, [ADR 0305](../adr/0305-optional-memory.md)); `Array.from`, a spread, `slice`, `subarray`
+and `fill` of it work on the memory it holds and trap the same way (#3842). An array that may be `undefined`
 there is refused with `PLY1102`, and so is a view that genuinely shares a buffer with another, as two
 views over one `ArrayBuffer` do. A view passed where the function only reads an array of its elements is
 the `ViewToArray` copy of them at the call (#2839), unless the copy could be told from the view (#2675): something
@@ -205,6 +206,12 @@ call (#3787), as a closure that runs later would miss what the caller writes int
 the call runs may write the array (#4845): the call is refused with `PLY1102`. A parameter or a local of the closure's own of that name captures nothing.
 A view that escapes into a variable of the module or a closure is not imported yet. `for…of` over
 a plain `Array` is refused.
+
+Views in an array literal passed where JSDoc states an array of typed arrays (`uint8[][]`) are `ViewToArray` copies as
+well where the function only reads the rows, in place or handed on (#3131); among rows that are lists, a typed array is
+the list of its elements. Each view is copied under the rule for a view passed alone (#2675): where something the call
+runs may write the array it is of, the call is refused with `PLY1102`, and so is one of a function that reads the rows in
+a function of its own. Rows have no copy of the function for views.
 
 ## C# backend
 

@@ -130,6 +130,39 @@ public sealed class GoHostTests {
     ]);
   }
 
+  /// <summary>
+  /// Standard streams of a byte per character (#3977): the characters C3 and 89 are the two bytes the harness reads as one
+  /// character of UTF-8, nil writes nothing, and a character above 255 panics.
+  /// </summary>
+  [TestCase("go1.18")]
+  [TestCase("go1.27")]
+  public void ByteStreams_WriteAByteForACharacter(string profile) {
+    var text = L("text", IrType.String);
+    var module = new IrModule("Hosted", [Function("say", IrType.Void, [text],
+      new IrIf(new IrIsNull(new IrLocalRef(text)), new IrBlock([new IrExprStmt(IrHost.Of(IrHostOp.WriteError, new IrStrConst("\u00C3\u0089")))]), null),
+      new IrExprStmt(IrHost.Of(IrHostOp.WriteOutput, new IrLocalRef(text))), new IrReturn(null))]) { StandardStreams = IrTextEncoding.Latin1 };
+    var translation = GoFixtures.Translate(module, GoProfile.Parse(profile));
+    Assert.That(translation.Problems, Is.Empty);
+    var runs = GoDriver.Programs(translation.Files!, """
+      package main
+
+      import (
+      	"fmt"
+
+      	gen "polytest/gen"
+      )
+
+      func main() {
+      	defer func() { fmt.Print(recover()) }()
+      	bytes, wide := "\u00C3\u0089", "A\u0100"
+      	gen.Say(&bytes)
+      	gen.Say(nil)
+      	gen.Say(&wide)
+      }
+      """, new Dictionary<string, string>(), ["run"]);
+    Assert.That(runs[0], Is.EqualTo((0, "\u00C9codec can't encode a character above 255", "\u00C9")));
+  }
+
   [TestCase("go1.18")]
   [TestCase("go1.27")]
   public void Program_DoesWhatTheHostSays(string profile) {

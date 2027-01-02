@@ -324,6 +324,20 @@ public sealed class JavaScriptModuleGraphTests {
     Assert.That(IrInterpreter.Call(module, "f", [41]), Is.EqualTo(42));
   }
 
+  /// <summary>
+  /// The calls of the host the linked script leaves out are named at the line of the entry file, and as in a file it requires
+  /// where a required file makes them (#3710).
+  /// </summary>
+  [Test]
+  public void HostCallsOfALinkedScript_AreNamedWhereTheyStand() {
+    var result = Import("main.js",
+      ("main.js", "const L = require('./lib');\n/** @returns {int32} */\nfunction f() { return L.square(2); }\nRegister(f);\nmodule.exports = { f };"),
+      ("lib.js", "/** @param {int32} x @returns {int32} */\nfunction square(x) { return Math.imul(x, x); }\nAnnounce(square);\nmodule.exports = { square };"));
+    Assert.That(result.Diagnostics, Is.Empty, string.Join("; ", result.Diagnostics));
+    Assert.That(result.Caveats.Single(caveat => caveat.Id == JavaScriptFrontend.HostCall).Description,
+      Does.EndWith(": Announce(square) at a file it requires, Register(f) at line 4"));
+  }
+
   /// <summary>Error path: an export of a file required into the global object destructured under another name stays refused.</summary>
   [Test]
   public void ExportOfTheGlobalObjectUnderAnotherName_IsRefused()
@@ -522,7 +536,7 @@ public sealed class JavaScriptModuleGraphTests {
   [Test]
   public void ClassOfARequiredFile_IsReachedWhole_AndWhatAFileDoesBesidesDeclaringStays() {
     var module = Imported("main.js",
-      ("main.js", "const B = require('./box');\nconst o = { a: { b: 1 } };\no.a.b = 2;\no.c = 1;\nif (Math.random()) { }\nif (!o) { }\nif (typeof o === 'undefined') { }\n/** @returns {int32} */\nfunction f() { return new B.Box().square(); }\nmodule.exports = { f };"),
+      ("main.js", "const B = require('./box');\nconst o = { a: { b: 1 } };\nif (Math.random()) { }\nif (!o) { }\nif (typeof o === 'undefined') { }\n/** @returns {int32} */\nfunction f() { return new B.Box().square(); }\nmodule.exports = { f };"),
       ("box.js", Factory("", "", """
           class Box {
             side = 3;
@@ -536,7 +550,11 @@ public sealed class JavaScriptModuleGraphTests {
           return { Box };
         """)));
     Assert.That(module.Types.OfType<IrClassType>().Select(type => type.Name), Is.EqualTo(new[] { "Box" }));
-    Assert.That(IrInterpreter.Call(module, "f", []), Is.EqualTo(9));
+    // The file's probe of Math.random runs as it loads, so the module needs a host (#3710).
+    Assert.That(IrInterpreter.InstantiateHosted(module, new FixedHost([], new Dictionary<string, string>())).Call("f", []), Is.EqualTo(9));
+    // A store the file makes when it loads stays, and runs: one the subset lacks is refused where it stands (#3710).
+    var stored = Import("main.js", ("main.js", "const o = { a: { b: 1 } };\no.a.b = 2;\n/** @returns {int32} */\nfunction f() { return 1; }\nmodule.exports = { f };"));
+    Assert.That(stored.Diagnostics.Select(diagnostic => (diagnostic.Line, diagnostic.Message)), Has.Some.EqualTo((2, "'an object literal written after it is built (o.a.b)' is not supported yet")));
   }
 
   /// <summary>

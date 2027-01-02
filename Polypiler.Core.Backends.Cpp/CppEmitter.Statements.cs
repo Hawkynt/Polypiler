@@ -55,7 +55,7 @@ public static partial class CppEmitter {
           var name = this.LocalName(declare.Local);
           var unread = this._unread.Contains(declare.Local) ? "[[maybe_unused]] " : "";
           if (this._tables.Holds(this.FunctionName, declare.Local)) {
-            text.Append(pad).Append("static ").Append(this.EmitTable(name, declare.Initializer!));
+            text.Append(pad).Append("static ").Append(this.EmitTable(name, declare.Local.Type, this.TableRows(declare.Initializer!), CppTables.ListLengths(declare.Initializer)!));
             break;
           }
 

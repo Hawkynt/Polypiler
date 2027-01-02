@@ -170,6 +170,16 @@ with every operation and conversion of the IR,
 also as a field (`RefCell<PlyBigInt>`),
 an element of an array or a list (`Vec<PlyBigInt>`) and a global made on first use (`LazyLock<Mutex<PlyBigInt>>`),
 also where only a conversion passes through it (`BigInt.asUintN(64, BigInt(x))`);
+the [dynamic type](../reference/variants.md) as `PlyVariant`,
+an enum of the kinds the module uses (numbers,
+truth values,
+strings,
+`PlyBigInt`,
+`Null`,
+`Undefined`),
+in variables,
+parameters,
+results and arrays;
 the arithmetic with its contract in every build mode (`wrapping_add`,
 `checked_add(…).expect("IntegerOverflow")`,
 `saturating_add`,
@@ -334,6 +344,7 @@ and a test of the class of the exception in its clause (`is_arithmetic_exception
 a table a function makes at load in a `LazyLock`;
 a property of a trait as its getter `name` and its setter `set_name`;
 ECMA-262's `parseInt` as the helper `ply_parse_int_ecma`,
+its `Number(text)` as `ply_parse_number_ecma`,
 its `toFixed` as `ply_fixed_ecma` (a tie away from zero,
 the shortest text from 1e21 on);
 a parameter given a new array where nothing that may hold the caller's array is written as a borrowed slice the function copies;

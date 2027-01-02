@@ -55,6 +55,12 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   /// <summary>The copy of a function each call that the import gave one calls instead of the function, by the callee of the call.</summary>
   public IReadOnlyDictionary<CallSite, Candidate> Redirects { get; init; } = new Dictionary<CallSite, Candidate>();
 
+  /// <summary>
+  /// The int32 copy of each function that has one, by the function (#3410): a call of the function passes the copy what it passes the
+  /// function, but at a parameter JSDoc states int32, which the copy takes as stated (#3881).
+  /// </summary>
+  public IReadOnlyDictionary<Candidate, Candidate> GuardedCopies { get; init; } = new Dictionary<Candidate, Candidate>();
+
   /// <summary>Whether a JSDoc integer type of a parameter is a contract rather than a hint (#2450).</summary>
   public bool Contracts { get; init; }
 
@@ -287,6 +293,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
     }
 
     var called = this.Flowing(models).SelectMany(model => model.Flows).Where(flow => flow.Kind == FlowKind.Argument).Select(flow => flow.Callee).ToHashSet();
+    called.UnionWith(this.GuardedCopies.Where(entry => called.Contains(entry.Key)).Select(entry => entry.Value));
     // A function no call of the file can pass anything: not called, no method, no function value, no nested function.
     var values = this.Flowing(models).SelectMany(model => model.FunctionValues.Values).ToHashSet();
     // The keys of the methods a call of the file passes an argument at a place, whatever class the types later say the object is.
@@ -644,9 +651,15 @@ internal sealed partial class TypeInference(string path, string source, List<Can
             && this.Alias(model, flow.Node, called.Type))
           | (called is { Declared: not null } absent && flow.Missing && this.LeftOut(this.ModelOf(flow.Callee!), absent))
           | (called is { Declared: null } && !flow.Missing && this.Overrun(model, flow.Node, this.ModelOf(flow.Callee!), called))
-          | (called is { Type: { IsView: true, IsMemory: true } } && !flow.Missing && this.Kept(model, flow.Node));
+          | (called is { Type: { IsView: true, IsMemory: true } } && !flow.Missing && this.Kept(model, flow.Node))
+          | (this.GuardedCopies.TryGetValue(reached, out var guardedCopy) && this.ModelOf(guardedCopy).Parameters.ElementAtOrDefault(flow.Index) is { } taken
+            && !IsStatedInt32(taken) && this.Apply(model, flow with { Callee = guardedCopy }));
     }
   }
+
+  /// <summary>Whether JSDoc states a parameter int32, which the int32 copy of its function takes as stated (#3410, #3881).</summary>
+  internal static bool IsStatedInt32(Variable parameter)
+    => parameter.Declared is { Kind: JsKind.Number, IsInteger: true, Enum: null } declared && declared.Ir == IrType.I32;
 
   /// <summary>Whether a function stores a parameter, or a part of it, into a field of an object.</summary>
   private static bool KeptInField(FunctionModel model, Variable parameter)
@@ -1149,12 +1162,17 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       if (node is Identifier { Name: var name } && name == parameter.Name && scope.Bindings.GetValueOrDefault(node) is var bound && (bound is not Variable || bound == parameter))
         return parent switch {
           MemberExpression { Computed: false } named when named.Property == node => true,
+          // A function declared inside may run after the call and read what the arrays hold then (#3131).
+          _ when scope != model => false,
           MemberExpression { Computed: false, Property: Identifier { Name: "length" } } counted when counted.Object == node => true,
           // The new Array of a slice holds the rows themselves, and a write through it reaches them (#3542).
           MemberExpression { Computed: false, Property: Identifier { Name: "slice" } } sliced when sliced.Object == node => false,
           MemberExpression { Computed: true } element when element.Object == node => above is VariableDeclarator { Id: Identifier held } declared && declared.Init == parent
             && scope.Bindings.GetValueOrDefault(held) is Variable local && this.OnlyRead(scope, local)
-            || above is CallExpression handing && this.HandedTo(scope, handing, element) is { } next && this.OnlyReads(next),
+            || above is CallExpression handing && this.HandedTo(scope, handing, element) is { } next && this.OnlyReads(next)
+            // A row read in place, an element or its length, where the function writes no row (#3131).
+            || above is MemberExpression { Computed: true } or MemberExpression { Computed: false, Property: Identifier { Name: "length" } } && ((MemberExpression)above).Object == parent
+              && !WritesRows(model.Candidate.Function, parameter.Name),
           // Handed on whole, the function it is handed to has to read only the arrays as well; whatever else it does with the
           // parameter, OnlyReads tells it is a read.
           CallExpression handing => this.HandedTo(scope, handing, node) is { } next && this.OnlyReadsElements(next),
@@ -1165,6 +1183,19 @@ internal sealed partial class TypeInference(string path, string source, List<Can
     }
 
     return Reads(model.Candidate.Function.Body, null, null, model);
+  }
+
+  /// <summary>Whether a function writes an element or the length of a row of a name: <c>p[i][j] = …</c>, <c>p[i].length = …</c>, a step or a delete of one.</summary>
+  private static bool WritesRows(IFunction function, string name) {
+    static bool Row(Node target, string name) => target is MemberExpression { Object: MemberExpression { Computed: true, Object: Identifier { Name: var read } } } && read == name;
+    bool Writes(Node node) => node switch {
+      AssignmentExpression assigned when Row(assigned.Left, name) => true,
+      UpdateExpression stepped when Row(stepped.Argument, name) => true,
+      UnaryExpression { Operator: Acornima.Operator.Delete, Argument: var deleted } when Row(deleted, name) => true,
+      _ => node.ChildNodes.Any(Writes)
+    };
+
+    return Writes((Node)function.Body);
   }
 
   /// <summary>
