@@ -451,6 +451,25 @@ an array that a call in the operation may replace in its field is held first.
 `ToArray` also takes a view of an element of an array or a list such a name holds,
 `rows[i]`,
 which is held first (#3781).
+A span of numbers in a variable,
+a parameter or a local,
+is the array it views,
+the index of its first element and its length (#4574):
+`data() AS BYTE, BYVAL dataStart AS LONG, BYVAL dataLength AS LONG`.
+A span that is all of an array at every call in the module is the array alone,
+with PowerBASIC's own test of a subscript;
+a public function called with a part of an array as well becomes two,
+`SumPart&` with the three values and `Sum&` with the array.
+`SpanIndex&` tests an index against the length before the array is touched (error 9) and `SpanSlice&` a cut (error 5);
+an index a comparison on the way has bounded,
+as the one of a `for` loop up to `Length` or of `foreach`,
+is not tested again.
+`stackalloc` is a new array.
+A reinterpreted span,
+a span as a result,
+one that a lambda captures,
+`SequenceEqual`,
+`TryCopyTo` and the reads and writes of `BinaryPrimitives` are refused by name.
 A regular expression that tests one character class - `^[...]*$`,
 `^[...]+$`,
 `^[...]{n,}$` or a class anywhere,

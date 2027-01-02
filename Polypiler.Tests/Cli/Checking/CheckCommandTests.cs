@@ -83,8 +83,8 @@ public sealed class CheckCommandTests {
         public static int Plain(int x) => x;
         public static int Loop(int x) {{Loop}}
         public static int Calls(int x) => Plain(x) + Loop(x);
-        public static int First(Span<int> x) => x[0];
-        public static int Both(Span<int> x) => x[0];
+        public static int First(Memory<int> x) => 1;
+        public static int Both(Memory<int> x) => 1;
         public static decimal Money(decimal x) => x;
         public static int Last(int x) => Plain(x) * 2;
       }
@@ -99,7 +99,7 @@ public sealed class CheckCommandTests {
 
     Assert.That(Reasons(report), Is.EqualTo(new[] {
       "frontend PLY1002 2 'a goto backwards or into another section' is not supported yet",
-      "backend PLY1250 2 type 'span<i32>' has no PowerBASIC representation in profile 'powerbasic/pb35'",
+      "backend PLY1250 2 type 'memory<i32>' has no PowerBASIC representation in profile 'powerbasic/pb35'",
       "frontend PLY1002 1 'decimal' is not supported yet"
     }));
     Assert.That(report["summary"]!.ToJsonString(), Is.EqualTo("""{"functions":7,"translate":2,"refused":5,"notChecked":0}"""));
@@ -108,7 +108,7 @@ public sealed class CheckCommandTests {
   /// <summary>The diagnostics of both stages reach standard error, each once, and those of the whole translation first.</summary>
   [Test]
   public void TheDiagnostics_AreThoseOfTranslate_ThenWhatOnlyAFunctionAloneShows() {
-    this.Write("A.cs", $"public static class A {{ public static int F(System.Span<int> x) => x[0]; public static int G(int x) {Loop} public static int H(int x) => G(x); }}");
+    this.Write("A.cs", $"public static class A {{ public static int F(System.Memory<int> x) => 1; public static int G(int x) {Loop} public static int H(int x) => G(x); }}");
     var translated = this.Run("translate", "A.cs", "--from", "csharp", "--to", "powerbasic", "--output", "out");
     var (exitCode, output, error) = this.Run("check", "A.cs", "--from", "csharp", "--to", "powerbasic");
     var lines = error.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
@@ -160,10 +160,10 @@ public sealed class CheckCommandTests {
   /// <summary>More refused and sound functions than a set holds, so that sets are halved and split.</summary>
   [Test]
   public void ManyFunctions_AreEachFound() {
-    var functions = Enumerable.Range(0, 60).Select(index => index % 20 == 7 ? $"public static int F{index}(System.Span<int> x) => x[0];" : $"public static int F{index}(int x) => x + {index};");
+    var functions = Enumerable.Range(0, 60).Select(index => index % 20 == 7 ? $"public static int F{index}(System.Memory<int> x) => 1;" : $"public static int F{index}(int x) => x + {index};");
     this.Write("A.cs", $"public static class A {{ {string.Join('\n', functions)} public static int L(int x) {Loop} }}");
     var (_, report) = this.Check("A.cs", "--from", "csharp", "--to", "powerbasic");
-    Assert.That(States(report).Where(function => function.Value != "translates").Select(function => function.Key), Is.EqualTo(new[] { "A.F7(System.Span<int>)", "A.F27(System.Span<int>)", "A.F47(System.Span<int>)", "A.L(int)" }));
+    Assert.That(States(report).Where(function => function.Value != "translates").Select(function => function.Key), Is.EqualTo(new[] { "A.F7(System.Memory<int>)", "A.F27(System.Memory<int>)", "A.F47(System.Memory<int>)", "A.L(int)" }));
   }
 
   /// <summary>Of a project and of entries, only what they need is counted.</summary>
