@@ -164,8 +164,7 @@ public static partial class RustEmitter {
     /// same name would mean.
     /// </summary>
     private static HashSet<string> Named(IReadOnlyList<RsItem> items) {
-      var text = _quoted.Replace(string.Concat(items.Select(RustPrinter.Print)), " ");
-      var names = _name.Matches(text).Select(match => match.Value).ToHashSet(StringComparer.Ordinal);
+      var names = NamesIn(string.Concat(items.Select(RustPrinter.Print)));
       foreach (var node in items.SelectMany(RustSyntaxRewriter.DescendantsAndSelf))
         names.ExceptWith(node switch {
           RsLet binding => [binding.Name],
@@ -177,6 +176,9 @@ public static partial class RustEmitter {
 
       return names;
     }
+
+    /// <summary>The names a printed text uses at the start of a path, its texts and comments left out.</summary>
+    internal static HashSet<string> NamesIn(string text) => _name.Matches(_quoted.Replace(text, " ")).Select(match => match.Value).ToHashSet(StringComparer.Ordinal);
 
   }
 

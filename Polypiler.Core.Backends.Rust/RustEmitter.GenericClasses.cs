@@ -51,7 +51,7 @@ public static partial class RustEmitter {
     private void ConfirmGenericClasses() {
       var functions = this._module.Functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
       foreach (var (declared, generic) in this._genericClasses) {
-        var name = RustNames.UpperCamel(generic.Name, this.Edition);
+        var name = this.TypeNames([generic.Name], [])[0];
         var kept = this.PlainFields(declared).Select(field => field.Type).ToList();
         var instances = generic.Instances.Where(pair => this.Agrees(declared, pair.Key, functions)).ToList();
         if (!this.IsPlain(IrType.Object(declared)) || instances.Count == 0 || generic.Parameters.Any(parameter => !kept.Any(type => type == parameter.StandIn || type.Element == parameter.StandIn))

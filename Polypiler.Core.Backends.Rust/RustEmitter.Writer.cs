@@ -115,8 +115,6 @@ public static partial class RustEmitter {
       items.AddRange(this.Globals(module));
       items.AddRange(this.ModuleStateItems(module));
       items.AddRange(this.ErrorItems());
-      if (this.Results && this._types.Values.Contains(TrapErrorType))
-        this.LimitResult($"a type of the module named '{TrapErrorType}'");
       var written = module.Functions.Where(function => !this._generalized.ContainsKey(function.Name) && !this._unwritten.Contains(function.Name)).Select(function => (Source: function, Written: this.Function(function) with { IsHelper = copied.Contains(function.Name) })).ToList();
       var members = written.Where(pair => this._members.ContainsKey(pair.Source.Name))
         .ToDictionary(pair => pair.Source.Name, pair => this.AsMember(pair.Written, pair.Source, this._members[pair.Source.Name]), StringComparer.Ordinal);
@@ -190,6 +188,7 @@ public static partial class RustEmitter {
         : [.. new[] { new RsModuleDeclaration("error", ""), new RsModuleDeclaration(moduleName, "pub") }.OrderBy(declaration => declaration.Name, StringComparer.Ordinal), new RsUse("error::" + TrapErrorType) { Visibility = "pub" }];
       var root = new RsFile(header, [this._unsafe.Count > 0 ? "deny(unsafe_code)" : "forbid(unsafe_code)"], declarations);
       var file = new RsFile([], [], items);
+      this.FindNeedlesslyAvoided(items);
       var crate = new RustCrate(package, Manifest(package, this._options.PackageVersion, this._profile, this._capabilities), root, moduleName, file) { Errors = errors };
       this.Place(crate);
       return crate;

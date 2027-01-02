@@ -85,7 +85,16 @@ through a trait of the prelude or a derive - `clone`, `clone_from`, `clone_into`
 `borrow_mut`, `into`, `try_into`, `type_id`, `eq`, `ne` - keeps its name and is called by its path, `Shake256::clone(&base)`:
 `base.clone()` would find `Rc::clone` before the object's own method and share the object where the source copies it
 (the SHAKE256 sponge of asymmetric/hawk.js, #3223). So is `drop`, where `h.drop()` would find `Rc`'s destructor and
-rustc refuses it (E0040, #4175); a plain struct has none and keeps `h.drop()`, a free function `drop` its name. The MSRV decides the rows of `RustCapabilities`:
+rustc refuses it (E0040, #4175); a plain struct has none and keeps `h.drop()`, a free function `drop` its name.
+
+A type of the source named as a type, a trait or a variant that the crate writes without a path - of the prelude, an import
+or one of the backend's own, `Error` and `PlyError` among them - gives way to it: `Cell` is `Cell2` in a crate that writes
+`Cell<i32>`, and keeps its name in any other (#4974). So do a struct, an enum, a trait, a generic class and the struct of an
+iterator function. The first build avoids every such name (`RustNames.LibraryTypes`); the names it turns out not to write are
+given back in the next. A `derive` names a macro and takes nothing from a type. Two types of the source of one name are `Item`
+and `Item2`, as rustc's `non_camel_case_types` finds `Item_2` no camel case.
+
+The MSRV decides the rows of `RustCapabilities`:
 
 | Row | Since | Without it |
 | --- | --- | --- |
@@ -674,7 +683,7 @@ its caller. Under `panic` the helpers are the panicking ones above.
 
 What would still panic is refused with `PLY1552`, naming it: a call of a helper that panics and has no
 form for `result`, a trap inside a closure (a helper's included: `Rc<dyn Fn>` cannot hand an error on),
-a step of an element of module state behind a lock, and a type of the module named `Error`. The exception regions of `PLY1560`
+and a step of an element of module state behind a lock. The exception regions of `PLY1560`
 other than catching a trap - a filter that may trap or that a `finally` in a function called would
 run after - stay refused under both policies.
 
