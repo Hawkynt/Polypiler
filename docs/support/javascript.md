@@ -39,6 +39,7 @@ a union of them,
 that a `typeof` test of a method separates makes a method per alternative,
 C# overloads and in JavaScript,
 Python and Perl one method that tests the value (#2744)) states the contract of a parameter,
+a setter stated as a `BigInt` that turns a Number into one gets a method of a Number beside the property, and in JavaScript tests for it itself (#4775),
 and a literal default (`f(a = 1)`) is what a call that leaves it out passes,
 any other default (`f(a, n = a.length)`) what the function starts the parameter with where the argument is `undefined`,
 in parameter order (#2422),
@@ -184,7 +185,13 @@ a UMD factory,
 a wrapper that assigns `module.exports` or a CommonJS file is imported with the files it requires (`require` relative to it),
 of which only what it reaches;
 what only probes the environment is folded away,
-and what a module with state does at its top level runs once when it is loaded ([module state](../reference/module-state.md)).
+and what a module does at its top level,
+with state or without,
+runs once when it is loaded,
+but for a call of a name it declares nowhere,
+`Register(f)`,
+which is the host's and which the import names as `js-host-call` (#3710)
+([module state](../reference/module-state.md)).
 A store to the `name` or the `length` of a class or a function that nothing reads throws node's `TypeError` where strict code runs it,
 at the top level when the module is loaded,
 and does nothing in a sloppy script (#2822).
@@ -259,7 +266,7 @@ where `[]` for an array the JSDoc of a nested declaration states holds its eleme
 numeric and table constants of the enclosing scope;
 `let`,
 `var` and written `const` arrays at the top level of a module as [module state](../reference/module-state.md) that its functions share,
-typed like locals from every value that reaches them (a statement at the top level of a module with state and an initializer that reads a later variable or calls a function with state are refused);
+typed like locals from every value that reaches them (a statement at the top level of a module and an initializer that reads a later variable or calls a function with state are refused);
 an exported variable,
 read or not,
 and a value a CommonJS or UMD module hands out through `module.exports`,
@@ -308,6 +315,11 @@ and one that may be null is an optional memory,
 which the Rust backend refuses (#2848);
 a view a variable holds that a field keeps is that memory where the view is made,
 also through the constructor of a class the module exports (#2851);
+views in an array literal passed where JSDoc states an array of typed arrays the function only reads,
+in place or by handing the rows on,
+are copies,
+and so is a typed array among rows that are lists,
+the list of its elements (#3131);
 a `const` table of rows that mix strings with other values,
 read at constant positions,
 is rows of a class (#2847),
@@ -757,6 +769,9 @@ and a write to it once frozen throws node's `TypeError` where the freeze is know
 while one that only an Array outside code passes in could make throw is made as written with the warning PLY1109 on a target that does not type the frozen boundary read-only (#3753);
 `Array.from(a)` of an array,
 a list or a typed array the copy `[...a]` makes (#2343),
+which of a typed array that may be `null` is a copy of what it holds and traps where it holds none (#3842),
+as do its `slice`,
+`subarray` and `fill`,
 and `Array.from({ length: n }, (_, i) => …)` the array of what the callback returns at every index (#2392);
 an Array and a typed array of one element type share a place (#2344),
 and `slice` of it is such a place too;
@@ -799,7 +814,8 @@ a chain `a = b = null` gives each place the null of its type,
 and the value of a store of `null` is `null` where a place or a test takes it (#3711);
 a field declared without a value reads `undefined`,
 and a class of its own without a constructor gets the empty one (#2375),
-as does a field that code the constructor runs reads before the constructor assigns it (#3432);
+as does a field that code the constructor runs reads before the constructor assigns it (#3432),
+or that the constructor may end without (#3449);
 a table of strings written as `+` of literals is a constant,
 and a top-level `const` may read an element or the count of a list computed before it (#2377);
 a top-level `var` or `let` made with `new` that no function names is made by the module's initializer (#2506);
@@ -839,7 +855,7 @@ an Array another place may hold that reaches a list,
 or an array of wider numbers,
 is copied there,
 which the import names as `js-array-copy` (#2571, #2569);
-a function invoked on the spot at the top level of a module with state runs in the module's initializer,
+a function invoked on the spot at the top level of a module runs in the module's initializer,
 in source order (#2572);
 a `require` of a computed specifier links the files the module's strings may name (#2573);
 a new array of 64-bit `BigInt`s where JSDoc states `BigInt[]` is widened (#2575);
@@ -916,6 +932,12 @@ is a constant of the same value (#2663).
 A `const` that names a `const` array of the module declared before it,
 `const GF256_BYTE_MUL = GF256_MUL`,
 is that array: a write through either name is seen through the other (#3810).
+An array variable of the module that a statement gives another Array,
+`N = [7]`,
+is replaced,
+and a reader that took the old Array keeps it,
+on the C#, JavaScript, Python, Perl and, by an Array nothing else holds, Rust targets;
+any other target refuses it with `PLY0174` (#3938).
 `concat` joins an argument JSDoc states as `T[]` that no call decides as an Array (#2665).
 A computed `const` that only the initializers of variables of the module read,
 `const GF = build(); const EXP = GF[0]`,

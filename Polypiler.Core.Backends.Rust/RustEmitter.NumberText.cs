@@ -16,7 +16,8 @@ public static partial class RustEmitter {
     /// the exact value with a tie to the even digit as .NET's <c>F</c> does, and ECMA-262's <c>toFixed</c>
     /// by <c>ply_fixed_ecma</c>, which rounds the exact digits <c>{:.1074}</c> gives with a tie away from zero; the digits of a radix by
     /// <c>{:x}</c>, <c>{:o}</c> and <c>{:b}</c>, which write a negative number's bits; a parse by the
-    /// helpers of .NET's syntax, ECMA-262's <c>parseInt</c> by <c>ply_parse_int_ecma</c>. Every other one is refused by name.
+    /// helpers of .NET's syntax, ECMA-262's <c>parseInt</c> by <c>ply_parse_int_ecma</c> and its
+    /// <c>StringToNumber</c> (§7.1.4.1.1) by <c>ply_parse_number_ecma</c>. Every other one is refused by name.
     /// </summary>
     private RsExpression NumberText(IrIntrinsic operation) {
       var arguments = operation.Arguments;
@@ -60,6 +61,8 @@ public static partial class RustEmitter {
         }
         case IrIntrinsicOp.ParseIntEcma:
           return Call("ply_parse_int_ecma", this.StringArgument(value!), arguments.Count > 1 ? this.Expression(arguments[1]) : new RsLiteral("0"));
+        case IrIntrinsicOp.ParseNumberEcma:
+          return Call("ply_parse_number_ecma", this.StringArgument(value!));
         case IrIntrinsicOp.ParseDotNet:
           return Call(operation.Type == IrType.F32 ? "ply_parse_f32" : "ply_parse_f64", this.StringArgument(value!));
       }

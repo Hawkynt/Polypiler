@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 using Polypiler.Core.Analysis;
+using Polypiler.Core.Analysis.Range;
 using Polypiler.Core.IR;
 
 namespace Polypiler.Core.Backends.Perl;
@@ -194,6 +195,8 @@ public static partial class PerlEmitter {
           text.Append(pad).Append("last if ").Append(this.EmitCondition(@if.Condition)).Append(";\n");
           return;
         }
+        if (single is IrStore store && this.TryEmitGuardedStore(@if.Condition, store, text, pad))
+          return;
         if (single is IrReturn ret && this._seqReturnFrame is null && this._asyncResultVar is null && !this._isIterator) {
           var retText = ret.Value is { } val ? "return " + this.CopyIfStruct(val.Type, this.EmitExpr(val)) : "return";
           text.Append(pad).Append(retText).Append(" if ").Append(this.EmitCondition(@if.Condition)).Append(";\n");
@@ -215,6 +218,64 @@ public static partial class PerlEmitter {
       }
       text.Append(pad).Append("}\n");
     }
+
+    /// <summary>
+    /// A store into a plain array under its own guard, <c>length(a) &gt; i</c> or <c>i &lt; length(a)</c> - first of an
+    /// <c>&amp;&amp;</c> as well - as a plain element store (#3650): an unsigned guard admits no negative index, a signed one
+    /// where the range analysis proves <c>i &gt;= 0</c>, so the store's own check never fires. The array and the index are
+    /// read plainly and the value reads no more than locals, elements and constants, so the store's order of evaluation
+    /// does not matter. Writes the statement and returns <see langword="true"/>, or writes nothing.
+    /// </summary>
+    private bool TryEmitGuardedStore(IrExpr condition, IrStore store, StringBuilder text, string pad) {
+      if (store is not { Array: IrLocalRef { Type.IsArray: true } array, Index: var index } || store.Array.Type.IsView || this.IsStringBytes(store.Array.Type)
+          || store.Value.Type.IsStruct || !IrTree.Nodes(store.Value).All(node => node is IrLocalRef or IrConst or IrConvert or IrBinary or IrUnary or IrArrayLoad or IrArrayLength)
+          || !this.Guards(condition is IrBinary { Op: IrBinaryOp.LogicalAnd } both ? both.Left : condition, array, index))
+        return false;
+
+      var arr = this.EmitExpr(store.Array);
+      var idx = this.EmitExpr(index);
+      if (!IsPlain(arr) || !IsPlain(idx))
+        return false;
+
+      text.Append(pad).Append(arr).Append("->[").Append(idx).Append("] = ").Append(this.EmitExpr(store.Value))
+        .Append(" if ").Append(this.EmitCondition(condition)).Append(";\n");
+      return true;
+    }
+
+    /// <summary>Whether a test holding proves an index inside an array: <c>length &gt; i</c>, unsigned, or signed of an <c>i</c> never negative.</summary>
+    private bool Guards(IrExpr test, IrLocalRef array, IrExpr index) {
+      var (length, at) = test switch {
+        IrBinary { Op: IrBinaryOp.Greater } greater => (greater.Left, greater.Right),
+        IrBinary { Op: IrBinaryOp.Less } less => (less.Right, less.Left),
+        _ => (null!, null!)
+      };
+      if (length is null)
+        return false;
+
+      // (uint)length > (uint)i: a negative i is 2^32 or more less, beyond every length.
+      if (length is IrConvert { Contract: IrConversion.Wrap, Type: { IsInteger: true, IsSigned: false } unsigned, Operand: IrArrayLength { Array: IrLocalRef counted } }
+          && at is IrConvert { Contract: IrConversion.Wrap, Operand: var converted } wrapped && wrapped.Type == unsigned && unsigned.Bits >= 32
+          && ReferenceEquals(counted.Local, array.Local) && Same(converted, index))
+        return true;
+
+      // (uint)length > j of an unsigned j the store takes as it is or wrapped, as JavaScript's t[i >>> 0] = v imports; or of a
+      // constant j the store takes as a constant of its own type, as t[2] = v imports.
+      if (length is IrConvert { Contract: IrConversion.Wrap, Type: { IsInteger: true, IsSigned: false } bounded, Operand: IrArrayLength { Array: IrLocalRef measured } }
+          && at.Type == bounded && bounded.Bits >= 32 && ReferenceEquals(measured.Local, array.Local)
+          && (Same(at, index) || index is IrConvert { Contract: IrConversion.Wrap, Operand: var raw } && Same(raw, at)
+            || at is IrConst { Value: var bound } && index is IrConst { Type.IsInteger: true, Value: var stored } && bound == stored))
+        return true;
+
+      return length is IrArrayLength { Array: IrLocalRef signed } && ReferenceEquals(signed.Local, array.Local) && Same(at, index)
+        && index.Type.IsInteger && this.RangeAt(index, ValueRange.Of(index.Type.Integral)).Min >= 0;
+    }
+
+    /// <summary>Whether two expressions read the same local through the same wraps.</summary>
+    private static bool Same(IrExpr first, IrExpr second) => (first, second) switch {
+      (IrLocalRef a, IrLocalRef b) => ReferenceEquals(a.Local, b.Local),
+      (IrConvert a, IrConvert b) => a.Type == b.Type && a.Contract == b.Contract && Same(a.Operand, b.Operand),
+      _ => false
+    };
 
     private void EmitWhile(IrWhile @while, StringBuilder text, int indent) {
       var pad = Indent(indent);

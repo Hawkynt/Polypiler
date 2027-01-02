@@ -163,8 +163,8 @@ internal sealed partial class Lowering {
     _ => false
   };
 
-  /// <summary>Whether an array expression is the same array wherever it is read: a variable, a constant table or an array of the module.</summary>
-  private static bool Fixed(IrExpr array) => array is IrLocalRef or IrConstRef or IrGlobalRef { Type.IsArray: true };
+  /// <summary>Whether an array expression is the same array wherever it is read: a variable, a constant table or an array of the module no statement replaces.</summary>
+  private bool Fixed(IrExpr array) => array is IrLocalRef or IrConstRef || this.IsOneArray(array);
 
   /// <summary>
   /// Whether the program proves an element access inside the array: an index into a constant table
@@ -196,6 +196,10 @@ internal sealed partial class Lowering {
     var bindings = this._model.Bindings;
     if (bindings.GetValueOrDefault(tested) is not Variable index || index.Declaration != declared || bindings.GetValueOrDefault(stepped) != index
         || bindings.GetValueOrDefault(array) is not { } arrayBinding)
+      return null;
+
+    // A function the body calls may replace an array variable of the module by a shorter one (#3938).
+    if (arrayBinding is Variable { IsGlobal: true } shared && types.IsReassigned(shared))
       return null;
 
     // An element store writes neither the array nor its index. A write in a nested function has no
