@@ -50,8 +50,8 @@ public static partial class JavaScriptEmitter {
         case IrLocalRef reference when reference.Local == this._receiver && this._detached:
           // The constructor that skips its base classes makes its object itself (#1388).
           return (Id(Self), true);
-        case IrLocalRef reference when reference.Local == this._receiver && this._functionDepth > 0 && !this.Arrows:
-          // A function expression has a this of its own; the method's is kept in a variable.
+        case IrLocalRef reference when reference.Local == this._receiver && this._functionDepth > 0:
+          // A function that is no arrow function has a this of its own; the method's is kept in a variable.
           this._self = true;
           return (Id(Self), true);
         case IrLocalRef reference when reference.Local == this._receiver:
