@@ -150,8 +150,12 @@ internal sealed partial class PbLowerer {
     var (left, right) = (this.Typed(binary.Left), this.Typed(binary.Right));
     if (left == PbKind.String || right == PbKind.String)
       return PbKind.String;
-    return operation switch {
-      "+" or "-" or "*" when IsExact(left) && IsExact(right) => this.Lowered(binary),
+    return operation is "+" or "-" or "*" && IsExact(left) && IsExact(right) ? this.Lowered(binary) : OperationKind(binary, left, right);
+  }
+
+  /// <summary>The kind of an operator on two numbers that is neither a comparison nor one of the exact <c>+ - *</c> (#4166), as the binder types it.</summary>
+  internal static PbKind OperationKind(PbBinary binary, PbKind left, PbKind right)
+    => binary.Operator.ToUpperInvariant() switch {
       "/" => DivideKind(binary, left, right),
       "^" => PbKind.Ext,
       "\\" or "MOD" => left == PbKind.Dword || right == PbKind.Dword ? PbKind.Dword : PromoteUnsigned(Widest(IntegralOf(left), IntegralOf(right))),
@@ -159,7 +163,6 @@ internal sealed partial class PbLowerer {
       "<<" or ">>" or ">>>" or "<<>" or "<>>" => IntegralOf(left),
       _ => PromoteUnsigned(Widest(left, right))
     };
-  }
 
   /// <summary>
   /// The type a shift or a rotate works in, that of its left operand: the binder's where the lowering computes
@@ -205,7 +208,7 @@ internal sealed partial class PbLowerer {
     => operand is PbInteger { Value: >= short.MinValue and <= short.MaxValue } ? 2 : Size(kind);
 
   /// <summary>Whether pb36 computes a value of the kind exactly in <c>+ - *</c> and negation: an integer of at most four bytes.</summary>
-  private static bool IsExact(PbKind kind) => kind is PbKind.Byte or PbKind.Word or PbKind.Integer or PbKind.Long or PbKind.Dword;
+  internal static bool IsExact(PbKind kind) => kind is PbKind.Byte or PbKind.Word or PbKind.Integer or PbKind.Long or PbKind.Dword;
 
   private static bool IsReal(PbKind kind) => kind is PbKind.Single or PbKind.Double or PbKind.Ext;
 
@@ -219,13 +222,13 @@ internal sealed partial class PbLowerer {
     _ => 8
   };
 
-  private static (Int128 Low, Int128 High) FullRange(PbKind kind) {
+  internal static (Int128 Low, Int128 High) FullRange(PbKind kind) {
     var bits = Size(kind) * 8;
     return IsUnsigned(kind) ? (Int128.Zero, (Int128.One << bits) - 1) : (-(Int128.One << (bits - 1)), (Int128.One << (bits - 1)) - 1);
   }
 
   /// <summary>The narrowest of <c>INTEGER</c>, <c>LONG</c> and <c>QUAD</c> that holds the range, never narrower than <c>INTEGER</c>.</summary>
-  private static PbKind Holding(Int128 low, Int128 high)
+  internal static PbKind Holding(Int128 low, Int128 high)
     => low >= short.MinValue && high <= short.MaxValue ? PbKind.Integer
       : low >= int.MinValue && high <= int.MaxValue ? PbKind.Long
       : PbKind.Quad;
@@ -235,7 +238,7 @@ internal sealed partial class PbLowerer {
   /// counting as eight bytes; two integers of one signedness the wider; a <c>DWORD</c> or wider unsigned integer
   /// over a signed one no wider, else <c>LONG</c> or the signed one.
   /// </summary>
-  private static PbKind Widest(PbKind a, PbKind b) {
+  internal static PbKind Widest(PbKind a, PbKind b) {
     if (IsReal(a) || IsReal(b)) {
       var size = Math.Max(IsReal(a) ? Size(a) : 8, IsReal(b) ? Size(b) : 8);
       return size <= 4 ? PbKind.Single : size <= 8 ? PbKind.Double : PbKind.Ext;
@@ -256,5 +259,5 @@ internal sealed partial class PbLowerer {
     _ => kind
   };
 
-  private static PbKind IntegralOf(PbKind kind) => IsReal(kind) ? PbKind.Long : kind;
+  internal static PbKind IntegralOf(PbKind kind) => IsReal(kind) ? PbKind.Long : kind;
 }

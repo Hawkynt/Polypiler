@@ -17,10 +17,16 @@ internal sealed record PbTypeRef(string Name, PbExpr? Length, PbAt At) : PbNode(
   /// <summary>Whether the type is a pointer to the type named: <c>AS INTEGER PTR</c>.</summary>
   public bool IsPointer { get; init; }
 
+  /// <summary>The type arguments of pb36's <c>AS Name OF type</c> (#4220), <see langword="null"/> for any other type.</summary>
+  public IReadOnlyList<PbTypeRef>? Arguments { get; init; }
+
   /// <summary>Whether the type is pb36's nullable of the type named: <c>AS INTEGER?</c> (#4208).</summary>
   public bool IsNullable { get; init; }
 
 }
+
+/// <summary>A type parameter of pb36's generic <c>TYPE</c> or procedure (#4220), with its constraint: <c>NUMERIC</c>, <c>ANY</c> or none.</summary>
+internal sealed record PbTypeParameter(string Name, string? Constraint, PbAt At) : PbNode(At);
 
 /// <summary>The bounds of one dimension of an array: <c>upper</c> or <c>lower TO upper</c>.</summary>
 internal sealed record PbBound(PbExpr? Lower, PbExpr Upper);
@@ -92,7 +98,12 @@ internal sealed record PbAssign(PbExpr Target, PbExpr Value, PbAt At) : PbStatem
 }
 
 /// <summary>A call of a <c>SUB</c>: <c>CALL name(args)</c>, <c>name args</c> or <c>name</c>.</summary>
-internal sealed record PbCallStatement(string Name, string Suffix, IReadOnlyList<PbExpr> Arguments, PbAt At) : PbStatement(At);
+internal sealed record PbCallStatement(string Name, string Suffix, IReadOnlyList<PbExpr> Arguments, PbAt At) : PbStatement(At) {
+
+  /// <summary>The type arguments of a call of pb36's generic <c>SUB</c> given explicitly (#4220).</summary>
+  public IReadOnlyList<PbTypeRef>? TypeArguments { get; init; }
+
+}
 
 /// <summary>pb36's call of a <c>TYPE</c> member as a statement, <c>o.M a</c> or <c>o.M(a)</c>: its parentheses are the argument list.</summary>
 internal sealed record PbMemberCall(PbExpr Receiver, string Name, string Suffix, IReadOnlyList<PbExpr> Arguments, PbAt At) : PbStatement(At);
@@ -320,6 +331,12 @@ internal sealed record PbProcedure(bool IsFunction, bool IsDefFn, string Name, s
   /// </summary>
   public string? Member { get; init; }
 
+  /// <summary>The name the body of an instance of a generic procedure (#4220) gives its result, its template's; <see langword="null"/> for any other procedure.</summary>
+  public string? Template { get; init; }
+
+  /// <summary>The type parameters of pb36's generic procedure (#4220), empty for any other.</summary>
+  public IReadOnlyList<PbTypeParameter> TypeParameters { get; init; } = [];
+
   /// <summary><c>GET</c> or <c>SET</c> for an accessor of a pb36 <c>PROPERTY</c> (#4178), <see langword="null"/> for any other procedure.</summary>
   public string? Accessor { get; init; }
 
@@ -336,6 +353,9 @@ internal sealed record PbTypeDeclaration(string Name, IReadOnlyList<PbVariable> 
 
   /// <summary>pb36's <c>SUB</c> and <c>FUNCTION</c> members, lifted to procedures <c>Type.Member</c> that take the record as <c>THIS</c>.</summary>
   public IReadOnlyList<PbProcedure> Methods { get; init; } = [];
+
+  /// <summary>The type parameters of pb36's generic <c>TYPE</c> (#4220), empty for any other.</summary>
+  public IReadOnlyList<PbTypeParameter> TypeParameters { get; init; } = [];
 
   /// <summary>Whether it is a <c>UNION</c>, whose fields all start at its first byte.</summary>
   public bool IsUnion { get; init; }
@@ -372,7 +392,12 @@ internal sealed record PbFloat(double Value, string Suffix, int Digits, PbAt At)
 internal sealed record PbString(string Value, PbAt At) : PbExpr(At);
 
 /// <summary>A name with the suffix it was written with; an equate keeps its <c>%</c>.</summary>
-internal sealed record PbName(string Name, string Suffix, PbAt At) : PbExpr(At);
+internal sealed record PbName(string Name, string Suffix, PbAt At) : PbExpr(At) {
+
+  /// <summary>The type arguments of a call of pb36's generic procedure given explicitly, <c>Max OF LONG (3, 4)</c> (#4220).</summary>
+  public IReadOnlyList<PbTypeRef>? TypeArguments { get; init; }
+
+}
 
 /// <summary><c>name(arguments)</c>: an element of an array or the call of a function, which the lowering tells apart.</summary>
 internal sealed record PbCall(PbExpr Target, IReadOnlyList<PbExpr> Arguments, PbAt At) : PbExpr(At);

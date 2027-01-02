@@ -16,7 +16,7 @@ internal sealed partial class PbLowerer {
   /// <summary>The stem of the records pb36's nullables are, as PB-Compiler names them (<c>$nul@Integer</c>).</summary>
   internal const string NullableStem = "$NUL@";
 
-  private const string HasValue = "HasValue", NullableField = "Value";
+  internal const string HasValue = "HasValue", NullableField = "Value";
 
   private const string NothingIsNoValue = "NOTHING is only valid assigned to a nullable (AS T?) variable";
 

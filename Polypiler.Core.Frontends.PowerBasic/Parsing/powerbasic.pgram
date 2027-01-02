@@ -129,18 +129,18 @@ Statement[PbStatement]:
     | k='ERASE' f=&&(IDENT) r=(',' n=&&(IDENT) { n })* { new PbErase(Names(f, r), At(k)) }
     | m=META { new PbMeta(m.Text, m.Rest, At(m)) }
     | a=ASM { Asm(a) }
-    | k='SUB' n=&&(IDENT) p=Parameters? Modifier* &&(EndStatement) b=&&(SubBlock) { this.Procedure(k, false, false, n, p, null, b) }
+    | k='SUB' n=&&(IDENT) g=TypeParameters? p=Parameters? Modifier* &&(EndStatement) b=&&(SubBlock) { this.Generic(this.Procedure(k, false, false, n, p, null, b), g) }
     # pb36: FUNCTION f(...) [AS type] = expression, a function of one expression (#4143)
-    | k='FUNCTION' &(IDENT (?more !'=' !EOL !EOF ANY)* '=') n=&&(IDENT) p=Parameters? r=('AS' t=&&(TypeRef) { t })? Modifier* '=' e=&&(Expression) { this.ExpressionBodied(k, n, p, r, e) }
+    | k='FUNCTION' &(IDENT (?more !'=' !EOL !EOF ANY)* '=') n=&&(IDENT) g=TypeParameters? p=Parameters? r=('AS' t=&&(TypeRef) { t })? Modifier* '=' e=&&(Expression) { this.Generic(this.ExpressionBodied(k, n, p, r, e), g) }
     # FUNCTION = value assigns the result of the function it stands in (#4151)
     | k='FUNCTION' '=' v=&&(Expression) { new PbAssign(new PbResult(At(k)), v, At(k)) }
     | k='FUNCTION' o=COMPOUND v=&&(Expression) { Compounded(new PbResult(At(k)), this.CompoundTail(o, v), At(k)) }
-    | k='FUNCTION' n=&&(IDENT) p=Parameters? r=('AS' t=&&(TypeRef) { t })? Modifier* &&(EndStatement) b=&&(FunctionBlock) { this.Procedure(k, true, false, n, p, r, b) }
+    | k='FUNCTION' n=&&(IDENT) g=TypeParameters? p=Parameters? r=('AS' t=&&(TypeRef) { t })? Modifier* &&(EndStatement) b=&&(FunctionBlock) { this.Generic(this.Procedure(k, true, false, n, p, r, b), g) }
     | k='DEF' 'SEG' e=('=' s=&&(Expression) { s })? { new PbDefSeg(e, At(k)) }
     | k='DEF' n=&&(IDENT) p=Parameters? r=&&(DefBody) { this.DefFn(k, n, p, r) }
     # pb36's type alias (#4242): TYPE Name AS type on one line
     | k='TYPE' n=&&(IDENT) 'AS' t=&&(TypeRef) { this.TypeAlias(k, n, t) }
-    | k='TYPE' n=&&(IDENT) &&(EndStatement) f=TypeMember* e=&&(TypeEnd) { this.TypeDeclaration(k, n, f, e) }
+    | k='TYPE' n=&&(IDENT) g=TypeParameters? &&(EndStatement) f=TypeMember* e=&&(TypeEnd) { this.TypeDeclaration(k, n, f, e, g) }
     # pb36's ENUM (#4242); a name must follow, so a variable or an array named ENUM stays one
     | k='ENUM' n=IDENT t=('AS' r=&&(TypeRef) { r })? &&(EndStatement) m=EnumMember* e=&&(EnumEnd) { this.Enumeration(k, n, t, m, e) }
     | k='UNION' n=&&(IDENT) &&(EndStatement) f=TypeField* e=&&(UnionEnd) { this.UnionDeclaration(k, n, f, e) }
@@ -270,7 +270,16 @@ Dimensions[PbDimensions]:
 
 Bound[PbBound]: a=&&(Expression) b=(('TO' | ':') e=&&(Expression) { e })? { b is null ? new PbBound(null, a) : new PbBound(a, b) }
 
-TypeRef[PbTypeRef]: t=NAME s=('*' e=&&(Expression) { e })? p='PTR'? q='?'? { this.TypeReference(t, s, p, q) }
+TypeRef[PbTypeRef]: t=NAME s=('*' e=&&(Expression) { e })? a=TypeArguments? p='PTR'? q='?'? { this.TypeReference(t, s, a, p, q) }
+
+# pb36 generics (#4220): OF T or OF (T, U) after a TYPE or procedure name, OF type or OF (type, ...) after a generic one
+TypeArguments[List<PbTypeRef>]:
+    | 'OF' '(' f=&&(TypeRef) r=(',' x=&&(TypeRef) { x })* &&')' { Gathered(f, r) }
+    | 'OF' t=&&(NAME) s=('*' e=&&(Expression) { e })? q='?'? { [this.TypeReference(t, s, null, null, q)] }
+TypeParameters[List<PbTypeParameter>]:
+    | 'OF' '(' f=&&(TypeParameter) r=(',' x=&&(TypeParameter) { x })* &&')' { Gathered(f, r) }
+    | 'OF' t=&&(TypeParameter) { [t] }
+TypeParameter[PbTypeParameter]: n=&&(IDENT) c=('AS' k=&&(NAME) { k })? { this.TypeParameter(n, c) }
 
 Parameters[List<PbParameter>]:
     | '(' ')' { [] }
@@ -433,6 +442,7 @@ Suffix[PbSuffix]:
     | '(' f=&&(Argument) r=(',' e=&&(Argument) { e })* &&')' { new PbSuffix(null, Gathered(f, r)) }
 
 Primary[PbExpr]:
+    | t=IDENT a=TypeArguments { this.GenericName(t, a) }
     | t=IDENT { this.Named(t) }
     | t=EQUATE { new PbName(t.Text, "", At(t)) }
     | t=INTEGER { new PbInteger(t.Integer, t.Suffix, t.Radix, t.Digits, At(t)) }

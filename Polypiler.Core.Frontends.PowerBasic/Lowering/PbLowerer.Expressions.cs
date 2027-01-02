@@ -140,7 +140,7 @@ internal sealed partial class PbLowerer {
     _ => throw this.Unsupported(expression.At, expression.GetType().Name)
   };
 
-  private static PbValue IntegerLiteral(PbInteger literal) {
+  internal static PbValue IntegerLiteral(PbInteger literal) {
     if (PbType.OfSuffix(literal.Suffix) is { } typed) {
       if (typed.IsFloat)
         return new(Double(literal.Value), typed.Kind == PbKind.Single ? PbType.WideSingle : PbType.Double);
@@ -289,15 +289,19 @@ internal sealed partial class PbLowerer {
   /// <c>QUAD</c> that holds every result its operands allow, as PB-Compiler's binder types it (ExactIntegerType).
   /// </summary>
   private static PbValue ExactArithmetic(string op, IrBinaryOp arithmetic, PbValue left, PbValue right) {
-    var (a, b) = (RangeOf(left), RangeOf(right));
+    var range = ExactRange(op, RangeOf(left), RangeOf(right));
+    Int128? known = left.Expr is IrConst x && right.Expr is IrConst y ? op switch { "+" => (Int128)x.Value + y.Value, "-" => (Int128)x.Value - y.Value, _ => (Int128)x.Value * y.Value } : null;
+    return Exactly(range, wide => new IrBinary(arithmetic, Widen(left, wide), Widen(right, wide)), known);
+  }
+
+  /// <summary>The results pb36's exact <c>+ - *</c> can have over operands of two ranges.</summary>
+  internal static (Int128 Low, Int128 High) ExactRange(string op, (Int128 Low, Int128 High) a, (Int128 Low, Int128 High) b) {
     Int128[] corners = [a.Low * b.Low, a.Low * b.High, a.High * b.Low, a.High * b.High];
-    (Int128 Low, Int128 High) range = op switch {
+    return op switch {
       "+" => (a.Low + b.Low, a.High + b.High),
       "-" => (a.Low - b.High, a.High - b.Low),
       _ => (corners.Min(), corners.Max())
     };
-    Int128? known = left.Expr is IrConst x && right.Expr is IrConst y ? op switch { "+" => (Int128)x.Value + y.Value, "-" => (Int128)x.Value - y.Value, _ => (Int128)x.Value * y.Value } : null;
-    return Exactly(range, wide => new IrBinary(arithmetic, Widen(left, wide), Widen(right, wide)), known);
   }
 
   /// <summary>
@@ -754,7 +758,7 @@ internal sealed partial class PbLowerer {
   }
 
   /// <summary>The name a function's body gives its result by: a <c>TYPE</c> member's own name, else the function's.</summary>
-  private static string ResultName(PbSignature function) => function.Source.Member ?? function.Name;
+  private static string ResultName(PbSignature function) => function.Source.Member ?? function.Source.Template ?? function.Name;
 
   /// <summary>
   /// The procedure a pb36 <c>o.F</c> or <c>o.F(a)</c> calls (#4177): the <c>FUNCTION</c> member <c>F</c> of the

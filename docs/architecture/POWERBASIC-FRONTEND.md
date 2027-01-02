@@ -182,6 +182,29 @@ only where some accessor names it. `o.P` reads through the `GET` and `o.P = v` c
 `INCR` or `SWAP`, as in pbc. Parentheses after an accessor's
 name, the explicit setter parameter and `=>` one-liners are refused with pbc's messages.
 
+pb36's compile-time generics (#4220, docs/PB36-LANGUAGE.md "Generics") are monomorphized right after
+parsing (`PbGenerics`), so the lowering only ever sees plain `TYPE`s and procedures. `TYPE Box OF T` and
+`TYPE Pair OF (K, V)`, each parameter optionally `AS NUMERIC` or `AS ANY`, become one `TYPE Box@Long` per
+argument list a declaration names (`AS Box OF LONG`, `AS Pair OF (INTEGER, STRING * 5)`, nested ones
+first), with their members; `SUB` or `FUNCTION Max OF T` becomes `Max@Long` per call, its type arguments
+given (`Max OF LONG (a, b)`) or inferred from the arguments a parameter of type `T` takes: a literal by
+its suffix or its value, a variable by its suffix, its declaration or its `DEFtype` letter, a function by
+what it returns, a field by its `TYPE`, a property (#4178) by its `PROPERTY GET`, `FIELD` by its accessor,
+a `DIM x = value` by its value, a constructor call `Type(args)` (#4180) among them, and an operator by the
+rules the lowering types it with (#4166, #4233): `l& * 2` is a `QUAD`. A parameter `Box OF T` takes `T` from
+the instance it is given, `T PTR` from a pointer. Aliases and `ENUM` names (#4242) count as the types they
+name, for `NUMERIC` too, though `Box OF Handle` and `Box OF LONG` stay two types, as in pbc. A constructor
+of a generic `TYPE` is refused, as pbc refuses it. An instance keeps the template's name for its result and stands
+before the statement that first needs it; the templates leave the program. Refused as pbc refuses them:
+the wrong number of type arguments, one `NUMERIC` rejects, arguments that infer two types or none, a
+generic `TYPE` used without arguments, a duplicate type parameter, an instance that contains itself by
+value. Under pb35 a generic is a syntax error that names pb36.
+A ternary or `??` infers the wider of its two values as the binder widens them, a comparison an `INTEGER`. A
+nullable (#4208) is a type argument of its own: `Box OF INTEGER?` is a box of nullables, `Box OF (INTEGER)?` a
+nullable box, and `NUMERIC` rejects it. `T?` of a type parameter is refused, as pbc drops the mark and then
+rejects what is done with the nullable. After type arguments parentheses are always the argument list, so
+`S OF LONG (k)` passes `k` by reference.
+
 pb36 also computes integer `+`, `-`, `*` and negation exactly (#4166, `ExactIntegerArithmetic`): over
 operands of at most four bytes the result is the narrowest of `INTEGER`, `LONG` and `QUAD` that holds
 every value the operands allow, a literal counting as its value and a nested exact operation as the range

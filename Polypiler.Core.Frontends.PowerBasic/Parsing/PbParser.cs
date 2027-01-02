@@ -97,6 +97,9 @@ internal sealed partial class PbParser {
 
   private readonly bool _pb36;
 
+  /// <summary>Whether the program names a type parameter or type arguments, which <see cref="PbGenerics"/> then expands (#4220).</summary>
+  private bool _generic;
+
   private PbParser(ITokenSource<PbToken> tokens, bool pb36) : base(tokens) {
     base.MaxNesting = MaxNesting;
     this._pb36 = pb36;
@@ -104,7 +107,11 @@ internal sealed partial class PbParser {
 
   /// <summary>Reads a program from its tokens, of PowerBASIC 3.5 or, with <paramref name="pb36"/>, of PB-Compiler's pb36.</summary>
   /// <exception cref="PbSyntaxException">The tokens are no program of the grammar.</exception>
-  public static PbProgram Parse(List<PbToken> tokens, bool pb36 = false) => new PbParser(new PbTokenSource(tokens), pb36).ParseProgram();
+  public static PbProgram Parse(List<PbToken> tokens, bool pb36 = false) {
+    var parser = new PbParser(new PbTokenSource(tokens), pb36);
+    var program = parser.ParseProgram();
+    return parser._generic ? PbGenerics.Expand(program) : program;
+  }
 
   /// <summary>The counter of the element an array initializer fills next, and that of its ranges and spreads.</summary>
   private const string InitIndex = "PLYINITK", InitItem = "PLYINITT";
@@ -382,7 +389,7 @@ internal sealed partial class PbParser {
 
   /// <summary>The program: its statements in order, the members of each <c>TYPE</c> after it as procedures of their own.</summary>
   private static PbProgram Program(List<List<PbStatement>> lines)
-    => new([.. Flatten(lines).SelectMany(statement => statement is PbTypeDeclaration declaration ? [declaration, .. declaration.Methods] : new[] { statement })]);
+    => new([.. Flatten(lines).SelectMany(statement => statement is PbTypeDeclaration { TypeParameters.Count: 0 } declaration ? [declaration, .. declaration.Methods] : new[] { statement })]);
 
   private static PbDim Dim(PbToken keyword, PbDeclareKind kind, bool shared, bool preserve, List<PbVariable> variables, bool @virtual = false, bool common = false) => new(kind, shared, preserve, variables, At(keyword)) { Virtual = @virtual, Common = common };
 
@@ -474,7 +481,7 @@ internal sealed partial class PbParser {
   /// procedure <c>name.member</c> whose first parameter <c>THIS</c> is the record, passed by reference, as
   /// PB-Compiler lowers it (docs/PB36-LANGUAGE.md, "TYPE methods").
   /// </summary>
-  private PbTypeDeclaration TypeDeclaration(PbToken start, PbToken name, List<PbNode> members, PbToken end) {
+  private PbTypeDeclaration TypeDeclaration(PbToken start, PbToken name, List<PbNode> members, PbToken end, List<PbTypeParameter>? typeParameters) {
     if (end.Kind == PbTokenKind.Eof)
       throw new PbSyntaxException(start.File, start.Line, "TYPE has no END TYPE");
     var methods = new List<PbProcedure>();
@@ -504,7 +511,43 @@ internal sealed partial class PbParser {
       });
     }
 
-    return new(name.Text, [.. members.OfType<PbVariable>()], At(start)) { Methods = methods };
+    return new(name.Text, [.. members.OfType<PbVariable>()], At(start)) { Methods = methods, TypeParameters = this.Parameters(typeParameters) };
+  }
+
+  private const string GenericDialect = "compile-time generics ('TYPE Name OF T', 'AS Name OF type') need the pb36 dialect";
+
+  /// <summary>The type parameters of a generic declaration (#4220), checked for the dialect and for a name given twice.</summary>
+  private List<PbTypeParameter> Parameters(List<PbTypeParameter>? parameters) {
+    if (parameters is null)
+      return [];
+    var first = parameters[0].At;
+    if (!this._pb36)
+      throw new PbSyntaxException(first.File, first.Line, GenericDialect);
+    this._generic = true;
+    var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    foreach (var parameter in parameters)
+      if (!seen.Add(parameter.Name))
+        throw new PbSyntaxException(parameter.At.File, parameter.At.Line, $"duplicate type parameter '{parameter.Name}'");
+    return parameters;
+  }
+
+  private PbTypeParameter TypeParameter(PbToken name, PbToken? constraint) {
+    var bound = constraint?.Text.ToUpperInvariant();
+    if (bound is not (null or "NUMERIC" or "ANY"))
+      throw new PbSyntaxException(constraint!.File, constraint.Line, $"unknown constraint '{constraint.Text}' of type parameter '{name.Text}': write NUMERIC or ANY");
+    return new(name.Text.ToUpperInvariant(), bound, At(name));
+  }
+
+  /// <summary>A procedure, generic where it has type parameters.</summary>
+  private PbProcedure Generic(PbProcedure procedure, List<PbTypeParameter>? parameters)
+    => parameters is null ? procedure : procedure with { TypeParameters = this.Parameters(parameters) };
+
+  /// <summary>The name of a generic procedure called with its type arguments, <c>Max OF LONG</c>.</summary>
+  private PbName GenericName(PbToken name, List<PbTypeRef> arguments) {
+    if (!this._pb36)
+      throw new PbSyntaxException(name.File, name.Line, GenericDialect);
+    this._generic = true;
+    return new(name.Text, name.Suffix, At(name)) { TypeArguments = arguments };
   }
 
   /// <summary>The stem of the hidden field a pb36 property keeps its value in, which its accessors name <c>FIELD</c>.</summary>
@@ -617,12 +660,18 @@ internal sealed partial class PbParser {
       ? throw new PbSyntaxException(name.File, name.Line, GluedCoalesce)
       : new(name.Text, name.Suffix, At(name));
 
-  /// <summary>A type after <c>AS</c>: under pb36 a type keyword or <c>TYPE</c> with one <c>?</c>, glued or after a blank, is its nullable (#4208).</summary>
-  private PbTypeRef TypeReference(PbToken name, PbExpr? length, PbToken? pointer, PbToken? mark) {
+  /// <summary>A type after <c>AS</c>: under pb36 a type keyword or <c>TYPE</c> with one <c>?</c>, glued or after a blank, is its nullable (#4208), and a generic one has its type arguments (#4220).</summary>
+  private PbTypeRef TypeReference(PbToken name, PbExpr? length, List<PbTypeRef>? arguments, PbToken? pointer, PbToken? mark) {
+    if (arguments is not null) {
+      if (!this._pb36)
+        throw new PbSyntaxException(name.File, name.Line, GenericDialect);
+      this._generic = true;
+    }
+
     var nullable = name.Suffix == "?" || mark is not null;
     if (nullable && !this._pb36)
       throw new PbSyntaxException(name.File, name.Line, NullableDialect);
-    return new(name.Text.ToUpperInvariant(), length, At(name)) { IsPointer = pointer is not null, IsNullable = nullable };
+    return new(name.Text.ToUpperInvariant(), length, At(name)) { IsPointer = pointer is not null, Arguments = arguments, IsNullable = nullable };
   }
 
   /// <summary>pb36's ternary <c>IF(c, a, b)</c> (#4198).</summary>
@@ -761,7 +810,9 @@ internal sealed partial class PbParser {
       return member;
 
     return subject switch {
-      PbName name => new PbCallStatement(name.Name, name.Suffix, tail.Values, at),
+      PbName name => new PbCallStatement(name.Name, name.Suffix, tail.Values, at) { TypeArguments = name.TypeArguments },
+      // After type arguments the parentheses can only be the argument list's.
+      PbCall { Target: PbName { TypeArguments: not null } name } call => new PbCallStatement(name.Name, name.Suffix, [.. call.Arguments, .. tail.Values], at) { TypeArguments = name.TypeArguments },
       // Without CALL, parentheses around the first argument make it an expression, passed by value.
       PbCall { Target: PbName name, Arguments: [var first] } call => new PbCallStatement(name.Name, name.Suffix, [new PbParenthesized(first, first.At), .. tail.Values], at),
       PbCall { Target: PbName name } call => new PbCallStatement(name.Name, name.Suffix, [.. call.Arguments, .. tail.Values], at),
