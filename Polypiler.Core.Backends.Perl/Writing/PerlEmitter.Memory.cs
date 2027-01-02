@@ -39,7 +39,7 @@ public static partial class PerlEmitter {
         return $"do {{ my ($_b, $_i) = ({arr}, {idx}); die \"IndexOutOfRange: index $_i\\n\" if $_i < 0 || $_i >= length($$_b); vec($$_b, $_i, 8) }}";
       if (!load.Type.IsStruct && IsPlain(arr) && IsPlain(idx))
         return CheckedElement(arr, idx, "IndexOutOfRange");
-      return $"do {{ my ($_a, $_i) = ({arr}, {idx}); die \"IndexOutOfRange: index $_i\\n\" if $_i < 0 || $_i > $#$_a; {this.CopyIfStruct(load.Type, "$_a->[$_i]")} }}";
+      return $"do {{ my ($_a, $_i) = ({arr}, {idx}); die \"IndexOutOfRange: index $_i\\n\" if $_i < 0 || $_i > $#$_a; {this.CopyInBlock(load.Type, "$_a->[$_i]")} }}";
     }
 
     /// <summary>
@@ -49,7 +49,7 @@ public static partial class PerlEmitter {
     /// </summary>
     private static bool IsPlain(string text) => PlainOperand().IsMatch(text);
 
-    [System.Text.RegularExpressions.GeneratedRegex(@"^(\$\w+(->\{'?\w+'?\})?|\d+)$")]
+    [System.Text.RegularExpressions.GeneratedRegex(@"^(\$\$?\w+(->\{'?\w+'?\})?|\d+)$")]
     private static partial System.Text.RegularExpressions.Regex PlainOperand();
 
     /// <summary>The element of a plain array at a plain index, or the trap of the kind given where the index lies outside it.</summary>
@@ -104,8 +104,8 @@ public static partial class PerlEmitter {
         case IrIntrinsicOp.StoreLittle or IrIntrinsicOp.StoreBig:
           return this.EmitEndianStore(intrinsic.Op == IrIntrinsicOp.StoreLittle, intrinsic.Arguments[2].Type, intrinsic.Arguments[0].Type, args[0], args[1], args[2]);
 
-        // A memory is the view it keeps already, the buffer, the offset and the length (#2848).
-        case IrIntrinsicOp.ViewOf when intrinsic.Arguments[0].Type.IsMemory:
+        // A memory or a view is the buffer, the offset and the length already (#2848, #3037, #3111).
+        case IrIntrinsicOp.ViewOf when intrinsic.Arguments[0].Type is { IsMemory: true } or { IsView: true }:
           return intrinsic.Arguments.Count == 1 ? args[0]
             : $"{this.HelperCall(PerlHelpers.ViewSlice)}({args[0]}, {args[1]}, {(intrinsic.Arguments.Count == 2 ? "undef" : args[2])})";
 
@@ -149,6 +149,11 @@ public static partial class PerlEmitter {
             Cause = this._currentFunction is { } f ? $"function {f.Name}" : this._module.Name
           });
           return "0";
+
+        case IrIntrinsicOp.Pin when intrinsic.Arguments[0].Type.IsView:
+          return intrinsic.Arguments.Count == 1
+            ? $"do {{ my $_s = {args[0]}; $_s->[2] > 0 ? [$_s->[0], $_s->[1]] : undef }}"
+            : $"do {{ my ($_s, $_i) = ({args[0]}, {args[1]}); die \"IndexOutOfRange: index $_i\\n\" if $_i < 0 || $_i >= $_s->[2]; [$_s->[0], $_s->[1] + $_i] }}";
 
         case IrIntrinsicOp.Pin:
           if (intrinsic.Arguments.Count == 1)
@@ -204,12 +209,25 @@ public static partial class PerlEmitter {
       }
     }
 
+    /// <summary>
+    /// The statements that bind the array an endian access works on to <c>$_b</c>, the checked index of its first
+    /// byte to <c>$_o</c> and a value to store to <c>$_v</c>. A view gives its buffer and is checked against its
+    /// own length (#2948, #3074).
+    /// </summary>
+    private static string EndianBound(IrType bufferType, string buf, string offset, int width, string value) {
+      var (name, given) = value.Length == 0 ? ("", "") : (", $_v", ", " + value);
+      return bufferType.IsView
+        ? $"my ($_s, $_o{name}) = ({buf}, {offset}{given}); die \"ContractViolation: offset $_o\\n\" if $_o < 0 || $_o + {width} > $_s->[2]; my $_b = $_s->[0]; $_o += $_s->[1];"
+        : $"my ($_b, $_o{name}) = ({buf}, {offset}{given}); die \"IndexOutOfRange: offset $_o\\n\" if $_o < 0 || $_o + {width} > scalar(@$_b);";
+    }
+
     private string EmitEndianLoad(bool little, IrType valueType, IrType bufferType, string buf, string offset) {
       var width = valueType.Size;
       var unpackExpr = this.FormatUnpackExpr(valueType, little, "substr($$_b, $_o, " + width + ")");
       if (this.IsStringBytes(bufferType))
         return $"do {{ my ($_b, $_o) = ({buf}, {offset}); die \"IndexOutOfRange: offset $_o\\n\" if $_o < 0 || $_o + {width} > length($$_b); {unpackExpr} }}";
 
+      var bound = EndianBound(bufferType, buf, offset, width, "");
       if (valueType is { IsInteger: true, IsLong: false }) {
         // Explicit shift-or for 16/32-bit integers in array storage (#432).
         var terms = Enumerable.Range(0, width).Select(k => {
@@ -220,11 +238,11 @@ public static partial class PerlEmitter {
         var expr = string.Join(" | ", terms);
         if (valueType.IsSigned)
           expr = Wrap(valueType, expr);
-        return $"do {{ my ($_b, $_o) = ({buf}, {offset}); die \"IndexOutOfRange: offset $_o\\n\" if $_o < 0 || $_o + {width} > scalar(@$_b); {expr} }}";
+        return $"do {{ {bound} {expr} }}";
       }
 
       var packedBytes = $"pack('C{width}', @{{$_b}}[$_o .. $_o + {width - 1}])";
-      return $"do {{ my ($_b, $_o) = ({buf}, {offset}); die \"IndexOutOfRange: offset $_o\\n\" if $_o < 0 || $_o + {width} > scalar(@$_b); {this.FormatUnpackExpr(valueType, little, packedBytes)} }}";
+      return $"do {{ {bound} {this.FormatUnpackExpr(valueType, little, packedBytes)} }}";
     }
 
     private string EmitEndianStore(bool little, IrType valueType, IrType bufferType, string buf, string offset, string value) {
@@ -233,7 +251,7 @@ public static partial class PerlEmitter {
       if (this.IsStringBytes(bufferType))
         return $"do {{ my ($_b, $_o, $_v) = ({buf}, {offset}, {value}); die \"IndexOutOfRange: offset $_o\\n\" if $_o < 0 || $_o + {width} > length($$_b); substr($$_b, $_o, {width}, {packExpr}); }}";
 
-      return $"do {{ my ($_b, $_o, $_v) = ({buf}, {offset}, {value}); die \"IndexOutOfRange: offset $_o\\n\" if $_o < 0 || $_o + {width} > scalar(@$_b); @{{$_b}}[$_o .. $_o + {width - 1}] = unpack('C{width}', {packExpr}); }}";
+      return $"do {{ {EndianBound(bufferType, buf, offset, width, value)} @{{$_b}}[$_o .. $_o + {width - 1}] = unpack('C{width}', {packExpr}); }}";
     }
 
     private string FormatUnpackExpr(IrType type, bool little, string bytesExpr) {

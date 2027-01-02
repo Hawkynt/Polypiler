@@ -459,6 +459,9 @@ public sealed record KFile(string? Package, IReadOnlyList<string> Imports, IRead
   /// <summary>Whether the file writes <c>LinkedHashSet</c> or <c>linkedSetOf</c> outside its comments (#4370).</summary>
   public bool NamesLinkedHashSet { get; init; }
 
+  /// <summary>Whether the file writes <c>UShort</c>, <c>toUShort</c> or another name with it outside its comments: where none does, a <c>u16</c> is a <c>Char</c> (#4828).</summary>
+  public bool NamesUShort { get; init; }
+
 }
 
 #endregion

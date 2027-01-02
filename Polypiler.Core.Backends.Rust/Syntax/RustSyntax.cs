@@ -348,7 +348,7 @@ public sealed record RsUse(string Path) : RsItem {
 
 }
 
-/// <summary>A variant of a field-less enum: <c>Name</c>, or <c>Name = 2</c> with its discriminant.</summary>
+/// <summary>A variant of an enum: <c>Name</c>, <c>Name = 2</c> with its discriminant, or <c>Name(T)</c> with what it holds.</summary>
 /// <param name="Name">The name.</param>
 /// <param name="Discriminant">The discriminant as written, or <see langword="null"/>.</param>
 public sealed record RsVariant(string Name, string? Discriminant) : RsNode {
@@ -356,9 +356,12 @@ public sealed record RsVariant(string Name, string? Discriminant) : RsNode {
   /// <summary>Whether the variant is the one a derived <c>Default</c> gives, <c>#[default]</c>.</summary>
   public bool IsDefault { get; init; }
 
+  /// <summary>The type of the one field the variant holds, or <see langword="null"/> for none.</summary>
+  public string? Payload { get; init; }
+
 }
 
-/// <summary><c>pub enum Name { A = 1, B = 2 }</c>, an enum without fields.</summary>
+/// <summary><c>pub enum Name { A = 1, B = 2 }</c>, an enum whose variants hold at most one field each.</summary>
 /// <param name="Name">The name.</param>
 /// <param name="Visibility">The visibility as written, or empty.</param>
 /// <param name="Variants">The variants, in declaration order.</param>

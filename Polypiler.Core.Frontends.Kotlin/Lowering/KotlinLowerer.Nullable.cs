@@ -76,15 +76,20 @@ internal sealed partial class KotlinLowerer {
     this.Scope.Add(name, new Variable(local, false));
     var saved = new List<IrStmt>(this._pending);
     this._pending.Clear();
-    var value = this.Expression(access(new KName(name) { At = receiver.At }), expected is { IsOptional: true } ? expected.Underlying : expected);
+    var discarded = this._discarded;
+    var accessed = access(new KName(name) { At = receiver.At });
+    var value = this.Expression(accessed, expected is { IsOptional: true } ? expected.Underlying : expected);
+    // A value of a statement that gives nothing, x?.forEach { … }, needs no variable (#4811).
+    var unread = ReferenceEquals(value, Unit) && ReferenceEquals(accessed, this._discarded);
+    this._discarded = discarded;
     var needed = new List<IrStmt>(this._pending);
     this._pending.Clear();
     this._pending.AddRange(saved);
     if (needed.Count > 0) {
       // The statements the access needs run only where the receiver holds a value: x?.let { … }.
-      if (value.Type == IrType.Void) {
-        this._pending.Add(new IrIf(new IrUnary(IrUnaryOp.LogicalNot, new IrIsNone(bind)), new IrBlock([.. needed, new IrExprStmt(value)]), null));
-        return new IrConst(IrType.Bool, 0);
+      if (value.Type == IrType.Void || unread) {
+        this._pending.Add(new IrIf(new IrUnary(IrUnaryOp.LogicalNot, new IrIsNone(bind)), new IrBlock(unread ? needed : [.. needed, new IrExprStmt(value)]), null));
+        return this.Dropped();
       }
 
       var nullable = Nullable(value.Type, receiver);
@@ -97,13 +102,17 @@ internal sealed partial class KotlinLowerer {
       var result = this.NewLocal("safe", nullable);
       this._pending.Add(new IrDeclare(result, new IrNone(nullable)));
       this._pending.Add(new IrIf(new IrUnary(IrUnaryOp.LogicalNot, new IrIsNone(bind)), new IrBlock([.. needed, new IrAssign(result, AsNullable(value, nullable))]), null));
-      return new IrLocalRef(result);
+      var given = new IrLocalRef(result);
+      if (this.IsUnit(value))
+        this._units.Add(given);
+
+      return given;
     }
 
     if (value.Type == IrType.Void) {
       // A call of no value is a statement: it runs where the receiver holds a value.
       this._pending.Add(new IrIf(new IrUnary(IrUnaryOp.LogicalNot, new IrIsNone(bind)), new IrBlock([new IrExprStmt(value)]), null));
-      return new IrConst(IrType.Bool, 0);
+      return this.Dropped();
     }
 
     var type = Nullable(value.Type, receiver);
@@ -116,6 +125,9 @@ internal sealed partial class KotlinLowerer {
   /// </summary>
   private IrExpr Elvis(KBinary binary, IrType? expected) {
     var left = this.Expression(binary.Left, expected is { IsOptional: false } and not null && expected.IsOptionalUnderlying ? IrType.Optional(expected) : expected);
+    if (this._units.Contains(left) && !left.Type.IsOptional)
+      throw Refuse(KotlinFrontend.Function, binary, "the elvis operator after a safe call that gives nothing is outside the imported subset");
+
     if (!left.Type.IsOptional)
       return left;
 

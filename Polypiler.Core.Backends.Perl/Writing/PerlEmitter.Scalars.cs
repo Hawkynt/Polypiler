@@ -15,7 +15,12 @@ public static partial class PerlEmitter {
       if (!this.CheckType(expression.Type, this._currentFunction?.Name ?? this._module.Name, false))
         return "0";
 
-      return expression switch {
+      var text = this.EmitValue(expression);
+      return this._held.Contains(expression) ? $"(do {{ my $_h = {this.CopyIfStruct(expression.Type, text)} }})" : text;
+    }
+
+    private string EmitValue(IrExpr expression)
+      => expression switch {
         IrConst constant => FormatScalarConstant(constant.Type, constant.Value),
         IrBigConst big => BigConstant(big),
         IrStrConst str => PerlNaming.StringLiteral(str.Value),
@@ -66,9 +71,10 @@ public static partial class PerlEmitter {
         IrVariantValue { IsTested: true } payload => $"{this.EmitExpr(payload.Value)}->[1]",
         IrVariantValue payload => this.EmitUntestedPayload(payload),
         IrHost host => this.EmitHost(host),
+        IrRef reference => this.EmitReference(reference.Place),
+        IrRefLoad load => "$" + this.LocalName(load.Reference),
         _ => this.UnsupportedOp(expression.GetType().Name)
       };
-    }
 
     /// <summary>
     /// The payload of a variant whose tag nothing tested: the value of the dynamic type is the pair
@@ -121,7 +127,7 @@ public static partial class PerlEmitter {
 
     private string EmitCall(IrCall call) {
       var target = this.EmitQualifyCall(call.Function);
-      var args = string.Join(", ", call.Arguments.Select(this.EmitExpr));
+      var args = string.Join(", ", this.EmitArguments(call));
       return $"{target}({args})";
     }
 
@@ -292,7 +298,7 @@ public static partial class PerlEmitter {
     /// <summary>Whether the Perl text of a number reads a variable or is a non-negative constant, which an expression repeats as cheaply as it reads a lexical.</summary>
     private static bool IsPlainNumber(string text) => PlainNumber().IsMatch(text);
 
-    [System.Text.RegularExpressions.GeneratedRegex(@"^(\$\w+|\d+(\.\d+)?)$")]
+    [System.Text.RegularExpressions.GeneratedRegex(@"^(\$\$?\w+|\d+(\.\d+)?)$")]
     private static partial System.Text.RegularExpressions.Regex PlainNumber();
 
     /// <summary>The largest magnitude of an integer: its range where the analysis knows it, else its type's.</summary>
@@ -531,9 +537,13 @@ public static partial class PerlEmitter {
       var load = (IrArrayLoad)step.Target;
       var arr = this.EmitExpr(load.Array);
       var idx = this.EmitExpr(load.Index);
+      // A view is stepped in its buffer, at its offset (#4275).
+      var bound = load.Array.Type.IsView
+        ? $"my ($_s, $_i) = ({arr}, {idx}); die \"IndexOutOfRange: index $_i\\n\" if $_i < 0 || $_i >= $_s->[2]; my $_a = $_s->[0]; $_i += $_s->[1];"
+        : $"my $_a = {arr}; my $_i = {idx}; die \"IndexOutOfRange: index $_i\\n\" if $_i < 0 || $_i > $#$_a;";
       return step.Postfix
-        ? $"do {{ my $_a = {arr}; my $_i = {idx}; die \"IndexOutOfRange: index $_i\\n\" if $_i < 0 || $_i > $#$_a; my $_old = $_a->[$_i]; $_a->[$_i] = {nextExpr("$_old")}; $_old }}"
-        : $"do {{ my $_a = {arr}; my $_i = {idx}; die \"IndexOutOfRange: index $_i\\n\" if $_i < 0 || $_i > $#$_a; $_a->[$_i] = {nextExpr("$_a->[$_i]")}; $_a->[$_i] }}";
+        ? $"do {{ {bound} my $_old = $_a->[$_i]; $_a->[$_i] = {nextExpr("$_old")}; $_old }}"
+        : $"do {{ {bound} $_a->[$_i] = {nextExpr("$_a->[$_i]")}; $_a->[$_i] }}";
     }
 
     private string EmitScalarIntrinsic(IrIntrinsic intrinsic) {

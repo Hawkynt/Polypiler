@@ -286,7 +286,7 @@ public static partial class GoEmitter {
 
         foreach (var node in IrTree.Nodes(body).Where(node => !tested.IsInside(node)))
           switch (node) {
-            case IrArrayLoad:
+            case IrArrayLoad or IrIntrinsic { Op: IrIntrinsicOp.XmlChild or IrIntrinsicOp.XmlAttributeName or IrIntrinsicOp.XmlAttributeValue }:
               classes.Add(IrExceptionClass.IndexOutOfRangeException);
               break;
             case IrIntrinsic { Op: not (IrIntrinsicOp.StrConcat or IrIntrinsicOp.StrLength or IrIntrinsicOp.StrEquals or IrIntrinsicOp.ViewOf or IrIntrinsicOp.ViewLength or IrIntrinsicOp.ParseDotNet or IrIntrinsicOp.EnumParse) } operation:

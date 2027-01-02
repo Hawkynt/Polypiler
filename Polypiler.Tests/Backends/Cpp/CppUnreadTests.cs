@@ -80,7 +80,7 @@ public sealed class CppUnreadTests {
     Assert.That(source, Does.Contain("""
       const std::int32_t ply_c_step = 3;
       const std::int32_t ply_c_first = 4;
-      constexpr std::array<std::int32_t, 2> ply_c_steps = {5, 6};
+      constexpr std::array<std::uint8_t, 2> ply_c_steps = {5u, 6u};
       std::int32_t ply_g_count = ply_c_first;
       """.ReplaceLineEndings("\n")).And.Not.Contain("ply_c_unread"));
     CompileAndRun(module, CppProfile.Cpp20, "#include \"m.hpp\"\nint main() { return m::f(2) == 16 ? 0 : 1; }\n");
@@ -88,7 +88,7 @@ public sealed class CppUnreadTests {
 
   [Test]
   public void AConstantAClosureOrAMethodReads_IsDeclared() => Assert.Multiple(() => {
-    Assert.That(OfClass("private static readonly int[] Steps = { 5, 6 }; public static Func<int, int> F() => i => Steps[i];"), Does.Contain("ply_c_steps = {5, 6};"));
+    Assert.That(OfClass("private static readonly int[] Steps = { 5, 6 }; public static Func<int, int> F() => i => Steps[i];"), Does.Contain("ply_c_steps = {5u, 6u};"));
     Assert.That(Emitted("public sealed class C { private static readonly int[] Steps = { 5, 6 }; private int _n; public int N(int i) => this._n += Steps[i]; }"), Does.Contain("{5, 6};"));
   });
 

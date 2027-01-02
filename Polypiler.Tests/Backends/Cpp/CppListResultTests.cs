@@ -65,7 +65,7 @@ public sealed class CppListResultTests {
     var function = Function("f", IrType.I32, [N, M, K, W, D, A], [.. body, new IrReturn(Op(IrCollectionOp.ListGet, IrType.I32, R(X), I(0)))]);
     var module = new IrModule("M", [function, .. others]) { Globals = [Total] };
     Assert.That(IrVerifier.Verify(module), Is.Empty);
-    return CppEmitter.Emit(Legalize(module, CppProfile.Cpp20), CppProfile.Cpp20).Single(file => file.Path.EndsWith(".cpp", StringComparison.Ordinal)).Content.Contains("push_back(9)", StringComparison.Ordinal);
+    return CppEmitter.Emit(Legalize(module, CppProfile.Cpp20), CppProfile.Cpp20).Single(file => file.Path.EndsWith(".cpp", StringComparison.Ordinal)).Content.Contains("ply_put(", StringComparison.Ordinal);
   }
 
   /// <summary>Whether a write at <c>k</c> behind <c>k &lt; n</c> keeps the append in the list <c>make(n)</c> gives.</summary>

@@ -14,8 +14,7 @@ internal sealed partial class PbLowerer {
   /// <summary>The record an operand names - a variable, an element or a field of a <c>TYPE</c> - or <see langword="null"/>.</summary>
   private PbPlace? RecordPlace(PbExpr expression) {
     var named = expression switch {
-      PbName { Name: var name } variable when !name.StartsWith('%') => this.IsVariable(variable)
-        || !this._scope.IsMain && this._main.Variables.ContainsKey(this.KeyOf(this._main, variable.Name, variable.Suffix)),
+      PbName { Name: var name } variable when !name.StartsWith('%') => this.IsDeclared(variable),
       PbMember or PbCall { Target: PbMember } => true,
       PbCall { Target: PbName array } => this.ArrayOf(array.Name, array.Suffix) is not null,
       _ => false
@@ -36,8 +35,7 @@ internal sealed partial class PbLowerer {
 
     if (target is not PbName { Suffix: "" } root || root.Name.StartsWith('%'))
       return null;
-    var declared = this.IsVariable(root) || !this._scope.IsMain && this._main.Variables.ContainsKey(this.KeyOf(this._main, root.Name, root.Suffix));
-    return declared && this.PlaceOf(root) is { Fields: not null } or { Type.Overlaid: not null } ? null : new PbName(root.Name + "." + name, member.Suffix, root.At);
+    return this.IsDeclared(root) && this.PlaceOf(root) is { Fields: not null } or { Type.Overlaid: not null } ? null : new PbName(root.Name + "." + name, member.Suffix, root.At);
   }
 
   /// <summary><c>a = b</c> or <c>a &lt;&gt; b</c> of two records of one <c>TYPE</c>: whether their bytes are the same.</summary>
@@ -56,8 +54,13 @@ internal sealed partial class PbLowerer {
   private PbValue SizeOfValue(PbExpr argument) {
     if (argument is PbName { Suffix: "" } type && this._records.TryGetValue(type.Name, out var record) && this.RecordPlace(argument) is null)
       return new(Int32(SizeOfRecord(record)), PbType.Long);
+    if (argument is PbName { Suffix: "" } alias && this._aliases.TryGetValue(alias.Name, out var aliased) && !this.IsVariable(alias))
+      return new(Int32(SizeOfField(this.TypeOf(alias.Name, "", aliased, alias.At))), PbType.Long);
     if (this.RecordPlace(argument) is { } place)
       return new(Int32(Leaves(place).Sum(leaf => SizeOfField(leaf.Type))), PbType.Long);
+    // before anything reads the name, which would make it a variable
+    if (argument is PbName { Suffix: "" } name && !this.SeesVariable(name) && !this._procedures.ContainsKey(name.Name))
+      this.RefuseRemoved(name.Name, name.At);
     if (this.IsFix(argument))
       return new(Int32(SizeOf(PbType.Fix)), PbType.Long);
     var value = this.Expression(argument);

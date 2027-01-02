@@ -210,12 +210,10 @@ public static partial class JvmEmitter {
       if (!this._helperNames.TryAdd(single ? name + "F" : name, name))
         return name;
 
-      const string Integer = "java/math/BigInteger";
-      const string Append = "append";
       var code = new JvmCodeBuilder(this._pool, [type]);
       var body = new HelperBody(code);
-      var (text, number, builder) = (body.Object(StringClass), body.Object(BigDecimalClass), body.Object(TextBuilderClass));
-      var (magnitude, rounded, digits, exponent) = (body.Local(VType.Double), body.Local(number), body.Local(text), body.Local(VType.Int));
+      var (text, number) = (body.Object(StringClass), body.Object(BigDecimalClass));
+      var (magnitude, rounded) = (body.Local(VType.Double), body.Local(number));
       var (fraction, some, zero, exponential) = (body.Label(), body.Label(), body.Label(), body.Label());
       body.Magnitude(0, type, magnitude);
       body.JumpReal(magnitude, 0, JvmOpcode.Ifne, some);
@@ -241,13 +239,40 @@ public static partial class JvmEmitter {
 
       body.Mark(exponential);
       code.EmitLoad(rounded, number);
+      this.EmitScientific(code);
+      code.EmitReturn(JvmOpcode.Areturn);
+
+      this._moduleHelpers.Add(new JvmMethodDef(ClassFileWriter.AccStatic, name, FormatDotNetDescriptor(type), code.Build()));
+      return name;
+    }
+
+    private static string FormatDotNetDescriptor(VType type) => type == VType.Float ? "(F)Ljava/lang/String;" : FormatEcmaDescriptor;
+
+    private const string ScientificDescriptor = $"(L{BigDecimalClass};)Ljava/lang/String;";
+
+    /// <summary>
+    /// A decimal without zeros at its end as <c>d.dddE±nn</c>, as .NET and Visual Basic lay it out: the point only in front of more
+    /// digits, a sign of the exponent in any case, and two digits of it at least.
+    /// </summary>
+    private string EnsureScientificHelper() {
+      const string name = "$scientific";
+      if (!this._helperNames.TryAdd(name, name))
+        return name;
+
+      const string Integer = "java/math/BigInteger";
+      const string Append = "append";
+      var code = new JvmCodeBuilder(this._pool, [VType.Object(this._pool.AddClass(BigDecimalClass))]);
+      var body = new HelperBody(code);
+      var (text, number, builder) = (body.Object(StringClass), body.Object(BigDecimalClass), body.Object(TextBuilderClass));
+      var (digits, exponent) = (body.Local(text), body.Local(VType.Int));
+      code.EmitLoad(0, number);
       body.Virtual(BigDecimalClass, "unscaledValue", $"()L{Integer};", 0, body.Object(Integer));
       body.Virtual(Integer, "abs", $"()L{Integer};", 0, body.Object(Integer));
       body.Virtual(Integer, "toString", "()Ljava/lang/String;", 0, text);
       body.SetText(digits);
       body.Length(digits);
       body.With(JvmOpcode.Isub, 1);
-      code.EmitLoad(rounded, number);
+      code.EmitLoad(0, number);
       body.Virtual(BigDecimalClass, "scale", "()I", 0, VType.Int);
       code.EmitOp(JvmOpcode.Isub, 2, VType.Int);
       body.SetInt(exponent);
@@ -258,15 +283,15 @@ public static partial class JvmEmitter {
         Appended("Ljava/lang/String;", 1);
       }
 
-      var (positive, one, small, up, signed, wide) = (body.Label(), body.Label(), body.Label(), body.Label(), body.Label(), body.Label());
+      var (positive, one, up, signed, wide) = (body.Label(), body.Label(), body.Label(), body.Label(), body.Label());
       var built = body.Local(builder);
       code.EmitNew(TextBuilderClass);
       code.EmitDup();
       code.EmitInvoke(JvmOpcode.Invokespecial, TextBuilderClass, "<init>", "()V", 0);
       code.EmitStore(built, builder);
-      body.JumpNegative(0, type, small);
-      code.EmitGoto(positive);
-      body.Mark(small);
+      code.EmitLoad(0, number);
+      body.Virtual(BigDecimalClass, "signum", "()I", 0, VType.Int);
+      code.EmitBranch(JvmOpcode.Ifge, positive);
       code.EmitLoad(built, builder);
       Constant("-");
       code.EmitPop();
@@ -315,11 +340,96 @@ public static partial class JvmEmitter {
       body.Virtual(TextBuilderClass, "toString", "()Ljava/lang/String;", 0, text);
       code.EmitReturn(JvmOpcode.Areturn);
 
-      this._moduleHelpers.Add(new JvmMethodDef(ClassFileWriter.AccStatic, name, FormatDotNetDescriptor(type), code.Build()));
+      this._moduleHelpers.Add(new JvmMethodDef(ClassFileWriter.AccStatic, name, ScientificDescriptor, code.Build()));
       return name;
     }
 
-    private static string FormatDotNetDescriptor(VType type) => type == VType.Float ? "(F)Ljava/lang/String;" : FormatEcmaDescriptor;
+    /// <summary>Replaces the decimal on the stack by its text with an exponent.</summary>
+    private void EmitScientific(JvmCodeBuilder code)
+      => code.EmitInvoke(JvmOpcode.Invokestatic, this._internalClassName, this.EnsureScientificHelper(), ScientificDescriptor, 1, VType.Object(this._pool.AddClass(StringClass)));
+
+    private const string FormatVisualBasicDescriptor = "(DIC)Ljava/lang/String;";
+
+    /// <summary>
+    /// Visual Basic's <c>CStr</c> of a number (#4881), as oleaut32 lays it out: the exact value with the digits of its type, a tie to the
+    /// even one, without zeros at the end; with an exponent where that of the first digit reaches the digits or the fixed form needs
+    /// more decimal places than these. The separator stands for the point, which the names of no number keep.
+    /// </summary>
+    private string EnsureFormatVisualBasicHelper() {
+      const string name = "$formatVisualBasic";
+      if (!this._helperNames.TryAdd(name, name))
+        return name;
+
+      const string Context = "java/math/MathContext";
+      const ushort Digits = 2;
+      const ushort Separator = 3;
+      var code = new JvmCodeBuilder(this._pool, [VType.Double, VType.Int, VType.Int]);
+      var body = new HelperBody(code);
+      var (text, number, mode) = (body.Object(StringClass), body.Object(BigDecimalClass), body.Object(RoundingModeClass));
+      var (magnitude, rounded, scale, written) = (body.Local(VType.Double), body.Local(number), body.Local(VType.Int), body.Local(text));
+      var (some, infinite, finite, scientific, done) = (body.Label(), body.Label(), body.Label(), body.Label(), body.Label());
+      void Gives(string constant) {
+        code.EmitConstString(constant);
+        code.EmitReturn(JvmOpcode.Areturn);
+      }
+
+      body.Magnitude(0, VType.Double, magnitude);
+      body.JumpReal(magnitude, 0, JvmOpcode.Ifne, some);
+      Gives("0");
+      body.Mark(some);
+      body.JumpReal(magnitude, double.MaxValue, JvmOpcode.Ifle, finite);
+      body.JumpReal(0, double.MaxValue, JvmOpcode.Ifgt, infinite);
+      // What is neither finite nor above every number is below all of them, or no number.
+      var below = body.Label();
+      body.JumpReal(0, 0, JvmOpcode.Iflt, below);
+      Gives("-1.#IND");
+      body.Mark(below);
+      Gives("-1.#INF");
+      body.Mark(infinite);
+      Gives("1.#INF");
+
+      body.Mark(finite);
+      code.EmitNew(BigDecimalClass);
+      code.EmitDup();
+      code.EmitLoad(0, VType.Double);
+      code.EmitInvoke(JvmOpcode.Invokespecial, BigDecimalClass, "<init>", "(D)V", 1);
+      code.EmitNew(Context);
+      code.EmitDup();
+      body.Ints(Digits);
+      code.EmitStaticField(JvmOpcode.Getstatic, RoundingModeClass, "HALF_EVEN", $"L{RoundingModeClass};", mode);
+      code.EmitInvoke(JvmOpcode.Invokespecial, Context, "<init>", $"(IL{RoundingModeClass};)V", 2);
+      body.Virtual(BigDecimalClass, "round", $"(L{Context};)L{BigDecimalClass};", 1, number);
+      body.Virtual(BigDecimalClass, "stripTrailingZeros", $"()L{BigDecimalClass};", 0, number);
+      code.EmitStore(rounded, number);
+      code.EmitLoad(rounded, number);
+      body.Virtual(BigDecimalClass, "scale", "()I", 0, VType.Int);
+      body.SetInt(scale);
+      // precision() - scale - 1 is the exponent of the first digit.
+      body.Ints(scale, Digits);
+      code.EmitBranch(JvmOpcode.IfIcmpgt, scientific);
+      code.EmitLoad(rounded, number);
+      body.Virtual(BigDecimalClass, "precision", "()I", 0, VType.Int);
+      body.Ints(scale);
+      code.EmitOp(JvmOpcode.Isub, 2, VType.Int);
+      body.Ints(Digits);
+      code.EmitBranch(JvmOpcode.IfIcmpgt, scientific);
+      code.EmitLoad(rounded, number);
+      body.Virtual(BigDecimalClass, "toPlainString", "()Ljava/lang/String;", 0, text);
+      body.SetText(written);
+      code.EmitGoto(done);
+      body.Mark(scientific);
+      code.EmitLoad(rounded, number);
+      this.EmitScientific(code);
+      body.SetText(written);
+      body.Mark(done);
+      body.Text(written);
+      code.EmitConstInt('.');
+      body.Ints(Separator);
+      body.Virtual(StringClass, "replace", "(CC)Ljava/lang/String;", 2, text);
+      code.EmitReturn(JvmOpcode.Areturn);
+      this._moduleHelpers.Add(new JvmMethodDef(ClassFileWriter.AccStatic, name, FormatVisualBasicDescriptor, code.Build()));
+      return name;
+    }
 
     /// <summary>
     /// .NET's <c>ToString("F&lt;n&gt;", CultureInfo.InvariantCulture)</c> from .NET Core 3.0 on: the exact value with a tie to the even
@@ -799,6 +909,17 @@ public static partial class JvmEmitter {
         var type = value.Type.Representation == IrType.F32 ? VType.Float : VType.Double;
         this.EmitExpr(value);
         this.EmitHelperCall(this._owner.EnsureFormatDotNetHelper(type), FormatDotNetDescriptor(type), 1, VType.Object(this.Pool.AddClass(StringClass)));
+      }
+
+      /// <summary><see cref="IrIntrinsicOp.FormatVisualBasic"/> of a double with its 15 digits or a float with its 7.</summary>
+      private void EmitFormatVisualBasic(IrExpr value, IrExpr separator) {
+        this.EmitExpr(value);
+        var single = value.Type.Representation == IrType.F32;
+        if (single)
+          this.Code.EmitOp(JvmOpcode.F2d, 1, VType.Double);
+        this.Code.EmitConstInt(single ? 7 : 15);
+        this.EmitExpr(separator);
+        this.EmitHelperCall(this._owner.EnsureFormatVisualBasicHelper(), FormatVisualBasicDescriptor, 3, VType.Object(this.Pool.AddClass(StringClass)));
       }
 
       /// <summary><see cref="IrIntrinsicOp.ParseDotNet"/>: an integer with the largest magnitudes of its type, of an unsigned one 0 below zero.</summary>

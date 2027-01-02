@@ -73,7 +73,7 @@ public sealed class KotlinSequencesTests {
   [TestCase("fun f(): Int? = generateSequence(1) { it + 1 }?.first()", "PLY1630")]
   [TestCase("fun f(): String = \"\" + generateSequence(1) { it + 1 }.toList { true }", "PLY1630")]
   [TestCase("fun f(): Int = generateSequence(1) { it + 1 }.first(2)", "PLY1630")]
-  [TestCase("fun f(): String = \"\" + generateSequence('a') { it + 1 }.first()", "PLY1640")]
+  [TestCase("typealias W = UShort\nfun f(): String = \"\" + generateSequence('a') { it + 1 }.first()", "PLY1640")]
   [TestCase("fun f(): String = \"\" + generateSequence(1) { \"x\" }.first()", "PLY1630")]
   public void OutsideTheSubset_IsRefused(string source, string code) {
     var result = KotlinFrontend.Import("Snippet.kt", source);

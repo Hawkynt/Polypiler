@@ -39,6 +39,9 @@ internal sealed class PbRecordPlace(PbType type, IReadOnlyDictionary<string, PbP
 
 }
 
+/// <summary>A place already evaluated, as the operand of an expression built around it, so that its subscripts are evaluated once.</summary>
+internal sealed record PbPlaced(PbPlace Place, PbAt At) : PbExpr(At);
+
 internal sealed class PbSlotPlace(PbSlot slot) : PbPlace(slot.Type) {
 
   public PbSlot Slot { get; } = slot;
@@ -95,13 +98,14 @@ internal sealed partial class PbLowerer {
 
   private static IrIntrinsic Intrinsic(IrIntrinsicOp op, IrType type, params IrExpr[] arguments) => new(op, type, arguments);
 
-  /// <summary>Whether an expression is a constant the lowering folds: literals, equates and operators on them.</summary>
-  private static bool IsConstant(PbExpr expression) => expression switch {
+  /// <summary>Whether an expression is a constant the lowering folds: literals, equates, members of an <c>ENUM</c> and operators on them.</summary>
+  private bool IsConstant(PbExpr expression) => expression switch {
     PbInteger or PbFloat or PbString => true,
-    PbName name => name.Name.StartsWith('%'),
-    PbParenthesized parenthesized => IsConstant(parenthesized.Inner),
-    PbUnary unary => IsConstant(unary.Operand),
-    PbBinary binary => IsConstant(binary.Left) && IsConstant(binary.Right),
+    PbName name => name.Name.StartsWith('%') || name.Suffix.Length == 0 && this._members.ContainsKey(name.Name),
+    PbParenthesized parenthesized => this.IsConstant(parenthesized.Inner),
+    PbUnary unary => this.IsConstant(unary.Operand),
+    PbBinary binary => this.IsConstant(binary.Left) && this.IsConstant(binary.Right),
+    PbTernary ternary => this.Constant(ternary) is not null,
     _ => false
   };
 
@@ -116,16 +120,21 @@ internal sealed partial class PbLowerer {
     PbString literal => new(new IrStrConst(literal.Value), PbType.String),
     PbAsmCondition condition => this.AsmCondition(condition),
     PbParenthesized parenthesized => this.Expression(parenthesized.Inner),
+    PbName name when this.BackingOf(name) is { } backing => this.Expression(backing),
     PbName name when this.IsNothing(name) => throw this.Unresolved(name.At, NothingIsNoValue),
     PbName name => this.NameValue(name),
+    PbCall { Target: PbMember member } call when this.MethodOf(member) is { } method => this.CallValue(new PbCall(new PbName(method, member.Suffix, member.At), [member.Target, .. call.Arguments], call.At)),
+    PbMember member when this.MethodOf(member) is { } method => this.CallValue(new PbCall(new PbName(method, member.Suffix, member.At), [member.Target], member.At)),
     PbCall { Target: PbMember } call => this.ValueAt(this.PlaceOf(call), call.At),
     PbCall call => this.CallValue(call),
     PbMember member => this.ValueAt(this.PlaceOf(member), member.At),
     PbUnary unary => this.Unary(unary),
     PbBinary binary => this.Binary(binary),
+    PbResult => this.Read(this.PlaceOf(expression)!),
     PbTernary ternary => this.Ternary(ternary),
     PbCoalesce coalesce => this.Coalesce(coalesce),
     PbNullMember member => this.NullMember(member),
+    PbPlaced placed => this.ValueAt(placed.Place, placed.At),
     PbAny => throw this.Unresolved(expression.At, "ANY stands only in INSTR, TALLY, EXTRACT$ and REMOVE$"),
     PbDeref deref => this.Deref(deref) is { Fields: null } target ? this.Read(target) : throw this.Unresolved(deref.At, "a record is no value here"),
     _ => throw this.Unsupported(expression.At, expression.GetType().Name)
@@ -247,7 +256,7 @@ internal sealed partial class PbLowerer {
       var (low, high) = RangeOf(operand);
       if (unary.Operand is PbInteger { Suffix: not "" } && FullRange(operand.Type.Kind) is var full && -high >= full.Low && -high <= full.High)
         return new(new IrConst(operand.Type.Ir, (long)-high), operand.Type);
-      return Exactly((-high, -low), wide => new IrUnary(IrUnaryOp.Negate, Widen(operand, wide)));
+      return Exactly((-high, -low), wide => new IrUnary(IrUnaryOp.Negate, Widen(operand, wide)), operand.Expr is IrConst known ? -(Int128)known.Value : null);
     }
 
     if (operand.Expr is IrConst constant)
@@ -271,9 +280,9 @@ internal sealed partial class PbLowerer {
   /// <summary>Whether pb36 computes with a value exactly: an integer of at most four bytes, not a sum PowerBASIC 3.5 keeps as a real.</summary>
   private static bool IsExactValue(PbValue value) => IsExact(value.Type.Kind) && value.Type.Shown is null;
 
-  /// <summary>The values a value can take: a constant's own, an exact operation's, else those of its type.</summary>
+  /// <summary>The values a value can take: an exact operation's or those of a named constant's type, a literal's own, else those of its type.</summary>
   private static (Int128 Low, Int128 High) RangeOf(PbValue value)
-    => value.Expr is IrConst constant ? (constant.Value, constant.Value) : value.Range ?? FullRange(value.Type.Kind);
+    => value.Range ?? (value.Expr is IrConst constant ? (constant.Value, constant.Value) : FullRange(value.Type.Kind));
 
   /// <summary>
   /// pb36's integer <c>+ - *</c> (#4166): computed exactly, of the narrowest of <c>INTEGER</c>, <c>LONG</c> and
@@ -287,17 +296,18 @@ internal sealed partial class PbLowerer {
       "-" => (a.Low - b.High, a.High - b.Low),
       _ => (corners.Min(), corners.Max())
     };
-    return Exactly(range, wide => new IrBinary(arithmetic, Widen(left, wide), Widen(right, wide)));
+    Int128? known = left.Expr is IrConst x && right.Expr is IrConst y ? op switch { "+" => (Int128)x.Value + y.Value, "-" => (Int128)x.Value - y.Value, _ => (Int128)x.Value * y.Value } : null;
+    return Exactly(range, wide => new IrBinary(arithmetic, Widen(left, wide), Widen(right, wide)), known);
   }
 
   /// <summary>
   /// An exact result in the integer type that holds its range: a constant folded, else the operation computed at
   /// 32 bits or, for a <c>QUAD</c>, 64, so that no operand wraps on the way, and narrowed to that type.
   /// </summary>
-  private static PbValue Exactly((Int128 Low, Int128 High) range, Func<IrType, IrExpr> computed) {
+  private static PbValue Exactly((Int128 Low, Int128 High) range, Func<IrType, IrExpr> computed, Int128? known) {
     var type = Holding(range.Low, range.High) switch { PbKind.Integer => PbType.Integer, PbKind.Long => PbType.Long, _ => PbType.Quad };
-    if (range.Low == range.High)
-      return new(new IrConst(type.Ir, (long)range.Low), type);
+    if (known is { } constant)
+      return new(new IrConst(type.Ir, (long)constant), type) { Range = range.Low == range.High ? null : range };
     var result = computed(type.Ir == IrType.I64 ? IrType.I64 : IrType.I32);
     return new(result.Type == type.Ir ? result : new IrConvert(type.Ir, result), type) { Range = range };
   }
@@ -316,6 +326,8 @@ internal sealed partial class PbLowerer {
     // as PB-Compiler's binder counts it (Semantics/Binder.cs, EffectiveDivideWidth).
     if (binary.Operator is "+" or "-" or "*" or "/")
       (a, b) = (Small(binary.Left, a), Small(binary.Right, b));
+    if (IsShift(binary.Operator) && !a.Type.IsString && !b.Type.IsString)
+      return this.ShiftValue(binary.Operator, a, OfKind(this.ShiftedKind(binary.Left, a)), b);
     // The result of arithmetic is a value of the x87, which compares with a DWORD as a real does, signed
     if (Relation(binary.Operator) is not null) {
       if (b.Type.Kind == PbKind.Dword && Computed(binary.Left) && a.Type.IsInteger)
@@ -413,6 +425,88 @@ internal sealed partial class PbLowerer {
     return Comparison(new IrBinary(compared, Widen(left, common.Ir), Widen(right, common.Ir)));
   }
 
+  private static bool IsShift(string operation) => operation is "<<" or ">>" or ">>>" or "<<>" or "<>>";
+
+  /// <summary>
+  /// pb36's <c>&lt;&lt;</c>, <c>&gt;&gt;</c>, <c>&gt;&gt;&gt;</c>, <c>&lt;&lt;&gt;</c> and <c>&lt;&gt;&gt;</c> (#4233) in the
+  /// type of the left operand, every count defined (docs/PB36-LANGUAGE.md, "Shift and rotate operators"): a
+  /// rotate turns by the count modulo the width, <c>&lt;&lt;</c> and <c>&gt;&gt;&gt;</c> by a count at or past it give
+  /// 0, <c>&gt;&gt;</c> 0 or -1 by the sign, a negative count reading as a large unsigned one. <c>&gt;&gt;</c> is
+  /// logical for a <c>BYTE</c>, <c>WORD</c> and <c>DWORD</c>. An operand the result needs more than once stands
+  /// in it more than once where it is plain; any other goes to a helper, so that both are evaluated once, in
+  /// their place among the operands around them.
+  /// </summary>
+  private PbValue ShiftValue(string op, PbValue left, PbType type, PbValue right) {
+    var bits = type.Ir.Bits;
+    var unsigned = bits switch { 8 => IrType.U8, 16 => IrType.U16, 32 => IrType.U32, _ => IrType.I64 };
+    var arithmetic = op == ">>" && type.Ir.IsSigned;
+    // the operand in its own type; a logical shift and a rotate move its bits as an unsigned number
+    var value = Narrowed(AsInteger(left), arithmetic || op == "<<" ? type.Ir : unsigned);
+    var count = Widen(AsInteger(right), IrType.I64);
+    PbValue Result(IrExpr shifted) => new(new IrConvert(type.Ir, shifted), type);
+
+    if (count is IrConst { Value: var by }) {
+      var within = (ulong)by < (ulong)bits;
+      var turn = (int)(by & (bits - 1));
+      if (value is IrConst { Value: var constant })
+        return new(new IrConst(type.Ir, IrOperators.Wrap(type.Ir, Shifted(op, constant, turn, within, bits, arithmetic))), type);
+      if (arithmetic)
+        return Result(new IrBinary(IrBinaryOp.ShiftRight, value, Int32(within ? turn : bits - 1)));
+      if (within && op is "<<" or ">>" or ">>>")
+        return Result(new IrBinary(op == "<<" ? IrBinaryOp.ShiftLeft : IrBinaryOp.ShiftRightLogical, value, Int32(turn)));
+    }
+
+    if (!IsPlain(value) || !IsPlain(count)) {
+      // a turn to the right is one to the left by the count negated, whatever the width
+      var turned = op == "<>>" ? new IrBinary(IrBinaryOp.Subtract, new IrConst(IrType.I64, 0), count) : count;
+      var helper = op switch { "<<" => "PlyShl", "<<>" or "<>>" => "PlyRol", _ => arithmetic ? "PlySar" : "PlyShr" };
+      return Result(this.CallHelper(helper, new(value, PbType.Quad), new(turned, PbType.Quad), new(Int32(bits), PbType.Long)).Expr);
+    }
+
+    var amount = count is IrConst { Value: var known } ? Int32(known & (bits - 1)) : (IrExpr)new IrConvert(IrType.I32, new IrBinary(IrBinaryOp.And, count, new IrConst(IrType.I64, bits - 1)));
+    if (op is "<<>" or "<>>") {
+      var back = amount is IrConst { Value: var forward } ? Int32((bits - forward) & (bits - 1)) : (IrExpr)new IrBinary(IrBinaryOp.Subtract, Int32(bits), amount);
+      var (up, down) = op == "<<>" ? (amount, back) : (back, amount);
+      return Result(new IrBinary(IrBinaryOp.Or, new IrBinary(IrBinaryOp.ShiftLeft, value, up), new IrBinary(IrBinaryOp.ShiftRightLogical, value, down)));
+    }
+
+    var inside = new IrBinary(IrBinaryOp.Less, new IrConvert(IrType.U64, count), new IrConst(IrType.U64, bits));
+    return Result(arithmetic
+      ? new IrBinary(IrBinaryOp.ShiftRight, value, new IrConditional(inside, amount, Int32(bits - 1)))
+      : new IrConditional(inside, new IrBinary(op == "<<" ? IrBinaryOp.ShiftLeft : IrBinaryOp.ShiftRightLogical, value, amount), new IrConst(IrType.I64, 0)));
+  }
+
+  /// <summary>An integer as an <c>i64</c> that holds its low bits read as a type.</summary>
+  private static IrExpr Narrowed(PbValue value, IrType type) {
+    if (value.Expr is IrConst constant)
+      return new IrConst(IrType.I64, IrOperators.Wrap(type, constant.Value));
+    var narrow = value.Expr.Type == type ? value.Expr : new IrConvert(type, value.Expr);
+    return type == IrType.I64 ? narrow : new IrConvert(IrType.I64, narrow);
+  }
+
+  /// <summary>A shift or a rotate of a constant by a constant, before it is wrapped to its type.</summary>
+  private static long Shifted(string op, long value, int turn, bool within, int bits, bool arithmetic) => op switch {
+    "<<>" => (value << turn) | (long)((ulong)value >> ((bits - turn) & (bits - 1))),
+    "<>>" => (value << ((bits - turn) & (bits - 1))) | (long)((ulong)value >> turn),
+    ">>" when arithmetic => value >> (within ? turn : bits - 1),
+    _ when !within => 0,
+    "<<" => value << turn,
+    _ => (long)((ulong)value >> turn)
+  };
+
+  /// <summary>Whether an operand may stand in a result twice: a constant or a variable, or a few operations on them without an effect.</summary>
+  private static bool IsPlain(IrExpr value) => IrPurity.IsPure(value) && Nodes(value) <= 8;
+
+  /// <summary>A result that reads a value more than once: one with an effect is evaluated once, in its place.</summary>
+  private IrExpr ReadOnce(IrExpr value, Func<IrExpr, IrExpr> result) {
+    if (IrPurity.IsPure(value))
+      return result(value);
+    var temporary = this._scope.Temporary(value.Type);
+    return After([new IrAssign(temporary, value)], result(new IrLocalRef(temporary)));
+  }
+
+  private static int Nodes(IrExpr value) => 1 + IrPurity.Operands(value).Sum(Nodes);
+
   /// <summary>An integer of 32 bits or fewer as the <c>u32</c> of its low 32 bits.</summary>
   private static IrExpr Unsigned(PbValue value) => value.Expr switch {
     { Type.Kind: IrTypeKind.U32 } same => same,
@@ -488,7 +582,7 @@ internal sealed partial class PbLowerer {
   /// <summary>The truth of a condition: a number that is not zero.</summary>
   private IrExpr Condition(PbExpr expression) {
     // AND and OR of relations whose right side calls nothing are the logical operators: both give the same truth, and short-circuiting skips nothing observable.
-    if (expression is PbBinary { Operator: var op } binary && op.ToUpperInvariant() is "AND" or "OR" && IsRelation(binary.Left) && IsRelation(binary.Right) && !Calls(binary.Right))
+    if (expression is PbBinary { Operator: var op } binary && op.ToUpperInvariant() is "AND" or "OR" && IsRelation(binary.Left) && IsRelation(binary.Right) && !this.Calls(binary.Right))
       return new IrBinary(op.ToUpperInvariant() == "AND" ? IrBinaryOp.LogicalAnd : IrBinaryOp.LogicalOr, this.Condition(binary.Left), this.Condition(binary.Right));
     if (expression is PbParenthesized parenthesized)
       return this.Condition(parenthesized.Inner);
@@ -504,16 +598,16 @@ internal sealed partial class PbLowerer {
     _ => false
   };
 
-  private static bool Calls(PbExpr expression) => expression switch {
+  private bool Calls(PbExpr expression) => expression switch {
     PbCall => true,
     PbName => true,
-    PbParenthesized parenthesized => Calls(parenthesized.Inner),
-    PbUnary unary => Calls(unary.Operand),
-    PbBinary binary => Calls(binary.Left) || Calls(binary.Right),
-    PbTernary ternary => Calls(ternary.Condition) || Calls(ternary.WhenTrue) || Calls(ternary.WhenFalse),
-    PbCoalesce coalesce => Calls(coalesce.Nullable) || Calls(coalesce.Default),
-    PbNullMember member => Calls(member.Nullable),
-    PbMember member => Calls(member.Target),
+    PbParenthesized parenthesized => this.Calls(parenthesized.Inner),
+    PbUnary unary => this.Calls(unary.Operand),
+    PbBinary binary => this.Calls(binary.Left) || this.Calls(binary.Right),
+    PbTernary ternary => this.Calls(ternary.Condition) || this.Calls(ternary.WhenTrue) || this.Calls(ternary.WhenFalse),
+    PbCoalesce coalesce => this.Calls(coalesce.Nullable) || this.Calls(coalesce.Default),
+    PbNullMember member => this._memberFunctions.Contains(member.Name) || this.Calls(member.Nullable),
+    PbMember member => this._memberFunctions.Contains(member.Name) || this.Calls(member.Target),
     _ => false
   };
 
@@ -659,6 +753,102 @@ internal sealed partial class PbLowerer {
     return this._main.Arrays.TryGetValue(mainKey, out var shared) && (this._main.Shared.Contains("()" + mainKey) || scope.Signature!.IsDefFn) ? shared : null;
   }
 
+  /// <summary>The name a function's body gives its result by: a <c>TYPE</c> member's own name, else the function's.</summary>
+  private static string ResultName(PbSignature function) => function.Source.Member ?? function.Name;
+
+  /// <summary>
+  /// The procedure a pb36 <c>o.F</c> or <c>o.F(a)</c> calls (#4177): the <c>FUNCTION</c> member <c>F</c> of the
+  /// <c>TYPE</c> of <c>o</c>, where that has no field <c>F</c>; <see langword="null"/> for a field and for any other
+  /// value.
+  /// </summary>
+  private string? MethodOf(PbMember member) {
+    if (!this._memberFunctions.Contains(member.Name) || this.OperandType(member.Target)?.Record is not { } record || record.Fields.ContainsKey(member.Name) || record.Arrays.ContainsKey(member.Name))
+      return null;
+    var method = record.Name + "." + member.Name;
+    if (this.ProcedureOf(method) is { IsFunction: true })
+      return method;
+    var getter = record.Name + ".get_" + member.Name;
+    return this.ProcedureOf(getter) is { Source.Accessor: "GET" } ? getter : null;
+  }
+
+  /// <summary>
+  /// The call of the <c>PROPERTY SET</c> an assignment to <c>o.P</c> runs (#4178), where the <c>TYPE</c> of <c>o</c>
+  /// has no field <c>P</c>; <see langword="null"/> for any other assignment.
+  /// </summary>
+  private PbCallStatement? SetterOf(PbAssign assign) {
+    if (assign.Target is not PbMember member || this.OperandType(member.Target)?.Record is not { } record || record.Fields.ContainsKey(member.Name) || record.Arrays.ContainsKey(member.Name))
+      return null;
+    var setter = record.Name + ".set_" + member.Name;
+    if (this.ProcedureOf(setter) is { Source.Accessor: "SET" })
+      return new(setter, member.Suffix, [member.Target, assign.Value], assign.At);
+    return this.ProcedureOf(record.Name + ".get_" + member.Name) is { Source.Accessor: "GET" }
+      ? throw this.Unresolved(assign.At, $"the property {member.Name} of the TYPE {record.Name} has no PROPERTY SET")
+      : null;
+  }
+
+  /// <summary>
+  /// The constructor call a pb36 <c>r = Type(args)</c> is (#4180): the member <c>SUB Type</c> of the record's
+  /// <c>TYPE</c> called with <c>r</c> as <c>THIS</c>, which it overwrites in place; <see langword="null"/> for any
+  /// other assignment.
+  /// </summary>
+  private PbCallStatement? ConstructorOf(PbAssign assign)
+    => this.ConstructedBy(assign.Value) is { } record && this.OperandType(assign.Target)?.Record == record
+      ? this.Construction(record, assign.Target, assign)
+      : null;
+
+  /// <summary>The call of the constructor of a <c>TYPE</c> on the record it overwrites, with the arguments of the value assigned.</summary>
+  private PbCallStatement Construction(PbRecord record, PbExpr target, PbAssign assign)
+    => this.HasConstructor(record)
+      ? new(ConstructorName(record), "", [target, .. ((PbCall)assign.Value).Arguments], assign.At)
+      : throw this.Unresolved(assign.At, $"TYPE {record.Name} has no constructor (a member SUB {record.Name})");
+
+  /// <summary>The <c>TYPE</c> a value <c>Type(args)</c> constructs, <see langword="null"/> for any other value: an array or a procedure of that name is what it names.</summary>
+  private PbRecord? ConstructedBy(PbExpr value)
+    => this.Pb36 && value is PbCall { Target: PbName { Suffix: "" } called } && this.ProcedureOf(called.Name) is null && this.ArrayOf(called.Name, "") is null
+      ? this._records.GetValueOrDefault(called.Name)
+      : null;
+
+  private static string ConstructorName(PbRecord record) => record.Name + "." + record.Name;
+
+  private bool HasConstructor(PbRecord record) => this.ProcedureOf(ConstructorName(record)) is { IsFunction: false, Source.Member: not null };
+
+  /// <summary>
+  /// What <c>FIELD</c> stands for inside a pb36 property accessor (#4178): the hidden field of <c>THIS</c> that keeps
+  /// the property's value; <see langword="null"/> for any other name and outside accessors.
+  /// </summary>
+  private PbMember? BackingOf(PbExpr expression)
+    => expression is PbName { Suffix: "" } name && this._scope.Signature?.Source.Backing is { } backing && name.Name.Equals(Parsing.PbParser.FieldWord, StringComparison.OrdinalIgnoreCase)
+      ? new(new PbName(Parsing.PbParser.Receiver, "", name.At), backing, name.At)
+      : null;
+
+  /// <summary>
+  /// The type of the variable, element or field an operand names, <see langword="null"/> for any other: read from
+  /// the declarations, so that asking for it evaluates none of its subscripts.
+  /// </summary>
+  private PbType? OperandType(PbExpr operand) {
+    PbRecord? Holder(PbExpr target) => this.OperandType(target) is { } type ? type.Record ?? type.Overlaid : null;
+    return operand switch {
+      PbName { Name: var named } name when !named.StartsWith('%') && this.IsDeclared(name) => this.PlaceOf(name)?.Type,
+      PbCall { Target: PbName array } => this.ArrayOf(array.Name, array.Suffix)?.Element,
+      PbCall { Target: PbMember member } => Holder(member.Target)?.Arrays.GetValueOrDefault(member.Name)?.Element,
+      PbMember member => Holder(member.Target)?.Fields.GetValueOrDefault(member.Name),
+      PbPlaced placed => placed.Place.Type,
+      _ => null
+    };
+  }
+
+  /// <summary>
+  /// A pb36 <c>o.M a</c> (#4177) as the call of the procedure <c>Type.M</c> with <c>o</c> first, which passes it
+  /// by reference as <c>THIS</c>.
+  /// </summary>
+  private PbCallStatement MemberStatement(PbMemberCall call) {
+    var record = this.OperandType(call.Receiver)?.Record ?? throw this.Unresolved(call.At, "member call on a non-TYPE value");
+    var method = record.Name + "." + call.Name;
+    return this.ProcedureOf(method) is { Source.Member: not null }
+      ? new(method, call.Suffix, [call.Receiver, .. call.Arguments], call.At)
+      : throw this.Unresolved(call.At, $"TYPE {record.Name} has no method {call.Name}");
+  }
+
   /// <summary>The procedure a name calls, or <see langword="null"/>.</summary>
   private PbSignature? ProcedureOf(string name)
     => this._procedures.TryGetValue(name, out var signature) ? signature : this._helper && HelperProcedures.ContainsKey(name) ? this.Helper(name) : null;
@@ -668,8 +858,11 @@ internal sealed partial class PbLowerer {
       return this._equates.TryGetValue(name.Name, out var equate) ? equate : throw this.Unresolved(name.At, $"the equate {name.Name} is not defined");
 
     // Inside a FUNCTION its name without arguments is its result.
-    if (this._scope.Signature is { IsFunction: true } function && this._scope.Result is { } result && function.Name.Equals(name.Name, StringComparison.OrdinalIgnoreCase) && this.SuffixMatches(function, name.Suffix))
+    if (this._scope.Signature is { IsFunction: true } function && this._scope.Result is { } result && ResultName(function).Equals(name.Name, StringComparison.OrdinalIgnoreCase) && this.SuffixMatches(function, name.Suffix))
       return new(result.Load(), result.Type);
+
+    if (this.IsMember(name))
+      return this._members[name.Name];
 
     if (this.ProcedureOf(name.Name) is { IsFunction: true } called && !this.IsVariable(name))
       return this.Call(called, [], name.At);
@@ -688,6 +881,17 @@ internal sealed partial class PbLowerer {
 
   /// <summary>Whether a name is a variable the scope already has, which a procedure of the same name does not hide.</summary>
   private bool IsVariable(PbName name) => this._scope.Variables.ContainsKey(this.KeyOf(this._scope, name.Name, name.Suffix));
+
+  /// <summary>Whether a name is a variable of the scope or, in a procedure, one of the main program, so that asking for it makes none.</summary>
+  private bool IsDeclared(PbName name) => this.IsVariable(name) || !this._scope.IsMain && this._main.Variables.ContainsKey(this.KeyOf(this._main, name.Name, name.Suffix));
+
+  /// <summary>Whether a name is a variable the scope already has or one of the main program it sees: a <c>SHARED</c> one, or any in a <c>DEF FN</c>.</summary>
+  private bool SeesVariable(PbName name) {
+    if (this.IsVariable(name))
+      return true;
+    var key = this.KeyOf(this._main, name.Name, name.Suffix);
+    return this._main.Variables.ContainsKey(key) && (this._main.Shared.Contains(key) || this._scope.Signature is { IsDefFn: true });
+  }
 
   private PbValue CallValue(PbCall call) {
     if (call.Target is not PbName name)
@@ -815,8 +1019,13 @@ internal sealed partial class PbLowerer {
     _ => new IrBinary(IrBinaryOp.Multiply, left, right)
   };
 
-  /// <summary>The place an expression names, or <see langword="null"/> for one that is no variable, element or field.</summary>
-  private PbPlace? PlaceOf(PbExpr expression) {
+  /// <summary>
+  /// The place an expression names, or <see langword="null"/> for one that is no variable, element or field: a
+  /// member of an <c>ENUM</c> among them, unless the place is <paramref name="written"/>, which makes a variable of its name.
+  /// </summary>
+  private PbPlace? PlaceOf(PbExpr expression, bool written = false) {
+    if (this.BackingOf(expression) is { } backing)
+      return this.PlaceOf(backing, written);
     switch (expression) {
       case PbName { Name: var name } when name.StartsWith('%'):
         return null;
@@ -828,18 +1037,23 @@ internal sealed partial class PbLowerer {
           ? new PbSlotPlace(this._scope.Result!)
           : throw this.Unresolved(statement.At, "FUNCTION = stands only in a FUNCTION (PowerBASIC's error 446, FUNCTION expected)");
       case PbName name:
-        if (this._scope.Signature is { IsFunction: true } function && this._scope.Result is { } result && function.Name.Equals(name.Name, StringComparison.OrdinalIgnoreCase) && this.SuffixMatches(function, name.Suffix))
+        if (this._scope.Signature is { IsFunction: true } function && this._scope.Result is { } result && ResultName(function).Equals(name.Name, StringComparison.OrdinalIgnoreCase) && this.SuffixMatches(function, name.Suffix))
           return new PbSlotPlace(result);
         if (this.ProcedureOf(name.Name) is not null && !this.IsVariable(name))
           return null;
         // RND, TIMER and the other functions of the run-time library are no variables PowerBASIC can assign.
         if (!this.IsVariable(name) && _runtimeFunctions.Contains(name.Name.ToUpperInvariant() + name.Suffix))
           return null;
+        if (!written && this.IsMember(name))
+          return null;
         return SlotPlace(this.Variable(name.Name, name.Suffix, name.At));
       case PbCall { Target: PbName name } call when this.ArrayOf(name.Name, name.Suffix) is { } array:
         return this.Element(array, call.Arguments, call.At);
       case PbMember member when this.Dotted(member) is { } dotted:
         return this.PlaceOf(dotted);
+      case PbMember member when this.MethodOf(member) is not null:
+      case PbCall { Target: PbMember called } when this.MethodOf(called) is not null:
+        return null;
       case PbMember member:
         return this.FieldOf(this.PlaceOf(member.Target), member);
 
@@ -854,6 +1068,8 @@ internal sealed partial class PbLowerer {
 
       case PbDeref deref:
         return this.Deref(deref);
+      case PbPlaced placed:
+        return placed.Place;
       case PbParenthesized:
         return null;
       default:
@@ -873,7 +1089,7 @@ internal sealed partial class PbLowerer {
   }
 
   /// <summary>The place a statement writes, which must be one.</summary>
-  private PbPlace Target(PbExpr expression) => this.PlaceOf(expression) ?? throw this.Unresolved(expression.At, "the target is no variable, array element or field");
+  private PbPlace Target(PbExpr expression) => this.PlaceOf(expression, written: true) ?? throw this.Unresolved(expression.At, "the target is no variable, array element or field");
 
   #endregion
 
@@ -881,8 +1097,12 @@ internal sealed partial class PbLowerer {
 
   /// <summary>A call of a procedure: an argument for a parameter it writes is passed by reference, a variable itself or a temporary of the value.</summary>
   private PbValue Call(PbSignature procedure, IReadOnlyList<PbExpr> arguments, PbAt at, List<IrStmt>? after = null) {
-    if (arguments.Count != procedure.Parameters.Count)
-      throw this.Unresolved(at, $"'{procedure.Name}' takes {procedure.Parameters.Count} argument(s), not {arguments.Count}");
+    if (arguments.Count != procedure.Parameters.Count) {
+      // the record a TYPE member is called on is no argument its program wrote
+      var hidden = procedure.Source.Member is null ? 0 : 1;
+      throw this.Unresolved(at, $"'{procedure.Name}' takes {procedure.Parameters.Count - hidden} argument(s), not {arguments.Count - hidden}");
+    }
+
     this.Request(procedure);
 
     var lowered = new List<IrExpr>();
@@ -902,7 +1122,7 @@ internal sealed partial class PbLowerer {
           throw this.Unresolved(argument.At, $"'{procedure.Name}' takes a {record.Name} as its argument {index + 1}");
         if (!byVal && Leaves(whole).Any(leaf => leaf is PbSelectPlace))
           throw this.Unsupported(argument.At, "an element of an array field with a subscript that is no constant, passed to a procedure that writes it");
-        lowered.AddRange(Leaves(whole).Select(leaf => byVal ? leaf.Load() : leaf is PbMemoryPlace ? this.Copied(leaf, written) : leaf.Reference()));
+        lowered.AddRange(Leaves(whole).Select(leaf => byVal ? leaf.Load() : leaf is PbMemoryPlace or PbOverlayPlace ? this.Copied(leaf, written) : leaf.Reference()));
         continue;
       }
 

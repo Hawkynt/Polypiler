@@ -506,7 +506,7 @@ public static partial class PerlEmitter {
       }
 
       this._integerFunction = IsIntegerOnlyFunction(function);
-      this._ranges = new RangeAnalysis(function);
+      this._ranges = RangesOf(function);
 
       text.Append("    sub ").Append(subName).Append(" {\n");
       if (this._integerFunction)
@@ -536,7 +536,7 @@ public static partial class PerlEmitter {
         return this.CopyIfStruct(load.Type, this.FormatObjectFieldRead(owner, load.Field, target));
 
       var access = this.FormatObjectFieldRead(owner, load.Field, "$_o");
-      return $"do {{ my $_o = {target}; die \"NullReference: null object\\n\" unless defined $_o; {this.CopyIfStruct(load.Type, access)} }}";
+      return $"do {{ my $_o = {target}; die \"NullReference: null object\\n\" unless defined $_o; {this.CopyInBlock(load.Type, access)} }}";
     }
 
     private void EmitClassFieldStore(IrFieldStore store, StringBuilder text, int indent) {
@@ -593,7 +593,10 @@ public static partial class PerlEmitter {
       if (IrExceptionClass.IsException(cls))
         return this.EmitExceptionConstruction(cls, objNew.Arguments);
 
+      // perl calls a constant that has the name of the class before it reads the name as a class (#4060).
       var pkg = this.ClassPackage(cls);
+      if (this._constantSubs.Contains(pkg))
+        pkg = $"'{pkg}'";
       var ctorSub = this._ctorNames[objNew.Constructor];
       var args = string.Join(", ", objNew.Arguments.Select(this.EmitExpr));
       return $"{pkg}->{ctorSub}({args})";

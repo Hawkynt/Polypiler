@@ -622,6 +622,9 @@ of the README's quick start run as printed in `infra-docs-readme.feature`.
 - K&R braces (opening brace on the same line, `} else` and `} catch` on the closing brace's
   line), 2-space indent (C#), file-scoped namespaces, `_camelCase` private fields, `this.`
   qualification, XML docs on public members, LF endings.
+- A raw string keeps the line ends of its source file, so `.gitattributes` checks every `*.cs` out with LF,
+  on Windows too, and `HelperLineEndTests` fails when a text of a backend has CRLF line ends. A clone
+  from before that rule keeps its CRLF until its files are checked out anew; a fresh clone is the simplest way.
 - `Nullable` and `ImplicitUsings` are enabled centrally in `Directory.Build.props`.
 
 ## Diagnostic codes

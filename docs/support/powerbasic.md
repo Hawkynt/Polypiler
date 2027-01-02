@@ -126,7 +126,14 @@ the keyboard read from standard input (#2353):
 one line for all its variables as in PowerBASIC 3.50 (#4107),
 `LINE INPUT`,
 `INPUT$`,
-`INKEY$` and `INSTAT`;
+`INKEY$` and `INSTAT`,
+standard output and input a byte per character as on DOS (#3977) - `PRINT CHR$(201)` writes the byte `C9` - in every target that writes the standard streams,
+and refused with `PLY0104` by the others (PowerBASIC,
+Kotlin,
+VBScript,
+Batch,
+MSIL,
+ELF);
 the run-time library (#2357):
 `RND` as PowerBASIC's own generator,
 `RANDOMIZE`,
@@ -219,9 +226,20 @@ and reads array initializer literals `DIM a%() = {10,
 ..b}`,
 typing an array without suffix or type from its widest element (#4127),
 `FOR EACH v IN` an array (#4134),
+the sized type names `UINT8` to `INT64` of the classic scalars (#4262),
 `DIM x [AS type] = value` with the type inferred as PB-Compiler infers it and `FUNCTION f(...) = expression` (#4143),
+`ENUM` blocks of integer constants and type aliases `TYPE Handle AS DWORD`, of pointers too (#4242),
 the ternary `IF(c, a, b)` and `ANDALSO`/`ORELSE`, which evaluate only what they need (#4198),
-and nullables `AS T?` with `NOTHING`, `??` and `?.`, error 5 for an empty one read as a value (#4208).
+nullables `AS T?` with `NOTHING`, `??` and `?.`, error 5 for an empty one read as a value (#4208),
+compound assignment `n% += 1`,
+the shift and rotate operators `<<` `>>` `>>>` `<<>` `<>>` and `x IN {a, lo TO hi}` (#4233),
+`TYPE` members `SUB` and `FUNCTION` called as `o.M` with the record as `THIS` (#4177),
+`TYPE` members `PROPERTY GET`/`SET` as blocks,
+one-liners or bodiless over `FIELD`,
+and `PROPERTY P AS T` (#4178),
+`DEFER` run when its block exits,
+also on a fault (#4194),
+constructors `r = Type(args)`, `DIM r = Type(args)` and `USING r = Type(args)` or `USING r AS Type` with `r.Dispose` deferred (#4180).
 Not yet:
 devices,
 `ON KEY`,

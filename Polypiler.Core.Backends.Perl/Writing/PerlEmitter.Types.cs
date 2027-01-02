@@ -33,7 +33,11 @@ public static partial class PerlEmitter {
     }
 
     private string CopyIfStruct(IrType type, string expr)
-      => type.IsStruct ? $"{{ %{{{expr}}} }}" : expr;
+      => type.IsStruct ? $"{{ %{{{Deref(expr)}}} }}" : expr;
+
+    /// <summary>The copy of a struct as the value of a <c>do</c> block, where perl would read a bare brace as a block of its own.</summary>
+    private string CopyInBlock(IrType type, string expr)
+      => type.IsStruct ? "+" + this.CopyIfStruct(type, expr) : expr;
 
     private string EmitStructNew(IrStructNew structNew) {
       var st = structNew.Type.StructType!;
@@ -46,8 +50,7 @@ public static partial class PerlEmitter {
       if (load.Target.Type.IsObject)
         return this.EmitClassFieldLoad(load);
       var key = this.FieldKey(load.Field);
-      var target = this.EmitExpr(load.Target);
-      return this.CopyIfStruct(load.Type, $"({target})->{{{key}}}");
+      return this.CopyIfStruct(load.Type, $"({this.EmitStruct(load.Target)})->{{{key}}}");
     }
 
     private void EmitFieldStoreStatement(IrFieldStore store, StringBuilder text, int indent) {
@@ -57,7 +60,7 @@ public static partial class PerlEmitter {
       }
       var pad = Indent(indent);
       var key = this.FieldKey(store.Field);
-      var target = this.EmitExpr(store.Target);
+      var target = this.EmitStruct(store.Target);
       var value = this.CopyIfStruct(store.Field.Type, this.EmitExpr(store.Value));
       text.Append(pad).Append('(').Append(target).Append(")->{").Append(key).Append("} = ").Append(value).Append(";\n");
     }

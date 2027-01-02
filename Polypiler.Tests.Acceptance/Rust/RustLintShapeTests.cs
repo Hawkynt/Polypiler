@@ -50,7 +50,21 @@ public sealed class RustLintShapeTests {
     }
     """;
 
+  private const string Appended = """
+    public static class Shapes {
+      static int Sum(string s) { var t = 0; for (var i = 0; i < s.Length; ++i) t = t * 3 + s[i]; return t; }
+      public static int F(int n) {
+        var s = "abcd"; var o = "";
+        for (var i = 0; i < n; ++i) o += s.Substring(i, 1);
+        o += o.Substring(0, 1);
+        s += s.Substring(n, 1);
+        return Sum(o) * 2 + Sum(s);
+      }
+    }
+    """;
+
   [TestCase(ViewCopy, 2, 4, "19", "19")]
+  [TestCase(Appended, 1, 3, "12568", "19584")]
   [TestCase(RangeCopy, 1, 3, "97122", "97122")]
   [TestCase(NullField, 0, 5, "10", "15")]
   [TestCase(Bounds, 1, 7, "5", "615")]

@@ -101,8 +101,8 @@ internal static class ArgumentReads {
     return last;
   }
 
-  /// <summary>Whether a value of a type is copied into a variable of its own whole: a number, a truth value, an object's <c>Rc</c>, a string.</summary>
-  private static bool Scalar(IrType type) => type.IsNumeric || type == IrType.Bool || type.IsObject || type.IsString;
+  /// <summary>Whether a value of a type is copied into a variable of its own whole: a number, a truth value, an object's <c>Rc</c>, a string, a value of the dynamic type.</summary>
+  private static bool Scalar(IrType type) => type.IsNumeric || type == IrType.Bool || type.IsObject || type.IsString || type.IsVariant;
 
   /// <summary>
   /// Whether an argument reads what the call may write: an element of an array in a field the callee may reach or in a variable

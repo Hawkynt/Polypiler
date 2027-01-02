@@ -314,6 +314,24 @@ internal sealed partial class KotlinLowerer {
     return scope;
   }
 
+  /// <summary>The names a source imports from its objects and companions, <c>import O.first</c>, with the object of each (#4519).</summary>
+  private HashSet<(Container, string)> ImportedMembers(KFile file) {
+    var members = new HashSet<(Container, string)>();
+    foreach (var import in file.Imports)
+      if (import.Split('.') is { Length: > 1 } path) {
+        // The functions of a companion object are declared into its class.
+        var owner = path.Length > 2 && path[^2] == "Companion" ? path[..^2] : path[..^1];
+        if ((this.NestedAt(owner) ?? this.TopAt(owner)) is { } container)
+          members.Add((container, path[^1]));
+      }
+
+    return members;
+  }
+
+  /// <summary>The class or object at the top of the files a full name stands for; <see langword="null"/> for any other.</summary>
+  private Container? TopAt(string[] path)
+    => this._file.Nested.TryGetValue(path[^1], out var found) && (this._packages.GetValueOrDefault(path[^1]) ?? "") == string.Join('.', path[..^1]) ? found : null;
+
   /// <summary>The nested type a full name stands for: a package, a class or object the files declare in it and the way down its nested types; <see langword="null"/> for any other.</summary>
   private Container? NestedAt(string[] path) {
     for (var start = 0; start < path.Length - 1; ++start) {
