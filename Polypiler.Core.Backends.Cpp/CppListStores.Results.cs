@@ -80,7 +80,7 @@ internal sealed partial class CppListStores {
 
   /// <summary>The smaller of two lengths: a number where both are one, <see langword="null"/> where one of them is not known.</summary>
   private static IrExpr? Smaller(IrExpr? one, IrExpr? other) => one is null || other is null || one.Type != other.Type ? null
-    : (CppLengthTerm.Constant(one), CppLengthTerm.Constant(other)) is ({ } first, { } second) ? first <= second ? one : other
+    : (CppLengthTerm.Constant(one), CppLengthTerm.Constant(other)) is ( { } first, { } second) ? first <= second ? one : other
     : new IrIntrinsic(IrIntrinsicOp.Min, one.Type, [one, other]);
 
   /// <summary>Notes what a return gives back.</summary>
