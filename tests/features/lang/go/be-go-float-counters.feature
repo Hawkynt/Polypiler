@@ -35,6 +35,32 @@ Feature: Go backend: counters of loops
     Then the package contains "pos float64"
     And "q" of 4 is 22 and of 1 is 3
 
+  Scenario: A position stepped by one of two rates is an integer
+    Given the JavaScript source "export function b(n) { n = n | 0; const d = new Uint8Array(100); for (let i = 0; i < 100; i++) d[i] = i * 7; let rate; if (n > 5) rate = 32; else rate = 16; let t = 0; let pos = 0; while (pos + rate <= d.length) { for (let i = 0; i < rate; i++) t = (t * 31 + d[pos + i]) | 0; pos += rate; } return (t + pos) | 0; }"
+    When it is translated to Go
+    Then the package does not contain "pos float64"
+    And the package contains "int64(rate) <= int64(len(d))"
+    And "b" of 1 is 1436655792 and of 9 is 1436655792
+
+  Scenario: A position stepped by a number that may be negative stays a float
+    Given the JavaScript source "export function c(n) { n = n | 0; const d = new Uint8Array(100); for (let i = 0; i < 100; i++) d[i] = i * 7; let t = 0; let pos = 0; let k = 0; while (pos + n <= d.length) { t = (t * 31 + pos) | 0; pos += n; k++; if (k > 9) break; } return (t + pos) | 0; }"
+    When it is translated to Go
+    Then the package contains "pos float64"
+    And "c" of 16 is 15777936 and of -3 is -495089709
+
+  Scenario: An index both arms check bounds the position behind them
+    Given the JavaScript source "function pack(a, b) { return ((a << 8) | b) >>> 0; } export function e(n) { n = n | 0; const d = new Uint8Array(100); for (let i = 0; i < 100; i++) d[i] = i * 7; let t = 0; let pos = 0; while (pos + n <= d.length) { if (n === 8) t = (t * 31 + pack(d[pos], d[pos + 1])) | 0; else t = (t * 17 + pack(d[pos], d[pos + 1]) + pack(d[pos + 2], d[pos + 3])) | 0; pos += n; } return (t + pos) | 0; }"
+    When it is translated to Go
+    Then the package contains "pos int64"
+    And the package does not contain "plyFloatToInt32Checked("
+    And "e" of 8 is -1926042128 and of 16 is -2048459672
+
+  Scenario: An index one arm checks bounds no position
+    Given the JavaScript source "function pack(a, b) { return ((a << 8) | b) >>> 0; } export function h(n) { n = n | 0; const d = new Uint8Array(100); for (let i = 0; i < 100; i++) d[i] = i * 7; let t = 0; let pos = 0; while (pos + n <= d.length) { if (n === 8) t = (t * 31 + pack(d[pos], d[pos + 1])) | 0; else t = t + 1 | 0; pos += n; } return (t + pos) | 0; }"
+    When it is translated to Go
+    Then the package contains "pos float64"
+    And "h" of 8 is -1926042128 and of 16 is 102
+
   Scenario: The test of an index in front of a read compares integers
     Given the JavaScript source "export function f(n) { const a = [3, 1, 4, 1, 5, 9, 2]; let t = n | 0; for (let i = 0; i < a.length; i += 2) t = (t * 7 + (a[i] | 0) + (a[i + 1] | 0) + (a[i - 1] | 0)) | 0; return t; }"
     When it is translated to Go
@@ -112,7 +138,7 @@ Feature: Go backend: counters of loops
     Given the JavaScript source "function at(b, off) { return b[off] | 0; } /** @param {int32} n */ export function f(n) { const b = new Uint8Array([10, 20, 30, 40, 50, 60]); let t = at(b, n / 2) * 100; for (let i = 0; i < 3; i++) t += at(b, i * 2); return t; }"
     When it is translated to Go
     Then the package contains "off float64)"
-    And the package contains "off int64)"
+    And the package contains "off int32)"
     And "f" of 0 is 1090 and of 1 is 90
     And "f" of 2 is 2090 and of 3 is 90
 

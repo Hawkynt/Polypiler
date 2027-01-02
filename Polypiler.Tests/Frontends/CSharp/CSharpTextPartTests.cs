@@ -43,10 +43,33 @@ public sealed class CSharpTextPartTests {
   public void Caveat_SaysThatNoTextIsNull(string test, bool has)
     => Assert.That(PrototypeFixture.Import("Snippet.cs", Source($"public static bool F(string s) => {test};")).Caveats.Contains(CSharpFrontend.NullText), Is.EqualTo(has));
 
+  private const string Bounds = "try { return PART; } catch (ArgumentOutOfRangeException) { return \"R\"; }";
+
+  /// <summary>#4481, test design 1 to 3: a part outside of its text is caught as what .NET throws.</summary>
+  [TestCase("s.Substring(n)"), TestCase("s.Substring(n - 2)"), TestCase("s.Substring(n, 1)"), TestCase("s.Substring(1, n)"), TestCase("s.Substring(n, 0)"), TestCase("s.Substring(5 - n, n)"), TestCase("s.Substring(2, int.MaxValue - n)")]
+  [TestCase("s[n..]"), TestCase("s[..n]"), TestCase("s[n..3]"), TestCase("s[1..n]"), TestCase("s[^n..]"), TestCase("s[..^n]"), TestCase("s[n..^1]"), TestCase("s[..]")]
+  public void PartOutside_IsCaughtAsInDotNet(string part)
+    => CSharpSourceAgreement.Require(Source($"public static string F(int n) {{ var s = \"abcd\"; {Bounds.Replace("PART", part)} }}"));
+
+  /// <summary>#4481, test design 3 and 4: which handler takes it, and the order in which the parts of a call are evaluated.</summary>
+  [TestCase("try { return s.Substring(n); } catch (ArgumentException) { return \"R\"; }", TestName = "bounds: a handler for the base class")]
+  [TestCase("try { return s[n..]; } catch (IndexOutOfRangeException) { return \"I\"; } catch (Exception) { return \"E\"; }", TestName = "bounds: a handler for an index comes first")]
+  [TestCase("try { return s[n..]; } catch (Exception e) when (e is ArgumentOutOfRangeException) { return \"W\"; }", TestName = "bounds: a filter")]
+  [TestCase("try { return s[n] + \"\"; } catch (ArgumentOutOfRangeException) { return \"R\"; } catch (IndexOutOfRangeException) { return \"I\"; }", TestName = "bounds: an index is another exception")]
+  [TestCase("try { return Cut(s, n); } catch (ArgumentOutOfRangeException) { return \"R\"; }", TestName = "bounds: thrown by a method that is called")]
+  [TestCase("var k = 0; try { return s.Substring(k = n, 2); } catch (ArgumentOutOfRangeException) { return \"R\" + (k == n ? 1 : 0); }", TestName = "bounds: the arguments come first")]
+  public void Handler_TakesWhatItTakesInDotNet(string body)
+    => CSharpSourceAgreement.Require(Source($"static string Cut(string s, int n) => s.Substring(0, n); public static string F(int n) {{ var s = \"abcd\"; {body} }}"));
+
+  /// <summary>#4481: a module without a handler that can tell keeps the operation of the target.</summary>
+  [TestCase("return s.Substring(n);", 0), TestCase("try { return s[n..]; } catch (Exception) { return \"E\"; }", 0)]
+  [TestCase("try { return s[n..]; } catch (ArgumentOutOfRangeException) { return s[0..1]; }", 2), TestCase("try { return s[n..] + s[1..]; } catch (ArgumentException) { return \"\"; }", 1)]
+  public void Functions_AreAddedForAHandlerThatTells(string body, int functions)
+    => Assert.That(PrototypeFixture.Import("Snippet.cs", Source($"public static string F(string s, int n) {{ {body} }}")).Functions.Count(function => !function.IsPublic), Is.EqualTo(functions));
+
   /// <summary>Test design 5: what is refused, by name.</summary>
   [TestCase("public static string F(string s, int n) => s[n..++n];", "an end of a range of a string that has an effect")]
   [TestCase("static int _n; static int Next() => ++_n; public static string F(string s, int n) => s[n..Next()];", "an end of a range of a string that has an effect")]
-  [TestCase("public static bool F(int n) => string.IsNullOrEmpty(null);", "null of the type string")]
   [TestCase("public struct Place { public int At; public static implicit operator Index(Place place) => place.At; } public static string F(string s, Place place) => s[place..];", "an end of a range of the type Place")]
   public void Refused_ByName(string members, string named) => CSharpSourceAgreement.RequireRefusal(Source(members), named);
 

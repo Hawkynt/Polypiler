@@ -17,7 +17,7 @@ internal sealed record RawEvidence(string State, string Kind, string Path, strin
 internal sealed record RawFixture(string Fixture, IReadOnlyList<RawEvidence> Evidence);
 
 /// <summary>A gate record as the file holds it, after the schema accepted it.</summary>
-internal sealed record RawRecord(PairKey Pair, string Commit, IReadOnlyList<RawFixture> Fixtures);
+internal sealed record RawRecord(PairKey Pair, string Commit, IReadOnlyList<RawFixture> Fixtures, IReadOnlyList<RefusedEntry>? Refused);
 
 /// <summary>
 /// The file format of a gate record: <c>spec/schemas/gate-record.schema.json</c>, written canonically
@@ -72,15 +72,17 @@ internal static class GateRecordFile {
       Text(root["commit"]),
       [.. root["fixtures"]!.AsArray().Select(fixture => new RawFixture(
         Text(fixture!["fixture"]),
-        [.. fixture["evidence"]!.AsArray().Select(evidence => new RawEvidence(Text(evidence!["state"]), Text(evidence["kind"]), Text(evidence["path"]), Text(evidence["sha256"])))]))]);
+        [.. fixture["evidence"]!.AsArray().Select(evidence => new RawEvidence(Text(evidence!["state"]), Text(evidence["kind"]), Text(evidence["path"]), Text(evidence["sha256"])))]))],
+      root["refused"]?.AsArray().Select(entry => new RefusedEntry(Text(entry!["fixture"]), Text(entry["reason"]))).ToList());
   }
 
   /// <summary>The canonical text of a record, ending in a line break.</summary>
   /// <param name="pair">The pair.</param>
   /// <param name="commit">The commit the evidence was produced at.</param>
   /// <param name="fixtures">The fixtures, in any order.</param>
+  /// <param name="refused">The entries a corpus run could not translate, in any order; <see langword="null"/> for a record that is no corpus run.</param>
   /// <returns>The text.</returns>
-  public static string Serialize(PairKey pair, string commit, IEnumerable<FixtureGate> fixtures) {
+  public static string Serialize(PairKey pair, string commit, IEnumerable<FixtureGate> fixtures, IEnumerable<RefusedEntry>? refused = null) {
     var root = new JsonObject {
       ["schemaVersion"] = SchemaVersion,
       ["pair"] = new JsonObject {
@@ -104,6 +106,13 @@ internal static class GateRecordFile {
             })])
         })])
     };
+    if (refused is not null)
+      root["refused"] = new JsonArray([.. refused
+        .OrderBy(entry => entry.FixtureId, StringComparer.Ordinal)
+        .Select(entry => (JsonNode)new JsonObject {
+          ["fixture"] = entry.FixtureId,
+          ["reason"] = entry.Reason
+        })]);
     return CanonicalJson.Serialize(root) + "\n";
   }
 

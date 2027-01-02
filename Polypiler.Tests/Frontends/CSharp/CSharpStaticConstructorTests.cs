@@ -185,9 +185,7 @@ public sealed class CSharpStaticConstructorTests {
   [TestCase("internal class B { internal virtual int M() => 1; } internal class C : B { internal override int M() => Snippet.N; internal int K() { Func<int> f = this.L; return f(); } private int L() => 3; } public static class Snippet { private static readonly int X = new C().K(); internal static int N = 4; public static int F(int i) { N = i; return X + new C().M(); } }")]
   public void AnInitializerThatCannotReachALaterField_AgreesWithDotNet(string types) => AgreesWithDotNet(types);
 
-  /// <summary>Test design 4: a property that the constructor gives a value is no constant.</summary>
-  [TestCase("private static int P { get; } = 3; static Snippet() { P = 4; } public static int F(int i) => P;")]
-  [TestCase("private static int P { get; } static Snippet() { P = 4; } public static int F(int i) => P;")]
+  /// <summary>Test design 4: a table read through its elements that the constructor replaces is no constant.</summary>
   [TestCase("private static readonly (int A, int B)[] T = { (1, 2), (3, 4) }; static Snippet() { T = new[] { (5, 6) }; } public static int F(int i) => T[0].A;")]
   [TestCase("private static readonly int[,] T = { { 1, 2 }, { 3, 4 } }; static Snippet() { T = new[,] { { 5 } }; } public static int F(int i) => T[0, 0];")]
   public void AConstantTheConstructorReplaces_IsRefused(string members)

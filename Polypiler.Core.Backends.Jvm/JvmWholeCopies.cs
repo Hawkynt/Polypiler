@@ -19,8 +19,11 @@ internal sealed class JvmWholeCopies : JvmCopies {
 
   private readonly HashSet<string> _useless;
 
-  private JvmWholeCopies(IrModule module, HashSet<string> useless) : base(module) {
-    this._useless = useless;
+  /// <summary>The methods that calls on objects the callers made give fractions, so that the copy is only for the calls of the class itself (#4225).</summary>
+  private readonly HashSet<string> _own;
+
+  private JvmWholeCopies(IrModule module, HashSet<string> useless, HashSet<string> own) : base(module, own) {
+    (this._useless, this._own) = (useless, own);
     var calls = this.Calls(module).ToList();
     var called = calls.Select(call => call.Called).ToHashSet(StringComparer.Ordinal);
     var libraries = module.Implementations.Select(implementation => implementation.Function).ToHashSet(StringComparer.Ordinal);
@@ -45,12 +48,13 @@ internal sealed class JvmWholeCopies : JvmCopies {
   /// <param name="passes">Which passes run.</param>
   /// <returns>The module rebuilt.</returns>
   public static IrModule Run(IrModule module, TargetPassOptions? passes) {
-    // Each round takes at least one function out, so there is a last one.
-    var useless = new HashSet<string>(StringComparer.Ordinal);
-    var fields = OwnFields(module);
+    // Each round takes a function out or some of its calls, so there is a last one.
+    var (useless, own) = (new HashSet<string>(StringComparer.Ordinal), new HashSet<string>(StringComparer.Ordinal));
     while (true) {
-      var copies = new JvmWholeCopies(module, useless);
-      var lowered = FloatCounters.Run(copies.IsEmpty ? module : copies.AddTo(module), passes, calls: true, fields);
+      var copies = new JvmWholeCopies(module, useless, own);
+      var copied = copies.IsEmpty ? module : copies.AddTo(module);
+      var objects = new JvmOwnObjects(copied);
+      var lowered = FloatCounters.Run(copied, passes, calls: true, OwnFields(copied, objects), objects.Facts());
       // The bodies know what the calls pass, so a call cannot go back to the function: the module is lowered anew.
       if (!copies.FindUseless(lowered))
         return lowered;
@@ -60,11 +64,12 @@ internal sealed class JvmWholeCopies : JvmCopies {
   /// <summary>
   /// The fields only the module writes (#3987): those of classes that are private or read-only, and those whose names are
   /// words in capitals, as JavaScript marks a constant. The latter are public, but Java code has no business writing them, as
-  /// with the fields of <c>BigInteger</c> (#3645); it may well write the <c>X</c> of a point.
+  /// with the fields of <c>BigInteger</c> (#3645); it may well write the <c>X</c> of a point. Any other field is one where the
+  /// module only sees objects it has made (#4244).
   /// </summary>
-  private static HashSet<string> OwnFields(IrModule module) {
+  private static HashSet<string> OwnFields(IrModule module, JvmOwnObjects objects) {
     var fields = module.Types.SelectMany(type => type.Fields.Select(field => (Type: type, Field: field))).ToList();
-    var others = fields.Where(pair => pair.Type is not IrClassType { IsRecord: false, IsShape: false, IsLibrary: false } owner || owner.PropertyOf(pair.Field) is not null || !IsOwn(pair.Field)).Select(pair => pair.Field.Name);
+    var others = fields.Where(pair => pair.Type is not IrClassType { IsRecord: false, IsShape: false, IsLibrary: false } owner || owner.PropertyOf(pair.Field) is not null || !(IsOwn(pair.Field) || objects.Contains(owner))).Select(pair => pair.Field.Name);
     return fields.Select(pair => pair.Field.Name).Except(others).ToHashSet(StringComparer.Ordinal);
   }
 
@@ -76,7 +81,7 @@ internal sealed class JvmWholeCopies : JvmCopies {
     var functions = lowered.Functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
     var found = this.Names.Where(pair => functions[pair.Key] is var function && functions[pair.Value] is var copy
       && copy.ReturnType == function.ReturnType && copy.Parameters.Select(parameter => parameter.Type).SequenceEqual(function.Parameters.Select(parameter => parameter.Type))).Select(pair => pair.Key).ToList();
-    this._useless.UnionWith(found);
+    this._useless.UnionWith(found.Where(name => !this.Methods.ContainsKey(name) || !this._own.Add(name)));
     return found.Count > 0;
   }
 

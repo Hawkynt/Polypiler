@@ -312,19 +312,20 @@ public sealed class PowerBasicWideTests {
   }
 
   [Test]
-  public void ALambdaThatBranches_IsRefused() {
+  public void ALambdaThatBranchesAndAssignsItsCapture_IsRefused() {
     var a = new IrLocal("a", IrType.I32);
     var lambda = new IrLambda(IrType.Function(IrType.I32), [a], [], [], new IrBlock([
       new IrIf(new IrConst(IrType.Bool, 1), new IrBlock([new IrAssign(a, new IrConst(IrType.I32, 1))]), null),
       new IrReturn(Ref(a))
     ]));
-    Assert.That(Problems(Returning(IrType.I32, [a], new IrReturn(new IrInvoke(IrType.I32, lambda, [])))), Does.Contain("'Invoke' cannot be expressed"));
+    // Not in place, it is a function value (#3744), whose closure would copy the variable it assigns.
+    Assert.That(Problems(Returning(IrType.I32, [a], new IrReturn(new IrInvoke(IrType.I32, lambda, [])))), Does.Contain("captures the variable 'a', which is assigned"));
   }
 
   [Test]
-  public void ALambdaReturningNothing_IsRefused() {
+  public void ALambdaWithoutAReturnAtItsEnd_IsAFunctionValue() {
     var lambda = new IrLambda(IrType.Function(IrType.I32), [], [], [], new IrBlock([]));
-    Assert.That(Problems(Returning(IrType.I32, [], new IrReturn(new IrInvoke(IrType.I32, lambda, [])))), Does.Contain("'Invoke' cannot be expressed"));
+    Assert.That(Problems(Returning(IrType.I32, [], new IrReturn(new IrInvoke(IrType.I32, lambda, [])))), Is.Empty);
   }
 
   [Test]

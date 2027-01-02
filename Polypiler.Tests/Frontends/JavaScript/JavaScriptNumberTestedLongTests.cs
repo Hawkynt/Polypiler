@@ -51,10 +51,10 @@ public sealed class JavaScriptNumberTestedLongTests {
     Assert.That(System.Convert.ToDouble(compiled.Method("f").Invoke(null, [])), Is.EqualTo(1.0));
   }
 
-  /// <summary>Error path: a setter that tests the value in another way states the BigInt, which meets the Number the field starts with.</summary>
+  /// <summary>Error path: a setter that tests the value in another way states the BigInt, which its test compares with a Number; the field holds it and the Number it starts with (#4394).</summary>
   [Test]
   public void ALongTestedOtherwise_StaysABigInt() {
     var imported = JavaScriptFrontend.Import("hotp.mjs", Source("uint64", "(value >= 0)"));
-    Assert.That(imported.Diagnostics.Any(diagnostic => diagnostic.Message.Contains("holds both bigint and number", StringComparison.Ordinal)), Is.True, string.Join("; ", imported.Diagnostics));
+    Assert.That(imported.Diagnostics.Any(diagnostic => diagnostic.Message.Contains("'>= on bigint and number'", StringComparison.Ordinal)), Is.True, string.Join("; ", imported.Diagnostics));
   }
 }

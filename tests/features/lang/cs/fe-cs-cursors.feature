@@ -44,3 +44,15 @@ Feature: Cursors on the stack in C# sources
     When I run "polypiler translate Copied.cs --from csharp --to python --output out"
     Then the exit code is 3
     And stderr contains "PLY1002"
+
+  Scenario: A field of a cursor nothing reads makes no variable
+    Given the file "Unread.cs" with content "public ref struct Cursor(int[] data) { public int[] Data = data; public int At = 1; public string Name; } public static class Unread { public static int F(int n) { var c = new Cursor([1, 2, 3]); return c.Data[n] + 1; } }"
+    When I run "polypiler translate Unread.cs --from csharp --to csharp --opt none --output out"
+    Then the exit code is 0
+    And the file "out/Unread.cs" contains "return c_Data[n] + 1;"
+
+  Scenario: A text of a cursor that is read without a value is refused
+    Given the file "Unset.cs" with content "public ref struct Cursor(int[] data) { public int[] Data = data; public string Name; } public static class Unset { public static int F(int n) { var c = new Cursor([1, 2, 3]); return c.Name == null ? c.Data[n] : 1; } }"
+    When I run "polypiler translate Unset.cs --from csharp --to csharp --output out"
+    Then the exit code is 3
+    And stderr contains "a field of the type str of a ref struct without a value"

@@ -8,7 +8,7 @@ namespace Polypiler.Backends.Testing;
 /// Clauses and type tests for classes of the library (#3212): every trap Go raises itself or a helper raises, and
 /// exceptions the program throws, asked for by their class, a base class and a class beside it. The number of a
 /// call selects what is thrown. Lists are in a source of their own: Go gives one text for an index outside a
-/// list and one outside an array, which a <c>try</c> that holds both cannot tell apart.
+/// list and one outside an array, and a module that asks for neither beside the other tests no index.
 /// </summary>
 internal static class GoLibraryExceptionCases {
 
@@ -147,6 +147,95 @@ internal static class GoLibraryExceptionCases {
   /// <summary>The calls of <see cref="Lists"/>: every change just inside, on and outside the ends.</summary>
   public static IReadOnlyList<PrototypeCall> ListCalls { get; } = [
     .. from method in new[] { "Run", "Base" } from way in Enumerable.Range(0, 4) from at in new[] { -1, 0, 2, 3, 4 } select new PrototypeCall(method, [way, at])
+  ];
+
+  /// <summary>
+  /// The C# source of lists and arrays indexed in one <c>try</c> (#4753): reads, writes, steps, insertions and removals
+  /// whose value or index may end the evaluation first, and arrays that may be <c>null</c>.
+  /// </summary>
+  public const string Both = """
+    using System;
+    using System.Collections.Generic;
+
+    public sealed class ObjectP { public int X; }
+    public struct StructP { public int X, Y; }
+    public sealed class NullListH { public List<int> L; public int[] A; }
+
+    public static class S {
+      static string J(List<int> l) { var s = ""; foreach (var x in l) s += x + ","; return s; }
+
+      static int ReadG(List<int> l, int[] a, int i, int k) => k == 0 ? l[i] : a[i];
+      public static string Read(int n) { var l = new List<int> { 1, 2, 3 }; var a = new int[] { 4, 5 }; var s = ""; for (int i = -1; i < 4; i++) { try { s += ReadG(l, a, i, n % 2); } catch (IndexOutOfRangeException) { s += "i"; } catch (ArgumentOutOfRangeException) { s += "a"; } } return s; }
+
+      public static string Sum(int n) { var l = new List<int> { 1, 2, 3 }; var a = new int[] { 4, 5, 6, 7 }; try { int s = 0; for (int i = 0; i <= n; i++) s += l[i] * a[i]; return "" + s; } catch (ArgumentException) { return "a"; } }
+
+      public static string Set(int n) { var l = new List<int> { 1, 2, 3 }; var a = new int[] { 4, 5, 6, 7 }; try { l[n - 1] = a[n]; return J(l); } catch (ArgumentOutOfRangeException) { return "a" + J(l); } catch (IndexOutOfRangeException) { return "i"; } }
+
+      static int SetThrowsH(int n) => n > 4 ? throw new FormatException("x") : n;
+      public static string SetThrows(int n) { var l = new List<int> { 1, 2, 3 }; var a = new int[] { 4, 5, 6, 7, 8 }; try { l[n] = SetThrowsH(n) + a[n]; return J(l); } catch (ArgumentOutOfRangeException) { return "a"; } catch (IndexOutOfRangeException) { return "i"; } catch (FormatException) { return "f"; } }
+
+      public static string SetDiv(int n) { var l = new List<int> { 1, 2, 3 }; var a = new int[] { 0, 5, 6, 7, 0, 1 }; try { l[n] = 10 / a[n]; return J(l); } catch (ArgumentOutOfRangeException) { return "a"; } catch (IndexOutOfRangeException) { return "i"; } catch (DivideByZeroException) { return "d"; } }
+
+      public static string Compound(int n) { var l = new List<int> { 1, 2, 3 }; var a = new int[] { 4, 5, 6, 7 }; try { l[n] += 5; l[n]++; l[n] -= a[n]; l[n] <<= 2; l[n + 1]--; return J(l); } catch (ArgumentOutOfRangeException) { return "a" + J(l); } catch (IndexOutOfRangeException) { return "i"; } }
+
+      public static string StepValue(int n) { var l = new List<int> { 1, 2, 3 }; var a = new int[] { 0, 1, 2, 3, 4, 5 }; try { int b = l[a[n]]++ + l[n]; return b + ":" + J(l); } catch (ArgumentOutOfRangeException) { return "a"; } catch (IndexOutOfRangeException) { return "i"; } }
+
+      public static string Remove(int n) { var l = new List<int> { 1, 2, 3 }; var a = new int[] { 4, 5, 6, 7 }; try { l.RemoveAt(a[n] - 5); return J(l); } catch (ArgumentOutOfRangeException) { return "a"; } catch (IndexOutOfRangeException) { return "i"; } }
+
+      public static string RemoveZero(int n) { var l = new List<int>(); var a = new int[3]; for (int i = 0; i < n % 3; i++) l.Add(i); try { l.RemoveAt(0); return J(l) + a[n]; } catch (ArgumentOutOfRangeException) { return "a"; } catch (IndexOutOfRangeException) { return "i"; } }
+
+      public static string Insert(int n) { var l = new List<int> { 1, 2, 3 }; var a = new int[] { 4, 5, 6, 7, 8, 9 }; try { l.Insert(n - 1, a[n]); return J(l); } catch (ArgumentOutOfRangeException) { return "a"; } catch (IndexOutOfRangeException) { return "i"; } }
+
+      static int InsertCallH(List<int> l, int n) { l.Add(n); if (n == 6) throw new FormatException("x"); return n; }
+      public static string InsertCall(int n) { var l = new List<int> { 1, 2, 3 }; var a = new int[] { 4, 5, 6, 7, 8, 9 }; try { l.Insert(n, InsertCallH(l, n)); return J(l) + a[n]; } catch (ArgumentOutOfRangeException) { return "a" + l.Count; } catch (IndexOutOfRangeException) { return "i"; } catch (FormatException) { return "f"; } }
+
+      public static string Object(int n) { var l = new List<ObjectP> { new ObjectP(), null, new ObjectP() }; var a = new int[] { 4, 5, 6, 7 }; try { l[n].X = a[n]; l[n].X++; return "" + l[n].X; } catch (ArgumentOutOfRangeException) { return "a"; } catch (IndexOutOfRangeException) { return "i"; } catch (NullReferenceException) { return "n"; } }
+
+      public static string Struct(int n) { var l = new List<StructP> { new StructP { X = 1 }, new StructP { Y = 2 } }; var a = new int[] { 4, 5, 6, 7 }; try { var p = l[n]; p.X += a[n]; l[n] = p; return "" + l[n].X + l[n].Y; } catch (ArgumentOutOfRangeException) { return "a"; } catch (IndexOutOfRangeException) { return "i"; } }
+
+      public static string NullList(int n) { var h = new NullListH(); if (n != 1) { h.L = new List<int>(); h.L.Add(1); } if (n != 2) h.A = new int[] { 3 }; try { return "" + (n == 2 ? h.A[0] : h.L[n % 4 == 0 ? 0 : n]) + h.A[n]; } catch (ArgumentOutOfRangeException) { return "a"; } catch (IndexOutOfRangeException) { return "i"; } catch (NullReferenceException) { return "n"; } }
+
+      public static string Clamp(int n) { var l = new List<int> { 1, 2, 3 }; var a = new int[] { 4, 5, 6, 7 }; var q = new List<int> { 7, 8, 9 }; try { l[n] = q[n] + a[n]; q.Insert(0, l[n]); q.RemoveAt(q.Count - 1); q[q.Count - 1] += l[l.Count - 1]; return J(l) + J(q); } catch (ArgumentOutOfRangeException) { return "a"; } catch (IndexOutOfRangeException) { return "i"; } }
+
+      public static string Nested(int n) { var p = new List<byte> { 1, 2 }; var q = new List<byte>(); var l = new List<List<byte>> { p, q }; var a = new int[] { 0, 1, 2, 0 }; try { l[n][a[n]] = (byte)(l[0][n] + 1); return "" + l[0][0] + l[0][1]; } catch (ArgumentOutOfRangeException) { return "a"; } catch (IndexOutOfRangeException) { return "i"; } }
+
+      public static string Is(int n) { var l = new List<string> { "x", "y", "z" }; var a = new string[] { "p", "q" }; try { return n % 2 == 0 ? l[n] + a[0] : a[n] + l[0]; } catch (Exception e) { return e is ArgumentOutOfRangeException ? "a" : e is IndexOutOfRangeException ? "i" : "?"; } }
+
+      public static string When(int n) { var l = new List<string> { "x", "y", "z" }; var a = new string[] { "p", "q" }; try { return n % 2 == 0 ? l[n] + a[0] : a[n] + l[0]; } catch (Exception e) when (e is ArgumentException) { return "a"; } catch (Exception) { return "o"; } }
+
+      static Exception AsG(int n) { var l = new List<string> { "x", "y", "z" }; var a = new string[] { "p", "q" }; try { var s = n % 2 == 0 ? l[n] + a[0] : a[n] + l[0]; return null; } catch (Exception e) { return e; } }
+      public static string As(int n) { var e = AsG(n); return e == null ? "-" : (e as ArgumentException) != null ? "a" : "i"; }
+
+      public static string Tested(int n) { var l = new List<int> { 1, 2, 3 }; var a = new int[] { 4, 5 }; try { if (n < 0 || n >= l.Count) throw new FormatException("f"); return "" + l[n] + a[n] + l[n + 1]; } catch (FormatException) { return "f"; } catch (ArgumentOutOfRangeException) { return "a"; } catch (IndexOutOfRangeException) { return "i"; } }
+
+      public static string Lambda(int n) { var l = new List<int> { 1, 2, 3 }; var a = new int[] { 4, 5 }; Func<int, int> g = i => l[i] + a[i]; try { return "" + g(n); } catch (ArgumentOutOfRangeException) { return "a"; } catch (IndexOutOfRangeException) { return "i"; } }
+
+      public static string Resize(int n) { int[] a = n % 2 == 0 ? null : new int[] { 1, 2, 3 }; try { Array.Resize(ref a, n - 1); return "" + a.Length + a[n - 2]; } catch (NullReferenceException) { return "n"; } catch (IndexOutOfRangeException) { return "i"; } catch (ArgumentOutOfRangeException) { return "a"; } }
+
+      public static string Fill(int n) { int[] a = n == 2 ? null : new int[3]; try { a.AsSpan().Fill(n); return "" + a[n]; } catch (NullReferenceException) { return "n"; } catch (IndexOutOfRangeException) { return "i"; } }
+
+      static string[] JoinM(int n) => n == 2 ? null : new string[] { "u", "v" };
+      public static string Join(int n) { var a = JoinM(n); try { return a[n % 2] + string.Join("-", a) + a[n]; } catch (NullReferenceException) { return "n"; } catch (IndexOutOfRangeException) { return "i"; } }
+
+      static int RethrowG(List<int> l, int[] a, int n) { try { return l[n] + a[n]; } catch (ArgumentOutOfRangeException) { throw; } }
+      public static string Rethrow(int n) { var l = new List<int> { 1, 2, 3 }; try { return "" + RethrowG(l, new int[] { 1, 2, 3, 4, 5, 6 }, n) + new int[n].Length; } catch (IndexOutOfRangeException) { return "i"; } catch (ArgumentException) { return "a"; } }
+
+      public static string Long(int n) { var l = new List<double> { 1, 2, 3 }; var a = new double[] { 4, 5 }; try { l[(int)((uint)n % 5u)] *= 2; uint u = (uint)n - 1; return "" + (int)l[(int)u] + (int)a[u]; } catch (ArgumentOutOfRangeException) { return "a"; } catch (IndexOutOfRangeException) { return "i"; } }
+
+      static string _log = "";
+      static int OrderT(int n, string t) { _log += t; return n; }
+      public static string Order(int n) { _log = ""; var l = new List<int> { 1, 2, 3 }; var a = new int[] { 4, 5 }; try { l[OrderT(n, "x")] = l[OrderT(n + 1, "y")] + a[OrderT(0, "z")]; _log += OrderT(l[OrderT(n, "p")], "q") + OrderT(a[OrderT(n, "r")], "s"); } catch (ArgumentOutOfRangeException) { _log += "!a"; } catch (IndexOutOfRangeException) { _log += "!i"; } return _log; }
+
+      public static string Word(int n) { var l = new List<byte> { 1, 2, 3, 4, 5 }; var a = new int[] { 4, 5 }; try { uint v = l[n] | (uint)l[n + 1] << 8 | (uint)l[n + 2] << 16 | (uint)l[n + 3] << 24; return "" + v + a[n]; } catch (ArgumentOutOfRangeException) { return "a"; } catch (IndexOutOfRangeException) { return "i"; } }
+
+      static uint WordOf(uint a, uint b, uint c, uint d) => a | b << 8 | c << 16 | d << 24;
+      public static string Loaded(int n) { var l = new List<byte> { 1, 2, 3, 4, 5, 6 }; var a = new int[] { 4, 5, 6 }; int at = n - 1; try { uint v = WordOf(l[at], l[at + 1], l[at + 2], l[at + 3]); return "" + v + a[n - 2]; } catch (ArgumentOutOfRangeException) { return "a"; } catch (IndexOutOfRangeException) { return "i"; } }
+    }
+    """;
+
+  /// <summary>The calls of <see cref="Both"/>: every function with each number from 0 to 8.</summary>
+  public static IReadOnlyList<PrototypeCall> BothCalls { get; } = [
+    .. from method in new[] { "Read", "Sum", "Set", "SetThrows", "SetDiv", "Compound", "StepValue", "Remove", "RemoveZero", "Insert", "InsertCall", "Object", "Struct", "NullList", "Clamp", "Nested", "Is", "When", "As", "Tested", "Lambda", "Resize", "Fill", "Join", "Rethrow", "Long", "Order", "Word", "Loaded" } from n in Enumerable.Range(0, 9) select new PrototypeCall(method, [n])
   ];
 
 }

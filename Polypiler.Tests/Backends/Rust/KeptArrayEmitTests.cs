@@ -1,6 +1,9 @@
+using System;
+using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using Polypiler.Backends.Testing;
+using Polypiler.Cli;
 using Polypiler.Core.Frontends.JavaScript;
 using Polypiler.Prototype.Testing;
 
@@ -130,6 +133,178 @@ public sealed class KeptArrayEmitTests {
         return h.at(1);
       }
       """), Has.Some.Contain(Refusal));
+
+  private const string Parts = """
+    class Parts {
+      /** @param {int32[]} k1 @param {int32[]} k2 @param {int32[]} k3 */
+      constructor(k1, k2, k3) { /** @type {int32[]} */ this.k1 = k1; /** @type {int32[]} */ this.k2 = k2; /** @type {int32[]} */ this.k3 = k3; }
+      /** @param {int32} i @returns {int32} */
+      at(i) { return (this.k1[i & 1] * 10000 + this.k2[i & 1] * 100 + this.k3[i & 1]) | 0; }
+    }
+    /** @param {int32} k @returns {int32[]} */
+    function part(k) { return [k, 2]; }
+
+    """;
+
+  /// <summary>Functions that write a part and that give one to a second field; each only in the files that call it, as a write anywhere may refuse a shared part.</summary>
+  private const string Put = "/** @param {Parts} p */\nfunction put(p) { p.k1[1] = 50; }\n";
+
+  private const string Share = "/** @param {Parts} p */\nfunction share(p) { p.k2 = p.k1; }\n";
+
+  /// <summary>The object that splits a key into parts, or keeps one key as all three; only in the files that use it, as it alone may refuse a written part.</summary>
+  private const string Mode = """
+    class Mode {
+      constructor() { /** @type {Parts|null} */ this._parts = null; }
+      /** @param {int32[]} key */
+      set key(key) { if (key.length === 6) this._parts = new Parts(key.slice(0, 2), key.slice(2, 4), key.slice(4, 6)); else this._parts = new Parts(key, key, key); }
+      /** @returns {int32} */
+      Result() { const k1 = this._parts.k1; const k2 = this._parts.k2; const k3 = this._parts.k3; return (k1[0] * 10000 + k2[0] * 100 + k3[0]) | 0; }
+    }
+
+    """;
+
+  /// <summary>
+  /// The three key parts of modes/ede.js and modes/eee.js (#3747): split by a setter and read by variables, in a file nobody
+  /// calls, with one caller and with several; one part given to a second field, <c>keyParts.k3 = k1Part</c>, where nobody writes
+  /// it after, or only before. Nothing is refused.
+  /// </summary>
+  [TestCase("", TestName = "KeyParts_OfAFileWithoutACaller_AreNotRefused")]
+  [TestCase("const m = new Mode();\n  m.key = [k, 2, 3, 4, 5, 6];\n  return m.Result();", TestName = "KeyParts_OfOneCaller_AreNotRefused")]
+  [TestCase("const m = new Mode();\n  m.key = [k, 2, 3, 4, 5, 6];\n  const o = new Mode();\n  o.key = [k, 9];\n  return (m.Result() + o.Result()) | 0;", TestName = "KeyParts_OfSeveralCallers_AreNotRefused")]
+  [TestCase("const a = part(k);\n  const p = new Parts(a, part(3), part(5));\n  p.k3 = a;\n  return p.at(1);", TestName = "APartGivenToASecondField_IsNotRefused")]
+  [TestCase("const a = part(k);\n  const p = new Parts(a, part(3), part(5));\n  a[1] = 50;\n  p.k3 = a;\n  return p.at(1);", TestName = "APartWrittenBeforeASecondFieldTakesIt_IsNotRefused")]
+  public void KeyPartsNobodyWritesAfter_AreNotRefused(string tail)
+    => Assert.That(PartsProblems(tail), Is.Empty);
+
+  /// <summary>
+  /// Error paths of the key parts (#3747): a caller, the only one or one of several, that writes the key it gave, and a part two
+  /// fields keep that is written after - by the variable, a second variable, on one path or by the first field. Each place has a
+  /// vector of its own, which the write would not reach; it is refused by name.
+  /// </summary>
+  [TestCase("const m = new Mode();\n  const key = part(k);\n  m.key = key;\n  key[0] = 77;\n  return m.Result();", TestName = "TheOnlyCallerWritesTheKeyAfter_IsRefused")]
+  [TestCase("const o = new Mode();\n  o.key = [1, k];\n  const m = new Mode();\n  const key = part(k);\n  m.key = key;\n  key[1] = 77;\n  return (m.Result() + o.Result()) | 0;", TestName = "OneOfSeveralCallersWritesTheKeyAfter_IsRefused")]
+  [TestCase("const a = part(k);\n  const p = new Parts(a, part(3), part(5));\n  p.k3 = a;\n  a[1] = 50;\n  return p.at(1);", TestName = "APartTwoFieldsKeepWrittenAfter_IsRefused")]
+  [TestCase("const a = part(k);\n  const p = new Parts(a, part(3), part(5));\n  const b = a;\n  p.k3 = b;\n  b[1] = 50;\n  return p.at(1);", TestName = "APartTwoFieldsKeepWrittenThroughASecondVariable_IsRefused")]
+  [TestCase("const a = part(k);\n  const p = new Parts(a, part(3), part(5));\n  const q = new Parts(part(1), part(3), part(5));\n  q.k2 = a;\n  a[1] = 50;\n  return (p.at(1) + q.at(1)) | 0;", TestName = "APartTheFieldsOfTwoObjectsKeepWrittenAfter_IsRefused")]
+  [TestCase("const a = part(k);\n  const b = a;\n  const p = new Parts(a, part(3), part(5));\n  b[1] = 50;\n  return p.at(1);", TestName = "APartWrittenAfterThroughAVariableDeclaredBefore_IsRefused")]
+  [TestCase("const a = part(k);\n  const b = a;\n  const p = new Parts(a, part(3), part(5));\n  p.k1[1] = 50;\n  return (p.at(1) + b[1]) | 0;", TestName = "APartTheFieldWritesAndAnotherVariableReads_IsRefused")]
+  [TestCase("const a = part(k);\n  const p = new Parts(a, part(3), part(5));\n  if (k > 0) p.k3 = a;\n  a[1] = 50;\n  return p.at(1);", TestName = "APartASecondFieldKeepsOnOnePathWrittenAfter_IsRefused")]
+  [TestCase("const a = part(k);\n  const p = new Parts(a, part(3), part(5));\n  p.k3 = a;\n  p.k1[1] = 50;\n  return p.at(1);", TestName = "APartTwoFieldsKeepWrittenThroughTheFirst_IsRefused")]
+  public void KeyPartsWrittenAfter_AreRefused(string tail)
+    => Assert.That(PartsProblems(tail), Does.Contain(Refusal).Or.Contain("'an array two places keep that is written after'"));
+
+  /// <summary>
+  /// An array two fields keep (#4716): a field given to another, of the same object or of a second one, or a variable stored in
+  /// both, written from then on through either, here or in a function that is called. Each field has a vector of its own.
+  /// </summary>
+  [TestCase("const p = new Parts([k, 2], [3, 4], [5, 6]);\n  p.k2 = p.k1;\n  p.k1[1] = 50;\n  return p.at(1);", TestName = "AFieldGivenToAnotherWrittenThroughTheFirst_IsRefused")]
+  [TestCase("const p = new Parts([k, 2], [3, 4], [5, 6]);\n  p.k2 = p.k1;\n  p.k2[1] = 50;\n  return p.at(1);", TestName = "AFieldGivenToAnotherWrittenThroughTheSecond_IsRefused")]
+  [TestCase("const p = new Parts([k, 2], [3, 4], [5, 6]);\n  p.k2 = p.k1;\n  const s = p.k2;\n  s[1] = 50;\n  return p.at(1);", TestName = "AFieldGivenToAnotherWrittenThroughAVariableOfIt_IsRefused")]
+  [TestCase("const p = new Parts([k, 2], [3, 4], [5, 6]);\n  p.k2 = p.k1;\n  p.k2[1]++;\n  return p.at(1);", TestName = "AFieldGivenToAnotherStepped_IsRefused")]
+  [TestCase("const p = new Parts([k, 2], [3, 4], [5, 6]);\n  p.k2 = p.k1;\n  p.k1.fill(9);\n  return p.at(1);", TestName = "AFieldGivenToAnotherFilled_IsRefused")]
+  [TestCase("const p = new Parts([k, 2], [3, 4], [5, 6]);\n  if (k > 0) p.k2 = p.k1;\n  p.k1[1] = 50;\n  return p.at(1);", TestName = "AFieldGivenToAnotherOnOnePath_IsRefused")]
+  [TestCase("const p = new Parts([k, 2], [3, 4], [5, 6]);\n  p.k2 = p.k1;\n  put(p);\n  return p.at(1);", TestName = "AFieldGivenToAnotherWrittenByACallee_IsRefused")]
+  [TestCase("const p = new Parts([k, 2], [3, 4], [5, 6]);\n  share(p);\n  p.k1[1] = 50;\n  return p.at(1);", TestName = "AFieldACalleeGivesToAnotherWrittenByTheCaller_IsRefused")]
+  [TestCase("const p = new Parts([k, 2], [3, 4], [5, 6]);\n  const o = new Parts([7, 8], [3, 4], [5, 6]);\n  o.k2 = p.k1;\n  o.k2[1] = 50;\n  return (p.at(1) + o.at(1)) | 0;", TestName = "AFieldGivenToAFieldOfAnotherObject_IsRefused")]
+  [TestCase("const p = new Parts([k, 2], [3, 4], [5, 6]);\n  const o = new Parts([7, 8], [3, 4], [5, 6]);\n  o.k1 = p.k1;\n  o.k1[1] = 50;\n  return (p.at(1) + o.at(1)) | 0;", TestName = "AFieldGivenToTheSameFieldOfAnotherObject_IsRefused")]
+  [TestCase("const a = part(k);\n  const p = new Parts(a, part(3), part(5));\n  p.k2 = a;\n  p.k2[1] = 50;\n  return p.at(1);", TestName = "AVariableTwoFieldsKeepWrittenThroughTheSecond_IsRefused")]
+  [TestCase("const a = part(k);\n  const p = new Parts(part(1), part(3), part(5));\n  p.k1 = a;\n  p.k2 = a;\n  p.k2[1] = 50;\n  return p.at(1);", TestName = "AVariableStoredInTwoFieldsWrittenThroughTheSecond_IsRefused")]
+  [TestCase("const a = part(k);\n  const p = new Parts(part(1), part(3), part(5));\n  p.k1 = a;\n  p.k2 = a;\n  a[1] = 50;\n  return p.at(1);", TestName = "AVariableStoredInTwoFieldsWrittenAfter_IsRefused")]
+  [TestCase("const p = new Parts([k, 2], [3, 4], [5, 6]);\n  for (let i = 0; i < 3; i++) {\n    p.k2 = p.k1;\n    if (i === k) break;\n    p.k1 = [i, 8];\n  }\n  p.k1[1] = 50;\n  return p.at(1);", TestName = "AFieldGivenToAnotherInALoopLeftBeforeItIsReplaced_IsRefused")]
+  [TestCase("const p = new Parts([k, 2], [3, 4], [5, 6]);\n  for (let i = 0; i < 3; i++) {\n    p.k1 = [i, 8];\n    p.k2 = p.k1;\n  }\n  p.k1[1] = 50;\n  return p.at(1);", TestName = "AFieldGivenToAnotherLastInALoopWrittenBehindIt_IsRefused")]
+  public void AnArrayTwoFieldsKeepWrittenAfter_IsRefused(string tail)
+    => Assert.That(PartsProblems(tail), Does.Contain("'an array two places keep that is written after'"));
+
+  /// <summary>Two fields that hold one array nobody writes while both do: the copies stay alike, so nothing is refused (#4716).</summary>
+  [TestCase("const p = new Parts([k, 2], [3, 4], [5, 6]);\n  p.k2 = p.k1;\n  return p.at(1);", TestName = "AFieldGivenToAnother_IsNotRefused")]
+  [TestCase("const p = new Parts([k, 2], [3, 4], [5, 6]);\n  p.k1[1] = 50;\n  p.k2 = p.k1;\n  return p.at(1);", TestName = "AFieldWrittenBeforeAnotherTakesIt_IsNotRefused")]
+  [TestCase("const p = new Parts([k, 2], [3, 4], [5, 6]);\n  p.k2 = p.k1;\n  p.k1 = [7, 8];\n  p.k1[1] = 50;\n  return p.at(1);", TestName = "AFieldGivenToAnotherAndReplacedBeforeTheWrite_IsNotRefused")]
+  [TestCase("const p = new Parts([k, 2], [3, 4], [5, 6]);\n  const t = p.k1;\n  p.k1 = p.k2;\n  p.k2 = t;\n  p.k1[1] = 50;\n  return p.at(1);", TestName = "TwoFieldsExchanged_AreNotRefused")]
+  [TestCase("const p = new Parts([k, 2], [3, 4], [5, 6]);\n  p.k2 = p.k1.slice();\n  p.k1[1] = 50;\n  return p.at(1);", TestName = "ACopyOfAFieldGivenToAnother_IsNotRefused")]
+  [TestCase("const p = new Parts([k, 2], [3, 4], [5, 6]);\n  p.k2 = p.k1;\n  p.k3[1] = 50;\n  return p.at(1);", TestName = "AThirdFieldWritten_IsNotRefused")]
+  [TestCase("const p = new Parts([k, 2], [3, 4], [5, 6]);\n  let s = 0;\n  for (let i = 0; i < 3; i++) {\n    p.k2 = p.k1;\n    p.k1 = [i, 8];\n    p.k1[1] = i;\n    s = (s + p.k2[1]) | 0;\n  }\n  return s;", TestName = "AFieldGivenToAnotherAndReplacedInEveryPass_IsNotRefused")]
+  [TestCase("const p = new Parts([k, 2], [3, 4], [5, 6]);\n  if (k > 7) {\n    p.k2 = p.k1;\n    return p.at(0);\n  }\n  p.k1[1] = 50;\n  return p.at(1);", TestName = "AFieldGivenToAnotherOnAPathThatReturns_IsNotRefused")]
+  public void AnArrayTwoFieldsKeepUnwritten_IsNotRefused(string tail)
+    => Assert.That(PartsProblems(tail), Is.Empty);
+
+  private const string Sum = " export function f() { const p = new B(); return p.k1[1] * 100 + p.k2[1]; }";
+
+  private const string Table = "class T { constructor() { this.t = [0, 0]; this.fill(1); } fill(k) { for (let i = 0; i < 2; i++) this.t[i] = i * k; } } class I { constructor(a) { this.u = a.t; } at(i) { return this.u[i]; } } ";
+
+  /// <summary>
+  /// What a constructor writes into the object it makes (#4716): it reaches an array the object shares already, also from a derived
+  /// constructor or a method it calls, and a table computed before another object takes it parts nothing (block/twofish.js).
+  /// </summary>
+  [TestCase("class A { constructor() { this.k1 = [1, 2]; this.k2 = this.k1; } } class B extends A { constructor() { super(); this.k1[1] = 50; } }" + Sum, true, TestName = "AnArrayTwoFieldsKeepWrittenByADerivedConstructor_IsRefused")]
+  [TestCase("class B { constructor() { this.k1 = [1, 2]; this.k2 = this.k1; this.init(); } init() { this.k2[1] = 50; } }" + Sum, true, TestName = "AnArrayTwoFieldsKeepWrittenByAMethodOfTheConstructor_IsRefused")]
+  [TestCase("class B { constructor() { this.k1 = [1, 2]; this.k2 = [3, 4]; } go(x) { this.k2 = this.k1; if (x > 2) return; this.k1 = [7, 8]; } put() { this.k1[1] = 50; } } export function f() { const p = new B(); p.go(3); p.put(); return p.k1[1] * 100 + p.k2[1]; }", true, TestName = "AMethodLeftBeforeTheFieldIsReplaced_IsRefused")]
+  [TestCase(Table + "export function f() { const t = new T(); const i = new I(t); t.fill(9); return i.at(1) + t.t[1]; }", true, TestName = "ATableFilledAgainAfterAnotherObjectTakesIt_IsRefused")]
+  [TestCase(Table + "export function f() { const t = new T(); const i = new I(t); return i.at(1) + t.t[1]; }", false, TestName = "ATableAConstructorFillsBeforeAnotherObjectTakesIt_IsNotRefused")]
+  [TestCase("class T { constructor() { this.t = [0, 0]; this.fill(1); } fill(k) { for (let i = 0; i < 2; i++) this.t[i] = i * k; } } class I { constructor(a) { this.t = a.t; } at(i) { return this.t[i]; } } export function f() { const t = new T(); const i = new I(t); return i.at(1) + t.t[1]; }", false, TestName = "ATableAnotherClassTakesUnderTheSameName_IsNotRefused")]
+  [TestCase("class B { constructor() { this.k1 = [1, 2]; this.k2 = [3, 4]; } next(x) { this.k2 = this.k1; this.k1 = [x, x + 1]; this.k1[1] = x * 2; return this.k2[1] + this.k1[1]; } } export function f() { const p = new B(); return p.next(3) * 100 + p.next(4); }", false, TestName = "AFeedbackReplacedBeforeTheWrite_IsNotRefused")]
+  [TestCase("class B { constructor() { this.k1 = [1, 2]; this.k2 = [3, 4]; } } function make() { const p = new B(); p.k1[1] = 50; p.k2 = p.k1; return p; } export function f() { const p = make(); return p.k1[1] * 100 + p.k2[1]; }", false, TestName = "AFieldWrittenBeforeAnotherTakesItInAnObjectGivenBack_IsNotRefused")]
+  public void AnArrayTwoFieldsKeep_CountsWritesWhileItIsShared(string source, bool refused)
+    => Assert.That(TranslateProblems(source), refused ? Does.Contain("'an array two places keep that is written after'") : Is.Empty);
+
+  /// <summary>What <c>polypiler translate</c> reports: the optimizer inlines and forwards before the backend sees the module.</summary>
+  private const string Plain = "class Parts { constructor(a, b) { this.k1 = a; this.k2 = b; } }\n/** @param {int32[]} x */\nfunction fifty(x) { x[1] = 50; }\n"
+    + "export function f(/** @type {int32} */ n) {\n  let a = [1, 2];\n  const p = new Parts([5, 6], [3, 4]);\n  ";
+
+  /// <summary>
+  /// A variable whose array a field of a plain struct takes and which is written, or the field is, while both name the array (#4730):
+  /// the variable is the field from there to its last use.
+  /// </summary>
+  [TestCase("p.k1 = a;\n  a[1] = 50;\n  return p.k1[1] * 100 + p.k2[1];", "p.k1[1] = 50;", TestName = "AVariableWrittenAfterAPlainFieldTookIt_IsTheField")]
+  [TestCase("p.k1 = a;\n  p.k1[1] = 50;\n  return a[1] * 100 + p.k2[1];", "p.k1[1] as f64", TestName = "AVariableReadAfterThePlainFieldIsWritten_IsTheField")]
+  [TestCase("p.k1 = a;\n  fifty(a);\n  return p.k1[1] * 100 + p.k2[1];", "fifty(&mut p.k1)", TestName = "AVariableAFunctionWritesAfterAPlainFieldTookIt_IsTheField")]
+  public void AVariableAPlainFieldTook_IsTheField(string tail, string expected) => Assert.That(Translated(Plain + tail + "\n}"), Does.Contain(expected));
+
+  /// <summary>A variable and the field that took its array, one of them written where the variable cannot be read as the field (#4730).</summary>
+  [TestCase("if (n > 0) p.k1 = a;\n  a[1] = 50;\n  return p.k1[1];", TestName = "AFieldThatTakesAVariableOnOnePath_IsRefused")]
+  [TestCase("if (n > 0) p.k1 = a;\n  p.k1[1] = 50;\n  return a[1];", TestName = "AFieldThatTakesAVariableOnOnePathAndIsWritten_IsRefused")]
+  [TestCase("if (n > 0) p.k1 = a;\n  if (n > 1) { a[1] = 50; return p.k1[1]; }\n  return 0;", TestName = "AFieldThatTakesAVariableReadInTheBranchOfTheWrite_IsRefused")]
+  [TestCase("p.k1 = a;\n  a[1] = 50;\n  a = [7, 8];\n  return p.k1[1] + a[1];", TestName = "AVariableGivenAnotherArrayAfterTheWrite_IsRefused")]
+  [TestCase("for (let i = 0; i < 3; i++) {\n    p.k1 = a;\n  }\n  a[1] = 50;\n  return p.k1[1];", TestName = "AFieldThatTakesAVariableInALoop_IsRefused")]
+  [TestCase("for (let i = 0; i < 3; i++) {\n    a[1] = i;\n    if (i === n) break;\n    p.k1 = a;\n  }\n  return p.k1[1];", TestName = "ALoopLeftBetweenTheWriteAndTheStore_IsRefused")]
+  public void AVariableAFieldTookWrittenAfter_IsRefused(string tail)
+    => Assert.That(TranslateProblems(Plain + tail + "\n}"), Does.Contain("'an array two places keep that is written after'"));
+
+  /// <summary>Copies that stay alike, or that nobody reads after the write, are kept as they were (#4730).</summary>
+  [TestCase("p.k1 = a;\n  return p.k1[1] * 100 + a[1];", TestName = "AVariableAPlainFieldTookUnwritten_IsNotRefused")]
+  [TestCase("if (n > 0) p.k1 = a;\n  const s = p.k1[1];\n  a[1] = 50;\n  return s + a[1];", TestName = "AFieldReadOnlyBeforeTheWrite_IsNotRefused")]
+  [TestCase("for (let i = 0; i < 3; i++) {\n    a[1] = i;\n    p.k1 = a;\n  }\n  return p.k1[1];", TestName = "AFieldThatTakesTheVariableAgainAfterEachWrite_IsNotRefused")]
+  [TestCase("if (n > 0) p.k1 = a;\n  a = [7, 8];\n  a[1] = 50;\n  return p.k1[1] + a[1];", TestName = "AVariableGivenAnotherArrayBeforeTheWrite_IsNotRefused")]
+  [TestCase("if (n > 0) p.k1 = a;\n  p.k1 = [7, 8];\n  a[1] = 50;\n  return p.k1[1] + a[1];", TestName = "AFieldGivenAnotherArrayBeforeTheWrite_IsNotRefused")]
+  [TestCase("if (n > 0) { p.k1 = a; return p.k1[1]; }\n  a[1] = 50;\n  return p.k1[1] + a[1];", TestName = "AFieldThatTakesAVariableOnAPathThatReturns_IsNotRefused")]
+  public void AVariableAFieldTookUnwritten_IsNotRefused(string tail) => Assert.That(TranslateProblems(Plain + tail + "\n}"), Is.Empty);
+
+  private static string PartsProblems(string tail)
+    => TranslateProblems(tail.Length == 0 ? (Parts + Mode).Replace("class ", "export class ") : Parts + (tail.Contains("Mode") ? Mode : "") + (tail.Contains("put(") ? Put : "") + (tail.Contains("share(") ? Share : "") + "/** @param {int32} k @returns {int32} */\nexport function f(k) {\n  " + tail + "\n}");
+
+  private static string TranslateProblems(string body) => Translate(body).Problems;
+
+  /// <summary>The Rust of a module that translates.</summary>
+  private static string Translated(string body) {
+    var (problems, source) = Translate(body);
+    Assert.That(problems, Is.Empty);
+    return source;
+  }
+
+  private static (string Problems, string Source) Translate(string body) {
+    var folder = Path.Combine(Path.GetTempPath(), "polypiler-rustkeyparts-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(folder);
+    try {
+      var path = Path.Combine(folder, "parts.mjs");
+      File.WriteAllText(path, body);
+      using var printed = new StringWriter();
+      using var error = new StringWriter();
+      var code = TranslateCommand.Run([path, "--from", "javascript", "--to", "rust", "--output", Path.Combine(folder, "out")], printed, error);
+      Assert.That(code == 0, Is.EqualTo(!error.ToString().Contains(": error ")), error.ToString());
+      return code == 0 ? ("", File.ReadAllText(Path.Combine(folder, "out", "src", "parts.rs"))) : (error.ToString(), "");
+    } finally {
+      Directory.Delete(folder, true);
+    }
+  }
 
   /// <summary>An array variable assigned again after the construction is not the field's array any more, so it is not forwarded.</summary>
   [Test]

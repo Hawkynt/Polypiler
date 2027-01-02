@@ -36,6 +36,12 @@ public static partial class JavaScriptFrontend {
           || Shaped(inference, models, model, parameter)))) {
       // An array the function writes an element of is the caller's: a list of bytes and one of words are two copies, not one of words (#2611).
       var fine = !model.Parameters.Exists(parameter => Undecided(parameter) && Split(parameter.Entry));
+      // A call of the function itself passed to a stated BigInt is of the kind its own argument there is: the copy of that kind gives it,
+      // where the one function of the first pass gives the variant of both kinds (#4184).
+      var own = models.SelectMany(caller => caller.Flows.Where(flow => flow.Kind == FlowKind.Argument && flow.Callee == model.Candidate).Select(flow => flow.Source))
+        .OfType<CallExpression>().ToHashSet();
+      string StatedKind(Node argument, int index)
+        => argument is CallExpression inner && own.Contains(inner) && index < inner.Arguments.Count ? StatedKind(inner.Arguments[index], index) : inference.Of(argument).Present.Kind.ToString();
       var calls = models
         .SelectMany(caller => caller.Flows.Where(flow => flow.Kind == FlowKind.Argument && flow.Callee == model.Candidate && flow.Source is CallExpression).Select(flow => (Caller: caller, Call: (CallExpression)flow.Source!)))
         .DistinctBy(entry => entry.Call)
@@ -44,7 +50,7 @@ public static partial class JavaScriptFrontend {
           // A value and the same value or null are one kind: the copy for both takes the null, as two copies of one signature cannot (#2344).
           // A stated BigInt the calls pass Numbers and BigInts gets a copy per kind, a Number of any range being one (#2677).
           return (entry.Caller, entry.Call, Kinds: string.Join(",", entry.Call.Arguments.Select((argument, index) => model.Parameters.ElementAtOrDefault(index) is { } parameter && IsStatedBigInt(parameter)
-            ? inference.Of(argument).Present.Kind.ToString() : Kind(Passed(inference.Of(argument), model.Parameters.ElementAtOrDefault(index)), fine))), Views: Views(inference, model, entry.Call));
+            ? StatedKind(argument, index) : Kind(Passed(inference.Of(argument), model.Parameters.ElementAtOrDefault(index)), fine))), Views: Views(inference, model, entry.Call));
         })
         .ToList();
       if (model.IsPublic) {
@@ -257,7 +263,11 @@ public static partial class JavaScriptFrontend {
     => IrModuleFormat.Write(IrGenerics.Rename(module with { Functions = [function with { IsPublic = false }] }, new Dictionary<string, string> { [function.Name] = "twin" }));
 
   /// <summary>The module with each copy named as an instantiation, after the types of its parameters: <c>middle&lt;i32[]&gt;</c>.</summary>
-  internal static IrModule Named(IrModule module, IEnumerable<string> copies) {
+  /// <param name="module">The module.</param>
+  /// <param name="copies">The names of the copies.</param>
+  /// <param name="guards">The int32 copy and the guard of each function that has them, by its name (#3410).</param>
+  /// <returns>The module renamed.</returns>
+  internal static IrModule Named(IrModule module, IEnumerable<string> copies, IReadOnlyDictionary<string, (string Copy, string Guard)> guards) {
     var names = new Dictionary<string, string>();
     var copied = copies.Distinct().ToList();
     // A copy that came out as the function it copies, or as another copy, of one signature and one body, is that function: its
@@ -272,6 +282,13 @@ public static partial class JavaScriptFrontend {
         names[copy] = twin.Name;
       }
     }
+
+    // The int32 copy and the guard of a copy that goes are those of the function it is: each would be a second one of its signature (#3410).
+    foreach (var twin in twins.ToList())
+      if (guards.TryGetValue(twin, out var own) && guards.TryGetValue(names[twin], out var kept)) {
+        twins.UnionWith([own.Copy, own.Guard]);
+        (names[own.Copy], names[own.Guard]) = kept;
+      }
 
     foreach (var twin in twins)
       while (twins.Contains(names[twin]))

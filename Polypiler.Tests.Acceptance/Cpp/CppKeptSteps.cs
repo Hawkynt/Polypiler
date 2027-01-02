@@ -10,7 +10,7 @@ namespace Polypiler.Tests.Acceptance.Cpp;
 
 /// <summary>
 /// The classes of <c>be-cpp-view-owners.feature</c> (#3870), <c>be-cpp-view-calls.feature</c> (#3884),
-/// <c>be-cpp-owning-memory.feature</c> (#3894), <c>be-cpp-replaced-operands.feature</c> (#3998), <c>be-cpp-clamp.feature</c> (#3871), <c>be-cpp-wide-text.feature</c> (#4078) and <c>be-cpp-unread.feature</c> (#3872): <c>polypiler translate</c> from C#, its refusals, the text of the C++, the
+/// <c>be-cpp-owning-memory.feature</c> (#3894), <c>be-cpp-replaced-operands.feature</c> (#3998), <c>be-cpp-clamp.feature</c> (#3871), <c>be-cpp-wide-text.feature</c> (#4078) and <c>be-cpp-unread.feature</c> (#3872, #4422): <c>polypiler translate</c> from C#, its refusals, the text of the C++, the
 /// build with every warning an error and the run.
 /// </summary>
 [Binding]
@@ -69,6 +69,13 @@ public sealed class CppKeptSteps : IDisposable {
     Assert.That(built.ExitCode, Is.Zero, built.StandardError);
     var run = new ProcessRunner().Run([program], TimeSpan.FromMinutes(1));
     Assert.That((run.ExitCode, run.StandardOutput), Is.EqualTo((0, $"{first} {second}")));
+  }
+
+  [Then(@"^clang\+\+ takes the kept C\+\+ without a warning$")]
+  public void IsTakenByClang() {
+    new RequiresToolchainAttribute("clang").Check(Environment.GetEnvironmentVariable(ToolchainLocator.RequireVariable));
+    var built = new ProcessRunner().Run(["clang++", this._standard, "-Wall", "-Wextra", "-Werror", "-fsyntax-only", this.Source], TimeSpan.FromMinutes(2));
+    Assert.That(built.ExitCode, Is.Zero, built.StandardError);
   }
 
 }

@@ -171,20 +171,9 @@ public sealed class JavaScriptBigIntOrNumberTests {
   }
 
   /// <summary>Error paths: what has no single reading on a BigInt or a Number is refused by name.</summary>
-  [TestCase("return String(a[0] == 0);", "== on bigint or number and")]
-  [TestCase("return String(a[0] != 0n);", "!= on bigint or number and")]
   [TestCase("return String(a[0] === \"0\");", "=== on bigint or number and string")]
   [TestCase("return String(a[0] === Ops.Seven());", "=== of a bigint or number and a value that is computed")]
   [TestCase("return Ops.Text(a[0]);", "bigint or number where string is expected")]
-  [TestCase("let x = a[0]; if (k > 1) x = \"s\"; return String(x);", "'x' holds both bigint and string")]
-  [TestCase("return String(a[0] < 5);", "'< on bigint or number and number' is not supported yet")]
-  [TestCase("return String(2n <= a[0]);", "'<= on bigint and bigint or number' is not supported yet")]
-  [TestCase("return String(a[0] > 5n);", "'> on bigint or number and bigint' is not supported yet")]
-  [TestCase("return String(k >= a[0]);", "'>= on number and bigint or number' is not supported yet")]
-  [TestCase("return String(a.indexOf(2n));", "'indexOf of a list of BigInts and Numbers' is not supported yet")]
-  [TestCase("return String(a.includes(0));", "'includes of a list of BigInts and Numbers' is not supported yet")]
-  [TestCase("let x = a[0]; x++; return String(x);", "'++ on bigint or number' is not supported yet")]
-  [TestCase("let x = a[0]; return String(--x);", "'-- on bigint or number' is not supported yet")]
   public void WhatHasNoSingleReading_IsRefusedByName(string body, string reason) {
     var imported = JavaScriptFrontend.Import("either.mjs", $$"""
       const Ops = {
@@ -309,15 +298,16 @@ public sealed class JavaScriptBigIntOrNumberTests {
     Assert.That(IrInterpreter.Call(module, "f", [4]), Is.EqualTo("5bigint"));
   }
 
-  /// <summary>Error path: an operator on two elements that may each be either has no single reading, and is refused by name.</summary>
+  /// <summary>An operator on two elements that may each be either computes where both hold one kind and throws node's TypeError where they do not (#4394).</summary>
   [Test]
-  public void AnOperatorOnTwoClearedElements_IsRefused() {
-    var imported = JavaScriptFrontend.Import("cleared.mjs", """
+  public void AnOperatorOnTwoClearedElements_AsksBothTags() {
+    var module = Imported("""
       /** @param {int32} k @returns {string} */
-      export function f(k) { const a = [1n, 2n, 3n]; if (k > 0) a[0] = 0; return String(a[0] ^ a[1]); }
-      """, null);
+      export function f(k) { const a = [1n, 2n, 3n]; if (k > 0) a[0] = 0; if (k > 1) a[1] = 6; return String(a[0] ^ a[1]); }
+      """);
 
-    Assert.That(imported.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("bigint or number"));
+    Assert.That((IrInterpreter.Call(module, "f", [0]), IrInterpreter.Call(module, "f", [2])), Is.EqualTo(("3", "6")));
+    Assert.That(() => IrInterpreter.Call(module, "f", [1]), Throws.InstanceOf<IrException>().With.Message.EqualTo(Mixed));
   }
 
 }

@@ -125,13 +125,15 @@ public sealed class CSharpLooseMethodTests {
   }
 
   /// <summary>Test design 6: what stays outside, by name.</summary>
-  [TestCase("public class A { public void M(ref int r) { ++r; } }", "ref", TestName = "public")]
-  [TestCase("public class A { protected void M(out int r) { r = 1; } }", "out", TestName = "protected")]
+  [TestCase("public class A { public void M(ref int r) { ++r; } }", "the public method M, which takes a parameter by reference and which nothing in the source calls", TestName = "public and called by nothing")]
+  [TestCase("public class A { public void M(ref int r) { if (r > 0) { --r; M(ref r); } } }", "the public method M, which", TestName = "public and called by itself alone")]
+  [TestCase("public class A { protected void M(out int r) { r = 1; } }", "the protected method M, which", TestName = "protected and called by nothing")]
+  [TestCase("public class A { protected internal static void M(out int r) { r = 1; } }", "the protected method M, which", TestName = "protected internal and called by nothing")]
+  [TestCase("public interface I { void M(ref int r); } public class A : I { public void M(ref int r) { ++r; } public int G(int n) { M(ref n); return n; } }", "ref", TestName = "a public member of an interface")]
   [TestCase("public class A { internal virtual void M(in int r) { } }", "in", TestName = "virtual")]
   [TestCase("public abstract class A { internal abstract void M(ref int r); }", "ref", TestName = "abstract")]
   [TestCase("public interface I { void M(ref int r); } public class A : I { void I.M(ref int r) { ++r; } }", "ref", TestName = "a member of an interface")]
   [TestCase("public class A { public A(ref int r) { ++r; } }", "ref", TestName = "a constructor")]
-  [TestCase("public struct P { public int X; } public class A { void M(ref P p) { p.X = 1; } }", "ref", TestName = "a struct by reference")]
   public void Refused_AtTheParameter(string types, string word) => Assert.That(Refusal(types), Does.Contain(word));
 
   /// <summary>Test design 6: a generic class is lowered for an instantiation, where its methods stay as they are.</summary>
@@ -139,10 +141,76 @@ public sealed class CSharpLooseMethodTests {
   public void GenericClass_IsRefused()
     => Assert.That(Refusal("public class B<T> { void M(ref int r) { ++r; } public int G(int n) { M(ref n); return n; } }", "return new B<int>().G(n);"), Does.Contain("ref"));
 
-  /// <summary>Test design 6: a call through another reference, which may be null, and the method as a value.</summary>
-  [TestCase("public class A { void M(ref int r) { ++r; } public int G(A other, int n) { other.M(ref n); return n; } }", "a call on another object than this of M, which takes a parameter by reference")]
+  /// <summary>Test design 6: a call that is not made without an object, and the method as a value.</summary>
+  [TestCase("public class A { public void M(ref int r) { ++r; } public int G(A other, int n) { other?.M(ref n); return n; } }", "ConditionalAccessExpression")]
   [TestCase("public delegate void D(ref int r); public class A { void M(ref int r) { ++r; } public int G(int n) { D d = M; d(ref n); return n; } }", "ref")]
   [TestCase("public class B { public virtual int V() => 1; } public class A : B { public override int V() => 2; void M(ref int r) { r += base.V(); } public int G(int n) { M(ref n); return n; } }", "a call of the virtual base.V in a method that takes a parameter by reference")]
   public void Use_IsRefused(string types, string message) => Assert.That(Refusal(types), Does.Contain(message));
+
+  /// <summary>#4471, test design 1: the expression that names the object.</summary>
+  [TestCase("var c = new C(); c.M(ref n); c.M(ref n); return n;", TestName = "object: a variable")]
+  [TestCase("static int T(C c, int v) { c.M(ref v); return v; } return T(new C(), n);", TestName = "object: a parameter")]
+  [TestCase("new C().M(ref n); return n;", TestName = "object: a new object")]
+  [TestCase("(new C()).M(ref n); return n;", TestName = "object: in parentheses")]
+  [TestCase("return new H().G(n);", TestName = "object: a field, an element, a property and the result of a call")]
+  [TestCase("var c = new C(); return c.Q(n, out var half) + half * 3 + (c.Q(n + 1, out _) & 7);", TestName = "object: out")]
+  [TestCase("var c = new C(); var v = n * 2; return c.R(in v) + c.R(n + 4);", TestName = "object: in")]
+  [TestCase("var c = new C(); c.M(ref c.F); c.M(ref c.F); return c.F + n;", TestName = "object: a field of the object by reference")]
+  [TestCase("var c = new C(); var d = c; c.P(ref n, c = new C()); return n * 10 + c.F + d.F;", TestName = "object: replaced by an argument")]
+  [TestCase("var c = new C(); Func<int> f = () => { var v = n; c.M(ref v); return v; }; return f() + f();", TestName = "object: in a lambda")]
+  public void Object_IsAnyExpression(string body) {
+    var module = AgreesWithDotNet("public sealed class C { public int F = 3; public void M(ref int r) { F += 2; r += F; } internal int Q(int v, out int half) { half = v / 2; return v * F; } internal int R(in int v) { ++F; return v * F; } internal void P(ref int r, C o) { F += 5; r += F + o.F; } } "
+      + "public class H { readonly C _c = new(); readonly System.Collections.Generic.List<C> _d = [new(), new()]; public C E { get; } = new(); C Next() { _c.F += 7; return _c; } public int G(int n) { _c.M(ref n); this._d[1].M(ref n); _d[0].M(ref _d[1].F); E.M(ref n); Next().M(ref n); return n * 10 + _d[1].F; } }",
+      body);
+    Assert.That(module.Caveats, Does.Contain(CSharpFrontend.MethodByReference));
+  }
+
+  /// <summary>#4471, test design 2: what is declared and what the object is.</summary>
+  [TestCase("public class A { public static void M(ref int r) { r += 2; } }", "A.M(ref n); return n;", true, TestName = "a public static method")]
+  [TestCase("public class A { protected void M(ref int r) { r += 2; } public int G(int n) { M(ref n); return n; } }", "return new A().G(n);", true, TestName = "a protected method")]
+  [TestCase("public class A { protected internal void M(ref int r) { r += 2; } }", "new A().M(ref n); return n;", true, TestName = "a protected internal method")]
+  [TestCase("public class B { int _x = 4; public void M(ref int r) { r += _x; _x++; } } public class A : B { public int G(int n) { M(ref n); base.M(ref n); return n; } }", "var a = new A(); a.M(ref n); return a.G(n);", true, TestName = "a derived object")]
+  [TestCase("public record A(int X) { public void M(ref int r) { r += X; } }", "new A(5).M(ref n); return n;", true, TestName = "a record")]
+  [TestCase("internal class A { int _x = 4; public void M(ref int r) { r += _x; } }", "new A().M(ref n); return n;", false, TestName = "a public method of an internal class")]
+  [TestCase("public class A { int _x = 4; internal void M(ref int r) { r += _x; } }", "new A().M(ref n); return n;", false, TestName = "an internal method")]
+  [TestCase("public class A : System.IDisposable { int _x = 4; public void Dispose() { } public void M(ref int r) { r += _x; } }", "new A().M(ref n); return n;", true, TestName = "a class with an interface that has no such member")]
+  [TestCase("public class A { public void M(ref int r, int d) { if (d > 0) { ++r; M(ref r, d - 1); } } }", "new A().M(ref n, 3); return n;", true, TestName = "a method that calls itself, called from outside")]
+  public void Declaration_MayBeSeenOutside(string types, string body, bool isHidden)
+    => Assert.That(AgreesWithDotNet(types, body).Caveats.Contains(CSharpFrontend.MethodByReference), Is.EqualTo(isHidden));
+
+  /// <summary>#4471, test design 3: C# evaluates the arguments and does nothing of the method where there is no object.</summary>
+  [TestCase("r += _x; _x = r;", false, TestName = "null: the object is read first")]
+  [TestCase("var b = (r >> 1) * (uint)_x; r = (int)b;", false, TestName = "null: the object is read behind the parameter")]
+  [TestCase("var k = 3; int u; u = k + r; _x = u; r = 9;", false, TestName = "null: a field is written behind variables")]
+  [TestCase("if (_x > 2) r = 5; else r = 6;", false, TestName = "null: a condition reads the object")]
+  [TestCase("if (r > 2) _x = 5; else _x = 6; r = 1;", false, TestName = "null: both branches write the object")]
+  [TestCase("r = _d[1] + 4;", false, TestName = "null: an array of the object")]
+  [TestCase("r += 5; r += _x;", true, TestName = "null: the parameter is written first")]
+  [TestCase("if (r > 2) r += _x; else r = 8;", true, TestName = "null: one branch reads the object")]
+  [TestCase("if (r > 2) r += _x; r = 8;", true, TestName = "null: a branch without another")]
+  [TestCase("r = 7;", true, TestName = "null: the object is not used")]
+  [TestCase("", true, TestName = "null: an empty body")]
+  [TestCase("r = 100 / (r - r) + _x;", true, TestName = "null: a trap in front of the object")]
+  [TestCase("r = r > 2 ? _x : 4;", true, TestName = "null: one arm reads the object")]
+  [TestCase("while (r < 3) r += _x + 1;", true, TestName = "null: a loop")]
+  [TestCase("N(ref _x); r = 1;", true, TestName = "null: a field by reference")]
+  [TestCase("_x = r++;", true, TestName = "null: a step of the parameter in the value of a field")]
+  [TestCase("return;", true, TestName = "null: a return")]
+  public void MissingObject_IsFoundAtTheCall(string body, bool isTested) {
+    var module = AgreesWithDotNet($"public class A {{ int _x = 1; int[] _d = [1, 2]; static void N(ref int r) => r = 4; public int X() => _x; public void M(ref int r, int more) {{ {body} }} }}",
+      "var x = n; var w = 0; var a = n > 1 ? null : new A(); try { a.M(ref x, w = 6); } catch (NullReferenceException) { return x * 10 + w; } return x * 100 + w;");
+    var first = module.Functions.Single(function => function.Name == "A_M").Body.Statements.FirstOrDefault();
+    Assert.That(first is IrIf { Condition: IrReferenceEquals, Then.Statements: [IrThrow] }, Is.EqualTo(isTested));
+  }
+
+  /// <summary>#4471, test design 3: a method that gives a value, and one nothing calls on another object, which tests nothing.</summary>
+  [TestCase("public int M(ref int r) => _x + r;", "return new A().M(ref n) + n;", false)]
+  [TestCase("public int M(ref int r) => r++ + _x;", "return new A().M(ref n) + n;", true)]
+  [TestCase("public int M(ref int r) => r;", "return new A().M(ref n) + n;", true)]
+  [TestCase("public int M(ref int r) => r; public int G(int n) => M(ref n) + this.M(ref n);", "return new A().G(n);", false)]
+  public void Test_StandsWhereItIsNeeded(string members, string body, bool isTested) {
+    var module = AgreesWithDotNet($"public class A {{ int _x = 1; public int X() => _x; {members} }}", body);
+    Assert.That(module.Functions.Single(function => function.Name == "A_M").Body.Statements[0] is IrIf, Is.EqualTo(isTested));
+  }
 
 }

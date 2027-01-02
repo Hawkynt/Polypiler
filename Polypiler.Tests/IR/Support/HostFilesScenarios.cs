@@ -32,10 +32,11 @@ internal static class HostFilesScenarios {
   /// <summary>What CPython wrote, as the lines of a module's output, and the files it left, each with its bytes in hex, on a host.</summary>
   /// <param name="name">The scenario.</param>
   /// <param name="host">The host, <c>linux</c> or <c>windows</c>.</param>
+  /// <param name="ofUtf8">Whether the steps are left out whose text has no form where a string is UTF-8 (<see cref="HasHalfAPair"/>), which leave no file changed.</param>
   /// <returns>The output and the files.</returns>
-  public static (string Output, IReadOnlyDictionary<string, string> Files) Expected(string name, string host) {
+  public static (string Output, IReadOnlyDictionary<string, string> Files) Expected(string name, string host, bool ofUtf8 = false) {
     var recorded = _golden.Value.GetProperty("hosts").GetProperty(host).GetProperty(name);
-    var lines = recorded.GetProperty("steps").EnumerateArray().Select(Line);
+    var lines = recorded.GetProperty("steps").EnumerateArray().Zip(Scenario(name).GetProperty("steps").EnumerateArray()).Where(pair => !ofUtf8 || !HasHalfAPair(pair.Second)).Select(pair => Line(pair.First));
     var files = recorded.GetProperty("files").EnumerateObject().ToDictionary(file => file.Name, file => file.Value.GetString()!, StringComparer.Ordinal);
     return (string.Concat(lines.Select(line => line + "\n")), files);
   }
@@ -113,17 +114,24 @@ internal static class HostFilesScenarios {
 
   /// <summary>The module of a scenario: <c>Run</c> takes its steps, each in a try that writes its outcome.</summary>
   /// <param name="name">The scenario.</param>
+  /// <param name="ofUtf8">Whether the steps are left out whose text has no form where a string is UTF-8 (<see cref="HasHalfAPair"/>).</param>
   /// <returns>The module.</returns>
-  public static IrModule Module(string name) => Module(_scenarios.Value.EnumerateArray().Single(candidate => candidate.GetProperty("name").GetString() == name));
+  public static IrModule Module(string name, bool ofUtf8 = false) => Module(Scenario(name), ofUtf8);
+
+  private static JsonElement Scenario(string name) => _scenarios.Value.EnumerateArray().Single(candidate => candidate.GetProperty("name").GetString() == name);
+
+  /// <summary>Whether a step writes half of a surrogate pair, which only a text given by its code units does.</summary>
+  private static bool HasHalfAPair(JsonElement step) => step.TryGetProperty("units", out _);
 
   /// <summary>The module of the steps of a scenario of the fixture's form.</summary>
   /// <param name="scenario">The scenario, an object with its <c>steps</c>.</param>
+  /// <param name="ofUtf8">Whether the steps are left out whose text has no form where a string is UTF-8.</param>
   /// <returns>The module.</returns>
-  public static IrModule Module(JsonElement scenario) {
+  public static IrModule Module(JsonElement scenario, bool ofUtf8 = false) {
     var files = new Dictionary<string, IrLocal>(StringComparer.Ordinal);
     var error = new IrLocal("error", IrType.Object(IrExceptionClass.IoError));
     var body = new List<IrStmt>();
-    foreach (var step in scenario.GetProperty("steps").EnumerateArray())
+    foreach (var step in scenario.GetProperty("steps").EnumerateArray().Where(step => !ofUtf8 || !HasHalfAPair(step)))
       body.Add(Attempt(Step(step, files)));
 
     var locals = files.Values.Append(error).ToArray();
@@ -182,6 +190,10 @@ internal static class HostFilesScenarios {
         return Done(new IrExprStmt(IrHost.Of(IrHostOp.WriteFile, new IrLocalRef(Opened()), value)));
       case "close":
         return Done(new IrExprStmt(IrHost.Of(IrHostOp.Close, new IrLocalRef(Opened()))));
+      case "rename":
+        return Done(new IrExprStmt(IrHost.Of(IrHostOp.Rename, Path(), S(step.GetProperty("to").GetString()!))));
+      case "isdir":
+        return Out(new IrConditional(IrHost.Of(IrHostOp.IsDirectory, Path()), S("true\n"), S("false\n")));
       case "exists":
         return Out(new IrConditional(IrHost.Of(IrHostOp.Exists, Path()), S("true\n"), S("false\n")));
       case "mkdir":

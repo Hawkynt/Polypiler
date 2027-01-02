@@ -33,6 +33,10 @@ internal static class GoNullCases {
 
     public class Plain { public byte[] Bytes; }
 
+    public class Note { public string Text; public virtual string Read() => Text; }
+
+    public class Blank : Note { public override string Read() => null; }
+
     public static class S {
       static int _calls = 0;
 
@@ -40,6 +44,12 @@ internal static class GoNullCases {
       static byte[] Counted(byte[] data) { ++_calls; return data; }
       static Holder Make(int which) { if (which == 0) return new Quiet(); if (which == 1) return new Holder(); return new Holder(new byte[4]); }
 
+      static string Maybe(int which) { ++_calls; return which == 0 ? null : "m" + which; }
+      static int[] Fresh => new[] { 1, 2 };
+
+      public static int Dropped(int which) { _calls = 0; Maybe(which); Maybe(0); return _calls; }
+      public static int DroppedRead(int which) { Note note = which == 0 ? new Blank() : new Note(); if (which == 2) note.Text = "t"; note.Read(); return which + 1; }
+      public static int Stored(int which) { Fresh[which] = 9; Fresh[0] += which; Fresh[1]++; return Fresh[0] * 10 + Fresh[1]; }
       public static int Size(int which) => Bytes(which).Length;
       public static int Guarded(int which) { var d = Bytes(which); if (d == null || d.Length == 0) return -1; return d.Length; }
       public static int Nested(int which) { var d = Bytes(which); if (d != null && d.Length > 1) { return d.Length; } return d != null ? 10 + d.Length : -1; }
@@ -67,7 +77,7 @@ internal static class GoNullCases {
     .. from method in new[] { "Size", "Guarded", "Nested", "Element", "Rewritten", "Until", "Picked", "Chosen", "Either", "Count", "View", "KeySize", "KeyTwice", "PlainField" }
        from which in new[] { 0, 1, 2, 3, 4 }
        select new PrototypeCall(method, [which]),
-    .. from method in new[] { "Data", "DataSize", "KeyLength", "Table" } from which in new[] { 0, 1, 2 } select new PrototypeCall(method, [which])
+    .. from method in new[] { "Data", "DataSize", "KeyLength", "Table", "Dropped", "DroppedRead", "Stored" } from which in new[] { 0, 1, 2 } select new PrototypeCall(method, [which])
   ];
 
   /// <summary>The JavaScript source: variables, results, fields, module variables and overridden methods of a string, and its equality.</summary>

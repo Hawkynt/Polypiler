@@ -90,9 +90,17 @@ at the caller as well, since it is one array.
   of a stated type takes its member the same way.
 - **The tag is asked** by `typeof`, `String`, `Number`, a test of truth and `===` or `!==` against a
   value of either kind. A member of the other kind is never strictly equal.
-- **Refused by name:** an operator on two such values, `==` and `!=`, `<`, `<=`, `>` and `>=`, by which
-  JavaScript compares a BigInt with a Number, `===` against a value that is computed, `++` and `--`,
-  `indexOf` and `includes` of a list of them, and a field of a class that both reach.
+- **A branch per member** (#4394) computes what JavaScript defines on either kind. `==`, `!=`, `<`, `<=`, `>`
+  and `>=` go by the mathematical values: a NaN is unordered, an infinity is beyond every BigInt, and a
+  string is the BigInt or the Number it spells. `++` and `--` add a one of the kind the place holds.
+  `indexOf` compares by `===` and `includes` by SameValueZero, in a function of the module.
+  An operator on two such values computes where both hold one kind and throws the `TypeError` where they
+  do not; `>>>` computes on two Numbers only.
+- **Refused by name:** `===` of one such value against a plain value that is computed, the unary `-`, `~`
+  and `+`, `switch`, a comparison with a value that may be absent, a step of an accessor whose union holds
+  machine integers, and a property of an object literal that both reach.
+
+The union is also the type of a field of a class that both reach and of a `?:` of a BigInt and a Number.
 
 A new `Array(n)` of the union holds the zero of its first member, as a new array of the union does.
 

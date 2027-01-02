@@ -54,12 +54,13 @@ public sealed class CppWholeNumberTests {
 
   private static string Text(IrModule module) => CppEmitter.Emit(module).Single(file => file.Path.EndsWith(".cpp", StringComparison.Ordinal)).Content;
 
-  private static bool Narrows(IrModule legalized) => legalized.Functions.Any(function => function.Name == "a$integral");
+  /// <summary>Whether <c>a</c>, only called with whole numbers and only read as an index, takes and gives integers.</summary>
+  private static bool Narrows(IrModule legalized) => legalized.Functions.Single(function => function.Name == "a") is { ReturnType.IsInteger: true } a && a.Parameters[0].Type == IrType.I64;
 
   [Test]
   public void AnIndexOfWholeNumbers_IsComputedWithIntegers_WhatShowsTheSignOfItsZeroIsNot() {
     var legalized = Legalized(_whole.Value);
-    Assert.That(Text(legalized), Does.Contain("ply_checked_conv<std::int32_t>(i + 1LL)").And.Contain("std::fmod("));
+    Assert.That(Text(legalized), Does.Contain("ply_at(ply_c_t, i + 1LL)").And.Contain("std::fmod("));
     Assert.That(legalized.Functions.Single(function => function.Name == "g").Locals.Single(local => local.Name == "p").Type, Is.EqualTo(IrType.F64));
   }
 

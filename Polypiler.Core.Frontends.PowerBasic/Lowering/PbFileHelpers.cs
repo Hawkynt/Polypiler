@@ -8,7 +8,8 @@ namespace Polypiler.Core.Frontends.PowerBasic.Lowering;
 /// <c>PLYTBASE&amp;</c> and <c>PLYTDIRTY&amp;</c>. A file read, or one of <c>RANDOM</c> or <c>BINARY</c>
 /// access, is read whole into <c>PLYTDATA$</c> when it is opened, one character per byte, and written
 /// back whole when it is closed if the program wrote to it; one written in sequence keeps only what it
-/// has not yet appended to the host's file there, and <c>PLYTBASE&amp;</c> counts what it has. Besides
+/// has not yet appended to the host's file there, and <c>PLYTBASE&amp;</c> counts what it has, until a
+/// <c>SEEK</c> moves it: from then on, <c>PLYTWHOLE&amp;</c> set, it is held whole as the others are. Besides
 /// the IR's operations of <see cref="PbHelpers"/> they name the host's files: <c>PLYEXISTS(path)</c>,
 /// <c>PLYLOAD$(path)</c>, the statements <c>PLYSAVE path, text</c>, <c>PLYAPPEND path, text</c> and
 /// <c>PLYREMOVE path</c>, which set <c>PLYIOSTATUS</c> to the error a failure is, and
@@ -107,15 +108,17 @@ internal static class PbFileHelpers {
       PLYTDATA$(n) = d
       PLYTPOS&(n) = 0
       PLYTREC&(n) = size
+      PLYTLAST&(n) = 0
       PLYTCOL&(n) = 0
       PLYTDIRTY&(n) = 0
+      PLYTWHOLE&(n) = PlySequential&(m) = 0
       PLYTFIELD$(n) = ""
       PLYTFEND&(n) = 0
     END SUB
 
-    ' What a file of a mode has not yet given the host, given it
-    SUB PlyStore(BYVAL n AS LONG, BYVAL m AS LONG)
-      IF PlySequential&(m) THEN
+    ' What a file has not yet given the host, given it
+    SUB PlyStore(BYVAL n AS LONG)
+      IF PLYTWHOLE&(n) = 0 THEN
         IF LEN(PLYTDATA$(n)) > 0 THEN
           PLYAPPEND PLYTPATH$(n), PLYTDATA$(n)
           PLYTBASE&(n) = PLYTBASE&(n) + LEN(PLYTDATA$(n))
@@ -130,12 +133,10 @@ internal static class PbFileHelpers {
 
     ' CLOSE of a number that is not open does nothing
     SUB PlyClose(BYVAL n AS LONG)
-      DIM m AS LONG
       IF n < 1 OR n > 15 THEN EXIT SUB
-      m = PLYTMODE&(n)
-      IF m = 0 THEN EXIT SUB
+      IF PLYTMODE&(n) = 0 THEN EXIT SUB
       PLYTMODE&(n) = 0
-      PlyStore n, m
+      PlyStore n
       PLYTDATA$(n) = ""
     END SUB
 
@@ -160,12 +161,11 @@ internal static class PbFileHelpers {
     ' Bytes written where the file is: appended to a file written in sequence, else over what is
     ' there; a file opened for INPUT takes none, as a write the host refuses writes nothing
     SUB PlyFPut(BYVAL n AS LONG, BYVAL s AS STRING)
-      DIM d AS STRING, p AS LONG, m AS LONG
-      m = PLYTMODE&(n)
-      IF m = 1 THEN EXIT SUB
-      IF PlySequential&(m) THEN
+      DIM d AS STRING, p AS LONG
+      IF PLYTMODE&(n) = 1 THEN EXIT SUB
+      IF PLYTWHOLE&(n) = 0 THEN
         PLYTDATA$(n) = PLYTDATA$(n) + s
-        IF LEN(PLYTDATA$(n)) >= 8192 THEN PlyStore n, m
+        IF LEN(PLYTDATA$(n)) >= 8192 THEN PlyStore n
         EXIT SUB
       END IF
       d = PLYTDATA$(n)
@@ -220,6 +220,9 @@ internal static class PbFileHelpers {
       IF n = 0 THEN
         ' standard input at its end gives an empty field
         IF PlyStdin& = 0 THEN EXIT FUNCTION
+      ELSEIF n = 16 THEN
+        ' and so does the line of a keyboard INPUT
+        IF PLYTPOS&(16) >= LEN(PLYTDATA$(16)) THEN EXIT FUNCTION
       ELSE
         n = PlyFile&(n)
         IF PlySequential&(PLYTMODE&(n)) THEN PlyError 62
@@ -278,6 +281,13 @@ internal static class PbFileHelpers {
       PlyFField$ = t
     END FUNCTION
 
+    ' INPUT of the keyboard: one line, read as LINE INPUT reads it, as the file 16 its variables are read
+    ' from; a field the line does not have is empty, one past the last variable dropped (#4107)
+    SUB PlyKeyLine
+      PLYTDATA$(16) = PlyFField$(0, 1)
+      PLYTPOS&(16) = 0
+    END SUB
+
     ' Standard input as the file 0, read whole on its first use; what is left of it
     FUNCTION PlyStdin&()
       IF PLYTMODE&(0) = 0 THEN
@@ -306,11 +316,11 @@ internal static class PbFileHelpers {
       PlyFNumber# = PlyVal#(PlyFField$(n, 0))
     END FUNCTION
 
-    ' EOF: true once every byte has been read, and always of a file written in sequence
+    ' EOF: true once every byte has been read; of a file written in sequence error 54
     FUNCTION PlyEof%(BYVAL n AS LONG)
       n = PlyFile&(n)
       IF PlySequential&(PLYTMODE&(n)) THEN
-        PlyEof% = -1
+        PlyError 54
       ELSEIF PLYTPOS&(n) >= LEN(PLYTDATA$(n)) THEN
         PlyEof% = -1
       END IF
@@ -321,21 +331,54 @@ internal static class PbFileHelpers {
       PlyLof& = PLYTBASE&(n) + LEN(PLYTDATA$(n))
     END FUNCTION
 
-    ' SEEK(n) and LOC(n): where the file is, in bytes from 0
-    FUNCTION PlyLoc&(BYVAL n AS LONG)
+    ' SEEK(n): where the file is, in bytes from 0; a RANDOM file at the number of its next record, a
+    ' file written in sequence at its end unless a SEEK moved it
+    FUNCTION PlySeekAt&(BYVAL n AS LONG)
       n = PlyFile&(n)
-      IF PlySequential&(PLYTMODE&(n)) THEN
-        PlyLoc& = PLYTBASE&(n) + LEN(PLYTDATA$(n))
+      IF PLYTMODE&(n) = 4 THEN
+        PlySeekAt& = PLYTPOS&(n) \ PLYTREC&(n) + 1
+      ELSEIF PLYTWHOLE&(n) = 0 THEN
+        PlySeekAt& = PLYTBASE&(n) + LEN(PLYTDATA$(n))
       ELSE
+        PlySeekAt& = PLYTPOS&(n)
+      END IF
+    END FUNCTION
+
+    ' LOC(n): where the file is, in bytes from 0; of a RANDOM file the number of the record last read or
+    ' written, of a file read in sequence the 128-byte blocks read, of a file written in sequence 0
+    FUNCTION PlyLoc&(BYVAL n AS LONG)
+      DIM m AS LONG
+      n = PlyFile&(n)
+      m = PLYTMODE&(n)
+      IF m = 4 THEN
+        PlyLoc& = PLYTLAST&(n)
+      ELSEIF m = 1 THEN
+        PlyLoc& = PLYTPOS&(n) \ 128
+      ELSEIF PlySequential&(m) = 0 THEN
         PlyLoc& = PLYTPOS&(n)
       END IF
     END FUNCTION
 
-    ' SEEK #n, position: a position below 0 is 0; a file written in sequence stays at its end
+    ' SEEK #n, position: a position below 0, or below the first record of a RANDOM file, is error 63
+    ' and the file stays where it is; a RANDOM file goes to the start of that record. A file written in
+    ' sequence is held whole once it leaves its end, and what is written then goes over what is there
     SUB PlySeek(BYVAL n AS LONG, BYVAL p AS LONG)
       n = PlyFile&(n)
-      IF p < 0 THEN p = 0
-      IF PlySequential&(PLYTMODE&(n)) = 0 THEN PLYTPOS&(n) = p
+      IF p < 0 THEN PlyError 63
+      IF PLYTMODE&(n) = 4 THEN
+        IF p < 1 THEN PlyError 63
+        PLYTPOS&(n) = (p - 1) * PLYTREC&(n)
+        EXIT SUB
+      END IF
+      IF PLYTWHOLE&(n) = 0 THEN
+        IF p = PLYTBASE&(n) + LEN(PLYTDATA$(n)) THEN EXIT SUB
+        PlyStore n
+        PLYTDATA$(n) = PLYLOAD$(PLYTPATH$(n))
+        IF PLYIOSTATUS THEN PlyIoFailed PLYTPATH$(n)
+        PLYTBASE&(n) = 0
+        PLYTWHOLE&(n) = -1
+      END IF
+      PLYTPOS&(n) = p
     END SUB
 
     ' SETEOF: a file of RANDOM or BINARY access ends where the program is in it, cut or padded with zeros
@@ -350,15 +393,20 @@ internal static class PbFileHelpers {
       PLYTDIRTY&(n) = 1
     END SUB
 
-    ' GET and PUT at a record: a BINARY file's record is a byte, a RANDOM file's its record length,
-    ' any other's the size of the value; a record below 1 leaves the file where it is
+    ' GET and PUT at a position: of a BINARY file a byte from 0, as SEEK counts it, of a RANDOM file a
+    ' record from 1, of any other a value of its size from 1; below the first is error 63, and the
+    ' smallest LONG, the position of a GET or PUT that names none, leaves the file where it is
     SUB PlyRecord(BYVAL n AS LONG, BYVAL record AS LONG, BYVAL size AS LONG)
       DIM m AS LONG
-      IF record < 1 THEN EXIT SUB
+      IF record = -2147483647 - 1 THEN EXIT SUB
       m = PLYTMODE&(n)
       IF m = 5 THEN
-        PLYTPOS&(n) = record - 1
-      ELSEIF m = 4 THEN
+        IF record < 0 THEN PlyError 63
+        PLYTPOS&(n) = record
+        EXIT SUB
+      END IF
+      IF record < 1 THEN PlyError 63
+      IF m = 4 THEN
         PLYTPOS&(n) = (record - 1) * PLYTREC&(n)
       ELSE
         PLYTPOS&(n) = (record - 1) * size
@@ -368,20 +416,51 @@ internal static class PbFileHelpers {
     SUB PlyPut(BYVAL n AS LONG, BYVAL record AS LONG, BYVAL s AS STRING)
       n = PlyFile&(n)
       PlyRecord n, record, LEN(s)
+      PlyNextRecord n
       PlyFPut n, s
+      PlyAtRecord n
     END SUB
 
-    ' GET$ and INPUT$: up to that many bytes, fewer at the end of the file
+    ' A RANDOM file's GET and PUT: the record they reach is the one LOC names
+    SUB PlyNextRecord(BYVAL n AS LONG)
+      IF PLYTMODE&(n) = 4 THEN PLYTLAST&(n) = PLYTPOS&(n) \ PLYTREC&(n) + 1
+    END SUB
+
+    ' and the file is at the start of the record after it, whatever the size of the value
+    SUB PlyAtRecord(BYVAL n AS LONG)
+      IF PLYTMODE&(n) = 4 THEN PLYTPOS&(n) = PLYTLAST&(n) * PLYTREC&(n)
+    END SUB
+
+    ' GET$ and INPUT$: up to that many bytes, fewer at the end of the file; a count below 0 is error 15
     FUNCTION PlyBytes$(BYVAL n AS LONG, BYVAL count AS LONG)
       DIM d AS STRING, p AS LONG
       n = PlyFile&(n)
+      IF count < 0 THEN PlyError 15
       IF PlySequential&(PLYTMODE&(n)) THEN EXIT FUNCTION
       d = PLYTDATA$(n)
       p = PLYTPOS&(n)
-      IF count < 0 OR p >= LEN(d) THEN EXIT FUNCTION
+      IF p >= LEN(d) THEN EXIT FUNCTION
       IF count > LEN(d) - p THEN count = LEN(d) - p
       PlyBytes$ = PLYSUB$(d, p, count)
       PLYTPOS&(n) = p + count
+    END FUNCTION
+
+    ' INPUT$(count, #n): that many bytes of a file read in sequence, checked before any is read: of a
+    ' BINARY file error 54, of a RANDOM file 62, a count below 0 error 5 and one past the longest string
+    ' 15, the file staying where it is; past the end of the file error 62, the file at its end
+    FUNCTION PlyFInput$(BYVAL n AS LONG, BYVAL count AS LONG, BYVAL limit AS LONG)
+      DIM m AS LONG
+      n = PlyFile&(n)
+      m = PLYTMODE&(n)
+      IF m = 5 THEN PlyError 54
+      IF m = 4 THEN PlyError 62
+      IF count < 0 THEN PlyError 5
+      IF count > limit THEN PlyError 15
+      IF m = 1 AND count > LEN(PLYTDATA$(n)) - PLYTPOS&(n) THEN
+        PLYTPOS&(n) = LEN(PLYTDATA$(n))
+        PlyError 62
+      END IF
+      PlyFInput$ = PlyBytes$(n, count)
     END FUNCTION
 
     ' GET: the bytes of a value of a size, zeros past the end of the file
@@ -389,25 +468,29 @@ internal static class PbFileHelpers {
       DIM t AS STRING
       n = PlyFile&(n)
       PlyRecord n, record, size
+      PlyNextRecord n
       t = PlyBytes$(n, size)
+      PlyAtRecord n
       IF LEN(t) < size THEN t = t + STRING$(size - LEN(t), 0)
       PlyGet$ = t
     END FUNCTION
 
     ' FIELD: a window of a width on the record of a file, after the windows before it in the statement;
     ' PLYTFIELD$ keeps each window as the number of its variable, its offset and its width; the variable
-    ' is a blank string of the width
+    ' is a blank string of the width; a window past the end of the record is error 50, the windows
+    ' before it in the statement kept
     FUNCTION PlyFieldAdd$(BYVAL n AS LONG, BYVAL size AS LONG, BYVAL id AS LONG, BYVAL first AS LONG)
       n = PlyFile&(n)
       IF size < 0 OR size > 32767 THEN PlyError 5
       IF first THEN PLYTFEND&(n) = 0
+      IF PLYTFEND&(n) + size > PLYTREC&(n) THEN PlyError 50
       PLYTFIELD$(n) = PLYTFIELD$(n) + MKL$(id) + MKL$(PLYTFEND&(n)) + MKL$(size)
       PLYTFEND&(n) = PLYTFEND&(n) + size
       PlyFieldAdd$ = SPACE$(size)
     END FUNCTION
 
-    ' The window of a FIELD variable: its offset times 65536 plus its width cut at the end of the
-    ' record, the last FIELD of the variable counting; -1 for none
+    ' The window of a FIELD variable: its offset times 65536 plus its width, the last FIELD of the
+    ' variable counting; -1 for none
     FUNCTION PlyFieldAt&(BYVAL n AS LONG, BYVAL id AS LONG)
       DIM t AS STRING, i AS LONG, o AS LONG, w AS LONG
       t = PLYTFIELD$(n)
@@ -416,7 +499,6 @@ internal static class PbFileHelpers {
         IF CVL(t, i) = id THEN
           o = CVL(t, i + 4)
           w = CVL(t, i + 8)
-          IF w > PLYTREC&(n) - o THEN w = PLYTREC&(n) - o
           IF w > 0 THEN PlyFieldAt& = o * 65536 + w
           EXIT FUNCTION
         END IF
