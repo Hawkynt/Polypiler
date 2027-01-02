@@ -54,7 +54,7 @@ flowchart LR
 | [Sequences/](../../Polypiler.Core.Frontends.CSharp/Sequences/), [String/](../../Polypiler.Core.Frontends.CSharp/String/) | Iterators, LINQ, strings and number/text conversion |
 | [Globals/Lowering.Properties.cs](../../Polypiler.Core.Frontends.CSharp/Globals/Lowering.Properties.cs) | Static properties: constants, tables among them, functions and state |
 | [Globals/Lowering.ShownArrays.cs](../../Polypiler.Core.Frontends.CSharp/Globals/Lowering.ShownArrays.cs), [Globals/Lowering.StructConstants.cs](../../Polypiler.Core.Frontends.CSharp/Globals/Lowering.StructConstants.cs) | Public tables a function gives, and named constants of struct types, computed at import |
-| [Projects/](../../Polypiler.Core.Frontends.CSharp/Projects/) | A `.csproj` read as data: properties, conditions, globs, references |
+| [Projects/](../../Polypiler.Core.Frontends.CSharp/Projects/) | A `.csproj` read as data: properties, conditions, globs, references; the assemblies of .NET a source is compiled with |
 | [Entries/](../../Polypiler.Core.Frontends.CSharp/Entries/) | What the types and members an import is asked for need of the files, and the uses of packages |
 | [Lowering.Chains.cs](../../Polypiler.Core.Frontends.CSharp/Lowering.Chains.cs) | Assignments whose value is used |
 | [Jumps/](../../Polypiler.Core.Frontends.CSharp/Jumps/) | `goto`, and the `break` and `continue` that leave more than one construct of the IR |
@@ -100,10 +100,14 @@ a use decides, such as a generic class: `a file of types that take their form fr
 
 Parsing uses `LanguageVersion.Latest` of the Roslyn package shipped with the frontend. The
 documented source dialect is C# 14 on .NET 10; the target's `--profile` does not select the source
-language version. The compilation uses the running process's core-library metadata, collections
-and, when needed, LINQ references. It is not a project build: it does not restore a `.csproj`, load
+language version. The compilation uses the running process's core-library metadata, the collections
+and the assemblies of .NET whose namespace or types a source names (`Projects/PlatformReferences.cs`,
+#5031): LINQ, and those of types the import refuses, such as `BigInteger`, `Regex` or `SHA256`. Such a type is
+`PLY1002` where it is used, and what does not need it is translated with `--entry`. The release keeps each of these assemblies
+whole (`TrimmerRootAssembly` in `Polypiler.Cli.csproj`). It is not a project build: it does not restore a `.csproj`, load
 arbitrary project references or run source generators. The missing generated implementation of a
-supported `[LibraryImport]` declaration is handled explicitly by the importer.
+supported `[LibraryImport]` declaration is handled explicitly by the importer; that of a `[GeneratedRegex]`
+method is no error of the source either, and `Regex` is refused by name.
 
 Roslyn resolves symbols and rejects invalid source before subset lowering. API maps use the bound
 method or type, rather than accepting a user-defined method because its name resembles a BCL API.
