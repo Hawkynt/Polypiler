@@ -78,6 +78,8 @@ public sealed class PerlSignaturesTests {
 
   [TestCase("Illegal division by zero at Div.pm line 1.\n", "divide-by-zero", "Illegal division by zero")]
   [TestCase("Illegal modulus zero at Div.pm line 1, <STDIN> line 1.\n", "divide-by-zero", "Illegal modulus zero")]
+  [TestCase("Can't use an undefined value as an ARRAY reference at T.pm line 3.\n", "null", "Can't use an undefined value as an ARRAY reference")]
+  [TestCase("I can't use an undefined value as an ARRAY reference", "other:IcantuseanundefinedvalueasanARRAYreference", "I can't use an undefined value as an ARRAY reference")]
   [TestCase("Overflow: too big\n", "overflow", "Overflow: too big")]
   [TestCase("IndexOutOfRange: 5 at T.pm line 2.\nmore", "bounds", "IndexOutOfRange: 5")]
   [TestCase("NullReference: x", "null", "NullReference: x")]

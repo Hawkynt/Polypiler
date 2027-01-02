@@ -321,6 +321,7 @@ internal static class PerlHelpers {
       sub _trap_kind {
           my ($err) = @_;
           return $err->{kind} if ref($err) && UNIVERSAL::isa($err, 'HASH') && defined $err->{kind};
+          return 'NullReference' if $err =~ /\ACan't use an undefined value as /;
           return 'DivideByZero' if $err =~ /\AIllegal (?:division|modulus) by zero\b/;
           return $1 if $err =~ /\A([A-Za-z_][A-Za-z0-9_]*):/;
           return 'User';

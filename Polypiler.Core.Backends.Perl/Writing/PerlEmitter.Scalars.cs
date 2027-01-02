@@ -544,7 +544,7 @@ public static partial class PerlEmitter {
       // A view is stepped in its buffer, at its offset (#4275).
       var bound = load.Array.Type.IsView
         ? $"my ($_s, $_i) = ({arr}, {idx}); die \"IndexOutOfRange: index $_i\\n\" if $_i < 0 || $_i >= $_s->[2]; my $_a = $_s->[0]; $_i += $_s->[1];"
-        : $"my $_a = {arr}; my $_i = {idx}; die \"IndexOutOfRange: index $_i\\n\" if $_i < 0 || $_i > $#$_a;";
+        : $"my $_a = {arr}; my $_i = {idx}; die \"IndexOutOfRange: index $_i\\n\" if $_i >= @$_a || $_i < 0;";
       return step.Postfix
         ? $"do {{ {bound} my $_old = $_a->[$_i]; $_a->[$_i] = {nextExpr("$_old")}; $_old }}"
         : $"do {{ {bound} $_a->[$_i] = {nextExpr("$_a->[$_i]")}; $_a->[$_i] }}";

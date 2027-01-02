@@ -8,7 +8,8 @@ namespace Polypiler.Core.Verification.Runners;
 
 /// <summary>
 /// The trap class of what a Perl sub died with, from the table of #440: <c>Illegal division by
-/// zero</c> and <c>Illegal modulus zero</c> are <c>divide-by-zero</c>; a message
+/// zero</c> and <c>Illegal modulus zero</c> are <c>divide-by-zero</c>, its <c>Can't use an undefined
+/// value as …</c> is <c>null</c>; a message
 /// <c>&lt;Kind&gt;: &lt;text&gt;</c> with a kind of <see cref="Kinds"/> is that kind's class; every other
 /// <c>die</c> is <c>other:&lt;name&gt;</c>, the name being <c>ref($@)</c> for an exception object and
 /// otherwise the message without its location and with its non-word characters removed. The native
@@ -19,6 +20,9 @@ public static partial class PerlTrapTable {
 
   /// <summary>The messages of perl's own division by zero.</summary>
   public static IReadOnlyList<string> DivisionByZero { get; } = ["Illegal division by zero", "Illegal modulus zero"];
+
+  /// <summary>How perl's own message of a null array, reference or function begins: <c>… an ARRAY reference</c>.</summary>
+  public const string UndefinedReference = "Can't use an undefined value as ";
 
   /// <summary>The canonical kind names a <c>die</c> message may start with, and their classes.</summary>
   public static IReadOnlyDictionary<string, TrapKind> Kinds { get; } = new Dictionary<string, TrapKind>(StringComparer.Ordinal) {
@@ -42,6 +46,8 @@ public static partial class PerlTrapTable {
     var line = Location().Replace(message.Split('\n')[0], "");
     if (DivisionByZero.Contains(line, StringComparer.Ordinal))
       return (new(TrapKind.DivideByZero), line);
+    if (line.StartsWith(UndefinedReference, StringComparison.Ordinal))
+      return (new(TrapKind.Null), line);
     if (KindPrefix().Match(line) is { Success: true } kind && Kinds.TryGetValue(kind.Groups["kind"].Value, out var known))
       return (new(known), line);
 

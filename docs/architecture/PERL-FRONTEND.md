@@ -402,7 +402,7 @@ as variables, so an `inout` or `out` parameter is read back through the alias `@
 kind is checked with the core module `B`, never coerced: an integer type takes an integer scalar
 (IOK, or the canonical text of an integer) inside its range, so `UV_MAX + 1`, which perl continues as
 a float, is `!result-type`, as is `undef` where no `opt` is declared. A `die` follows `PerlTrapTable`:
-`Illegal division by zero` and `Illegal modulus zero` are divide-by-zero; a message
+`Illegal division by zero` and `Illegal modulus zero` are divide-by-zero, `Can't use an undefined value as …` is null; a message
 `Overflow:`, `IndexOutOfRange:`, `NullReference:`, `ContractViolation:` or `Unreachable:` is that kind's
 class; an exception object is `other:<ref>`, any other message `other:` with its non-word characters
 removed; the native name is the message without the location perl appends. Output of the sub under

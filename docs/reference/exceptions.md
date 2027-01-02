@@ -481,13 +481,20 @@ or the library class's own). The text of a library class has no room for an inne
 exception made with one is a hash as well, and that of a text is `undef`.
 
 **The runner** ([#440](https://github.com/Hawkynt/Polypiler/issues/440), `PerlTrapTable`) classifies what
-a sub died with: perl's own `Illegal division by zero` and `Illegal modulus zero` are `divide-by-zero`;
+a sub died with: perl's own `Illegal division by zero` and `Illegal modulus zero` are `divide-by-zero`,
+its own `Can't use an undefined value as …` is `null`;
 a message that starts with a canonical kind and a colon is that kind's class (`Overflow` `overflow`,
 `IndexOutOfRange` `bounds`, `NullReference` `null`, `ContractViolation` and `ArgumentOutOfRange` `invalid-argument`,
 `Unreachable` `unreachable`); an exception object is `other:` and its class (`ref($@)`); every other
 message `other:` and the message without its location and non-word characters. The native name is the
 first line of the message without the ` at <file> line <n>.` perl appends, as in
 `!divide-by-zero Illegal division by zero`.
+
+**The backend** writes a trap as `die "<Kind>: …\n"` and reads the kind back in a handler. A null array needs no test of its own
+(#4339): `@{$a}` read for its elements or their number dies with perl's `Can't use an undefined value as an ARRAY reference`, which a
+handler takes for `NullReference`. So an index is checked against the number of elements, `$i < @{$a} && $i >= 0`, not against
+`$#{$a}`, which makes an empty array of `undef`. Where perl would go on with `undef` - the length and the other operations of a
+string, a loop over an array - and a null of the module may arrive, the value is `($s // die "NullReference: null string\n")`.
 
 ## Rust
 
