@@ -203,6 +203,9 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>An expression whose operands are lowered where they stand.</summary>
   private IrExpr InOrder(KExpression expression, IrType? expected) {
+    if (this.OperatorOfProgram(expression, expected) is { } declared)
+      return declared;
+
     switch (expression) {
       case KInteger integer:
         return Integer(integer, expected);
@@ -543,6 +546,9 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary><c>x++</c>, <c>++x</c>: a step of a variable or an array element, which wraps as Kotlin's <c>inc</c> does; a <c>Char</c> stays one.</summary>
   private IrExpr Step(KExpression target, bool increment, bool postfix) {
+    if (this.StepsByCall(target, increment))
+      return this.StepByCall(target, increment, postfix);
+
     if ((target is KName { Name: var named } && this.Scope.Find(named) is null || target is KMember { Receiver: KName, Safe: false }) && this.IsBackingField(target))
       return this.PropertyStep(target, increment, postfix);
 

@@ -953,7 +953,7 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary><c>mapOf(k to v, …)</c> and the like: a map of the entries in order, of the order the type of its keys gives.</summary>
   private IrExpr MapLiteral(string name, KCall call, IrType? expected, Func<IrType, MapOrder> order) {
-    var entries = call.Arguments.Select(argument => argument switch {
+    var entries = this.WithHeldPairs(call.Arguments).Select(argument => argument switch {
       KBinary { Operator: "to" } pair => (pair.Left, pair.Right),
       KCall { Callee: KName { Name: "Pair" }, Arguments: [var key, var value] } => (key, value),
       _ => throw Refuse(KotlinFrontend.Function, argument, $"an entry of {name} other than 'key to value' is outside the imported subset")

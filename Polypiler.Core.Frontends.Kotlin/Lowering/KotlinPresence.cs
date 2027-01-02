@@ -89,8 +89,9 @@ internal sealed class KotlinPresence(KNode root, Func<string, bool> declares, Fu
   /// <summary>Whether the variable or the property a read names surely holds a value there.</summary>
   /// <param name="read">The read: a name, or members of one, <c>a.b</c>.</param>
   /// <param name="isLocal">Whether the name is a local variable or a parameter, and not a property or <c>this</c>.</param>
+  /// <param name="cast">Whether the read has to be of the type without <c>null</c> for kotlinc too, which the initializer of a variable declared <c>T?</c> does not make it (#4853).</param>
   /// <returns>Whether it does.</returns>
-  public bool Holds(KExpression read, bool isLocal) {
+  public bool Holds(KExpression read, bool isLocal, bool cast = false) {
     if (PathOf(read) is not { } path || !this._parents.ContainsKey(read) || !this._asked.Add(read))
       return false;
 
@@ -99,7 +100,7 @@ internal sealed class KotlinPresence(KNode root, Func<string, bool> declares, Fu
       if (region is null || isLocal != binder is not null)
         return false;
 
-      var walk = new Walk(this, read, path, isLocal);
+      var walk = new Walk(this, read, path, isLocal, cast);
       return !walk.IsUnstable(region, start) && walk.Proves(region, start, binder);
     } finally {
       this._asked.Remove(read);
@@ -169,7 +170,7 @@ internal sealed class KotlinPresence(KNode root, Func<string, bool> declares, Fu
   };
 
   /// <summary>One question answered: the walk from the declaration of a variable to a read of it.</summary>
-  private sealed class Walk(KotlinPresence program, KExpression read, IReadOnlyList<string> path, bool isLocal) {
+  private sealed class Walk(KotlinPresence program, KExpression read, IReadOnlyList<string> path, bool isLocal, bool cast) {
 
     private readonly List<Loop> _loops = [];
 
@@ -204,7 +205,7 @@ internal sealed class KotlinPresence(KNode root, Func<string, bool> declares, Fu
 
           var statements = StatementsOf(region)!;
           // What the initializer evaluates comes before the variable; only whether it is a value counts.
-          var fact = path.Count == 1 && variable.Initializer is { } value && this.Gives(value, Fact.Unknown) ? Fact.Present : Fact.Unknown;
+          var fact = path.Count == 1 && !(cast && variable.Type is not null) && variable.Initializer is { } value && this.Gives(value, Fact.Unknown) ? Fact.Present : Fact.Unknown;
           this.Statements(statements, start + 1, fact);
           break;
         }
@@ -350,8 +351,12 @@ internal sealed class KotlinPresence(KNode root, Func<string, bool> declares, Fu
         return this._hidden == 0 && PathOf(assignment.Target) is { } prefix && prefix.Count < path.Count && prefix.SequenceEqual(path.Take(prefix.Count)) && known == Fact.Present ? Fact.Unknown : known;
       }
 
+      // a += b reads a first.
+      if (assignment.Operator != "=")
+        fact = this.Visit(assignment.Target, fact);
+
       var after = this.Visit(assignment.Value, fact);
-      return after == Fact.Unreached ? after : assignment.Operator == "=" && this.Gives(assignment.Value, fact) ? Fact.Present : Fact.Unknown;
+      return after == Fact.Unreached ? after : (assignment.Operator == "=" ? this.Gives(assignment.Value, fact) : program.OperatorGivesValue(assignment.Operator[..^1])) ? Fact.Present : Fact.Unknown;
     }
 
     private Fact Looped(string? label, Fact fact, Func<Fact, (Fact Again, Fact Done)> pass) {
@@ -550,6 +555,7 @@ internal sealed class KotlinPresence(KNode root, Func<string, bool> declares, Fu
       KBinary { Operator: "?:", Right: var right } => this.Gives(right, fact),
       KBinary { Operator: "+", Left: KString or KTemplate } => true,
       KBinary { Operator: "&&" or "||" or "==" or "!=" or "===" or "!==" } => true,
+      KBinary { Operator: not "?:" and var op } => program.OperatorGivesValue(op),
       KIf { Else: { } otherwise } conditional => this.Gives(conditional.Then, Fact.Unknown) && this.Gives(otherwise, Fact.Unknown),
       KWhen choice => choice.Entries.All(entry => this.Gives(entry.Body, Fact.Unknown)),
       KCall { Callee: KName { Name: "requireNotNull" or "checkNotNull" or "error" or "TODO" } called } when !program.DeclaresFunction(called.Name) => true,
@@ -566,6 +572,10 @@ internal sealed class KotlinPresence(KNode root, Func<string, bool> declares, Fu
   private bool DeclaresFunction(string name) => declares(name);
 
   private bool GivesValue(KCall call) => gives(call);
+
+  /// <summary>Whether a binary operator gives a value that is never <c>null</c>: the library's do, one of the program by its declared result (#4853).</summary>
+  private bool OperatorGivesValue(string op) => KotlinLowerer.FunctionOf(op) is { } name
+    && Below(root).OfType<KFunction>().Where(function => function.Name == name).All(function => function.Result is { } result && this.IsValueType(result));
 
   /// <summary>Whether a local variable that is not the one asked for surely holds a value: <c>val z = x</c> after a test of <c>x</c>.</summary>
   private bool HoldsLocal(KName name) => this.Region(name, name.Name).Binder switch {
