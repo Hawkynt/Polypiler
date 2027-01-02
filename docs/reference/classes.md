@@ -248,6 +248,7 @@ helper of its own; `PLY1053` is unreachable.
 | IR | es5 (with and without `--typed-arrays`) | es2015 · es2017 · es2020 | es2022 |
 | --- | --- | --- | --- |
 | class | `function C(…) { … }` with methods on `C.prototype` | `class C { constructor(…) { … } m() { … } }` | same |
+| overloads, overrides, implementations | one name for a method, its overrides and the interface methods they implement; an overload an object has beside it is `m$`, then `m$$` (#4905) | same | same |
 | instance field | `this.f = default;` first in the constructor, then the initializers | same | `f = default;` class field |
 | private member | property `_name` (not enforced; the header says so); `_name$Class` where a base or derived class has one of that name (#4741) | same | `#name`; `_name` where code outside the class uses it (#4718) |
 | computed property | `Object.defineProperty(C.prototype, "p", { get: …, set: …, configurable: true })` | `get p() {…}` / `set p(v) {…}` | same |
@@ -288,6 +289,16 @@ of a derived class are properties of one object below es2022. A private member w
 by a base class or a derived class too - by a private member of that name, a `protected` one, or a public
 one the source calls `_name` - is therefore `_name$Class`; a member that is not private keeps its name,
 and so does every private member without such a namesake.
+
+**Decision (names of overloads and overrides, #4905).** JavaScript finds a method by its name alone, on
+the object and then on its classes. A method, its overrides and the interface methods they implement
+have therefore one name, in whatever order a class declares them, and two methods a call may ask one
+object for have two: the second gets a `$` appended. Interfaces are named first, then base classes
+before derived ones, each in the order of its declarations; `toString()` comes before its overloads, as
+JavaScript calls it itself. A field or property of the name, in the class or above it, moves the method
+too. A method that shares its name with an unrelated one of a base class keeps it where no call of the
+module reaches that one on its objects: the JavaScript method that hides another (#2371) stays what the
+source calls it.
 
 **Decision (private members used outside their class, #4718).** JavaScript lets only the class that
 declares `#name` read it, while the IR lets another class of the module use a private member, as an

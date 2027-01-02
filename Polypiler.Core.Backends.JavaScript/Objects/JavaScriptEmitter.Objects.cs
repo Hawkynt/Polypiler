@@ -36,7 +36,8 @@ public static partial class JavaScriptEmitter {
     /// <summary>
     /// Takes note of the classes of a module and names their members: a private member is
     /// <c>#name</c> where the level has private names and <c>_name</c> where it has not - the leading
-    /// underscores of the source name dropped first - and an overloaded method gets <c>$k</c> appended.
+    /// underscores of the source name dropped first. A method that is not private has the name of its slot
+    /// (<see cref="MethodNames"/>, #4905), and a private overload gets <c>$k</c> appended.
     /// One that code outside its class uses is <c>_name</c> at every level, as <c>#name</c> is out of
     /// reach there (#4718). One written <c>_name</c> that a base class or a derived class has as well is
     /// <c>_name$Class</c>, as both are properties of one object (#4741).
@@ -48,8 +49,23 @@ public static partial class JavaScriptEmitter {
           this._owners[function] = type;
 
       var opened = this.Native("#private") ? this.UsedOutside(module) : [];
-      foreach (var type in classes) {
-        var taken = new HashSet<string>();
+      var written = classes.ToDictionary(type => type, _ => new HashSet<string>());
+      foreach (var type in classes)
+        NameMembers(type, null);
+
+      var names = new MethodNames(module, written.ToDictionary(pair => pair.Key, pair => pair.Value.ToHashSet()));
+      foreach (var type in classes)
+        NameMembers(type, names);
+
+      foreach (var method in module.Types.OfType<IrInterfaceType>().SelectMany(contract => contract.Methods))
+        this._memberNames[method] = MethodNames.IsNamed(method) ? names[method] : method.Name;
+
+      foreach (var function in module.Types.OfType<IrInterfaceType>().SelectMany(contract => contract.Functions))
+        this._signatures.Add(function);
+
+      // The fields and properties of a class, or what is named after the methods of all classes: its methods and static fields.
+      void NameMembers(IrClassType type, MethodNames? names) {
+        var taken = written[type];
         string Named(string name, IrVisibility visibility, object? member = null, string? source = null) {
           // A protected member is reached by the classes derived from its own, which a private name would hide from them.
           if (visibility == IrVisibility.Protected)
@@ -77,13 +93,22 @@ public static partial class JavaScriptEmitter {
           return chosen;
         }
 
-        foreach (var field in type.Fields)
-          this._memberNames[field] = Named(type.PropertyOf(field) is { } property ? property.Name : field.Name, field.Visibility, field);
+        if (names is null) {
+          foreach (var field in type.Fields)
+            this._memberNames[field] = Named(type.PropertyOf(field) is { } property ? property.Name : field.Name, field.Visibility, field);
 
-        foreach (var property in type.Properties.Where(property => property.BackingField is null))
-          this._memberNames[property] = Named(property.Name, property.Visibility, property);
+          foreach (var property in type.Properties.Where(property => property.BackingField is null))
+            this._memberNames[property] = Named(property.Name, property.Visibility, property);
 
-        foreach (var method in type.Methods.Where(method => method.Kind == IrMethodKind.Method))
+          return;
+        }
+
+        foreach (var method in type.Methods.Where(MethodNames.IsNamed)) {
+          this._memberNames[method] = names[method];
+          taken.Add(names[method]);
+        }
+
+        foreach (var method in type.Methods.Where(method => method.Kind == IrMethodKind.Method && !MethodNames.IsNamed(method)))
           this._memberNames[method] = Named(method.Name, method.Visibility, method);
 
         // The specialisations of one method of the source (#2744): the name is a method that tests the
@@ -99,14 +124,6 @@ public static partial class JavaScriptEmitter {
           var local = global.Name[(type.Name.Length + 1)..];
           this._globals[global] = $"{this.Name(type.Name)}.{Named(local, IrVisibility.Public)}";
         }
-      }
-
-      foreach (var contract in module.Types.OfType<IrInterfaceType>()) {
-        foreach (var function in contract.Functions)
-          this._signatures.Add(function);
-
-        foreach (var method in contract.Methods)
-          this._memberNames[method] = method.Name;
       }
     }
 
