@@ -91,9 +91,13 @@ internal sealed partial class KotlinLowerer {
           new IrThrowExpression(IrType.U16, this.NewException(IrExceptionClass.KeyNotFoundException, "Char sequence is empty.")),
           new IrIntrinsic(IrIntrinsicOp.StrCodeUnitAt, IrType.U16, [text, at])));
       }
-      case ("getOrNull", 1): {
+      case ("getOrNull", 1) or ("firstOrNull" or "lastOrNull", 0) when call.Trailing is null: {
         var text = this.Once(receiver, "text");
-        var index = this.Once(Int(0), "index");
+        var index = name switch {
+          "firstOrNull" => Integer(0),
+          "lastOrNull" => new IrBinary(IrBinaryOp.Subtract, Length(text), Integer(1)),
+          _ => this.Once(Int(0), "index")
+        };
         var outside = new IrBinary(IrBinaryOp.LogicalOr, new IrBinary(IrBinaryOp.Less, index, Integer(0)), new IrBinary(IrBinaryOp.GreaterOrEqual, index, Length(text)));
         var type = IrType.Optional(IrType.U16);
         return this.Char(new IrConditional(outside, new IrNone(type), new IrSome(new IrIntrinsic(IrIntrinsicOp.StrCodeUnitAt, IrType.U16, [text, index]))));

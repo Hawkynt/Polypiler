@@ -346,4 +346,35 @@ public sealed class DecidedConditionTests {
     });
   }
 
+  private static IrTry Guarded(IrBlock? last, IrStmt handler, params IrStmt[] body) => new(Block(body), [new IrCatch(IrExceptionClass.Exception, null, null, Block(handler))], last);
+
+  // #4819: a jump alone in a try is the jump, in a try of its own as well; what stands behind it is left out.
+  [Test]
+  public void AJumpAloneInATry_IsTheJump() {
+    var (stop, next) = (new IrBreak(), new IrContinue());
+    IReadOnlyList<IrStmt> Loop(params IrStmt[] body) => ((IrWhile)Folded(new IrWhile(R(_t), Block(body)), _end).Statements[0]).Body.Statements;
+    Assert.That(Loop(Guarded(null, Set(1), stop), Set(2)), Is.EqualTo(new IrStmt[] { stop }));
+    Assert.That(Loop(Guarded(null, Set(1), Guarded(null, Set(3), next)), Set(2)), Is.EqualTo(new IrStmt[] { next }));
+    Assert.That(Loop(Guarded(null, Set(1), Set(3), stop), Set(2)), Has.Count.EqualTo(2), "what runs in front of the jump may fail");
+    Assert.That(Loop(Guarded(null, Set(1), Set(3)), Set(2)), Has.Count.EqualTo(2));
+    Assert.That(Loop(Guarded(null, Set(1)), Set(2)), Has.Count.EqualTo(2));
+  }
+
+  // #4819: a finally runs on the way out, so its try stays; nothing behind it is reached either.
+  [Test]
+  public void AJumpAloneInATryWithAFinally_KeepsTheTry() {
+    var body = ((IrWhile)Folded(new IrWhile(R(_t), Block(Guarded(Block(Set(4)), Set(1), new IrBreak()), Set(2))), _end).Statements[0]).Body.Statements;
+    Assert.That(body, Has.Count.EqualTo(1).And.All.InstanceOf<IrTry>());
+
+    var inner = ((IrWhile)Folded(new IrWhile(R(_t), Block(Guarded(null, Set(1), Guarded(Block(Set(4)), Set(3), new IrBreak())), Set(2))), _end).Statements[0]).Body.Statements;
+    Assert.That(inner, Has.Count.EqualTo(2).And.All.Not.InstanceOf<IrBreak>(), "the finally may fail, and the handler around it runs on");
+  }
+
+  // #4819: the yield of a handler that never runs is what makes the function an iterator.
+  [Test]
+  public void AHandlerThatYields_StaysWithItsTry() {
+    var body = ((IrWhile)Folded(new IrWhile(R(_t), Block(Guarded(null, new IrYield(R(_x)), new IrBreak()))), _end).Statements[0]).Body.Statements;
+    Assert.That(body, Has.Count.EqualTo(1).And.All.InstanceOf<IrTry>());
+  }
+
 }

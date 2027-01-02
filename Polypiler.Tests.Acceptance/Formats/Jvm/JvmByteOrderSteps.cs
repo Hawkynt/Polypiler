@@ -16,7 +16,7 @@ using Reqnroll;
 
 namespace Polypiler.Tests.Acceptance.Formats.Jvm;
 
-/// <summary>The steps of <c>tests/features/formats/fmt-jvm-byte-order.feature</c> (#3062): the emitted class listed by javap and called by a Java program.</summary>
+/// <summary>The steps of <c>tests/features/formats/fmt-jvm-byte-order.feature</c> (#3062, #4831): the emitted class listed by javap and called by a Java program.</summary>
 [Binding, Scope(Feature = "Words of a byte array on the JVM")]
 public sealed class JvmByteOrderSteps {
 
@@ -49,6 +49,28 @@ public sealed class JvmByteOrderSteps {
     Assert.That(this._files, Is.Not.Empty);
     Assert.That(this._files.Select(file => Encoding.Latin1.GetString(file.BinaryContent!)), Has.None.Contains("java/lang/invoke/VarHandle"));
   }
+
+  [Then("^no class of it has a method slice$")]
+  public void NoSlice() {
+    Assert.That(this._files, Is.Not.Empty);
+    Assert.That(this._files.Select(file => Encoding.Latin1.GetString(file.BinaryContent!)), Has.None.Contains("slice"));
+  }
+
+  [Then(@"^java (?:returns 0x|throws an )(\w+) for (\w+) of a span of the bytes 1 to 10$")]
+  public void GivesForASpan(string result, string method) => this.InDirectory(work => {
+    File.WriteAllText(Path.Combine(work, "Harness.java"), $$"""
+      public class Harness {
+        public static void main(String[] args) {
+          try {
+            System.out.println(String.format("%08X", Words.{{method}}(new Words$Span_B(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 }, 0, 10))));
+          } catch (RuntimeException e) {
+            System.out.println(e.getClass().getSimpleName());
+          }
+        }
+      }
+      """);
+    Assert.That(JvmTools.Harness(work), Is.EqualTo(result));
+  });
 
   [Then(@"^java returns 0x([0-9A-F]+) for (\w+) at (\d+) of the bytes 1 to 10 and leaves ""(.*)""$")]
   public void Returns(string value, string method, int index, string bytes) => this.Calls(method, index, value, bytes);

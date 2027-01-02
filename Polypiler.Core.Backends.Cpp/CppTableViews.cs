@@ -23,6 +23,7 @@ internal sealed class CppTableViews {
   private readonly CppRowReferences _rows;
   private readonly Dictionary<string, Body> _bodies;
   private readonly HashSet<object> _fields;
+  private readonly IReadOnlyList<IrGlobal> _replaced;
 
   /// <summary>The places found so far, and at last those that are views.</summary>
   private readonly HashSet<Place> _places = [];
@@ -40,7 +41,7 @@ internal sealed class CppTableViews {
   /// <summary>Finds the places of a module.</summary>
   /// <param name="module">The module, its views read-only where they are only read.</param>
   public CppTableViews(IrModule module) {
-    (this._module, this._rows) = (module, new(module));
+    (this._module, this._rows, this._replaced) = (module, new(module), CppTables.Replaced(module));
     this._fields = module.Types.OfType<IrClassType>().SelectMany(type => type.StaticFields).ToHashSet<object>(ReferenceEqualityComparer.Instance);
     this._bodies = module.Functions.ToDictionary(function => function.Name, BodyOf);
     var known = Called(module);
@@ -93,6 +94,7 @@ internal sealed class CppTableViews {
     var statements = CppTables.Statements(function.Body).ToList();
     var uses = new CppTables.Uses();
     uses.Add(IrTree.Nodes(function.Body));
+    uses.AddUnread(function);
     return new(function, uses, statements.OfType<IrDeclare>().ToLookup(declare => declare.Local), statements.OfType<IrAssign>().Select(assign => assign.Local).ToHashSet(), CppWordFacts.Hidden(function));
   }
 
@@ -115,10 +117,11 @@ internal sealed class CppTableViews {
   private static IEnumerable<(Place Parameter, IrExpr Argument)> Passed(IrExpr call, IReadOnlyDictionary<string, Body> bodies)
     => CppWordFacts.Callee(call) is { } name && bodies.TryGetValue(name, out var called) ? called.Function.Parameters.Skip(First(call)).Zip(Arguments(call), (parameter, argument) => (new Place(name, parameter), argument)) : [];
 
-  private static IReadOnlyList<IrExpr> Arguments(IrExpr call) => call is IrMethodCall method ? method.Arguments : ((IrCall)call).Arguments;
+  /// <summary>The arguments of a call, the object of a method aside.</summary>
+  internal static IReadOnlyList<IrExpr> Arguments(IrExpr call) => call is IrMethodCall method ? method.Arguments : ((IrCall)call).Arguments;
 
   /// <summary>How many parameters stand in front of the arguments of a call: the object of a method.</summary>
-  private static int First(IrExpr call) => call is IrMethodCall { Target: not null } ? 1 : 0;
+  internal static int First(IrExpr call) => call is IrMethodCall { Target: not null } ? 1 : 0;
 
   /// <summary>Counts the uses again, as the places left are.</summary>
   private void Count() {
@@ -126,12 +129,19 @@ internal sealed class CppTableViews {
     foreach (var global in this._module.Globals)
       if (global.Initializer is { } initializer)
         this._ofModule.Add(IrTree.Nodes(initializer));
+    this._ofModule.AddReplaced(this._replaced);
     this._ofFunctions = this._bodies.ToDictionary(body => body.Key, body => new CppTables.Uses(body.Value.Uses));
     foreach (var body in this._bodies.Values)
       this._ofModule.Add(body.Uses);
+    this._ofModule.AddCopies(this._fields);
     foreach (var (function, value) in this._places.SelectMany(place => this._given[place]))
       foreach (var chosen in Choices(value))
         this.Read(function, chosen);
+
+    foreach (var body in this._bodies.Values)
+      foreach (var list in body.Declared.Where(declares => IsList(body, declares.Key)).SelectMany(declares => declares).Select(declare => declare.Initializer))
+        if (CppTableNames.Rows(list) is not null)
+          this._ofModule.AddReads(list!);
 
     // What a variable that is a reference to a row (#4532) reads is known before the row it is in is counted.
     foreach (var body in this._bodies.Values)
@@ -159,7 +169,11 @@ internal sealed class CppTableViews {
   private bool IsTable(Body body, IrLocal local) => this._ofFunctions[body.Function.Name].OnlyRead(local) && !body.Hidden.Contains(local) && !body.Assigned.Contains(local)
     && (this._rows.Of(body.Function.Name, local) is { } row
       ? this.IsTable(body.Function.Name, row)
-      : body.Declared[local].Any() && body.Declared[local].All(declare => CppTables.Lengths(declare.Initializer) is not null));
+      : IsList(body, local));
+
+  /// <summary>Whether a variable is only ever declared as a list of numbers or rows the source writes down, or of tables of the module (#4807), and only read.</summary>
+  private static bool IsList(Body body, IrLocal local) => !body.Hidden.Contains(local) && !body.Assigned.Contains(local)
+    && body.Declared[local].Any() && body.Declared[local].All(declare => CppTables.ListLengths(declare.Initializer) is not null);
 
   /// <summary>
   /// A variable that is a reference to a row stays one where no other place is given it: a reference knows the length of the

@@ -31,7 +31,7 @@ public sealed class KotlinTypeNamesTests {
   // A character is the u16 of its code unit: its value is known to be one, its type alone is not.
   [TestCase("fun f(a: Char): Int { for (x in a) { }; return 0 }", "a for loop over a Char")]
   [TestCase("class C { fun isTitleCase(): Boolean = true; fun Char?.a(): Boolean = if (this == null) false else isTitleCase() }", "the function 'isTitleCase' of a Char?")]
-  [TestCase("fun f(a: Int): Char { val c: Char = a; return c }", "an Int where a Char or UShort is expected")]
+  [TestCase("fun f(a: Int): Char { val c: Char = a; return c }", "an Int where a Char is expected")]
   [TestCase("fun f(a: String): Char? { val c: Char? = a; return c }", "where a Char")]
   [TestCase("fun f(a: List<UShort?>): Int = a.nowhere()", "of a List<UShort?>")]
   // Classes, arrays, collections, pairs, results and functions.

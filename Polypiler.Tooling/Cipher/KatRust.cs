@@ -565,12 +565,22 @@ public static partial class KatRustCrate {
       ? new RsCall(new RsPath("Rc::clone"), [new RsReference(false, new RsPath(holder))])
       : new RsPath(holder);
 
+  /// <summary>What the name of a property's setter ends with where it takes the Number a setter of a BigInt converts.</summary>
+  private const string NumberSetter = "_number";
+
+  private static bool HasSetter(KatRustApi api, string type, string name)
+    => "set_" + RustNames.Snake(name, api.Edition) is var setter && (api.Member(type, setter, 1) is not null || api.Function(type, setter, 1) is not null);
+
   /// <summary>
   /// A property of the instance set as JavaScript sets it: through its setter where it has one, the method <c>instance.set_key(v)</c>
   /// of a trait or the function of the module; else through the accessor of its field, <c>instance.field_key().set(v)</c> of a
   /// <c>Cell</c>, <c>*instance.field_key().borrow_mut() = v</c> of a <c>RefCell</c>.
   /// </summary>
   private static RsExpression Set(KatRustApi api, string type, string name, KatValue value, string holder = "instance") {
+    // A setter of a BigInt that takes a Number too is a second method beside it, set_polynomial_number(v: f64) (#4777).
+    if (value.Kind == "number" && !name.EndsWith(NumberSetter, StringComparison.Ordinal) && HasSetter(api, type, name + NumberSetter))
+      return Set(api, type, name + NumberSetter, value, holder);
+
     if (api.Member(type, "set_" + RustNames.Snake(name, api.Edition), 1) is { } method)
       return Unwrapped(new RsMethodCall(Receiver(method, holder), method.Name, [Value(value, KatRustApi.Arguments(method)[0].TypeName, api)]), method.Returns, name).Expression;
 

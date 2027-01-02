@@ -102,7 +102,8 @@ where either
 A shift to the right by at most `k` needs `k` bits more than its result ([#4477](https://github.com/Hawkynt/Polypiler/issues/4477)): `(x >> 8n) & 0xFFFFFFFFn` reads
 40 bits of `x`, a word is enough; `(x >> 33n) & 0xFFFFFFFFn` reads 65, `x` stays `PlyBigInt`, as it does where the
 count is not bounded. A constant, a mask, the counter of a loop and the constants every call gives a parameter bound
-a count, and so does a remainder by a constant ([#4487](https://github.com/Hawkynt/Polypiler/issues/4487)): `(i % 8) * 8` is at most 56. The round of SHA-512 as Cipher writes it, before and after:
+a count, and so does a remainder by a constant ([#4487](https://github.com/Hawkynt/Polypiler/issues/4487)): `(i % 8) * 8` is at most 56,
+also where the loop of `i` ends at a variable, as long as `i` begins at zero or above and only goes up. The round of SHA-512 as Cipher writes it, before and after:
 
 ```cpp
 PlyBigInt s1 = xor_n(xor_n(rot_r64n(e, 14), rot_r64n(e, 18)), rot_r64n(e, 41));
@@ -115,6 +116,30 @@ std::uint64_t temp2 = s0 + maj;
 ```
 
 `x >> n | x << 64 - n` in `rot_r64n` is `std::rotr(x, n)`. `--opt none` and `--disable-opt O0062` switch it off.
+
+A counted loop that takes a number apart reads no more of it than its passes move down
+([#4815](https://github.com/Hawkynt/Polypiler/issues/4815)). After `k` passes that move `c` bits each, a word still has the low `64 - k * c` bits of the
+number, so eight passes over bytes are right. Before and after:
+
+```cpp
+PlyBigInt word = ply_at(words, i);
+for (std::int32_t j = 0; j < 8; ++j) {
+  bytes.push_back(static_cast<std::uint8_t>(word.low() & 255ULL));
+  word = word >> 8;
+}
+```
+
+```cpp
+std::uint64_t word = ply_at(words, i);
+for (std::int32_t j = 0; j < 8; ++j) {
+  bytes.push_back(static_cast<std::uint8_t>(word & 255ULL));
+  word >>= 8;
+}
+```
+
+It stays `PlyBigInt` with a ninth pass, where a read needs more bits than are left in the last pass, where something reads
+the variable behind the move or behind the loop, and where the loop can be reached again without a new number in it.
+The other direction, `value = value << 8 | next`, takes as `next` also a variable of the pass and what a mask cuts out of another number.
 
 A variable is judged in parts ([#4478](https://github.com/Hawkynt/Polypiler/issues/4478)): writes that reach a common read, through branches and loops, are one part
 (the webs of Chaitin, SIGPLAN 1982). The parts that are words become one variable, the others keep the name:

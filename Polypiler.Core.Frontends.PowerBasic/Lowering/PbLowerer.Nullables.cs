@@ -22,11 +22,14 @@ internal sealed partial class PbLowerer {
 
   /// <summary>
   /// The record of pb36's nullable of a type: an <c>INTEGER</c> <c>HasValue</c> and a <c>Value</c> of the type, one
-  /// record per type, made when a declaration first names it.
+  /// record per type, made when a declaration first names it. A sized name (#4262) is its classic type, so
+  /// <c>INT16?</c> is <c>INTEGER?</c>; as in PB-Compiler that holds where a <c>TYPE</c> has the name too.
   /// </summary>
   private PbRecord NullableRecord(PbTypeRef inner, PbAt at) {
     if (inner.Length is not null || inner.IsPointer)
       throw this.Unsupported(inner.At, $"a nullable {inner.Name} {(inner.IsPointer ? "PTR" : "* n")} (PB-Compiler's nullables hold a number, a STRING or a TYPE)");
+    if (_sized.TryGetValue(inner.Name, out var classic))
+      inner = inner with { Name = classic };
     var value = this.TypeOf("", "", inner, at);
     var name = NullableStem + inner.Name;
     if (this._records.TryGetValue(name, out var known))
@@ -90,7 +93,7 @@ internal sealed partial class PbLowerer {
     return value with { Expr = After([this.RequireValue(place)], value.Expr) };
   }
 
-  /// <summary><c>x = NOTHING</c> clears the flag, another nullable of the type is copied whole, a value sets both fields.</summary>
+  /// <summary><c>x = NOTHING</c> clears the flag, another nullable of the type is copied whole, a value sets both fields, a constructor (#4180) runs on the one held.</summary>
   private void AssignNullable(PbPlace place, PbAssign assign, List<IrStmt> into) {
     var (has, held) = (place.Fields![HasValue], place.Fields[NullableField]);
     if (this.IsNothing(assign.Value)) {
@@ -99,7 +102,9 @@ internal sealed partial class PbLowerer {
       return;
     }
 
-    if (this.RecordNamed(assign.Value) is { } source) {
+    if (this.ConstructedBy(assign.Value) is { } constructed && constructed == held.Type.Record) {
+      this.CallStatement(this.Construction(constructed, new PbPlaced(held, assign.At), assign), into);
+    } else if (this.RecordNamed(assign.Value) is { } source) {
       var target = source.Type.Record == place.Type.Record ? place
         : source.Type.Record == held.Type.Record ? held
         : throw this.Unresolved(assign.At, $"type mismatch: a {source.Type} is assigned to a {place.Type}");
@@ -125,31 +130,37 @@ internal sealed partial class PbLowerer {
   /// </summary>
   private PbValue Coalesce(PbCoalesce coalesce) {
     var (nullable, held) = this.Held(coalesce.Nullable);
-    return this.Choice(Holds(nullable), () => this.ValueAt(held, coalesce.At), _ => this.Expression(coalesce.Default), coalesce.At);
+    return this.Choice(Holds(nullable), () => this.Expression(held), _ => this.Expression(coalesce.Default), coalesce.At);
   }
 
   /// <summary><c>x?.m</c> without a default: 0, or <c>""</c> of a string, when <c>x</c> is empty.</summary>
   private PbValue NullMember(PbNullMember member) {
     var (nullable, held) = this.Held(member);
-    return this.Choice(Holds(nullable), () => this.ValueAt(held, member.At),
+    return this.Choice(Holds(nullable), () => this.Expression(held),
       type => type.IsString ? new(new IrStrConst(""), PbType.String) : new(new IrConst(IrType.I16, 0), PbType.Integer), member.At);
   }
 
-  /// <summary>The nullable an operand of <c>??</c> names and the place of what it holds, the member of it for <c>x?.m</c>.</summary>
-  private (PbPlace Nullable, PbPlace Held) Held(PbExpr operand) {
+  /// <summary>
+  /// The nullable an operand of <c>??</c> names and the expression of what it holds, for <c>x?.m</c> the member of
+  /// it, a field or a call of a <c>FUNCTION</c> member (#4177).
+  /// </summary>
+  private (PbPlace Nullable, PbExpr Held) Held(PbExpr operand) {
     var member = Bare(operand) as PbNullMember;
     if (this.RecordNamed(member?.Nullable ?? operand) is not { } nullable || !IsNullable(nullable))
       throw this.Unresolved(operand.At, $"'{(member is null ? "??" : "?.")}' needs a nullable on its left (a variable declared AS T?)");
-    var held = nullable.Fields![NullableField];
-    return (nullable, member is null ? held
-      : this.FieldOf(held, new PbMember(member.Nullable, member.Name, member.At, member.Suffix))
-        ?? throw this.Unresolved(member.At, $"'?.{member.Name}' needs a nullable of a TYPE on its left"));
+    var held = new PbPlaced(nullable.Fields![NullableField], operand.At);
+    if (member is null)
+      return (nullable, held);
+    return held.Place is { Fields: null, Type.Overlaid: null }
+      ? throw this.Unresolved(member.At, $"'?.{member.Name}' needs a nullable of a TYPE on its left")
+      : (nullable, new PbMember(held, member.Name, member.At, member.Suffix));
   }
 
-  /// <summary>The kind of what the left operand of <c>??</c> holds.</summary>
+  /// <summary>The kind of what the left operand of <c>??</c> holds; what was pending before it stays.</summary>
   private PbKind HeldKind(PbExpr operand) {
-    var kind = this.ValueAt(this.Held(operand).Held, operand.At).Type.Kind;
-    this.TakePending();
+    var pending = this.TakePending();
+    var kind = this.Expression(this.Held(operand).Held).Type.Kind;
+    this._pending = pending;
     return kind;
   }
 }

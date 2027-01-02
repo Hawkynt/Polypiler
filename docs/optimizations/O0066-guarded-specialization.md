@@ -3,6 +3,40 @@
 <!-- status: planned -->
 > **Status: planned.** Not implemented yet — tracked in [#778](https://github.com/Hawkynt/Polypiler/issues/778). Once implemented it is switched off with `--disable-opt O0066`.
 
+## What runs today
+
+One case of it, in the JavaScript frontend (#3410): a function of the module, no member and not nested,
+whose JSDoc `int32` parameters the calls of the file widen to doubles gets one copy, `f<int32>`, whose
+JSDoc `int32` parameters are int32 while every other takes what the calls pass, as in `f` - a stated
+`uint64` the calls pass doubles stays a double, a stated `int32[]` they pass doubles in a `float64[]`
+(#3881) - and a guard, `fGuarded`, of `f`'s signature. The guard tests
+`x == (double)(int)x && (x != 0 || !IsNegative(x))` for each widened parameter - no effect, no trap; a
+NaN, a fraction, -0 and a value past the int32 fail it - and calls the copy where it holds and `f`
+otherwise. Every call of the module calls the guard; `f` keeps its body and its signature, which a
+caller from outside calls. The copy is kept only where it lowers to fewer conversions of doubles to
+integers, `ToInt32`/`ToUint32` of doubles or powers of a double exponent; it computes as JavaScript does
+(`i * bits` of two int32 is a whole double up to 2^62), it is dropped where another parameter or the
+result would mean something else (an `Array` for a typed array), it is never copied again, and its calls go
+through the guards of the functions they call.
+A copy of a function by the kinds its calls pass, `f<1>`, has an int32 copy and a guard of its own,
+`fGuarded<1>`; copies that come out as one function share one of each.
+
+The copy also reads the int32 fields of an object parameter as integers of [0, 2^15 - 1] where the
+function only reads them, the parameter is never assigned, nothing in the file stores, steps or deletes
+them but a constructor of their class in the object it makes (a store at the key of a key loop writes
+every field), no constructor of the class hands its object on (`this` passed to a call or a method of it
+called, where JavaScript would read the field undefined, #3432), and the function calls no function value
+(#3405). A copy that takes no parameter as int32 has the signature of `f` and is named `fBounded`. The guard tests that the parameter holds an object and each such field such an integer. `p.n - p.k` of cross.js's
+`FpVecByMatrix` is then an int32, the counters it bounds are int32, and no index converts a double.
+
+```js
+/** @param {int32} at @param {int32} bits */
+function pick(t, at, bits) { return t[at & 3] + t[bits & 3] * ((at * bits) % 8) + 1 / at; }
+// pickGuarded(t, at, bits): at, bits int32 and not -0 ? pick<int32>(t, (int)at, (int)bits) : pick(t, at, bits)
+```
+
+Not yet: the guards of the rest of this page (typed arrays, shapes), other frontends, and a switch.
+
 ## What it does
 
 An exported `function sum(a)` can be called with anything, yet nearly every real call passes a

@@ -45,6 +45,9 @@ public static class IrPrinter {
         this.Line($"semantics {language}");
 
       this.Line($"aliasing {module.Aliasing}");
+      if (module.StandardStreams != IrTextEncoding.Utf8)
+        this.Line($"streams {module.StandardStreams}");
+
       if (module.Initializer is { } initializer)
         this.Line($"initializer {initializer}");
 

@@ -187,18 +187,32 @@ states as `uint8[]` and its kin is a view where a view of the stated elements re
 reach one place join what they view, whichever comes first. An array or a view that may be `null`
 where a view is expected makes the place an optional memory, which traps on a read where it holds none, as
 node throws there (#2848, [ADR 0305](../adr/0305-optional-memory.md)); `Array.from`, a spread, `slice`, `subarray`
-and `fill` of it work on the memory it holds and trap the same way (#3842). An array that may be `undefined`
+and `fill` of it work on the memory it holds and trap the same way (#3842), and so do `set` of it and a `set` from
+it (#4792); a method traps before its arguments run. An array that may be `undefined`
 there is refused with `PLY1102`, and so is a view that genuinely shares a buffer with another, as two
-views over one `ArrayBuffer` do. A view that escapes into a variable of the module or a closure is not
-imported yet. `for…of` over a plain `Array` is refused.
+views over one `ArrayBuffer` do. A view passed where the function only reads an array of its elements is
+the `ViewToArray` copy of them at the call (#2839), unless the copy could be told from the view (#2675): something
+the call runs - the function, what it calls, an argument evaluated later - may write the array the view is of, or
+the function keeps the parameter past the call, as a closure that may run later, a generator or an async function
+does. The import follows which arrays each function writes and returns through its parameters, the fields by their
+key, the variables of the module and the arrays other arrays hold, and through the calls of the file. Typed arrays
+and a `DataView` over one made `ArrayBuffer` are one memory there, whatever their elements (#2926), and `o[key]` is the field the key names, or any field of the
+class where the key is known only at run time (#2955). A function of
+the module then takes the view itself, in a copy of it for views. A member of a class, and a function that keeps the
+parameter, has no such copy, and the call is refused with `PLY1102`. Two arrays a caller from outside passes, or
+stores into two fields, are taken as two, as for an Array copied at the boundary (#2431).
+The other copies of a call - a typed array into a list (#2431), a list into an array (#2453), rows (#2759), an array of
+narrower numbers into one of wider ones (#2519) - are not taken either where the function keeps the parameter past the
+call (#3787), as a closure that runs later would miss what the caller writes into its array by then, or where something
+the call runs may write the array (#4845): the call is refused with `PLY1102`. A parameter or a local of the closure's own of that name captures nothing.
+A view that escapes into a variable of the module or a closure is not imported yet. `for…of` over
+a plain `Array` is refused.
 
 Views in an array literal passed where JSDoc states an array of typed arrays (`uint8[][]`) are `ViewToArray` copies as
 well where the function only reads the rows, in place or handed on (#3131); among rows that are lists, a typed array is
-the list of its elements. The copy is made only where nobody can tell it from the view, else the call is refused with
-`PLY1102`: the array viewed is a local or a parameter of the caller that no field holds (but one of an object the call does not name), no other argument that may be the
-same array is written by the function, no later argument writes it, and the function is not declared inside the caller and
-reads the rows in no function of its own. A write through another holder of an array the caller was given, or that a call
-returned, is not followed, as for an Array copied at the boundary (#2431).
+the list of its elements. Each view is copied under the rule for a view passed alone (#2675): where something the call
+runs may write the array it is of, the call is refused with `PLY1102`, and so is one of a function that reads the rows in
+a function of its own. Rows have no copy of the function for views.
 
 ## C# backend
 

@@ -5,7 +5,8 @@ polypiler translate <path>... --from <language> --to <language> --output <direct
 polypiler translate <project>.csproj --from csharp --to <language> --output <directory> [--entry <type[.member]>]...
 ```
 
-This page says what the operands mean; `polypiler help translate` lists every option.
+This page says what the operands mean; `polypiler help translate` lists every option. What of a source
+translates, and what keeps the rest from it, says [`polypiler check`](check.md) before anything is written.
 
 - A **file** is read whatever its extension.
 - A **folder** stands for its files with the extensions of `--from`, at any depth. Left out are `bin`,

@@ -78,7 +78,7 @@ Feature: C++ writes an element that is there without a test for an append
   Scenario: A list filled from its second element on keeps the test
     Given the storing module "export function f(n) { const r = []; r.push(n & 255); for (let i = 0; i < 3; i++) r[i] = (n + i) & 255; return r[0] * 100 + r[1] * 10 + r[2]; }"
     When the storing module is translated to C++ with "cpp/cpp20" and compiled with g++
-    Then the storing C++ contains "== static_cast<std::int32_t>(r.size())"
+    Then the storing C++ contains "ply_put(r, i, "
     And "f" of the storing C++ gives 12 for 0 and 567 for 5
 
   Scenario Outline: The list a function makes is as long as its argument says
@@ -104,3 +104,22 @@ Feature: C++ writes an element that is there without a test for an append
     When the storing module is translated to C++ with "cpp/cpp20" and compiled with g++
     Then the storing C++ has 2 "push_back("
     And "f" of the storing C++ gives 0 for 0 and 55 for 5
+
+  Scenario Outline: A write that may append is one call
+    Given the storing module "function put(x, i, v) { x[i] = v; return x.length; } export function f(n) { const x = [1, 2]; let s = 0; for (let i = 0; i < 4; i++) s = s * 10 + put(x, i, n + i); return s * 100 + x[0] * 10 + x[3]; }"
+    When the storing module is translated to C++ with "<profile>" and compiled with g++
+    Then the storing C++ contains "ply_put(x, "
+    And the storing C++ has 1 "push_back("
+    And "f" of the storing C++ gives 223403 for 0 and 223458 for 5
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: A write that replaces an array and one that appends it
+    Given the storing module "function put(x, i, v) { x[i] = [v, v + 1]; return x.length; } export function f(n) { const x = [[n]]; const a = put(x, n | 0, n); return a * 100 + x[n | 0][1] * 10 + x[0].length; }"
+    When the storing module is translated to C++ with "cpp/cpp20" and compiled with g++
+    Then the storing C++ contains "ply_put("
+    And "f" of the storing C++ gives 112 for 0 and 221 for 1
