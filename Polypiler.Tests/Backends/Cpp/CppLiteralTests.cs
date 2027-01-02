@@ -120,7 +120,7 @@ public sealed class CppLiteralTests {
 
   [Test]
   public void AnArgumentOfAFunctionValue_IsTheLiteral()
-    => Assert.That(Emitted("public static class C { public static int F(int n) { System.Func<string, int> g = s => s.Length + n; return g(\"abc\"); } }"), Does.Contain("return ply_nonnull_fn(g)(\"abc\");"));
+    => Assert.That(Emitted("public static class C { public static int F(int n) { System.Func<string, int> g = s => s.Length + n; return g(\"abc\"); } }"), Does.Contain("return g(\"abc\");"));
 
   [Test, Category("Slow")]
   public void TheOutputOfAProgram_HasTheLineEndsOfEveryPlatform()

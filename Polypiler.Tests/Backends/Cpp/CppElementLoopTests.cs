@@ -105,13 +105,14 @@ public sealed class CppElementLoopTests {
   public void ACounterThatIsReadLater_IsKept()
     => Assert.That(Emitted(new IrDeclare(_i, I(0)), Over(R(_data), Add(R(_x))), Add(R(_i))), Does.Contain("  std::int32_t i = 0;\n  for (; i < "));
 
-  /// <summary>Every pass needs a cell of its own for the element, and an array in a cell may be given another value by anybody.</summary>
+  /// <summary>Every pass needs a cell of its own for an element that is written, and an array in a cell may be given another value by anybody.</summary>
   [Test]
   public void WhatAClosureShares_KeepsTheCounter() {
     var get = L("get", IrType.Function(IrType.I32));
     IrDeclare Holding(IrLocal local, IrExpr value) => new(get, new IrLambda(get.Type, [local], [], [], Block(new IrReturn(value))));
     var called = Add(new IrInvoke(IrType.I32, R(get), []));
-    Assert.That(Emitted(new IrDeclare(_i, I(0)), Over(R(_data), Holding(_x, R(_x)), called)), Does.Contain("for (std::int32_t i = 0; ").And.Contain("std::make_shared<std::int32_t>(data[i])"));
+    Assert.That(Emitted(new IrDeclare(_i, I(0)), Over(R(_data), Holding(_x, R(_x)), new IrAssign(_x, I(1)), called)), Does.Contain("for (std::int32_t i = 0; ").And.Contain("std::make_shared<std::int32_t>(data[i])"));
+    Assert.That(Emitted(new IrDeclare(_i, I(0)), Over(R(_data), Holding(_x, R(_x)), called)), Does.Contain("for (std::int32_t x : data)").And.Contain("[x]()"));
 
     var held = new IrDeclare(_other, new IrNewArray(_numbers, I(2)));
     Assert.That(Emitted(held, Holding(_other, new IrArrayLength(R(_other))), new IrDeclare(_i, I(0)), Over(R(_other), Add(R(_x)), called)), Does.Contain("for (std::int32_t i = 0; "));

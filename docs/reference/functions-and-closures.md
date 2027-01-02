@@ -63,6 +63,45 @@ Related: [repository README](../../README.md) · [classes](classes.md) · [gener
 - **Local functions.** A local function is a local of a function type that holds one lambda for good
   (`IrClosures.Held`): declared with it, or declared without a value and assigned the lambda once in
   its block. A recursive one captures its own variable, which is therefore declared first.
+- **Local functions that call themselves in C++.** C++ counts who owns an object, so a closure that captured its own
+  variable would never be freed. Functions of one block that call themselves, or each other, are given each other with
+  every call instead (#4952); as a value, `g` is a closure that holds them and gives them on:
+
+  ```cpp
+  const auto fib = [d](const auto& self, std::int32_t k) -> std::int32_t {
+    (*d) += 1u;
+    return (k < 2) ? k : self(self, k - 1);
+  };
+  return fib(fib, n);
+  ```
+
+  A variable keeps the shared cell where it is assigned twice, where it may be called before every one of the
+  functions has its value, and where another variable of the function has its name and type. Such a function that
+  calls itself is still never freed, nor is one stored in a variable, a list or an object that it captures itself.
+- **Local functions that are only called in C++.** One whose every use is a call is a closure of its own type, which a
+  compiler puts in the place of the call, where it does not see through a `std::function` (#4982). A closure that calls
+  it holds a copy of it. It stands where it and those it calls have their values, at its first use at the latest:
+
+  ```cpp
+  const auto add = [s](std::int32_t k) -> void {
+    (*s) += static_cast<std::uint32_t>(k);
+  };
+  add(n);
+  ```
+
+  A function that is a value too, or that holds more than 16 variables, those of the functions it calls included, stays
+  a `std::function`; where it has its value before every call, a call does not test it. One assigned twice, or that may
+  be called before its value, is tested.
+- **Captured variables in C++.** What a closure shares with its function lives in a `std::shared_ptr` cell. A variable
+  that nothing writes once it has its value needs none: the closure holds a copy, `[n]` (#4983). These are numbers, truth
+  values, characters, enumerations, objects, shared containers and parameters that are functions; texts, big integers,
+  structs, containers held by value and functions in variables keep the cell, as does a variable declared without a value.
+- **Function values that are never `null` in C++.** Where every value the module gives a parameter, a field or a variable
+  is a function, a call is `finalize(block)`, without a test in front of it (#4993). That holds for the parameters of private
+  functions, of constructors and of methods that are neither virtual nor of an interface, and for fields each constructor
+  stores before anything else sees the object. Elements of collections, results of functions, parameters of closures and of
+  exported functions are tested. A caller in C++ who gives a method or a constructor an empty function gets
+  `std::bad_function_call` in place of `std::runtime_error`, both a `std::exception`.
 
 ## Nodes and verifier rules
 

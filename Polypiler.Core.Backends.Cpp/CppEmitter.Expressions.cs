@@ -121,7 +121,7 @@ public static partial class CppEmitter {
           return "this->shared_from_this()";
         return $"std::static_pointer_cast<{this._typeNames[this._currentClass]}>(this->shared_from_this())";
       }
-      return this.LocalAccess(localRef.Local);
+      return this._recursive.Of(localRef.Local) is { } functions ? this.EmitRecursiveValue(localRef, functions) : this.LocalAccess(localRef.Local);
     }
 
     private string EmitCall(IrCall call) {
@@ -1119,7 +1119,8 @@ public static partial class CppEmitter {
 
     /// <param name="lambda">The lambda.</param>
     /// <param name="isInPlace">Whether it is called where it is made (<see cref="CppInPlace"/>) and so names every variable around it.</param>
-    private string EmitLambda(IrLambda lambda, bool isInPlace = false) {
+    /// <param name="functions">The functions that call each other it is one of, which every call gives it.</param>
+    private string EmitLambda(IrLambda lambda, bool isInPlace = false, CppRecursiveFunctions.Group? functions = null) {
       var savedAsync = this._asyncElementType;
       var savedSeq = this._seqVecName;
       var savedLocals = new Dictionary<IrLocal, string>(this._locals);
@@ -1150,32 +1151,34 @@ public static partial class CppEmitter {
             captures.Add("this");
             hasThis = true;
           }
-        } else {
+        } else if (this._recursive.Of(cap) is not { } called) {
           captures.Add(this._locals[cap]);
+        } else if (called != functions) {
+          captures.AddRange(this.NamesOf(called).Where(name => !captures.Contains(name)));
         }
       }
 
+      var depth = this._depth;
       var usedLocals = CollectReferencedLocals(lambda.Body);
-      var paramDecls = new List<string>(lambda.Parameters.Count);
+      var paramDecls = functions is null ? [] : this.EmitFunctionParameters(functions, taken);
       var cellBinds = new System.Text.StringBuilder();
       foreach (var p in lambda.Parameters) {
         var pname = this._locals[p];
         var ptype = this.TypeOf(p);
         var attr = usedLocals.Contains(p) ? "" : "[[maybe_unused]] ";
         paramDecls.Add($"{attr}{ptype} {pname}");
-        if (this._capturedLocals.Contains(p)) {
+        if (this._cells.Contains(p)) {
           this._sourceIncludes.Add("<memory>");
           var cell = CppNaming.Free("ply_cell_" + pname, taken.Contains);
           taken.Add(cell);
           this._locals[p] = cell;
-          cellBinds.Append("  auto ").Append(cell).Append(" = std::make_shared<").Append(ptype).Append(">(").Append(pname).Append(");\n");
+          cellBinds.Append(Indent(depth + 1)).Append("auto ").Append(cell).Append(" = std::make_shared<").Append(ptype).Append(">(").Append(pname).Append(");\n");
         }
       }
 
       var retType = this.CppType(lambda.ReturnType, inHeader: false, this.FormOf(lambda)?.Element);
       var body = new System.Text.StringBuilder();
       body.Append(cellBinds);
-      var depth = isInPlace ? this._depth : 0;
       this.EmitBlockStatements(lambda.Body, body, depth + 1);
 
       this._locals.Clear();
@@ -1196,8 +1199,12 @@ public static partial class CppEmitter {
       if (CppInPlace.Of(invoke) is { } inPlace)
         return $"{this.EmitLambda(inPlace, true)}()";
 
+      if (invoke.Callee is IrLocalRef { Local: var local } && this._recursive.Of(local) is { } functions)
+        return $"{this._locals[local]}({string.Join(", ", (functions.Form == CppRecursiveFunctions.Form.GivenItself ? this.NamesOf(functions) : []).Concat(invoke.Arguments.Select(this.EmitGiven)))})";
+
       var arguments = string.Join(", ", invoke.Arguments.Select(this.EmitGiven));
-      if (CppOperandOrder.IsMade(invoke.Callee))
+      if (CppOperandOrder.IsMade(invoke.Callee) || invoke.Callee is IrLocalRef { Local: var held } && this._recursive.IsAlwaysSet(held)
+        || invoke.Callee is IrLocalRef or IrFieldLoad && this._setFunctions.IsSet(this.FunctionName, invoke.Callee) && !this._forms.MayBeLetGo(this.FunctionName, invoke.Callee, null))
         return $"{this.EmitExpr(invoke.Callee)}({arguments})";
 
       this.UseHelper(CppHelpers.NonNullFn);

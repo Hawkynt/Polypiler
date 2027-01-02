@@ -46,9 +46,9 @@ public sealed class CppFunctionValueTests {
   private static string Emitted(IrModule module)
     => CppEmitter.Emit(Legalize(module, CppProfile.Cpp20)).Single(file => file.Path.EndsWith(".cpp", StringComparison.Ordinal)).Content;
 
-  [TestCase("ply_nonnull_fn(make(i))(*ply_cell_n)", TestName = "a function a call gives")]
+  [TestCase("ply_nonnull_fn(make(i))(n)", TestName = "a function a call gives")]
   [TestCase("held_1 = h->f;\n    std::int32_t held_2 = tick(h);\n    r = ply_nonnull_fn(held_1)(held_2);", TestName = "an argument with an effect runs before the test")]
-  [TestCase("ply_nonnull_fn(std::function<std::int32_t(std::int32_t)>((*h)->f))(1)", TestName = "a function that replaces its place is copied")]
+  [TestCase("ply_nonnull_fn(std::function<std::int32_t(std::int32_t)>(h->f))(1)", TestName = "a function that replaces its place is copied")]
   [TestCase("held_2 = ply_nonnull_fn(f = g)(n);", TestName = "an argument that replaces the function")]
   public void ACallOfAFunctionValue_IsACall(string expected) => Assert.That(Emitted(ImportCSharp(Program)), Does.Contain(expected).And.Not.Contain("[&]"));
 

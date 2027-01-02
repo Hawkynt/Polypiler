@@ -58,7 +58,8 @@ of a static field or a variable of the module as well, #4371,
 and of a field `this->pos++`,
 without a call that takes the object, #4598,
 and an assignment `(t = v)`, #3505;
-a call of a function value as `ply_nonnull_fn(f)(a, b)`,
+a call of a function value as `f(a, b)`,
+or as `ply_nonnull_fn(f)(a, b)` where it may be `null`, #4993,
 its operands held in variables only where their order counts, #3580;
 `x ?? c` as `x.value_or(c)` or `x.has_value() ? *x : f()`, #3581;
 an operation of a place on itself as `ply_at(x, a) ^= t`,
@@ -325,7 +326,11 @@ a new array given to a function that writes it and returns a view of it as `mark
 a variable that is written and never read as `[[maybe_unused]]` (#3872),
 a reference tested for `null` at its first use and not again until something may give its place another value,
 `p->m` (#3471),
-closures (`std::function` with shared capture cells),
+closures (`std::function`; a captured variable lives in a cell both share, or is captured by value, `[n]`, where nothing writes it again, #4983),
+closures indented with the statement they stand in (#4998),
+a local function that is only called as a closure of its own type, `const auto add = [s](…) -> void { … };` (#4982),
+a local function that calls itself, alone or through others, as a closure that is given itself, `fib(fib, n)`, and owns nothing that owns it (#4952),
+a condition that chooses between two functions, `c ? std::function<F>([…]) : […]` (#4972),
 [statements inside expressions](../reference/functions-and-closures.md) as lambdas called in place (#3241),
 collections (`list`/`PlyMap`/`PlySet`),
 [integers of any size](../reference/integer-operations.md#the-arbitrary-precision-integer) as the value type `PlyBigInt` with C++'s operators (#3239),

@@ -179,7 +179,7 @@ public sealed class CppHeldReceiverTests {
   [TestCase("ply_nonnull(this->fixed)->drop(")]
   [TestCase("own.drop(")]
   [TestCase("this->look()")]
-  [TestCase("->count)()")]
+  [TestCase("->count()")]
   public void AnObject_IsCalledThroughItsPlaceWhereNothingReplacesIt(string call)
     => Assert.That(Source(Import(Kept)), Does.Contain(call).And.Not.Contain("ply_nonnull(std::shared_ptr").And.Not.Contain("ply_nonnull_fn(std::function"));
 

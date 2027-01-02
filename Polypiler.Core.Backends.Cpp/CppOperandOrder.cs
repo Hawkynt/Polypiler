@@ -107,7 +107,9 @@ internal sealed class CppOperandOrder {
     if (!IrTree.Nodes(function.Body).Any(this.HasEffect))
       return function;
 
-    var assigned = Assigned(function.Body).ToHashSet();
+    // A local function that calls itself is given its variable once, before anything calls it.
+    var recursive = CppRecursiveFunctions.Of(function);
+    var assigned = Assigned(function.Body).Where(local => recursive.Of(local) is null).ToHashSet();
     this._shared = [.. CppInPlace.Captured(function.Body).Where(assigned.Contains).Select(local => local.Name)];
     this._bound = IrReferences.Bound(function);
     this._held = [];
@@ -388,7 +390,8 @@ internal sealed class CppOperandOrder {
     => [.. places.Where(place => place.Kind != IrPlaceKind.Local || this._shared.Contains(place.Name))];
 
   /// <summary>The variables the statements of a function and of its closures assign after their declaration.</summary>
-  private static IEnumerable<IrLocal> Assigned(IrBlock block) {
+  /// <param name="block">The statements.</param>
+  public static IEnumerable<IrLocal> Assigned(IrBlock block) {
     var inner = IrTree.Nodes(block).OfType<IrLambda>().SelectMany(lambda => Assigned(lambda.Body));
     return CppInPlace.Statements(block).OfType<IrAssign>().Select(assign => assign.Local).Concat(IrTree.Nodes(block).Select(Written).OfType<IrLocal>()).Concat(IrTree.Nodes(block).SelectMany(CppReferences.PassedBy)).Concat(inner);
   }

@@ -87749,36 +87749,22 @@ public class ClosuresShowcase {
 
 ```cpp
 #include "closures_showcase.hpp"
-#include <functional>
 #include <memory>
-#include <stdexcept>
 
 namespace closures_showcase {
 
-namespace {
-
-template <typename F>
-const F& ply_nonnull_fn(const F& fn) {
-  if (!fn)
-    throw std::runtime_error("null reference");
-  return fn;
-}
-
-} // namespace
-
 std::int32_t run(std::int32_t start, std::int32_t step) {
-  std::function<std::int32_t()> double_acc = {};
   auto acc = std::make_shared<std::int32_t>(start);
-  double_acc = [acc]() -> std::int32_t {
-  (*acc) *= 2u;
-  return *acc;
-};
-  std::function<std::int32_t(std::int32_t)> bump = [acc](std::int32_t delta) -> std::int32_t {
-  (*acc) += static_cast<std::uint32_t>(delta);
-  return *acc;
-};
-  std::int32_t first = ply_nonnull_fn(bump)(step);
-  std::int32_t second = ply_nonnull_fn(double_acc)();
+  const auto double_acc = [acc]() -> std::int32_t {
+    (*acc) *= 2u;
+    return *acc;
+  };
+  const auto bump = [acc](std::int32_t delta) -> std::int32_t {
+    (*acc) += static_cast<std::uint32_t>(delta);
+    return *acc;
+  };
+  std::int32_t first = bump(step);
+  std::int32_t second = double_acc();
   return static_cast<std::int32_t>(static_cast<std::uint32_t>(first) + static_cast<std::uint32_t>(second));
 }
 

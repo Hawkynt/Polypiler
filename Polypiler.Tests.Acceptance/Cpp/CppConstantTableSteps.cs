@@ -21,12 +21,14 @@ namespace Polypiler.Tests.Acceptance.Cpp;
  Scope(Feature = "C++ reads and writes an element whose index is proven by its subscript"), Scope(Feature = "C++ divides by a constant with its operator"),
  Scope(Feature = "C++ names a constant of an enumeration by its member"),
  Scope(Feature = "C++ keeps an array whose length is a named constant in its frame"), Scope(Feature = "C++ proves ranges with the constants of the module"),
- Scope(Feature = "C++ compares an unsigned length as it is"), Scope(Feature = "C++ constructs an array whose length is never negative"),
+ Scope(Feature = "C++ gives a local function that calls itself to itself"), Scope(Feature = "C++ chooses between two functions of one type"), Scope(Feature = "C++ compares an unsigned length as it is"), Scope(Feature = "C++ constructs an array whose length is never negative"),
  Scope(Feature = "C++ casts a number that fits its integer behind two comparisons"), Scope(Feature = "C++ compares records and numbers as .NET does"),
  Scope(Feature = "C++ tests the type of an object without counting a reference"), Scope(Feature = "C++ passes and returns an array by value beside one that may be missing"),
  Scope(Feature = "C++ moves an array that is given away for the last time"), Scope(Feature = "C++ moves an array out of a variable that gets another one next"),
  Scope(Feature = "C++ moves the half a round keeps"), Scope(Feature = "C++ reads and writes a number in a buffer with one access"),
  Scope(Feature = "C++ ends a section of a switch once"), Scope(Feature = "C++ reads a word a function makes of consecutive bytes with one load"),
+  Scope(Feature = "C++ writes a local function that is only called as a closure of its own type"), Scope(Feature = "C++ captures a variable nothing writes again by value"),
+  Scope(Feature = "C++ calls a function value that is never null without a test"),
   Scope(Feature = "C++ keeps an object that never leaves its function in the frame")]
 public sealed class CppConstantTableSteps : IDisposable {
 
