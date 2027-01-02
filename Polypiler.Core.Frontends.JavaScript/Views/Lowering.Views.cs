@@ -61,15 +61,22 @@ internal sealed partial class Lowering {
         : ListOp(IrCollectionOp.ListCopyToArray, list, this.Sliced(call, list, ListOp(IrCollectionOp.ListFromArray, list, source)));
     }
 
-    var view = AsView(source);
     var arguments = call.Arguments;
+    var steps = new List<IrStmt>();
+    // A method of null throws before its arguments run, and where it would copy or fill nothing (#4897); the view of an array
+    // that is null has no elements in some targets, and no error. The positions of a part are clamped to its length, which is that
+    // error where no argument acts before it.
+    var measures = arguments.Count > (method == "fill" ? 1 : 0) && method != "set" && !arguments.Any(Acts);
+    if (method != "subarray" && !measures)
+      source = this.Measured(source, receiver, steps);
+
+    var view = AsView(source);
     switch (method) {
       case "set":
         if (arguments.Count is not (1 or 2))
           throw this.Unsupported(call, $"set with {arguments.Count} arguments");
 
         // A method of null throws before its arguments run, so a view that may be null is unwrapped in front of them (#4792).
-        var steps = new List<IrStmt>();
         view = AsView(this.HeldBefore(source, arguments, steps));
         if (held.Type.IsOptional)
           view = this.Once(view, steps);
@@ -82,29 +89,75 @@ internal sealed partial class Lowering {
         if (copied.Type.Element != element || !(copied.Type.IsSequence || copied.Type.IsMemory))
           throw this.Unsupported(arguments[0], $"set of {types.Of(arguments[0]).Describe()} into {receiver.Describe()}");
 
-        IrExpr target = arguments.Count == 1 ? view : new IrIntrinsic(IrIntrinsicOp.Slice, view.Type, [view, Word(this.Position(arguments[1]))]);
+        var offset = arguments.Count == 1 ? null : Word(this.Position(arguments[1]));
+        // set of null throws once its arguments have run, where the view of null would copy nothing (#4897).
+        if (types.Of(arguments[0]).IsAbsent && copied.Type.IsArray) {
+          copied = this.Once(copied, steps);
+          offset = offset is null ? null : this.Once(offset, steps);
+          copied = this.Measured(copied, types.Of(arguments[0]), steps);
+        }
+
+        IrExpr target = offset is null ? view : new IrIntrinsic(IrIntrinsicOp.Slice, view.Type, [view, offset]);
         var written = new IrIntrinsic(IrIntrinsicOp.ViewCopy, IrType.Void, [AsView(copied), target]);
-        return steps.Count == 0 ? written : new IrBlockValue(new IrBlock(steps), written);
+        return Behind(steps, written);
       case "fill":
         if (arguments.Count is < 1 or > 3)
           throw this.Unsupported(call, $"fill with {arguments.Count} arguments");
 
-        var value = this.Value(arguments[0], element);
+        // The value is evaluated before the positions, which may read what it writes (#4965).
+        if (arguments.Count > 1)
+          view = AsView(this.HeldBefore(source, arguments, steps));
+
+        var value = this.FilledWith(arguments[0], receiver, element);
+        if (arguments.Count > 1 && !Repeatable(value))
+          value = this.Once(value, steps);
+
         var filled = arguments.Count == 1 ? view : this.Clamped(call, view, arguments[1], arguments.Count == 3 ? arguments[2] : null);
-        return new IrIntrinsic(IrIntrinsicOp.ViewFill, IrType.Void, [filled, value]);
+        return Behind(steps, new IrIntrinsic(IrIntrinsicOp.ViewFill, IrType.Void, [filled, value]));
       default:
         if (arguments.Count > 2)
           throw this.Unsupported(call, $"{method} with {arguments.Count} arguments");
 
         if (method == "subarray" || arguments.Count == 0) {
-          var part = arguments.Count == 0 ? view : this.Clamped(call, view, arguments[0], arguments.Count == 2 ? arguments[1] : null);
-          return method == "subarray" ? part : new IrIntrinsic(IrIntrinsicOp.ViewToArray, IrType.Array(element), [part]);
+          // The whole of an array that is null is measured, which traps.
+          var whole = method == "subarray" && receiver.IsAbsent && source.Type.IsArray && Repeatable(source)
+            ? new IrIntrinsic(IrIntrinsicOp.ViewOf, view.Type, [source, Zero, new IrArrayLength(source)])
+            : view;
+          var part = arguments.Count == 0 ? whole : this.Clamped(call, view, arguments[0], arguments.Count == 2 ? arguments[1] : null);
+          return method == "subarray" ? part : Behind(steps, new IrIntrinsic(IrIntrinsicOp.ViewToArray, IrType.Array(element), [part]));
         }
 
-        var spilled = new List<IrStmt>();
-        var copy = new IrIntrinsic(IrIntrinsicOp.ViewToArray, IrType.Array(element), [this.Clamped(call, view, arguments[0], arguments.Count == 2 ? arguments[1] : null, spilled)]);
-        return spilled.Count == 0 ? copy : new IrBlockValue(new IrBlock(spilled), copy);
+        var copy = new IrIntrinsic(IrIntrinsicOp.ViewToArray, IrType.Array(element), [this.Clamped(call, view, arguments[0], arguments.Count == 2 ? arguments[1] : null, steps)]);
+        return Behind(steps, copy);
     }
+  }
+
+  /// <summary>A value behind the statements that run before it is computed.</summary>
+  private static IrExpr Behind(List<IrStmt> steps, IrExpr value) => steps.Count == 0 ? value : new IrBlockValue(new IrBlock(steps), value);
+
+  /// <summary>
+  /// An array whose method runs next, evaluated once and measured where it may be null or undefined, which traps on none as
+  /// JavaScript throws a TypeError (#4897); any other value as it is.
+  /// </summary>
+  private IrExpr Measured(IrExpr array, JsType type, List<IrStmt> steps) {
+    if (!type.IsAbsent || !array.Type.IsArray)
+      return array;
+
+    var held = this.Once(array, steps);
+    steps.Add(new IrExprStmt(new IrArrayLength(held)));
+    return held;
+  }
+
+  /// <summary>
+  /// The value <c>fill</c> puts into every element: converted once by a typed array as a store of an element converts it, modulo the
+  /// width of its integers or rounded to binary32 (#4965, §23.2.3.9); as it is by an Array, or by a <c>T[]</c> that may be one.
+  /// </summary>
+  private IrExpr FilledWith(Node value, JsType array, IrType element) {
+    if (array.IsPlain || array.IsStated)
+      return this.Value(value, element);
+
+    var coercion = element.IsInteger && !element.IsLong ? Coercion.Int32 : Coercion.None;
+    return this.Stored(this.Element(value, coercion) ?? this.Evaluate(value, coercion), element, false, value);
   }
 
   /// <summary>
@@ -210,8 +263,11 @@ internal sealed partial class Lowering {
     if (call.Arguments.Count != 1 || type is not { IsArray: true })
       throw this.Unsupported(call, "fill of a part of an array as a value");
 
-    var array = this.Value(((MemberExpression)call.Callee).Object, type);
-    return new IrCall(this.Filled(type), type, [array, this.Value(call.Arguments[0], type.Element!)]);
+    var filled = ((MemberExpression)call.Callee).Object;
+    var holder = types.Of(filled);
+    var steps = new List<IrStmt>();
+    var array = this.Measured(this.Value(filled, type), holder, steps);
+    return Behind(steps, new IrCall(this.Filled(type), type, [array, this.FilledWith(call.Arguments[0], holder, type.Element!)]));
   }
 
   /// <summary>

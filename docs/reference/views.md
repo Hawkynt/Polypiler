@@ -188,7 +188,9 @@ reach one place join what they view, whichever comes first. An array or a view t
 where a view is expected makes the place an optional memory, which traps on a read where it holds none, as
 node throws there (#2848, [ADR 0305](../adr/0305-optional-memory.md)); `Array.from`, a spread, `slice`, `subarray`
 and `fill` of it work on the memory it holds and trap the same way (#3842), and so do `set` of it and a `set` from
-it (#4792); a method traps before its arguments run. An array that may be `undefined`
+it (#4792); a method traps before its arguments run. A whole typed array that may be `null` is measured first where
+nothing else of the method measures it, so `set`, `fill` and `slice` trap on `null` before their arguments run, also in
+a target whose view of `null` is empty (#4897). An array that may be `undefined`
 there is refused with `PLY1102`, and so is a view that genuinely shares a buffer with another, as two
 views over one `ArrayBuffer` do. A view passed where the function only reads an array of its elements is
 the `ViewToArray` copy of them at the call (#2839), unless the copy could be told from the view (#2675): something
