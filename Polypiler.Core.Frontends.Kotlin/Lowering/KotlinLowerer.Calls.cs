@@ -1038,16 +1038,15 @@ internal sealed partial class KotlinLowerer {
   /// <summary>
   /// <c>x.coerceIn(range)</c> of an <c>Int</c> with an <c>IntRange</c> or a <c>Long</c> with a <c>LongRange</c> (#4381):
   /// the range's first where x is below it, its last where x is above it, else x; an empty range throws Kotlin's
-  /// <c>IllegalArgumentException</c> naming it. The receiver is evaluated before the range, each once: a variable is
-  /// copied where the range may change it, as <c>x.coerceIn(x++..9)</c> does.
+  /// <c>IllegalArgumentException</c> naming it. The receiver is evaluated before the range, each once: a variable the
+  /// range changes, as <c>x.coerceIn(x++..9)</c> does, was read before (<see cref="ReadBefore"/>).
   /// </summary>
   private IrExpr CoerceInRange(IrExpr receiver, KExpression at, KCall call) {
     var range = this.Value(this.Expression(at, null));
     if (this.ProgressionElement(range.Type) != receiver.Type)
       throw Refuse(KotlinFrontend.Scalar, at, $"coerceIn of {this.An(receiver)} with {this.An(range)} is outside the imported subset: an Int takes an IntRange, a Long a LongRange");
 
-    var changed = receiver is IrLocalRef && call.Callee is KMember member && !this.IsSettled(member.Receiver) && !OnlyReads(at);
-    var value = changed ? new IrLocalRef(this.Frozen(receiver, "value")) : this.Once(receiver, "value");
+    var value = this.Once(receiver, "value");
     var bounds = this.Once(range, "range");
     var container = this.ProgressionOf(range.Type, at);
     var (low, high) = (new IrFieldLoad(bounds, container.Fields[0]), new IrFieldLoad(bounds, container.Fields[1]));
@@ -1057,15 +1056,6 @@ internal sealed partial class KotlinLowerer {
     return new IrConditional(new IrBinary(IrBinaryOp.Greater, low, high),
       new IrThrowExpression(receiver.Type, this.NewException(IrExceptionClass.ArgumentException, message)), coerced);
   }
-
-  /// <summary>Whether an expression is made of numbers, names, members and operators alone, which change no variable of the function.</summary>
-  private static bool OnlyReads(KExpression expression) => expression switch {
-    KInteger or KName => true,
-    KMember member => OnlyReads(member.Receiver),
-    KPrefix { Operator: "-" or "+" } prefix => OnlyReads(prefix.Operand),
-    KBinary binary => OnlyReads(binary.Left) && OnlyReads(binary.Right),
-    _ => false
-  };
 
   /// <summary>
   /// The coercion of a value into bounds as Kotlin's <c>coerceIn</c> has it: a lower bound above the upper one throws
