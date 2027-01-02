@@ -88,7 +88,7 @@ public sealed class JvmNumberTextTests {
     Assert.That(Helpers(Function("A", IrType.F64, [_text], Read(IrIntrinsicOp.ParseFloatEcma, IrType.F64, _text))), Is.EqualTo("[$isWs, $literalEnd, $parseFloatEcma, $strTrim]"));
     Assert.That(Helpers(Function("A", IrType.String, [_number], new IrReturn(NumberTextOperations.Fixed(IrIntrinsicOp.FixedDotNet, R(_number), 2)))), Is.EqualTo("[$fixedDotNet]"));
     static IrFunction Write(string name, IrIntrinsicOp op) => Function(name, IrType.String, [_number], new IrReturn(new IrIntrinsic(op, IrType.String, [R(_number)])));
-    Assert.That(Helpers(Write("A", IrIntrinsicOp.FormatEcma), Write("B", IrIntrinsicOp.FormatDotNet)), Is.EqualTo("[$formatDotNet, $formatEcma, $shortest]"));
+    Assert.That(Helpers(Write("A", IrIntrinsicOp.FormatEcma), Write("B", IrIntrinsicOp.FormatDotNet)), Is.EqualTo("[$formatDotNet, $formatEcma, $scientific, $shortest]"));
     Assert.That(Helpers(Function("A", IrType.F64, [_number], new IrReturn(new IrIntrinsic(IrIntrinsicOp.RoundDigits, IrType.F64, [R(_number), I(2), I(0)])))), Is.EqualTo("[$roundDigits]"));
   }
 
@@ -118,12 +118,23 @@ public sealed class JvmNumberTextTests {
       """.ReplaceLineEndings("\n")));
   }
 
-  /// <summary>Test design 11: Visual Basic's text has no form.</summary>
+  /// <summary>Visual Basic's text of a number (#4881): the numbers at each end of both forms, ties, names, and the 30,000 recorded ones.</summary>
   [Test]
-  public void FormatVisualBasic_StaysRefused() {
-    var module = new IrModule("Texts", [Function("F", IrType.String, [_number], new IrReturn(NumberTextOperations.VisualBasic(R(_number), '.')))]);
-    Assert.That(JvmEmitter.Check(module).Select(problem => (problem.Code, problem.Message)),
-      Is.EqualTo(new[] { (JvmEmitter.UnsupportedIntrinsicCode, "intrinsic 'FormatVisualBasic' is not supported by the JVM backend") }));
+  public void FormatVisualBasic_GivesWhatTheInterpreterGives() {
+    var calls = GoVisualBasicTextCases.Calls;
+    var outcomes = Outcomes(GoVisualBasicTextCases.Module, JvmProfile.Default, calls, _ => typeof(string));
+    Assert.That(outcomes, Has.Count.EqualTo(calls.Count));
+    var wrong = calls.Zip(outcomes, (call, outcome) => (call, outcome, expected: PrototypeFixture.InterpretedOutcome(GoVisualBasicTextCases.Module, call)))
+      .Where(row => row.outcome != row.expected).Select(row => $"{row.call}: {row.outcome} for {row.expected}").Take(20).ToList();
+    Assert.That(wrong, Is.Empty);
+  }
+
+  /// <summary>The texts of <c>CStr</c> that [MS-VBAL] and Microsoft's cscript state, not only the interpreter's.</summary>
+  [Test]
+  public void FormatVisualBasic_GivesTheDocumentedTexts() {
+    (double Number, string Text)[] rows = [(0.00000015, "0.00000015"), (1e15, "1E+15"), (1e14, "100000000000000"), (-0.0, "0"), (1 / 3.0, "0.333333333333333"), (1e-16, "1E-16"), (1e100, "1E+100"), (double.NegativeInfinity, "-1.#INF"), (double.PositiveInfinity, "1.#INF"), (double.NaN, "-1.#IND")];
+    Assert.That(Outcomes(GoVisualBasicTextCases.Module, JvmProfile.Java8, [.. rows.Select(row => new PrototypeCall("OfDouble", [row.Number])), new("OfSingle", [1.234567E-02f]), new("OfSingle", [0.5f])], _ => typeof(string)),
+      Is.EqualTo(rows.Select(row => row.Text).Concat(["1,234567E-02", "0,5"])));
   }
 
 }

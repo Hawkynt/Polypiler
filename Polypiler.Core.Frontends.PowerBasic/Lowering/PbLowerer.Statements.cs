@@ -119,8 +119,18 @@ internal sealed partial class PbLowerer {
   /// <summary>Statements lowered structured.</summary>
   private List<IrStmt> Block(IReadOnlyList<PbStatement> statements) {
     var block = new List<IrStmt>();
-    foreach (var statement in statements)
-      this.Lower(statement, block);
+    for (var index = 0; index < statements.Count; ++index) {
+      // pb36's DEFER (#4194) runs its statement when the rest of the block is left, whichever way
+      if (statements[index] is PbDefer defer) {
+        var rest = this.Block([.. statements.Skip(index + 1)]);
+        var deferred = this.Block([defer.Statement]);
+        block.Add(new IrTry(new IrBlock(rest), [], new IrBlock(deferred)));
+        return block;
+      }
+
+      this.Lower(statements[index], block);
+    }
+
     return block;
   }
 
@@ -171,7 +181,15 @@ internal sealed partial class PbLowerer {
   private void Lower(PbStatement statement, List<IrStmt> into) {
     var at = statement.At;
     this._current = at;
+    if (statement is PbAssign { Compound: not null } compound)
+      this.RefuseBareProcedure(compound);
+
     switch (statement) {
+      case PbDefer:
+        throw this.Unsupported(at, "DEFER in a body that jumps (a label, GOTO, GOSUB, ON ERROR or RESUME)");
+      case PbAssign assign when this.ConstructorOf(assign) is { } constructor:
+        this.CallStatement(constructor, into);
+        break;
       case PbAssign assign when this.SetterOf(assign) is { } setter:
         this.CallStatement(setter, into);
         break;
@@ -292,7 +310,7 @@ internal sealed partial class PbLowerer {
         break;
       case PbMeta { Name: "LINK" }:
         throw this.Unsupported(at, "$LINK of an object file, or of a unit whose source is not beside it");
-      case PbData or PbMeta or PbOptionBase or PbProcedure or PbTypeDeclaration or PbDeclare or PbDefType or PbEquate:
+      case PbData or PbMeta or PbOptionBase or PbProcedure or PbTypeDeclaration or PbDeclare or PbDefType or PbEquate or PbTypeAlias or PbEnum:
         break;
       default:
         throw this.Unsupported(at, statement.GetType().Name);
@@ -311,7 +329,32 @@ internal sealed partial class PbLowerer {
     into.Add(place.Store(converted));
   }
 
+  /// <summary>Whether a name is the result of the function it stands in, a <c>FUNCTION</c> member's by the member's own name.</summary>
+  private bool IsOwnResult(PbName name) => this._scope.Signature is { IsFunction: true } function && ResultName(function).Equals(name.Name, StringComparison.OrdinalIgnoreCase);
+
+  /// <summary>Refuses the bare name of a procedure after <c>+=</c> and <c>-=</c>, whatever the target is, a property too.</summary>
+  private void RefuseBareProcedure(PbAssign assign) {
+    // pb36 reads a bare procedure name after += and -= only on an EVENT, as arithmetic on a silent call is no
+    // more than a slip (#4233, docs/PB36-LANGUAGE.md "Compound assignment"); a variable of the name is read.
+    if (assign is { Compound: "+=" or "-=", Value: PbBinary { Right: var addend } } && Bare(addend) is PbName read && !this.IsVariable(read) && !this.IsOwnResult(read) && this.ProcedureOf(read.Name) is { } procedure) {
+      var target = assign.Target is PbName name ? name.Name + name.Suffix : "the target";
+      var instead = procedure.IsFunction ? $"{read.Name}() to use its result, or CODEPTR32({read.Name}) for its address" : $"CODEPTR32({read.Name}) for its address";
+      throw this.Unresolved(assign.At, $"'{assign.Compound}' takes a bare procedure name only on an EVENT, and '{target}' is not one: write {instead}");
+    }
+  }
+
   private void Assign(PbAssign assign, List<IrStmt> into) {
+    // the first assignment to the name of an ENUM's member makes the variable: what pbc binds of its value before that still reads the member
+    if (assign.Target is PbName name && this.IsMember(name)) {
+      var before = new HashSet<PbName>(BoundBefore(assign.Value).Where(this.IsMember), ReferenceEqualityComparer.Instance);
+      var made = this.Target(assign.Target);
+      this._stillMembers = before;
+      var first = this.Expression(assign.Value);
+      this._stillMembers = [];
+      this.Store(made, first, assign.At, into);
+      return;
+    }
+
     var place = this.Target(assign.Target);
     if (IsNullable(place)) {
       this.AssignNullable(place, assign, into);
@@ -848,6 +891,8 @@ internal sealed partial class PbLowerer {
     foreach (var variable in dim.Variables) {
       if (variable.Initializer is { } initializer) {
         // pb36's DIM x [AS type] = value (#4143): the scope has declared the variable, here it takes its value
+        if (variable.Type is { IsNullable: true } && this.ConstructedBy(initializer) is { } constructed)
+          throw this.Unresolved(variable.At, $"{constructed.Name}(...) constructs a {constructed.Name}, but the AS clause of {variable.Name} names another type: write DIM {variable.Name} = {constructed.Name}(...)");
         this.Lower(new PbAssign(new PbName(variable.Name, variable.Suffix, variable.At), initializer, variable.At), into);
         continue;
       }

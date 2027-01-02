@@ -134,13 +134,8 @@ public static partial class PythonEmitter {
         case IrAssign assignment:
           written.Add(this.Assign(this.LocalName(assignment.Local), this.Expression(assignment.Value), assignment.Local.Type));
           break;
-        case IrGlobalAssign assignment when this._staticOwners.ContainsKey(assignment.Global.Name):
-          written.Add(new PyAssign(this.StaticField(assignment.Global), this.Expression(assignment.Value)));
-          break;
         case IrGlobalAssign assignment:
-          var global = this._globals[assignment.Global.Name];
-          this._assignedGlobals.Add(global);
-          written.Add(new PyAssign(Name(global), this.Expression(assignment.Value)));
+          written.Add(new PyAssign(this.GlobalPlace(assignment.Global), this.Expression(assignment.Value)));
           break;
         case IrStore store:
           this.Store(store, written);
@@ -150,14 +145,7 @@ public static partial class PythonEmitter {
           break;
         case IrExprStmt { Expression: IrCollection { Op: IrCollectionOp.MapPut, Arguments: [var map, var key, var value] } }:
           // The map and the key are evaluated before the value, as the IR evaluates them.
-          var (target, index) = (this.Expression(map), this.Key(key));
-          if ((!IsPlain(map) || !IsPlain(key)) && !IsQuiet(value)) {
-            var (mapName, keyName) = (this.Temporary(), this.Temporary());
-            written.Add(new PyAssign(Name(mapName), target));
-            written.Add(new PyAssign(Name(keyName), index));
-            (target, index) = (Name(mapName), Name(keyName));
-          }
-
+          var (target, index) = this.HeldPlace((map, this.Expression(map)), (key, this.Key(key)), value, written);
           written.Add(new PyAssign(new PySubscript(target, index), this.Expression(value)));
           break;
         case IrExprStmt expression:
@@ -274,24 +262,61 @@ public static partial class PythonEmitter {
       return then.Count == 0 ? new PyIf(Not(test), otherwise, []) : new PyIf(test, then, otherwise);
     }
 
+    /// <summary>The place a global is assigned to: the attribute of the class that owns it, or its name, which the function declares <c>global</c>.</summary>
+    private PyExpression GlobalPlace(IrGlobal global) {
+      if (this._staticOwners.ContainsKey(global.Name))
+        return this.StaticField(global);
+
+      var name = this._globals[global.Name];
+      this._assignedGlobals.Add(name);
+      return Name(name);
+    }
+
     /// <summary>
     /// A write to an array element. Python evaluates the value before the place, the IR the array and
-    /// the index first: where the value can have an effect or trap and the place is no variable or
-    /// constant, the array and the index are computed into variables of their own first.
+    /// the index first: where the value would be seen in the place (<see cref="IsUndisturbed"/>), the
+    /// array or the index is computed into a variable of its own first.
     /// </summary>
     private void Store(IrStore store, List<PyStatement> written) {
-      var array = this.Expression(store.Array);
-      var index = this.Expression(store.Index);
-      if ((!IsPlain(store.Array) || !IsPlain(store.Index)) && !IsQuiet(store.Value)) {
-        var (arrayName, indexName) = (this.Temporary(), this.Temporary());
-        written.Add(new PyAssign(Name(arrayName), array));
-        written.Add(new PyAssign(Name(indexName), index));
-        (array, index) = (Name(arrayName), Name(indexName));
-      }
+      var (array, index) = this.HeldPlace((store.Array, this.Expression(store.Array)), (store.Index, this.Expression(store.Index)), store.Value, written);
 
       // The index is checked after the value is computed, as the IR checks it.
       var place = new PySubscript(array, this.NonNegative(store.Index) ? index : this.Helper(PythonHelpers.Index, index));
       written.Add(new PyAssign(place, this.Expression(store.Value)));
+    }
+
+    /// <summary>
+    /// Whether a part of a place may be evaluated after the value stored there: the value can neither
+    /// trap nor have an effect, or the part is a constant or a variable that neither the value itself
+    /// nor a closure or pointer it may reach writes (#3571).
+    /// </summary>
+    private bool IsUndisturbed(IrExpr part, IrExpr value) {
+      if (IsQuiet(value))
+        return true;
+
+      if (part is not IrLocalRef { Local: var local })
+        return IsPlain(part);
+
+      var writes = new HashSet<IrLocal>();
+      Written(value, writes);
+      return !writes.Contains(local) && !this._writtenByClosures.Contains(local);
+    }
+
+    /// <summary>A part of a place: as it is written where the value leaves it alone (<see cref="IsUndisturbed"/>), otherwise a variable that takes it in front of the statement.</summary>
+    private PyExpression Held(IrExpr part, PyExpression place, IrExpr value, List<PyStatement> written) {
+      if (this.IsUndisturbed(part, value))
+        return place;
+
+      var holder = this.Temporary();
+      written.Add(new PyAssign(Name(holder), place));
+      return Name(holder);
+    }
+
+    /// <summary>An element's container and its index or key, each held where the value, or for the container an index held in front of it, would be seen in it.</summary>
+    private (PyExpression Container, PyExpression Index) HeldPlace((IrExpr Part, PyExpression Place) container, (IrExpr Part, PyExpression Place) index, IrExpr value, List<PyStatement> written) {
+      var moved = !this.IsUndisturbed(index.Part, value) && !this.IsUndisturbed(container.Part, index.Part);
+      var held = this.Held(container.Part, container.Place, moved ? index.Part : value, written);
+      return (held, this.Held(index.Part, index.Place, value, written));
     }
 
     /// <summary>A variable or a constant: reading it has no effect and cannot trap.</summary>
@@ -312,11 +337,17 @@ public static partial class PythonEmitter {
       _ => false
     };
 
-    /// <summary>A step as a statement: an assignment of the stepped value to the local or the array element, the only targets of a step.</summary>
+    /// <summary>A step as a statement: an assignment of the stepped value to the local, the global or the array element, the only targets of a step.</summary>
     private void Step(IrStep step, List<PyStatement> written) {
       if (step.Target is IrLocalRef reference) {
         var place = this.Read(reference.Local);
         written.Add(new PyAssign(place, this.Stepped(place, step)));
+        return;
+      }
+
+      if (step.Target is IrGlobalRef { Global: var global }) {
+        var field = this.GlobalPlace(global);
+        written.Add(new PyAssign(field, this.Stepped(field, step)));
         return;
       }
 

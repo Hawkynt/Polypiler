@@ -39,7 +39,7 @@ public static partial class PerlEmitter {
         return $"do {{ my ($_b, $_i) = ({arr}, {idx}); die \"IndexOutOfRange: index $_i\\n\" if $_i < 0 || $_i >= length($$_b); vec($$_b, $_i, 8) }}";
       if (!load.Type.IsStruct && IsPlain(arr) && IsPlain(idx))
         return CheckedElement(arr, idx, "IndexOutOfRange");
-      return $"do {{ my ($_a, $_i) = ({arr}, {idx}); die \"IndexOutOfRange: index $_i\\n\" if $_i < 0 || $_i > $#$_a; {this.CopyIfStruct(load.Type, "$_a->[$_i]")} }}";
+      return $"do {{ my ($_a, $_i) = ({arr}, {idx}); die \"IndexOutOfRange: index $_i\\n\" if $_i < 0 || $_i > $#$_a; {this.CopyInBlock(load.Type, "$_a->[$_i]")} }}";
     }
 
     /// <summary>
@@ -49,7 +49,7 @@ public static partial class PerlEmitter {
     /// </summary>
     private static bool IsPlain(string text) => PlainOperand().IsMatch(text);
 
-    [System.Text.RegularExpressions.GeneratedRegex(@"^(\$\w+(->\{'?\w+'?\})?|\d+)$")]
+    [System.Text.RegularExpressions.GeneratedRegex(@"^(\$\$?\w+(->\{'?\w+'?\})?|\d+)$")]
     private static partial System.Text.RegularExpressions.Regex PlainOperand();
 
     /// <summary>The element of a plain array at a plain index, or the trap of the kind given where the index lies outside it.</summary>

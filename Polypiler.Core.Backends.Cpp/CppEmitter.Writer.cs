@@ -97,6 +97,7 @@ public static partial class CppEmitter {
     public List<Diagnostic> Problems { get; } = [];
 
     public IReadOnlyList<GeneratedFile> EmitModule(IrModule module) {
+      module = CppIdleAssignments.Run(module);
       this._steps = CppTwoSteps.Of(module, module.Types.OfType<IrClassType>().Where(IsUserClass));
       module = CppFieldTables.Run(CppCauses.Drop(module), given => CppTableCopies.Run(CppFrameCopies.Run(given, this._steps)), out this._fieldTables);
       // A string of bytes has no half of a surrogate pair; the answer holds for what the module becomes below.

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Linq;
 using System.Text;
@@ -37,7 +38,10 @@ public static partial class PerlEmitter {
         case IrBlock inner: {
           // An empty block is left out: perl reads a bare '{ }' as an anonymous hash in void context.
           var body = new StringBuilder();
+          var outer = this._enclosed;
+          this._enclosed = this._loops.Count > 0 ? this._loops.Peek() : null;
           this.EmitBlockStatements(inner, body, indent + 1);
+          this._enclosed = outer;
           if (body.Length > 0)
             text.Append(pad).Append("{\n").Append(body).Append(pad).Append("}\n");
           break;
@@ -60,6 +64,11 @@ public static partial class PerlEmitter {
         case IrGlobalAssign globalAssign:
           text.Append(pad).Append('$').Append(this._globalNames[globalAssign.Global]).Append(" = ")
             .Append(this.CopyIfStruct(globalAssign.Global.Type, this.EmitExpr(globalAssign.Value))).Append(";\n");
+          break;
+
+        case IrRefStore refStore:
+          text.Append(pad).Append('$').Append(this.LocalName(refStore.Reference)).Append(" = ")
+            .Append(this.CopyIfStruct(refStore.Reference.Type, this.EmitExpr(refStore.Value))).Append(";\n");
           break;
 
         case IrStore store:
@@ -182,16 +191,23 @@ public static partial class PerlEmitter {
       }
     }
 
+    /// <summary>The loop or switch whose body a bare block of the IR stands in now: perl takes such a block for a loop, which <c>last</c> and <c>next</c> without a label leave.</summary>
+    private LoopFrame? _enclosed;
+
+    /// <summary>Whether <c>last</c> and <c>next</c> without a label reach the innermost loop: no block stands between, neither one of the IR nor the one a loop with a continue has around its body.</summary>
+    private bool IsInnermost([NotNullWhen(true)] out LoopFrame? loop)
+      => this._loops.TryPeek(out loop) && loop is { IsSequence: false, ContinueLabel: null } && !ReferenceEquals(loop, this._enclosed);
+
     private void EmitIf(IrIf @if, StringBuilder text, int indent) {
       var pad = Indent(indent);
       // Statement modifier form (#430): single break/continue/return with no else.
       if (@if.Else is null && this._tryFrames.Count == 0 && @if.Then.Statements.Count == 1) {
         var single = @if.Then.Statements[0];
-        if (single is IrContinue && this._loops.Count > 0 && !this._loops.Peek().IsSequence && this._loops.Peek().ContinueLabel is null) {
+        if (single is IrContinue && this.IsInnermost(out var continued) && !continued.IsSwitch) {
           text.Append(pad).Append("next if ").Append(this.EmitCondition(@if.Condition)).Append(";\n");
           return;
         }
-        if (single is IrBreak && this._loops.Count > 0 && !this._loops.Peek().IsSequence) {
+        if (single is IrBreak && this.IsInnermost(out _)) {
           text.Append(pad).Append("last if ").Append(this.EmitCondition(@if.Condition)).Append(";\n");
           return;
         }
@@ -341,7 +357,8 @@ public static partial class PerlEmitter {
       };
       if (stepDelta is null)
         return false;
-      if (IsLocalModified(@for.Body, iv))
+      // perl reads the bounds of a range once.
+      if (IrTree.Nodes(cmp.Right).OfType<IrLocalRef>().Select(read => read.Local).Append(iv).Any(local => IsLocalModified(@for.Body, local)))
         return false;
 
       var pad = Indent(indent);
@@ -405,6 +422,10 @@ public static partial class PerlEmitter {
       for (var i = 1; i < body.Statements.Count; ++i)
         if (IrTree.Nodes(body.Statements[i]).OfType<IrLocalRef>().Any(r => r.Local == iv))
           return false;
+      // The variable of perl's loop is the element itself: a write of it would be one of the array.
+      if (IsLocalModified(body, first.Local))
+        return false;
+
       elemLocal = first.Local;
       return true;
     }
@@ -444,7 +465,7 @@ public static partial class PerlEmitter {
       var swLabel = hasBreak ? this.NextLabel("SW") : null;
       if (swLabel is not null) {
         text.Append(pad).Append(swLabel).Append(": {\n");
-        this._loops.Push(new(swLabel, null, this._tryFrames.Count));
+        this._loops.Push(new(swLabel, null, this._tryFrames.Count, IsSwitch: true));
         ++indent;
         pad = Indent(indent);
       }
@@ -523,7 +544,8 @@ public static partial class PerlEmitter {
 
     private void EmitContinue(StringBuilder text, int indent) {
       var pad = Indent(indent);
-      var loop = this._loops.Peek();
+      // A switch is a block perl would go on behind; the continue is the one of the loop around it.
+      var loop = this._loops.First(frame => !frame.IsSwitch);
       if (this._tryFrames.Count > loop.TryDepth) {
         var frame = this._tryFrames.Peek();
         text.Append(pad).Append(frame.ContinueFlag).Append(" = 1; return 1;\n");
@@ -656,6 +678,9 @@ public static partial class PerlEmitter {
     }
 
     private static bool IsLocalModified(IrBlock block, IrLocal local) {
+      if (IsPassed(block, local))
+        return true;
+
       foreach (var stmt in AllStatements(block)) {
         if (stmt is IrAssign a && a.Local == local)
           return true;

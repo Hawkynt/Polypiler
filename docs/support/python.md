@@ -412,7 +412,9 @@ the integer operations of the library as its helpers,
 the floating-point functions as their portable implementations.
 Branches,
 `while` and post-test loops,
-counted loops as `for … in range(…)` where the counter cannot wrap past the bound (otherwise a `while`),
+counted loops as `for … in range(…)` where the counter cannot wrap past the bound and nothing reads it behind the loop (otherwise a `while`),
+assignments whose place is evaluated before the value (a part the value may change is held in a variable),
+steps of variables, elements, globals and static fields as values,
 switches as `match` from 3.10 and as an `if`/`elif` chain before;
 arrays as lists,
 module constants and globals;
@@ -420,6 +422,7 @@ strings as `str` of UTF-16 code units;
 classes with inheritance,
 virtual and interface dispatch,
 properties and statics as Python classes,
+a member of an interface with one name in the interface and its classes (a field of that name steps aside as `_name`),
 structs as dataclasses (frozen where nothing writes a field,
 copied where the IR copies),
 records with the IR's equality,

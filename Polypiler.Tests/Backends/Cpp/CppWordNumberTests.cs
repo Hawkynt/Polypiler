@@ -290,9 +290,10 @@ public sealed partial class CppWordNumberTests {
 
   [Test]
   public void WhereAnArrayGoes_KeepsIt() => Assert.Multiple(() => {
-    var lists = L("lists", IrType.List(_array));
+    var lists = L("lists", IrType.List(IrType.Map(IrType.I32, _array, MapOrder.Insertion)));
+    var map = L("map", lists.Type.Element!);
     IrStmt[] Of(params IrStmt[] use) => [new IrDeclare(_a, ArrayOf(Float(R(_n)), F64(7))), .. use, new IrReturn(Word(At(_a, I(0))))];
-    Assert.That(Locals(Of(new IrDeclare(lists, List(IrCollectionOp.ListOf, lists.Type, R(_a))))), Is.EqualTo("a:f64[], lists:list<f64[]>"), "a list");
+    Assert.That(Locals(Of(new IrDeclare(map, List(IrCollectionOp.MapNew, map.Type)), new IrExprStmt(List(IrCollectionOp.MapPut, IrType.Void, R(map), I(0), R(_a))), new IrDeclare(lists, List(IrCollectionOp.ListOf, lists.Type, R(map))))), Does.StartWith("a:f64[], "), "a map in a list");
     var global = new IrGlobal("kept", IrType.F64, F64(0)) { Mutability = IrGlobalMutability.Mutable };
     Assert.That(Locals(Module([new IrDeclare(_v, R(_y)), new IrGlobalAssign(global, R(_v)), new IrReturn(Xor(Word(R(_v)), Word(R(_v))))]) with { Globals = [global] }), Is.EqualTo("v:f64"), "a global");
     Assert.That(Locals(Of(new IrExprStmt(new IrStep(At(_a, I(0)), true, false, false)))), Is.EqualTo("a:f64[]"), "a step of an element");

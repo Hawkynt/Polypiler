@@ -71,7 +71,8 @@ for `Microsoft.NET.Sdk`; `translate` does both, for several files or a folder
 ([docs/cli/translate.md](../cli/translate.md)). `CSharpProject.Read` reads a `.csproj` without MSBuild and
 gives its files and `CSharpImportOptions`; `CSharpImportOptions.Entries` names types and members, and
 `Entries/` blanks out every declaration they do not need before the files are compiled, so that what stays
-keeps its place. An error is at the path, line and column of its own file. The files hold static classes, each in one part or several,
+keeps its place. `CSharpFunctions` lists the members with code and imports any of them alone in the same way,
+for [`polypiler check`](../cli/check.md). An error is at the path, line and column of its own file. The files hold static classes, each in one part or several,
 beside or nested in one another, and supporting types, whose classes may have several parts too, beside or inside them and one another, or types alone. Namespaces and `using` directives are resolved by Roslyn.
 
 The host class is the one the first entry names, else the first static class that is public, with every class around it, or the first
@@ -197,7 +198,10 @@ static int Window(int level) => level switch { 1 => 32, 2 or 3 => 64, >= 4 and <
   one that does something, may trap or may change is evaluated into a variable in front of the statement; where none can stand
   there, as behind `&&`, it is refused, and so is a variable another part changes.
 - `not > c` stays the negation of the comparison, which a NaN tells from `<= c`.
-- Refused by name (`PLY1002`): type, declaration, `var`, property and list patterns inside these forms, positional ones on
+- `x is A or B`, `x is not (A or B)` and `x is A and not B` with the names of classes and interfaces, as in
+  `catch (Exception e) when (e is FormatException or OverflowException)`, are the type tests they are, from left to right
+  (`Patterns/Lowering.TypePatterns.cs`, #4818). The object is evaluated once; `null` is of no class. Only `is` takes them.
+- Refused by name (`PLY1002`): type patterns on scalars, in `switch` and beside patterns of other kinds, declaration, `var`, property and list patterns inside these forms, positional ones on
   anything but a tuple written there, a NaN,
   `null` beside other patterns, patterns on a nullable value, an operand with work of its own that no pattern reads, and an
   argument of `base(…)` or `this(…)` that would need a temporary.

@@ -420,6 +420,9 @@ public static partial class PythonEmitter {
       if (step.Target is IrArrayLoad load)
         return this.ElementStepValue(load, step);
 
+      if (step.Target is IrGlobalRef { Global: var global })
+        return this.GlobalStepValue(global, step);
+
       var local = ((IrLocalRef)step.Target).Local;
       if (this.IsCell(local)) {
         var cell = Name(this.LocalName(local));
@@ -430,6 +433,25 @@ public static partial class PythonEmitter {
       var name = this.LocalName(local);
       var assigned = new PyNamedExpression(name, this.Stepped(Name(name), step));
       return step.Postfix ? new PySubscript(new PyTuple([Name(name), assigned]), Integer(0)) : assigned;
+    }
+
+    /// <summary>
+    /// A step of a global as a value (#2896): that of a variable, where the function declares the global;
+    /// for a static field of a class, which no assignment expression writes, a tuple evaluated left to
+    /// right that names the value, stores the new one with <c>setattr</c> and gives the one asked for.
+    /// </summary>
+    private PyExpression GlobalStepValue(IrGlobal global, IrStep step) {
+      if (this.GlobalPlace(global) is not PyAttribute field) {
+        var name = this._globals[global.Name];
+        var assigned = new PyNamedExpression(name, this.Stepped(Name(name), step));
+        return step.Postfix ? new PySubscript(new PyTuple([Name(name), assigned]), Integer(0)) : assigned;
+      }
+
+      var held = this.Temporary();
+      PyExpression Store(PyExpression value) => new PyCall(Name("setattr"), [field.Target, new PyString(field.Name), value]);
+      return new PySubscript(new PyTuple(step.Postfix
+        ? [new PyNamedExpression(held, field), Store(this.Stepped(Name(held), step))]
+        : [new PyNamedExpression(held, this.Stepped(field, step)), Store(Name(held))]), Integer(0));
     }
 
     /// <summary>

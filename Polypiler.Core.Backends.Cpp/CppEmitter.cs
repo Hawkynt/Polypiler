@@ -114,7 +114,7 @@ public static partial class CppEmitter {
     if (Runs(Words, passes ?? TargetPassOptions.Default) && Runs(OperatorCalls, passes ?? TargetPassOptions.Default))
       module = CppOperatorCalls.RunOfAnySize(module);
     if (Runs(IntegralFloats, passes ?? TargetPassOptions.Default)) {
-      module = CppMaskedNumbers.Run(module);
+      module = CppMaskedNumbers.Run(CppScopedVariables.Split(module));
       // Integers of any size made of integers instead of floats: a count then has the bounds the words need.
       if (module.Functions.Any(function => IrTree.Nodes(function.Body).Any(CppWholeNumbers.IsOfAnySize)))
         module = CppOperatorCalls.WithoutEmptied(module, CppWholeNumbers.Run(module, ranges: new(module)));
@@ -157,6 +157,8 @@ public static partial class CppEmitter {
     // The words behind the trees: what is left of the floats is read as a word or is none. The next O0030 computes with them.
     if (Runs(IntegralFloats, passes ?? TargetPassOptions.Default) && IntegralFloatNarrowing.Run(CppWordNumbers.Run(module), IrType.I64, passes) is var words && !ReferenceEquals(words, module))
       module = decides ? CppOperatorCalls.WithoutEmptied(module, CppDecidedConditions.Decide(words)) : words;
+    if (Runs(IntegralFloats, passes ?? TargetPassOptions.Default))
+      module = CppScopedVariables.Join(module);
     // Again behind O0030: an index and a length that were floats are integers now, which have ranges and names.
     module = CppListStores.Settle(module);
     module = Runs(DecidedSizes, passes ?? TargetPassOptions.Default) ? CppDecidedSizes.Run(module) : module;
