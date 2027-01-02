@@ -143,6 +143,7 @@ public sealed class JavaScriptReplacedArrayGlobalTests {
   [TestCase("javascript", "let N = new Int32Array([1, 2]);", "N = new Int32Array([7]);")]
   [TestCase("python", "_n: list[int] = [1, 2]", "    global _n")]
   [TestCase("perl", "our $_g_n;", "$_g_n = [7];")]
+  [TestCase("go", "= []int32{1, 2}", "n = []int32{7}")]
   [TestCase("rust", "static N: LazyLock<Mutex<Vec<i32>>> = LazyLock::new(|| Mutex::new(vec![1, 2]));", "ply_with(&N, |n| *n = vec![7]);")]
   [TestCase("cpp", "std::vector<std::int32_t> ply_g_n = {1, 2};", "ply_g_n = std::vector<std::int32_t>{7};")]
   public void EachTarget_WritesTheReplacedArrayGlobal(string target, string declared, string replaced) {
@@ -151,9 +152,10 @@ public sealed class JavaScriptReplacedArrayGlobalTests {
     Assert.That(text, Does.Contain(declared).And.Contain(replaced), text);
   }
 
-  /// <summary>Boundary: an array global no statement replaces keeps the fixed form in C#, JavaScript, Rust and C++.</summary>
+  /// <summary>Boundary: an array global no statement replaces keeps the fixed form in C#, JavaScript, Go, Rust and C++.</summary>
   [TestCase("csharp", "private static readonly int[] N")]
   [TestCase("javascript", "const N = new Int32Array([1, 2]);")]
+  [TestCase("go", "= []int32{1, 2}")]
   [TestCase("rust", "static N: Mutex<[i32; 2]>")]
   [TestCase("cpp", "std::vector<std::int32_t> ply_g_n = {1, 2};")]
   public void AnArrayGlobalNothingReplaces_KeepsItsFixedForm(string target, string declared) {
@@ -229,13 +231,12 @@ public sealed class JavaScriptReplacedArrayGlobalTests {
   /// <summary>Exception: a backend without the form refuses the module by name, exit code 3, PLY0174.</summary>
   [Test]
   public void ABackendWithoutTheForm_RefusesByName() {
-    var (exitCode, error, _) = this.Translate(Swap, "go");
+    var (exitCode, error, _) = this.Translate(Swap, "kotlin");
     Assert.That(exitCode, Is.EqualTo(3));
-    Assert.That(error, Does.Contain("error PLY0174: the replaced array global N cannot be written by the go backend yet"));
+    Assert.That(error, Does.Contain("error PLY0174: the replaced array global N cannot be written by the kotlin backend yet"));
   }
 
   /// <summary>Exception: so is a replacement that stands inside an expression.</summary>
-  [TestCase("go")]
   [TestCase("jvm")]
   public void ABackendWithoutTheForm_RefusesAReplacementInsideAnExpression(string target) {
     var (exitCode, error, _) = this.Translate("let N = [1, 2, 3]; export function f() { return N[0] + (N = [5, 6])[1]; }", target);

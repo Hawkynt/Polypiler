@@ -52,6 +52,9 @@ public sealed class GoLookupSteps {
   [Given("^the C# methods that change a list and leave the loop$")]
   public void TheChanges() => this.Take(GoLoopCases.Changes, GoLoopCases.ChangeCalls);
 
+  [Given("^the C# methods that walk a copy and change the list$")]
+  public void TheWalkedCopies() => this.Take(GoLoopCases.Copies, GoLoopCases.CopyCalls);
+
   [Given("^the C# methods that compare tuples with literals$")]
   public void TheLiterals() => this.Take(GoLoopCases.Literals, GoLoopCases.LiteralCalls);
 

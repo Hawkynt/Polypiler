@@ -40,13 +40,32 @@ public static partial class GoEmitter {
     /// <summary>Whether a map is written as the table of the JVM's <c>HashMap</c>, whose order is that of its buckets.</summary>
     private bool IsHashed(IrType map) => map.Order == MapOrder.JavaHash && this._walked.Contains(map);
 
-    private static IrType KeyOf(IrType map) => map.Key ?? map.Element!;
+    /// <summary>The type of the keys of a map, or of the elements of a set; of an optional object, which is <c>nil</c> where it is absent, the object.</summary>
+    private static IrType KeyOf(IrType map) => (map.Key ?? map.Element!) is { IsOptional: true, Underlying: { IsObject: true } held } ? held : map.Key ?? map.Element!;
+
+    /// <summary>The value an optional key of a map holds through a pointer (#4894), which Go's <c>map</c> would compare by identity; <see langword="null"/> for any other key.</summary>
+    private static IrType? HeldKey(IrType map) => KeyOf(map) is { IsOptional: true, Underlying: { } held } && IsHeldByPointer(held) ? held : null;
+
+    /// <summary>The Go type of the keys of a map: a <c>plyOptionalKey[T]</c>, whose absent keys are equal, for one that would be a pointer.</summary>
+    private GoExpr KeyTypeOf(IrType map) => HeldKey(map) is { } held ? new GoInstance(this.Helper(GoHelpers.OptionalKey), [this.TypeOf(held)]) : this.TypeOf(KeyOf(map));
+
+    /// <summary>A key as the map takes it: <c>null</c> as the empty one, a value known to be present with that told, any other optional by what its pointer holds.</summary>
+    private GoExpr KeyOperand(GoExpr written, IrExpr key, IrType map) => HeldKey(map) is null ? written : key switch {
+      IrNone => new GoComposite(this.KeyTypeOf(map), []),
+      IrSome => new GoComposite(this.KeyTypeOf(map), [new GoKeyValue(Name("held"), written), new GoKeyValue(Name("present"), Name("true"))]),
+      _ => Call(this.Helper(GoHelpers.OptionalKeyOf), written)
+    };
+
+    /// <summary>The function that gives the Java hash of a key of a map, 0 for an absent one.</summary>
+    private GoExpr KeyHash(IrType map) => HeldKey(map) is { } held
+      ? Call(this.Helper(GoHelpers.HashOptional), this.Helper(GoHelpers.HashOf(held)))
+      : this.Helper(GoHelpers.HashOf(KeyOf(map)));
 
     /// <summary>Finds the maps the module walks, and those it takes keys from.</summary>
     private void FindMaps(IrModule module) {
       this._valued.AddRange(module.Types.OfType<IrClassType>().Where(type => type.Equality is not null));
       // The equality of the keys tests for the same object first.
-      this._comparesObjects |= this._valued.Count > 0 && IrCollections.ValueKeyed(module).Count > 0;
+      this._comparesObjects |= this._valued.Count > 0 && IrCollections.ValueKeyed(module).Count + IrCollections.OptionalKeyed(module).Count > 0;
       foreach (var function in module.Functions) {
         var bodies = IrTree.Nodes(function.Body).OfType<IrLambda>().Select(lambda => lambda.Body).Prepend(function.Body);
         var loops = bodies.SelectMany(IrTreeStatements).OfType<IrForEachCollection>().Where(loop => IsMap(loop.Collection.Type)).ToList();
@@ -68,7 +87,7 @@ public static partial class GoEmitter {
 
     /// <summary>The Go type of a map or a set: <c>map[K]V</c>, whose values are <c>struct{}</c> for a set, <c>*plyOrderedMap[K, V]</c>, <c>*plySlotMap[K, V]</c>, <c>*plyHashMap[K, V]</c>, or one keyed by value.</summary>
     private GoExpr MapTypeOf(IrType map) {
-      var (key, value) = (this.TypeOf(KeyOf(map)), map.Key is null ? _nothing : this.TypeOf(map.Element!));
+      var (key, value) = (this.KeyTypeOf(map), map.Key is null ? _nothing : this.TypeOf(map.Element!));
       if (!this.IsOrdered(map))
         return new GoMapType(key, value);
 
@@ -86,7 +105,7 @@ public static partial class GoEmitter {
         return this.NewValueMap(operation);
 
       if (IrCollections.Constructs(operation.Op) && this.IsHashed(operation.Type) && this.MapTypeOf(operation.Type) is GoStar { Operand: GoInstance { Arguments: var types } })
-        return Call(new GoInstance(this.Helper(GoHelpers.NewHashMap), types), [.. this.Operands(operation.Arguments), this.Helper(GoHelpers.HashOf(KeyOf(operation.Type)))]);
+        return Call(new GoInstance(this.Helper(GoHelpers.NewHashMap), types), [.. this.Operands(operation.Arguments), this.KeyHash(operation.Type)]);
 
       if (IrCollections.Constructs(operation.Op))
         return this.MapTypeOf(operation.Type) is GoStar { Operand: var ordered } ? new GoUnary("&", new GoComposite(ordered, [])) : new GoComposite(this.MapTypeOf(operation.Type), []);
@@ -114,7 +133,11 @@ public static partial class GoEmitter {
     /// <summary>The operands of an operation, the map first, the empty value behind an element added to a set.</summary>
     private GoExpr[] MapOperands(IrCollection operation) {
       var type = operation.Arguments[0].Type;
-      var operands = this.Operands([operation.Arguments[0], .. operation.Arguments.Skip(1).Select((operand, index) => this.As(operand, index == 0 ? KeyOf(type) : type.Element!))]);
+      var isHeld = HeldKey(type) is not null;
+      var operands = this.Operands([operation.Arguments[0], .. operation.Arguments.Skip(1).Select((operand, index) => index > 0 ? this.As(operand, type.Element!) : isHeld && operand is IrSome { Value: var some } ? some : this.As(operand, KeyOf(type)))]);
+      if (isHeld && operands.Length > 1)
+        operands[1] = this.KeyOperand(operands[1], operation.Arguments[1], type);
+
       return operation.Op == IrCollectionOp.SetAdd ? [.. operands, new GoComposite(_nothing, [])] : operands;
     }
 
@@ -184,8 +207,9 @@ public static partial class GoEmitter {
       this._scopes.RemoveAt(this._scopes.Count - 1);
       var read = variables.Where(this._read.Contains).ToList();
       if (read.Count > 0)
-        body.Insert(0, new GoAssign([.. read.Select(variable => Name(this.LocalName(variable)))], ":=", [.. read.Select(variable => new GoSelector(entry, ReferenceEquals(variable, loop.Element) ? "key" : "value"))]));
+        body.Insert(0, new GoAssign([.. read.Select(variable => Name(this.LocalName(variable)))], ":=", [.. read.Select(variable => ReferenceEquals(variable, loop.Element) ? KeyOfEntry() : new GoSelector(entry, "value"))]));
 
+      GoExpr KeyOfEntry() => HeldKey(type) is null ? new GoSelector(entry, "key") : Call(new GoSelector(new GoSelector(entry, "key"), "pointer"));
       if (isSlotted) {
         body.Insert(0, new GoIf(null, new GoSelector(entry, "freed"), new GoBlock([new GoBranch("continue")]), null));
         var slots = new GoSelector(map, "slots");

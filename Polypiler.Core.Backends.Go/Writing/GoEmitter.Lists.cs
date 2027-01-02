@@ -357,8 +357,11 @@ public static partial class GoEmitter {
     /// <summary>Whether the body of a loop may change the collection it goes over.</summary>
     private bool MayChange(IrForEachCollection loop, bool elements) => this.Beside(loop, () => this.MayChange(loop.Body, loop.Collection.Type, elements, true));
 
-    /// <summary>Asks whether a loop is in the way of a change, those of collections it does not go over left out (#4465): of its own body, and only then of what this calls (#4482).</summary>
+    /// <summary>Asks whether a loop is in the way of a change, those of collections it does not go over left out (#4465): of its own body, and only then of what this calls (#4482); none is in the way of one over a collection made for it (#4899).</summary>
     private bool Beside(IrForEachCollection loop, Func<bool> asks) {
+      if (this._apart.GoesOverItsOwn(loop))
+        return false;
+
       var others = this._apart.Beside(loop);
       return this.Without(others, [], asks) && !(this._apart.Called(loop, this.Reached) is { Count: > 0 } called && !this.Without(others, called, asks));
     }
