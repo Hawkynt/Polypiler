@@ -143,6 +143,19 @@ a real with an integer of more than four bytes is `EXT`, `/` types as `SINGLE` o
 gives such an array no type and is refused, and so is the bracketed `[ ... ]` that pb36 removed. Under
 pb35 the literal is a syntax error that names pb36.
 
+A pb36 `TYPE` may declare `SUB` and `FUNCTION` members among its fields (#4177, docs/PB36-LANGUAGE.md
+"TYPE methods"). The parser lifts each to a procedure `Type.Member` of its own, after the `TYPE`, whose
+first parameter `THIS` is the record, always by reference; the body names its result by the member's own
+name. `o.M a`, `o.M(a)` and `o.M` call a member as a statement, the parentheses being the argument list;
+`o.F(a)` and `o.F` call a `FUNCTION` member in an expression where the `TYPE` has no field `F`. A call is
+resolved from the record's static type, read from the declarations without evaluating what names the
+record, so `a(F()).M` calls `F` once; a member call on a value that is no record, or of a member the
+`TYPE` lacks, is refused. A procedure that calls a member on a parameter, or gives a member one, takes that
+parameter by reference, as the member may write it. pbc refuses a member call on an array element, which
+this frontend makes as on any other record, and its x64 target does not hand a `REDIM` in a member back to
+the caller's array, which this frontend does as for any `SUB`. `PROPERTY` members, constructors and `USING`
+are not read yet.
+
 pb36 also computes integer `+`, `-`, `*` and negation exactly (#4166, `ExactIntegerArithmetic`): over
 operands of at most four bytes the result is the narrowest of `INTEGER`, `LONG` and `QUAD` that holds
 every value the operands allow, a literal counting as its value and a nested exact operation as the range
@@ -168,7 +181,8 @@ pb36's operators (#4233, docs/PB36-LANGUAGE.md "Compound assignment", "Shift and
 compound forms `+=` to `<>>=` and the removed `<<<`, `<<<=`, `|` and `|=` as one symbol each, none of
 them pb35. `target OP= value` becomes `target = target OP value` with the target read on both sides, so a
 subscript with an effect has it twice, as in pbc; `FUNCTION OP= value` reads the result of the function it stands in. The
-lowering refuses a bare `FUNCTION`, in parentheses or not, after `+=` and `-=` as pbc does. The shifts bind looser than `+` and
+lowering refuses the bare name of a procedure, in parentheses or not, after `+=` and `-=` as pbc does, unless it
+names a variable there or the result of the `FUNCTION`, or `FUNCTION` member, it stands in. The shifts bind looser than `+` and
 `-` and tighter than the comparisons and work in the type pbc's binder gives the left operand: a
 `DWORD` for `h??? XOR i%`, that of its operand for `ABS`, a `LONG` for a real. A rotate turns by the count modulo the width, `<<` and `>>>` by a count at or past it give 0, `>>`
 gives 0 or -1 by the sign and is logical for `BYTE`, `WORD` and `DWORD`, and a negative count reads as a
@@ -200,9 +214,12 @@ runs after what stands before it in the statement and not at all in an arm that 
 a copy of a whole `TYPE` raises it too, where pbc's x64 target reads the empty one. `LEN` and `SIZEOF` take the
 record, `x.Value` and `x.HasValue` written out are plain fields. `x ?? d` is `IF(x.HasValue, x.Value, d)` at the
 loosest precedence, `x?.m` is `IF(x.HasValue, x.Value.m, d)` with the default of a `??` after it, else 0 or
-`""`; a subscript of `x` is evaluated once. `NOTHING` is reserved and stands nowhere else. As in pbc's lexer a
-`??` with a blank before it coalesces and one glued to a name is the `WORD` suffix, refused where a digit, a
-string or a `$` follows it (`a??15`) or a bracket or a string precedes it (`f(x)??5`).
+`""`; a subscript of `x` is evaluated once. Where the `TYPE` has no field `m`, `x?.m` calls its
+`FUNCTION` member `m` (#4177) on the value `x` holds, which the member may change, and not at all when `x` is
+empty; as in pbc it takes no arguments there, and `x.m` of the nullable itself is refused.
+`NOTHING` is reserved and stands nowhere else. As in pbc's lexer a `??` with a blank before it coalesces
+and one glued to a name is the `WORD` suffix, refused where a digit, a string
+or a `$` follows it (`a??15`) or a bracket or a string precedes it (`f(x)??5`).
 
 ## Output
 
@@ -214,6 +231,12 @@ exponent form below 1E-7 and from 1E7 (`SINGLE`) or 1E15 (`DOUBLE`) on. The help
 `LEFT$`, `MID$`, `INSTR`, `VAL`, the number layout, the zones - are written in PowerBASIC in
 `Lowering/PbHelpers.cs`, after PB-Compiler's portable runtime (LGPL-3.0), and lowered with the program
 where it calls them.
+
+The module's standard streams are a byte per character (`IrModule.StandardStreams` is `Latin1`, the
+amendment of [ADR 0010](../adr/0010-ir-host-layer.md) for #3977): `PRINT CHR$(201)` writes the byte
+`C9`, as the DOS program does, and `LINE INPUT` of the bytes `C9 CD` reads `CHR$(201) + CHR$(205)`.
+C#, JavaScript, Python, Perl, C++, Go, Rust, the JVM and Visual Basic .NET write them so; a backend
+that writes no standard stream refuses a program that prints or reads the keyboard with `PLY0104`.
 
 ## Files
 

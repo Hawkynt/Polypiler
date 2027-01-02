@@ -94,6 +94,9 @@ internal sealed record PbAssign(PbExpr Target, PbExpr Value, PbAt At) : PbStatem
 /// <summary>A call of a <c>SUB</c>: <c>CALL name(args)</c>, <c>name args</c> or <c>name</c>.</summary>
 internal sealed record PbCallStatement(string Name, string Suffix, IReadOnlyList<PbExpr> Arguments, PbAt At) : PbStatement(At);
 
+/// <summary>pb36's call of a <c>TYPE</c> member as a statement, <c>o.M a</c> or <c>o.M(a)</c>: its parentheses are the argument list.</summary>
+internal sealed record PbMemberCall(PbExpr Receiver, string Name, string Suffix, IReadOnlyList<PbExpr> Arguments, PbAt At) : PbStatement(At);
+
 internal sealed record PbIfBranch(PbExpr Condition, IReadOnlyList<PbStatement> Body);
 
 internal sealed record PbIf(IReadOnlyList<PbIfBranch> Branches, IReadOnlyList<PbStatement>? Else, PbAt At) : PbStatement(At);
@@ -305,10 +308,22 @@ internal sealed record PbMeta(string Name, string Rest, PbAt At) : PbStatement(A
 internal sealed record PbUnsupported(string Construct, PbAt At) : PbStatement(At);
 
 /// <summary><c>SUB</c>, <c>FUNCTION</c> or <c>DEF FN</c>; it stands where it is written among the statements of the main program.</summary>
-internal sealed record PbProcedure(bool IsFunction, bool IsDefFn, string Name, string Suffix, IReadOnlyList<PbParameter> Parameters, PbTypeRef? Returns, bool IsStatic, IReadOnlyList<PbStatement> Body, PbAt At) : PbStatement(At);
+internal sealed record PbProcedure(bool IsFunction, bool IsDefFn, string Name, string Suffix, IReadOnlyList<PbParameter> Parameters, PbTypeRef? Returns, bool IsStatic, IReadOnlyList<PbStatement> Body, PbAt At) : PbStatement(At) {
+
+  /// <summary>
+  /// The name a pb36 <c>TYPE</c> member has inside its <c>TYPE</c>, which its body names its result by; the procedure
+  /// itself is <c>Type.Member</c>, with the record as its first parameter <c>THIS</c>. <see langword="null"/> for
+  /// a procedure of its own.
+  /// </summary>
+  public string? Member { get; init; }
+
+}
 
 /// <summary><c>TYPE name … END TYPE</c>.</summary>
 internal sealed record PbTypeDeclaration(string Name, IReadOnlyList<PbVariable> Fields, PbAt At) : PbStatement(At) {
+
+  /// <summary>pb36's <c>SUB</c> and <c>FUNCTION</c> members, lifted to procedures <c>Type.Member</c> that take the record as <c>THIS</c>.</summary>
+  public IReadOnlyList<PbProcedure> Methods { get; init; } = [];
 
   /// <summary>Whether it is a <c>UNION</c>, whose fields all start at its first byte.</summary>
   public bool IsUnion { get; init; }

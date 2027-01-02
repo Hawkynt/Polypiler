@@ -107,7 +107,7 @@ public sealed class KotlinGenericClassesTests {
   [TestCase(Box + "fun f(a: Int): Int = Box(a, a).get()", "takes these 2 arguments")]
   [TestCase("class G<T>(val make: () -> T)\nfun f(a: Int): Int = G({ a }).make()", "the type argument 'T' of the constructor call of 'G' is not inferred")]
   [TestCase(Box + "fun f(a: Int): Int = Box(nowhere).get()", "the type argument 'T' of the constructor call of 'Box' is not inferred")]
-  [TestCase(Box + "fun f(a: Int): Char = Box('c').get()", "the type argument Char or UShort of the generic class 'Box'")]
+  [TestCase(Box + "fun f(a: Int): Char = Box('c').get()", "the type argument Char of the generic class 'Box'")]
   [TestCase(Box + "fun f(a: Int): Int = Box(intArrayOf(a)).get()[0]", "of the generic class 'Box' is outside the imported subset")]
   [TestCase(Box + "fun f(a: Int): Int = Box(Pair(a, \"x\")).get().first", "of the generic class 'Box' is outside the imported subset")]
   [TestCase(Box + "fun f(a: Int): Int {\n  val b: Box<Pair<Int, String>> = Box(Pair(a, \"x\"))\n  return b.get().first\n}", "of the generic class 'Box' is outside the imported subset")]

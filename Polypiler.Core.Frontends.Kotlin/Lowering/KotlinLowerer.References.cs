@@ -44,6 +44,9 @@ internal sealed partial class KotlinLowerer {
   /// overloaded target is chosen by the function type expected.
   /// </summary>
   private (KLambda Lambda, IrFunctionType Type) ReferenceLambda(KReference reference, IrFunctionType? expected) {
+    if (this.CharPredicateReference(reference) is { } predicate)
+      return predicate;
+
     if (this.JavaFileReference(reference) is { } file)
       return file;
 

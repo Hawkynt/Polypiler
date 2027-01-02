@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 using NUnit.Framework;
 using Polypiler.Core.Backends.Cpp;
@@ -193,6 +194,67 @@ public sealed class CppWordCounterTests {
       Assert.That(Most(i => Bin(IrBinaryOp.And, R(i), I(0)), 0, 7), Is.EqualTo(0));
       Assert.That(Most(i => Bin(IrBinaryOp.And, R(i), I(-1)), 0, 7), Is.Null, "a mask with a sign");
       Assert.That(Most(i => Bin(IrBinaryOp.And, R(i), n), 0, 7), Is.Null, "a mask nobody knows");
+    });
+  }
+
+  /// <summary>A dividend that is not below zero is enough for a remainder, however large it can be (#4815).</summary>
+  [Test]
+  public void ARemainderOfWhatIsNotBelowZero_HasARange() {
+    static long? Of(Func<IrLocal, IrExpr> dividend, IrType? type = null, bool isEntered = true) {
+      var i = L("i", type ?? IrType.I32);
+      var counters = new CppWordCounters(call => call.Function == "same");
+      if (isEntered)
+        counters.Enter(i);
+      var (left, one) = (dividend(i), new IrBigConst(1));
+      var shift = new IrBinary(IrBinaryOp.ShiftLeft, one, new IrBinary(IrBinaryOp.Remainder, left, N(left.Type, 8)));
+      counters.Note(shift);
+      if (isEntered)
+        counters.Leave(i);
+      var after = new IrBinary(IrBinaryOp.ShiftLeft, one, new IrBinary(IrBinaryOp.Remainder, R(i), N(i.Type, 8)));
+      counters.Note(after);
+      Assert.That(counters.MostOf(after.Right), Is.EqualTo(i.Type is { IsInteger: true, IsSigned: false } ? 7 : (long?)null), "behind the loop");
+      return counters.MostOf(shift.Right);
+    }
+
+    Assert.Multiple(() => {
+      Assert.That(Of(i => R(i)), Is.EqualTo(7));
+      Assert.That(Of(i => R(i), isEntered: false), Is.Null);
+      Assert.That(Of(i => R(i), IrType.U32, false), Is.EqualTo(7), "a type without a sign");
+      Assert.That(Of(i => new IrConvert(IrType.F64, R(i), IrConversion.Wrap)), Is.EqualTo(7), "as a double");
+      Assert.That(Of(i => new IrConvert(IrType.I64, R(i), IrConversion.Wrap)), Is.EqualTo(7), "wider");
+      Assert.That(Of(i => new IrConvert(IrType.I32, R(i), IrConversion.Wrap), IrType.I64), Is.Null, "narrower");
+      Assert.That(Of(i => new IrConvert(IrType.I32, R(i), IrConversion.Wrap), IrType.F64), Is.Null, "of a double");
+      Assert.That(Of(i => new IrConvert(IrType.I32, R(i), IrConversion.Wrap), IrType.U32), Is.Null, "a sign for the highest bit");
+      Assert.That(Of(i => new IrCall("same", IrType.I32, [R(i)])), Is.EqualTo(7));
+      Assert.That(Of(i => new IrCall("other", IrType.I32, [R(i)])), Is.Null);
+      Assert.That(Of(_ => new IrArrayLength(R(L("a", IrType.Array(IrType.I32))))), Is.EqualTo(7), "a length");
+      Assert.That(Of(_ => new IrCollection(IrCollectionOp.ListCount, IrType.I32, [R(L("a", IrType.List(IrType.I32)))])), Is.EqualTo(7), "a count");
+      Assert.That(Of(i => Bin(IrBinaryOp.Add, R(i), I(1))), Is.Null, "a sum may wrap around");
+    });
+  }
+
+  /// <summary>A counter that only goes up does not fall below its start, unless it wraps around or something else writes it.</summary>
+  [Test]
+  public void ACounterThatRises_StaysAboveItsStart() {
+    static bool Rises(IrType type, IrExpr? end = null, long step = 1, bool up = true, IrBinaryOp op = IrBinaryOp.Less, bool isWritten = false, bool isStepped = true) {
+      var i = L("i", type);
+      var by = isStepped ? Bin(up ? IrBinaryOp.Add : IrBinaryOp.Subtract, R(i), N(type, step)) : N(type, step);
+      return CppWordCounters.Rises(new IrFor(Bin(op, R(i), end ?? R(L("n", type))), new IrBlock(isWritten ? [new IrAssign(i, N(type, -5))] : []), new IrBlock([new IrAssign(i, by)])), i);
+    }
+
+    Assert.Multiple(() => {
+      Assert.That(_types.Where(type => Rises(type)), Is.EqualTo(new[] { IrType.I32, IrType.U32, IrType.I64, IrType.F64 }));
+      Assert.That(Rises(IrType.I32, step: 2), Is.False, "a step that may jump over the end");
+      Assert.That(Rises(IrType.I32, I(100), 2), Is.True);
+      Assert.That(Rises(IrType.F64, step: 2), Is.True);
+      Assert.That(Rises(IrType.I32, op: IrBinaryOp.LessOrEqual), Is.False, "an end that may be the last int");
+      Assert.That(Rises(IrType.I32, op: IrBinaryOp.NotEqual), Is.False);
+      Assert.That(Rises(IrType.F64, op: IrBinaryOp.NotEqual), Is.True);
+      Assert.That(Rises(IrType.I32, up: false, op: IrBinaryOp.Greater), Is.False);
+      Assert.That(Rises(IrType.F64, step: 0), Is.False);
+      Assert.That(Rises(IrType.I32, isWritten: true), Is.False);
+      Assert.That(Rises(IrType.F64, isWritten: true), Is.False);
+      Assert.That(Rises(IrType.I32, isStepped: false), Is.False);
     });
   }
 

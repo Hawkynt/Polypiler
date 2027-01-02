@@ -126,7 +126,14 @@ the keyboard read from standard input (#2353):
 one line for all its variables as in PowerBASIC 3.50 (#4107),
 `LINE INPUT`,
 `INPUT$`,
-`INKEY$` and `INSTAT`;
+`INKEY$` and `INSTAT`,
+standard output and input a byte per character as on DOS (#3977) - `PRINT CHR$(201)` writes the byte `C9` - in every target that writes the standard streams,
+and refused with `PLY0104` by the others (PowerBASIC,
+Kotlin,
+VBScript,
+Batch,
+MSIL,
+ELF);
 the run-time library (#2357):
 `RND` as PowerBASIC's own generator,
 `RANDOMIZE`,
@@ -223,8 +230,8 @@ typing an array without suffix or type from its widest element (#4127),
 the ternary `IF(c, a, b)` and `ANDALSO`/`ORELSE`, which evaluate only what they need (#4198),
 nullables `AS T?` with `NOTHING`, `??` and `?.`, error 5 for an empty one read as a value (#4208),
 compound assignment `n% += 1`,
-the shift and rotate operators `<<` `>>` `>>>` `<<>` `<>>` and `x IN {a,
-lo TO hi}` (#4233).
+the shift and rotate operators `<<` `>>` `>>>` `<<>` `<>>` and `x IN {a, lo TO hi}` (#4233),
+and `TYPE` members `SUB` and `FUNCTION` called as `o.M` with the record as `THIS` (#4177).
 Not yet:
 devices,
 `ON KEY`,

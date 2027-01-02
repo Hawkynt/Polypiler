@@ -178,6 +178,9 @@ internal sealed partial class PbLowerer {
       case PbCallStatement call:
         this.CallStatement(call, into);
         break;
+      case PbMemberCall call:
+        this.CallStatement(this.MemberStatement(call), into);
+        break;
       case PbIf conditional:
         into.AddRange(this.If(conditional.Branches, 0, conditional.Else));
         break;
@@ -305,12 +308,16 @@ internal sealed partial class PbLowerer {
     into.Add(place.Store(converted));
   }
 
+  /// <summary>Whether a name is the result of the function it stands in, a <c>FUNCTION</c> member's by the member's own name.</summary>
+  private bool IsOwnResult(PbName name) => this._scope.Signature is { IsFunction: true } function && ResultName(function).Equals(name.Name, StringComparison.OrdinalIgnoreCase);
+
   private void Assign(PbAssign assign, List<IrStmt> into) {
-    // pb36 reads a bare FUNCTION after += and -= only on an EVENT, as arithmetic on a silent call is no
-    // more than a slip (#4233, docs/PB36-LANGUAGE.md "Compound assignment").
-    if (assign is { Compound: "+=" or "-=", Value: PbBinary { Right: var addend } } && Bare(addend) is PbName { Name: var called } && this.ProcedureOf(called) is { IsFunction: true } && this._scope.Signature?.Name.Equals(called, StringComparison.OrdinalIgnoreCase) != true) {
+    // pb36 reads a bare procedure name after += and -= only on an EVENT, as arithmetic on a silent call is no
+    // more than a slip (#4233, docs/PB36-LANGUAGE.md "Compound assignment"); a variable of the name is read.
+    if (assign is { Compound: "+=" or "-=", Value: PbBinary { Right: var addend } } && Bare(addend) is PbName read && !this.IsVariable(read) && !this.IsOwnResult(read) && this.ProcedureOf(read.Name) is { } procedure) {
       var target = assign.Target is PbName name ? name.Name + name.Suffix : "the target";
-      throw this.Unresolved(assign.At, $"'{assign.Compound}' takes a bare procedure name only on an EVENT, and '{target}' is not one: write {called}() to use its result, or CODEPTR32({called}) for its address");
+      var instead = procedure.IsFunction ? $"{read.Name}() to use its result, or CODEPTR32({read.Name}) for its address" : $"CODEPTR32({read.Name}) for its address";
+      throw this.Unresolved(assign.At, $"'{assign.Compound}' takes a bare procedure name only on an EVENT, and '{target}' is not one: write {instead}");
     }
 
     var place = this.Target(assign.Target);

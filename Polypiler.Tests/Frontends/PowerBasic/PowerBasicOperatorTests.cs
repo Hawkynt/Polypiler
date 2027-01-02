@@ -112,6 +112,51 @@ public sealed class PowerBasicOperatorTests {
   public void ATernary_IsShiftedAndShifts(string program, string expected)
     => Assert.That(Run(program), Is.EqualTo(expected));
 
+  /// <summary>A <c>TYPE</c> with members (#4177) that shift and compound its fields and their results, and variables of it.</summary>
+  private const string _members = "TYPE C\n N AS INTEGER\n W AS WORD\n L AS LONG\n D AS DWORD\n B AS BYTE\n SUB Bump(BYVAL k AS INTEGER)\n  THIS.N += k\n END SUB\n SUB Sh\n  THIS.N <<= 2\n  THIS.L -= 5\n  THIS.W <<>= 3\n END SUB\n FUNCTION F AS INTEGER\n  PRINT \"F\"; THIS.N\n  INCR THIS.N\n  FUNCTION = THIS.N\n END FUNCTION\n FUNCTION G(BYVAL k AS INTEGER) AS LONG\n  PRINT \"G\"; k\n  FUNCTION = k * 2\n  FUNCTION += 1\n  FUNCTION <<= 2\n END FUNCTION\n FUNCTION H(BYVAL k AS INTEGER) AS WORD\n  H = k\n  H += 3\n  H <<= 1\n END FUNCTION\n FUNCTION R(k AS INTEGER) AS INTEGER\n  k += 1\n  FUNCTION = k\n END FUNCTION\n FUNCTION O1 AS INTEGER = THIS.N << 2\n FUNCTION O2(BYVAL k AS INTEGER) AS INTEGER = IF(k IN {1, 3 TO 5}, 8, 9)\n FUNCTION DW AS DWORD = THIS.D\n FUNCTION BB AS BYTE = THIS.B\n FUNCTION IQ AS INTEGER = THIS.N IN 1 TO 5\nEND TYPE\nDIM c AS C, q AS C?, z AS C?, a(3) AS C, i AS INTEGER, k AS LONG\nc.N = 3\nc.W = 50000\nc.L = 70000\nc.D = 4000000000\nc.B = 200\na(1) = c\nq = c\ni = 2\n";
+
+  /// <summary>The operators on fields and member calls (#4177), and within the members.</summary>
+  [TestCase(_members + "c.Bump 4\nPRINT c.N\nc.Sh\nPRINT c.N; c.L; c.W\n", " 7\n 28  69995  6790")]
+  [TestCase(_members + "c.N += 2\nc.N <<= 1\nc.W <<>= 4\nc.D >>= 3\nc.B <<= 1\nPRINT c.N; c.W; c.D; c.B\n", " 10  13580  500000000  144")]
+  [TestCase(_members + "PRINT c.F << 2\nPRINT c.N\nPRINT 1 << c.F\nPRINT c.N\n", "F 3\n 16\n 4\nF 4\n 32\n 5")]
+  [TestCase(_members + "PRINT c.G(3)\nPRINT c.G(1) >>> 1; c.H(5); c.H(32767) << 1; c.H(32767) <<> 3\n", "G 3\n 28\nG 1\n 6  16  8  32")]
+  [TestCase(_members + "PRINT c.DW << 1; c.DW <<> 5; c.BB <<> 5; c.BB << 1; c.BB <>> 3; c.DW >> 4\n", " 3705032704  3445948445  25  144  25  250000000")]
+  [TestCase(_members + "PRINT (c.DW XOR 5) <<> 7; (c.BB OR 1) <<> 7; (c.H(5) XOR c.N) <<> 9\nPRINT (NOT c.BB) >>> 2; ABS(c.F) << 1; (c.DW AND 255) >>> 1; (c.H(5) \\ c.N) << 14\n", " 898892535  25728  9728\n 13 F 3\n 8  0  65536")]
+  [TestCase(_members + "PRINT c.O1; c.O2(1); c.O2(2); c.O2(4); c.IQ\n", " 12  8  9  8 -1")]
+  [TestCase(_members + "i *= c.F\nPRINT i\ni <<= c.F\nPRINT i\n", "F 3\n 8\nF 4\n 256")]
+  [TestCase(_members + "i += c.G(2)\nPRINT i\nk -= c.G(2)\nPRINT k\nk += c.N\nPRINT k\n", "G 2\n 22\nG 2\n-20\n-17")]
+  [TestCase(_members + "IF c.F IN 4 TO 5 THEN PRINT \"y\" ELSE PRINT \"n\"\nPRINT c.N\n", "F 3\nF 4\ny\n 5")]
+  [TestCase(_members + "IF c.F IN {1, 2, 9} THEN PRINT \"y\" ELSE PRINT \"n\"\nPRINT c.N\n", "F 3\nF 4\nF 5\nn\n 6")]
+  [TestCase(_members + "IF i IN {c.F, c.G(1)} THEN PRINT \"y\" ELSE PRINT \"n\"\nIF i IN c.O1 TO 99 THEN PRINT \"y\" ELSE PRINT \"n\"\nIF i IN 1 TO c.O1 THEN PRINT \"y\" ELSE PRINT \"n\"\n", "F 3\nG 1\nn\nn\ny")]
+  [TestCase(_members + "PRINT q?.F << 2; (q?.N ?? 1) << 1; (q?.F ?? 1) << 1; (z?.F ?? 7) << 1\nPRINT q?.N\n", "F 3\n 16  8 F 4\n 10  14\n 5")]
+  [TestCase(_members + "PRINT c.R(i) << 1; i\nPRINT c.R(i + 1) << c.R(i); i\nPRINT (c.R(i + 1) XOR (q?.N ?? 3)) << 2; i\n", " 6  3\n 80  4\n 20  4")]
+  [TestCase(_members + "DIM x = c.F << 2\nPRINT x\nDIM y = c.DW <<> 2\nPRINT y\nDIM w = ABS(c.H(2))\nw = 2.6\nPRINT w\nDIM v = c.BB XOR 3\nv = 255\nPRINT v\n", "F 3\n 16\n 3115098115\n 3\n 255")]
+  [TestCase(_members + "DO WHILE c.F << 1 < 20\n i += 1\n IF i = 4 THEN ITERATE DO\nLOOP\nPRINT i; c.N\nDO\n i += 1\nLOOP UNTIL c.F IN 12 TO 20\nPRINT i; c.N\n", "F 3\nF 4\nF 5\nF 6\nF 7\nF 8\nF 9\n 8  10\nF 10\nF 11\nF 12\nF 13\n 10  14")]
+  [TestCase(_members + "IF i = 2 ANDALSO c.F << 1 = 8 THEN PRINT \"y\"\nIF i = 3 ANDALSO c.F << 1 = 8 THEN PRINT \"z\"\nPRINT c.N; IF(c.F IN 1 TO 9, c.F << 1, c.G(1))\n", "F 3\ny\n 4 F 4\nF 5\nF 6\n 14")]
+  [TestCase(_members + "c.L += c.G(2) << 3\nPRINT c.L\nc.N += c.F\nPRINT c.N\n", "G 2\n 70160\nF 3\n 7")]
+  [TestCase(_members + "c.Bump i << 1\nPRINT c.N\nc.Bump i IN 1 TO 3\nPRINT c.N\nc.Bump(c.F << 1)\nPRINT c.N\n", " 7\n 6\nF 6\n 21")]
+  [TestCase(_members + "PRINT (z?.DW ?? 1) <<> 3; (q?.DW ?? 1) <<> 3; (q?.BB ?? 1) <<> 3\nFUNCTION I1%(BYVAL x%)\n PRINT \"i\"; x%\n I1% = x%\nEND FUNCTION\n", " 8  1935228935  1600")]
+  [TestCase("FUNCTION F AS INTEGER\n F = 40\nEND FUNCTION\nTYPE C\n N AS INTEGER\n FUNCTION F AS INTEGER\n  F = 3\n  F += 4\n  THIS.N += F()\n END FUNCTION\nEND TYPE\nDIM c AS C\nPRINT c.F; c.N\n", " 7  40")]
+  [TestCase("TYPE C\n S AS STRING * 6\n FUNCTION F(BYVAL t AS STRING) AS STRING\n  FUNCTION = \"<\"\n  FUNCTION += t\n  FUNCTION &= \">\"\n END FUNCTION\nEND TYPE\nDIM c AS C\nt$ = \"a\"\nt$ &= c.F(\"x\")\nt$ += c.F(\"y\") & \"z\"\nPRINT t$\nIF c.F(\"x\") IN {\"<x>\", \"q\"} THEN PRINT \"y\"\nPRINT c.F(\"x\") IN \"<a\" TO \"<z\"\n", "a<x><y>z\ny\n-1")]
+  [TestCase("TYPE C\n L(3) AS INTEGER\n FUNCTION S AS INTEGER\n  DIM i AS INTEGER\n  FOR i = 0 TO 3\n   THIS.L(i) += i\n   THIS.L(i) <<= 1\n   FUNCTION += THIS.L(i)\n  NEXT\n END FUNCTION\nEND TYPE\nDIM c AS C\nPRINT c.S; c.S\nc.L(2) += 5\nc.L(2) <<>= 15\nPRINT c.L(2)\n", " 12  36\n-32760")]
+  [TestCase("TYPE C\n X AS DOUBLE\n FUNCTION F AS DOUBLE = THIS.X / 2\n FUNCTION G AS SINGLE = THIS.X * 2\nEND TYPE\nDIM c AS C\nc.X = 9.4\nPRINT c.F << 1; c.G >> 1; c.F IN 4 TO 5\nc.X += 1\nc.X /= 2\nc.X ^= 2\nc.X \\= 3\nPRINT c.X\n", " 10  9 -1\n 9")]
+  [TestCase("TYPE C\n N AS INTEGER\n FUNCTION M(x AS C) AS INTEGER\n  x.N += THIS.N\n  THIS.N <<= 1\n  FUNCTION = x.N\n END FUNCTION\nEND TYPE\nDIM c AS C, d AS C\nc.N = 1\nd.N = 10\nPRINT c.M(d) + c.M(d) << 1; c.N; d.N\nPRINT c.M(c) << 1; c.N\n", " 48  4  13\n 32  16")]
+  public void AMember_IsShiftedCompoundedAndTested(string program, string expected)
+    => Assert.That(Run(program), Is.EqualTo(expected));
+
+  /// <summary>After <c>+=</c> and <c>-=</c> a variable, a parameter and the result of the function or member itself are no bare procedure name.</summary>
+  [TestCase("FUNCTION F AS INTEGER\n F = 40\nEND FUNCTION\nTYPE C\n N AS INTEGER\n FUNCTION F AS INTEGER\n  DIM x AS INTEGER\n  F = 3\n  x = 1\n  x += F\n  F = x\n END FUNCTION\nEND TYPE\nDIM c AS C\nPRINT c.F; F\n", " 4  40")]
+  [TestCase("TYPE C\n N AS INTEGER\n FUNCTION F AS INTEGER\n  DIM x AS INTEGER\n  F = 3\n  x += F\n  F = x + 1\n END FUNCTION\nEND TYPE\nDIM c AS C\nPRINT c.F\n", " 4")]
+  [TestCase("FUNCTION F AS INTEGER\n F = 40\nEND FUNCTION\nTYPE C\n N AS INTEGER\n FUNCTION F AS INTEGER\n  DIM x AS INTEGER\n  F = 3\n  x -= F\n  x -= (F)\n  F <<= 1\n  F += x\n END FUNCTION\nEND TYPE\nDIM c AS C\nPRINT c.F; F\n", " 0  40")]
+  [TestCase("FUNCTION F AS INTEGER\n F = 40\nEND FUNCTION\nTYPE C\n N AS INTEGER\n FUNCTION G AS INTEGER\n  DIM F AS INTEGER\n  F = 5\n  THIS.N += F\n  G = THIS.N\n END FUNCTION\nEND TYPE\nDIM c AS C\nPRINT c.G\n", " 5")]
+  [TestCase("FUNCTION F AS INTEGER\n F = 40\nEND FUNCTION\nSUB P\n DIM F AS INTEGER, x AS INTEGER\n F = 5\n x += F\n x -= F + 1\n PRINT x\nEND SUB\nP\n", "-1")]
+  [TestCase("FUNCTION F AS INTEGER\n F = 40\nEND FUNCTION\nSUB P(BYVAL F AS INTEGER)\n DIM x AS INTEGER\n x += F\n PRINT x\nEND SUB\nP 6\n", " 6")]
+  [TestCase("DIM F AS INTEGER, x AS INTEGER\nF = 5\nx += F\nPRINT x\nFUNCTION F AS INTEGER\n F = 40\nEND FUNCTION\n", " 5")]
+  [TestCase("FUNCTION F AS INTEGER\n F = 40\nEND FUNCTION\nTYPE C\n N AS INTEGER\n FUNCTION G(BYVAL F AS INTEGER) AS INTEGER\n  THIS.N += F\n  FUNCTION = THIS.N\n END FUNCTION\nEND TYPE\nDIM c AS C\nPRINT c.G(4)\n", " 4")]
+  [TestCase("SUB S\nEND SUB\nSUB P\n DIM S AS INTEGER, x AS INTEGER\n S = 4\n x += S\n PRINT x\nEND SUB\nP\n", " 4")]
+  public void ANameThatIsNoProcedureThere_IsAdded(string program, string expected)
+    => Assert.That(Run(program), Is.EqualTo(expected));
+
   /// <summary>The type of a <c>??</c> is asked for while the operands before it wait for their temporaries, which stay.</summary>
   [TestCase("DIM m AS INTEGER?, e AS INTEGER?, i AS INTEGER, k AS LONG\nm = 5\ni = 3\nk = 70000\nPRINT (F%(i) XOR (m ?? 3)) << 2; i\nFUNCTION F%(x AS INTEGER)\n PRINT \"f\"; x\n x = x + 1\n F% = x\nEND FUNCTION\nFUNCTION G%(BYVAL x AS INTEGER)\n PRINT \"g\"; x\n G% = x\nEND FUNCTION\n", "f 3\n 4  4")]
   [TestCase("DIM m AS INTEGER?, e AS INTEGER?, i AS INTEGER, k AS LONG\nm = 5\ni = 3\nk = 70000\nPRINT (F%(i + 1) XOR (m ?? 3)) << 2; i\nFUNCTION F%(x AS INTEGER)\n PRINT \"f\"; x\n x = x + 1\n F% = x\nEND FUNCTION\nFUNCTION G%(BYVAL x AS INTEGER)\n PRINT \"g\"; x\n G% = x\nEND FUNCTION\n", "f 4\n 0  3")]
@@ -159,6 +204,11 @@ public sealed class PowerBasicOperatorTests {
   [TestCase("FUNCTION F%\n  F% = 2\nEND FUNCTION\nn% = 1\nn% += F%\nPRINT n%\n", "'+=' takes a bare procedure name only on an EVENT, and 'n%' is not one: write F() to use its result, or CODEPTR32(F) for its address")]
   [TestCase("FUNCTION F%\n  F% = 2\nEND FUNCTION\nDIM a%(2)\na%(1) -= F%\n", "'-=' takes a bare procedure name only on an EVENT, and 'the target' is not one: write F() to use its result, or CODEPTR32(F) for its address")]
   [TestCase("FUNCTION F%\n  F% = 2\nEND FUNCTION\nn% = 1\nn% += (F%)\n", "'+=' takes a bare procedure name only on an EVENT, and 'n%' is not one: write F() to use its result, or CODEPTR32(F) for its address")]
+  [TestCase("FUNCTION F AS INTEGER\n F = 40\nEND FUNCTION\nTYPE C\n N AS INTEGER\n SUB F\n  THIS.N += F\n END SUB\nEND TYPE\nDIM c AS C\nc.F\nPRINT c.N\n", "'+=' takes a bare procedure name only on an EVENT, and 'the target' is not one: write F() to use its result, or CODEPTR32(F) for its address")]
+  [TestCase("FUNCTION F AS INTEGER\n F = 40\nEND FUNCTION\nTYPE C\n N AS INTEGER\n FUNCTION G AS INTEGER\n  DIM x AS INTEGER\n  x += F\n  G = x\n END FUNCTION\nEND TYPE\nDIM c AS C\nPRINT c.G\n", "'+=' takes a bare procedure name only on an EVENT, and 'x' is not one: write F() to use its result, or CODEPTR32(F) for its address")]
+  [TestCase("SUB S\n DIM x AS INTEGER\n x += S\n PRINT x\nEND SUB\nS\n", "'+=' takes a bare procedure name only on an EVENT, and 'x' is not one: write CODEPTR32(S) for its address")]
+  [TestCase("SUB S\nEND SUB\nDIM a%(2)\na%(1) -= (S)\n", "'-=' takes a bare procedure name only on an EVENT, and 'the target' is not one: write CODEPTR32(S) for its address")]
+  [TestCase("SUB S\nEND SUB\nx% += S\n", "'+=' takes a bare procedure name only on an EVENT, and 'x%' is not one: write CODEPTR32(S) for its address")]
   [TestCase("PRINT \"a\" << 1\n", "type mismatch")]
   [TestCase("n% = 1\nn% -= NOTHING\n", "NOTHING is only valid assigned to a nullable")]
   [TestCase("n% = 1\nIF n% IN {} THEN PRINT 1\n", "syntax error")]

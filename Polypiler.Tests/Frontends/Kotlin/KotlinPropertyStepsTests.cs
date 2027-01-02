@@ -29,10 +29,10 @@ public sealed class KotlinPropertyStepsTests {
     Assert.That(PrototypeFixture.InterpretedOutcome(module, new PrototypeCall("f", [a])), Is.EqualTo(expected));
   }
 
-  /// <summary>A step of a <c>Char</c> of the file is still refused.</summary>
+  /// <summary>A step of a <c>Char</c> of the file beside a <c>UShort</c> is still refused.</summary>
   [Test]
-  public void AStepOfACharOfTheFile_IsRefused() {
-    var result = KotlinFrontend.Import("Snippet.kt", "var ch = 'a'\nfun f(a: Int): Int = (++ch).code + a");
+  public void AStepOfACharOfTheFileBesideAUShort_IsRefused() {
+    var result = KotlinFrontend.Import("Snippet.kt", "typealias W = UShort\nvar ch = 'a'\nfun f(a: Int): Int = (++ch).code + a");
     Assert.Multiple(() => {
       Assert.That(result.Module, Is.Null);
       Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("of a Char or UShort property of the file"), string.Join(Environment.NewLine, result.Diagnostics));

@@ -352,7 +352,9 @@ internal sealed partial class PbParser {
     return new(path, named, number, length, At(keyword));
   }
 
-  private static PbProgram Program(List<List<PbStatement>> lines) => new(Flatten(lines));
+  /// <summary>The program: its statements in order, the members of each <c>TYPE</c> after it as procedures of their own.</summary>
+  private static PbProgram Program(List<List<PbStatement>> lines)
+    => new([.. Flatten(lines).SelectMany(statement => statement is PbTypeDeclaration declaration ? [declaration, .. declaration.Methods] : new[] { statement })]);
 
   private static PbDim Dim(PbToken keyword, PbDeclareKind kind, bool shared, bool preserve, List<PbVariable> variables, bool @virtual = false, bool common = false) => new(kind, shared, preserve, variables, At(keyword)) { Virtual = @virtual, Common = common };
 
@@ -439,8 +441,34 @@ internal sealed partial class PbParser {
     return new(true, true, name.Text, name.Suffix, parameters ?? [], null, false, statements, At(keyword));
   }
 
-  private PbTypeDeclaration TypeDeclaration(PbToken start, PbToken name, List<PbVariable> fields, PbToken end)
-    => end.Kind == PbTokenKind.Eof ? throw new PbSyntaxException(start.File, start.Line, "TYPE has no END TYPE") : new(name.Text, fields, At(start));
+  /// <summary>
+  /// <c>TYPE name … END TYPE</c>. Under pb36 a <c>SUB</c> or <c>FUNCTION</c> member (#4177) is lifted to the
+  /// procedure <c>name.member</c> whose first parameter <c>THIS</c> is the record, passed by reference, as
+  /// PB-Compiler lowers it (docs/PB36-LANGUAGE.md, "TYPE methods").
+  /// </summary>
+  private PbTypeDeclaration TypeDeclaration(PbToken start, PbToken name, List<PbNode> members, PbToken end) {
+    if (end.Kind == PbTokenKind.Eof)
+      throw new PbSyntaxException(start.File, start.Line, "TYPE has no END TYPE");
+    var methods = new List<PbProcedure>();
+    foreach (var member in members.OfType<PbProcedure>()) {
+      if (!this._pb36)
+        throw new PbSyntaxException(member.At.File, member.At.Line, "TYPE methods (SUB and FUNCTION members) need the pb36 dialect");
+      var receiver = new PbParameter(Receiver, "", false, false, new PbTypeRef(name.Text.ToUpperInvariant(), null, member.At), member.At);
+      methods.Add(member with { Name = name.Text + "." + member.Name, Parameters = [receiver, .. member.Parameters], Member = member.Name });
+    }
+
+    return new(name.Text, [.. members.OfType<PbVariable>()], At(start)) { Methods = methods };
+  }
+
+  /// <summary>The parameter of a <c>TYPE</c> member that names the record it is called on.</summary>
+  internal const string Receiver = "THIS";
+
+  /// <summary>pb36's call of a <c>TYPE</c> member as a statement: <c>o.M a</c>, <c>o.M(a)</c> or <c>o.M</c>.</summary>
+  private static PbMemberCall? MemberCall(PbExpr subject, IReadOnlyList<PbExpr> tail, PbAt at) => subject switch {
+    PbMember member => new(member.Target, member.Name, member.Suffix, tail, at),
+    PbCall { Target: PbMember member } call => new(member.Target, member.Name, member.Suffix, [.. call.Arguments, .. tail], at),
+    _ => null
+  };
 
   private PbTypeDeclaration UnionDeclaration(PbToken start, PbToken name, List<PbVariable> fields, PbToken end)
     => end.Kind == PbTokenKind.Eof ? throw new PbSyntaxException(start.File, start.Line, "UNION has no END UNION") : new(name.Text, fields, At(start)) { IsUnion = true };
@@ -604,6 +632,9 @@ internal sealed partial class PbParser {
         return new PbAscAssign(target, position, tail.Values[0], at);
       return new PbAssign(subject, tail.Values[0], at);
     }
+
+    if (this._pb36 && MemberCall(subject, tail.Values, at) is { } member)
+      return member;
 
     return subject switch {
       PbName name => new PbCallStatement(name.Name, name.Suffix, tail.Values, at),
