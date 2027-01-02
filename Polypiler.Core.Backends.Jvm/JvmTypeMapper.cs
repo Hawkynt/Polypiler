@@ -18,19 +18,11 @@ internal static class JvmTypeMapper {
   /// <summary>The class of the arbitrary-precision integer.</summary>
   public const string BigIntegerClass = "java/math/BigInteger";
 
+  /// <summary>The class every other derives from: that of a value of the dynamic type and of a reference to an object of any class (#4881).</summary>
+  public const string ObjectClass = "java/lang/Object";
+
   /// <summary>The class of the exceptions a method need not declare.</summary>
   public const string RuntimeExceptionClass = "java/lang/RuntimeException";
-
-  /// <summary>Whether an <see cref="IrType"/> is supported by the JVM backend: every type but the dynamic one.</summary>
-  public static bool IsSupportedType(IrType type) => type.Kind switch {
-    IrTypeKind.Variant => false,
-    IrTypeKind.Optional => IsSupportedType(type.Underlying!),
-    IrTypeKind.Array or IrTypeKind.List or IrTypeKind.Set or IrTypeKind.Sequence or IrTypeKind.Async => IsSupportedType(type.Element!),
-    IrTypeKind.Map => IsSupportedType(type.Key!) && IsSupportedType(type.Element!),
-    IrTypeKind.Function => IsSupportedType(type.Signature!.Result) && type.Signature.Parameters.All(IsSupportedType),
-    IrTypeKind.Union => type.UnionType!.Members.All(IsSupportedType),
-    _ => true
-  };
 
   /// <summary>Whether an IR type is represented as a JVM primitive (non-reference) value.</summary>
   public static bool IsJvmPrimitive(IrType type) {
@@ -258,6 +250,12 @@ internal sealed class JvmModuleNames {
   /// <summary>The internal name of the class of the lists that count their changes, once a type has named it (#3077).</summary>
   public string? CountedList { get; private set; }
 
+  /// <summary>The internal name of the class of the dynamic type, once a type has named it (#4881).</summary>
+  public string? Variant { get; private set; }
+
+  /// <summary>Names the class of the dynamic type: the module's class, <c>$Variant</c>.</summary>
+  public string VariantClass() => this.Variant ??= this.Unused("Variant");
+
   /// <summary>
   /// The internal name of the class of a list of references: <c>$CountedList</c> behind the module's where a checked loop may
   /// change one of the type, else <c>ArrayList</c>, which the former extends.
@@ -348,6 +346,8 @@ internal sealed class JvmModuleNames {
 
   /// <summary>Returns the internal JVM name for a declared struct, class, interface, or library exception class.</summary>
   public string DeclarationInternalName(IrTypeDeclaration decl) {
+    if (ReferenceEquals(decl, IrVariants.RootObject))
+      return JvmTypeMapper.ObjectClass;
     if (decl is not IrClassType cls || !IrExceptionClass.IsLibrary(cls))
       return this._declNames[decl];
     if (!this.HasOwn(cls))
@@ -402,6 +402,8 @@ internal sealed class JvmModuleNames {
 
   /// <summary>Returns the internal JVM class/array name representing a non-primitive IR type.</summary>
   public string ReferenceInternalName(IrType type) {
+    if (type.IsVariant)
+      return JvmTypeMapper.ObjectClass;
     if (type.IsString)
       return "java/lang/String";
     if (type.IsBigInt)

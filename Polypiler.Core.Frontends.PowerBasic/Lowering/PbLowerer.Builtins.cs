@@ -160,8 +160,7 @@ internal sealed partial class PbLowerer {
         }
 
         var wide = IsNarrow(value.Type) ? PbType.Long : PbType.Quad;
-        var widened = Widen(value, wide.Ir);
-        return new(new IrConditional(new IrBinary(IrBinaryOp.Less, widened, new IrConst(wide.Ir, 0)), new IrUnary(IrUnaryOp.Negate, widened), widened), wide);
+        return new(this.ReadOnce(Widen(value, wide.Ir), widened => new IrConditional(new IrBinary(IrBinaryOp.Less, widened, new IrConst(wide.Ir, 0)), new IrUnary(IrUnaryOp.Negate, widened), widened)), wide);
       }
 
       case "MAX" or "MIN" or "MAX$" or "MIN$": {
@@ -202,9 +201,8 @@ internal sealed partial class PbLowerer {
         if (value.Type.IsFloat)
           return new(new IrConvert(IrType.I16, Intrinsic(IrIntrinsicOp.Sign, IrType.I32, AsFloat(value).Expr)), PbType.Integer);
         var wide = IsNarrow(value.Type) ? PbType.Long : PbType.Quad;
-        var widened = Widen(value, wide.Ir);
-        return new(new IrConditional(new IrBinary(IrBinaryOp.Greater, widened, new IrConst(wide.Ir, 0)), new IrConst(IrType.I16, 1),
-          new IrConditional(new IrBinary(IrBinaryOp.Less, widened, new IrConst(wide.Ir, 0)), new IrConst(IrType.I16, -1), new IrConst(IrType.I16, 0))), PbType.Integer);
+        return new(this.ReadOnce(Widen(value, wide.Ir), widened => new IrConditional(new IrBinary(IrBinaryOp.Greater, widened, new IrConst(wide.Ir, 0)), new IrConst(IrType.I16, 1),
+          new IrConditional(new IrBinary(IrBinaryOp.Less, widened, new IrConst(wide.Ir, 0)), new IrConst(IrType.I16, -1), new IrConst(IrType.I16, 0)))), PbType.Integer);
       }
 
       case "INT" or "FIX" or "CEIL": {
