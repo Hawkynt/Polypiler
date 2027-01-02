@@ -277,6 +277,10 @@ since an importer may store any number;
 a handed-out value no member holds,
 or a copy of a variable the module changes later,
 is the warning PLY1108 (#3783);
+a module of values alone,
+tables and constants with no function,
+is a module of them,
+and a file that hands out nothing is refused rather than written empty (#4140);
 typed arrays,
 array literals,
 `new Array(n)`;
@@ -311,13 +315,18 @@ and a `DataView` takes a view with its offset and length;
 and a view stored into a field of a class is a `Memory` (not a typed array over `buffer`,
 which reads in the host's byte order);
 a view goes where JSDoc states a typed array (#2839),
+as a copy of its elements where the function only reads them,
+unless the call may write the viewed array,
+where the function takes the view itself and a member of a class is refused,
+or the function keeps the parameter past the call,
+which is refused (#2675),
 and one that may be null is an optional memory,
 which the Rust backend refuses (#2848);
 a view a variable holds that a field keeps is that memory where the view is made,
 also through the constructor of a class the module exports (#2851);
 views in an array literal passed where JSDoc states an array of typed arrays the function only reads,
 in place or by handing the rows on,
-are copies,
+are copies under the same rule,
 and so is a typed array among rows that are lists,
 the list of its elements (#3131);
 a `const` table of rows that mix strings with other values,
@@ -772,6 +781,7 @@ a list or a typed array the copy `[...a]` makes (#2343),
 which of a typed array that may be `null` is a copy of what it holds and traps where it holds none (#3842),
 as do its `slice`,
 `subarray` and `fill`,
+its `set` and a `set` from it (#4792),
 and `Array.from({ length: n }, (_, i) => …)` the array of what the callback returns at every index (#2392);
 an Array and a typed array of one element type share a place (#2344),
 and `slice` of it is such a place too;
@@ -789,7 +799,10 @@ stepped by `++`,
 `--` or by `+=` and `-=` of a positive integer literal (#3196),
 and so is one stepped by one up to the length of an array wherever the array lives,
 an array variable of the module as much as a constant table,
-whatever the body does to the array (#3844);
+whatever the body does to the array (#3844),
+or up to a parameter its calls type (#3248);
+the arithmetic of whole doubles reads such a counter as the range of the values it takes,
+so a table JSDoc states of integers holds `2 * x` of it (#3356);
 test vectors written as object literals of different keys are objects of the classes made for their own keys (#2406);
 an array that grows after it passed through a setter,
 a field,

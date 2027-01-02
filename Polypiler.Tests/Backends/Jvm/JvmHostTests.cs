@@ -70,6 +70,21 @@ public sealed class JvmHostTests {
     Assert.That((status, output, error), Is.EqualTo((0, "out+", "err")));
   }
 
+  /// <summary>
+  /// Standard streams of a byte per character (#3977): the characters C3 and 89 are the two bytes the harness reads as one
+  /// character of UTF-8, null writes nothing, and a character above 255 ends the program before it is written.
+  /// </summary>
+  [TestCaseSource(nameof(Profiles))]
+  public void Writes_OfByteStreams_AreAByteForACharacter(JvmProfile profile) {
+    var module = new IrModule("Program", [Function("main", IrType.Void, [],
+      Do(IrHostOp.WriteOutput, new IrStrConst("\u00C3\u0089")), Do(IrHostOp.WriteOutput, new IrNull(IrType.String)),
+      Do(IrHostOp.WriteError, new IrStrConst("\u00C3\u0089\n")), Do(IrHostOp.WriteOutput, new IrStrConst("A\u0100")))]) { StandardStreams = IrTextEncoding.Latin1 };
+    Assert.That(JvmEmitter.Check(module, profile), Is.Empty);
+    var (status, output, error) = RunJar(JvmEmitter.Emit(module, profile)[0]);
+    Assert.That((status, output), Is.EqualTo((1, "\u00C9")));
+    Assert.That(error, Does.StartWith("\u00C9").And.Contain("IllegalArgumentException: codec can't encode a character above 255"));
+  }
+
   /// <summary>Test design 1 and 2: a computed text; null writes nothing. Standard error is redirected to see it.</summary>
   [TestCaseSource(nameof(Profiles))]
   public void Writes_OfAComputedText_WriteNothingForNull(JvmProfile profile) => Assert.That(Run(profile, """

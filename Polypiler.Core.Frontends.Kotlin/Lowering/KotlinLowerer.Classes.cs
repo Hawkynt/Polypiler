@@ -1690,14 +1690,23 @@ internal sealed partial class KotlinLowerer {
     => this.Scope.FindFunction(name) is not null || this.Containers.Any(container => this.MethodsOf(container, name) is not null || container.Functions.ContainsKey(name));
 
   private IrExpr? ContainerCall(string name, KCall call) {
-    foreach (var container in this.Containers) {
-      if (this.MethodsOf(container, name) is { } methods && this.ThisOf(container) is { } self)
-        return this.UserCall(name, methods, call, self);
+    // The functions nearest to the call that do not take its arguments: what is refused where no container further out takes them either.
+    Func<IrExpr>? unfit = null;
+    var containers = this.Containers.ToList();
+    for (var index = 0; index < containers.Count; ++index) {
+      var container = containers[index];
+      var levels = this.FunctionsOf(container, name).ToList();
+      for (var level = 0; level < levels.Count; ++level) {
+        var (overloads, self) = levels[level];
+        // Kotlin looks further out for a function of the name that takes the arguments (#4806); nothing is probed where there is none.
+        if (unfit is null && level == levels.Count - 1 && !containers.Skip(index + 1).Any(outer => this.FunctionsOf(outer, name).Any()) || this.Takes(overloads, call, self))
+          return this.UserCall(name, overloads, call, self);
 
-      this.DeclareEarly(container, name);
+        unfit ??= () => this.UserCall(name, overloads, call, self);
+      }
 
-      if (container.Functions.TryGetValue(name, out var functions))
-        return this.UserCall(name, functions, call, null);
+      if (levels.Count > 0)
+        continue;
 
       if (container.Generics.TryGetValue(name, out var generic) && (!generic.Instance || this.ThisOf(container) is not null))
         return this.GenericCall(generic.Function, call, container, generic.Instance ? this.ThisOf(container) : null);
@@ -1709,7 +1718,17 @@ internal sealed partial class KotlinLowerer {
         return this.Construct(nested, call);
     }
 
-    return null;
+    return unfit?.Invoke();
+  }
+
+  /// <summary>The functions of a name a container gives a call in the body being lowered, nearest first: the methods of the instance it reaches, with that instance, and the container's own, a companion's among them.</summary>
+  private IEnumerable<(List<Signature> Overloads, IrExpr? Self)> FunctionsOf(Container container, string name) {
+    if (this.MethodsOf(container, name) is { } methods && this.ThisOf(container) is { } self)
+      yield return (methods, self);
+
+    this.DeclareEarly(container, name);
+    if (container.Functions.TryGetValue(name, out var functions))
+      yield return (functions, null);
   }
 
   /// <summary>The functions of objects declared before their turn, by <see cref="DeclareEarly"/>.</summary>
