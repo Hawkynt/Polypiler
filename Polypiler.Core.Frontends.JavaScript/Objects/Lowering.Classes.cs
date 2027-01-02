@@ -222,7 +222,7 @@ internal sealed partial class Lowering {
     if (callee is null ? arguments.Count > 0 : Extra(arguments, parameters.Count))
       throw this.Unsupported(call, $"a call with {arguments.Count} arguments for {parameters.Count} parameters");
 
-    return [.. arguments.Take(parameters.Count).Select((argument, index) => this.Argument(argument, parameters[index])),
+    return [.. arguments.Take(parameters.Count).Select((argument, index) => this.Argument(call, argument, parameters[index])),
       .. callee is null ? [] : this.Missing(call, types.ModelOf(callee), System.Math.Min(arguments.Count, parameters.Count))];
   }
 
@@ -257,6 +257,10 @@ internal sealed partial class Lowering {
       return this.Site(new IrMethodCall(read.Ir!.Type, virtualGetter, (held ?? this.Expression(member.Object)), []) { Kind = IrMethodCallKind.Virtual }, member);
 
     if (owner.Field(key) is { } field) {
+      // A field an int32 copy reads bounded is the integer of [0, 2^15 - 1] its guard tested (#3405).
+      if (held is null && TypeInference.IsBounded(this._model, member))
+        return new IrConvert(IrType.U16, new IrFieldLoad(this.Expression(member.Object), field.Ir!), IrConversion.Wrap);
+
       var load = Read(new IrFieldLoad((held ?? this.Expression(member.Object)), field.Ir!));
       // A field of this a test proved present is that value behind the test (#2995).
       return held is null && member.Object is ThisExpression && load.Type.IsOptional && types.IsPresentRead(member) ? new IrUnwrap(load) { IsTested = true } : load;

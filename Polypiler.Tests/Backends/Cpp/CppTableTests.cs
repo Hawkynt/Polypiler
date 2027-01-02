@@ -168,7 +168,7 @@ public sealed class CppTableTests {
       Assert.That(source, Does.Match(@"\nconstexpr std::array<std::array<std::array<std::uint8_t, 2>, 2>, 3> ply_\w_deep = \{\{\{\{\{1u?, 2u?\}, \{3u?, 4u?\}\}\}, "));
       Assert.That(source, Does.Contain("constexpr std::array<std::array<Kind, 2>, 1> "));
       Assert.That(source, Does.Contain("constexpr std::array<std::array<std::int64_t, 0>, 2> "));
-      Assert.That(source, Does.Contain("  static constexpr std::array<std::array<std::int32_t, 2>, 3> t = {{{1, 2}, {3, 4}, {5, 6}}};\n"));
+      Assert.That(source, Does.Contain("  static constexpr std::array<std::array<std::uint8_t, 2>, 3> t = {{{1u, 2u}, {3u, 4u}, {5u, 6u}}};\n"));
       Assert.That(source, Does.Contain("const auto& row = ").And.Contain("const auto& plane = "));
       Assert.That(source, Does.Match(@"ply_\w_words\[k\]\[j\]"), "indices the loops show to be inside have no test");
       Assert.That(source, Does.Not.Contain("std::vector<std::vector<"));
@@ -192,7 +192,7 @@ public sealed class CppTableTests {
       }
       """), CppProfile.Cpp20);
     Assert.Multiple(() => {
-      Assert.That(source, Does.Contain("constexpr std::array<std::array<std::int32_t, 3>, 2> t = ").And.Contain("constexpr std::array<std::array<std::int32_t, 2>, 3> t = "));
+      Assert.That(source, Does.Contain("constexpr std::array<std::array<std::uint8_t, 3>, 2> t = ").And.Contain("constexpr std::array<std::array<std::uint8_t, 2>, 3> t = "));
       Assert.That(source, Does.Contain("ply_at(t[1], 2)").And.Contain("t[1][1]"));
     });
   }
@@ -206,7 +206,7 @@ public sealed class CppTableTests {
         public static int Write(int i) { int[] t = { 1, 2, 3 }; t[0] = i; return t[i]; }
       }
       """), CppProfile.Cpp20);
-    Assert.That(Regex.Count(source, "constexpr std::array<std::int32_t, 3> t = "), Is.EqualTo(1));
+    Assert.That(Regex.Count(source, "constexpr std::array<std::uint8_t, 3> t = "), Is.EqualTo(1));
     Assert.That(Regex.Count(source, "^  std::array<std::int32_t, 3> t = ", RegexOptions.Multiline), Is.EqualTo(1));
   }
 
@@ -222,8 +222,8 @@ public sealed class CppTableTests {
       }
       """), CppProfile.Cpp20);
     Assert.Multiple(() => {
-      Assert.That(Regex.Count(Of("5"), "constexpr std::array<std::int32_t, 3> t"), Is.EqualTo(2));
-      Assert.That(Regex.Count(Of("i"), "constexpr std::array<std::int32_t, 3> t"), Is.Zero);
+      Assert.That(Regex.Count(Of("5"), "constexpr std::array<std::uint8_t, 3> t"), Is.EqualTo(2));
+      Assert.That(Regex.Count(Of("i"), "constexpr std::array<std::uint8_t, 3> t"), Is.Zero);
     });
   }
 

@@ -67,7 +67,8 @@ public sealed class PythonUnusedDeclarations : ITargetPass<PyModule, PythonProfi
 /// only on the lowest <c>d</c> bits of the operands. Below such a mask the pass leaves out what does not
 /// change them: the conversion to a signed width of at least <c>d</c> bits, <c>((x &amp; M) ^ S) - S</c>
 /// (two's complement modulo 2^w), and a mask whose lowest <c>d</c> bits are all set; two constant masks
-/// become one. <c>(s32(a) * s32(b)) &amp; 0xFFFFFFFF</c> is <c>(a * b) &amp; 0xFFFFFFFF</c>.
+/// become one. <c>(s32(a) * s32(b)) &amp; 0xFFFFFFFF</c> is <c>(a * b) &amp; 0xFFFFFFFF</c>. The signed reading of a
+/// value a mask keeps below its sign bit is the value: <c>s32(x &amp; 1)</c> is <c>x &amp; 1</c>.
 /// </summary>
 public sealed class PythonMaskSimplification : ITargetPass<PyModule, PythonProfile> {
 
@@ -83,6 +84,11 @@ public sealed class PythonMaskSimplification : ITargetPass<PyModule, PythonProfi
     ArgumentNullException.ThrowIfNull(applied);
     var changes = 0;
     var rewritten = PythonSyntaxRewriter.Rewrite(tree, node => {
+      if (InRange(node) is { } value) {
+        ++changes;
+        return value;
+      }
+
       if (node is not PyBinary { Operator: "&", Right: PyInt { Value.Sign: >= 0 } mask } masked)
         return node;
 
@@ -135,6 +141,21 @@ public sealed class PythonMaskSimplification : ITargetPass<PyModule, PythonProfi
         return expression;
     }
   }
+
+  /// <summary>
+  /// The value of <c>(v ^ S) - S</c>, the signed reading of a width, where a mask keeps <c>v</c> below <c>S</c>:
+  /// such a value has no sign bit, so the reading leaves it as it is (#3648) - <c>((d &gt;&gt; s) &amp; 1)</c> as lzma's decoder
+  /// takes a bit. <see langword="null"/> for anything else.
+  /// </summary>
+  private static PyExpression? InRange(PyNode node)
+    => node is PyBinary { Operator: "-", Left: PyBinary { Operator: "^", Left: var value, Right: PyInt flip }, Right: PyInt sign }
+      && flip.Value == sign.Value && sign.Value.Sign > 0 && sign.Value.IsPowerOfTwo && Bound(value) < sign.Value ? value : null;
+
+  /// <summary>The largest value a chain of constant masks lets through; <see langword="null"/> where the expression is no mask.</summary>
+  private static BigInteger? Bound(PyExpression expression)
+    => expression is PyBinary { Operator: "&", Right: PyInt { Value.Sign: >= 0 } mask } masked
+      ? BigInteger.Min(mask.Value, Bound(masked.Left) ?? mask.Value)
+      : null;
 
   /// <summary>The value and the width of <c>((x &amp; (2^w - 1)) ^ 2^(w-1)) - 2^(w-1)</c>; <see langword="null"/> for anything else.</summary>
   private static (PyExpression Value, int Width)? Signed(PyExpression expression) {

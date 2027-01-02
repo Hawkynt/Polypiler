@@ -267,4 +267,19 @@ public sealed class IrGenericsTests {
     Assert.That(IrInterpreter.Call(renamed, "F", []), Is.EqualTo(8));
   }
 
+  /// <summary>A redirected function calls the other function and keeps its own name, and a node it names in two places stays one node (#3410).</summary>
+  [TestCase("f", "fGuarded")]
+  [TestCase("g", "g")]
+  public void Redirect_NamesTheOther_AndKeepsSharedNodes(string called, string expected) {
+    var value = new IrLocal("value", IrType.I32);
+    var shared = new IrCall(called, IrType.I32, [new IrLocalRef(value)]);
+    var function = new IrFunction("f", true, IrType.I32, [value], [], new([new IrIf(new IrBinary(IrBinaryOp.Equal, shared, new IrLocalRef(value)), new([new IrReturn(shared)]), null), new IrReturn(new IrLocalRef(value))]));
+    var redirected = IrGenerics.Redirect(function, new Dictionary<string, string> { ["f"] = "fGuarded" });
+    var calls = IrTree.Nodes(redirected.Body).OfType<IrCall>().ToList();
+    Assert.That(redirected.Name, Is.EqualTo("f"));
+    Assert.That(calls.Select(call => call.Function), Is.EqualTo(new[] { expected, expected }));
+    Assert.That(calls[0], Is.SameAs(calls[1]));
+    Assert.That(((IrLocalRef)calls[0].Arguments[0]).Local, Is.SameAs(redirected.Parameters[0]));
+  }
+
 }

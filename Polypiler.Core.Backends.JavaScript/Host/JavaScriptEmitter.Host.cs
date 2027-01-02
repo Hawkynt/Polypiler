@@ -11,6 +11,9 @@ public static partial class JavaScriptEmitter {
 
   private sealed partial class Writer {
 
+    /// <summary>Whether the standard streams of the module are a byte per character (#3977).</summary>
+    private bool WritesBytes => this._module?.StandardStreams == IrTextEncoding.Latin1;
+
     /// <summary>
     /// A host operation (ADR 0010) on node: <c>process.argv</c> after the script, a write to
     /// <c>process.stdout</c> or <c>process.stderr</c>, <c>process.exit</c>, <c>process.env</c> and
@@ -64,8 +67,8 @@ public static partial class JavaScriptEmitter {
 
       return operation.Op switch {
         IrHostOp.Arguments => this.Helper("$hostArgs", (IrExpr[])[]),
-        IrHostOp.WriteOutput => this.Helper("$hostWrite", [Dotted("process.stdout"), this.Text(operation.Arguments[0])]),
-        IrHostOp.WriteError => this.Helper("$hostWrite", [Dotted("process.stderr"), this.Text(operation.Arguments[0])]),
+        IrHostOp.WriteOutput => this.Helper(this.WritesBytes ? "$hostWriteBytes" : "$hostWrite", [Dotted("process.stdout"), this.Text(operation.Arguments[0])]),
+        IrHostOp.WriteError => this.Helper(this.WritesBytes ? "$hostWriteBytes" : "$hostWrite", [Dotted("process.stderr"), this.Text(operation.Arguments[0])]),
         IrHostOp.Exit => Invoke("process.exit", this.Text(operation.Arguments[0])),
         IrHostOp.Environment => this.Helper("$hostEnv", [this.Text(operation.Arguments[0])]),
         IrHostOp.Platform => this.Helper("$hostPlatform", (IrExpr[])[]),
@@ -82,7 +85,7 @@ public static partial class JavaScriptEmitter {
         IrHostOp.WriteFile => this.Helper("$fileWrite", operation.Arguments[0], operation.Arguments[1]),
         IrHostOp.Close => this.Helper("$fileClose", operation.Arguments[0]),
         IrHostOp.Exists => this.Helper("$fileExists", operation.Arguments[0]),
-        IrHostOp.Input => this.Helper("$fileInput", (IrExpr[])[]),
+        IrHostOp.Input => this.Helper(this.WritesBytes ? "$fileInputBytes" : "$fileInput", (IrExpr[])[]),
         IrHostOp.MakeDirectory => this.Helper("$dirMake", operation.Arguments[0]),
         IrHostOp.RemoveDirectory => this.Helper("$dirRemove", operation.Arguments[0]),
         IrHostOp.List => this.Helper("$dirList", operation.Arguments[0]),

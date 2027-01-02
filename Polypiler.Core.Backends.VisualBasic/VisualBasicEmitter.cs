@@ -328,7 +328,9 @@ public static partial class VisualBasicEmitter {
     // Selection runs first (ADR 0400): until #2195 the chosen part of every alternative.
     module = AlternativeSelection.Select(module);
     ArgumentNullException.ThrowIfNull(profile);
-    module = IrMissingSets.ToVariants(module, profile.IsNet ? null : type => type.Missing == IrMissing.Null && type.Underlying!.IsNullable);
+    // A module with an optional key (#4345) is refused as it is.
+    if (IrCollections.OptionalKeyed(module).Count == 0)
+      module = IrMissingSets.ToVariants(module, profile.IsNet ? null : type => type.Missing == IrMissing.Null && type.Underlying!.IsNullable);
     // A conditional that is the whole value of its statement is an If (#3300); Visual Basic .NET writes any
     // other statement inside an expression as the call of a lambda of statements (#3293).
     var forms = profile.IsNet && VbNetCapabilities.Standard.Has(VbNetCapabilities.StatementLambda, profile) ? IrBlockValueForms.Lambda : IrBlockValueForms.None;

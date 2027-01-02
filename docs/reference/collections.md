@@ -14,8 +14,11 @@ Related: [repository README](../../README.md) · [optional values](optional-valu
 - **Types.** `IrType.List(T)` (`list<T>`), `IrType.Map(K, V, order)` (`map<K, V, order>`) and
   `IrType.Set(T, order)` (`set<T, order>`): references with an identity, never `null`. An element
   or a value is a scalar, a string, a class reference, a struct or a collection; a key or an element
-  of a set is no struct. An element of a list may be an optional number (`list<u8?>`, #2676), which
-  `ListRemoveLast` does not take yet; no other optional value is an element yet.
+  of a set is no struct. A key or an element of a set may be optional, except of a floating-point
+  number (`map<str?, i32, insertion>`, #4345): the absent value is one key, equal to itself alone,
+  with the Java hash 0. The interpreter and the C# backend keep such a map; every other backend
+  refuses a module that has one. An element of a list may be an optional number (`list<u8?>`, #2676),
+  which `ListRemoveLast` does not take yet; no other optional value is an element of a list yet.
 - **Order** (`MapOrder`). `Insertion` is JavaScript's: the order keys were first inserted, a removed
   key gone, inserted again last (ECMA-262 §24.1, §24.2). `SlotReuse` is .NET's: entries in the order
   of their slots; a removal frees its slot, the next insertion takes the slot freed last, or else
@@ -68,7 +71,7 @@ reference source (`Dictionary.Remove` links the freed entry as the new head of t
 
 | Kind | Operation | Value | Traps |
 | --- | --- | --- | --- |
-| list | `ListNew`, `ListFromArray`, `ListOf` (a list of the operands, for elements no array holds: objects, arrays; #1365), `ListCount`, `ListCopyToArray` | the list, its count, a new array | - |
+| list | `ListNew` (with the number of elements to make room for as an operand where O0648 gives it one; no program sees it), `ListFromArray`, `ListOf` (a list of the operands, for elements no array holds: objects, arrays; #1365), `ListCount`, `ListCopyToArray` | the list, its count, a new array | - |
 | list | `ListGet`, `ListSet`, `ListRemoveAt`; `ListInsert` (0 … count) | the element; nothing | `ArgumentOutOfRange` outside |
 | list | `ListAdd`, `ListClear` | nothing | - |
 | list | `ListRemoveLast` (`pop`) | an optional element, `null` for references, none when empty | - |
@@ -187,7 +190,7 @@ A list is a `std::vector`, by value where it has one name and as a `std::shared_
 and no call (#3502). A length compared with zero is `empty()`.
 
 A new list that a counted loop appends to is given its capacity in front of the loop (#3604):
-`list.reserve(data.size())`, `list.reserve((data.size() + 3) / 4)` for a step of 4. `CppReserves` asks for the
+`list.reserve(data.size())`, `list.reserve((data.size() + 3) / 4)` for a step of 4. `ListReserves` asks for the
 number of elements only where the counter ends at the length of an array, a view, a list or a string, at a
 constant up to 65536, literal or named, or at the smaller of two such, and where nothing leaves the loop early.
 A number the program is only given, a parameter, a variable or a field, is reserved where the body does nothing

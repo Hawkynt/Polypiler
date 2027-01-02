@@ -118,9 +118,6 @@ internal sealed partial class KotlinLowerer {
   /// </summary>
   private string ValuesCompared(IrType type, KNode at) {
     var plain = type.IsOptional ? type.Underlying! : type;
-    if (plain == IrType.U16)
-      throw Refuse(KotlinFrontend.Function, at, "compareValues of a Char or a UShort, whose comparisons the IR's u16 does not tell apart, is outside the imported subset");
-
     if (!plain.IsInteger && !plain.IsFloat && !plain.IsString && plain != IrType.Bool && plain.EnumType is null)
       throw Refuse(KotlinFrontend.Function, at, $"comparing {Spelled(type)} values is outside the imported subset: the subset orders numbers, booleans, strings and enums");
 
@@ -136,6 +133,7 @@ internal sealed partial class KotlinLowerer {
         { EnumType: not null } => new IrBinary(IrBinaryOp.Subtract, Ordinal(left), Ordinal(right)),
         _ when plain == IrType.Bool => new IrConditional(new IrBinary(IrBinaryOp.Equal, left, right), Number(0), new IrConditional(left, Number(1), Number(-1))),
         _ when plain == IrType.I8 || plain == IrType.I16 => new IrBinary(IrBinaryOp.Subtract, new IrConvert(IrType.I32, left), new IrConvert(IrType.I32, right)),
+        _ when plain == IrType.U16 => new IrBinary(IrBinaryOp.Subtract, new IrConvert(IrType.I32, left), new IrConvert(IrType.I32, right)),
         _ => Sign(left, right)
       };
 
@@ -305,7 +303,7 @@ internal sealed partial class KotlinLowerer {
 
     var element = type.Element!;
     if (element == IrType.U16)
-      throw Refuse(KotlinFrontend.Type, call, $"{name} of Char elements is outside the imported subset: the IR's list holds their codes");
+      this.RequireChars(call);
 
     var listType = this.Checked(IrType.List(element), call);
     var source = this.Value(this.Expression(member.Receiver, null));

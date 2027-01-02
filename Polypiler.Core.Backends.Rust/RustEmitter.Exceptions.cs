@@ -723,7 +723,7 @@ public static partial class RustEmitter {
       var within = IrTree.Nodes(body).OfType<IrLocalRef>().ToHashSet<object>(ReferenceEqualityComparer.Instance);
       var elsewhere = IrTree.Nodes(this._function.Body).OfType<IrLocalRef>().Where(reference => !within.Contains(reference)).Select(reference => reference.Local).ToHashSet<object>(ReferenceEqualityComparer.Instance);
       return [.. IrClosures.Within(body).OfType<IrReturn>().Select(result => result.Value).OfType<IrLocalRef>()
-        .Where(value => !inside.Contains(value.Local) && elsewhere.Contains(value.Local) && (value.Type.IsArray || value.Type.IsString || value.Type.IsBigInt || value.Type.IsObject || value.Type.IsCollection || value.Type.IsFunction))
+        .Where(value => !inside.Contains(value.Local) && elsewhere.Contains(value.Local) && (value.Type.IsArray || value.Type.IsString || value.Type.IsBigInt || value.Type.IsVariant || value.Type.IsObject || value.Type.IsCollection || value.Type.IsFunction))
         .Select(value => this._locals[value.Local])];
     }
 
@@ -982,6 +982,9 @@ public static partial class RustEmitter {
       IrBinary binary => this.TrapFree(binary.Left) && this.TrapFree(binary.Right),
       IrUnary { Op: IrUnaryOp.LogicalNot or IrUnaryOp.BitNot or IrUnaryOp.Negate } unary => this.TrapFree(unary.Operand),
       IrConvert { Contract: not IrConversion.Trap } convert => this.TrapFree(convert.Operand),
+      IrVariantOf made => made.Value is null || this.TrapFree(made.Value),
+      IrVariantTagOf tag => this.TrapFree(tag.Value),
+      IrVariantValue { IsTested: true } read => this.TrapFree(read.Value),
       IrConditional choice => this.TrapFree(choice.Condition) && this.TrapFree(choice.WhenTrue) && this.TrapFree(choice.WhenFalse),
       IrNew creation when IsCatchable(creation.Type) => creation.Arguments.All(this.TrapFree),
       IrThrowExpression thrown => this.ThrowTrapFree(thrown.Exception),

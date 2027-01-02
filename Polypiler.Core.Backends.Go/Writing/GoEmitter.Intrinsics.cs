@@ -183,7 +183,7 @@ public static partial class GoEmitter {
           return name with { Type = IrType.String };
         }
         default:
-          return this.StreamOperation(intrinsic) ?? this.EnumOperation(intrinsic) ?? this.TextOperation(intrinsic) ?? this.SearchOperation(intrinsic) ?? this.ViewOperation(intrinsic) ?? this.ArrayOperation(intrinsic) ?? this.Inexpressible(intrinsic.Op.ToString() + (intrinsic.Arguments.Count > 0 ? " of " + type : ""));
+          return this.XmlOperation(intrinsic) ?? this.StreamOperation(intrinsic) ?? this.EnumOperation(intrinsic) ?? this.TextOperation(intrinsic) ?? this.SearchOperation(intrinsic) ?? this.ViewOperation(intrinsic) ?? this.ArrayOperation(intrinsic) ?? this.Inexpressible(intrinsic.Op.ToString() + (intrinsic.Arguments.Count > 0 ? " of " + type : ""));
       }
     }
 
