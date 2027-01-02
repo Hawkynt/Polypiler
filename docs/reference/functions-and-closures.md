@@ -78,6 +78,24 @@ Related: [repository README](../../README.md) · [classes](classes.md) · [gener
   A variable keeps the shared cell where it is assigned twice, where it may be called before every one of the
   functions has its value, and where another variable of the function has its name and type. Such a function that
   calls itself is still never freed, nor is one stored in a variable, a list or an object that it captures itself.
+- **Local functions that are only called in C++.** One whose every use is a call is a closure of its own type, which a
+  compiler puts in the place of the call, where it does not see through a `std::function` (#4982). A closure that calls
+  it holds a copy of it. It stands where it and those it calls have their values, at its first use at the latest:
+
+  ```cpp
+  const auto add = [s](std::int32_t k) -> void {
+    (*s) += static_cast<std::uint32_t>(k);
+  };
+  add(n);
+  ```
+
+  A function that is a value too, or that holds more than 16 variables, those of the functions it calls included, stays
+  a `std::function`; where it has its value before every call, a call does not test it. One assigned twice, or that may
+  be called before its value, is tested.
+- **Captured variables in C++.** What a closure shares with its function lives in a `std::shared_ptr` cell. A variable
+  that nothing writes once it has its value needs none: the closure holds a copy, `[n]` (#4983). These are numbers, truth
+  values, characters, enumerations, objects, shared containers and parameters that are functions; texts, big integers,
+  structs, containers held by value and functions in variables keep the cell, as does a variable declared without a value.
 
 ## Nodes and verifier rules
 

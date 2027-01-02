@@ -38,12 +38,12 @@ public sealed class CppRecursiveFunctionTests {
   [TestCase("int G(int k) => k <= 0 ? 1 : Ap(x => G(x), k - 1); return G(n);", "[self](std::int32_t x) -> std::int32_t {", TestName = "called by a closure of its own")]
   [TestCase("int A(int k) => k <= 0 ? 1 : B(k - 1); int B(int k) => k <= 0 ? 2 : A(k - 1); return Ap(x => A(x) + B(x), n);", "[b, a](std::int32_t x) -> std::int32_t {", TestName = "a closure that calls two")]
   [TestCase("int G(int k) => k <= 0 ? 1 : G(k - 1); return n;", "[[maybe_unused]] const auto g = ", TestName = "never called")]
-  [TestCase("Func<int, int> g = null; g = x => x <= 0 ? n : g(x - 1); return g(n);", "const auto g = [ply_cell_n](const auto& self, ", TestName = "a lambda in a variable")]
+  [TestCase("Func<int, int> g = null; g = x => x <= 0 ? n : g(x - 1); return g(n);", "const auto g = [n](const auto& self, ", TestName = "a lambda in a variable")]
   [TestCase("Func<int, int> a = null, b = null; a = x => x <= 0 ? 1 : b(x - 1); int c = n * 2; b = x => x <= 0 ? c : a(x - 1); return a(n);", "const auto b = [c](const auto& a_self, const auto& b_self, ", TestName = "a variable declared between two")]
   public void EveryUse_ReachesTheFunction(string body, string expected) => Assert.That(Written($"public static int F(int n) {{ {body} }}"), Does.Contain(expected).And.Not.Contain(Cell));
 
   /// <summary>Equivalence classes: where the function stands, and a name that is taken.</summary>
-  [TestCase("public class T { public int V; public T(int n) { int G(int k) => k <= 0 ? n : G(k - 1); this.V = G(n); } } public static int F(int n) => new T(n).V;", "const auto g = [ply_cell_n](const auto& self, ", TestName = "in a constructor")]
+  [TestCase("public class T { public int V; public T(int n) { int G(int k) => k <= 0 ? n : G(k - 1); this.V = G(n); } } public static int F(int n) => new T(n).V;", "const auto g = [n](const auto& self, ", TestName = "in a constructor")]
   [TestCase("public class T { public int V; public int M(int n) { int G(int k) => k <= 0 ? this.V : G(k - 1); return G(n); } } public static int F(int n) => new T().M(n);", "const auto g = [this](const auto& self, ", TestName = "in a method")]
   [TestCase("public static int F(int n) { int H(int k) => k <= 0 ? G(2) : H(k - 1) + G(k); int G(int k) => k <= 0 ? 1 : G(k - 1); return H(n); }", "const auto h = [g](const auto& self, ", TestName = "calling another one that calls itself")]
   [TestCase("static int Of(Func<int[], int, int> g, int[] a) => g(a, 0); public static int F(int n) { int G(int[] a, int i) => i >= a.Length ? 0 : a[i]++ + G(a, i + 1); return Of(G, new int[] { n, 2 }); }", "[g](std::shared_ptr<std::vector<std::int32_t>> ply_p1, std::int32_t ply_p2) { return g(g, ply_p1, ply_p2); }", TestName = "given an array it writes")]
@@ -53,7 +53,7 @@ public sealed class CppRecursiveFunctionTests {
   /// <summary>Boundaries: functions that may be called before they have a value, a variable with two values, and one that equals another one keep the cell.</summary>
   [TestCase("Func<int, int> g = null; g = x => x <= 0 ? n : g(x - 1); int r = g(n); g = null; return r;", TestName = "assigned twice")]
   [TestCase("Func<int, int> a = null, b = null; a = x => x <= 0 ? 1 : b(x - 1); int r = a(n); b = x => x <= 0 ? 2 : a(x - 1); return r;", TestName = "called before the other one has a value")]
-  [TestCase("Func<int, int> a = null, b = null; Func<int, int> h = y => a(y); a = x => x <= 0 ? 1 : b(x - 1); int c = n * 2; b = x => x <= 0 ? c : a(x - 1); return h(n);", TestName = "named before a variable one captures")]
+  [TestCase("Func<int, int> a = null, b = null; Func<int, int> h = y => a(y); a = x => x <= 0 ? 1 : b(x - 1); int c = n * 2; b = x => x <= 0 ? c : a(x - 1); return Ap(h, n);", TestName = "named before a variable one captures")]
   [TestCase("int s = 0; var fs = new List<Func<int, int>>(); { int G(int k) => k <= 0 ? n : G(k - 1); fs.Add(G); } foreach (var G in fs) s += G(n); return s;", TestName = "another variable of its name")]
   [TestCase("if (n > 1) { int A(int k) => k <= 0 ? n : B(k - 1); int B(int k) => A(k); return A(n); } else { int B(int k) => k <= 0 ? n : B(k - 1); Func<int, int> A = x => x; A = x => B(x); return A(n); }", TestName = "two of one name, one assigned twice")]
   public void AnyOtherFunction_StaysInItsCell(string body) => Assert.That(Written($"public static int F(int n) {{ {body} }}"), Does.Contain(Cell).And.Not.Contain("self"));

@@ -11,7 +11,8 @@ public static partial class CppEmitter {
 
     /// <summary>
     /// Local functions that call themselves or each other (<see cref="CppRecursiveFunctions"/>):
-    /// <c>const auto fib = [d](const auto&amp; self, std::int32_t k) -> std::int32_t { … self(self, k - 1) … };</c>.
+    /// <c>const auto fib = [d](const auto&amp; self, std::int32_t k) -> std::int32_t { … self(self, k - 1) … };</c>,
+    /// and one that is only called: <c>const auto add = [s](std::int32_t k) -> void { … };</c>.
     /// </summary>
     private void EmitRecursiveFunctions(CppRecursiveFunctions.Group functions, StringBuilder text, int indent) {
       this._recursive.Enter(functions);
@@ -22,6 +23,9 @@ public static partial class CppEmitter {
     /// <summary>The parameters by which each of the functions is given all of them, whose names they have in its body.</summary>
     private List<string> EmitFunctionParameters(CppRecursiveFunctions.Group functions, HashSet<string> taken) {
       var parameters = new List<string>();
+      if (functions.Form != CppRecursiveFunctions.Form.GivenItself)
+        return parameters;
+
       foreach (var (local, _) in functions.Members) {
         var name = CppNaming.Free(functions.Members.Count == 1 ? "self" : this._locals[local] + "_self", taken.Contains);
         taken.Add(name);
@@ -51,7 +55,7 @@ public static partial class CppEmitter {
     /// its type only once <c>self</c> has one, and <c>self(self).fit&lt;int&gt;()</c> would read as a comparison.
     /// </summary>
     private string OfItsType(IrExpr expression, string code)
-      => expression is IrInvoke { Callee: IrLocalRef { Local: var local } } && this._recursive.Of(local) is not null ? $"{this.TypeOf(expression)}({code})" : code;
+      => expression is IrInvoke { Callee: IrLocalRef { Local: var local } } && this._recursive.Of(local) is { Form: CppRecursiveFunctions.Form.GivenItself } ? $"{this.TypeOf(expression)}({code})" : code;
 
   }
 
