@@ -1538,7 +1538,7 @@ internal sealed partial class KotlinLowerer {
       case ("toMap", 0):
         return this.ToMap(receiver, call);
       case ("toSortedMap", 0 or 1) when type.IsMap():
-        return this.SortedMap(receiver, arguments, call);
+        return this.SortedMap(receiver, call);
       case ("singleOrNull", 0) when type.Kind == IrTypeKind.Set && call.Trailing is null:
         return this.SingleOrNull(receiver, call);
       case ("chunked", 1) when !type.IsMap():
