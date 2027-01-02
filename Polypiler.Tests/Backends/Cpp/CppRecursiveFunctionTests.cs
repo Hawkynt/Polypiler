@@ -42,6 +42,14 @@ public sealed class CppRecursiveFunctionTests {
   [TestCase("Func<int, int> a = null, b = null; a = x => x <= 0 ? 1 : b(x - 1); int c = n * 2; b = x => x <= 0 ? c : a(x - 1); return a(n);", "const auto b = [c](const auto& a_self, const auto& b_self, ", TestName = "a variable declared between two")]
   public void EveryUse_ReachesTheFunction(string body, string expected) => Assert.That(Written($"public static int F(int n) {{ {body} }}"), Does.Contain(expected).And.Not.Contain(Cell));
 
+  /// <summary>Equivalence classes: where the function stands, and a name that is taken.</summary>
+  [TestCase("public class T { public int V; public T(int n) { int G(int k) => k <= 0 ? n : G(k - 1); this.V = G(n); } } public static int F(int n) => new T(n).V;", "const auto g = [ply_cell_n](const auto& self, ", TestName = "in a constructor")]
+  [TestCase("public class T { public int V; public int M(int n) { int G(int k) => k <= 0 ? this.V : G(k - 1); return G(n); } } public static int F(int n) => new T().M(n);", "const auto g = [this](const auto& self, ", TestName = "in a method")]
+  [TestCase("public static int F(int n) { int H(int k) => k <= 0 ? G(2) : H(k - 1) + G(k); int G(int k) => k <= 0 ? 1 : G(k - 1); return H(n); }", "const auto h = [g](const auto& self, ", TestName = "calling another one that calls itself")]
+  [TestCase("static int Of(Func<int[], int, int> g, int[] a) => g(a, 0); public static int F(int n) { int G(int[] a, int i) => i >= a.Length ? 0 : a[i]++ + G(a, i + 1); return Of(G, new int[] { n, 2 }); }", "[g](std::shared_ptr<std::vector<std::int32_t>> ply_p1, std::int32_t ply_p2) { return g(g, ply_p1, ply_p2); }", TestName = "given an array it writes")]
+  [TestCase("public static int F(int n) { int G(int self) => self <= 0 ? 1 : G(self - 1); return G(n); }", "const auto g = [](const auto& self_2, std::int32_t self) -> std::int32_t {", TestName = "a parameter named self")]
+  public void EveryPlace_HasTheForm(string members, string expected) => Assert.That(Written(members), Does.Contain(expected).And.Not.Contain(Cell));
+
   /// <summary>Boundaries: functions that may be called before they have a value, a variable with two values, and one that equals another one keep the cell.</summary>
   [TestCase("Func<int, int> g = null; g = x => x <= 0 ? n : g(x - 1); int r = g(n); g = null; return r;", TestName = "assigned twice")]
   [TestCase("Func<int, int> a = null, b = null; a = x => x <= 0 ? 1 : b(x - 1); int r = a(n); b = x => x <= 0 ? 2 : a(x - 1); return r;", TestName = "called before the other one has a value")]
@@ -59,16 +67,37 @@ public sealed class CppRecursiveFunctionTests {
     return new IrModule("count", [Function("f", IrType.I32, [n], new IrDeclare(g, null), new IrAssign(g, lambda), new IrReturn(number(new IrInvoke(type, R(g), [R(n)]))))]);
   }
 
-  /// <summary>Equivalence classes: a member template is called on a value of a type C++ knows, not on one that waits for that of <c>self</c>.</summary>
-  [Test, Category("Slow")]
-  public void AMemberTemplateOfTheResult_IsCalledOnItsType([Values] bool isBig, [Values] CppStandard standard) {
+  private static IrModule Fitted() {
     static IrExpr Fit(IrExpr value) => new IrConvert(IrType.I32, value, IrConversion.Trap);
-    static IrExpr Held(IrExpr value) => new IrVariantValue(value, IrVariantTag.I32);
+    return Counting(IrType.BigInt, new IrBigConst(5), value => new IrConvert(IrType.BigInt, Bin(IrBinaryOp.Add, Fit(value), I(2)), IrConversion.Wrap), Fit);
+  }
+
+  private static IrModule Held() {
+    static IrExpr Hold(IrExpr value) => new IrVariantValue(value, IrVariantTag.I32);
+    return Counting(IrType.Variant, new IrVariantOf(IrVariantTag.I32, I(5)), value => new IrVariantOf(IrVariantTag.I32, Bin(IrBinaryOp.Add, Hold(value), I(2))), Hold);
+  }
+
+  /// <summary>Equivalence classes: a member template is called on a value of a type C++ knows, not on one that waits for that of <c>self</c>.</summary>
+  [Test]
+  public void AMemberTemplateOfTheResult_IsCalledOnItsType() {
+    Assert.That(Written(Fitted()), Does.Contain("PlyBigInt(self(self, ").And.Contain("PlyBigInt(g(g, n)).fit<std::int32_t>()"));
+    Assert.That(Written(Held()), Does.Contain("PlyVariant(self(self, ").And.Contain("PlyVariant(g(g, n)).as<"));
+  }
+
+  /// <summary>Equivalence classes: a value of any other origin has its type already.</summary>
+  [Test]
+  public void AMemberTemplateOfAnyOtherValue_IsCalledOnTheValue() {
+    var (a, h) = (L("a", IrType.BigInt), L("h", IrType.Function(new IrFunctionType([IrType.I32], IrType.BigInt))));
+    static IrExpr Fit(IrExpr value) => new IrConvert(IrType.I32, value, IrConversion.Trap);
+    var code = Written(new IrModule("fit", [Function("f", IrType.I32, [a, h], new IrReturn(Bin(IrBinaryOp.Xor, Fit(R(a)), Fit(new IrInvoke(IrType.BigInt, R(h), [I(1)])))))]));
+    Assert.That(code, Does.Contain("a.fit<std::int32_t>()").And.Contain("ply_nonnull_fn(h)(1).fit<std::int32_t>()"));
+  }
+
+  /// <summary>The same, compiled: the value is the one counted by hand, 5 and two for each call.</summary>
+  [Test, Category("Slow")]
+  public void AMemberTemplateOfTheResult_Compiles([Values] bool isBig, [Values] CppStandard standard) {
     var profile = AllProfiles.Single(candidate => candidate.Standard == standard);
-    var module = Legalize(isBig
-      ? Counting(IrType.BigInt, new IrBigConst(5), value => new IrConvert(IrType.BigInt, Bin(IrBinaryOp.Add, Fit(value), I(2)), IrConversion.Wrap), Fit)
-      : Counting(IrType.Variant, new IrVariantOf(IrVariantTag.I32, I(5)), value => new IrVariantOf(IrVariantTag.I32, Bin(IrBinaryOp.Add, Held(value), I(2))), Held), profile);
-    Assert.That(CompileAndRun(module, profile, "#include \"count.hpp\"\n#include <iostream>\nint main() { std::cout << count::f(0) << ' ' << count::f(3); }\n"), Is.EqualTo("5 11"));
+    Assert.That(CompileAndRun(Legalize(isBig ? Fitted() : Held(), profile), profile, "#include \"count.hpp\"\n#include <iostream>\nint main() { std::cout << count::f(0) << ' ' << count::f(3); }\n"), Is.EqualTo("5 11"));
   }
 
   private const string Program = """
