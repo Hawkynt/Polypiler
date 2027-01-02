@@ -1062,6 +1062,16 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
         && model.Bindings.GetValueOrDefault(filled) is Variable filledArray)
       model.Flows.Add(new Flow(FlowKind.Fill, call, filledArray));
 
+    // So does one of the Array a field holds, whose class only the types say (#4957).
+    if (call is { Callee: MemberExpression { Computed: false, Object: MemberExpression { Computed: false } filledField, Property: Identifier { Name: "fill" } }, Arguments.Count: > 0 }
+        && KeyOf(filledField) is not null)
+      model.Flows.Add(new Flow(FlowKind.FieldFill, call, Source: filledField));
+
+    // And one of an array an element of a variable or a field holds: the arrays it holds hold the value (#4957).
+    if (call is { Callee: MemberExpression { Computed: false, Object: MemberExpression { Computed: true, Object: var filledHolder }, Property: Identifier { Name: "fill" } }, Arguments.Count: > 0 }
+        && (filledHolder is Identifier filledRows && model.Bindings.GetValueOrDefault(filledRows) is Variable || filledHolder is MemberExpression { Computed: false } filledRowsField && KeyOf(filledRowsField) is not null))
+      model.Flows.Add(new Flow(FlowKind.ElementFill, call, Source: filledHolder));
+
     // The same through a field, of this object or another, whose class only the types say (#1365).
     if (call.Callee is MemberExpression { Computed: false, Object: MemberExpression field, Property: Identifier { Name: "push" or "pop" or "shift" or "unshift" or "splice" or "indexOf" or "includes" or "set" or "add" } }
         && KeyOf(field) is not null)

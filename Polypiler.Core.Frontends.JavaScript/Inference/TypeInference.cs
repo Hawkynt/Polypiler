@@ -604,6 +604,11 @@ internal sealed partial class TypeInference(string path, string source, List<Can
         var fill = (CallExpression)flow.Node;
         return flow.Target!.Type is { Kind: JsKind.Array, IsPlain: true }
           && this.Reach(flow.Target, JsType.ArrayOf(this.Of(fill.Arguments[0]), true), flow.Node);
+      // A value filled into the Array a field holds is stored into every element of it, as one filled into a variable's is (#4957).
+      case FlowKind.FieldFill:
+        return this.FieldsOf((MemberExpression)flow.Source!).Aggregate(false, (changed, array) => changed | this.Apply(model, flow with { Kind = FlowKind.Fill, Target = array.Variable }));
+      case FlowKind.ElementFill:
+        return this.ElementFill(model, flow);
       case FlowKind.StepElement:
         return flow.Target!.Type is { Kind: JsKind.Array, IsPlain: true } stepped
           && this.Reach(flow.Target, JsType.ArrayOf(Stepped(stepped.Element!), true), flow.Node);
