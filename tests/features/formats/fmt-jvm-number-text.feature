@@ -19,7 +19,7 @@ Feature: Numbers of text on the JVM
     When it is translated to JVM bytecode for "jvm/21"
     Then every call gives what node gives
 
-  Scenario: Visual Basic's text of a number stays refused
-    Given a function that writes a double as Visual Basic does
-    When it is checked for the JVM
-    Then it is refused with PLY3152
+  Scenario: Visual Basic's text of a number
+    Given the numbers whose text Visual Basic lays out
+    When they are translated to JVM bytecode for "jvm/8"
+    Then every call gives what the interpreter gives
