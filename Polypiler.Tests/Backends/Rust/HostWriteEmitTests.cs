@@ -27,6 +27,19 @@ public sealed class HostWriteEmitTests {
     Assert.That(text, Does.Contain("print!(\"{}\", String::from_utf16_lossy(text));"), text);
   }
 
+  /// <summary>Standard streams of a byte per character (#3977): one helper for both streams, and still nothing for null.</summary>
+  [Test]
+  public void ByteStreams_AreWrittenByTheHelper() {
+    var text = RustCrates.ModuleText(RustCrates.Emit(new IrModule("Host", [
+      new IrFunction("F", true, IrType.Void, [Text], [], new IrBlock([
+        Write(IrHostOp.WriteError, new IrStrConst("\u00C9")), Write(IrHostOp.WriteOutput, new IrLocalRef(Text)),
+        Write(IrHostOp.WriteOutput, new IrNull(IrType.String)), new IrReturn(null)]))
+    ]) { StandardStreams = IrTextEncoding.Latin1 }));
+    Assert.That(text, Does.Contain("ply_write_bytes(&mut std::io::stderr(), &ply_utf16(\"\u00C9\"));").And.Contain("ply_write_bytes(&mut std::io::stdout(), text);"), text);
+    Assert.That(text.Split("ply_write_bytes"), Has.Length.EqualTo(4), "the helper and two calls");
+    Assert.That(text, Does.Not.Contain("print!"), text);
+  }
+
   [Test]
   public void NullAndTheEmptyString_WriteNothing() {
     var text = Emitted(Write(IrHostOp.WriteOutput, new IrStrConst("")), Write(IrHostOp.WriteError, new IrNull(IrType.String)));

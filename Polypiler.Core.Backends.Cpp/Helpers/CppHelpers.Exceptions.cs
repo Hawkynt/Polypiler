@@ -34,6 +34,7 @@ internal static partial class CppHelpers {
     ("out_of_range", _) => helper is ListItem or ListInsert or ListRemoveAt ? IrExceptionClass.ArgumentOutOfRangeException : IrExceptionClass.IndexOutOfRangeException,
     ("runtime_error", "NaN has no sign") => IrExceptionClass.ArithmeticException,
     ("runtime_error", "null reference") => IrExceptionClass.NullReferenceException,
+    ("runtime_error", "codec can't encode a character above 255") => IrExceptionClass.IoError,
     _ => throw new ArgumentException($"{helper} throws std::{type}(\"{message}\"), which has no library class.", nameof(type))
   };
 

@@ -3,6 +3,7 @@ using System.Linq;
 using NUnit.Framework;
 using Polypiler.Backends.Testing;
 using Polypiler.Core.Backends.CSharp;
+using Polypiler.Core.Backends.JavaScript;
 using Polypiler.Core.Frontends.Kotlin;
 using Polypiler.Core.IR;
 using Polypiler.Prototype.Testing;
@@ -62,7 +63,8 @@ public sealed class KotlinZipWithNextTests {
   public void AZipWithNextOfTheProgram_IsTheOneCalled(string source, string expected)
     => Assert.That(Run(source), Is.EqualTo(expected));
 
-  [TestCase("fun f(): String = \"abc\".zipWithNext().joinToString()", "zipWithNext of a String")]
+  [TestCase("fun u(): UShort = 7u\nfun f(): String = \"abc\".zipWithNext { a, b -> b - a }.joinToString()", "zipWithNext of Char beside a UShort")]
+  [TestCase("fun u(): UShort = 7u\nfun f(): String = listOf(\"ab\", \"cd\").zipWithNext { a, b -> b[0] }.joinToString()", "a list of Char beside a UShort")]
   [TestCase("fun f(): String = listOf<Int?>(1, null).zipWithNext { a, b -> a == b }.joinToString()", "zipWithNext of a list of nullable")]
   public void TheOutOfScopeForms_AreRefusedByName(string source, string message) {
     var result = KotlinFrontend.Import("Snippet.kt", Frame + source);
@@ -84,6 +86,35 @@ public sealed class KotlinZipWithNextTests {
   [TestCase("fun g(xs: List<Int>): String { xs.zipWithNext { a, b -> if (b < a) return \"down\"; a }; return \"up\" }\nfun f(): String = g(listOf(1, 2, 1)) + g(listOf(1, 2, 3))", "downup")]
   public void ZipWithNext_OfAReceiverInScope_HasKotlinsMeaning(string source, string expected)
     => Assert.That(Run(source), Is.EqualTo(expected));
+
+  // The neighbours of a string and a list of Char are characters, as is what the lambda gives of them (#4828).
+  [TestCase("fun f(): String = \"${\"abc\".zipWithNext()} ${\"a\".zipWithNext()} ${\"\".zipWithNext { a, b -> a }}\"", "[(a, b), (b, c)] [] []")]
+  [TestCase("fun f(): String = \"${\"abd\".zipWithNext { a, b -> b - a }} ${\"abc\".zipWithNext { a, b -> a + 1 }}\"", "[1, 2] [b, c]")]
+  [TestCase("fun f(): String = \"acb\".zipWithNext { a, b -> if (a < b) b else a }.joinToString(\"\")", "cc")]
+  [TestCase("fun f(): String = \"x\\uD83D\\uDE00\".zipWithNext { a, b -> b.code - a.code }.toString()", "[55237, 1475]")]
+  [TestCase("fun f(): String = \"${listOf('a', 'b', 'c').zipWithNext { a, b -> \"$a$b\" }} ${listOf('a', 'b').zipWithNext()}\"", "[ab, bc] [(a, b)]")]
+  [TestCase("fun f(): String = listOf(\"ab\", \"cd\").zipWithNext { a, b -> b[0] }.toString()", "[c]")]
+  [TestCase("fun h(s: String?): List<Char>? = s?.zipWithNext { a, b -> if (a > b) a else b }\nfun f(): String = \"${h(null)} ${h(\"xyz\")}\"", "null [y, z]")]
+  public void ZipWithNext_OfCharacters_GivesCharacters(string source, string expected)
+    => Assert.That(Run(source), Is.EqualTo(expected));
+
+  private const string Logged = "var log = \"\"\nfun source(): List<Int> { log += \"s\"; return listOf(1, 2, 3) }\nfun sum(): (Int, Int) -> Int { log += \"m\"; return { a, b -> log += \"c\"; a + b } }\n";
+
+  // A function value is the transform (#4868): a val, a parameter, one a call gives, evaluated once after the receiver,
+  // and not at all where a safe call's receiver is null; a declared zipWithNext that takes it comes first.
+  [TestCase("fun f(): String { val d: (Int, Int) -> Int = { a, b -> b - a }; return \"${listOf(1, 4, 9).zipWithNext(d)} ${(1..3).zipWithNext(d)}\" }", "[3, 5] [1, 1]")]
+  [TestCase("fun g(xs: List<Int>, t: (Int, Int) -> Int): List<Int> = xs.zipWithNext(t)\nfun f(): String = g(listOf(1, 2, 3)) { a, b -> a * b }.toString()", "[2, 6]")]
+  [TestCase(Logged + "fun f(): String = source().zipWithNext(sum()).toString() + log", "[3, 5]smcc")]
+  [TestCase(Logged + "fun h(x: List<Int>?): List<Int>? = x?.zipWithNext(sum())\nfun f(): String = \"${h(null)}$log ${h(listOf(1, 2))}$log\"", "null [3]mc")]
+  [TestCase("fun List<Int>.zipWithNext(g: (Int, Int) -> Int): Int = g(3, size)\nfun f(): String { val d: (Int, Int) -> Int = { a, b -> a + b }; return listOf(1, 2).zipWithNext(d).toString() }", "5")]
+  public void ZipWithNext_WithAFunctionValue_CallsIt(string source, string expected)
+    => Assert.That(Run(source), Is.EqualTo(expected));
+
+  [Test]
+  public void InJavaScript_TheParametersOfAFunctionValueHaveNames() {
+    var module = Import("fun g(xs: List<Int>, t: (Int, Int) -> Int): List<Int> = xs.zipWithNext(t)\nfun f(): String = g(listOf(1, 2, 3)) { a, b -> a * b }.toString()");
+    Assert.That(LegalizedJavaScript.Emit(module, JavaScriptProfile.Default).Single().Content, Does.Contain("argument").And.Not.Contain("argument@"));
+  }
 
   [Test]
   public void InCSharp_TheNeighboursAreKotlins() {

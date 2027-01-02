@@ -127,4 +127,49 @@ public sealed class CppWordDemandTests {
     Assert.That(Field(module, "_h").Element, Is.EqualTo(IrType.U64));
   }
 
+  /// <summary>A counter that only goes up is never below its start, whatever its loop ends at, so a remainder of it is a count (#4815).</summary>
+  [TestCase("for (let i = 0; i < n; ++i) s = s * 31 + Number((x >> BigInt((i % 8) * 8)) & 0xFFn) | 0;", true)]
+  [TestCase("for (let i = 0; i < n; i += 3) { const at = i % 8; s = s * 31 + Number((x >> BigInt(at * 8)) & 0xFFn) | 0; }", true)]
+  [TestCase("for (let i = 0; i < n; ++i) { const at = (i % 8) * 8; s = s * 31 + Number((x >> BigInt(at)) & 0xFFn) | 0; }", true)]
+  [TestCase("for (let i = 0; i < n; ++i) { const at = i % 9; s = s * 31 + Number((x >> BigInt(at * 8)) & 0xFFn) | 0; }", false)]
+  [TestCase("for (let i = 0; i < n; ++i) { let at = i % 8; if (i > 5) at = i; s = s * 31 + Number((x >> BigInt(at)) & 0xFFn) | 0; }", false)]
+  [TestCase("for (let i = 0; i < n; ++i) { if (i > 300) i = 5; s = s * 31 + Number((x >> BigInt((i % 8) * 8)) & 0xFFn) | 0; }", false)]
+  [TestCase("let at = 0; for (let i = 0; i < 4; ++i) { at = i; } for (let i = 0; i < n; ++i) s = s * 31 + Number((x >> BigInt(at + i)) & 0xFFn) | 0;", false)]
+  public void ARemainderOfACounter_IsACount(string loop, bool isWord)
+    => Assert.That(Held($"let s = 0; {loop} return String(s);"), Is.EqualTo(isWord ? IrType.U64 : IrType.BigInt));
+
+  /// <summary>A loop that takes the low bits of a number and moves the next ones down reads no more than its passes move (#4815).</summary>
+  [TestCase("let w = x; for (let j = 0; j < 8; ++j) { s = s * 31 + Number(w & 0xFFn) | 0; w = w >> 8n; }", true)]
+  [TestCase("let w = x; for (let j = 7; j >= 0; --j) { s = s * 31 + Number(w & 0xFFn) | 0; w = w >> 8n; }", true)]
+  [TestCase("let w = x; for (let j = 0; j < 8 && j < n; ++j) { if (j === 5) continue; s = s * 31 + Number(w & 0xFFn) | 0; w = w >> 8n; }", true)]
+  [TestCase("let w = x; for (let j = 0; j < 16; ++j) { s = s * 31 + Number(w & 15n) | 0; w = w >> 4n; }", true)]
+  [TestCase("for (let i = 0; i < n; ++i) { let w = x; for (let j = 0; j < 8; ++j) { s = s * 31 + Number(w & 0xFFn) | 0; w = w >> 8n; } }", true)]
+  [TestCase("for (let i = 0; i < 3; ++i) { let w = x; for (let j = 0; j < 8; ++j) { s = s * 31 + Number(w & 0xFFn) | 0; w = w >> 8n; } }", true)]
+  [TestCase("let w = x; for (let j = 0; j < 7; ++j) { s = s * 31 + Number((w >> 8n) & 0xFFn) | 0; w = w >> 8n; }", true)]
+  [TestCase("let w = x; for (let j = 0; j < 8; ++j) { s = s * 31 + Number((w >> 1n) & 0xFFn) | 0; w = w >> 8n; }", false)]
+  [TestCase("let w = x; for (let j = 0; j < 9; ++j) { s = s * 31 + Number(w & 0xFFn) | 0; w = w >> 8n; }", false)]
+  [TestCase("let w = x; for (let j = 0; j < 8; ++j) { s = s * 31 + Number(w & 0x1FFn) | 0; w = w >> 8n; }", false)]
+  [TestCase("let w = x; for (let j = 0; j < 8; ++j) { w = w >> 8n; s = s * 31 + Number(w & 0xFFn) | 0; }", false)]
+  [TestCase("let w = x; for (let j = 0; j < 8; ++j) { s = s * 31 + Number(w & 0xFFn) | 0; w = w >> 8n; } s = s + Number(w & 1n) | 0;", false)]
+  [TestCase("let w = x; for (let j = 0; j < 4; ++j) { s = s * 31 + Number(w & 0xFFn) | 0; w = w >> 8n; if (n > 5) w = w >> 9n; }", false)]
+  [TestCase("let w = x; for (let j = 0; j < n; ++j) { s = s * 31 + Number(w & 0xFFn) | 0; w = w >> 8n; }", false)]
+  [TestCase("let w = x; for (let i = 0; i < 2; ++i) for (let j = 0; j < 8; ++j) { s = s * 31 + Number(w & 0xFFn) | 0; w = w >> 8n; }", false)]
+  [TestCase("let w = x; for (let j = 0; j < 8; ++j) { s = s * 31 + Number(w & 0xFFn) | 0; w = w >> BigInt(n); }", false)]
+  public void ALoopThatTakesANumberApart_ReadsAWord(string loop, bool isWord)
+    => Assert.That(Held($"let s = 0; {loop} return String(s);"), Is.EqualTo(isWord ? IrType.U64 : IrType.BigInt));
+
+  /// <summary>One loop may take several numbers apart, each by its own count.</summary>
+  [TestCase(8, IrTypeKind.U64)]
+  [TestCase(9, IrTypeKind.BigInt)]
+  public void OneLoop_TakesSeveralNumbersApart(int passes, IrTypeKind first) {
+    var words = Same(Script($$"""export function f(n) { const z = BigInt(n) * 0x9E3779B97F4A7C15F39CC060n - 77n; let x = z * 3n, y = z * z - 5n; let s = 0; for (let j = 0; j < {{passes}}; ++j) { s = s * 31 + Number((x & 0xFFn) + (y & 3n)) | 0; x = x >> 8n; y = y >> 2n; } return String(s); }"""));
+    Assert.That(Named(words, "f")!.Locals.Where(local => local.Name is "x" or "y").Select(local => local.Type.Kind), Is.EqualTo(new[] { first, IrTypeKind.U64 }));
+  }
+
+  /// <summary>A parameter is taken apart as well where the loop runs once for each call.</summary>
+  [TestCase("for (let j = 0; j < 8; ++j) { s = s * 31 + Number(v & 0xFFn) | 0; v = v >> 8n; }", true)]
+  [TestCase("for (let i = 0; i < 2; ++i) { for (let j = 0; j < 8; ++j) { s = s * 31 + Number(v & 0xFFn) | 0; v = v >> 8n; } }", false)]
+  public void AParameter_IsTakenApart(string loop, bool isWord)
+    => Assert.That(Held("String(g(x))", $"/** @param {{bigint}} v @returns {{int32}} */ function g(v) {{ let s = 0; {loop} return s; }}"), Is.EqualTo(isWord ? IrType.U64 : IrType.BigInt));
+
 }

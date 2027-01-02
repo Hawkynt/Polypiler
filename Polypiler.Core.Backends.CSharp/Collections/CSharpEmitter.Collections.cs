@@ -103,7 +103,7 @@ public static partial class CSharpEmitter {
       var arguments = operation.Arguments;
       switch (operation.Op) {
         case IrCollectionOp.ListNew:
-          return (new CsObjectCreation(new CsType(this.TypeName(operation.Type)), []), Primary);
+          return (new CsObjectCreation(new CsType(this.TypeName(operation.Type)), [.. arguments.Select(this.Stored)]), Primary);
         case IrCollectionOp.ListFromArray:
           return (new CsObjectCreation(new CsType(this.TypeName(operation.Type)), [this.Stored(arguments[0])]), Primary);
         case IrCollectionOp.ListOf:

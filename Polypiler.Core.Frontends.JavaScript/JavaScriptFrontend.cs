@@ -429,8 +429,9 @@ public static partial class JavaScriptFrontend {
     List<Candidate> chosen;
     if (exports is null) {
       chosen = candidates;
-      // What a file does when it loads is no function of its own: a file of nothing else has none (#3710).
-      if (candidates.All(candidate => candidate == collector.Initializer))
+      // What a file does when it loads is no function of its own: a file of nothing else has none (#3710), unless it hands out values (#4140).
+      if (candidates.All(candidate => candidate == collector.Initializer) && classes.Count == 0 && enums.Count == 0
+          && !globals.Any(global => global.IsExported) && !constants.Any(constant => constant.Constant.IsPublic))
         return Refused([UnsupportedDescriptor.At("'a file without a function' is not supported yet", path, 1, 1)]);
     } else {
       chosen = [];
@@ -593,9 +594,9 @@ public static partial class JavaScriptFrontend {
       DynamicSemantics = lowering.Helpers.Count > 0 ? Semantics.Language : null
     };
 
-    // A module of no function, no type and no constant it hands out would be written as an empty one, which the importer would find without
-    // the values the file hands out: refused by name instead (#4146).
-    if (module is { Functions.Count: 0, Types.Count: 0 } && !module.Constants.Any(constant => constant.IsPublic))
+    // A module of no function, no type and no value it hands out would be written as an empty one: refused by name instead (#4140).
+    // What it does when it loads is no function of its own (#3710).
+    if (module.Types.Count == 0 && module.Functions.All(function => function.Name == module.Initializer) && !module.Globals.Any(global => global.IsPublic) && !module.Constants.Any(constant => constant.IsPublic))
       diagnostics.Add(UnsupportedDescriptor.At("'a file without a function' is not supported yet", path, 1, 1));
 
     // An overridden method called on the object a constructor is making would run before the fields of the derived class have their values in C#'s order and after it in JavaScript's.
