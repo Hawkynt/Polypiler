@@ -34,7 +34,7 @@ public static partial class RustEmitter {
       => facts.Result == ArrayHolder.Borrowed && facts.ResultParameters.All(facts.MutableParameters.Contains);
 
     /// <summary>The Rust type of the elements of an array type; refused for any but a scalar.</summary>
-    private string ElementType(IrType array) => this._stringNulls.ElementsMayBeNull(array) ? NullableString : array.Element is { } element && (TypeName(element) is not null || element.IsStruct && !IsBuffer(element) || element.IsEnum || element.IsString || element.IsFunction || element.IsBigInt) ? this.Type(element) : ((RsPath)this.Refuse($"an array of {array.Element}")).Name;
+    private string ElementType(IrType array) => this._stringNulls.ElementsMayBeNull(array) ? NullableString : array.Element is { } element && (TypeName(element) is not null || element.IsStruct && !IsBuffer(element) || element.IsEnum || element.IsString || element.IsFunction || element.IsBigInt || element.IsVariant) ? this.Type(element) : ((RsPath)this.Refuse($"an array of {array.Element}")).Name;
 
     /// <summary>
     /// The lifetime the result of a function borrows with, where Rust cannot elide it - more than one parameter
@@ -61,6 +61,8 @@ public static partial class RustEmitter {
         return this.ViewType(parameter.Type, this.WritesView(parameter));
       if (parameter.Type.IsCollection)
         return this.CollectionParameterType(function, index);
+      if (parameter.Type.IsVariant)
+        return this.VariantParameterType(function, index);
       if (!parameter.Type.IsArray)
         return this.Type(parameter.Type);
       // A parameter moved in and given back (#3165): the vector itself.
@@ -359,6 +361,7 @@ public static partial class RustEmitter {
     private RsExpression Zero(IrType element) => this._standIns.TryGetValue(element, out var parameter) ? new RsCall(new RsPath(parameter + "::default"), []) { Type = element }
       : element.IsFunction ? new RsPath("None")
       : element.IsBigInt ? this.BigLiteral(0)
+      : element.IsVariant ? new RsPath(this.Kind(IrVariantTag.Empty))
       : element.IsStruct || element.IsEnum
       ? new RsCall(new RsPath(this.Type(element) + "::default"), []) { Type = element }
       : TypeName(element) is null ? this.Refuse($"an array of {element}") : Literal(new IrConst(element, 0)) with { Type = null };
@@ -545,6 +548,9 @@ public static partial class RustEmitter {
     /// ranges with <c>ply_range</c> before it copies anything.
     /// </summary>
     private RsExpression ArrayCopy(IrIntrinsic copy) {
+      if (copy.Arguments[0].Type.Element is { IsVariant: true })
+        return this.Refuse("a copy into an array of dynamic values");
+
       var (source, sourceIndex, target, targetIndex, count) = (copy.Arguments[0], copy.Arguments[1], copy.Arguments[2], copy.Arguments[3], copy.Arguments[4]);
       if (source is IrLocalRef { Local: var a } && target is IrLocalRef { Local: var b } && a == b)
         return this.Spelled(new RsCall(new RsPath(this.CopyHelper(true)), [this.Borrow(target, true), this.Expression(sourceIndex), this.Expression(targetIndex), this.Expression(count)]));
@@ -870,6 +876,7 @@ public static partial class RustEmitter {
         return [.. call.Arguments.Select((argument, index) => argument.Type.IsLazySequence ? this.SequenceArgument(call, argument)
           : argument.Type.IsObject ? this.ObjectArgument(call.Function, index, argument)
           : argument.Type.IsCollection ? this.CollectionGiven(call.Function, index, argument)
+          : argument.Type.IsVariant ? this.VariantArgument(call.Function, index, argument)
           : this.Argument(argument))];
 
       var arguments = new List<RsExpression>();
@@ -897,6 +904,11 @@ public static partial class RustEmitter {
 
         if (argument.Type.IsCollection) {
           arguments.Add(this.CollectionGiven(call.Function, index, argument));
+          continue;
+        }
+
+        if (argument.Type.IsVariant) {
+          arguments.Add(this.VariantArgument(call.Function, index, argument));
           continue;
         }
 

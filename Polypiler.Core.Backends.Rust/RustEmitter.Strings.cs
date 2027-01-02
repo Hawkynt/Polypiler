@@ -75,6 +75,7 @@ public static partial class RustEmitter {
 
     /// <summary>A string where a <c>&amp;[u16]</c> is taken: a borrowed one as it is, anything else borrowed for the statement.</summary>
     private RsExpression StringArgument(IrExpr text) => text switch {
+      IrVariantValue read when !this._stringNulls.VariantsMayHoldNull => this.VariantHeld(read),
       _ when this.IsNullableString(text) => this.NonNullStringBorrow(text),
       IrLocalRef reference when this.IsBorrowedString(reference) => new RsPath(this._locals[reference.Local]) { Type = IrType.String },
       IrIntrinsic { Op: IrIntrinsicOp.StrFromCodeUnit } unit => new RsReference(false, new RsArray([this.Expression(unit.Arguments[0])])) { Type = IrType.String },
@@ -87,6 +88,7 @@ public static partial class RustEmitter {
 
     /// <summary>A string as a slice of exactly the type <c>&amp;[u16]</c>, as the elements of an array of slices must be.</summary>
     private RsExpression StringSlice(IrExpr text) => text switch {
+      IrVariantValue read when !this._stringNulls.VariantsMayHoldNull => this.VariantHeld(read),
       _ when this.IsNullableString(text) => new RsReference(false, new RsIndex(this.Operand(this.NonNullString(text, false), 15), new RsRange(null, null, false))) { Type = IrType.String },
       IrLocalRef reference when this.IsBorrowedString(reference) => new RsPath(this._locals[reference.Local]) { Type = IrType.String },
       IrArrayLoad { Array: IrGlobalRef { Global: var locked } } when IsLocked(locked) => new RsReference(false, new RsIndex(this.Operand(this.StringValue(text), 15), new RsRange(null, null, false))) { Type = IrType.String },
@@ -96,6 +98,7 @@ public static partial class RustEmitter {
 
     /// <summary>A string as it stands for a comparison, a length or an index: a variable or an element in place, anything else as its value.</summary>
     private RsExpression StringPlace(IrExpr text) => text switch {
+      IrVariantValue read when !this._stringNulls.VariantsMayHoldNull => this.Operand(this.VariantHeld(read), 15),
       _ when this.IsNullableString(text) => this.Operand(this.NonNullString(text, false), 15),
       IrLocalRef reference => new RsPath(this._locals[reference.Local]) { Type = IrType.String },
       IrArrayLoad { Array: not (IrConstRef or IrGlobalRef) } load => this.Element(this.ArrayTarget(load.Array), this.Index(load.Index), IrType.String),

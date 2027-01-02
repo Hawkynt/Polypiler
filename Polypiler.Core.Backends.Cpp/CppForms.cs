@@ -278,6 +278,9 @@ internal sealed partial class CppForms {
 
   private void Initialize(IrGlobal global) {
     this._function = "";
+    // A static field has a copy of a table (#4807), which nobody else holds.
+    if (global.Initializer is IrGlobalRef { Global: var table } && this._tables.Holds(table))
+      return;
     if (global.Initializer is { } value)
       this.Give(value, this.Of(global));
     else
@@ -427,7 +430,8 @@ internal sealed partial class CppForms {
       this.Bind(place, this.Local(declare.Local), true);
     else if (this.RowOf(this._function, declare.Local) is { } row)
       Unite(this.Visit(row), this.Local(declare.Local));
-    else if (declare.Initializer is { } initial)
+    // A constant has the numbers of the tables its first value names (#4807), not the tables themselves.
+    else if (!this._tables.Holds(this._function, declare.Local) && declare.Initializer is { } initial)
       this.Give(initial, this.Local(declare.Local));
   }
 

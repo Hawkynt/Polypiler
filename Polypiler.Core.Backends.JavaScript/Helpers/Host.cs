@@ -18,16 +18,40 @@ internal static partial class JavaScriptHelpers {
 
   /// <summary>The names of the helpers of the host, in their order.</summary>
   private static IEnumerable<string> HostOrder => [
-    "$hostArgs", "$hostWrite", "$hostEnv", "$hostPlatform", "$hostProgram", "$hostSecure",
+    "$hostArgs", "$hostWrite", "$hostWriteBytes", "$hostEnv", "$hostPlatform", "$hostProgram", "$hostSecure",
     "$fileKind", "$fileCheck", "$fileError", "$fileOpen", "$fileUsable", "$fileRest", "$fileLone", "$fileDecode", "$fileEncode",
-    "$fileRead", "$fileWrite", "$fileClose", "$fileExists", "$fileRemove", "$fileInput", "$dirOf", "$dirMake", "$dirRemove", "$dirList", "$fileSize",
+    "$fileRead", "$fileWrite", "$fileClose", "$fileExists", "$fileRemove", "$fileInput", "$fileInputBytes", "$dirOf", "$dirMake", "$dirRemove", "$dirList", "$fileSize",
     "$clockNumber", "$clockMs", "$clockHalves", "$clockWall", "$clockOffset", "$clockMono", "$clockSleep"
   ];
+
+  /// <summary>The helper that gives standard input as a text file of an encoding, its line ends untranslated.</summary>
+  private static string InputSource(string name, IrTextEncoding encoding) => $$"""
+    function {{name}}() {
+      @const fs = process.getBuiltinModule("fs");
+      @const chunks = [];
+      @const buffer = Buffer.alloc(65536);
+      while (true) {
+        @let count;
+        try {
+          count = fs.readSync(0, buffer, 0, buffer.length, null);
+        } catch (error) {
+          if (error.code === "EAGAIN") continue;
+          if (error.code === "EOF") break;
+          throw $fileError(error, null);
+        }
+        if (count === 0) break;
+        chunks.push(Buffer.from(buffer.subarray(0, count)));
+      }
+      return { fd: 0, reading: true, binary: false, encoding: {{(int)encoding}}, newline: 1, closed: false, atStart: true, text: $fileDecode({{(int)encoding}}, Buffer.concat(chunks)), bytes: null, position: 0 };
+    }
+    """;
 
   /// <summary>The text of a helper of the host for the profile; <see langword="null"/> for any other name.</summary>
   private static string? HostSource(string name, System.Func<string, bool> native) => name switch {
     "$hostArgs" => Lines("function $hostArgs() {", "  return process.argv.slice(2);", "}"),
     "$hostWrite" => Lines("function $hostWrite(stream, text) {", "  if (text != null) stream.write(text);", "}"),
+    // The write of standard streams of a byte per character (#3977): a character above 255 is the IoError of a latin-1 file.
+    "$hostWriteBytes" => Lines("function $hostWriteBytes(stream, text) {", "  if (text != null) stream.write($fileEncode({ encoding: 2 }, text));", "}"),
     "$hostEnv" => Lines(
       "function $hostEnv(name) {",
       "  var value = name == null ? void 0 : process.env[name];",
@@ -224,26 +248,9 @@ internal static partial class JavaScriptHelpers {
       """,
     // Standard input (#1844), read whole at once as a pipe gives it: node reports the end of a pipe on
     // Windows as the error EOF, and a descriptor that would block as EAGAIN.
-    "$fileInput" => """
-      function $fileInput() {
-        @const fs = process.getBuiltinModule("fs");
-        @const chunks = [];
-        @const buffer = Buffer.alloc(65536);
-        while (true) {
-          @let count;
-          try {
-            count = fs.readSync(0, buffer, 0, buffer.length, null);
-          } catch (error) {
-            if (error.code === "EAGAIN") continue;
-            if (error.code === "EOF") break;
-            throw $fileError(error, null);
-          }
-          if (count === 0) break;
-          chunks.push(Buffer.from(buffer.subarray(0, count)));
-        }
-        return { fd: 0, reading: true, binary: false, encoding: 0, newline: 1, closed: false, atStart: true, text: $fileDecode(0, Buffer.concat(chunks)), bytes: null, position: 0 };
-      }
-      """,
+    "$fileInput" => InputSource("$fileInput", IrTextEncoding.Utf8),
+    // Standard input of a byte per character (#3977).
+    "$fileInputBytes" => InputSource("$fileInputBytes", IrTextEncoding.Latin1),
     // The clock (#2068) in every host: nanoseconds as a BigInt, or below ECMAScript 2020 as the pair of
     // halves (hi and lo unsigned), made exactly from JavaScript's milliseconds.
     "$clockNumber" => native("BigInt")

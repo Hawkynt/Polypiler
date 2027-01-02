@@ -28,13 +28,19 @@ internal static partial class GoHelpers {
   /// <summary>The name of the function that gives Java's hash of a value a pointer holds, 0 for <c>nil</c>.</summary>
   public const string HashHeld = "plyHashHeld";
 
+  /// <summary>
+  /// The text of <see cref="ValueHashMap"/>, made of that of <see cref="HashMap"/>. A raw string has the line ends of its
+  /// source file, CRLF in some checkouts (#4802), which the searched lines do not have.
+  /// </summary>
+  internal static string ByValue(string hashMap) => hashMap.ReplaceLineEndings("\n")
+    .Replace(HashMap, ValueHashMap, System.StringComparison.Ordinal)
+    .Replace("they came. The table", "they came, and compares them by the equality of their class. The table", System.StringComparison.Ordinal)
+    .Replace("\tsize    int\n", "\tequal func(K, K) bool\n\tsize    int\n", System.StringComparison.Ordinal)
+    .Replace("e.key != key", "!m.equal(e.key, key)", System.StringComparison.Ordinal);
+
   /// <summary>The text of a helper of maps keyed by value, or <see langword="null"/> for another name.</summary>
   private static string? ValueMapText(string name) => name switch {
-    ValueHashMap => HashMapText(HashMap)!
-      .Replace(HashMap, ValueHashMap, System.StringComparison.Ordinal)
-      .Replace("they came. The table", "they came, and compares them by the equality of their class. The table", System.StringComparison.Ordinal)
-      .Replace("\tsize    int\n", "\tequal func(K, K) bool\n\tsize    int\n", System.StringComparison.Ordinal)
-      .Replace("e.key != key", "!m.equal(e.key, key)", System.StringComparison.Ordinal),
+    ValueHashMap => ByValue(HashMapText(HashMap)!),
     NewValueHashMap => HashMapText(NewHashMap)!
       .Replace(NewHashMap, NewValueHashMap, System.StringComparison.Ordinal)
       .Replace(HashMap, ValueHashMap, System.StringComparison.Ordinal)

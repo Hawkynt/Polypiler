@@ -223,7 +223,7 @@ public sealed class VariantBackendTests {
   }
 
   private static IEnumerable<TestCaseData> OthersWithoutTheType()
-    => Others().Where(data => !string.Equals((string)data.Arguments[0]!, "cpp", System.StringComparison.Ordinal));
+    => Others().Where(data => (string)data.Arguments[0]! is not ("cpp" or "rust"));
 
   [TestCaseSource(nameof(OthersWithoutTheType))]
   public void BackendWithoutTheType_RefusesIt(string backend, System.Func<IrModule, IReadOnlyList<Diagnostic>> check)
