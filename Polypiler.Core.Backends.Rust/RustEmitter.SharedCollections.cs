@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Polypiler.Core.Backends.Rust.Emit;
 using Polypiler.Core.Backends.Rust.Syntax;
 using Polypiler.Core.IR;
 
@@ -216,36 +217,18 @@ public static partial class RustEmitter {
       // A global that only ever is read - never given a variable, a field or a function that keeps or writes it -
       // is written where it is named or nowhere; any other may be written through any array of its type that is
       // not made where it is written: a variable, a field, a row of a list, an element of an array of arrays (#2609).
-      // The module's start may fill the table it makes, KD = [E[64], E[65]] of block/darkcrypt-dfc.js (#2668), where it names the
-      // table only to store into it, to fill it (PAD.fill(0) of block/darkcrypt-ideanxt.js) or to give it its array: nothing can hold
-      // the table before its start has run.
-      var start = this._module.Functions.FirstOrDefault(function => function.Name == this._module.Initializer);
-      // A part of another table copied into it, LOW = STREAM.slice(0, 3) of block/darkcrypt-cobra128576.js, fills it too (#2713).
-      bool Fills(IrStmt statement) => statement is IrStore store && Itself(store.Array) || statement is IrGlobalAssign assign && assign.Global == global
-        || statement is IrExprStmt { Expression: IrIntrinsic { Op: IrIntrinsicOp.ViewFill, Arguments: [IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Arguments: [var whole] }, var value] } } && Itself(whole) && !IrTree.Nodes(value).Any(Itself)
-        || statement is IrExprStmt { Expression: IrIntrinsic { Op: IrIntrinsicOp.ArrayCopy, Arguments: [var from, var at, var into, var to, var count] } }
-          && Itself(into) && !new[] { from, at, to, count }.SelectMany(IrTree.Nodes).Any(Itself);
-      // No call that may reach the table runs before the last of the fills, which could keep the table half made: a call of a
-      // function that names it, itself or through the functions it calls, or of a function value. The functions a fill calls
-      // to make its values, OpCodes.RotL32 of hash/echo.js, reach no table (#2668).
-      var statements = start is null ? [] : IrClosures.Within(start.Body).ToList();
-      var last = statements.FindLastIndex(Fills);
-      var reaching = start is null ? [] : this.Reaching(global);
-      // The length it is asked for elsewhere, the guard of an index the frontend puts round a store, is the length it is made with.
-      bool Measures(IrStmt statement) {
-        var nodes = IrTree.Expressions(statement).SelectMany(IrTree.Nodes).ToList();
-        return nodes.Count(Itself) == nodes.Count(node => node is IrArrayLength { Array: var measured } && Itself(measured));
-      }
-
-      var filled = start is not null && statements.All(statement => Fills(statement) || Measures(statement))
-        && !statements.Take(last + 1).SelectMany(IrTree.Expressions).SelectMany(IrTree.Nodes).Any(node => node is IrMethodCall or IrInvoke || node is IrCall call && reaching.Contains(call.Function));
-      IReadOnlyList<IrFunction> functions = filled ? [.. this._module.Functions.Where(function => !ReferenceEquals(function, start))] : this._module.Functions;
+      // What the module's start does with the table it fills is no write: nothing holds the table yet (#2668, #4830).
+      var start = this.FilledAtTheStart(global);
+      IReadOnlyList<IrFunction> functions = [.. this._module.Functions.Where(function => !start.Contains(function))];
       var read = this.OnlyRead(Itself, functions, []);
       bool Shares(IrExpr target) => Itself(target) || !read && target.Type == global.Type && target is not (IrNewArray or IrIntrinsic { Op: IrIntrinsicOp.ArrayOf });
       // A writable view only copied into a new array, the slice of the table a function takes, writes nothing.
       var copied = this._module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).OfType<IrIntrinsic>().Where(node => node.Op == IrIntrinsicOp.ViewToArray)
         .Select(node => node.Arguments[0]).ToHashSet(ReferenceEqualityComparer.Instance);
-      return !functions.SelectMany(function => IrClosures.Within(function.Body)).Any(statement => statement is IrStore store && Shares(store.Array))
+      // A store of the start into another array that may be the table: one it was given after the last fill.
+      return !start.Where(function => function.Name == this._module.Initializer).SelectMany(function => IrClosures.Within(function.Body))
+          .Any(statement => statement is IrStore { Array: not IrGlobalRef } store && Shares(store.Array))
+        && !functions.SelectMany(function => IrClosures.Within(function.Body)).Any(statement => statement is IrStore store && Shares(store.Array))
         && !functions.SelectMany(function => IrTree.Nodes(function.Body)).Any(node => node switch {
           IrStep { Target: IrArrayLoad load } => Shares(load.Array),
           IrIntrinsic { Op: IrIntrinsicOp.ArrayCopy } copy => Shares(copy.Arguments[2]),
@@ -256,25 +239,11 @@ public static partial class RustEmitter {
         });
     }
 
-    /// <summary>The functions of the module that name a global, themselves or through a function they call; a call of a function value reaches any.</summary>
-    private HashSet<string> Reaching(IrGlobal global) {
-      var calls = this._module.Functions.ToDictionary(function => function.Name, function => IrTree.Nodes(function.Body).ToList(), StringComparer.Ordinal);
-      var reaching = calls.Where(pair => pair.Value.Any(node => node is IrGlobalRef { Global: var other } && other == global)).Select(pair => pair.Key).ToHashSet(StringComparer.Ordinal);
-      for (var changed = true; changed;) {
-        changed = false;
-        foreach (var (name, nodes) in calls)
-          if (!reaching.Contains(name) && nodes.Any(node => node is IrInvoke || node is IrCall call && reaching.Contains(call.Function)))
-            changed |= reaching.Add(name);
-      }
-
-      return reaching;
-    }
-
     /// <summary>
     /// Whether every use of an array the functions name is a read: an element, its length, a test for null, the source of a copy, a view that cannot write,
     /// the argument of a function of the module that neither writes the parameter nor gives it back and reads it
-    /// the same way, the value of a field or of a variable only ever read so - a parameter or a field already being asked about
-    /// counts as read.
+    /// the same way, the value of a field or of a variable only ever read so, the result of a function every caller only reads
+    /// (#4830) - a parameter, a field or a function already being asked about counts as read.
     /// </summary>
     private bool OnlyRead(Func<IrExpr, bool> names, IEnumerable<IrFunction> functions, HashSet<(string Function, int Index)> asked, HashSet<IrField>? fields = null) {
       fields ??= new HashSet<IrField>(ReferenceEqualityComparer.Instance);
@@ -297,24 +266,33 @@ public static partial class RustEmitter {
       // The array itself, or a choice between it and a value that does not name it.
       bool Gives(IrExpr value) => names(value) || value is IrConditional choice && !names(choice.Condition) && Expression(choice.Condition)
         && (Gives(choice.WhenTrue) || Gives(choice.WhenFalse)) && new[] { choice.WhenTrue, choice.WhenFalse }.All(branch => Gives(branch) || !IrTree.Nodes(branch).Any(names));
-      bool Kept(IrStmt statement) => statement switch {
+      // A variable is one of its function: another function's of the same name and type is equal to it, and another one.
+      bool Kept(IrFunction function, IrStmt statement) => statement switch {
+        // One of several tables given back, WHIP_5 of asymmetric/mayo.js: a caller that only reads the result cannot tell a copy from it.
+        IrReturn { Value: { } value } => Gives(value) && ArrayOwnership.Statements(function.Body).Contains(statement, ReferenceEqualityComparer.Instance) && this.ResultOnlyRead(function, asked, fields),
         IrFieldStore { Target.Type.IsObject: true } store => Gives(store.Value) && !IrTree.Nodes(store.Target).Any(names)
           && (!fields.Add(store.Field) || this.OnlyRead(value => value is IrFieldLoad load && load.Field == store.Field, this._module.Functions, asked, fields)),
         // A list of arrays listed with it, whose rows are only read wherever the variable goes.
         IrDeclare { Initializer: IrCollection { Op: IrCollectionOp.ListOf, Arguments: var rows } } declare
           when rows.Any(names) => rows.All(row => names(row) || !IrTree.Nodes(row).Any(names))
-          && this.RowsOnlyRead(declare.Local, functions, asked, fields),
-        IrDeclare { Initializer: { } value } declare => Gives(value) && this.OnlyRead(other => other is IrLocalRef reference && reference.Local == declare.Local, functions, asked, fields),
+          && this.RowsOnlyRead(declare.Local, [function], asked, fields),
+        IrDeclare { Initializer: { } value } declare => Gives(value) && this.OnlyRead(other => other is IrLocalRef reference && reference.Local == declare.Local, [function], asked, fields),
         // A variable given it on one path, iv = IV224 of hash/fugue.js (#2668), every value of which is only read.
-        IrAssign { Value: var value } assign => Gives(value) && this.OnlyRead(other => other is IrLocalRef reference && reference.Local == assign.Local, functions, asked, fields),
+        IrAssign { Value: var value } assign => Gives(value) && this.OnlyRead(other => other is IrLocalRef reference && reference.Local == assign.Local, [function], asked, fields),
         _ => false
       };
       // An element stepped is written, though it is the element of an array load (#2609).
       bool Expression(IrExpr expression) => IrTree.Nodes(expression).All(node => node is not IrStep { Target: IrArrayLoad stepped } || !names(stepped.Array))
         && IrTree.Nodes(expression).All(node => IrTree.Operands(node).All(operand => !names(operand) || Reads(node, operand)));
-      return functions.SelectMany(function => IrClosures.Within(function.Body))
-        .All(statement => Kept(statement) || IrTree.Expressions(statement).All(expression => !names(expression) && Expression(expression)));
+      return functions.SelectMany(function => IrClosures.Within(function.Body), (function, statement) => (function, statement))
+        .All(at => Kept(at.function, at.statement) || IrTree.Expressions(at.statement).All(expression => !names(expression) && Expression(expression)));
     }
+
+    /// <summary>Whether every call of a function only reads the array it gives back; one whose value is taken may be called by anybody.</summary>
+    private bool ResultOnlyRead(IrFunction function, HashSet<(string Function, int Index)> asked, HashSet<IrField> fields)
+      => !asked.Add((function.Name, -1))
+        || !this._module.Functions.SelectMany(other => IrTree.Nodes(other.Body)).Any(node => node is IrFunctionRef or IrBoundMethod && this.Callable(node).Contains(function.Name))
+        && this.OnlyRead(value => value is IrCall or IrMethodCall && this.Callable(value).Contains(function.Name), this._module.Functions, asked, fields);
 
     /// <summary>
     /// Whether the rows of a list of arrays a variable holds are only read: the variable is only indexed,

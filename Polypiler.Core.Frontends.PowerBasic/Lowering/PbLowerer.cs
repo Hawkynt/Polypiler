@@ -105,6 +105,9 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
   private readonly Dictionary<string, PbRecord> _records = new(StringComparer.OrdinalIgnoreCase);
   private readonly Dictionary<string, PbValue> _equates = new(StringComparer.OrdinalIgnoreCase);
   private readonly Dictionary<string, PbSignature> _procedures = new(StringComparer.OrdinalIgnoreCase);
+
+  /// <summary>The names of the pb36 <c>FUNCTION</c> members of the program, which <c>o.F</c> may call.</summary>
+  private readonly HashSet<string> _memberFunctions = new(StringComparer.OrdinalIgnoreCase);
   private readonly List<IrGlobal> _globals = [];
   private readonly HashSet<string> _moduleNames = new(StringComparer.OrdinalIgnoreCase);
   private readonly PbType[] _defaults = Enumerable.Repeat(PbType.Single, 26).ToArray();
@@ -178,9 +181,11 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
       functions.Insert(0, this.Passes(main, pass));
     var types = this.HoldArrays(functions);
     List<IrModuleConst> constants = this._dataTable is { } table ? [table] : [];
+    // A PowerBASIC string is bytes, and so are the screen and the redirected streams (#3977).
     return new IrModule(name, functions, constants) {
       Globals = [.. this._globals],
-      Types = types
+      Types = types,
+      StandardStreams = IrTextEncoding.Latin1
     };
   }
 
@@ -249,6 +254,7 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
       this.DeclareRecord(type);
 
     var procedures = statements.OfType<PbProcedure>().ToList();
+    this._memberFunctions.UnionWith(procedures.Where(procedure => procedure.IsFunction).Select(procedure => procedure.Member).OfType<string>());
     foreach (var procedure in procedures) {
       if (this._procedures.ContainsKey(procedure.Name))
         throw this.Unresolved(procedure.At, $"the procedure '{procedure.Name}' is declared twice");
@@ -436,21 +442,25 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
     PbType? returns = procedure.IsFunction ? this.TypeOf(procedure.Name, procedure.Suffix, procedure.Returns, procedure.At).Stored : null;
     if (returns?.Record is not null)
       throw this.Unsupported(procedure.At, $"the FUNCTION '{procedure.Name}' that returns a {returns}");
-    var written = Written(procedure.Body);
+    var written = this.Written(procedure.Body);
     var parameters = new List<(PbParameter, PbType, bool)>();
     foreach (var parameter in procedure.Parameters) {
       var type = this.TypeOf(parameter.Name, parameter.Suffix, parameter.Type, parameter.At);
       if (parameter.IsArray)
         this._arrayRanks[parameter] = ArrayRank(procedure.Body, parameter.Name);
-      // A DEF FN takes its arguments by value.
-      parameters.Add((parameter, type, parameter.ByVal || procedure.IsDefFn || !written.Contains(parameter.Name)));
+      // A DEF FN takes its arguments by value; a TYPE member takes its record by reference, as a member it calls may change it.
+      var receiver = procedure.Member is not null && ReferenceEquals(parameter, procedure.Parameters[0]);
+      parameters.Add((parameter, type, !receiver && (parameter.ByVal || procedure.IsDefFn || !written.Contains(parameter.Name))));
     }
 
     return new(procedure.Name, this.ModuleName(procedure.Name), procedure.IsFunction, procedure.IsDefFn, returns, parameters, procedure);
   }
 
-  /// <summary>The names a body may write: the variables it assigns, steps or reads into, and every name it passes to a procedure or a function that is no built-in.</summary>
-  private static HashSet<string> Written(IReadOnlyList<PbStatement> body) {
+  /// <summary>
+  /// The names a body may write: the variables it assigns, steps or reads into, and every name it passes to a
+  /// procedure or a function that is no built-in, the record a <c>TYPE</c> member is called on among them.
+  /// </summary>
+  private HashSet<string> Written(IReadOnlyList<PbStatement> body) {
     var written = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     void Mark(PbExpr target) {
       switch (target) {
@@ -516,11 +526,27 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
         case PbCallStatement call:
           call.Arguments.ToList().ForEach(Mark);
           break;
+        case PbMemberCall call:
+          Mark(call.Receiver);
+          call.Arguments.ToList().ForEach(Mark);
+          break;
       }
 
       foreach (var expression in Expressions(statement).SelectMany(Descendants))
-        if (expression is PbCall { Target: PbName callee } call && !IsBuiltinName(callee.Name + callee.Suffix))
-          call.Arguments.ToList().ForEach(Mark);
+        switch (expression) {
+          case PbCall { Target: PbName callee } call when !IsBuiltinName(callee.Name + callee.Suffix):
+            call.Arguments.ToList().ForEach(Mark);
+            break;
+          case PbCall { Target: PbMember { Name: var member } } call when this._memberFunctions.Contains(member):
+            call.Arguments.ToList().ForEach(Mark);
+            break;
+          case PbMember member when this._memberFunctions.Contains(member.Name):
+            Mark(member.Target);
+            break;
+          case PbNullMember member when this._memberFunctions.Contains(member.Name):
+            Mark(member.Nullable);
+            break;
+        }
     }
 
     return written;
@@ -530,6 +556,7 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
   private static IEnumerable<PbExpr> Expressions(PbStatement statement) => statement switch {
     PbAssign assign => [assign.Target, assign.Value],
     PbCallStatement call => call.Arguments,
+    PbMemberCall call => [call.Receiver, .. call.Arguments],
     PbIf conditional => conditional.Branches.Select(branch => branch.Condition),
     PbSelect select => [select.Subject, .. select.Cases.SelectMany(arm => arm.Clauses).SelectMany(clause => clause.Upper is { } upper ? [clause.Value, upper] : new[] { clause.Value })],
     PbFor loop => loop.Step is { } step ? [loop.Counter, loop.Start, loop.End, step] : [loop.Counter, loop.Start, loop.End],

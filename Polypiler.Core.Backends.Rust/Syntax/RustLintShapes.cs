@@ -18,7 +18,9 @@ namespace Polypiler.Core.Backends.Rust.Syntax;
 /// value itself (<c>needless_borrow</c>), a vector copied twice once, and a copy of a slice or a view borrowed for a call as the
 /// slice (<c>unnecessary_to_owned</c>) unless the call may write what was copied, the minimum of a type's largest value and anything as that thing, the maximum of
 /// an unsigned type's zero too (<c>unnecessary_min_or_max</c>), a slice dereferenced for a view as the reference to it
-/// (<c>explicit_auto_deref</c>), and <c>if x.is_none() { return None; }</c> as <c>x?;</c>, of a place <c>x.as_ref()?;</c> (<c>question_mark</c>).
+/// (<c>explicit_auto_deref</c>), a slice copied to be appended, an array copied to be joined and a list of elements copied to be
+/// lent as they are (<c>unnecessary_to_owned</c>, <c>needless_borrow</c>, #4814), a choice by the comparison of two integer literals as the
+/// branch it takes (<c>eq_op</c>, #4814), and <c>if x.is_none() { return None; }</c> as <c>x?;</c>, of a place <c>x.as_ref()?;</c> (<c>question_mark</c>).
 /// </summary>
 public static class RustLintShapes {
 
@@ -44,6 +46,7 @@ public static class RustLintShapes {
       => view with { Arguments = [source, .. view.Arguments.Skip(1)] },
     RsIf { Condition: not RsLetCondition, Else: RsIf { Condition: not RsLetCondition } next } choice when RustPrinter.Print(new RsBlockExpression(choice.Then)) == RustPrinter.Print(new RsBlockExpression(next.Then))
       => choice with { Condition = new RsBinary(Operand(choice.Condition), "||", Operand(next.Condition)) { Type = choice.Condition.Type }, Else = next.Else },
+    RsIf choice when Taken(choice) is { } taken => RustEmitter.Precedence(taken) >= 15 ? taken : new RsParenthesized(taken) { Type = choice.Type },
     RsBlock block when block.Statements.Any(IsEmptyIf) => block with { Statements = [.. block.Statements.SelectMany(WithoutEmptyIf)] },
     RsExpressionStatement { Expression: RsReference { Operand: var operand } } => new RsExpressionStatement(operand),
     RsExpressionStatement { Expression: RsIf { Condition: RsMethodCall { Name: "is_none", Arguments: [], Receiver: var tested }, Else: null, Then: var then } } when ReturnsNone(then)
@@ -52,6 +55,8 @@ public static class RustLintShapes {
     RsExpressionStatement { Expression: RsMethodCall { Receiver: RsReference { Operand: var receiver } } call } => new RsExpressionStatement(call with { Receiver = receiver }),
     RsMethodCall { Name: "to_vec" or "len" } call when Borrowed(call.Receiver) is { } operand => call with { Receiver = operand },
     RsMethodCall { Name: "to_vec", Arguments.Count: 0, Receiver: RsMethodCall { Name: "to_vec", Arguments.Count: 0 } inner } => inner,
+    RsMethodCall { Name: "extend_from_slice", Arguments: [var appended] } append when IsSliceOfAnother(append.Receiver, appended) => append with { Arguments = [Sliced(appended)] },
+    RsMethodCall { Name: "join", Arguments: [var separator] } join when Joined(join.Receiver) is { } parts && !MayWrite(separator, Names(parts), false) => join with { Receiver = parts },
     RsCall { Callee: not RsPath { Name: "Some" } } call when call.Arguments.Any(argument => IsNeedlessCopy(call, argument)) => call with { Arguments = [.. call.Arguments.Select(argument => IsNeedlessCopy(call, argument) ? Sliced(argument) : argument)] },
     _ => node
   };
@@ -101,9 +106,69 @@ public static class RustLintShapes {
     if (Copied(argument) is not { } slice)
       return false;
 
-    var source = slice is RsIndex index ? index.Target : ((RsCall)slice).Arguments[0];
-    var names = RustSyntaxRewriter.DescendantsAndSelf(source).OfType<RsPath>().Select(path => path.Name).ToHashSet(StringComparer.Ordinal);
+    // The elements are values of their own: nothing the call writes reaches them.
+    if (slice is RsArray)
+      return true;
+
+    var names = Names(Source(slice));
     return !call.Arguments.Any(other => !ReferenceEquals(other, argument) && MayWrite(other, names, false));
+  }
+
+  /// <summary>Whether what is appended is the borrowed copy of a slice of something the target does not name: a vector cannot be written while a slice of it is lent.</summary>
+  private static bool IsSliceOfAnother(RsExpression target, RsExpression appended)
+    => Copied(appended) is { } slice && (slice is RsArray || !Names(target).Overlaps(Names(Source(slice))));
+
+  /// <summary>The array a slice or a view is a part of.</summary>
+  private static RsExpression Source(RsExpression slice) => slice is RsIndex index ? index.Target : ((RsCall)slice).Arguments[0];
+
+  /// <summary>The variables and functions an expression names.</summary>
+  private static HashSet<string> Names(RsExpression expression)
+    => RustSyntaxRewriter.DescendantsAndSelf(expression).OfType<RsPath>().Select(path => path.Name).ToHashSet(StringComparer.Ordinal);
+
+  /// <summary>The array whose copy <c>join</c> is called on, <c>x</c> of <c>(&amp;x.to_vec())</c> or <c>x.to_vec()</c>; <see langword="null"/> for any other receiver.</summary>
+  private static RsExpression? Joined(RsExpression receiver)
+    => (Borrowed(receiver) ?? receiver) is RsMethodCall { Name: "to_vec", Arguments.Count: 0 } copy ? copy.Receiver : null;
+
+  /// <summary>
+  /// The branch a choice by the comparison of two integer literals of one type takes (#4814); <see langword="null"/> where
+  /// a branch has statements or calls a function, or the one taken names nothing that gives it its type.
+  /// </summary>
+  private static RsExpression? Taken(RsIf choice) {
+    if (choice is not {
+      Condition: RsBinary { Left: RsLiteral left, Right: RsLiteral right } condition,
+      Then: { Statements.Count: 0, Tail: { } then },
+      Else: RsBlockExpression { Block: { Statements.Count: 0, Tail: { } otherwise } }
+    } || Compared(left, condition.Operator, right) is not { } holds)
+      return null;
+
+    var taken = holds ? then : otherwise;
+    return Names(taken).Count > 0 && !CallsAFunction(then) && !CallsAFunction(otherwise) ? taken : null;
+  }
+
+  /// <summary>Whether an expression calls a function, which the crate may have for that call alone.</summary>
+  private static bool CallsAFunction(RsExpression expression) => RustSyntaxRewriter.DescendantsAndSelf(expression).Any(node => node is RsCall);
+
+  /// <summary>What the comparison of two integer literals of one type gives; <see langword="null"/> for other literals and operators.</summary>
+  private static bool? Compared(RsLiteral left, string comparison, RsLiteral right) {
+    if (Signed(left.Text) is not ( { } a, var suffix) || Signed(right.Text) is not ( { } b, var other) || suffix.Length > 0 && other.Length > 0 && other != suffix)
+      return null;
+    return comparison switch {
+      "<" => a < b,
+      "<=" => a <= b,
+      ">" => a > b,
+      ">=" => a >= b,
+      "==" => a == b,
+      "!=" => a != b,
+      _ => null
+    };
+  }
+
+  /// <summary>The value and the type suffix of a decimal integer literal that may have a sign, <c>-2i32</c>.</summary>
+  private static (BigInteger? Value, string Suffix) Signed(string text) {
+    if (!text.StartsWith('-'))
+      return Integer(text);
+    var (value, suffix) = Integer(text[1..]);
+    return (-value, suffix);
   }
 
   /// <summary>
@@ -118,7 +183,7 @@ public static class RustLintShapes {
   };
 
   /// <summary>
-  /// The slice a borrowed copy was made of, <c>x[range]</c> or a view in <c>&amp;x[range].to_vec()</c>, also in
+  /// The slice a borrowed copy was made of, <c>x[range]</c>, a view or a list of elements in <c>&amp;x[range].to_vec()</c>, also in
   /// <c>Some</c>; <see langword="null"/> for any other argument.
   /// </summary>
   private static RsExpression? Copied(RsExpression argument) => argument switch {
@@ -126,7 +191,7 @@ public static class RustLintShapes {
     RsReference {
       Mutable: false, Operand: RsMethodCall {
         Name: "to_vec", Arguments.Count: 0,
-        Receiver: RsIndex { Index: RsRange or RsCall { Callee: RsPath { Name: "ply_range" } } } or RsCall { Callee: RsPath { Name: "ply_view" or "ply_view_from" } }
+        Receiver: RsIndex { Index: RsRange or RsCall { Callee: RsPath { Name: "ply_range" } } } or RsCall { Callee: RsPath { Name: "ply_view" or "ply_view_from" } } or RsArray { Count: null }
       } copy
     } => copy.Receiver,
     _ => null

@@ -178,6 +178,9 @@ internal sealed partial class PbLowerer {
       case PbCallStatement call:
         this.CallStatement(call, into);
         break;
+      case PbMemberCall call:
+        this.CallStatement(this.MemberStatement(call), into);
+        break;
       case PbIf conditional:
         into.AddRange(this.If(conditional.Branches, 0, conditional.Else));
         break;

@@ -43,9 +43,9 @@ public sealed class KotlinListOfSizeTests {
     => Assert.That(Run(source), Is.EqualTo(expected));
 
   [Test]
-  public void AListOfChars_IsRefusedByName() {
-    var result = KotlinFrontend.Import("Snippet.kt", "fun f(): String = List(2) { 'a' + it }.joinToString()");
-    Assert.That(string.Join("\n", System.Linq.Enumerable.Select(result.Diagnostics, diagnostic => diagnostic.Message)), Does.Contain("a list of Char elements is outside the imported subset"));
+  public void AListOfCharsBesideAUShort_IsRefusedByName() {
+    var result = KotlinFrontend.Import("Snippet.kt", "typealias W = UShort\nfun f(): String = List(2) { 'a' + it }.joinToString()");
+    Assert.That(string.Join("\n", System.Linq.Enumerable.Select(result.Diagnostics, diagnostic => diagnostic.Message)), Does.Contain("a list of Char beside a UShort is outside the imported subset"));
   }
 
   [Test]
