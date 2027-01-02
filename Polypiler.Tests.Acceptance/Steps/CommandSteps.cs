@@ -55,6 +55,10 @@ public sealed class CommandSteps(PolypilerRunner polypiler, ScenarioWorkspace wo
   [Then("^stderr contains " + StepText.Quoted + "$")]
   public void StderrContains(string text) => Assert.That(log.Last.Stderr, Does.Contain(StepText.Unescape(text)));
 
+  /// <summary>Checks that standard error does not contain a text: a warning or an error that must not be given.</summary>
+  [Then("^stderr does not contain " + StepText.Quoted + "$")]
+  public void StderrDoesNotContain(string text) => Assert.That(log.Last.Stderr, Does.Not.Contain(StepText.Unescape(text)), log.Last.Stderr);
+
   /// <summary>Checks standard output exactly, after one trailing line break is taken off.</summary>
   [Then("^stdout is " + StepText.Quoted + "$")]
   public void StdoutIs(string text) => Assert.That(WithoutTrailingNewline(log.Last.Stdout), Is.EqualTo(StepText.Unescape(text)));

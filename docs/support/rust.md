@@ -426,6 +426,9 @@ and a row of one is filled in place (#3160);
 a list copied once at the top of a function counts only what follows,
 its rows of values too (#3166);
 a view of a field whose positions read the field has them bound first (#3170);
+what an operand of a call reads of an array, a list, a map or a view another operand lends to be written is bound first,
+`let length = l.len() as i32; push(&mut l, length)`, in the order the source evaluates it (#3599, #4272);
+a call given a view and the array it is of, one of which it writes, is refused with `PLY1550` (#4844);
 a variable that only names a module-level array the function writes is that global (#3182);
 a map holds objects of the module's classes (#3188).
 An `f64` expression of integers converted to an integer or compared is computed in `i32` or `i64`,

@@ -747,6 +747,7 @@ public static partial class CSharpEmitter {
 
       var members = module.Constants.Select(constant => constant.Name).Concat(module.Globals.Select(global => global.Name)).Concat(module.Functions.Select(function => this.Spelled(function.Name))).Concat(ForeignNames(module));
       this._members = this.Aliased(Names(members, [this.ClassName]), module.Functions.Select(function => function.Name));
+      this.NameModuleFaces();
       // A struct is named beside the class, where a member of the class of its name would hide it.
       this._typeNames = this.Aliased(Names(module.Types.Select(type => this.Spelled(type.Name)), [this.ClassName, .. this._members.Values.Select(member => member.TrimStart('@'))]), module.Types.Select(type => type.Name));
       this.NameDisposable(module);
@@ -835,12 +836,12 @@ public static partial class CSharpEmitter {
       this._copied = [.. this._module.Implementations.Select(pair => pair.Function)];
       var members = new List<CsMember>();
       foreach (var constant in this._module.Constants)
-        members.Add(this.Constant(constant));
+        members.AddRange(this.IsBehindFace(constant.Name, out var face) ? this.Faced(this.Constant(constant), constant.Type, face, true) : [this.Constant(constant)]);
 
       // The regular expressions come before the variables of the module, whose initializers may test them: static fields start in the order they stand.
       members.AddRange(this.RegexFields());
       foreach (var global in this._module.Globals.Where(global => !this.IsOwned(global)))
-        members.Add(this.Exported(global));
+        members.AddRange(this.IsBehindFace(global.Name, out var face) ? this.Faced(this.Global(global), global.Type, face, true) : [this.Exported(global)]);
 
       // The classes are written first: the names of their variables are settled before those of the static class.
       var classes = this.Classes();
@@ -849,6 +850,11 @@ public static partial class CSharpEmitter {
       foreach (var function in this._module.Functions.Where(function => !this.IsMember(function) && !inner.Contains(function.Name)))
         if (!this._generics.Generalized.TryGetValue(function.Name, out var origin)) {
           var method = this.WithScopeFunctions(this.Function(function) with { IsHelper = this._copied.Contains(function.Name) }, function, nested);
+          if (this.IsBehindFace(function.Name, out var faced)) {
+            members.AddRange(this.Faced(method, function.ReturnType, faced, true));
+            continue;
+          }
+
           members.Add(method);
           members.AddRange(this.DefaultOverloads(function, method, false).Where(overload => !SameSignature(members, overload)));
         } else if (this._generics.Written.Contains(function.Name))
