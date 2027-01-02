@@ -7,6 +7,7 @@ using Polypiler.Core.Backends.CSharp;
 using Polypiler.Core.Backends.Go;
 using Polypiler.Core.Backends.JavaScript;
 using Polypiler.Core.Backends.Jvm;
+using Polypiler.Core.Backends.Perl;
 using Polypiler.Core.Backends.Python;
 using Polypiler.Core.IR;
 using Polypiler.Tests.Acceptance.Support;
@@ -26,11 +27,12 @@ public sealed class ClosedUnionSteps {
   private string? _emitted;
   private IReadOnlyList<Diagnostic> _problems = [];
 
-  [When("^the union module is emitted for (csharp|javascript|python|go)$")]
+  [When("^the union module is emitted for (csharp|javascript|python|go|perl)$")]
   public void Emitted(string backend) => this._emitted = backend switch {
     "csharp" => CSharpEmitter.Emit(this._module!, CSharpProfile.Default).Single().Content,
     "javascript" => JavaScriptEmitter.Emit(this._module!, JavaScriptProfile.Default).Single().Content,
     "go" => string.Concat(GoEmitter.Emit(this._module!).Select(file => file.Content)),
+    "perl" => PerlEmitter.Emit(this._module!)[0].Content,
     _ => PythonEmitter.Emit(this._module!, PythonProfile.Default).Single().Content
   };
 
@@ -45,12 +47,13 @@ public sealed class ClosedUnionSteps {
     this._module = new("Unions", [new IrFunction("F", true, IrType.Bool, [a, b], [], new IrBlock([new IrReturn(new IrBinary(IrBinaryOp.Equal, new IrLocalRef(a), new IrLocalRef(b)))]))]) { Types = [point] };
   }
 
-  [When("^the union module is checked for (csharp|javascript|python|go|jvm)$")]
+  [When("^the union module is checked for (csharp|javascript|python|go|jvm|perl)$")]
   public void Checked(string backend) => this._problems = backend switch {
     "csharp" => CSharpEmitter.Check(this._module!, CSharpProfile.Default),
     "javascript" => JavaScriptEmitter.Check(this._module!, JavaScriptProfile.Default),
     "go" => GoEmitter.Check(this._module!, GoProfile.Default),
     "jvm" => JvmEmitter.Check(this._module!, JvmProfile.Default),
+    "perl" => PerlEmitter.Check(this._module!),
     _ => PythonEmitter.Check(this._module!, PythonProfile.Default)
   };
 

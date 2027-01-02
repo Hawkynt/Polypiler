@@ -69,6 +69,8 @@ internal static class PerlHelpers {
   public const string BigWrapMultiply = "_ply_bi_wrap_mul";
   public const string BigShiftLow = "_ply_big_shift_low";
   public const string BigCompare = "_ply_bi_cmp";
+  public const string Union = "_ply_union";
+  public const string UnionEquals = "_ply_union_eq";
   public const string RoundHalfUp = "_ply_round_half_up";
   public const string FixedEcma = "_ply_fixed_ecma";
   public const string HostWrite = "_ply_host_write";
@@ -92,7 +94,7 @@ internal static class PerlHelpers {
     SwapEndian, RoundF32, IntToF32, ArrayCopy, ArrayEq,
     ViewSlice, ViewCopy, ViewEqual, TrapKind, TrapMessage, TrapMatches,
     StrTrim, StrPad, TaskFromResult, TaskAwait, TaskWhenAll, FormatFloat, ParseNumberEcma, FormatVisualBasic,
-    ToUint32, ToInt32, ParseIntEcma, ParseFloatEcma, FormatRadix,
+    ToUint32, ToInt32, ParseIntEcma, ParseFloatEcma, FormatRadix, Union, UnionEquals,
     BigNormal, BigOfMagnitude, BigParts, BigSum, BigCompare, BigAdd, BigSubtract, BigSubtractTwoTo64, BigMultiply, BigAnd, BigOr, BigXor, BigNegate, BigNot, BigText, BigToFloat,
     BigWrapAdd, BigWrapSubtract, BigWrapMultiply,
     BigDivide, BigShift, BigShiftLow, BigToInteger, FloatToBig, RoundHalfUp, FixedEcma, HostWrite, HostWriteBytes, HostPlatform, HostSecure,
@@ -703,6 +705,22 @@ internal static class PerlHelpers {
               return $value;
           }
           return 0 + $text;
+      }
+      """,
+    [Union] = """
+      sub _ply_union {
+          my ($value, $tag) = @_;
+          die "InvalidCast: invalid cast\n" if $value->[0] != $tag;
+          return $value->[1];
+      }
+      """,
+    [UnionEquals] = """
+      sub _ply_union_eq {
+          my ($left, $right, @texts) = @_;
+          my ($tag, $x, $y) = ($left->[0], $left->[1], $right->[1]);
+          return 0 if $tag != $right->[0];
+          return defined($x) || defined($y) ? 0 : 1 unless defined($x) && defined($y);
+          return ((grep { $_ == $tag } @texts) ? $x eq $y : $x == $y) ? 1 : 0;
       }
       """,
     [BigCompare] = """
