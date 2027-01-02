@@ -10,13 +10,13 @@ the original has to reproduce first, and generated ones. Written by
 
 | Target | Entries | Translated | Built and run | Every case passes |
 | --- | ---: | ---: | ---: | ---: |
-| csharp | 127 | 127 | 127 | 127 |
-| rust | 127 | 45 | 43 | 43 |
-| python | 127 | 126 | 122 | 118 |
-| perl | 127 | 108 | 102 | 57 |
-| go | 127 | 127 | 127 | 127 |
-| cpp | 127 | 127 | 124 | 124 |
-| jvm | 127 | 127 | 127 | 127 |
+| csharp | 128 | 128 | 128 | 128 |
+| rust | 128 | 45 | 43 | 43 |
+| python | 128 | 127 | 123 | 119 |
+| perl | 128 | 109 | 103 | 58 |
+| go | 128 | 128 | 128 | 128 |
+| cpp | 128 | 128 | 125 | 125 |
+| jvm | 128 | 128 | 128 | 128 |
 
 ## Entries
 
@@ -128,6 +128,7 @@ the original has to reproduce first, and generated ones. Written by
 | `entropy.golomb-rice` | adapter `GolombRiceBits` with `GolombRiceEncoder`, `GolombRiceDecoder` | `Encode`, `Decode` | 2 / 608 | 608 / 608 pass | 608 / 608 pass | 608 / 608 pass | 608 / 608 pass | 608 / 608 pass | 608 / 608 pass | 608 / 608 pass |
 | `entropy.exp-golomb` | adapter `ExpGolombBits` with `ExpGolombEncoder`, `ExpGolombDecoder` | `Encode`, `Decode` | 3 / 407 | 407 / 407 pass | 407 / 407 pass | 407 / 407 pass | 407 / 407 pass | 407 / 407 pass | 407 / 407 pass | 407 / 407 pass |
 | `transform.bwt` | adapter `BwtBlock` with `BurrowsWheelerTransform`, `SimdHistogram` | `Forward`, `Inverse` | 5 / 127 | 127 / 127 pass | refused: PLY1550: 'a view of Intrinsic' cannot be expressed in Rust profile 'rust2024' (in the function 'BurrowsWheelerTransform_Inverse') | 127 / 127 pass | 26 / 127 pass; Forward(62616e616e61): expected 030000006e6e62616161, got ! IndexOutOfRange: index 25185 | 127 / 127 pass | 127 / 127 pass | 127 / 127 pass |
+| `transform.suffix-array` | adapter `SuffixBlock` with `SuffixArraySais` | `Build` | 4 / 40 | 40 / 40 pass | refused: PLY1550: 'a struct holding an array copied while its variable lives on' cannot be expressed in Rust profile 'rust2024' (in the function 'SuffixArraySais_Sort<ByteText>') | 40 / 40 pass | 40 / 40 pass | 40 / 40 pass | 40 / 40 pass | 40 / 40 pass |
 | `checksum.crc64-slicing` | adapter `Crc64Stream` with `Crc64`, `CrcTableGenerator`, `IChecksum` | `Compute`, `InParts` | 3 / 75 | 75 / 75 pass | refused: PLY1550: 'an array that is both owned and borrowed' cannot be expressed in Rust profile 'rust2024' (in the function 'Crc64.Update') | 42 / 75 pass; InParts(313233343536373839): expected 11051210869376104954, got ? TypeError: object of type 'int' has no len() | 12 / 75 pass; Compute(313233343536373839): expected 11051210869376104954, got ! IndexOutOfRange: offset 0 | 75 / 75 pass | 75 / 75 pass | 75 / 75 pass |
 | `checksum.tfrecord-crc32c` | adapter `RecordCrc` with `Crc32C`, `TfRecordConstants` | `Compute`, `Masked` | 3 / 75 | 75 / 75 pass | 75 / 75 pass | 75 / 75 pass | 75 / 75 pass | 75 / 75 pass | 75 / 75 pass | 75 / 75 pass |
 | `hash.xxhash64` | adapter `XxHash64Stream` with `XxHash64` | `Compute`, `InParts` | 3 / 131 | 131 / 131 pass | refused: PLY1550: 'an array that is both owned and borrowed' cannot be expressed in Rust profile 'rust2024' (in the function 'XxHash64.ComputeLarge') | 131 / 131 pass | 12 / 131 pass; Compute(05e89340, 18446744073709551614): expected 4382956625254510163, got ! IndexOutOfRange: offset 0 | 131 / 131 pass | 131 / 131 pass | 131 / 131 pass |
