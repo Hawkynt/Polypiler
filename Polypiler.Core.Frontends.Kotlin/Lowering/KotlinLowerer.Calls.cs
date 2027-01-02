@@ -682,7 +682,7 @@ internal sealed partial class KotlinLowerer {
       return inlined;
 
     if (member.Safe)
-      return this.Safe(member.Receiver, receiver => call with { Callee = member with { Receiver = receiver, Safe = false } }, expected);
+      return this.Safe(member.Receiver, receiver => this.Moved(call, call with { Callee = member with { Receiver = receiver, Safe = false } }), expected);
 
     if (!declared && this.ComparedElements(member, call) is { } compared)
       return compared;
@@ -722,7 +722,7 @@ internal sealed partial class KotlinLowerer {
 
     // toString() of a character, a number, a boolean or a string is its text in a template; of a nullable one, null where it holds none.
     if (member.Name == "toString" && arguments.Count == 0 && call.Trailing is null && (raw.Type.IsOptional ? raw.Type.Underlying! : raw.Type) is { } primitive
-        && (primitive.IsNumeric || primitive.IsString || primitive == IrType.Bool))
+        && (primitive.IsNumeric || primitive.IsString || primitive == IrType.Bool || raw.Type.IsOptional && !this.SurelyHolds(member.Receiver, raw)))
       return this.Text(raw, member);
 
     // hashCode() and contentHashCode() are functions of Any? and of DoubleArray?: 0 for null (#3514).
