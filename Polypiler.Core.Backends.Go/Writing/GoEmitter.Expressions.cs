@@ -140,7 +140,7 @@ public static partial class GoEmitter {
         IrCursor { Op: IrCursorOp.Open or IrCursorOp.MoveNext or IrCursorOp.Current } operation => this.Cursor(operation),
         IrRef reference => this.Address(reference),
         IrRefLoad load => this.Through(load.Reference),
-        IrFunctionRef reference when this._functions.ContainsKey(reference.Function) => this.FunctionValue(reference.Function),
+        IrFunctionRef reference when this._functions.ContainsKey(reference.Function) => Name(this._functions[reference.Function]),
         IrBind bind => this.Bind(bind),
         IrBlockValue block => this.BlockValue(block),
         IrNull { Type.IsFunction: true } => Name("nil"),
@@ -682,16 +682,13 @@ public static partial class GoEmitter {
     /// </summary>
     private GoExpr Lambda(IrLambda lambda) {
       var signature = lambda.Type.Signature!;
-      if (lambda.Parameters.Any(parameter => this.PlaceType(parameter) != parameter.Type))
-        this.Inexpressible("a parameter of a function value that is a string that may be null");
-
-      var parameters = lambda.Parameters.Select(parameter => new GoField([this.LocalName(parameter)], this.TypeOf(parameter.Type))).ToList();
-      IReadOnlyList<GoField> results = signature.Result.Representation == IrType.Void ? [] : [new GoField([], this.TypeOf(signature.Result))];
+      var parameters = lambda.Parameters.Select(parameter => new GoField([this.LocalName(parameter)], this.TypeOf(this.PlaceType(parameter)))).ToList();
+      IReadOnlyList<GoField> results = signature.Result.Representation == IrType.Void ? [] : [new GoField([], this.TypeOf(this.ResultType(lambda.Type)))];
       this._scopes.Add([.. lambda.Parameters]);
       var saved = this._prelude;
       this._prelude = [];
       var result = this._result;
-      this._result = signature.Result;
+      this._result = this.ResultType(lambda.Type);
       var enclosed = this._enclosed;
       this._enclosed = null;
       var body = this.Statements(lambda.Body.Statements, ends: true);
@@ -710,7 +707,7 @@ public static partial class GoEmitter {
 
     /// <summary>The call of a function value: the callee first, then the arguments; Go panics on a nil one after both, as the IR traps.</summary>
     private GoExpr Invoke(IrInvoke invoke) {
-      var operands = this.Operands([invoke.Callee, .. invoke.Arguments.Zip(invoke.Callee.Type.Signature!.Parameters, this.As)]);
+      var operands = this.Operands([invoke.Callee, .. invoke.Arguments.Select((argument, index) => this.As(argument, this.ParameterType(invoke.Callee.Type, index)))]);
       return new GoCall(operands[0], operands[1..]) { Type = invoke.Type };
     }
 

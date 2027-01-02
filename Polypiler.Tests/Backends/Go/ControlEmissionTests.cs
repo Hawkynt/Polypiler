@@ -287,15 +287,20 @@ public sealed class ControlEmissionTests {
     Assert.That(Emit(module), Does.Contain("func GetID(len_, func_ int32) int32 {"));
     var collision = new IrModule("M", [Function("get_id", IrType.I32, [], new IrReturn(I(1))), Function("getId", IrType.I32, [], new IrReturn(I(2)))]);
     Assert.That(Problems(collision), Has.Some.Contains("PLY2172").And.Some.Contains("'GetID'"));
+    collision = collision with { Functions = [Function("get_id_", IrType.I32, [], new IrReturn(I(3))), .. collision.Functions] };
+    Assert.That(Problems(collision), Has.Some.Contains("PLY2172"), "a third one that is the source's own");
   }
 
-  /// <summary>Of exported functions with one Go name the one the source calls so keeps it, the others are numbered as they are declared (#3096).</summary>
+  /// <summary>Of exported functions with one Go name the one the source calls so keeps it, or of names that differ in underscores at their end the shortest (#4923); the others are numbered as they are declared (#3096).</summary>
   [TestCase("fFunc FFunc", "FFunc2 FFunc")]
   [TestCase("FFunc fFunc", "FFunc FFunc2")]
   [TestCase("fFunc FFunc FFunc2", "FFunc3 FFunc FFunc2")]
   [TestCase("get_id getId GetID", "GetID2 GetID3 GetID")]
   [TestCase("fFunc FFunc aFunc AFunc", "FFunc2 FFunc AFunc2 AFunc")]
   [TestCase("fFunc other", "FFunc Other")]
+  [TestCase("get_id get_id_", "GetID GetID2")]
+  [TestCase("get_id__ get_id_ get_id", "GetID2 GetID3 GetID")]
+  [TestCase("get_id_ GetID get_id", "GetID2 GetID GetID3")]
   public void OfFunctionsWithOneGoName_TheOneCalledSoKeepsIt(string functions, string names) {
     var module = new IrModule("M", [.. functions.Split(' ').Select((name, index) => Function(name, IrType.I32, [], new IrReturn(I(index))))]);
     Assert.That(Problems(module), Is.Empty);

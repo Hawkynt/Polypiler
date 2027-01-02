@@ -19,6 +19,16 @@ internal sealed partial class GoNullness {
   private readonly record struct Fact(string? Function, IrLocal? Local, int Parameter, object? Member);
 
   private readonly HashSet<Fact> _facts = [];
+
+  /// <summary>
+  /// The places of strings that are pointers for their type alone (#4921): a parameter or a result of a function used as
+  /// a value, where another function value of the type takes or gives <c>null</c>. None of them holds it.
+  /// </summary>
+  private readonly HashSet<Fact> _pointers = [];
+
+  /// <summary>The places of strings that are of one type in Go: of a function type, and of what is used as a value of it.</summary>
+  private readonly HashSet<(Fact, Fact)> _typed = [];
+
   private readonly GoProvenNull _proven = new();
   private readonly HashSet<Reference> _madeLists = [];
   private readonly Dictionary<string, IrFunction> _byName = new(StringComparer.Ordinal);
@@ -66,8 +76,11 @@ internal sealed partial class GoNullness {
 
   private string Slot(string function) => this._slots.GetValueOrDefault(function, function);
 
-  /// <summary>Whether a variable or parameter of a function may hold <c>null</c>.</summary>
-  public bool MayBeNull(string function, IrLocal local) => this._facts.Contains(this.Of(function, local));
+  /// <summary>Whether a place is one that may hold <c>null</c>, or a string that is a pointer as one that may.</summary>
+  private bool IsHeld(Fact place) => this._facts.Contains(place) || this._pointers.Contains(place);
+
+  /// <summary>Whether a variable or parameter of a function may hold <c>null</c>, or is a string that is a pointer for its type.</summary>
+  public bool MayBeNull(string function, IrLocal local) => this.IsHeld(this.Of(function, local));
 
   /// <summary>Whether a field of a class may hold <c>null</c>.</summary>
   public bool MayBeNull(IrField field) => this._facts.Contains(Of(field));
@@ -75,8 +88,17 @@ internal sealed partial class GoNullness {
   /// <summary>Whether a global may hold <c>null</c>.</summary>
   public bool MayBeNull(IrGlobal global) => this._facts.Contains(Of(global));
 
-  /// <summary>Whether a function may give <c>null</c>.</summary>
-  public bool GivesNull(string function) => this._facts.Contains(this.ResultOf(function));
+  /// <summary>Whether a function may give <c>null</c>, or a string that is a pointer for its type.</summary>
+  public bool GivesNull(string function) => this.IsHeld(this.ResultOf(function));
+
+  /// <summary>Whether function values of a type may give <c>null</c>: one of them does.</summary>
+  /// <param name="signature">The type of the function values.</param>
+  public bool GivesNull(IrType signature) => this.IsHeld(Of(signature, Result));
+
+  /// <summary>Whether function values of a type may be given <c>null</c> for a parameter.</summary>
+  /// <param name="signature">The type of the function values.</param>
+  /// <param name="parameter">The number of the parameter.</param>
+  public bool TakesNull(IrType signature, int parameter) => this.IsHeld(Of(signature, parameter));
 
   /// <summary>Whether a field holds a list made for it from the end of every constructor on: nothing else is ever stored there.</summary>
   /// <param name="field">The field of a class.</param>
@@ -121,15 +143,17 @@ internal sealed partial class GoNullness {
   /// <summary>Whether an expression makes a list.</summary>
   internal static bool IsMadeList(IrExpr? value) => value is IrCollection { Op: IrCollectionOp.ListNew or IrCollectionOp.ListOf or IrCollectionOp.ListFromArray };
 
-  /// <summary>Whether the value of an expression is read from a place that may hold <c>null</c>, or is <c>null</c>.</summary>
+  /// <summary>Whether the value of an expression is read from a place that may hold <c>null</c> or is a pointer as one that may, or is <c>null</c>.</summary>
   /// <param name="function">The function the expression stands in.</param>
   /// <param name="value">The expression.</param>
-  public bool IsNullable(string function, IrExpr value) => IsTracked(value.Type) && value switch {
+  public bool IsNullable(string function, IrExpr value) => this.Is(function, value, this.IsHeld);
+
+  private bool Is(string function, IrExpr value, Func<Fact, bool> asked) => IsTracked(value.Type) && value switch {
     IrNull or IrHost { Op: IrHostOp.Environment } => true,
     IrFieldLoad { Field: var field } when ReferenceEquals(field, IrExceptionClass.Path) => true,
-    IrConditional choice => this.IsNullable(function, choice.WhenTrue) || this.IsNullable(function, choice.WhenFalse),
-    IrBlockValue block => this.IsNullable(function, block.Value),
-    _ => this.PlaceOf(function, value) is { } fact && this._facts.Contains(fact)
+    IrConditional choice => this.Is(function, choice.WhenTrue, asked) || this.Is(function, choice.WhenFalse, asked),
+    IrBlockValue block => this.Is(function, block.Value, asked),
+    _ => this.PlaceOf(function, value) is { } fact && asked(fact)
   };
 
   /// <summary>Whether the value of an expression may be <c>null</c> where it is evaluated: of a place that may hold it, unless a test or a read before it has shown otherwise.</summary>
@@ -137,7 +161,7 @@ internal sealed partial class GoNullness {
     IrConditional choice => this.MayBeNull(function, choice.WhenTrue) || this.MayBeNull(function, choice.WhenFalse),
     IrBind bind => this.MayBeNull(function, bind.Value),
     IrBlockValue block => this.MayBeNull(function, block.Value),
-    _ => this.IsNullable(function, value) && !this._proven.Contains(value)
+    _ => this.Is(function, value, this._facts.Contains) && !this._proven.Contains(value)
   };
 
   /// <summary>Whether a reference to an object (#3855) or an optional value is known not to be <c>null</c> where it is read.</summary>
@@ -151,7 +175,7 @@ internal sealed partial class GoNullness {
     IrGlobalRef global => Of(global.Global),
     IrCall call => this.ResultOf(call.Function),
     IrMethodCall call => this.ResultOf(call.Method.Function),
-    IrInvoke { Type.IsArray: true } invoke => Of(invoke.Callee.Type, Result),
+    IrInvoke invoke when IsTracked(invoke.Type) => Of(invoke.Callee.Type, Result),
     IrArrayLoad load => this.StoredIn(function, load.Array),
     IrCollection { Type.IsArray: true, Op: IrCollectionOp.ListGet or IrCollectionOp.MapGet } read => this.HeldIn(function, read.Arguments[0]),
     IrRefLoad load => this.Of(function, load.Reference),
@@ -226,6 +250,13 @@ internal sealed partial class GoNullness {
         if (this._facts.Contains(from))
           changed |= this._facts.Add(to);
     }
+
+    for (var changed = true; changed;) {
+      changed = false;
+      foreach (var (one, other) in this._typed)
+        if (this.IsHeld(one) != this.IsHeld(other))
+          changed |= this._pointers.Add(this.IsHeld(one) ? other : one);
+    }
   }
 
   /// <summary>Every statement of a block, those of the closures in it as well.</summary>
@@ -242,7 +273,8 @@ internal sealed partial class GoNullness {
 
   /// <summary>
   /// Collects what the statements of a body give to which place, and the places they test; and for every function value
-  /// made in it that its parameters are given what calls of its type pass, and those its result (#3717).
+  /// made in it that its parameters are given what calls of its type pass, and those its result (#3717). A string is a pointer
+  /// or none in the type of the function, so a parameter or a result that is one in any function value of a type is in all of them (#4921).
   /// </summary>
   private void Collect(IrFunction function, IrBlock body, IrLambda? closure, List<(string, IrExpr, Fact)> given, HashSet<(Fact, Fact)> values) {
     void Give(IrExpr? value, Fact place) {
@@ -264,11 +296,13 @@ internal sealed partial class GoNullness {
         }
     }
 
-    // Only arrays: a string that may be null is refused where a function value takes or gives it.
     void Value(IrType signature, IEnumerable<IrLocal> parameters, Func<IrLocal, Fact> place) {
       foreach (var (parameter, index) in parameters.Select((parameter, index) => (parameter, index)))
-        if (parameter.Type.IsArray)
+        if (IsTracked(parameter.Type)) {
           values.Add((Of(signature, index), place(parameter)));
+          if (parameter.Type.IsString)
+            this._typed.Add((place(parameter), Of(signature, index)));
+        }
     }
 
     void Named(IrType signature, string named, int first) {
@@ -276,8 +310,10 @@ internal sealed partial class GoNullness {
         return;
 
       Value(signature, target.Parameters.Skip(first), parameter => this.Of(named, parameter));
-      if (target.ReturnType.IsArray)
+      if (IsTracked(target.ReturnType))
         values.Add((this.ResultOf(named), Of(signature, Result)));
+      if (target.ReturnType.IsString)
+        this._typed.Add((this.ResultOf(named), Of(signature, Result)));
     }
 
     var statements = GoProvenNull.Statements(body).ToList();
@@ -320,8 +356,8 @@ internal sealed partial class GoNullness {
         case IrReturn result when closure is null:
           Give(result.Value, this.ResultOf(function.Name));
           break;
-        case IrReturn { Value.Type.IsArray: true } result:
-          Give(result.Value, Of(closure.Type, Result));
+        case IrReturn result:
+          Give(result.Value, Of(closure!.Type, Result));
           break;
       }
 
@@ -366,8 +402,7 @@ internal sealed partial class GoNullness {
             break;
           case IrInvoke invoke:
             foreach (var (argument, index) in invoke.Arguments.Select((argument, index) => (argument, index)))
-              if (argument.Type.IsArray)
-                Give(argument, Of(invoke.Callee.Type, index));
+              Give(argument, Of(invoke.Callee.Type, index));
 
             break;
         }
