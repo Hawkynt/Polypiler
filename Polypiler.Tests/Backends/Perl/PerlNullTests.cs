@@ -266,6 +266,8 @@ public sealed class PerlNullTests {
       Function("globalGiven", IrType.I32, [n], [new IrGlobalAssign(late, pick), .. total(new IrGlobalRef(late))]),
       Function("row", IrType.I32, [n], [new IrDeclare(rows, new IrNewArray(rows.Type, I(2))), new IrStore(R(rows), I(1), Numbers(4, 5)), .. total(new IrArrayLoad(R(rows), number))]),
       Function("literal", IrType.I32, [n], [new IrDeclare(rows, new IrIntrinsic(IrIntrinsicOp.ArrayOf, rows.Type, [pick])), .. total(new IrArrayLoad(R(rows), I(0)))]),
+      Function("stored", IrType.I32, [n], [new IrDeclare(rows, new IrIntrinsic(IrIntrinsicOp.ArrayOf, rows.Type, [Numbers(1)])), new IrStore(R(rows), I(0), pick), .. total(new IrArrayLoad(R(rows), I(0)))]),
+      Function("fallback", IrType.I32, [n], total(new IrCoalesce(new IrNone(IrType.Optional(_numbers)), pick))),
       Function("listed", IrType.I32, [n], [new IrDeclare(list, new IrCollection(IrCollectionOp.ListNew, list.Type, [])), new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [R(list), pick])), .. total(new IrCollection(IrCollectionOp.ListGet, _numbers, [R(list), I(0)]))]),
       Function("eachOf", IrType.I32, [n], [new IrDeclare(list, new IrCollection(IrCollectionOp.ListOf, list.Type, [pick])), new IrDeclare(held, Numbers(1)),
         new IrForEachCollection(R(list), EnumerationMode.Checked, each, null, Block(new IrAssign(held, R(each)))), .. total(R(held))]),
@@ -275,7 +277,7 @@ public sealed class PerlNullTests {
       Function("takes", false, IrType.I32, [given], total(R(given)))
     ], global, late);
     Assert.That(Outcomes(module, PerlProfile.Default), Is.EqualTo(string.Concat(
-      new[] { "argument", "assigned", "bound", "each_of", "global", "global_given", "lambda", "listed", "literal", "reference", "row", "taken" }.Select(name => $"{name}: NullReference, 5\n"))));
+      new[] { "argument", "assigned", "bound", "each_of", "fallback", "global", "global_given", "lambda", "listed", "literal", "reference", "row", "stored", "taken" }.Select(name => $"{name}: NullReference, 5\n"))));
   }
 
   /// <summary>Equivalence classes of the ways through types: the fields of structs and classes, methods chosen by the object and function values.</summary>

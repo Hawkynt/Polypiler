@@ -90,12 +90,10 @@ internal sealed class PerlNulls {
     IrArrayLoad { Array: not IrConstRef } load => this._elements.Contains(load.Type),
     IrConditional choice => this.MayBeNull(function, choice.WhenTrue) || this.MayBeNull(function, choice.WhenFalse),
     IrCoalesce choice => this.MayBeNull(function, choice.Fallback),
-    IrSome some => this.MayBeNull(function, some.Value),
     IrCall call => this._results.Contains(call.Function),
     IrMethodCall call => this.Called(call).Any(target => this._results.Contains(target.Name)),
     IrInvoke => this._valuesGive,
     IrCollection read => this._elements.Contains(read.Type),
-    IrBlockValue block => this.MayBeNull(function, block.Value),
     _ => false
   };
 
