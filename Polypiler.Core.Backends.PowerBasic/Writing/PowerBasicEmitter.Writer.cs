@@ -213,6 +213,8 @@ public static partial class PowerBasicEmitter {
         this._functions[function.Name] = this.Take(PowerBasicNaming.Valid(function.Name, "Function")) + this.ResultSuffix(function);
       foreach (var function in module.Functions.Where(function => !this._members.Contains(function.Name) && Flattened(function.Body).OfType<IrTry>().Any()))
         this._bodies[function.Name] = this.Take(PowerBasicNaming.Valid(function.Name, "Function") + "Body") + this.ResultSuffix(function);
+      var quiet = QuietFunctions(module);
+      this._growing.UnionWith(this._functions.Where(pair => !quiet.Contains(pair.Key)).Select(pair => pair.Value));
     }
 
     /// <summary>The type suffix of a function's result: none for <c>void</c>.</summary>

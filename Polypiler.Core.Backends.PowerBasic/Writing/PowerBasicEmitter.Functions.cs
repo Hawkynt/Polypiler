@@ -250,6 +250,7 @@ public static partial class PowerBasicEmitter {
       var pool = this._pools[this._closure!];
       var isFunction = signature.Result.Representation != IrType.Void;
       var name = this.Take("PlyCall" + (this._callers.Count + 1)) + (isFunction ? SuffixOf(signature.Result.IsArray ? "LONG" : this.StorageOf(signature.Result)) : "");
+      this._growing.Add(name);
       var parameters = new List<PbParameter> { new(true, "fn", new("LONG")) };
       parameters.AddRange(signature.Parameters.Select((type, index) => new PbParameter(true, $"a{index + 1}", this.PassedAs(type))));
       var passed = parameters.Skip(1).Select(parameter => (PbExpression)new PbName(parameter.Name)).ToList();

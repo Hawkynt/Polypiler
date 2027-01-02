@@ -191,9 +191,9 @@ public static partial class PowerBasicEmitter {
       return isString ? new PbCall(new PbName(name), [reference]) : new PbMember(new PbCall(new PbName(pool.Store), [reference]), name);
     }
 
-    /// <summary>A field of an object: the target evaluated and checked, then the field read.</summary>
+    /// <summary>A field of an object: the target evaluated - a call in it first, which may move the pool (#4529) - and checked, then the field read.</summary>
     private PbExpression FieldLoad(IrFieldLoad load, Pool pool) {
-      var target = this.Checked(load.Target, this.Expression(load.Target));
+      var target = this.Checked(load.Target, this.Settled([load.Target])[0]);
       return this.FieldPlace(pool, load.Field, target);
     }
 
@@ -268,6 +268,7 @@ public static partial class PowerBasicEmitter {
 
       var stem = PowerBasicNaming.Valid(method.Name, "Method");
       var name = this.Take("PlyV" + stem) + this.ResultSuffix(signature);
+      this._growing.Add(name);
       var self = "self";
       var parameters = new List<PbParameter> { new(true, self, new("LONG")) };
       var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { self };
@@ -325,7 +326,10 @@ public static partial class PowerBasicEmitter {
             return new PbInteger(0);
           return arguments.Count == 0 ? new PbName(procedure) : new PbCall(new PbName(procedure), arguments);
         case IrTypeTest test when this.PoolOf(test.Value.Type) is { } pool:
-          return this.TypeTest(new PbCall(new PbName(pool.TagOf), [this.Expression(test.Value)]), pool, test.Target);
+          // A test of several tags names the value more than once: a call in it runs once.
+          var tested = this.Expression(test.Value);
+          PbExpression Test(PbExpression reference) => this.TypeTest(new PbCall(new PbName(pool.TagOf), [reference]), pool, test.Target);
+          return Test(tested) is PbBinary { Operator: "AND" or "OR" } && this.MayMove(tested) ? Test(this.Kept(test.Value.Type, tested)) : Test(tested);
         case IrCast cast when this.PoolOf(cast.Value.Type) is { } pool && this.IsObjectType(cast.Type):
           return this.Cast(cast, pool);
         case IrAsCast cast when this.PoolOf(cast.Value.Type) is { } pool && this.IsObjectType(cast.Type):
