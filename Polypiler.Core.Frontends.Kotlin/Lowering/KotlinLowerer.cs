@@ -124,6 +124,7 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
   public IrModule Lower(IReadOnlyList<KFile> parsed) {
     // The objects with supertypes are read last: their classes are known by reference, which the rewriting of inner classes copies.
     parsed = Closeables([.. this.Innered(this.WithSaxExceptions([.. parsed.Select(Undelegated)])).Select(this.Singled)]);
+    this._collectionOperators = [.. parsed.SelectMany(WithMembers).Select(pair => pair.Node).OfType<KFunction>().Where(IsCollectionOperator).Select(function => function.Name)];
     this.FindUnorderedHashes(parsed);
     foreach (var file in parsed)
       foreach (var declaration in file.Declarations)
@@ -390,7 +391,7 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
       .Where(property => property.Receiver is null).Select(property => property.Name).ToHashSet(StringComparer.Ordinal);
     foreach (var (node, parent) in KotlinAstWalker.Descendants(kotlin)) {
       switch (node) {
-        case KName name when properties.Contains(name.Name) && !(parent is KIndex index && ReferenceEquals(index.Receiver, node)
+        case KName name when properties.Contains(name.Name) && !(parent is KIndex index && ReferenceEquals(index.Receiver, node) && !this._collectionOperators.Contains("get")
             || parent is KMember { Name: "size" or "indices" or "lastIndex" } member && ReferenceEquals(member.Receiver, node)
             || parent is KFor loop && ReferenceEquals(loop.Range, node)):
           this._written.Add(name.Name);

@@ -211,7 +211,7 @@ internal sealed partial class KotlinLowerer {
         parts.Add(new KVariable(false, loop.Names[1], null, new KIndex(sequence, new KName(hiddenIndex) { At = at.At }) { At = at.At }) { At = loop.At });
 
       parts.Add((KStatement)loop.Body);
-      this.For(new KFor(loop.Label, hiddenIndex, new KBinary(new KInteger(0, false, false) { At = at.At }, "until", length) { At = at.At }, new KBlock(parts) { At = loop.Body.At }) { At = loop.At }, into);
+      this.For(new KFor(loop.Label, hiddenIndex, new KBinary(new KInteger(0, false, false) { At = at.At }, "..<", length) { At = at.At }, new KBlock(parts) { At = loop.Body.At }) { At = loop.At }, into);
       return;
     }
 
@@ -250,6 +250,8 @@ internal sealed partial class KotlinLowerer {
   /// <summary>The range a <c>for</c> loop runs over, where it is one: <c>a..b</c>, <c>a..&lt;b</c>, <c>a until b</c>, <c>a downTo b</c>, each with a <c>step</c>, and <c>array.indices</c>.</summary>
   private CountedRange? RangeOf(KExpression range) {
     switch (range) {
+      case KBinary { Operator: ".." or "..<" or "until" or "downTo" or "step" } declared when this.IsOfProgram(declared):
+        return null;
       case KBinary { Operator: "step" } stepped when this.RangeOf(stepped.Left) is { Step: null } inner:
         return inner with { Step = stepped.Right };
       case KBinary { Operator: ".." } binary:
@@ -500,7 +502,7 @@ internal sealed partial class KotlinLowerer {
       return this.Condition(condition);
 
     if (condition is KWhenRange range) {
-      var inside = this.Contains(range.Range, subject, range);
+      var inside = this.SubjectIn(range, subject) ?? this.Contains(range.Range, subject, range);
       return range.Negated ? new IrUnary(IrUnaryOp.LogicalNot, inside) : inside;
     }
 

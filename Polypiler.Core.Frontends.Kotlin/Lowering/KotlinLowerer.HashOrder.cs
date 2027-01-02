@@ -110,7 +110,7 @@ internal sealed partial class KotlinLowerer {
         continue;
       }
 
-      if (!uses.All(use => IsEntryUse(use, parents)))
+      if (!uses.All(use => IsEntryUse(use, parents) && !this.IsOfProgram(use, parents)))
         continue;
 
       this._unorderedHashes.Add(made);
@@ -137,6 +137,13 @@ internal sealed partial class KotlinLowerer {
       _ => false
     };
   }
+
+  /// <summary>Whether an index or an <c>in</c> of a collection may call an operator the program declares for one, which may read its order.</summary>
+  private bool IsOfProgram(KNode use, Dictionary<KNode, KNode> parents) => parents[use] switch {
+    KIndex => this._collectionOperators.Contains("get") || this._collectionOperators.Contains("set"),
+    KBinary => this._collectionOperators.Contains("contains"),
+    _ => false
+  };
 
   /// <summary>Whether a use of a name is the right side of <c>in</c> or <c>!in</c> or the receiver of <c>contains</c>.</summary>
   private static bool IsContainsUse(KNode use, Dictionary<KNode, KNode> parents) => parents[use] switch {

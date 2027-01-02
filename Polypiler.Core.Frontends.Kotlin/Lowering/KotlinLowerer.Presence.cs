@@ -25,9 +25,9 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>
   /// Whether a read of a nullable variable or property surely gives a value: one a safe call bound, or one the flow proves. A
-  /// property proves nothing where something else may assign it or compute it.
+  /// property proves nothing where something else may assign it or compute it. With <paramref name="cast"/>, whether kotlinc casts the read to the type without <c>null</c>.
   /// </summary>
-  private bool SurelyHolds(KExpression expression, IrExpr value) {
+  private bool SurelyHolds(KExpression expression, IrExpr value, bool cast = false) {
     if (expression is KName { Name: var name } && name.StartsWith(SafeName, StringComparison.Ordinal))
       return true;
 
@@ -39,7 +39,7 @@ internal sealed partial class KotlinLowerer {
     while (root is KMember member)
       root = member.Receiver;
 
-    return this._presence.Holds(expression, root is KName { Name: not "this" } local && this.Scope.Find(local.Name) is not null);
+    return this._presence.Holds(expression, root is KName { Name: not "this" } local && this.Scope.Find(local.Name) is not null, cast);
 
     static bool IsStable(IrExpr read) => read switch {
       IrLocalRef => true,

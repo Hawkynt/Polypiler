@@ -165,7 +165,7 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary><c>x in a</c> of a value of a class: its <c>operator fun contains</c>; <see langword="null"/> where the class has none.</summary>
   private IrExpr? OperatorContains(KExpression container, IrExpr value, KNode at) {
-    if (container is KBinary { Operator: ".." or "..<" or "until" or "downTo" or "step" }
+    if (container is KBinary { Operator: ".." or "..<" or "until" or "downTo" or "step" } range && !this.IsOfProgram(range)
         || this.ProbedType(container) is not { IsObject: true } type
         || this.OperatorOf(type, "contains", 1, at) is not { } function)
       return null;

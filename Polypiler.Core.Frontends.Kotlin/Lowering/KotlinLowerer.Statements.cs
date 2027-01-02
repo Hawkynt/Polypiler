@@ -96,37 +96,16 @@ internal sealed partial class KotlinLowerer {
       return;
 
     var value = this.Expression(destructuring.Initializer, null);
-    if (value.Type.IsList) {
-      this.DestructureList(destructuring, this.Value(value), into);
-      return;
-    }
-
-    if (this.ContainerOf(value.Type) is not { } container)
-      throw Refuse(KotlinFrontend.Type, destructuring, $"the destructuring of {this.An(value)} is outside the imported subset");
-
-    var whole = this.Once(value, "destructured");
+    var whole = this.Once(value.Type.IsList ? this.Value(value) : value, "destructured");
     for (var index = 0; index < destructuring.Names.Count; ++index) {
       if (destructuring.Names[index] == "_")
         continue;
 
-      if (this.IsTuple(container)) {
-        if (index >= container.Fields.Count)
-          throw Refuse(KotlinFrontend.Function, destructuring, $"a {container.Name} has no component{index + 1}()");
-
-        var field = container.Fields[index];
-        var named = this.NewLocal(destructuring.Names[index], field.Type);
-        this.Flush(into);
-        into.Add(new IrDeclare(named, new IrFieldLoad(whole, field)));
-        this.Scope.Add(destructuring.Names[index], new Variable(named, destructuring.Mutable));
-        continue;
-      }
-
-      var component = $"component{index + 1}";
-      if (!container.Methods.TryGetValue(component, out var methods))
-        throw Refuse(KotlinFrontend.Function, destructuring, $"the class '{container.Name}' has no function '{component}'");
-
-      var part = this.UserCall(component, methods, new KCall(new KName(component) { At = destructuring.At }, [], null) { At = destructuring.At }, whole);
+      var part = this.ExtensionComponent(whole, index, destructuring) ?? this.Component(destructuring, whole, index);
       var local = this.NewLocal(destructuring.Names[index], part.Type);
+      if (this.IsChar(part))
+        this._charLocals.Add(local);
+
       this.Flush(into);
       into.Add(new IrDeclare(local, part));
       this.Scope.Add(destructuring.Names[index], new Variable(local, destructuring.Mutable));
@@ -134,25 +113,25 @@ internal sealed partial class KotlinLowerer {
   }
 
   /// <summary>
-  /// <c>val (a, b) = list</c> (#4136): the list once, then each name <c>componentN()</c>, which is <c>get(N - 1)</c> and
-  /// throws <c>IndexOutOfBoundsException</c> past the end. The library declares <c>component1()</c> to
-  /// <c>component5()</c> of a <c>List</c>, so six names or more are refused, as kotlinc refuses them.
+  /// <c>componentN()</c> of a list, a pair or an instance of a class. Of a list (#4136) it is <c>get(N - 1)</c>, which throws
+  /// <c>IndexOutOfBoundsException</c> past the end; the library declares <c>component1()</c> to <c>component5()</c> of a
+  /// <c>List</c>, so a sixth name is refused, as kotlinc refuses it.
   /// </summary>
-  private void DestructureList(KDestructuring destructuring, IrExpr value, List<IrStmt> into) {
-    if (destructuring.Names.Count > ListComponents)
-      throw Refuse(KotlinFrontend.Function, destructuring, $"a List has no component{ListComponents + 1}()");
+  private IrExpr Component(KDestructuring destructuring, IrExpr whole, int index) {
+    if (whole.Type.IsList)
+      return index < ListComponents ? this.ListElement(whole, Integer(index)) : throw Refuse(KotlinFrontend.Function, destructuring, $"a List has no component{index + 1}()");
 
-    var list = this.Once(value, "destructured");
-    for (var index = 0; index < destructuring.Names.Count; ++index) {
-      if (destructuring.Names[index] == "_")
-        continue;
+    if (this.ContainerOf(whole.Type) is not { } container)
+      throw Refuse(KotlinFrontend.Type, destructuring, $"the destructuring of {this.An(whole)} is outside the imported subset");
 
-      var local = this.NewLocal(destructuring.Names[index], value.Type.Element!);
-      var element = this.ListElement(list, Integer(index));
-      this.Flush(into);
-      into.Add(new IrDeclare(local, element));
-      this.Scope.Add(destructuring.Names[index], new Variable(local, destructuring.Mutable));
-    }
+    if (this.IsTuple(container))
+      return index < container.Fields.Count ? new IrFieldLoad(whole, container.Fields[index])
+        : throw Refuse(KotlinFrontend.Function, destructuring, $"a {container.Name} has no component{index + 1}()");
+
+    var component = $"component{index + 1}";
+    return container.Methods.TryGetValue(component, out var methods)
+      ? this.UserCall(component, methods, new KCall(new KName(component) { At = destructuring.At }, [], null) { At = destructuring.At }, whole)
+      : throw Refuse(KotlinFrontend.Function, destructuring, $"the class '{container.Name}' has no function '{component}'");
   }
 
   /// <summary>How many <c>componentN()</c> functions the library declares for a <c>List</c>.</summary>
@@ -400,6 +379,10 @@ internal sealed partial class KotlinLowerer {
         this.Flush(into);
         into.Add(new IrThrow(thrown.Exception));
         return;
+      case KPostfix { Operator: "++" or "--" } or KPrefix { Operator: "++" or "--" } when this.StepsByCall(Stepped(expression, out var increment), increment):
+        this.Expression(expression, null);
+        this.Flush(into);
+        return;
       case KPostfix { Operator: "++" or "--", Operand: KName global } when this.Scope.Find(global.Name) is null:
         this.Assignment(new KAssignment(global, ((KPostfix)expression).Operator[0] + "=", new KInteger(1, false, false) { At = expression.At }) { At = expression.At }, into);
         return;
@@ -493,13 +476,13 @@ internal sealed partial class KotlinLowerer {
     // A return to the action leaves one pass (#3418): the action is then inlined as the lambda of forEach is.
     var label = body.Label ?? "repeat";
     if (KotlinAstWalker.Descendants(body).Any(pair => pair.Node is KReturn { Label: var target } && target == label)) {
-      var range = new KBinary(new KInteger(0, false, false) { At = call.At }, "until", call.Arguments[0]) { At = call.At };
+      var range = new KBinary(new KInteger(0, false, false) { At = call.At }, "..<", call.Arguments[0]) { At = call.At };
       this.Each(range, into, (value, _, statements) => this.Inline(body, "repeat", [value], IrType.Void, statements));
       return;
     }
 
     var name = body.Parameters.Count == 1 ? body.Parameters[0].Name : "it";
-    var loop = new KFor(null, name, new KBinary(new KInteger(0, false, false) { At = call.At }, "until", call.Arguments[0]) { At = call.At }, new KBlock(body.Body) { At = body.At }) { At = call.At };
+    var loop = new KFor(null, name, new KBinary(new KInteger(0, false, false) { At = call.At }, "..<", call.Arguments[0]) { At = call.At }, new KBlock(body.Body) { At = body.At }) { At = call.At };
     this.For(loop, into);
   }
 
@@ -545,6 +528,9 @@ internal sealed partial class KotlinLowerer {
 
   private void AssignmentInOrder(KAssignment assignment, List<IrStmt> into) {
     var op = assignment.Operator == "=" ? null : assignment.Operator[..^1];
+    if (this.ExtensionAssignment(assignment, op, into))
+      return;
+
     if (op is not null && (this.CollectionAdd(assignment, into) || this.OperatorAssign(assignment, op, into)))
       return;
 
@@ -645,11 +631,19 @@ internal sealed partial class KotlinLowerer {
     if (this.JumpsOut(value))
       current = new IrLocalRef(this.Frozen(current, "current"));
 
-    var combined = (current.Type.IsObject ? this.OperatorBinary(current, op, value, at) : null) ?? this.Operator(current, op, this.Expression(value, type), at);
-    if (combined.Type != type)
+    if (this.ExtensionCompound(op, current, value, type, at) is { } declared)
+      return declared;
+
+    // A nullable variable that holds a value is combined as that value.
+    if (current.Type.IsOptional && at is KAssignment { Target: var target } && this.SurelyHolds(target, current))
+      current = this.Value(current);
+
+    var held = Plain(type);
+    var combined = (current.Type.IsObject ? this.OperatorBinary(current, op, value, at) : null) ?? this.Operator(current, op, this.Expression(value, held), at);
+    if (combined.Type != held)
       throw Refuse(KotlinFrontend.Scalar, at, $"'{op}=' gives {this.An(combined)}, which the {this.Spelled(type)} it assigns cannot hold without a conversion");
 
-    return combined;
+    return this.Coerce(combined, type, at);
   }
 
   #endregion

@@ -135,6 +135,10 @@ internal sealed partial class KotlinLowerer {
           return Any(template.Parts);
         case KNamedArgument argument:
           return Throws(argument.Value);
+        // An operator of a name the program declares may be its function.
+        case KBinary { Operator: var op } when FunctionOf(op) is { } function && this._declaredMembers.Contains(function):
+        case KPrefix { Operator: var sign } when this._declaredMembers.Contains(UnaryFunctionOf(sign)):
+          return true;
         case KPrefix { Operator: "-" or "+" or "!" } prefix:
           return Throws(prefix.Operand);
         case KBinary { Operator: "/" or "%" } division:
@@ -155,7 +159,7 @@ internal sealed partial class KotlinLowerer {
         case KExpressionStatement statement:
           return Throws(statement.Expression);
         case KAssignment { Target: KName target, Operator: "=" or "+=" or "-=" or "*=" } assignment:
-          return !Own(target.Name) || Throws(assignment.Value);
+          return !Own(target.Name) || Throws(assignment.Value) || assignment.Operator != "=" && FunctionOf(assignment.Operator[..^1]) is { } combining && (this._declaredMembers.Contains(combining) || this._declaredMembers.Contains(combining + "Assign"));
         case KVariable variable:
           locals.Add(variable.Name);
           return variable.Initializer is { } initializer && Throws(initializer);
