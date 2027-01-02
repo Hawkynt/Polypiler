@@ -171,13 +171,11 @@ public sealed class CSharpClassImportTests {
   [TestCase("public sealed class D { ~D() { } }", "a finalizer")]
   [TestCase("public partial class D { partial void M(); }", "a partial method")]
   [TestCase("public class D { public extern int M(); }", "a extern method")]
-  [TestCase("public sealed class D { public static int P { get; set; } }", "a static property that is not a constant")]
   [TestCase("public sealed class D { public int P { get => 1; private set { } } }", "an accessor with an accessibility of its own")]
-  [TestCase("public sealed class D { public string S; }", "a string field that may be null, S")]
-  [TestCase("public sealed record D { public string S = \"\"; }", "a field of the type str")]
+  [TestCase("public sealed class D<T> { public T S; } public static class Uses { public static D<string> Made() => new(); }", "a string field that may be null, S")]
   [TestCase("public sealed class D { public int M<T>() => 1; }", "a generic method")]
   [TestCase("public interface D { class N { } }", "a type nested in an interface")]
-  [TestCase("public sealed record D(int A) { } public static class X { public static int F() => (new D(1) with { A = 2 }).A; }", "a with expression")]
+  [TestCase("public sealed record D(int A) { public int B; } public static class X { public static int F() => (new D(1) with { A = 2 }).A; }", "a with expression of D, which is not made of the fields its primary constructor takes")]
   public void Construct_IsRefusedByName(string declaration, string what) {
     var source = declaration.Contains("static class X") ? declaration : declaration + " public static class C { public static int F() => 0; }";
     var diagnostic = Refusal("#nullable disable\n" + source);

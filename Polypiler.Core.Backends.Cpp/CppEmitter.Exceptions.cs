@@ -102,8 +102,7 @@ public static partial class CppEmitter {
       if (test.Value.Type.ClassType!.DerivesFrom(target))
         return $"(static_cast<void>({value}), true)";
 
-      this._sourceIncludes.Add("<typeinfo>");
-      return $"(dynamic_cast<const {this.ExceptionCppType(target, inHeader: false)}*>(&{CppText.Operand(value)}) != nullptr)";
+      return this.IsOfClass(target, AddressOf(value));
     }
 
     /// <summary>An exception as one of another class: <c>dynamic_cast</c> of a reference throws <c>std::bad_cast</c> for an exception of none such.</summary>
@@ -112,6 +111,11 @@ public static partial class CppEmitter {
         return this.EmitExpr(cast.Value);
 
       this._sourceIncludes.Add("<typeinfo>");
+      if (CppExceptions.IsSplit(cast.Type.ClassType!)) {
+        var value = this.EmitExpr(cast.Value);
+        return $"({this.IsOfClass(cast.Type.ClassType!, AddressOf(value))} ? {value} : throw std::bad_cast())";
+      }
+
       var root = cast.Value;
       while (root is IrCast inner)
         root = inner.Value;
@@ -155,15 +159,10 @@ public static partial class CppEmitter {
       }
 
       includes.Add("<stdexcept>");
-      return cls.Name switch {
-        "Exception" => "std::exception",
-        "OverflowException" => "std::overflow_error",
-        "DivideByZeroException" => "std::domain_error",
-        "IndexOutOfRangeException" or "ArgumentOutOfRangeException" or "KeyNotFoundException" => "std::out_of_range",
-        "ArgumentException" or "FormatException" => "std::invalid_argument",
-        "InvalidOperationException" or "AssertionException" => "std::logic_error",
-        _ => "std::runtime_error"
-      };
+      if (this._libraryNames.TryGetValue(cls, out var name))
+        return name;
+
+      return cls == IrExceptionClass.Exception ? "std::exception" : StdException(cls);
     }
 
   }

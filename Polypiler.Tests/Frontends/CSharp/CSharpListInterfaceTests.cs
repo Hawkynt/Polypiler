@@ -89,10 +89,4 @@ public sealed class CSharpListInterfaceTests {
   [TestCase("var b = Filled(2); b.Pairs.Add(new Pair { A = n }); return b.Pairs[2].A + b.Pairs.Count;")]
   public void Field_HoldsACollection(string body) => CSharpSourceAgreement.Require(Source(body));
 
-  /// <summary>Test design 6 of #4050: a record would compare the reference.</summary>
-  [TestCase("List<string>", "a field of the type list<str>")]
-  [TestCase("Dictionary<int, Node>", "a field of the type map<i32, Node")]
-  public void FieldOfARecord_IsRefused(string type, string named)
-    => CSharpSourceAgreement.RequireRefusal(Source("return n;").Replace("public static class Snippet", $"public sealed record Held({type} Items);\npublic static class Snippet"), named);
-
 }

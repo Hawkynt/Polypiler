@@ -61,7 +61,7 @@ public static partial class GoEmitter {
 
     /// <summary>Whether Go writes a class: one of the module that derives from nothing but such classes and exceptions of the library.</summary>
     private static bool IsClass(IrTypeDeclaration declaration)
-      => declaration is IrClassType { IsLibrary: false, Builtin: null } type && (type.Base is null || IsLibraryException(type.Base) || IsClass(type.Base));
+      => declaration is IrClassType { IsLibrary: false } type && (type.Base is null || IsLibraryException(type.Base) || IsClass(type.Base));
 
     /// <summary>The topmost class of the module a class derives from, or itself: what an exception of the library is to it, an <c>error</c>, is no struct to embed.</summary>
     private static IrClassType RootOf(IrClassType type) => type.Lineage.Last(ancestor => !IrExceptionClass.IsLibrary(ancestor));
@@ -119,7 +119,7 @@ public static partial class GoEmitter {
 
         // The method that makes a class an error is Go's, so nothing of the source has its name.
         if (IrExceptionClass.IsException(hierarchy[0]))
-          this._ownNames[hierarchy[0]].Add(ErrorMethod);
+          this._ownNames[hierarchy[0]].UnionWith(this._keepsInner ? [ErrorMethod, UnwrapMethod] : [ErrorMethod]);
       }
 
       this.NameContracts();
@@ -167,8 +167,11 @@ public static partial class GoEmitter {
             this._selves[type] = this.TakeMember(type, "self");
         }
 
-        if (IrExceptionClass.IsException(hierarchy[0]))
+        if (IrExceptionClass.IsException(hierarchy[0])) {
           this._messages[hierarchy[0]] = this.TakeMember(hierarchy[0], "message");
+          if (this._keepsInner)
+            this._inners[hierarchy[0]] = this.TakeMember(hierarchy[0], "inner");
+        }
 
         foreach (var type in hierarchy)
           foreach (var field in type.Fields)
@@ -239,6 +242,9 @@ public static partial class GoEmitter {
       if (this._messages.TryGetValue(type, out var message))
         fields.Add(new GoField([message], Name("string")));
 
+      if (this._inners.TryGetValue(type, out var inner))
+        fields.Add(new GoField([inner], Name("error")));
+
       fields.AddRange(type.Fields.Select(field => new GoField([this._fields[field]], this.TypeOf(this.PlaceType(field)))));
       yield return new GoTypeDecl(name, new GoStructType(this.Sized(fields, type)));
 
@@ -246,6 +252,9 @@ public static partial class GoEmitter {
       GoField Receiver(string spelling) => new([spelling], new GoStar(Name(name)));
       if (message is not null)
         yield return new GoFuncDecl(ErrorMethod, new GoFuncType([], [new GoField([], Name("string"))]), new GoBlock([new GoReturn([new GoSelector(Name(receiver), message)])])) { Receiver = Receiver(receiver) };
+
+      if (inner is not null)
+        yield return new GoFuncDecl(UnwrapMethod, new GoFuncType([], [new GoField([], Name("error"))]), new GoBlock([new GoReturn([new GoSelector(Name(receiver), inner)])])) { Receiver = Receiver(receiver) };
 
       var dispatched = type.Methods.Where(this._dispatchers.ContainsKey).ToList();
       if (dispatched.Count > 0) {
@@ -423,7 +432,7 @@ public static partial class GoEmitter {
     /// <summary>A call of a generated function on a reference, which is made the first time it is needed.</summary>
     private GoCall ReferenceHelper(string wanted, IrTypeDeclaration from, IrTypeDeclaration to, Func<GoExpr, IReadOnlyList<GoStmt>> body, GoExpr argument) {
       if (!this._references.TryGetValue((wanted, from, to), out var name)) {
-        GoExpr Reference(IrTypeDeclaration type) => type is IrInterfaceType ? Name(this._types[type]) : IrExceptionClass.IsLibrary((IrClassType)type) ? Name("error") : new GoStar(Name(this._types[type]));
+        GoExpr Reference(IrTypeDeclaration type) => type is IrInterfaceType ? Name(this._types[type]) : IsRoot(ReferenceTo(type)) ? Name("any") : IrExceptionClass.IsLibrary((IrClassType)type) ? Name("error") : new GoStar(Name(this._types[type]));
         name = this.TakeHelper(wanted);
         this._references[(wanted, from, to)] = name;
         this._generated.Add(new GoFuncDecl(name, new GoFuncType([new GoField(["o"], Reference(from))], [new GoField([], Reference(to))]), new GoBlock(body(Name("o")))) { IsHelper = true });

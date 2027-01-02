@@ -49,7 +49,7 @@ public sealed record CSharpCorpusSource(string Namespace, string Type, IReadOnly
     ["ulong"] = new(64, false), ["long"] = new(64, true)
   };
 
-  /// <summary>The usings the SDK adds, but <c>System.Net.Http</c>, whose assembly the frontend does not reference.</summary>
+  /// <summary>The usings the SDK adds, but <c>System.Net.Http</c>, whose assembly the frontend references only for an import with the implicit usings.</summary>
   private static readonly string[] _implicit = ["System", "System.Collections.Generic", "System.IO", "System.Linq", "System.Threading", "System.Threading.Tasks"];
 
   /// <summary>Cuts the class of an entry out of the text of its file.</summary>

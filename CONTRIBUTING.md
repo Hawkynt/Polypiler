@@ -189,7 +189,8 @@ lists - and selects:
   it or a namespace below it): the JavaScript frontend's class tests live in `Objects`, its collection
   tests in `Collections`;
 - for a frontend or the IR, also every backend folder of `Polypiler.Tests` (`Polypiler.Tests.Backends.`),
-  since what they lower decides what every backend emits;
+  since what they lower decides what every backend emits, and the features of every language
+  (`tests/features/lang`), which run it;
 - for a file of a test project, the namespace of its folder; for a feature file of `tests/features`,
   the class Reqnroll generates for it; for `tests/fixtures/<name>`, every test folder named `<name>`;
 - the `Layer.<x>` category of every layer whose `paths` match, unless one of its toolchains is missing
@@ -288,6 +289,16 @@ JDK started with the options a `java` of their own had, `-XX:-UsePerfData -Xss64
 compiling: the worker loads the driver from the shared jar in a class loader of its own (#3692). A
 worker of other options is never taken for them, nor theirs for a harness.
 
+`KotlinDriver` compiles with a warm `kotlinc` (#3799): `WarmKotlinc` keeps one worker per set of compiler
+options, in which the compilations run one after the other, each with a new `K2JVMCompiler`, in a folder
+that is emptied between them. `KotlinDifferentialTests`, `KotlinFrontendDifferentialTests`,
+`KotlinOptionalReferenceTests`, `KotlinCorpusTests`, `KotlinSharedBuildTests` and `KotlinDriverTests` use it.
+Where the worker does not start or ends while it compiles, the command-line compiler compiles and the
+progress output of the test names the reason. `WarmKotlincTests` holds its jars, messages and exit codes to
+those of the command line. The tests of the Kotlin runner and its toolchain (`KotlinRunnerTests`,
+`infra-runner-kotlin.feature`) and the scenarios of `infra-ci-jvm.feature` start a `kotlinc` of their own, as the
+process is what they test.
+
 VBScript runs under `cscript.exe` on Windows and Wine's cscript elsewhere, always through
 `CScriptHost`. Wine keeps the user locale in its prefix and takes it from the process that starts it,
 so each run names its locale (en-US unless the test asks for another) and every locale has a prefix
@@ -346,6 +357,10 @@ file that is not Gherkin fails the build.
   (`Sweep`).
 - **Every scenario has a workspace:** `polypiler-scenario-<random>` under the temporary folder,
   created before the scenario and deleted after it; relative paths of the steps resolve against it.
+  A process the scenario started may hold a file or the folder for a moment after it answered, which
+  stops Windows from deleting it: the deletion is tried again for up to 10 seconds. A workspace still
+  held then is reported by its path and stays; it fails neither the scenario nor the run. A workspace
+  nobody tried to delete still fails the run.
   The current directory is never changed, so the scenarios run in parallel like every other test.
   An `IScenarioObserver` registered in the Reqnroll container is told about every scenario —
   feature, scenario, passed or not, the command lines and their results — before the workspace goes.

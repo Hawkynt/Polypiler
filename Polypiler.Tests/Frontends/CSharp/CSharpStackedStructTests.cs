@@ -102,9 +102,8 @@ public sealed class CSharpStackedStructTests {
   public void StructThatWritesAnObject_StaysAStruct()
     => Assert.That(AgreesWithDotNet("private sealed class C { public int V; } private struct S { public int A; public int Put(C c) { c.V = A; return ++c.V; } } public static int F(int n) { var s = new S { A = n }; return s.Put(new C()); }").Types.OfType<IrStructType>().Count(), Is.EqualTo(1));
 
-  /// <summary>Test design 5: a constructor with a parameter passed by reference, and a readonly struct taken by reference.</summary>
+  /// <summary>Test design 5: a constructor with a parameter passed by reference.</summary>
   [TestCase("private struct S { public int V; public S(in int v) { V = v; } public int Next() => ++V; } public static int F(int n) { var s = new S(n); return s.Next(); }", "a constructor parameter with a modifier")]
-  [TestCase("private readonly struct S { public readonly int V; public S(int v) { V = v; } } private static int G(in S s) => s.V; public static int F(int n) { var s = new S(n); return G(in s); }", "in")]
   public void Form_IsRefused(string members, string construct) => IsRefused(members, construct);
 
   /// <summary>Test design 5: a struct that writes itself and is used in any way a cursor cannot be is refused as before.</summary>

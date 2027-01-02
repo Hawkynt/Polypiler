@@ -338,11 +338,18 @@ internal static partial class PythonHelpers {
   /// <exception cref="InvalidOperationException">There is no helper of that name.</exception>
   public static PyStatement Declaration(string name) => _declarations.Value.First(statement => NameOf(statement) == name);
 
+  /// <summary>The declaration of a helper as a module needs it: without the parts for views of the bytes of another type where it has none.</summary>
+  /// <param name="name">The name of the helper.</param>
+  /// <param name="reinterprets">Whether the module has views of the bytes of another type.</param>
+  /// <returns>The declaration.</returns>
+  public static PyStatement Declaration(string name, bool reinterprets) => reinterprets ? Declaration(name) : WithoutReinterpretation(Declaration(name));
+
   /// <summary>The helpers and the exception classes a helper names in its body, which a module that declares it declares as well.</summary>
   /// <param name="name">The name of the helper.</param>
+  /// <param name="reinterprets">Whether the module has views of the bytes of another type.</param>
   /// <returns>The names.</returns>
-  public static IEnumerable<string> Needs(string name) {
-    var names = PythonSyntaxRewriter.DescendantsAndSelf(Declaration(name)).OfType<PyName>().Select(reference => reference.Name).ToHashSet(StringComparer.Ordinal);
+  public static IEnumerable<string> Needs(string name, bool reinterprets) {
+    var names = PythonSyntaxRewriter.DescendantsAndSelf(Declaration(name, reinterprets)).OfType<PyName>().Select(reference => reference.Name).ToHashSet(StringComparer.Ordinal);
     names.Remove(name);
     return names;
   }

@@ -1611,7 +1611,7 @@ function PyEncodeUtf8(text) {
   let size = 0;
   while (at < text.length) {
     point = StringCodePointAt(text, at);
-    if ((point >= 55296) && (point <= 57343)) {
+    if (((point - 55296) >>> 0) <= 2047) {
       throw new UnicodeEncodeError("'utf-8' codec can't encode character: surrogates not allowed");
     }
     size = (size + ((point < 128) ? 1 : ((point < 2048) ? 2 : ((point < 65536) ? 3 : 4)))) | 0;
@@ -2087,7 +2087,7 @@ function generator_any$All_Bound(source) {
   "outputs": [
     {
       "path": "memory.mjs",
-      "sha256": "d62df960108ad973382686c48f6b005ecf3bf81f80ffdbf76a02cf57a9dbf1a0",
+      "sha256": "87bcfe72540636adb94413aea92e828b2a1643c50df1bd7ca0d262dbd3e34854",
       "role": "source"
     }
   ],
@@ -3171,6 +3171,10 @@ function generator_any$All_Bound(source) {
       },
       {
         "id": "O0120",
+        "proofClass": "unproven"
+      },
+      {
+        "id": "O0633",
         "proofClass": "unproven"
       },
       {

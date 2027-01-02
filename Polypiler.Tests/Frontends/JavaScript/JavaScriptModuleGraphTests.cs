@@ -324,6 +324,20 @@ public sealed class JavaScriptModuleGraphTests {
     Assert.That(IrInterpreter.Call(module, "f", [41]), Is.EqualTo(42));
   }
 
+  /// <summary>
+  /// The calls of the host the linked script leaves out are named at the line of the entry file, and as in a file it requires
+  /// where a required file makes them (#3710).
+  /// </summary>
+  [Test]
+  public void HostCallsOfALinkedScript_AreNamedWhereTheyStand() {
+    var result = Import("main.js",
+      ("main.js", "const L = require('./lib');\n/** @returns {int32} */\nfunction f() { return L.square(2); }\nRegister(f);\nmodule.exports = { f };"),
+      ("lib.js", "/** @param {int32} x @returns {int32} */\nfunction square(x) { return Math.imul(x, x); }\nAnnounce(square);\nmodule.exports = { square };"));
+    Assert.That(result.Diagnostics, Is.Empty, string.Join("; ", result.Diagnostics));
+    Assert.That(result.Caveats.Single(caveat => caveat.Id == JavaScriptFrontend.HostCall).Description,
+      Does.EndWith(": Announce(square) at a file it requires, Register(f) at line 4"));
+  }
+
   /// <summary>Error path: an export of a file required into the global object destructured under another name stays refused.</summary>
   [Test]
   public void ExportOfTheGlobalObjectUnderAnotherName_IsRefused()
@@ -434,7 +448,7 @@ public sealed class JavaScriptModuleGraphTests {
   [TestCase("const L = require('./lib');\nconst { ['square']: square } = L;\nmodule.exports = {};", "'a destructured export under another name' is not supported yet")]
   [TestCase("const L = require('./lib');\nconst { square: { x } } = L;\nmodule.exports = {};", "'a destructured export under another name' is not supported yet")]
   [TestCase("const L = require('./lib');\nconst { ...rest } = L;\nmodule.exports = {};", "'a destructured export under another name' is not supported yet")]
-  [TestCase("const L = require('./lib');\nfunction square() { return 1; }\nmodule.exports = { square };", "'the name 'square', which 'lib.js' declares as well' is not supported yet")]
+  [TestCase("const L = require('./lib');\nfunction square() { return L.square(2); }\nmodule.exports = { square };", "'the name 'square', which 'lib.js' declares as well' is not supported yet")]
   [TestCase("const L = require('./lib');\nconst { cube } = L;\nmodule.exports = {};", "''cube', which the module 'L' does not export by name' is not supported yet")]
   [TestCase("const O = require('./ops');\nconst { Add } = O;\nmodule.exports = {};", "''Add', which the module 'O' does not export by name' is not supported yet")]
   [TestCase("const R = require('./renamed');\nconst { sq } = R;\nmodule.exports = {};", "''sq', which the module 'R' exports under another name' is not supported yet")]
@@ -474,11 +488,17 @@ public sealed class JavaScriptModuleGraphTests {
   public void ExportThatIsNoName_IsRefusedWhereAModuleTakesSomethingOfIt_AndNotInTheEntry() {
     var refusal = Refusal("main.js", ("main.js", "const B = require('./bad');\nfunction f() { return B.x; }\nmodule.exports = { f };"), ("bad.js", Factory("", "", "  return 1;")));
     Assert.That((refusal.File, refusal.Message), Is.EqualTo((At("bad.js"), "'an export that is no name of the module' is not supported yet")));
+    // A value computed in the export is a constant of that module (#3783); a module of nothing but that one is still refused where it is taken.
     var taken = Refusal("main.js", ("main.js", "const B = require('./bad');\nconst { x } = B;\nmodule.exports = { x };"), ("bad.js", "module.exports = { x: 1 };"));
-    Assert.That((taken.File, taken.Message), Is.EqualTo((At("bad.js"), "'an export that is no name of the module' is not supported yet")));
-    var entry = Imported("main.js",
+    Assert.That((taken.File, taken.Message), Is.EqualTo((At("bad.js"), "'a file without a function' is not supported yet")));
+    // The entry's object of data and its function value, which the translation has no member for, are warned about by name (#3783).
+    var entry = Import("main.js",
       ("main.js", "/** @param {int32} a @returns {int32} */\nfunction f(a) { return a | 0; }\nmodule.exports = { f, PARAMETERS: { a: 1 }, g: function () { return 2; } };"));
-    Assert.That(entry.Functions.Select(function => function.Name), Has.Member("f"));
+    Assert.That(entry.Module!.Functions.Select(function => function.Name), Has.Member("f"));
+    Assert.That(entry.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Severity, diagnostic.Message, diagnostic.Line, diagnostic.Column)), Is.EqualTo(new[] {
+      (JavaScriptFrontend.DroppedExport, DiagnosticSeverity.Warning, "export 'PARAMETERS' is not part of the translation", 3, 23),
+      (JavaScriptFrontend.DroppedExport, DiagnosticSeverity.Warning, "export 'g' is not part of the translation", 3, 45)
+    }));
   }
 
   [Test]
@@ -516,7 +536,7 @@ public sealed class JavaScriptModuleGraphTests {
   [Test]
   public void ClassOfARequiredFile_IsReachedWhole_AndWhatAFileDoesBesidesDeclaringStays() {
     var module = Imported("main.js",
-      ("main.js", "const B = require('./box');\nconst o = { a: { b: 1 } };\no.a.b = 2;\no.c = 1;\nif (Math.random()) { }\nif (!o) { }\nif (typeof o === 'undefined') { }\n/** @returns {int32} */\nfunction f() { return new B.Box().square(); }\nmodule.exports = { f };"),
+      ("main.js", "const B = require('./box');\nconst o = { a: { b: 1 } };\nif (Math.random()) { }\nif (!o) { }\nif (typeof o === 'undefined') { }\n/** @returns {int32} */\nfunction f() { return new B.Box().square(); }\nmodule.exports = { f };"),
       ("box.js", Factory("", "", """
           class Box {
             side = 3;
@@ -530,7 +550,11 @@ public sealed class JavaScriptModuleGraphTests {
           return { Box };
         """)));
     Assert.That(module.Types.OfType<IrClassType>().Select(type => type.Name), Is.EqualTo(new[] { "Box" }));
-    Assert.That(IrInterpreter.Call(module, "f", []), Is.EqualTo(9));
+    // The file's probe of Math.random runs as it loads, so the module needs a host (#3710).
+    Assert.That(IrInterpreter.InstantiateHosted(module, new FixedHost([], new Dictionary<string, string>())).Call("f", []), Is.EqualTo(9));
+    // A store the file makes when it loads stays, and runs: one the subset lacks is refused where it stands (#3710).
+    var stored = Import("main.js", ("main.js", "const o = { a: { b: 1 } };\no.a.b = 2;\n/** @returns {int32} */\nfunction f() { return 1; }\nmodule.exports = { f };"));
+    Assert.That(stored.Diagnostics.Select(diagnostic => (diagnostic.Line, diagnostic.Message)), Has.Some.EqualTo((2, "'an object literal written after it is built (o.a.b)' is not supported yet")));
   }
 
   /// <summary>
@@ -551,10 +575,45 @@ public sealed class JavaScriptModuleGraphTests {
     Assert.That(IrInterpreter.Call(three, "f", []), Is.EqualTo(111));
   }
 
+  /// <summary>
+  /// A name two files both export is renamed apart in the required one, whose export keeps the name, where no file reaches that
+  /// export (#3794): each file's calls call its own function, and the entry's export keeps its name. node gives 1308 and 10.
+  /// </summary>
   [Test]
-  public void ClassThatTwoFilesDeclare_IsRefused() {
+  public void NameTwoFilesBothExport_IsRenamedInTheOneNoFileReaches() {
+    var module = Imported("a.js",
+      ("a.js", Factory("Lib", "require('./lib')", "  function square(a) { return a + a; }\n  function f() { return Lib.sumsq(2, 3) * 100 + square(4); }\n  return { f, square };")),
+      ("lib.js", Factory("", "", "  function square(a) { return a * a; }\n  function sumsq(a, b) { return square(a) + square(b); }\n  return { square, sumsq };")));
+    Assert.That(IrInterpreter.Call(module, "f", []), Is.EqualTo(1308));
+    Assert.That(IrInterpreter.Call(module, "square", [5.0]), Is.EqualTo(10.0));
+    Assert.That(module.Functions.Select(function => function.Name), Is.SupersetOf(new[] { "square", "square_2" }));
+  }
+
+  /// <summary>Equivalence class: module.exports of an object, and a renamed name that a third file declares renamed again past it.</summary>
+  [Test]
+  public void NameTwoFilesBothExport_ThroughModuleExports_TakesAFreeName() {
+    var module = Imported("main.js",
+      ("main.js", "const L = require('./lib');\nconst O = require('./other');\nfunction square(a) { return a + a; }\nfunction f() { return L.sumsq(1, 2) + square(3) + O.square_2(); }\nmodule.exports = { f, square };"),
+      ("lib.js", Factory("", "", "  function square(a) { return a * a; }\n  function sumsq(a, b) { return square(a) + square(b); }\n  return { square, sumsq };")),
+      ("other.js", "function square_2() { return 100; }\nmodule.exports = { square_2 };"));
+    Assert.That(IrInterpreter.Call(module, "f", []), Is.EqualTo(111));
+    Assert.That(module.Functions.Select(function => function.Name), Is.SupersetOf(new[] { "square", "square_2", "square_3" }));
+  }
+
+  /// <summary>Equivalence class: a class two files both export, each file making its own, as node gives 12.</summary>
+  [Test]
+  public void ClassThatTwoFilesBothExport_IsRenamedInTheOneNoFileReaches() {
+    var module = Imported("main.js",
+      ("main.js", "const B = require('./box');\nclass Box { v() { return 2; } }\nfunction f() { return B.make() * 10 + new Box().v(); }\nmodule.exports = { f, Box };"),
+      ("box.js", Factory("", "", "  class Box { v() { return 1; } }\n  function make() { return new Box().v(); }\n  return { Box, make };")));
+    Assert.That(IrInterpreter.Call(module, "f", []), Is.EqualTo(12));
+  }
+
+  /// <summary>Error path: a class both files export, whose required one the entry reaches, stays refused.</summary>
+  [Test]
+  public void ClassThatTwoFilesBothExportAndTheEntryReaches_IsRefused() {
     var refusal = Refusal("main.js",
-      ("main.js", "const B = require('./box');\nclass Box { }\nmodule.exports = { Box };"),
+      ("main.js", "const B = require('./box');\nclass Box { }\nfunction f() { return new B.Box(); }\nmodule.exports = { Box, f };"),
       ("box.js", Factory("", "", "  class Box { }\n  return { Box };")));
     Assert.That(refusal.Message, Is.EqualTo("'the name 'Box', which 'box.js' declares as well' is not supported yet"));
   }

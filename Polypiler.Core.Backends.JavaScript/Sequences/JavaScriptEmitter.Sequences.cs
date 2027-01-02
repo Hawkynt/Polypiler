@@ -113,8 +113,8 @@ public static partial class JavaScriptEmitter {
         var assigned = IrSequences.Statements(loop.Body).Any(statement => statement is IrAssign assign && assign.Local == loop.Element);
         statements.Add(new JsForOf(assigned ? this.Let : this.Native("const") ? "const" : "var", name, sequence, new JsBlock(this.Statements(loop.Body))));
       } else {
-        var cursor = this.Declare(new IrLocal("$it", loop.Sequence.Type));
-        var result = this.Declare(new IrLocal("$r", loop.Sequence.Type));
+        var cursor = this.DeclareOwn("$it", loop.Sequence.Type);
+        var result = this.DeclareOwn("$r", loop.Sequence.Type);
         statements.Add(new JsVariableDeclaration("var", [new JsDeclarator(cursor, this.Helper("$iterate", [this.Text(loop.Sequence)])), new JsDeclarator(result, new JsNull())]));
         var body = new List<JsStatement>();
         var made = this.Pass(loop, body);

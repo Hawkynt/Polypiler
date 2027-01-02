@@ -79,7 +79,7 @@ public static class CSharpViewApi {
     ("stackalloc T[n] into a span", "StackAlloc"),
     ("stackalloc T[] { … }, T[n] { … } and [] { … } into a span", "ViewOf of an ArrayOf"),
     ("BinaryPrimitives.Read…/Write… on any span of bytes", "LoadLittle, LoadBig, StoreLittle, StoreBig"),
-    ("Memory<T>, ReadOnlyMemory<T> of the same number types, as locals, parameters, results and fields of a class that is no record", "IrType.Memory, IrType.ReadOnlyMemory"),
+    ("Memory<T>, ReadOnlyMemory<T> of the same number types, as locals, parameters, results and fields of a class or a record class", "IrType.Memory, IrType.ReadOnlyMemory"),
     ("implicit conversion of an array to a memory, of a memory to a read-only memory; new Memory<T>(array[, start, length])", "ViewOf"),
     ("memory.Span", "ViewOf as a span"),
     ("memory.Length, memory.IsEmpty", "ViewLength")
@@ -92,12 +92,12 @@ public static class CSharpViewApi {
     ("MemoryMarshal.CreateReadOnlySpan", "MemoryMarshal.CreateReadOnlySpan"),
     ("Span<T> of a type that is not a number", "System.Span<"),
     ("Span<char>", "System.Span<char>"),
-    ("a ref local", "MemoryMarshal.GetReference"),
+    ("a ref local of anything but an element", "MemoryMarshal.GetReference"),
     ("== and != of two spans", "a comparison of two spans"),
     ("stackalloc with an initializer into a pointer", "stackalloc with an initializer"),
     ("a member of the span types the table does not list, such as MemoryExtensions.Sort", "MemoryExtensions.Sort"),
     ("a member of the memory types the table does not list, such as Memory<T>.CopyTo", "Memory.CopyTo"),
-    ("a Memory<T> field of a record", "in a record"),
+    ("a Memory<T> field of a generic record", "in a record"),
     ("a static Memory<T> field", "a static field of the type")
   ];
 

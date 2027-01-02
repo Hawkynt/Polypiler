@@ -69,8 +69,18 @@ internal sealed class CSharpOptionalImportTests {
     Assert.That(IrInterpreter.Call(result.Module!, "G", [new[] { "first" }]), Is.EqualTo("first"));
   }
 
+  /// <summary>A type pattern with the type the nullable value holds names that value (#4524).</summary>
+  [TestCase(null, -1)]
+  [TestCase(0, 0)]
+  [TestCase(7, 7)]
+  public void TypePatternOfItsOwnType_NamesTheValue(int? given, int expected) {
+    var result = CSharpFrontend.Import("R.cs", "#nullable enable\npublic static class R {\n public static int F(int? o) => o is int i ? i : -1;\n}\n");
+    Assert.That(result.Diagnostics, Is.Empty, string.Join("; ", result.Diagnostics));
+    Assert.That(IrInterpreter.Call(result.Module!, "F", [given!]), Is.EqualTo(expected));
+  }
+
   /// <summary>Test design 10: what stays outside the subset is refused with PLY1002, naming it.</summary>
-  [TestCase("public static int F(int? o) => o is int i ? i : 0;", "is int i")]
+  [TestCase("public static int F(int? o) => o is object x ? 1 : 0;", "a type pattern such as 'is int i'")]
   [TestCase("public static bool? F(bool? a, bool? b) => a & b;", "BitwiseAndExpression")]
   [TestCase("public static int? F(int? a) { a++; return a; }", "a step of i32?")]
   [TestCase("public static int F(int[]? a) => a?.GetHashCode() ?? 0;", "null-conditional access")]

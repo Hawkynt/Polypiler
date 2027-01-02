@@ -56,6 +56,14 @@ public sealed class ArrayValueTests {
   [TestCase("a := pair(n)\nr := append([]uint32{}, a[1:2]...)\nreturn r[0]", TestName = "Value: a part to its end")]
   public void AnArrayAFunctionGives_IsAValue(string body) => Becomes(Pair + "\n" + Around(body), PairOfValues + Around(body));
 
+  /// <summary>The elements of an array that is no variable cannot be assigned, nor have an address (#4690): the function gives a slice.</summary>
+  [TestCase("pair(n)[0] = 9\nreturn pair(n)[1]", TestName = "Slice: an element of the result is assigned")]
+  [TestCase("pair(n)[n] += 2\nreturn pair(n)[1]", TestName = "Slice: an element of the result is assigned at a variable index")]
+  [TestCase("pair(n)[1]++\nreturn pair(n)[1]", TestName = "Slice: an element of the result is stepped")]
+  [TestCase("var s uint32\ns, pair(n)[1] = 1, 2\nreturn s + pair(n)[1]", TestName = "Slice: an element of the result is one of two targets")]
+  [TestCase("p := &pair(n)[1]\n*p = 3\nreturn pair(n)[1]", TestName = "Slice: the address of an element of the result")]
+  public void AnArrayWhoseElementsAreAssignedWhereItIsGiven_IsASlice(string body) => Becomes(Pair + "\n" + Around(body), Pair + Around(body));
+
   [TestCase("a := []uint32{n, 1}\nfor i := int32(0); i < 4; i++ {\n\ta = pair(a[1])\n}\nreturn a[0]", "a := [2]uint32{n, 1}", TestName = "Made: a literal")]
   [TestCase("a := make([]uint32, 2)\nfor i := int32(0); i < 4; i++ {\n\ta = pair(a[1])\n}\nreturn a[0]", "var a [2]uint32", TestName = "Made: zeros")]
   [TestCase("var a []uint32 = make([]uint32, 2)\nfor i := int32(0); i < 4; i++ {\n\ta = pair(a[1])\n}\nreturn a[0]", "var a [2]uint32", TestName = "Made: zeros of a stated type")]

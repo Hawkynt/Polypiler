@@ -58,6 +58,40 @@ public sealed partial class CppBigIntSteps : IDisposable {
     ]) { Globals = [empty, filled] };
   }
 
+  /// <summary>The types a word is cut to before it becomes an integer of any size, by the name of the function that shifts it.</summary>
+  private static readonly IReadOnlyDictionary<string, IrType> _words = new Dictionary<string, IrType> {
+    ["ShiftI8"] = IrType.I8, ["ShiftU8"] = IrType.U8, ["ShiftI32"] = IrType.I32, ["ShiftU32"] = IrType.U32, ["ShiftI64"] = IrType.I64, ["ShiftU64"] = IrType.U64
+  };
+
+  [Given("^the module of words shifted as integers of any size$")]
+  public void TheWords() {
+    var (w, n, a) = (new IrLocal("w", IrType.U64), new IrLocal("n", IrType.I32), new IrLocal("a", IrType.BigInt));
+    IrFunction Shift(string name, IrType type, IrType result, IrExpr count)
+      => new(name, true, result, [w, n], [], new([new IrReturn(new IrConvert(result, new IrBinary(IrBinaryOp.ShiftRight, new IrConvert(IrType.BigInt, type == IrType.U64 ? new IrLocalRef(w) : new IrConvert(type, new IrLocalRef(w))), count)))]));
+    var masked = new IrBinary(IrBinaryOp.And, new IrLocalRef(n), new IrConst(IrType.I32, 63));
+    this._module = new("Shifts", [
+      .. _words.Select(word => Shift(word.Key, word.Value, IrType.U64, new IrLocalRef(n))),
+      .. _words.Select(word => Shift(word.Key + "Masked", word.Value, IrType.I32, masked)),
+      // The driver prints with the type, which nothing else of this module needs.
+      new("Whole", true, IrType.BigInt, [a], [], new([new IrReturn(new IrLocalRef(a))]))
+    ]);
+  }
+
+  [Then("^the C\\+\\+ reads no word from an integer of any size$")]
+  public void ReadsNoWord()
+    => Assert.That(CppEmitter.Emit(this._legalized!, this._profile).Single(file => file.Path.EndsWith(".cpp", StringComparison.Ordinal)).Content, Does.Not.Contain("low()").And.Contain("ply_shifted_word(w, n)"));
+
+  [Then("^every word shifted by -65 to 65 is that of the interpreter$")]
+  public void ShiftsWords() {
+    ulong[] words = [0, 1, 0x7f, 0x80, 0xff, 0x7fffffff, 0x80000000, 0xffffffff, 0x0123456789abcdef, long.MaxValue, 1UL << 63, ulong.MaxValue];
+    int[] counts = [.. Enumerable.Range(-65, 131), int.MinValue, int.MaxValue];
+    this.AssertInterpreted([.. _words.Keys.SelectMany(name => new[] { name, name + "Masked" }).SelectMany(name => words.SelectMany(word => counts.Where(count => count != int.MinValue || name.EndsWith("Masked", StringComparison.Ordinal)).Select(count => new PrototypeCall(name, [word, count]))))]);
+  }
+
+  [Then("^\"(.*)\" of (\\d+) by (-?\\d+) gives (\\d+)$")]
+  public void Gives(string function, ulong word, int count, int expected)
+    => Assert.That(this.Outcomes([new(function, [word, count])]), Is.EqualTo(new[] { Show((BigInteger)expected) }));
+
   [Given("^the JavaScript functions that compute with BigInt$")]
   public void TheScript() {
     var imported = JavaScriptFrontend.Import("bigints.js", GoBigIntCases.Script);
@@ -294,7 +328,7 @@ public sealed partial class CppBigIntSteps : IDisposable {
       #include <type_traits>
       #include <vector>
 
-      static std::string shown(const {{space}}::PlyBigInt& value) {
+      [[maybe_unused]] static std::string shown(const {{space}}::PlyBigInt& value) {
         std::string digits = value.negative ? "-" : value.magnitude.empty() ? "0" : "";
         for (std::size_t i = value.magnitude.size(); i-- > 0;) {
           char part[9];

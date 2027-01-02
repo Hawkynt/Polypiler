@@ -27,7 +27,7 @@ public sealed class KotlinResultsTests {
 
   private static string Program(string body) => Shared + "fun f(): String {\n    " + body + "\n}\n";
 
-  // Each case's expected text is what kotlinc's build of the same function printed (scratch-chars/res/pin/R.kt).
+  // Each case's expected text is what kotlinc 2.4.21 printed for the same function, built with a `main` that prints it.
   [TestCase("getOrNull", "return \"${half(4).getOrNull()} ${half(3).getOrNull()}\"", "2 null")]
   [TestCase("exceptionOrNull", "return \"${half(3).exceptionOrNull()?.message} ${half(4).exceptionOrNull()?.message}\"", "odd 3 null")]
   [TestCase("fold as a value", "return half(4).fold({ \"ok $it\" }, { \"no ${it.message}\" }) + \" \" + half(5).fold({ \"ok $it\" }, { \"no ${it.message}\" })", "ok 2 no odd 5")]

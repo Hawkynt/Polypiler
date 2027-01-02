@@ -105,7 +105,7 @@ public sealed class CppListCallTests {
   }
 
   // Test design 1: the lists the method changes hold no such array.
-  [TestCase("double Box::mix(const std::shared_ptr<std::vector<std::int32_t>>& seen) {")]
+  [TestCase("double Box::mix(const std::vector<std::int32_t>& seen) {")]
   // Test design 2 and 3: the method, or one it calls, takes the array out of its list, or replaces the field.
   [TestCase("double Box::shrink(std::shared_ptr<std::vector<std::int32_t>> seen) {")]
   [TestCase("double Box::through(std::shared_ptr<std::vector<std::int32_t>> seen) {")]
@@ -115,8 +115,8 @@ public sealed class CppListCallTests {
   // Test design 5 and 6: a method below replaces the field, or none does.
   [TestCase("std::int32_t Box::turn(std::shared_ptr<std::vector<std::int32_t>> seen) {")]
   [TestCase("std::int32_t Late::turn(std::shared_ptr<std::vector<std::int32_t>> seen) {")]
-  [TestCase("std::int32_t Box::peek(const std::shared_ptr<std::vector<std::int32_t>>& seen) {")]
-  [TestCase("std::int32_t Late::peek(const std::shared_ptr<std::vector<std::int32_t>>& seen) {")]
+  [TestCase("std::int32_t Box::peek(const std::vector<std::int32_t>& seen) {")]
+  [TestCase("std::int32_t Late::peek(const std::vector<std::int32_t>& seen) {")]
   public void AParameter_IsACopyOnlyWhereAListOrAFieldLetsItGo(string definition)
     => Assert.That(CppEmitter.Emit(Legalize(Import(), CppProfile.Cpp20), CppProfile.Cpp20).Single(file => file.Path.EndsWith(".cpp", StringComparison.Ordinal)).Content, Does.Contain(definition));
 

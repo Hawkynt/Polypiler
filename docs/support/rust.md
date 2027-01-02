@@ -155,6 +155,7 @@ Backend:
 a Cargo package - `Cargo.toml` without dependencies,
 `src/lib.rs` with `#![forbid(unsafe_code)]` (`#![deny(unsafe_code)]` where `--allow-unsafe` let in the one unsafe spelling function) and the lints the code needs allowed,
 a parameter or a local the finished code never reads named with `_` or left out,
+no statement for an empty `if` on a condition that neither acts nor traps, type tests included (#4265),
 `src/<module>.rs` - every integer type,
 `src/lib.rs` with `#![forbid(unsafe_code)]` and the lints the code needs allowed,
 `src/<module>.rs`,
@@ -300,7 +301,8 @@ maps and sets a field,
 a global or another collection holds as `Rc<RefCell<Vec<T>>>`,
 lists of objects and of arrays;
 strings,
-array fields and optional fields that may be null as `Option`;
+array fields and optional fields that may be null as `Option`,
+and arrays of strings the module stores null in or tests an element of for it as `Vec<Option<Vec<u16>>>` where none is joined, split or held in a collection;
 a method of a struct that passes its object on with `self: Rc<Self>`;
 the Cipher checksum files `adler`,
 `check-digit` and `isbn`,
@@ -323,15 +325,19 @@ used by its caller after the construction,
 is used through the field (`o.field[i] = v`),
 and a slice of the caller's array is a new one,
 one whose caller writes it after in any other way is refused rather than copied,
+as is one two fields keep (`p.k2 = p.k1`) that is written while both hold it,
+or a field and a variable (`p.k1 = a; a[1] = 50;`) where the variable cannot be read as the field from there on,
 unless no object the module makes runs the keeping setter where the caller calls it or nothing that runs reads the field (`chc`);
 a catch of every exception around code that may trap as `std::panic::catch_unwind`,
-one that reads the exception with the panic made the exception thrown, or that of its trap's class and message;
+one that reads the exception with the panic made the exception thrown, or that of its trap's class and message,
+and a test of the class of the exception in its clause (`is_arithmetic_exception`, #4717);
 a table a function makes at load in a `LazyLock`;
 a property of a trait as its getter `name` and its setter `set_name`;
 ECMA-262's `parseInt` as the helper `ply_parse_int_ecma`,
 its `toFixed` as `ply_fixed_ecma` (a tie away from zero,
 the shortest text from 1e21 on);
 a parameter given a new array where nothing that may hold the caller's array is written as a borrowed slice the function copies;
+one written and given back where every caller takes the result back into the variable it passes, the array's only holder, as the vector moved in and out;
 a collection parameter a function changes and gives back as a `Vec<T>` moved in and out;
 a copy of a global array (`slice()`) taken under its lock,
 a list that names a global array and whose rows are only read,

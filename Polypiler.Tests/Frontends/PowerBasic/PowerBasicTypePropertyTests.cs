@@ -75,4 +75,31 @@ public sealed class PowerBasicTypePropertyTests {
     var result = Import(program, "pb35");
     Assert.That((result.Module, result.Diagnostics.Count > 0 && result.Diagnostics[0].Message.Contains("pb36")), Is.EqualTo(((IrModule?)null, true)));
   }
+
+  private const string Traced = "TYPE C\n V AS INTEGER\n PROPERTY GET P AS INTEGER\n  PRINT \"G\"; THIS.V\n  P = THIS.V + 1\n END PROPERTY\n PROPERTY SET P\n  PRINT \"S\"; VALUE\n  THIS.V = VALUE\n END PROPERTY\n PROPERTY A AS INTEGER\nEND TYPE\nDIM o AS C, n AS INTEGER\nDIM m AS C?\n";
+
+  /// <summary>
+  /// <c>x?.P</c> of a nullable (#4208) runs the <c>PROPERTY GET</c> on the value it holds and not at all when it holds
+  /// none, and an accessor in an arm of <c>IF(c, a, b)</c>, <c>ANDALSO</c> and <c>ORELSE</c> (#4198) runs only where its side does.
+  /// </summary>
+  [TestCase(Traced + "PRINT m?.P ?? 5\nm = o\nPRINT m?.P ?? 5\n", " 5\nG 0\n 1")]
+  [TestCase(Traced + "m = o\nPRINT m?.P\nPRINT m?.A ?? 3\n", "G 0\n 1\n 0")]
+  [TestCase(Traced + "m = o\nm.Value.P = 7\nPRINT m.Value.V; m.Value.P\n", "S 7\n 7 G 7\n 8")]
+  [TestCase(Traced + "PRINT IF(n = 0, o.P, 9); IF(n = 1, o.P, 9)\n", "G 0\n 1  9")]
+  [TestCase(Traced + "IF n = 1 ANDALSO o.P = 1 THEN PRINT \"y\" ELSE PRINT \"n\"\nIF n = 0 ORELSE o.P = 1 THEN PRINT \"y\" ELSE PRINT \"n\"\n", "n\ny")]
+  [TestCase(Traced + "o.P = IF(n = 0, 4, 5)\nPRINT o.P\n", "S 4\nG 4\n 5")]
+  [TestCase(Traced + "DIM k AS INTEGER?\no.P = k ?? 6\nk = 3\no.A = k ?? 6\nPRINT o.V; o.A\n", "S 6\n 6  3")]
+  [TestCase(Traced + "DIM x = m?.P\nx = 2.6\nPRINT x\n", " 3")]
+  [TestCase(Traced + "DIM k AS INTEGER?\nk = o.P\nPRINT k ?? 8\n", "G 0\n 1")]
+  [TestCase("TYPE C\n V AS INTEGER\n PROPERTY GET S AS STRING = IF(THIS.V > 2, \"big\", \"small\")\nEND TYPE\nDIM o AS C, m AS C?\nPRINT o.S; m?.S ?? \"none\"; \"[\"; m?.S; \"]\"\no.V = 3\nm = o\nPRINT o.S; m?.S ?? \"none\"\n", "smallnone[]\nbigbig")]
+  public void AProperty_StandsBesideTernariesAndNullables(string program, string expected)
+    => Assert.That(Run(program), Is.EqualTo(expected));
+
+  [TestCase(Traced + "m?.P = 3\n", "")]
+  [TestCase(Traced + "m.P = 3\n", "P")]
+  public void APropertyOfANullable_IsNoTarget(string program, string message) {
+    var result = PowerBasicFrontend.Import("T.BAS", program, new() { Dialect = "pb36" });
+    Assert.That((result.Module, result.Diagnostics.Count > 0 && result.Diagnostics[0].Message.Contains(message)), Is.EqualTo(((IrModule?)null, true)), () => string.Join("\n", result.Diagnostics));
+  }
+
 }

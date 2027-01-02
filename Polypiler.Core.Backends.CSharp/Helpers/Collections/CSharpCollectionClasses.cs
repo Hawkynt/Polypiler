@@ -22,7 +22,8 @@ public static class CSharpCollectionClasses {
   /// use. It keeps the table of the JVM as far as the order goes - its number of buckets, the count that
   /// doubles it, every key's spread Java hash and the time it was inserted - and enumerates the buckets
   /// in turn, each by the time of insertion. <c>kind</c> names the Java hash of the keys: 0
-  /// <c>String.hashCode</c>, 1 an integer of 32 bits or fewer, 2 a <c>long</c>, 3 a <c>boolean</c>.
+  /// <c>String.hashCode</c>, 1 an integer of 32 bits or fewer, 2 a <c>long</c>, 3 a <c>boolean</c>, 4 an object of a class whose
+  /// <c>GetHashCode</c> is the Java hash of a data class, a pair or a triple (#2817).
   /// A ninth key in one bucket of a table of 64 or more buckets, which the JVM keeps as a tree of
   /// another order, throws <c>NotSupportedException</c>. Written for this repository from the Java SE
   /// API specification of <c>java.util.HashMap</c> and the behavior of the JDK, checked against
@@ -147,6 +148,8 @@ public static class CSharpCollectionClasses {
           hash = unchecked((int)(value ^ (long)((ulong)value >> 32)));
         } else if (this.kind == 3) {
           hash = (bool)boxed ? 1231 : 1237;
+        } else if (this.kind == 4) {
+          hash = boxed.GetHashCode();
         } else {
           hash = global::System.Convert.ToInt32(boxed);
         }
@@ -245,6 +248,91 @@ public static class CSharpCollectionClasses {
 
     }
     """;
+
+  /// <summary>The name of <see cref="NullableKeys"/>.</summary>
+  public const string NullableKeysName = "NullableKeys";
+
+  /// <summary>
+  /// A <c>Dictionary</c> that takes <c>null</c> as one key among the others (#4345), as far as the slots of a map use one: the entry
+  /// of <c>null</c> is held beside the dictionary, which refuses it. Its <c>Values</c> are in no order.
+  /// </summary>
+  public const string NullableKeys = """
+    public sealed class NullableKeys<TKey, TValue> {
+
+      private readonly global::System.Collections.Generic.Dictionary<TKey, TValue> others;
+      private bool hasNull;
+      private TValue ofNull;
+
+      public NullableKeys() : this(null) {
+      }
+
+      public NullableKeys(global::System.Collections.Generic.IEqualityComparer<TKey> comparer) {
+        this.others = new global::System.Collections.Generic.Dictionary<TKey, TValue>(comparer);
+      }
+
+      public int Count {
+        get {
+          return this.hasNull ? this.others.Count + 1 : this.others.Count;
+        }
+      }
+
+      public global::System.Collections.Generic.List<TValue> Values {
+        get {
+          global::System.Collections.Generic.List<TValue> values = new global::System.Collections.Generic.List<TValue>(this.others.Values);
+          if (this.hasNull) {
+            values.Add(this.ofNull);
+          }
+          return values;
+        }
+      }
+
+      public bool ContainsKey(TKey key) {
+        return (object)key == null ? this.hasNull : this.others.ContainsKey(key);
+      }
+
+      public bool TryGetValue(TKey key, out TValue value) {
+        if ((object)key == null) {
+          value = this.ofNull;
+          return this.hasNull;
+        }
+        return this.others.TryGetValue(key, out value);
+      }
+
+      public void Add(TKey key, TValue value) {
+        if ((object)key == null) {
+          this.hasNull = true;
+          this.ofNull = value;
+        } else {
+          this.others.Add(key, value);
+        }
+      }
+
+      public bool Remove(TKey key) {
+        if ((object)key != null) {
+          return this.others.Remove(key);
+        }
+        bool removed = this.hasNull;
+        this.hasNull = false;
+        this.ofNull = default(TValue);
+        return removed;
+      }
+
+      public void Clear() {
+        this.others.Clear();
+        this.Remove(default(TKey));
+      }
+
+    }
+    """;
+
+  /// <summary>
+  /// The text of <see cref="KeyedSlots"/> or <see cref="JavaSlots"/>: as it is, or for a module with an optional key with
+  /// <see cref="NullableKeys"/> for the dictionary of its keys and 0 for the Java hash of <c>null</c>.
+  /// A checkout on Windows may give the text CRLF line ends, which the searched lines do not have.
+  /// </summary>
+  internal static string Slots(string text, bool takesNull) => !takesNull ? text : text.ReplaceLineEndings("\n")
+    .Replace("global::System.Collections.Generic.Dictionary<TKey, ", NullableKeysName + "<TKey, ", System.StringComparison.Ordinal)
+    .Replace("    int hash = 0;\n    if (this.kind == 0) {", "    int hash = 0;\n    if (boxed == null) {\n      return hash;\n    }\n    if (this.kind == 0) {", System.StringComparison.Ordinal);
 
   /// <summary>The name of <see cref="FloatKeys"/>.</summary>
   public const string FloatKeysName = "FloatKeys";

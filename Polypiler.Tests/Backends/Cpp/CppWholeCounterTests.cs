@@ -77,6 +77,26 @@ public sealed class CppWholeCounterTests {
     Assert.That(Counter(F64(9), Bin(IrBinaryOp.GreaterOrEqual, R(_i), F64(0)), new IrExprStmt(new IrStep(R(_i), false, true, false)), Sum(R(_i))), Is.EqualTo(IrType.I32), "i--");
   });
 
+  private static IrIntrinsic Cut(IrIntrinsicOp op, IrExpr left, IrExpr right) => new(op, IrType.F64, [Bin(IrBinaryOp.Divide, left, right)]);
+
+  /// <summary><c>const y = Math.floor(i / 5)</c> (#4506): of a number from 0 on by one from 1 on.</summary>
+  [Test]
+  public void AQuotientCutToAWholeNumber_IsAnInteger() => Assert.Multiple(() => {
+    IrType Of(IrExpr value) => Counter(Module(new IrDeclare(_i, value), Sum(R(_i))), 0, 1, 7, 8, 1023, int.MaxValue, -1, int.MinValue);
+    var small = Bin(IrBinaryOp.And, R(_n), I(1023));
+    Assert.That(Of(Cut(IrIntrinsicOp.Floor, Float(small), F64(5))), Is.EqualTo(IrType.I32));
+    Assert.That(Of(Cut(IrIntrinsicOp.Truncate, Float(small), F64(5))), Is.EqualTo(IrType.I32), "cut");
+    Assert.That(Of(Cut(IrIntrinsicOp.Floor, F64(4000), Float(new IrBinary(IrBinaryOp.Add, Bin(IrBinaryOp.And, R(_n), I(7)), I(1))))), Is.EqualTo(IrType.F64), "a sum of integers may be any number");
+    Assert.That(Of(Cut(IrIntrinsicOp.Floor, F64(4000), Add(Float(Bin(IrBinaryOp.And, R(_n), I(7))), F64(1)))), Is.EqualTo(IrType.I32), "by a number from 1 to 8");
+    Assert.That(Of(Cut(IrIntrinsicOp.Floor, Float(new IrConvert(IrType.U32, R(_n))), F64(5))), Is.EqualTo(IrType.I32), "of 32 bits without a sign");
+    Assert.That(Of(Cut(IrIntrinsicOp.Floor, Float(small), Float(Bin(IrBinaryOp.And, R(_n), I(7))))), Is.EqualTo(IrType.F64), "by a number that may be 0");
+    Assert.That(Of(Cut(IrIntrinsicOp.Floor, Float(R(_n)), F64(5))), Is.EqualTo(IrType.F64), "of a number that may be below 0");
+    Assert.That(Of(Cut(IrIntrinsicOp.Floor, R(_x), F64(5))), Is.EqualTo(IrType.F64), "of a double");
+    Assert.That(Of(Cut(IrIntrinsicOp.Floor, Float(small), R(_x))), Is.EqualTo(IrType.F64), "by a double");
+    Assert.That(Counter(Float(small), Bin(IrBinaryOp.Greater, R(_i), F64(0)), new IrAssign(_i, Cut(IrIntrinsicOp.Floor, R(_i), F64(2))), Sum(R(_i))), Is.EqualTo(IrType.I32), "halved in a loop");
+    Assert.That(Counter(Module(new IrDeclare(_j, F64(1)), new IrDeclare(_i, F64(0)), For(Less(R(_j), F64(9)), Step(_j, 1), new IrAssign(_i, Cut(IrIntrinsicOp.Floor, F64(100), R(_j))), Sum(R(_i))))), Is.EqualTo(IrType.I32), "by a counter");
+  });
+
   /// <summary>Below an i32 a step of one ends at 2^31 - 1 at most, a step of two may pass it.</summary>
   [Test]
   public void TheLastValue_GivesTheType() => Assert.Multiple(() => {
@@ -165,11 +185,13 @@ public sealed class CppWholeCounterTests {
   private static IEnumerable<TestCaseData> Floats() {
     var bound = Less(R(_i), F64(4));
     TestCaseData Case(string name, IrExpr first, IrExpr condition, IrStmt step, params IrStmt[] body) => new TestCaseData(Module(new IrDeclare(_i, first), For(condition, step, body))).SetName($"AFloatStaysOne({name})");
+    // Nothing else tells -0 from 0 (#4331).
+    var sign = new IrIf(Less(Bin(IrBinaryOp.Divide, F64(1), R(_i)), F64(0)), Block(new IrAssign(_s, I(7))), null);
     yield return Case("a step of a half", F64(0), bound, Step(_i, 0.5), Sum(R(_i)));
     yield return Case("from a half", F64(0.5), bound, Step(_i, 1));
     yield return Case("from NaN", F64(double.NaN), bound, Step(_i, 1));
     yield return Case("from 2^53", F64(9007199254740992.0), bound, Step(_i, 1));
-    yield return Case("from -0", F64(-0.0), bound, Step(_i, 1));
+    yield return Case("from -0", F64(-0.0), bound, Step(_i, 1), sign);
     yield return Case("a parameter as the bound", F64(0), Less(R(_i), R(_x)), Step(_i, 1), Sum(R(_i)));
     yield return Case("from a parameter", R(_x), bound, Step(_i, 1));
     yield return Case("halved", F64(3), Bin(IrBinaryOp.Greater, R(_i), F64(1)), new IrAssign(_i, Bin(IrBinaryOp.Divide, R(_i), F64(2))));
@@ -177,7 +199,7 @@ public sealed class CppWholeCounterTests {
     yield return Case("a second write", F64(0), bound, Step(_i, 1), Step(_i, 1));
     yield return Case("the other bound", F64(3), Bin(IrBinaryOp.LogicalAnd, bound, Bin(IrBinaryOp.Greater, Add(R(_i), F64(0)), F64(0))), Step(_i, -1));
     yield return Case("a write in a value", F64(0), bound, new IrAssign(_s, new IrBlockValue(Block(Step(_i, 1)), I(1))));
-    yield return Case("-0 of a product", F64(1), bound, new IrAssign(_i, Bin(IrBinaryOp.Multiply, Add(R(_i), F64(3)), Bin(IrBinaryOp.Multiply, F64(0), Add(Float(new IrBinary(IrBinaryOp.And, R(_n), I(0))), F64(-1))))), new IrIf(Bin(IrBinaryOp.Equal, R(_i), F64(0)), Block(new IrBreak()), null));
+    yield return Case("-0 of a product", F64(1), bound, new IrAssign(_i, Bin(IrBinaryOp.Multiply, Add(R(_i), F64(3)), Bin(IrBinaryOp.Multiply, F64(0), Add(Float(new IrBinary(IrBinaryOp.And, R(_n), I(0))), F64(-1))))), sign, new IrIf(Bin(IrBinaryOp.Equal, R(_i), F64(0)), Block(new IrBreak()), null));
     yield return Case("bound in an expression", F64(0), Less(new IrBind(_i, Add(R(_i), F64(1))), F64(4)), new IrAssign(_s, Add(R(_s), I(1))));
     yield return Case("stepped in an expression", F64(0), Less(new IrStep(R(_i), true, true, false), F64(4)), new IrAssign(_s, Add(R(_s), I(1))));
   }
@@ -271,11 +293,12 @@ public sealed class CppWholeCounterTests {
     var random = new Random(3121);
     var passes = L("p", IrType.I32);
     IrLocal[] counters = [_i, _j];
-    IrExpr Value(int depth) => random.Next(depth > 0 ? 7 : 4) switch {
+    IrExpr Value(int depth) => random.Next(depth > 0 ? 8 : 4) switch {
       0 => F64(random.Next(-4, 9)),
       1 => R(counters[random.Next(2)]),
       2 => random.Next(4) == 0 ? F64(random.Next(9) / 2.0) : Float(R(_n)),
       3 => random.Next(6) == 0 ? R(_x) : F64(new[] { 0, -0.0, 2147483647, -2147483648, 4294967296 }[random.Next(5)]),
+      7 => Cut(random.Next(2) == 0 ? IrIntrinsicOp.Floor : IrIntrinsicOp.Truncate, Value(depth - 1), Value(depth - 1)),
       var op => Bin(op == 4 ? IrBinaryOp.Add : op == 5 ? IrBinaryOp.Subtract : IrBinaryOp.Multiply, Value(depth - 1), Value(depth - 1))
     };
     IrExpr Condition(IrLocal counter) {
@@ -300,7 +323,7 @@ public sealed class CppWholeCounterTests {
     }
 
     var changed = 0;
-    for (var round = 0; round < 120; ++round) {
+    for (var round = 0; round < 200; ++round) {
       var module = Module(new IrDeclare(passes, I(0)), new IrDeclare(_i, random.Next(3) == 0 ? Float(R(_n)) : F64(random.Next(-4, 9))), new IrDeclare(_j, F64(random.Next(-3, 4))), Loop(_i, random.Next(2)), Loop(_j, random.Next(2)), Seen(R(_i)), Seen(R(_j)));
       var lowered = CppWholeNumbers.Run(module);
       if (ReferenceEquals(lowered, module))
@@ -600,7 +623,7 @@ public sealed class CppWholeCounterTests {
   public void AnOperatorOnAnElement_IsWrittenOnce() {
     IrStmt Set(IrBinaryOp op, IrExpr value) => new IrStore(R(_a), Index(R(_i)), Bin(op, new IrArrayLoad(R(_a), Index(R(_i))), value));
     var text = CppEmitter.Emit(CppWholeNumbers.Run(Module([.. Array, new IrDeclare(_i, F64(0)), For(Less(R(_i), Float(new IrArrayLength(R(_a)))), Step(_i, 2), Set(IrBinaryOp.Xor, R(_n)), Set(IrBinaryOp.Add, I(1)))]))).Single(file => file.Path.EndsWith(".cpp", StringComparison.Ordinal)).Content;
-    Assert.That(text, Does.Contain("ply_at(a, static_cast<std::int32_t>(i)) ^= n;").And.Contain("ply_at(a, static_cast<std::int32_t>(i)) += 1u;"));
+    Assert.That(text, Does.Contain("ply_at(a, static_cast<std::int32_t>(i)) ^= n;").And.Contain("a[i] += 1u;"));
   }
 
   private static IEnumerable<TestCaseData> OtherTests() {

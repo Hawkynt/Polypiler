@@ -65,6 +65,7 @@ public sealed class JavaScriptScopeTests {
   [TestCase("loop variable shadowed")]
   [TestCase("suffix taken")]
   [TestCase("siblings")]
+  [TestCase("names of a loop taken")]
   public void Case_InterpreterAndCSharpAgree(string name) {
     var @case = Case(name);
     Assert.That(IrVerifier.Verify(@case.Module), Is.Empty);
@@ -131,6 +132,16 @@ public sealed class JavaScriptScopeTests {
   public void LoopVariableShadowed_InitializerReadsTheLoopVariable() {
     var text = Emitted(ShadowingModules.LoopVariableShadowed().Module, JavaScriptProfile.Parse("es2022"));
     Assert.That(Body(text), Does.Contain("let i_1 = i * 0.5;").And.Contain("s = s + (i_1 + i);"));
+  }
+
+  /// <summary>The variable of the source keeps its name in the loop, whose own counter has another: the two were one, and the loop stepped twice.</summary>
+  [Test]
+  public void LoopNamesTaken_TheLoopCountsInItsOwnVariables() {
+    foreach (var profile in _profiles) {
+      var body = string.Join('\n', Body(Emitted(ShadowingModules.LoopNamesTaken().Module, profile)));
+      foreach (var (name, step) in new[] { ("index", 1), ("version", 10), ("slot", 100), ("iterator", 1000), ("step", 10000) })
+        Assert.That(body, Does.Match($@"(?m)^{name} = \(?{name} \+ {step}\b"), $"{profile}: {name}");
+    }
   }
 
   /// <summary>
