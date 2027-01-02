@@ -73,6 +73,20 @@ public sealed class KotlinListTakeDropTests {
   [TestCase("fun f(): String { var n = 1; val x: List<Int>? = null; val y: List<Int>? = listOf(1, 2, 3); return x?.drop(n++).toString() + n + y?.drop(n++) + n }", "null1[2, 3]2")]
   [TestCase("fun f(): String { val m = mapOf(3 to \"c\", 1 to \"a\", 2 to \"b\").toSortedMap(); return m.keys.take(1).toString() + m.values.toList().drop(1) + listOf(1, 2, 3).take(5.compareTo(3) + 1) }", "[1][b, c][1, 2]")]
   [TestCase("fun f(): String { val y = List<Int?>(4) { if (it == 1) null else it }; return y.drop(1).toString() + y.take(2) }", "[null, 2, 3][0, null]")]
+  // Before and behind zipWithNext (#4278): each kind of elements, none or one left, a set and a range, pairs, a receiver that may be null.
+  [TestCase("fun f(): String { val xs = listOf(1, 4, 9, 16, 25); return xs.take(3).zipWithNext { a, b -> b - a }.toString() + xs.drop(2).zipWithNext { a, b -> b - a } + xs.takeLast(2).zipWithNext { a, b -> a * b } + xs.dropLast(3).zipWithNext { a, b -> a + b } }", "[3, 5][7, 9][400][5]")]
+  [TestCase("fun f(): String { val xs = listOf(1, 4, 9, 16, 25); return xs.zipWithNext { a, b -> b - a }.take(2).toString() + xs.zipWithNext { a, b -> b - a }.drop(3) + xs.zipWithNext { a, b -> b - a }.takeLast(1) + xs.zipWithNext { a, b -> b - a }.dropLast(2) }", "[3, 5][9][9][3, 5]")]
+  [TestCase("fun f(): String { val xs = listOf(1, 2, 3, 4); return xs.zipWithNext().take(2).toString() + xs.take(3).zipWithNext() + xs.zipWithNext().drop(1).first().second + xs.zipWithNext().takeLast(1) }", "[(1, 2), (2, 3)][(1, 2), (2, 3)]3[(3, 4)]")]
+  [TestCase("fun f(): String { val xs = listOf(1, 2, 3); return xs.take(1).zipWithNext { a, b -> a + b }.toString() + xs.take(0).zipWithNext { a, b -> a + b } + xs.drop(9).zipWithNext() + xs.take(2).zipWithNext() }", "[][][][(1, 2)]")]
+  [TestCase("fun f(): String { val c = listOf('a', 'd', 'x'); return c.take(2).zipWithNext { a, b -> b - a }.toString() + c.drop(1).zipWithNext() + c.zipWithNext { a, b -> if (a > b) a else b }.takeLast(1) }", "[3][(d, x)][x]")]
+  [TestCase("fun f(): String { val s = setOf(5, 1, 3, 2); return s.take(3).zipWithNext { a, b -> a - b }.toString() + s.zipWithNext().drop(2) + (1..6).zipWithNext { a, b -> a * b }.drop(2) }", "[4, -2][(3, 2)][12, 20, 30]")]
+  [TestCase("fun f(): String { val x = listOf(1, 2, 3, 4); return x.zipWithNext { a, b -> if (a % 2 == 0) null else a + b }.drop(1).toString() + x.zipWithNext { a, b -> if (b > 2) b else null }.take(2) }", "[null, 7][null, 3]")]
+  [TestCase("fun g(x: List<Int>?): List<Int>? = x?.take(3)?.zipWithNext { a, b -> a * b }?.drop(1)\nfun f(): String = \"\" + g(null) + g(listOf(1, 2, 3, 4))", "null[6]")]
+  [TestCase("fun List<Int>.take(n: Int): Int = n * size\nfun f(): String = listOf(1, 2, 3).zipWithNext { a, b -> a + b }.take(1).toString() + listOf(\"a\", \"b\").zipWithNext().take(1)", "2[(a, b)]")]
+  // One evaluation each, in the order written; a count the lambda's variable steps; take inside the lambda.
+  [TestCase("var log = \"\"\nfun src(): List<Int> { log += \"s\"; return listOf(1, 2, 3, 4) }\nfun n(): Int { log += \"n\"; return 3 }\nfun m(): Int { log += \"m\"; return 1 }\nfun f(): String = src().take(n()).zipWithNext { a, b -> log += \"l\"; a + b }.drop(m()).toString() + log", "[5]snllm")]
+  [TestCase("fun f(): String { var n = 2; val xs = listOf(1, 2, 3, 4); return xs.take(n++).zipWithNext { a, b -> a + b + n }.toString() + n + xs.drop(n--).zipWithNext() + n }", "[6]3[]2")]
+  [TestCase("fun f(): String { val xs = listOf(3, 1, 2, 5); return xs.zipWithNext { a, b -> xs.take(a).size + xs.drop(b).size }.toString() + xs.zipWithNext { a, b -> xs.take(a).sum() - b } }", "[6, 3, 2][5, 1, -1]")]
   public void TakeAndDrop_HaveKotlinsMeaning(string source, string expected)
     => Assert.That(Run(source), Is.EqualTo(expected));
 
