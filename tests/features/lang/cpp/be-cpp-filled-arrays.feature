@@ -28,3 +28,21 @@ Feature: C++ constructs a new array with the value it is filled with
     When the storing module is translated to C++ with "cpp/cpp20" and compiled with g++
     Then the storing C++ contains "std::fill("
     And "f" of the storing C++ gives 12 for 0 and 72 for 5
+
+  Scenario Outline: A loop that writes one value to every element of a new array is none
+    Given the storing module "function make(length, v) { const r = new Array(length); for (let i = 0; i < length; i++) r[i] = v; return r; } export function f(n) { const z = make(n & 7, 0), s = make(8, 0); s[n & 7] = 5; return z.length * 100 + s[0] * 10 + s[7]; }"
+    When the storing module is translated to C++ with "<profile>" and compiled with g++
+    Then the storing C++ has 0 "for ("
+    And "f" of the storing C++ gives 50 for 0 and 705 for 7
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: A loop that writes every second element stays
+    Given the storing module "export function f(n) { const r = new Array(8); for (let i = 0; i < 8; i++) r[i] = 0; for (let i = 0; i < 8; i += 2) r[i] = 3; return r[n & 7] * 10 + r[(n + 1) & 7]; }"
+    When the storing module is translated to C++ with "cpp/cpp20" and compiled with g++
+    Then the storing C++ has 1 "for ("
+    And "f" of the storing C++ gives 30 for 0 and 3 for 5

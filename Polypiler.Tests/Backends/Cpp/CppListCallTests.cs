@@ -143,6 +143,7 @@ public sealed class CppListCallTests {
 
   /// <summary>Test design 7: what each kind of write names.</summary>
   [TestCase("public static void F(List<int> a) { a.Add(1); }", new[] { "Elements i32" }, TestName = "a list that grows")]
+  [TestCase("public static void F(int[] a) { Array.Fill(a, 1); Array.Clear(a); }", new[] { "Elements i32" }, TestName = "an array that is filled")]
   [TestCase("public static void F(Dictionary<int, string> a) { a[1] = \"x\"; }", new[] { "Elements str" }, TestName = "a map")]
   [TestCase("public static int F(List<int> a, Dictionary<int, string> b) => a.Count + a[0] + b.Count + (b.ContainsKey(1) ? 1 : 0) + (a.Contains(2) ? 1 : 0);", new string[0], TestName = "nothing where lists are only read")]
   [TestCase("public static int F(List<int> a) { _count = a[0]; return _count; }", new[] { "Global _count" }, TestName = "a global")]
