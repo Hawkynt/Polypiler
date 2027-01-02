@@ -48,10 +48,27 @@ internal sealed class CppCalledWrites {
   /// <summary>A function that may run. One that runs on an object that is being made replaces nothing in what was there before.</summary>
   /// <param name="Function">The name; empty for a function value, <see langword="null"/> for any function.</param>
   /// <param name="IsOnNew">Whether its first parameter is an object that is being made.</param>
-  private readonly record struct Run(string? Function, bool IsOnNew);
+  /// <param name="Reason">Why any function may run, where none is named.</param>
+  private readonly record struct Run(string? Function, bool IsOnNew, Reason Reason = Reason.Unknown);
+
+  /// <summary>Why a statement may run any function.</summary>
+  private enum Reason {
+
+    /// <summary>It waits, or nothing more is known.</summary>
+    Unknown,
+
+    /// <summary>It gives an element to whoever goes through the sequence.</summary>
+    Consumer,
+
+    /// <summary>It goes through a sequence, whose steps run.</summary>
+    Steps
+
+  }
 
   private static readonly Run _value = new("", false);
   private static readonly Run _any = new(null, false);
+  private static readonly Run _consumer = new(null, false, Reason.Consumer);
+  private static readonly Run _steps = new(null, false, Reason.Steps);
 
   private readonly Dictionary<string, IrFunction> _functions;
   private readonly List<IrClassType> _classes;
@@ -90,13 +107,18 @@ internal sealed class CppCalledWrites {
     return seen.Select(run => run.Function!).ToHashSet(StringComparer.Ordinal);
   }
 
-  /// <summary>The functions statements may run, and whether they may run the closures of the module (#4932): what a function value runs is no reason to take all functions.</summary>
+  /// <summary>The functions statements may run, and whether they may run the closures of the module (#4932): what a function value runs is no reason to take all functions.
+  /// C++ computes a sequence at once: who goes through it runs behind the statements, and its steps are those of the iterators and of function values.</summary>
   /// <param name="statements">The statements.</param>
   public (IReadOnlySet<string> Functions, bool Closures) Runs(IReadOnlyList<IrStmt> statements) {
     var open = new Queue<Run>(this.Direct(statements, null).Calls);
     var seen = new HashSet<Run>(open);
     while (open.TryDequeue(out var next))
-      foreach (var call in this.Direct(next).Calls.Where(seen.Add))
+      foreach (var call in (next.Reason switch {
+        Reason.Consumer => [],
+        Reason.Steps => this._functions.Values.Where(IrSequences.IsIterator).Select(function => new Run(function.Name, false)).Append(_value),
+        _ => this.Direct(next).Calls
+      }).Where(seen.Add))
         open.Enqueue(call);
 
     return (seen.Select(run => run.Function).OfType<string>().ToHashSet(StringComparer.Ordinal), seen.Contains(_value));
@@ -211,8 +233,11 @@ internal sealed class CppCalledWrites {
         case IrUsing scope:
           calls.AddRange(this.Selected(scope.DisposeCall).Select(name => new Run(name, false)));
           break;
-        case IrForEachSequence or IrYield or IrYieldFrom:
-          calls.Add(_any);
+        case IrYield:
+          calls.Add(_consumer);
+          break;
+        case IrForEachSequence or IrYieldFrom:
+          calls.Add(_steps);
           break;
       }
 
@@ -240,7 +265,10 @@ internal sealed class CppCalledWrites {
         case IrMethodCall call:
           calls.AddRange(this.Selected(call).Select(name => new Run(name, Is(call.Target, made))));
           break;
-        case IrSequence or IrCursor or IrAwait or IrAsync:
+        case IrSequence or IrCursor:
+          calls.Add(_steps);
+          break;
+        case IrAwait or IrAsync:
           calls.Add(_any);
           break;
         case IrInvoke when CppInPlace.Of(node) is null:
