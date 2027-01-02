@@ -35,6 +35,10 @@ public sealed class PowerBasicGenericTests {
 
   private const string Box = "TYPE Box OF T\n  Item AS T\nEND TYPE\n";
 
+  private const string Sized = "TYPE Box\n  V AS LONG\n  PROPERTY GET Twice AS LONG = THIS.V * 2\n  PROPERTY Size AS LONG\nEND TYPE\nFUNCTION Max OF T (BYVAL a AS T, BYVAL b AS T) AS T\n  Max = IF(a > b, a, b)\nEND FUNCTION\nDIM b AS Box\nb.V = 21\nb.Size = 7\n";
+
+  private const string Cell = "TYPE Cell OF T\n  PROPERTY Held AS T\n  V AS T\n  PROPERTY GET Copy AS T = THIS.V\n  PROPERTY SET Copy AS T\n    THIS.V = VALUE\n  END PROPERTY\nEND TYPE\nFUNCTION Id OF T (BYVAL a AS T) AS T\n  Id = a\nEND FUNCTION\nDIM c AS Cell OF DOUBLE, n AS Cell OF LONG\n";
+
   [TestCase("TYPE Stack OF T\n  Count AS INTEGER\n  Items(1 TO 10) AS T\n  SUB Push(BYVAL v AS T)\n    INCR THIS.Count\n    THIS.Items(THIS.Count) = v\n  END SUB\n  FUNCTION Pop() AS T\n    Pop = THIS.Items(THIS.Count)\n    DECR THIS.Count\n  END FUNCTION\nEND TYPE\n" + Max + "DIM s AS Stack OF LONG\ns.Push 10\ns.Push 70000\nPRINT s.Pop(); s.Pop(); Max(3, 4); Max OF LONG (5, 2)\n", " 70000  10  4  5")]
   [TestCase("TYPE Box OF T\n  Item AS T\n  SUB Put(BYVAL v AS T)\n    THIS.Item = v\n  END SUB\nEND TYPE\nDIM b AS Box OF LONG\nb.Put(42)\nPRINT b.Item\n", " 42")]
   [TestCase("FUNCTION Max OF T (BYVAL a AS T, BYVAL b AS T) AS T\n  Max = a\n  IF b > a THEN\n    Max = b\n  END IF\nEND FUNCTION\nDIM r&\nr& = Max(3&, 9&)\nPRINT r&\n", " 9")]
@@ -108,11 +112,21 @@ public sealed class PowerBasicGenericTests {
   [TestCase("FUNCTION Twice OF T (BYVAL a AS T) AS T = a * 2\nDIM k AS LONG?\nPRINT k ?? Twice(4); IF(k.HasValue, Twice(1), Twice(70000&)); Twice(k ?? 7)\n", " 8  140000  14")]
   [TestCase("FUNCTION G OF T (a AS T) AS T\n  G = a + 1\nEND FUNCTION\nDIM n AS INTEGER\nn = 2\nPRINT IF(G(n) = 3, G(n), 0)\nIF n = 1 ORELSE G(n) = 3 THEN PRINT \"y\"\n", " 3\ny")]
   [TestCase("SUB S OF T (v AS T)\n  v = v + 4\nEND SUB\nDIM k AS INTEGER\nS OF INTEGER (k)\nPRINT k\nS OF INTEGER ((k))\nPRINT k\nS OF INTEGER k\nPRINT k\n", " 4\n 4\n 8")]
+  [TestCase(Sized + "PRINT Max(b.Twice, b.V)\n", " 42")]
+  [TestCase(Sized + "PRINT Max(b.Size, b.Twice)\n", " 42")]
+  [TestCase(Sized + "DIM m AS Box?\nm = b\nPRINT Max(m?.Twice ?? 1, b.V)\n", " 42")]
+  [TestCase(Sized + "DIM s = b.Size\nPRINT Max(s, b.V)\n", " 21")]
+  [TestCase(Cell + "c.Held = 2.5\nc.Copy = 1.25\nn.Held = 70000\nn.Copy = 5\nPRINT c.Held; c.Copy; n.Held; n.Copy\n", " 2.5  1.25  70000  5")]
+  [TestCase(Cell + "n.Held = 70000\nc.Copy = 1.25\nPRINT Id(n.Held); Id(c.Copy)\n", " 70000  1.25")]
+  [TestCase("TYPE Box OF T\n  V AS T\n  PROPERTY GET Dbl AS T = THIS.V * 2\n  PROPERTY GET Cnt AS INTEGER = FIELD\n  PROPERTY SET Cnt = VALUE + 1\nEND TYPE\nDIM b AS Box OF LONG\nb.V = 40000\nb.Cnt = 4\nb.Cnt = b.Cnt + 1\nPRINT b.Dbl; b.Cnt; LEN(b)\n", " 80000  7  6")]
+  [TestCase("FUNCTION Max OF T (BYVAL a AS T, BYVAL b AS T) AS T\n  Max = IF(a > b, a, b)\nEND FUNCTION\nTYPE Box\n  PROPERTY GET S AS LONG = Max(FIELD, 3&)\n  PROPERTY SET S AS LONG = Max(VALUE, 1&)\nEND TYPE\nDIM b AS Box\nPRINT b.S\nb.S = 70000\nPRINT b.S\n", " 3\n 70000")]
+  [TestCase("FUNCTION Max OF T (BYVAL a AS T, BYVAL b AS T) AS T\n  Max = IF(a > b, a, b)\nEND FUNCTION\nTYPE Box OF T\n  PROPERTY GET S AS T = Max(FIELD, FIELD)\n  PROPERTY SET S AS T = VALUE\nEND TYPE\nDIM b AS Box OF DOUBLE\nb.S = 2.5\nPRINT b.S\n", " 2.5")]
   public void AGeneric_StandsBesideTernariesAndNullables(string program, string expected)
     => Assert.That(Run(program), Is.EqualTo(expected));
 
   [TestCase("FUNCTION Twice OF T AS NUMERIC (BYVAL a AS T) AS T\n  Twice = a * 2\nEND FUNCTION\nPRINT Twice(21); Twice(1.25)\nPRINT Twice(\"x\")\n", "generic Twice: type argument for 'T' violates constraint NUMERIC")]
   [TestCase(Max + "PRINT Max(3, 4.5)\n", "conflicting inference for generic FUNCTION Max")]
+  [TestCase(Sized + "PRINT Max(b.Size, 3)\n", "conflicting inference for generic FUNCTION Max")]
   [TestCase("FUNCTION Zero OF T () AS T\n  Zero = 0\nEND FUNCTION\nPRINT Zero()\n", "cannot infer type parameter 'T' of generic FUNCTION Zero from the arguments (give explicit type arguments: Zero OF <type>)")]
   [TestCase("TYPE Node OF T\n  v AS T\n  n AS Node OF T\nEND TYPE\nDIM x AS Node OF LONG\n", "recursive TYPE Node@Long: field n contains itself by value")]
   [TestCase("TYPE Box OF (T, T)\n  a AS T\nEND TYPE\n", "duplicate type parameter 'T'")]
@@ -128,6 +142,9 @@ public sealed class PowerBasicGenericTests {
   [TestCase("SUB Zed OF T AS NUMERIC (v AS T)\n  PRINT 1\nEND SUB\nDIM k AS LONG?\nZed k\n", "generic Zed: type argument for 'T' violates constraint NUMERIC")]
   [TestCase("FUNCTION F OF T (a AS T, b AS T) AS INTEGER = 1\nDIM k AS INTEGER?, n AS INTEGER\nPRINT F(k, n)\n", "conflicting inference for generic FUNCTION F")]
   [TestCase("SUB S OF T (v AS T)\n  DIM h AS T?\n  h = v\nEND SUB\nDIM n AS LONG\nS n\n", "a nullable of the type parameter T")]
+  [TestCase("TYPE Box OF T\n  V AS T\n  PROPERTY Me AS Box OF T\nEND TYPE\nDIM b AS Box OF LONG\nPRINT b.V\n", "recursive TYPE Box@Long: field Me contains itself by value")]
+  // pbc says "unknown type in field Box.$Inner"; here the instance is known, but no FUNCTION returns a record
+  [TestCase("TYPE Cell OF T\n  V AS T\nEND TYPE\nTYPE Box\n  N AS INTEGER\n  PROPERTY Inner AS Cell OF LONG\nEND TYPE\nDIM b AS Box, c AS Cell OF LONG\nc.V = 70000\nb.Inner = c\nc.V = 1\nc = b.Inner\nPRINT c.V\n", "'Box.get_Inner' that returns a Cell@Long")]
   public void AWrongGeneric_IsRefused(string program, string message) {
     var result = Import(program, "pb36");
     Assert.That((result.Module, result.Diagnostics.Count > 0 && result.Diagnostics[0].Message.Contains(message)), Is.EqualTo(((IrModule?)null, true)), () => string.Join("\n", result.Diagnostics));

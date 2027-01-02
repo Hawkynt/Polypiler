@@ -173,7 +173,7 @@ argument list a declaration names (`AS Box OF LONG`, `AS Pair OF (INTEGER, STRIN
 first), with their members; `SUB` or `FUNCTION Max OF T` becomes `Max@Long` per call, its type arguments
 given (`Max OF LONG (a, b)`) or inferred from the arguments a parameter of type `T` takes: a literal by
 its suffix or its value, a variable by its suffix, its declaration or its `DEFtype` letter, a function by
-what it returns, a field by its `TYPE`, a `DIM x = value` by its value, except arithmetic over variables, whose
+what it returns, a field by its `TYPE`, a property (#4178) by its `PROPERTY GET`, `FIELD` by its accessor, a `DIM x = value` by its value, except arithmetic over variables, whose
 width only the lowering knows: there the type arguments have to be given. An instance keeps the template's name for its result and stands
 before the statement that first needs it; the templates leave the program. Refused as pbc refuses them:
 the wrong number of type arguments, one `NUMERIC` rejects, arguments that infer two types or none, a

@@ -128,9 +128,10 @@ internal sealed class PbGenerics {
       fields.Add((PbVariable)this.Rewrite(field));
     }
 
+    var accessors = this.Accessors(template);
     this._building.Remove(name);
     this._field = outer;
-    var declaration = template with { Name = name, Fields = fields, Methods = [], TypeParameters = [] };
+    var declaration = template with { Name = name, Fields = fields, Methods = accessors, TypeParameters = [] };
     this._records[name] = declaration;
     this._emitted.Add(declaration);
     foreach (var method in template.Methods) {
@@ -143,6 +144,28 @@ internal sealed class PbGenerics {
     (this._substitution, this._scope) = (substitution, scope);
     return name;
   }
+
+  /// <summary>
+  /// The property accessors (#4178) of a <c>TYPE</c> that name <c>FIELD</c>, their types concrete: the record takes
+  /// the hidden field from them, so the instance that types it stands before the record as that of a field does.
+  /// </summary>
+  private List<PbProcedure> Accessors(PbTypeDeclaration declaration) {
+    var accessors = new List<PbProcedure>();
+    foreach (var accessor in declaration.Methods.Where(method => method.Backing is not null && method.Body.Any(NamesField))) {
+      this._field = new(accessor.Member!, "", [], false, BackingType(accessor), false, accessor.At);
+      accessors.Add(accessor with {
+        Returns = accessor.Returns is { } returns ? this.Concrete(returns) : null,
+        Parameters = [.. accessor.Parameters.Select(parameter => parameter.Type is { } type ? parameter with { Type = this.Concrete(type) } : parameter)]
+      });
+    }
+
+    return accessors;
+  }
+
+  private static bool NamesField(object node) => node is PbName { Suffix: "" } name && Names.Equals(name.Name, PbParser.FieldWord) || Children(node).Any(NamesField);
+
+  /// <summary>The type of the hidden field of an accessor: what a <c>GET</c> returns, what a <c>SET</c> is given.</summary>
+  private static PbTypeRef? BackingType(PbProcedure accessor) => accessor.Returns ?? accessor.Parameters[^1].Type;
 
   /// <summary>The name of the instance of a generic procedure a call names, built when it is new.</summary>
   private string ProcedureInstance(string called, PbAt at, IReadOnlyList<PbTypeRef>? given, IReadOnlyList<PbExpr> arguments) {
@@ -307,7 +330,7 @@ internal sealed class PbGenerics {
   /// <summary>The type a name without a suffix or a declaration has by its first letter; an equate no statement defines is an <c>INTEGER</c>, which the lowering then refuses.</summary>
   private PbTypeRef Default(string name, PbAt at) => Keyword(char.IsAsciiLetter(name[0]) ? this._defaults[char.ToUpperInvariant(name[0]) - 'A'] : "INTEGER", at);
 
-  /// <summary>The type of a field of a record, or of what its <c>FUNCTION</c> member returns.</summary>
+  /// <summary>The type of a field of a record, or of what its <c>FUNCTION</c> member or its <c>PROPERTY GET</c> (#4178) returns.</summary>
   private PbTypeRef? FieldOf(PbMember member) {
     if (this.TypeOf(member.Target) is not { } type)
       return null;
@@ -319,7 +342,10 @@ internal sealed class PbGenerics {
       return null;
     if (record.Fields.FirstOrDefault(field => Names.Equals(field.Name, member.Name)) is { } found)
       return found.Type ?? (Suffixes.TryGetValue(found.Suffix, out var keyword) ? Keyword(keyword, found.At) : null);
-    return this._functions.TryGetValue(record.Name + "." + member.Name, out var method) ? this.Returned(method, member.At) : null;
+    return this._functions.TryGetValue(record.Name + "." + member.Name, out var method)
+      || this._functions.TryGetValue(record.Name + ".get_" + member.Name, out method) && method.Accessor is not null
+      ? this.Returned(method, member.At)
+      : null;
   }
 
   private static PbTypeRef Keyword(string keyword, PbAt at) => new(keyword, null, at);
@@ -353,6 +379,8 @@ internal sealed class PbGenerics {
     foreach (var parameter in procedure.Parameters)
       if ((parameter.Type ?? (Suffixes.TryGetValue(parameter.Suffix, out var keyword) ? Keyword(keyword, parameter.At) : null)) is { } type)
         this._scope[parameter.Name] = new(type, null);
+    if (procedure.Backing is not null && BackingType(procedure) is { } backing)
+      this._scope[PbParser.FieldWord] = new(backing, null);
     foreach (var statement in procedure.Body)
       Declare(statement, this._scope);
     var rewritten = (PbProcedure)this.Rebuilt(procedure);
@@ -382,7 +410,7 @@ internal sealed class PbGenerics {
       case PbVariable { Type: { Arguments: null } type } variable when this._types.ContainsKey(type.Name) && !this._substitution.ContainsKey(type.Name):
         throw Error(variable.At, $"unknown type for variable {variable.Name}");
       case PbTypeDeclaration declaration:
-        return declaration with { Fields = [.. declaration.Fields.Select(field => (PbVariable)this.Rewrite(field))] };
+        return declaration with { Fields = [.. declaration.Fields.Select(field => (PbVariable)this.Rewrite(field))], Methods = this.Accessors(declaration) };
       case PbName { TypeArguments: not null } name when !this._templates.ContainsKey(name.Name):
         return name with { TypeArguments = null };
       case PbCallStatement { TypeArguments: not null } call when !this._templates.ContainsKey(call.Name):
