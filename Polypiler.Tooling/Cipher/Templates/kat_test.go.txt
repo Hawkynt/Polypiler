@@ -270,7 +270,12 @@ func katTypeName(target katreflect.Value) string {
 
 // katSet sets a property: by its setter where a method of the program has the setter's usual name, else
 // its field, else by the setter. A field comes before Set<name>, which beside it is a method of the program.
+// A Number goes to the method the setter of a BigInt has for it (#5003).
 func katSet(target katreflect.Value, name string, value katValue) {
+	if value.T == "number" && katTakesNumber(target, name) {
+		katCall(target, "Set"+name+"Number", []katValue{value})
+		return
+	}
 	if katSetter(target, "Set"+name+"Property", value) {
 		return
 	}
@@ -281,6 +286,17 @@ func katSet(target katreflect.Value, name string, value katValue) {
 	if !katSetter(target, "Set"+name, value) {
 		katFail("the translation of %s has no property '%s' to set", katTypeName(target), name)
 	}
+}
+
+// katTakesNumber gives whether a property is a BigInt with a method Set<name>Number of a float64 beside its
+// setter; one beside a setter of another type is a method of the program.
+func katTakesNumber(target katreflect.Value, name string) bool {
+	takes := func(name string, given katreflect.Type) bool {
+		method, ok := katMethod(target, name)
+		return ok && method.Type().NumIn() == 1 && method.Type().In(0) == given
+	}
+	big := katreflect.TypeFor[*katbig.Int]()
+	return (takes("Set"+name+"Property", big) || takes("Set"+name, big)) && takes("Set"+name+"Number", katreflect.TypeFor[float64]())
 }
 
 // katSetter calls a method of one parameter with a value and gives whether there is such a method.

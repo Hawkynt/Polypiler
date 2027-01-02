@@ -122,6 +122,34 @@ public sealed class CipherKatGoTests {
     Assert.That(result.Failures, Is.EqualTo(expected.Failures));
   }
 
+  private const string NumberSetter = ") SetScaleNumber(scale float64) {\n\tthis.Key = int32(scale) - 1\n}";
+
+  /// <summary>
+  /// A Number goes to the method a setter of a BigInt has for it, any other kind to the setter, its refusal
+  /// included; a method of that name beside another setter, or with other parameters, is one of the program (#5003).
+  /// </summary>
+  [TestCase("number", "17", ") SetScale(scale *big.Int)", NumberSetter, null)]
+  [TestCase("number", "17", ") SetScaleProperty(scale *big.Int)", NumberSetter, null)]
+  [TestCase("bigint", "\"16\"", ") SetScale(scale *big.Int)", NumberSetter, null)]
+  [TestCase("number", "16", ") SetScale(scale int32)", NumberSetter, null)]
+  [TestCase("bool", "true", ") SetScale(scale *big.Int)", NumberSetter, "XorSum-0 #2: a recorded value of the kind 'bool' cannot be given as big.Int")]
+  [TestCase("number", "17", ") SetScale(scale *big.Int)", ") ScaleNumber() {\n}", "XorSum-0 #2: the number 17 is given where the translation takes big.Int")]
+  [TestCase("number", "17", ") SetScale(scale *big.Int)", ") SetScaleNumber(scale int32) {\n}", "XorSum-0 #2: the number 17 is given where the translation takes big.Int")]
+  [TestCase("number", "17", ") SetScale(scale *big.Int)", ") SetScaleNumber(scale float64, round bool) {\n}", "XorSum-0 #2: the number 17 is given where the translation takes big.Int")]
+  [RequiresToolchain("go")]
+  public void ANumber_GoesToTheMethodASetterOfABigIntHasForIt(string kind, string value, string setter, string beside, string? failure) {
+    const string called = """{"call":"setKey","args":[{"t":"number","v":16}]}""";
+    var goldens = Path.Combine(this._work, "goldens");
+    Directory.CreateDirectory(Path.Combine(goldens, "checksum"));
+    var golden = File.ReadAllText(Path.Combine(Mini, "goldens", "checksum", "xorsum.kat.json"));
+    Assert.That(golden, Does.Contain(called));
+    File.WriteAllText(Path.Combine(goldens, "checksum", "xorsum.kat.json"), golden.Replace(called, $"{{\"set\":\"scale\",\"value\":{{\"t\":\"{kind}\",\"v\":{value}}}}}", StringComparison.Ordinal));
+    var big = setter.Contains("big.Int", StringComparison.Ordinal);
+    var result = this.Check(goldens, output => File.WriteAllText(Path.Combine(output, "scale.go"),
+      $"package xorsum\n{(big ? "\nimport \"math/big\"\n" : "")}\nfunc (this *XorSumInstance{setter} {{\n\tthis.Key = int32(scale{(big ? ".Int64()" : "")})\n}}\n\nfunc (this *XorSumInstance{beside}\n"));
+    Assert.That((result.Stage, result.Failures), Is.EqualTo((KatStage.Ran, failure is null ? new List<string>() : [failure])), result.Reason);
+  }
+
   private const string ByteResult = "return []uint8{uint8(sum)}";
 
   /// <summary>What a result may be, and how one that is no answer fails.</summary>
