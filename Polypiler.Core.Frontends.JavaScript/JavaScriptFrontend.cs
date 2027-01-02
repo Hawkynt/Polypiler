@@ -363,13 +363,20 @@ public static partial class JavaScriptFrontend {
     // Each import with copies may group their calls again, a few times at most (#2647).
     // The values of the variables of the module a call computes when it loads, which an import folds, are constants of the next (#2754).
     var folded = new Dictionary<string, object>();
+    // The functions whose JSDoc int32 parameters the calls widen are imported once more with an int32 copy each (#3410).
+    var guarded = new HashSet<IFunction>();
     ImportResult Run(Dictionary<CallSite, (IFunction Function, int Copy)> given, bool regroup, out Dictionary<CallSite, (IFunction Function, int Copy)> wanted) {
-      var run = Imported(path, source, program, comments, exports, entryLine, contracts, exported ?? [], handedOut ?? [], given, regroup, folded, out wanted, out var computed);
+      var run = Imported(path, source, program, comments, exports, entryLine, contracts, exported ?? [], handedOut ?? [], given, regroup, folded, guarded, out wanted, out var computed, out var guards);
+      if (guards.Count > 0) {
+        guarded = guards;
+        return Run(given, regroup, out wanted);
+      }
+
       if (computed.Count == 0)
         return run;
 
       folded = computed;
-      return Imported(path, source, program, comments, exports, entryLine, contracts, exported ?? [], handedOut ?? [], given, regroup, folded, out wanted, out _);
+      return Imported(path, source, program, comments, exports, entryLine, contracts, exported ?? [], handedOut ?? [], given, regroup, folded, guarded, out wanted, out _, out _);
     }
 
     var result = Run([], true, out var copies);
@@ -389,16 +396,18 @@ public static partial class JavaScriptFrontend {
   /// and the file has to be imported again.
   /// </summary>
   private static ImportResult Imported(string path, string source, Program program, List<Comment> comments, IReadOnlyCollection<string>? exports, int entryLine, bool contracts,
-      IReadOnlyCollection<string> exported, IReadOnlyCollection<string> handedOut, Dictionary<CallSite, (IFunction Function, int Copy)> copies, bool regroup, Dictionary<string, object> folded, out Dictionary<CallSite, (IFunction Function, int Copy)> wanted,
-      out Dictionary<string, object> computed) {
+      IReadOnlyCollection<string> exported, IReadOnlyCollection<string> handedOut, Dictionary<CallSite, (IFunction Function, int Copy)> copies, bool regroup, Dictionary<string, object> folded, IReadOnlySet<IFunction> guarded,
+      out Dictionary<CallSite, (IFunction Function, int Copy)> wanted, out Dictionary<string, object> computed, out HashSet<IFunction> guards) {
     wanted = [];
     computed = [];
+    guards = [];
     var errors = new ErrorLibrary(program);
     var collector = new FunctionCollector(source, comments) { Errors = errors, EntryLine = entryLine, Exports = handedOut };
     var candidates = collector.Collect(program);
     var redirects = Copies(candidates, copies, candidate => exports is null ? candidate.IsPublic : exports.Contains(candidate.Name));
     // The copies by the constant key the calls pass (#2955), named after the key: the copies by kind are named after their types below.
     var keyCopies = KeyCopies(candidates, program, redirects);
+    var guardedCopies = GuardedCopies(candidates, guarded);
     var constants = collector.Constants;
     var classes = collector.Classes;
     var enums = collector.EnumObjects;
@@ -407,6 +416,7 @@ public static partial class JavaScriptFrontend {
       Classes = classes.GroupBy(owner => owner.Name).Select(group => group.First())
         .Concat(errors.ByName.Values.Where(error => classes.All(owner => owner.Name != error.Name))).ToDictionary(owner => owner.Name),
       Redirects = keyCopies.Count == 0 ? redirects : redirects.Concat(keyCopies).ToDictionary(),
+      GuardedCopies = guardedCopies.ToDictionary(entry => entry.Value, entry => entry.Key),
       Enums = enums.ToDictionary(named => named.Name),
       Typedefs = Typedefs.Read(program, source, comments),
       Contracts = contracts,
@@ -419,8 +429,9 @@ public static partial class JavaScriptFrontend {
     List<Candidate> chosen;
     if (exports is null) {
       chosen = candidates;
-      // What a file does when it loads is no function of its own: a file of nothing else has none (#3710).
-      if (candidates.All(candidate => candidate == collector.Initializer))
+      // What a file does when it loads is no function of its own: a file of nothing else has none (#3710), unless it hands out values (#4140).
+      if (candidates.All(candidate => candidate == collector.Initializer) && classes.Count == 0 && enums.Count == 0
+          && !globals.Any(global => global.IsExported) && !constants.Any(constant => constant.Constant.IsPublic))
         return Refused([UnsupportedDescriptor.At("'a file without a function' is not supported yet", path, 1, 1)]);
     } else {
       chosen = [];
@@ -436,9 +447,17 @@ public static partial class JavaScriptFrontend {
       chosen.AddRange(candidates.Where(candidate => (candidate.Class is { Path: null } || candidate == collector.Initializer) && !chosen.Contains(candidate)));
     }
 
+    // An int32 copy is imported with the function it copies (#3410).
+    chosen.AddRange(guardedCopies.Where(entry => chosen.Contains(entry.Value) && !chosen.Contains(entry.Key)).Select(entry => entry.Key));
+
     // With an export list the functions the named ones call are imported too; the types are found for all of them together.
     var models = inference.Solve(chosen, candidate => candidate != collector.Initializer && (exports is null ? candidate.IsPublic : exports.Contains(candidate.Name)));
     classes = [.. classes.Where(type => type.Path is null || models.Exists(model => model.Candidate == type.Constructor))];
+    if (guarded.Count == 0 && Guards(inference, models, copies.Values.Select(entry => entry.Function).ToHashSet()) is { Count: > 0 } found) {
+      guards = found;
+      return Refused([]);
+    }
+
     if (copies.Count == 0 && Wanted(inference, models) is { Count: > 0 } split) {
       wanted = split;
       return Refused([]);
@@ -488,10 +507,23 @@ public static partial class JavaScriptFrontend {
       return Refused(diagnostics.OrderBy(diagnostic => diagnostic.Line).ThenBy(diagnostic => diagnostic.Column).ToList());
 
     var functions = new Dictionary<Candidate, IrFunction>();
-    // A nested function is lowered inside the function it stands in.
+    // A nested function is lowered inside the function it stands in. An int32 copy nothing lowers is not made, and refuses nothing (#3410).
     foreach (var model in models.Where(model => !model.Candidate.IsNested))
-      if (lowering.Function(model, diagnostics) is { } function)
+      if (lowering.Function(model, guardedCopies.ContainsKey(model.Candidate) ? [] : diagnostics) is { } function)
         functions[model.Candidate] = function;
+
+    // An int32 copy that lowers to less is called by a guard, which the calls of the module call; any other is dropped (#3410).
+    var guardFunctions = new Dictionary<Candidate, IrFunction>();
+    var guardNames = new Dictionary<string, (string Copy, string Guard)>();
+    foreach (var (copy, original) in guardedCopies)
+      if (functions.TryGetValue(copy, out var copied) && functions.TryGetValue(original, out var function))
+        if (Alike(inference.ModelOf(original), inference.ModelOf(copy)) && Guarded(function, copied, GuardName(original.Name, source)) is var (kept, guard)) {
+          functions[copy] = kept;
+          guardFunctions[original] = guard;
+          guardNames[function.Name] = (kept.Name, guard.Name);
+        } else {
+          functions.Remove(copy);
+        }
 
     // The copies of functions called from outside for the calls of the file that leave arguments out, each after its function (#2828).
     var shapes = new Dictionary<Candidate, List<IrFunction>>();
@@ -530,7 +562,8 @@ public static partial class JavaScriptFrontend {
         functions[initializer] = assigning;
     }
 
-    var lowered = candidates.Where(functions.ContainsKey).SelectMany(candidate => shapes.GetValueOrDefault(candidate, []).Prepend(functions[candidate])).ToList();
+    var lowered = candidates.Where(functions.ContainsKey).SelectMany(candidate => shapes.GetValueOrDefault(candidate, []).Prepend(functions[candidate])
+      .Concat(guardFunctions.TryGetValue(candidate, out var guarding) ? [guarding] : [])).ToList();
     if (initializer is null && assigning is not null)
       lowered.Add(assigning);
 
@@ -561,9 +594,9 @@ public static partial class JavaScriptFrontend {
       DynamicSemantics = lowering.Helpers.Count > 0 ? Semantics.Language : null
     };
 
-    // A module of no function, no type and no constant it hands out would be written as an empty one, which the importer would find without
-    // the values the file hands out: refused by name instead (#4146).
-    if (module is { Functions.Count: 0, Types.Count: 0 } && !module.Constants.Any(constant => constant.IsPublic))
+    // A module of no function, no type and no value it hands out would be written as an empty one: refused by name instead (#4140).
+    // What it does when it loads is no function of its own (#3710).
+    if (module.Types.Count == 0 && module.Functions.All(function => function.Name == module.Initializer) && !module.Globals.Any(global => global.IsPublic) && !module.Constants.Any(constant => constant.IsPublic))
       diagnostics.Add(UnsupportedDescriptor.At("'a file without a function' is not supported yet", path, 1, 1));
 
     // An overridden method called on the object a constructor is making would run before the fields of the derived class have their values in C#'s order and after it in JavaScript's.
@@ -576,8 +609,9 @@ public static partial class JavaScriptFrontend {
     if (diagnostics.Count > 0)
       return Refused(diagnostics);
 
-    // The copies are named after their types last: the checks above find their calls in the module as lowered.
-    module = Named(module, redirects.Values.Select(copy => copy.Name));
+    // The calls go through the guards, and the copies are named after their types, last: the checks above find their calls in the module as lowered.
+    module = module with { Functions = ThroughGuards(module.Functions, guardNames.ToDictionary(entry => entry.Key, entry => entry.Value.Guard)) };
+    module = Named(module, redirects.Values.Select(copy => copy.Name), guardNames);
     // The frozen Arrays the module lets out, and the writes made on the promise that a target types them read-only (#3753). A place the
     // IR has no counterpart of breaks that promise: its writes are refused here.
     var boundary = FrozenBoundary(module, inference, functions, shapes, classes, state, constants);
@@ -621,7 +655,8 @@ public static partial class JavaScriptFrontend {
         "a call at the top level of a name the file declares nowhere is left to the host and does not run in the translation: "
         + string.Join(", ", collector.HostCalls.Select(call => $"{Shown(source[call.Start..call.End])} at {Where(call.Location.Start.Line, entryLine)}"))));
 
-    var ordered = models.Where(model => !model.Candidate.IsNested).OrderBy(model => model.Candidate.Anchor.Start).ToList();
+    // An int32 copy the module has not, as nothing lowers it or it lowers to no less, has no types to tell (#3410).
+    var ordered = models.Where(model => !model.Candidate.IsNested && (!guardedCopies.ContainsKey(model.Candidate) || functions.ContainsKey(model.Candidate))).OrderBy(model => model.Candidate.Anchor.Start).ToList();
     var integers = Signatures(ordered, parameter => parameter.IsIntegerByUse && parameter.Parameter!.Type.IsWord);
     if (integers.Length > 0)
       caveats.Add(new ImportCaveat(

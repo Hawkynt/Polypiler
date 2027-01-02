@@ -257,11 +257,16 @@ public static partial class IrInterpreter {
   /// floating-point numbers by <c>Equals</c>, under which every NaN is one key and <c>-0</c> is <c>+0</c>.
   /// An object of a class with a value equality (<see cref="IrClassType.Equality"/>, #2817) is equal to
   /// another of its class that the equality calls equal; it hashes by the class's <see cref="IrClassType.Hash"/>,
-  /// or else by the values of its <see cref="IrClassType.EqualityFields"/>, which equal objects share.
+  /// or else by the values of its <see cref="IrClassType.EqualityFields"/>, which equal objects share. The absent value of an
+  /// optional key (#4345) is equal to itself alone.
   /// </summary>
   private sealed class KeyEquality(Machine machine) : IEqualityComparer<object> {
 
     public new bool Equals(object? x, object? y) {
+      // The absent value of an optional reference may be either.
+      if (x is Absent or NullReference && y is Absent or NullReference)
+        return true;
+
       if (x is Instance first && y is Instance second && first.Type.Equality is { } equality)
         return ReferenceEquals(first, second) || first.Type == second.Type && (bool)machine.Call(equality, [first, second])!;
 
@@ -273,7 +278,8 @@ public static partial class IrInterpreter {
       float number => float.IsNaN(number) ? -1 : number == 0 ? 0 : number.GetHashCode(),
       Instance { Type.Hash: { } hash } instance when instance.Type.Equality is not null => unchecked((int)System.Convert.ToInt64(machine.Call(hash, [instance]))),
       Instance { Type.Equality: not null } instance => this.FieldHash(instance),
-      Instance or NullReference => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(value),
+      Absent or NullReference => 0,
+      Instance => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(value),
       _ => value.GetHashCode()
     };
 

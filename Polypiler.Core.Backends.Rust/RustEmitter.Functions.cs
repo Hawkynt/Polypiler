@@ -64,6 +64,7 @@ public static partial class RustEmitter {
       if (this._arrayFacts.Problem is { } problem)
         this.Refuse(problem);
 
+      this.RefuseUnwrittenKinds(function);
       this.Analyse(function);
       this.PointerFacts(function);
       this.FieldAliases(function);

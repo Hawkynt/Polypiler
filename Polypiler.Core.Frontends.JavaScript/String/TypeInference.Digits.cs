@@ -92,4 +92,9 @@ internal sealed partial class TypeInference {
   private bool IsFixed(Variable variable)
     => variable.IsConstant || (variable.IsParameter && !this._models.Values.Any(model => model.Flows.Exists(flow => flow.Target == variable && flow.Kind is FlowKind.Assign or FlowKind.Compound or FlowKind.Step or FlowKind.Field)));
 
+  /// <summary>Whether a statement of the file gives a variable of the module another value than the one its declaration gives it (#3938).</summary>
+  public bool IsReassigned(Variable global)
+    => !global.IsConstant && this._models.Values.Any(model => model.Flows.Exists(flow => flow.Target == global
+      && (flow.Kind is FlowKind.Compound or FlowKind.Step || flow.Kind == FlowKind.Assign && flow.Node != global.Initializer)));
+
 }

@@ -123,6 +123,10 @@ public static partial class RustEmitter {
       IrLocalRef reference when this._shared.Contains(reference.Local) => this.SharedRead(reference.Local),
       IrLocalRef { Type.IsBigInt: true } reference => this.BigValue(reference),
       IrLocalRef { Type: { IsOptional: true, Underlying.IsBigInt: true } } reference => new RsMethodCall(new RsPath(this._locals[reference.Local]), "clone", []) { Type = reference.Type },
+      IrLocalRef { Type.IsVariant: true } reference => new RsMethodCall(new RsPath(this._locals[reference.Local]), "clone", []) { Type = reference.Type },
+      IrVariantOf made => this.VariantOf(made),
+      IrVariantTagOf tag => this.VariantTag(tag),
+      IrVariantValue read => this.VariantValue(read),
       IrBigConst constant => this.BigLiteral(constant.Value),
       IrLocalRef { Type.IsFunction: true } reference when this._nested.ContainsKey(reference.Local) => this.FunctionValue(reference),
       IrLocalRef reference when IsBuffer(reference.Type) => this.BufferValue(reference),
@@ -167,7 +171,7 @@ public static partial class RustEmitter {
       IrArrayLoad { Index: IrLocalRef counter } when this._elements.TryGetValue(counter.Local, out var element) => new RsPath(element) { Type = expression.Type },
       IrArrayLoad load when this.ZippedElement(load.Array, load.Index) is { } zipped => zipped,
       IrArrayLoad { Array: IrGlobalRef { Global: var locked } } load when IsLocked(locked) => this.LockedElement(locked, load.Index),
-      IrArrayLoad { Type.IsBigInt: true } load => new RsMethodCall(this.Operand(this.Element(this.ArrayTarget(load.Array), this.Index(load.Index), load.Type), 15), "clone", []) { Type = IrType.BigInt },
+      IrArrayLoad { Type: { IsBigInt: true } or { IsVariant: true } } load => new RsMethodCall(this.Operand(this.Element(this.ArrayTarget(load.Array), this.Index(load.Index), load.Type), 15), "clone", []) { Type = load.Type },
       IrArrayLoad load => this.Element(this.ArrayTarget(load.Array), this.Index(load.Index), load.Type),
       IrArrayLength { Array: IrGlobalRef { Global: var locked } } when this._globalLengths.TryGetValue(locked.Name, out var count)
         => Literal(new IrConst(IrType.I32, count)),
@@ -327,6 +331,8 @@ public static partial class RustEmitter {
       var operandType = binary.Left.Type;
       if (operandType.IsBigInt)
         return this.BigBinary(binary);
+      if (this.KindTest(binary) is { } test)
+        return test;
 
       // A comparison with a truth value constant is the value itself or its negation (clippy's bool_comparison).
       if (binary.Op is IrBinaryOp.Equal or IrBinaryOp.NotEqual && operandType.Representation == IrType.Bool) {
