@@ -158,6 +158,20 @@ public sealed class JavaScriptReplacedArrayGlobalEndToEndTests {
     Assert.That(this.CompiledCpp("f()"), Is.EqualTo(new[] { expected }));
   }
 
+  /// <summary>
+  /// A table with more than one name (#4807) whose name an expression gives another Array: another name of rows, of numbers, of rows a
+  /// function makes, a row of a list and the list itself.
+  /// </summary>
+  [TestCase("const S = [[1, 2, 3], [4, 5, 6]]; let T = S; function swap() { return (T = [[7, 8, 9], [2, 4, 1]]).length; } export function f() { const a = T; const z = swap(); return a[1][1] * 100 + T[1][1] * 10 + z; }", 542.0)]
+  [TestCase("const S = [3, 1, 4, 1]; let T = S; export function f() { const a = T; const z = (T = [5, 9, 2]).length; return a[2] * 100 + T[2] * 10 + z; }", 423.0)]
+  [TestCase("function mk(s) { const r = []; for (let i = 0; i < 2; ++i) { const q = []; for (let j = 0; j < 3; ++j) q.push(s * i + j); r.push(q); } return r; } const S = mk(2); let T = S; function swap() { return (T = [[7, 8, 9], [2, 4, 1]]).length; } export function f() { const a = T; const z = swap(); return a[1][1] * 100 + T[1][1] * 10 + z; }", 342.0)]
+  [TestCase("let A = [1, 2, 3]; const B = [4, 5, 6]; const T = [A, B]; export function f() { const a = T[0]; const z = (A = [9, 8, 7]).length; return a[1] * 100 + T[0][1] * 10 + z; }", 223.0)]
+  [TestCase("const A = [1, 2, 3]; const B = [4, 5, 6]; let T = [A, B]; export function f() { const a = T; const z = (T = [B, A]).length; return a[0][1] * 100 + T[0][1] * 10 + z; }", 252.0)]
+  public void Cpp_AnotherNameOfATable_IsReplacedInAnExpression(string source, double expected) {
+    File.WriteAllText(Path.Combine(this._directory, "m.mjs"), source);
+    Assert.That(this.CompiledCpp("f()"), Is.EqualTo(new[] { expected }));
+  }
+
   [Test]
   public void JavaScript_ReplacesTheArrayAsNodeDoes() {
     var output = this.Translate("javascript");
