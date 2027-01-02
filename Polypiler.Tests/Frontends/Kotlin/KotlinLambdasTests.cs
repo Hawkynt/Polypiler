@@ -120,7 +120,7 @@ public sealed class KotlinLambdasTests {
   [TestCase("fun f(): Int { val g: (Int) -> Int = g@{ if (it > 0) 1 else return@g 2 }; return g(1) }", "")]
   [TestCase("fun f(): Int { val g = lbl@{ x: Int -> val h: (Int) -> Int = { return@lbl 2 }; x }; return 1 }", "PLY1630")]
   [TestCase("fun f(): Int = listOf(1).sumOf { it.toByte() }.toInt()", "PLY1630")]
-  [TestCase("fun f(): Int = listOf(1.0).maxOf { it }.toInt()", "PLY1630")]
+  [TestCase("fun f(): Int = listOf(1.0).maxOf { listOf(it) }.size", "PLY1630")]
   [TestCase("fun f(): Int = listOf(true).maxOf { it }", "PLY1630")]
   [TestCase("fun f(): String = listOf(\"a\").joinToString(\"-\", \"p\") { it }", "PLY1630")]
   [TestCase("fun f(): Int = listOf(1).fold { a, b -> a }", "PLY1630")]

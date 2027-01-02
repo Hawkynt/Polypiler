@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using NUnit.Framework;
+using Polypiler.Prototype.Testing;
 using Polypiler.Tests.Frontends.Kotlin.Support;
 
 namespace Polypiler.Tests.Frontends.Kotlin;
@@ -127,4 +128,12 @@ public sealed class KotlinAggregatesTests {
   [TestCase("fun f(a: Int): Int = intArrayOf(a).sorted { it }", "the member 'sorted' of an IntArray is outside the imported subset")]
   public void WhatTheSubsetLacks_IsRefusedByName(string source, string message)
     => Assert.That(() => KotlinOutcomes.Import(source), Throws.InvalidOperationException.With.Message.Contains(message));
+
+  // kotlinc 2.4.21: one element never reaches the lambda, a second one does.
+  [TestCase(1, "1")]
+  [TestCase(2, "x")]
+  public void ALambdaThatOnlyThrows_RunsForTheSecondElement(int argument, string expected) {
+    var module = KotlinOutcomes.Import("fun f(a: Int): String = try { \"${listOf(1, 2).filter { it <= a }.reduce { _, _ -> throw IllegalStateException(\"x\") }}\" } catch (e: IllegalStateException) { \"${e.message}\" }");
+    Assert.That(PrototypeFixture.InterpretedOutcome(module, new PrototypeCall("f", [argument])), Is.EqualTo(expected));
+  }
 }

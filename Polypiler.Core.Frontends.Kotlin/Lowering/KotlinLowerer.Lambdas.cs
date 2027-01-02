@@ -840,7 +840,7 @@ internal sealed partial class KotlinLowerer {
       case "maxOf" or "minOf" or "maxByOrNull" or "minByOrNull" or "maxBy" or "minBy":
         result = this.Extremes(member, call, lambda, element, Result([element]), isChar, statements);
         break;
-      case "reduce" or "reduceOrNull" when others.Count == 0:
+      case "reduce" or "reduceOrNull":
         result = this.Reduced(member, call, lambda, element, isChar, statements);
         break;
       case "minOfOrNull" or "maxOfOrNull": {
