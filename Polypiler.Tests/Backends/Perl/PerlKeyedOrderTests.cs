@@ -162,6 +162,20 @@ public sealed class PerlKeyedOrderTests {
       """), Is.EqualTo("123\n12 b,z\n1234\n34\n0\n"));
   }
 
+  /// <summary>Test design, error path: a library exception is a text in perl, which does not tell one key from another.</summary>
+  [Test]
+  public void AnExceptionAsAKey_IsRefusedByName() {
+    var key = IrType.Object(IrExceptionClass.Exception);
+    var type = IrType.Set(key, MapOrder.Insertion);
+    var (set, value) = (L("set", type), L("value", key));
+    var module = new IrModule("M", [
+      Function("Has", IrType.Bool, [set, value], new IrReturn(new IrCollection(IrCollectionOp.SetContains, IrType.Bool, [R(set), R(value)]))),
+      Function("Walk", IrType.Void, [set], new IrForEachCollection(R(set), EnumerationMode.Checked, L("each", key), null, Block()))
+    ]);
+
+    Assert.That(Problems(module), Has.Exactly(1).Contains($"SetContains with a key of {key}").And.Exactly(1).Contains($"a loop over keys of {key}"));
+  }
+
   private static string Run(IrModule module, string script, PerlProfile? profile = null) {
     Assert.That(IrVerifier.Verify(module), Is.Empty);
     var lowered = PerlEmitter.Legalize(module, () => PrecomputedImplementations.Module, profile ?? PerlProfile.Default, FloatMode.Accurate);

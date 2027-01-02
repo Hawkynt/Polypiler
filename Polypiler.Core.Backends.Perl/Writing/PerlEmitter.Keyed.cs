@@ -51,6 +51,9 @@ public static partial class PerlEmitter {
 
     private static IrType KeyOf(IrType type) => type.Key ?? type.Element!;
 
+    /// <summary>Whether the keys of a type are exceptions: one of the library is a text (docs/reference/exceptions.md), which does not tell it from another.</summary>
+    private static bool HasExceptionKeys(IrType type) => KeyOf(type).ClassType is { } cls && IrExceptionClass.IsException(cls);
+
     /// <summary>Whether a slot of a map or a set of the type may be empty.</summary>
     private bool HasHoles(IrType type) => this._removedTypes.Contains(type) || (this._clearedTypes.Contains(type) && this._changedLiveTypes.Contains(type));
 
@@ -86,6 +89,9 @@ public static partial class PerlEmitter {
         return this.NewKeyed(collection.Type);
 
       var type = collection.Arguments[0].Type;
+      if (HasExceptionKeys(type))
+        return this.UnsupportedOp($"{collection.Op} with a key of {KeyOf(type)}");
+
       var map = args[0];
       if (collection.Op is IrCollectionOp.MapCount or IrCollectionOp.SetCount)
         return $"scalar(keys %{{{Deref(map)}}})";
@@ -121,6 +127,9 @@ public static partial class PerlEmitter {
     /// <summary>A loop over a map or a set in the order of its record.</summary>
     private void EmitForEachKeyed(IrForEachCollection each, StringBuilder text, int indent) {
       var type = each.Collection.Type;
+      if (HasExceptionKeys(type))
+        this.UnsupportedOp($"a loop over keys of {KeyOf(type)}");
+
       var pad = Indent(indent);
       var inner = Indent(indent + 1);
       var map = this.Temp("_col");

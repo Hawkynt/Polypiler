@@ -241,6 +241,7 @@ helper; the value of a key that is there is written in place. A map nothing walk
 | `Insertion` | an insertion takes the next slot; a clear drops the slots, or empties them where a live loop may go on behind them |
 | key of a floating-point number | as many digits as tell it from every other; every NaN is one key, both zeros are one |
 | key that is an object | its address; the record holds the object, so a map or a set of objects always has one |
+| key that is an exception | refused, `PLY1751`: the text of a library exception does not tell it from another |
 
 A loop gives the keys as they were put in, a number as a number. The record ends with its hash. A hash a caller
 made itself is walked in the order of its sorted keys; keys a caller wrote past the helpers follow the others.
