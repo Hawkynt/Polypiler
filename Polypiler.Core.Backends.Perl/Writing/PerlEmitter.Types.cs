@@ -33,7 +33,7 @@ public static partial class PerlEmitter {
     }
 
     private string CopyIfStruct(IrType type, string expr)
-      => type.IsStruct ? $"{{ %{{{expr}}} }}" : expr;
+      => type.IsStruct ? $"{{ %{{{Deref(expr)}}} }}" : expr;
 
     private string EmitStructNew(IrStructNew structNew) {
       var st = structNew.Type.StructType!;

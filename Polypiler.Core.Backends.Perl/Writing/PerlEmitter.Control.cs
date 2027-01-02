@@ -357,7 +357,7 @@ public static partial class PerlEmitter {
             TryMatchReadOnlyElementLoop(@for.Body, iv, arrLocal, out var elemLocal)) {
           var elemName = this.LocalName(elemLocal);
           var arrName = this.LocalName(arrLocal);
-          text.Append(pad).Append(label).Append(": for my ").Append(elemName).Append(" (@").Append(arrName).Append(") {\n");
+          text.Append(pad).Append(label).Append(": for my ").Append(elemName).Append(" (").Append(this._nulls.MayBeNull(this._currentFunction, new IrLocalRef(arrLocal)) ? $"@{{{this.NotNull(new IrLocalRef(arrLocal), arrName, "array")}}}" : "@" + arrName).Append(") {\n");
           this._loops.Push(new(label, null, this._tryFrames.Count));
           this.EmitBlockStatements(@for.Body, text, indent + 1, startIndex: 1);
           this._loops.Pop();
@@ -369,7 +369,8 @@ public static partial class PerlEmitter {
         var bound = cmp.Op == IrBinaryOp.Less
           ? (cmp.Right is IrArrayLength { Array: IrLocalRef { Local: var arr } } &&
              !(arr.Type.Element?.Representation == IrType.U8 && this._profile.ByteStorage == PerlByteStorage.String)
-              ? "$#" + this.LocalName(arr)
+              // Perl would make an empty array of undef for $#$a, and count to nothing (#4339).
+              ? this._nulls.MayBeNull(this._currentFunction, new IrLocalRef(arr)) ? $"@{this.LocalName(arr)} - 1" : "$#" + this.LocalName(arr)
               : this.EmitExpr(cmp.Right) + " - 1")
           : this.EmitExpr(cmp.Right);
         text.Append(pad).Append(label).Append(": for my ").Append(ivName).Append(" (").Append(start).Append(" .. ").Append(bound).Append(") {\n");

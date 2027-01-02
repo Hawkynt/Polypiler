@@ -532,8 +532,8 @@ public static partial class PerlEmitter {
       var arr = this.EmitExpr(load.Array);
       var idx = this.EmitExpr(load.Index);
       return step.Postfix
-        ? $"do {{ my $_a = {arr}; my $_i = {idx}; die \"IndexOutOfRange: index $_i\\n\" if $_i < 0 || $_i > $#$_a; my $_old = $_a->[$_i]; $_a->[$_i] = {nextExpr("$_old")}; $_old }}"
-        : $"do {{ my $_a = {arr}; my $_i = {idx}; die \"IndexOutOfRange: index $_i\\n\" if $_i < 0 || $_i > $#$_a; $_a->[$_i] = {nextExpr("$_a->[$_i]")}; $_a->[$_i] }}";
+        ? $"do {{ my $_a = {arr}; my $_i = {idx}; die \"IndexOutOfRange: index $_i\\n\" if $_i >= @$_a || $_i < 0; my $_old = $_a->[$_i]; $_a->[$_i] = {nextExpr("$_old")}; $_old }}"
+        : $"do {{ my $_a = {arr}; my $_i = {idx}; die \"IndexOutOfRange: index $_i\\n\" if $_i >= @$_a || $_i < 0; $_a->[$_i] = {nextExpr("$_a->[$_i]")}; $_a->[$_i] }}";
     }
 
     private string EmitScalarIntrinsic(IrIntrinsic intrinsic) {
