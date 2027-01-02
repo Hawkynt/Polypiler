@@ -96,6 +96,7 @@ public static partial class PowerBasicEmitter {
       store.Names["{Zero}"] = storage == "STRING" ? "\"\"" : "0";
       foreach (var (placeholder, wanted) in StoreProcedures)
         store.Names[placeholder] = this.Take("PlyL" + wanted + stem) + (placeholder is "{Res}" or "{New}" or "{Find}" or "{Of}" ? "&" : "");
+      this._growing.UnionWith([store.Names["{New}"], store.Names["{Of}"]]);
       this._stores[storage] = store;
       return store;
     }
@@ -187,7 +188,7 @@ public static partial class PowerBasicEmitter {
         case IrCollectionOp.ListCount:
           return new PbCall(new PbName(this.SequenceProcedure("{Len}")), [this.Expression(operation.Arguments[0])]);
         case IrCollectionOp.ListGet:
-          var operands = this.Sequence(operation.Arguments);
+          var operands = this.Settled(operation.Arguments);
           return this.Element(store, operands[0], operands[1]);
         case IrCollectionOp.ListContains or IrCollectionOp.ListIndexOfEquals or IrCollectionOp.ListIndexOfStrict or IrCollectionOp.ListIncludesSameValueZero
           when operation.Arguments[1].Type is not { Kind: IrTypeKind.F32 or IrTypeKind.F64 }:

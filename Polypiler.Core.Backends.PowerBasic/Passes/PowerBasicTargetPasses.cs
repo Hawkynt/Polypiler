@@ -90,7 +90,10 @@ public sealed class PowerBasicUnusedDeclarations : ITargetPass<PbModule, PowerBa
     _ => []
   };
 
-  private static IEnumerable<string> Names(PbExpression expression) => expression switch {
+  /// <summary>Every name an expression mentions: the variables it reads and the functions it calls.</summary>
+  /// <param name="expression">The expression.</param>
+  /// <returns>The names, with their suffixes.</returns>
+  public static IEnumerable<string> Names(PbExpression expression) => expression switch {
     PbName name => [name.Name],
     PbArrayArgument array => [array.Name],
     PbMember member => Names(member.Target),
