@@ -97,6 +97,9 @@ public static partial class CppEmitter {
     public List<Diagnostic> Problems { get; } = [];
 
     public IReadOnlyList<GeneratedFile> EmitModule(IrModule module) {
+      // A string of bytes has no half of a surrogate pair; the answer holds for what the module becomes below.
+      bool? isWide = CppCodePoints.AreMeasured(module) ? CppTextUnits.IsWide(module, new(module, CppForms.Of(module, new(module)), new(module))) : null;
+      module = isWide == false ? CppCodePoints.Run(module) : module;
       this._steps = CppTwoSteps.Of(module, module.Types.OfType<IrClassType>().Where(IsUserClass));
       module = CppFieldTables.Run(CppCauses.Drop(module), given => CppTableCopies.Run(CppFrameCopies.Run(given, this._steps)), out this._fieldTables);
       module = CppReadSlices.Run(CppKeptHalves.Run(CppReadViews.Narrow(module)), out var slices);
@@ -134,7 +137,7 @@ public static partial class CppEmitter {
       this._variants = new(module);
       this._forms = CppForms.Of(module, this._tables, slices);
       this._carried = new(module, this._forms, this._exceptions);
-      this._isWide = CppTextUnits.IsWide(module, this._carried);
+      this._isWide = isWide ?? CppTextUnits.IsWide(module, this._carried);
       this._frames = new(module, this._tables, this._forms);
       this._objects = new(module, this._steps);
       this._presence = new(module, this._order.Receivers);

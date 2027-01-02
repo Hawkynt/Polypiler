@@ -537,7 +537,7 @@ public static partial class CppEmitter {
           return this.EmitViewIntrinsic(intrinsic, args);
         case >= IrIntrinsicOp.Pin and <= IrIntrinsicOp.PointerCast:
           return this.EmitPointerIntrinsic(intrinsic, args);
-        case >= IrIntrinsicOp.StrLength and <= IrIntrinsicOp.StrPadEnd:
+        case >= IrIntrinsicOp.StrLength and <= IrIntrinsicOp.StrNextCodePoint:
           return this.EmitStringIntrinsic(intrinsic, args);
         case >= IrIntrinsicOp.EnumToString and <= IrIntrinsicOp.EnumValues:
           return this.EmitEnumIntrinsic(intrinsic, args);
@@ -776,9 +776,18 @@ public static partial class CppEmitter {
         case IrIntrinsicOp.StrLength:
           this._sourceIncludes.Add("<cstdint>");
           return $"static_cast<std::int32_t>({CppText.Member(args[0], "size()")})";
+        case IrIntrinsicOp.StrCodePointAt when this._isWide:
+          return $"{this.Helper(CppHelpers.CodePointAt)}({args[0]}, {args[1]})";
+        // A std::string holds no half of a surrogate pair: its code points are its units.
+        case IrIntrinsicOp.StrCodePointAt:
+          return $"static_cast<std::int32_t>({this.Helper(CppHelpers.StrCodeUnitAt)}({args[0]}, {args[1]}))";
         case IrIntrinsicOp.StrCodeUnitAt:
           this.UseHelper(CppHelpers.StrCodeUnitAt);
           return $"{CppHelpers.StrCodeUnitAt}({args[0]}, {args[1]})";
+        case IrIntrinsicOp.StrNextCodePoint:
+          if (this._isWide)
+            this.UseHelper(CppHelpers.CodePointAt);
+          return $"{this.Helper(CppHelpers.CodePointUnits)}({args[0]}, {args[1]})";
         case IrIntrinsicOp.StrFromCodeUnit:
           this._sourceIncludes.Add("<string>");
           return this.TextOfUnit(args[0]);

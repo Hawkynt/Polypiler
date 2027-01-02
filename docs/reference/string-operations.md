@@ -234,7 +234,10 @@ a key, that an exported function returns or that holds half of a surrogate pair 
 - The operations are the same helpers in both forms; trimming is given the units of its white-space set.
 - `what()` of an exception is UTF-8 in the wide form. Half of a surrogate pair keeps three bytes there, so that the
   message is read back unit by unit; standard output and a text for an ANSI parameter get U+FFFD for it.
-- Text of a module with `std::string` is written as its bytes. `StrCodePointAt` and `StrNextCodePoint` are refused (`PLY1452`).
+- Text of a module with `std::string` is written as its bytes.
+- `StrCodePointAt` is `ply_code_point_at` and `StrNextCodePoint` is `ply_code_point_units` in the wide form (#5011). A
+  `std::string` holds no half of a surrogate pair: its code point is the unit and its width 1. A loop over its code points is
+  `for (std::int32_t i = 0; i < …; ++i)` where nothing else names the position behind its step.
 
 ## Interpretations
 

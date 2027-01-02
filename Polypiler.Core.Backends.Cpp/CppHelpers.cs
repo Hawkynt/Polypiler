@@ -141,7 +141,7 @@ internal static partial class CppHelpers {
     Unwrap, NonNull, Deref, NonNullFn, Cast, UnionAs, AnyObject, ScopeGuard, ThrowingGuard, WhenAll,
     ViewOf, ViewSlice, ViewCopy, ViewTryCopy, ViewEqual, ViewReinterpret, ToVector, Fill,
     Pin, PtrLoad, PtrStore, PtrAdd,
-    StrCodeUnitAt, StrFromCodeUnits, StrOfCodeUnits, StrToCodeUnits, StrRepeat, StrSubstring, StrView,
+    StrCodeUnitAt, CodePointAt, CodePointUnits, StrFromCodeUnits, StrOfCodeUnits, StrToCodeUnits, StrRepeat, StrSubstring, StrView,
     StrCompare, StrIndexOf, StrLastIndexOf, StrStartsWith, StrEndsWith,
     StrReplaceAll, StrReplaceFirst, StrSplit, StrJoin, StrTrim, StrPad,
     AllUnits, AnyUnit, RegexTest,
@@ -1023,6 +1023,8 @@ internal static partial class CppHelpers {
       }
       """, ["<cstddef>", "<cstdint>", "<stdexcept>", "<string>"]),
 
+    [CodePointAt] = CodePointAtSpec,
+    [CodePointUnits] = CodePointUnitsSpec,
     [StrFromCodeUnits] = new("""
       std::string ply_str_from_units(const std::vector<std::uint16_t>& units, std::int32_t start, std::int32_t length) {
         if (start < 0 || length < 0 || static_cast<std::size_t>(start) + static_cast<std::size_t>(length) > units.size())

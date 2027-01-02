@@ -40,7 +40,9 @@ internal static partial class CppHelpers {
   ];
 
   /// <summary>The definition of a helper for a module whose strings are <c>std::u16string</c>.</summary>
-  private static HelperSpec Wide(string name, HelperSpec narrow) => !_textHelpers.Contains(name)
+  private static HelperSpec Wide(string name, HelperSpec narrow) => name == CodePointUnits
+    ? WideCodePointUnitsSpec
+    : !_textHelpers.Contains(name)
     ? narrow
     : new(_wideForms.Aggregate(narrow.Code, (code, form) => code.Replace(form.Bytes, form.Units, StringComparison.Ordinal)), name == RegexTest ? ["<algorithm>", .. narrow.Headers] : narrow.Headers);
 
