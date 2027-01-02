@@ -181,7 +181,7 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
   /// <summary>The key of a member as the source spells it - a name, or <c>#name</c> for a private one - or <see langword="null"/> for a computed one.</summary>
   public static string? KeyOf(MemberExpression member) => member switch {
     { Computed: false, Property: Identifier { Name: var name } } => name,
-    { Computed: false, Property: PrivateIdentifier { Name: var name } } => "#" + name,
+    { Computed: false, Property: PrivateIdentifier name } => PrivateNames.KeyOf(name),
     _ => null
   };
 

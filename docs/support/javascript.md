@@ -408,6 +408,7 @@ methods,
 `static` methods),
 ECMAScript 2022 fields with values,
 `#private` fields and methods and `static` fields,
+a private name of a derived class apart from the same one of its base class (#4762),
 and constructor functions of ECMAScript 5 with methods on the prototype and `Object.defineProperty` accessors;
 `new`,
 `this`,

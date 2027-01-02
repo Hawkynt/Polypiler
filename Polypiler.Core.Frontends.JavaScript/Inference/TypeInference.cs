@@ -125,7 +125,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   /// <summary>A diagnostic at the start of a node.</summary>
   public Diagnostic Diagnose(Node node, DiagnosticDescriptor descriptor, string message) {
     var start = node.Location.Start;
-    return descriptor.At(message, path, start.Line, start.Column + 1);
+    return descriptor.At(PrivateNames.SpelledIn(message), path, start.Line, start.Column + 1);
   }
 
   /// <summary>What is known about a function; its signature is read and its body bound the first time it is asked for.</summary>
@@ -182,7 +182,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
     if (function.Generator && this.GeneratorProblem(candidate) is { } generator)
       return generator;
 
-    if (candidate.Name.Contains('$') && candidate.Alternatives is null)
+    if (candidate.Name.Contains('$') && candidate.Alternatives is null && !candidate.IsMoved)
       return Unsupported(candidate.Anchor, $"the name {candidate.Name}");
 
     foreach (var declared in function.Params) {

@@ -72,7 +72,7 @@ internal sealed partial class FunctionCollector {
   /// <summary>The key of a member as the source spells it: a name, or <c>#name</c> for a private one.</summary>
   private static string? KeyOf(Node key) => key switch {
     Identifier identifier => identifier.Name,
-    PrivateIdentifier hidden => "#" + hidden.Name,
+    PrivateIdentifier hidden => PrivateNames.KeyOf(hidden),
     _ => null
   };
 
@@ -99,14 +99,20 @@ internal sealed partial class FunctionCollector {
   /// <summary>The name of the function of a member: <c>Class.ctor</c>, <c>Class.get_key</c>, <c>Class.set_key</c> or <c>Class.key</c>.</summary>
   private static string MemberName(ClassModel owner, MemberKind kind, string key) => kind switch {
     MemberKind.Constructor => $"{owner.Name}.ctor",
-    MemberKind.Getter => $"{owner.Name}.get_{ClassModel.IrName(key)}",
-    MemberKind.Setter => $"{owner.Name}.set_{ClassModel.IrName(key)}",
-    _ => $"{owner.Name}.{ClassModel.IrName(key)}"
+    MemberKind.Getter => $"{owner.Name}.get_{ClassModel.MethodName(key)}",
+    MemberKind.Setter => $"{owner.Name}.set_{ClassModel.MethodName(key)}",
+    _ => $"{owner.Name}.{ClassModel.MethodName(key)}"
   };
 
   private Candidate Member(ClassModel owner, MemberKind kind, string key, bool isStatic, Node anchor, IFunction function) {
-    var candidate = new Candidate(MemberName(owner, kind, key), anchor, function) {
-      Class = owner, Member = kind, Key = key, IsStatic = isStatic, IsPublic = owner.IsPublic, Documentation = this.Documentation(anchor),
+    // A module of the IR has one function per name: the method set_p beside the setter p moves (#4778).
+    var name = MemberName(owner, kind, key);
+    var isMoved = PrivateNames.IsOwned(key);
+    for (; owner.Members.Exists(other => other.Name == name && (other.Member == MemberKind.Method) != (kind == MemberKind.Method)); name += "$")
+      isMoved = true;
+
+    var candidate = new Candidate(name, anchor, function) {
+      Class = owner, Member = kind, Key = key, IsMoved = isMoved, IsStatic = isStatic, IsPublic = owner.IsPublic, Documentation = this.Documentation(anchor),
       Problem = function is ArrowFunctionExpression ? "an arrow function as a member" : null
     };
     this.Add(candidate);
@@ -539,7 +545,8 @@ internal sealed partial class FunctionCollector {
   /// Gives every class the class of the file it extends, refusing one that is no class of the file or
   /// a hierarchy that loops, and settles which methods override which: a method of a derived class
   /// replaces the method of its key of the nearest base class. A field or an accessor of a base class
-  /// declared again, and a method with the key of a field or an accessor, is refused.
+  /// declared again, and a method with the key of a field or an accessor, is refused. A private member
+  /// takes no part: its key is its class's own (<see cref="PrivateNames"/>).
   /// </summary>
   private void Hierarchy() {
     foreach (var owner in this._classes.Where(owner => owner.BaseName is not null)) {
@@ -562,11 +569,6 @@ internal sealed partial class FunctionCollector {
 
     foreach (var owner in this._classes.Where(owner => owner.Base is not null)) {
       var ancestors = owner.Base!.Lineage.ToList();
-      // Below ES2022 a private #x is the property _x, which one of a base class would share.
-      if (owner.Fields.Select(field => field.Key).Concat(owner.Members.Select(member => member.Key)).FirstOrDefault(key => key.StartsWith('#')
-          && ancestors.Any(ancestor => ancestor.Fields.Any(field => field.Key == key) || ancestor.Members.Any(member => member.Key == key))) is { } hidden)
-        owner.Problem ??= $"the member {hidden} of a base class declared again";
-
       foreach (var field in owner.Fields.ToList()) {
         if (field.IsPrivate || !ancestors.Any(ancestor => ancestor.OwnField(field.Key) is not null || ancestor.Members.Any(member => member.Key == field.Key && !member.IsStatic)))
           continue;

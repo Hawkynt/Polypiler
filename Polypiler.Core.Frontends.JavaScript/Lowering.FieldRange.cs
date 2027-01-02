@@ -213,6 +213,6 @@ internal sealed partial class Lowering {
     return found;
   }
 
-  private static string? NameOf(Node key) => key switch { Identifier { Name: var name } => name, PrivateIdentifier { Name: var hidden } => "#" + hidden, StringLiteral { Value: var text } => text, _ => null };
+  private static string? NameOf(Node key) => key switch { Identifier { Name: var name } => name, PrivateIdentifier hidden => PrivateNames.KeyOf(hidden), StringLiteral { Value: var text } => text, _ => null };
 
 }
