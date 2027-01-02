@@ -27,6 +27,7 @@ namespace Polypiler.Tests.Acceptance.Cpp;
  Scope(Feature = "C++ moves an array that is given away for the last time"), Scope(Feature = "C++ moves an array out of a variable that gets another one next"),
  Scope(Feature = "C++ moves the half a round keeps"), Scope(Feature = "C++ reads and writes a number in a buffer with one access"),
  Scope(Feature = "C++ ends a section of a switch once"), Scope(Feature = "C++ reads a word a function makes of consecutive bytes with one load"),
+  Scope(Feature = "C++ writes a local function that is only called as a closure of its own type"), Scope(Feature = "C++ captures a variable nothing writes again by value"),
   Scope(Feature = "C++ keeps an object that never leaves its function in the frame")]
 public sealed class CppConstantTableSteps : IDisposable {
 
