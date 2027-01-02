@@ -120,7 +120,7 @@ internal sealed partial class KotlinLowerer {
     "listOf", "setOf", "mapOf", "mutableListOf", "mutableSetOf", "mutableMapOf", "arrayListOf", "linkedSetOf", "linkedMapOf", "listOfNotNull",
     "buildList", "buildSet", "buildMap", "map", "mapNotNull", "mapIndexed", "filter", "filterNot", "filterIsInstance", "sorted", "sortedBy",
     "sortedByDescending", "sortedDescending", "sortedWith", "reversed", "distinct", "distinctBy", "toList", "toMutableList", "toSet", "toMutableSet",
-    "take", "drop", "takeLast", "dropLast", "flatMap", "plus", "minus", "associate", "associateBy", "associateWith", "filterKeys", "filterValues", "mapValues", "toMap"
+    "take", "drop", "takeLast", "dropLast", "flatMap", "plus", "minus", "associate", "associateBy", "associateWith", "filterKeys", "filterValues", "mapValues", "toMap", "zipWithNext"
   };
 
   /// <summary>
@@ -922,6 +922,9 @@ internal sealed partial class KotlinLowerer {
   /// string of its code unit, a floating-point number as the JVM writes it (<see cref="FloatText"/>, #3304).
   /// </summary>
   private IrExpr Text(IrExpr value, KNode at) {
+    if (this.IsUnit(value))
+      return this.UnitText(value, at);
+
     if (value.Type.IsOptional)
       return this.NullableText(value, at);
 

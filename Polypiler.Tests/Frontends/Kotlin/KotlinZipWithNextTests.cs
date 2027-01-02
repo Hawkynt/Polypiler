@@ -98,6 +98,13 @@ public sealed class KotlinZipWithNextTests {
   public void ZipWithNext_OfCharacters_GivesCharacters(string source, string expected)
     => Assert.That(Run(source), Is.EqualTo(expected));
 
+  // A variable last in the lambda is null where it may be (#4639), a value where the flow proves one; the list is a new one of a supertype too.
+  [TestCase("fun g(s: String?): List<String> { if (s == null) return listOf(\"none\"); return listOf(1, 2, 3).zipWithNext { _, _ -> s } }\nfun f(): String = \"${g(null)} ${g(\"x\")}\"", "[none] [x, x]")]
+  [TestCase("fun g(s: String?): String = listOf(1, 2, 3).zipWithNext { _, _ -> s }.toString()\nfun f(): String = g(null) + g(\"x\")", "[null, null][x, x]")]
+  [TestCase("interface S { fun n(): Int }\nclass A(val k: Int) : S { override fun n(): Int = k }\nfun g(): List<S> = listOf(A(1), A(2), A(3)).zipWithNext { _, b -> b }\nfun f(): String = g().map { it.n() }.toString()", "[2, 3]")]
+  public void WhatTheLambdaGives_HasKotlinsType(string source, string expected)
+    => Assert.That(Run(source), Is.EqualTo(expected));
+
   private const string Logged = "var log = \"\"\nfun source(): List<Int> { log += \"s\"; return listOf(1, 2, 3) }\nfun sum(): (Int, Int) -> Int { log += \"m\"; return { a, b -> log += \"c\"; a + b } }\n";
 
   // A function value is the transform (#4868): a val, a parameter, one a call gives, evaluated once after the receiver,
@@ -107,6 +114,7 @@ public sealed class KotlinZipWithNextTests {
   [TestCase(Logged + "fun f(): String = source().zipWithNext(sum()).toString() + log", "[3, 5]smcc")]
   [TestCase(Logged + "fun h(x: List<Int>?): List<Int>? = x?.zipWithNext(sum())\nfun f(): String = \"${h(null)}$log ${h(listOf(1, 2))}$log\"", "null [3]mc")]
   [TestCase("fun List<Int>.zipWithNext(g: (Int, Int) -> Int): Int = g(3, size)\nfun f(): String { val d: (Int, Int) -> Int = { a, b -> a + b }; return listOf(1, 2).zipWithNext(d).toString() }", "5")]
+  [TestCase("object O { fun List<Int>.zipWithNext(): Int = 9; fun g(): Int = listOf(1).zipWithNext() }\nfun f(): String = \"${O.g()} ${listOf(1, 2).zipWithNext()}\"", "9 [(1, 2)]")]
   public void ZipWithNext_WithAFunctionValue_CallsIt(string source, string expected)
     => Assert.That(Run(source), Is.EqualTo(expected));
 

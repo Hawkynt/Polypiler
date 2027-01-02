@@ -1553,8 +1553,16 @@ internal sealed partial class KotlinLowerer {
           return this.ListElement(receiver, Argument(0, IrType.I32));
         case ("set", 2):
           return this.ListStore(receiver, Argument(0, IrType.I32), Argument(1, element));
-        case ("add", 1):
+        case ("add", 1) when ReferenceEquals(call, this._discarded):
           return Op(IrCollectionOp.ListAdd, IrType.Void, Argument(0, element));
+        // Where its value is read it is true: the collection changed (#4851).
+        case ("add", 1): {
+          var helper = this.Helper($"add {type}", IrType.Bool, [new IrLocal("list", type), new IrLocal("value", element)], parameters => [
+            new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [Local(parameters[0]), Local(parameters[1])])),
+            new IrReturn(new IrConst(IrType.Bool, 1))
+          ]);
+          return new IrCall(helper, IrType.Bool, [receiver, Argument(0, element)]);
+        }
         case ("indexOf", 1):
           return this.IndexOf(receiver, Argument(0, element));
         case ("count", 0) when call.Trailing is null:

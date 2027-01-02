@@ -181,7 +181,7 @@ internal sealed partial class KotlinLowerer {
     if (others is not [var receiver] || receiver is KNamedArgument or KSpread or KLambda)
       throw Refuse(KotlinFrontend.Function, call, "with with these arguments is outside the imported subset: it takes a receiver and a lambda");
 
-    return this.ScopeInPlace(call) ?? this.ReceiverScope("with", receiver, lambda, call);
+    return this.ScopeInPlace(call) ?? this.ReceiverScope("with", receiver, lambda, call, ReferenceEquals(call, this._discarded));
   }
 
   /// <summary>Whether a call is <c>run</c>, <c>apply</c> or <c>with</c> by its name, whose lambda is inlined.</summary>
@@ -293,9 +293,9 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>
   /// <c>run</c>, <c>apply</c> or <c>with</c> of <paramref name="receiver"/>: the receiver held in a local the lambda sees as
-  /// <c>this</c>, the result the receiver for <c>apply</c>, else the lambda's.
+  /// <c>this</c>, the result the receiver for <c>apply</c>, else the lambda's, which an <paramref name="unread"/> call does not need.
   /// </summary>
-  private IrExpr ReceiverScope(string name, KExpression receiver, KLambda lambda, KNode at) {
+  private IrExpr ReceiverScope(string name, KExpression receiver, KLambda lambda, KNode at, bool unread) {
     if (lambda.Parameters.Count > 0)
       throw Refuse(KotlinFrontend.Function, lambda, $"{name} with a lambda of parameters is outside the imported subset: its lambda sees its receiver as this");
 
@@ -330,7 +330,7 @@ internal sealed partial class KotlinLowerer {
         this.Inline(lambda, name, [], IrType.Void, statements);
         result = new IrLocalRef(held);
       } else {
-        var type = this.InferResult(lambda, [], name, nullable: true);
+        var type = unread ? IrType.Void : this.InferResult(lambda, [], name, nullable: true);
         var produced = this.Inline(lambda, name, [], type, statements);
         result = produced is null ? Unit : new IrLocalRef(produced);
       }

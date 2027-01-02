@@ -26,11 +26,29 @@ internal sealed partial class KotlinLowerer {
   private IrLocal? _dispatch;
 
   /// <summary>
-  /// Whether the body being lowered may call an extension: one of the file or an object always, one of a class where the
-  /// body has an instance of the class as an implicit receiver and the extension is not private to another class (#4301).
+  /// Whether the body being lowered may call an extension: one of the file always, one of a class where the body has an
+  /// instance of the class as an implicit receiver and the extension is not private to another class (#4301), one of an
+  /// object or a companion inside it, in what is nested in it or derives from the companion's class, and where an import
+  /// names it (#4519).
   /// </summary>
   private bool Reaches(Signature signature)
-    => signature.Dispatch is not { } dispatch || this.ThisOf(dispatch) is not null && (signature.IsPublic || this._container.Within(signature.Owner));
+    => signature.Dispatch is { } dispatch ? this.Dispatching(dispatch) is not null && (signature.IsPublic || this._container.Within(signature.Owner))
+      : ReferenceEquals(signature.Owner, this._file) || this.Containers.Any(container => container.Supers.Contains(signature.Owner)) || this.ImportsExtension(signature);
+
+  /// <summary>
+  /// The instance of a class an extension declared in it is called with: the innermost receiver of <c>run</c>, <c>apply</c>,
+  /// <c>with</c> or a lambda with a receiver that is one, else the instance around (#4518); <see langword="null"/> where there is none.
+  /// </summary>
+  private IrExpr? Dispatching(Container container)
+    => this.Receivers.LastOrDefault(builder => builder.IsAny && this.ContainerOf(builder.Collection!.Type)?.Supers.Contains(container) == true) is { } receiver
+      ? new IrLocalRef(this.LocalOf(receiver)!) : this.ThisOf(container);
+
+  /// <summary>Whether the source being lowered imports an extension of an object by its name.</summary>
+  private bool ImportsExtension(Signature signature)
+    => this._source >= 0 && this._source < this._extensionImports.Count && this._extensionImports[this._source].Contains((signature.Owner, signature.Name));
+
+  /// <summary>The functions and properties of objects each source imports, by the object and the name.</summary>
+  private IReadOnlyList<HashSet<(Container Owner, string Name)>> _extensionImports = [];
 
   /// <summary>
   /// Whether an unqualified call in the body of an extension is of its receiver, though a class, an object or the file
@@ -89,8 +107,8 @@ internal sealed partial class KotlinLowerer {
     if (!table.TryGetValue(function.Name, out var overloads))
       table[function.Name] = overloads = [];
 
-    // Those of a class are its own: another class, an object or the file may declare the same (#4301).
-    if (overloads.Any(other => other.Receiver == receiver && other.Parameters.SequenceEqual(parameters) && (ReferenceEquals(other.Owner, container) || (other.Dispatch ?? dispatch) is null)))
+    // Those of a class or an object are its own: another or the file may declare the same (#4301, #4519).
+    if (overloads.Any(other => other.Receiver == receiver && other.Parameters.SequenceEqual(parameters) && ReferenceEquals(other.Owner, container)))
       throw Refuse(KotlinFrontend.Function, function, $"the extension '{function.Receiver!.Name}.{function.Name}' is declared twice with the same parameters");
 
     // An instantiation of a generic class is named as the class, not by its type Box<i32>, which no target takes as a name.
@@ -127,7 +145,7 @@ internal sealed partial class KotlinLowerer {
   /// <summary>
   /// The extensions of a name that take a receiver of a type - its own type, a nullable form of it, or a class or
   /// interface it derives from - and that the body being lowered reaches: those of the innermost class, object or file
-  /// around it first, and of one of them the one of the nearest type.
+  /// around it first, one an import names before those of the file, and of one of them the one of the nearest type.
   /// </summary>
   private List<Signature>? ExtensionsOf(Dictionary<string, List<Signature>> table, IrType type, string name) {
     if (!table.TryGetValue(name, out var overloads))
@@ -141,19 +159,19 @@ internal sealed partial class KotlinLowerer {
     }
 
     var around = this.Containers.ToList();
-    int Level(Signature signature) => around.FindIndex(container => container.Supers.Contains(signature.Owner)) is >= 0 and var at ? at : around.Count;
+    int Level(Signature signature) => signature.Dispatch is { } dispatch && this.Receivers.Any(builder => builder.IsAny && this.ContainerOf(builder.Collection!.Type)?.Supers.Contains(dispatch) == true) ? -1 : around.FindIndex(container => container.Supers.Contains(signature.Owner)) is >= 0 and var at ? ReferenceEquals(around[at], this._file) ? at + 1 : at : around.Count - 1;
 
     var fitting = overloads.Where(signature => Distance(signature.Receiver!) >= 0 && this.Reaches(signature)).OrderBy(Level).ThenBy(signature => Distance(signature.Receiver!)).ToList();
     return fitting.Count > 0 ? fitting : null;
   }
 
-  /// <summary><c>receiver.f(…)</c> as a call of an extension function; <see langword="null"/> where none of the name fits the receiver.</summary>
+  /// <summary><c>receiver.f(…)</c> as a call of an extension function; <see langword="null"/> where none of the name fits the receiver or a member or a function of the library takes the call.</summary>
   private IrExpr? ExtensionCall(IrExpr receiver, KMember member, KCall call)
-    => this.ExtensionsOf(this._extensions, receiver.Type, member.Name) is { } extensions ? this.UserCall(member.Name, extensions, call, receiver) : null;
+    => this.DeclaredExtension(receiver.Type, member.Name, call) is { } extensions ? this.UserCall(member.Name, extensions, call, receiver) : null;
 
   /// <summary><c>receiver.p</c> as a read of an extension property; <see langword="null"/> where none of the name fits the receiver.</summary>
   private IrExpr? ExtensionRead(IrExpr receiver, KMember member)
-    => this.ExtensionsOf(this._extensionProperties, receiver.Type, member.Name) is [var getter]
+    => !IsLibraryMember(receiver.Type, member.Name) && this.ExtensionsOf(this._extensionProperties, receiver.Type, member.Name) is [var getter, ..]
       ? this.Invoke(getter, receiver, [], member)
       : null;
 

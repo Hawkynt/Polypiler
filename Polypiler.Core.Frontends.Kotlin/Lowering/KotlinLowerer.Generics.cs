@@ -176,7 +176,7 @@ internal sealed partial class KotlinLowerer {
     try {
       var parameters = function.Parameters.Select(this.ParameterType).ToList();
       var result = this.ResultOf(function);
-      var own = function.Name + "_" + string.Join("_", arguments.Select(type => type.ToString()));
+      var own = function.Name + "_" + string.Join("_", arguments.Select(type => type.ToString().Replace("?", "_or_null", StringComparison.Ordinal)));
       var stem = owner.Type is { } type ? $"{type.Name}.{own}" : own;
       var irName = this._probing > 0 ? stem : this.TakeName(stem);
       var isPublic = !function.Modifiers.Contains("private");
