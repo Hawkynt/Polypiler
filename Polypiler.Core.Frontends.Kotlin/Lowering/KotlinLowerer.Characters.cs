@@ -23,22 +23,13 @@ internal sealed partial class KotlinLowerer {
     ("isDigit", 0, null) => new IrCall(this.DigitTest(), IrType.Bool, [receiver]),
     ("isWhitespace", 0, null) => new IrCall(this.WhitespaceTest(), IrType.Bool, [receiver]),
     ("lowercaseChar" or "uppercaseChar", 0, null) => this.Char(new IrCall(this.CharCased(name == "lowercaseChar"), IrType.U16, [receiver])),
-    ("isHighSurrogate" or "isLowSurrogate", 0, null) => this.SurrogateTest(name, receiver),
+    ("isHighSurrogate" or "isLowSurrogate", 0, null) => SurrogateTest(name, receiver),
     _ => null
   };
 
-  /// <summary>
-  /// <c>isHighSurrogate</c>, <c>isLowSurrogate</c> and <c>isSurrogate</c> of a unit (#5007): the top six bits of the unit
-  /// name the half, the top five that it is one.
-  /// </summary>
-  private IrBinary SurrogateTest(string name, IrExpr unit) {
-    var (mask, half) = name switch { "isHighSurrogate" => (0xFC00, 0xD800), "isLowSurrogate" => (0xFC00, 0xDC00), _ => (0xF800, 0xD800) };
-    return new(IrBinaryOp.Equal, new IrBinary(IrBinaryOp.And, new IrConvert(IrType.I32, unit), Integer(mask)), Integer(half));
-  }
-
   /// <summary><c>Char::isDigit</c> and <c>Char::isWhitespace</c> of the library: the lambda that calls it, or <see langword="null"/> for any other reference.</summary>
   private (KLambda Lambda, IrFunctionType Type)? CharPredicateReference(KReference reference) {
-    if (reference is not { Receiver: KName { Name: "Char" } owner, Name: "isDigit" or "isWhitespace" or "isHighSurrogate" or "isLowSurrogate" } || this.Scope.Find(owner.Name) is not null || this._functions.ContainsKey(reference.Name))
+    if (reference is not { Receiver: KName { Name: "Char" } owner, Name: "isDigit" or "isWhitespace" } || this.Scope.Find(owner.Name) is not null || this._functions.ContainsKey(reference.Name))
       return null;
 
     var at = reference.At;

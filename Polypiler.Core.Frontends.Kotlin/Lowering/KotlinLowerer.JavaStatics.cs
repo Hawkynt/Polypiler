@@ -58,7 +58,7 @@ internal sealed partial class KotlinLowerer {
 
     // The tests of half a code point of two units (#5007): a Char, as the JDK declares them.
     if (owner == "Character" && member.Name is "isHighSurrogate" or "isLowSurrogate" or "isSurrogate" && arguments.Count == 1)
-      return this.SurrogateTest(member.Name, this.Coerce(this.Expression(arguments[0], IrType.U16), IrType.U16, arguments[0]));
+      return SurrogateTest(member.Name, this.Coerce(this.Expression(arguments[0], IrType.U16), IrType.U16, arguments[0]));
 
     // Character.charCount(codePoint): 2 from U+10000 on, whatever the code point, 1 below.
     if (owner == "Character" && member.Name == "charCount" && arguments.Count == 1)
@@ -119,6 +119,15 @@ internal sealed partial class KotlinLowerer {
       default:
         throw Refuse(KotlinFrontend.Function, call, $"the function '{owner}.{member.Name}' of java.lang is outside the imported subset");
     }
+  }
+
+  /// <summary>
+  /// <c>isHighSurrogate</c>, <c>isLowSurrogate</c> and <c>isSurrogate</c> of a unit (#5007): the top six bits of the unit
+  /// name the half, the top five that it is one.
+  /// </summary>
+  private static IrBinary SurrogateTest(string name, IrExpr unit) {
+    var (mask, half) = name switch { "isHighSurrogate" => (0xFC00, 0xD800), "isLowSurrogate" => (0xFC00, 0xDC00), _ => (0xF800, 0xD800) };
+    return new(IrBinaryOp.Equal, new IrBinary(IrBinaryOp.And, new IrConvert(IrType.I32, unit), Integer(mask)), Integer(half));
   }
 
   /// <summary>The unsigned type of the bits of <c>Int</c> or <c>Long</c>.</summary>
