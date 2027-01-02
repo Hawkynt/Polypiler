@@ -47,6 +47,8 @@ public static partial class CppEmitter {
         : operand is IrConvert { Operand: { Type.Representation: var kind } truth } && kind == IrType.Bool
           ? fits || !type.IsSigned ? this.EmitAlone(truth) : this.EmitCast(type.Bits == 64 ? IrType.U64 : IrType.U32, truth)
         // Without the conversions around it an operand of 64 bits is an int only where every partial result is one.
+        // The step of the position of a block: C++ widens what it adds.
+        : fits && type.Kind == IrTypeKind.I64 && CppWideRanges.Leaf(operand) is { } added && IsExact(added) ? this.EmitAlone(added)
         : fits && (operand.Type.Bits < 64 || this._proven.IsNarrow(value)) ? CppText.Alone(this.EmitInt(operand))
         : this.EmitChange(type, op, operand);
       return $"{place} {symbol}= {given}";

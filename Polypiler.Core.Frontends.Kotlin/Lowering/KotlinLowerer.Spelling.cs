@@ -7,14 +7,13 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>
   /// A type as Kotlin writes it, for a diagnostic. A type Kotlin has no name for keeps the IR's. A
-  /// <c>Char</c> is the <c>u16</c> of its code unit, so only its value tells it from a <c>UShort</c>
-  /// (<see cref="Spelled(IrExpr)"/>) and a type alone names both. An array of them is a <c>CharArray</c>
-  /// and an element of a collection a <c>UShort</c>, as the subset has neither the other array nor the
-  /// other collection.
+  /// <c>Char</c> is the <c>u16</c> of its code unit: where the files name a <c>UShort</c>, only its value tells the
+  /// two apart (<see cref="Spelled(IrExpr)"/>), so that a type alone names both, and an element of a collection is a
+  /// <c>UShort</c>. An array of them is a <c>CharArray</c>, as the subset has no other.
   /// </summary>
   private string Spelled(IrType type) => type.Kind switch {
-    IrTypeKind.U16 => "Char or UShort",
-    _ when type.IsOptional => type.Underlying == IrType.U16 ? "Char? or UShort?" : this.Spelled(type.Underlying!) + "?",
+    IrTypeKind.U16 => this.NamesUShort ? "Char or UShort" : "Char",
+    _ when type.IsOptional => type.Underlying == IrType.U16 && this.NamesUShort ? "Char? or UShort?" : this.Spelled(type.Underlying!) + "?",
     IrTypeKind.List => $"List<{this.SpelledPart(type.Element!)}>",
     IrTypeKind.Set => $"Set<{this.SpelledPart(type.Element!)}>",
     IrTypeKind.Map => $"Map<{this.SpelledPart(type.Key!)}, {this.SpelledPart(type.Element!)}>",
@@ -34,9 +33,9 @@ internal sealed partial class KotlinLowerer {
   private string Spelled(IrExpr value)
     => !this.IsChar(value) ? this.SpelledPart(value.Type) : value.Type.IsOptional ? "Char?" : "Char";
 
-  /// <summary>The type of an element of a collection or of a value that is no character, whose <c>u16</c> is a <c>UShort</c>.</summary>
+  /// <summary>The type of an element of a collection or of a value that is no character, whose <c>u16</c> is a <c>UShort</c> where the files name one.</summary>
   private string SpelledPart(IrType type)
-    => type == IrType.U16 ? "UShort" : type.IsOptional && type.Underlying == IrType.U16 ? "UShort?" : this.Spelled(type);
+    => !this.NamesUShort ? this.Spelled(type) : type == IrType.U16 ? "UShort" : type.IsOptional && type.Underlying == IrType.U16 ? "UShort?" : this.Spelled(type);
 
   /// <summary>A type as Kotlin writes it, after the article its name takes.</summary>
   private string An(IrType type) => WithArticle(this.Spelled(type));

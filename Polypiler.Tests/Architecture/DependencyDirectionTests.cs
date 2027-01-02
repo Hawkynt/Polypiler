@@ -427,6 +427,20 @@ public sealed class DependencyDirectionTests {
     }
   }
 
+  /// <summary>The projects of the imported corpus are data: whoever has imported it has the same verdict as whoever has not (#4570).</summary>
+  [Test]
+  public void Discover_DoesNotEnterTheImportedCorpus() {
+    var tree = TemporaryTree();
+    try {
+      WriteProject(tree, "Polypiler.Core.IR");
+      WriteProject(Path.Combine(tree, "corpus", "upstream", "Owner", "Name"), "Compression.Registry");
+      WriteProject(Path.Combine(tree, "corpus", "other"), "Polypiler.Core.Types");
+      Assert.That(ProjectFile.Discover(tree).Select(project => project.Name), Is.EqualTo(new[] { "Polypiler.Core.IR", "Polypiler.Core.Types" }));
+    } finally {
+      Directory.Delete(tree, true);
+    }
+  }
+
   /// <summary>
   /// A directory whose listing is denied while it is being deleted is passed over like one that is gone:
   /// the listing answers "access denied" as Windows does for a delete-pending directory, and the

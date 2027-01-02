@@ -21,7 +21,7 @@ public static partial class PerlEmitter {
         IrStrConst str => PerlNaming.StringLiteral(str.Value),
         IrConstRef constRef => "$" + this._constNames[constRef.Constant],
         IrLocalRef localRef => this.LocalName(localRef.Local),
-        IrGlobalRef globalRef => "$" + this._globalNames[globalRef.Global],
+        IrGlobalRef globalRef => this.ReadGlobal(globalRef),
         IrUnary unary => this.EmitUnary(unary),
         IrBinary binary => this.EmitBinary(binary),
         IrConvert convert => this.EmitConvert(convert),
@@ -531,9 +531,13 @@ public static partial class PerlEmitter {
       var load = (IrArrayLoad)step.Target;
       var arr = this.EmitExpr(load.Array);
       var idx = this.EmitExpr(load.Index);
+      // A view is stepped in its buffer, at its offset (#4275).
+      var bound = load.Array.Type.IsView
+        ? $"my ($_s, $_i) = ({arr}, {idx}); die \"IndexOutOfRange: index $_i\\n\" if $_i < 0 || $_i >= $_s->[2]; my $_a = $_s->[0]; $_i += $_s->[1];"
+        : $"my $_a = {arr}; my $_i = {idx}; die \"IndexOutOfRange: index $_i\\n\" if $_i < 0 || $_i > $#$_a;";
       return step.Postfix
-        ? $"do {{ my $_a = {arr}; my $_i = {idx}; die \"IndexOutOfRange: index $_i\\n\" if $_i < 0 || $_i > $#$_a; my $_old = $_a->[$_i]; $_a->[$_i] = {nextExpr("$_old")}; $_old }}"
-        : $"do {{ my $_a = {arr}; my $_i = {idx}; die \"IndexOutOfRange: index $_i\\n\" if $_i < 0 || $_i > $#$_a; $_a->[$_i] = {nextExpr("$_a->[$_i]")}; $_a->[$_i] }}";
+        ? $"do {{ {bound} my $_old = $_a->[$_i]; $_a->[$_i] = {nextExpr("$_old")}; $_old }}"
+        : $"do {{ {bound} $_a->[$_i] = {nextExpr("$_a->[$_i]")}; $_a->[$_i] }}";
     }
 
     private string EmitScalarIntrinsic(IrIntrinsic intrinsic) {

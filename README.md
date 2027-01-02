@@ -189,11 +189,15 @@ dotnet run --project Polypiler.Cli -c Release -- translate tests/fixtures/protot
 # A folder: every .cs file in it, at any depth, becomes one Go package
 dotnet run --project Polypiler.Cli -c Release -- translate path/to/folder \
   --from csharp --to go --implicit-usings --exclude Tests --output ./generated
+
+# One class of a C# project, with what it needs of the project and of those it references
+dotnet run --project Polypiler.Cli -c Release -- translate path/to/Project.csproj \
+  --from csharp --to go --entry MyCompressor --output ./generated
 ```
 
 This is a walking skeleton, not the product: one thin path from source to generated code, with the first recognition rules as its only optimization and without `--verify`. The [fact facade](docs/architecture/IR.md#the-fact-facade-what-exists) with its constant, range and pointer-provenance analyses and the per-target cost model exist as libraries that no pass consults yet.
 
-- **Input:** one C# file, or several files and folders that become one module ([docs/cli/translate.md](docs/cli/translate.md)), holding one `static class` of `static` methods and constants, and the structs and record structs it uses ([value records](docs/reference/records.md)); or types alone, which make a module named after the first of them, `Rc4Module` ([rules](docs/architecture/CSHARP-FRONTEND.md#parsing-binding-and-the-import-boundary)).
+- **Input:** one C# file, or several files and folders, or a `.csproj`, that become one module ([docs/cli/translate.md](docs/cli/translate.md)), holding one `static class` of `static` methods and constants, and the structs and record structs it uses ([value records](docs/reference/records.md)); or types alone, which make a module named after the first of them, `Rc4Module` ([rules](docs/architecture/CSHARP-FRONTEND.md#parsing-binding-and-the-import-boundary)).
   - **Types:** `sbyte`, `byte`, `short`, `ushort`, `char`, `int`, `uint`, `long`, `ulong`, `float`, `double`, `bool`, and one-dimensional arrays of the numeric ones.
   - **Expressions:** arithmetic, bitwise, shift, comparison and logical operators with the promotions of C# (`uint` with `int` is computed as `long`), `?:`, every cast between numeric types, `checked` and `unchecked`, `++`/`--` as statements and as values, compound assignment to variables and array elements, calls within the class, `is` and `switch` expressions with [constant, relational, `not`, `and` and `or` patterns](docs/architecture/CSHARP-FRONTEND.md#patterns) on scalars.
   - **Statements:** `if`/`else`, `while`, `do … while`, `for`, `foreach` over an array, `switch` on an integer or `char` with constant labels and with [patterns](docs/architecture/CSHARP-FRONTEND.md#patterns), `break`, `continue`, `return`, local `const`.
@@ -441,7 +445,7 @@ example before and after, the conditions under which it applies, the cases in wh
 fire, and a switch to turn it off.
 
 **[The optimization checklist](docs/optimizations/README.md)** lists all of them with their state:
-50 of 306 are implemented today, all in the pipeline of `translate` except equality saturation (O0602), which needs a target's cost model that `translate` does not pass yet (#2323); reciprocal division (O0126), divisibility by an inverse (O0627) and exact division (O0628) are accepted on an exact certificate; SWAR population count (O0102), zero-count loops (O0103), de Bruijn bit scans (O0104), bit reversal (O0105), byte swap (O0106), single-bit operations (O0108), parity (O0110), minimum and maximum (O0120), wrapping magnitude (O0121), signum (O0122), shift-add multiplication (O0125), truth values added as numbers (O0632) and range tests (O0633) require SMT equivalence proofs before rewriting. The families from "Loop transformations" on are borrowed from
+51 of 307 are implemented today, all in the pipeline of `translate` except equality saturation (O0602), which needs a target's cost model that `translate` does not pass yet (#2323); reciprocal division (O0126), divisibility by an inverse (O0627) and exact division (O0628) are accepted on an exact certificate; SWAR population count (O0102), zero-count loops (O0103), de Bruijn bit scans (O0104), bit reversal (O0105), byte swap (O0106), single-bit operations (O0108), parity (O0110), minimum and maximum (O0120), wrapping magnitude (O0121), signum (O0122), shift-add multiplication (O0125), truth values added as numbers (O0632) and range tests (O0633) require SMT equivalence proofs before rewriting. The families from "Loop transformations" on are borrowed from
 [PB-Compiler](https://github.com/Hawkynt/PB-Compiler); the
 [catalog](docs/optimizations/pb-compiler-catalog.md) maps each of its 424 optimization documents to the
 page here that covers it.

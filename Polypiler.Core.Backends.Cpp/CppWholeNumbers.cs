@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Polypiler.Core.Analysis.Loops;
 using Polypiler.Core.IR;
 
 namespace Polypiler.Core.Backends.Cpp;
@@ -95,26 +96,8 @@ internal static partial class CppWholeNumbers {
   /// <summary>A loop, by the comparisons that end it; none where nothing says how often it runs.</summary>
   private sealed record Loop(IReadOnlyList<Course> Courses);
 
-  /// <summary>The number a tree of numbers, constants and globals nothing writes is, as the module computes it; <see langword="null"/> for any other expression.</summary>
-  public static double? Number(IrExpr expression, IReadOnlyDictionary<string, double> constants) => expression switch {
-    IrConst { Type.Kind: IrTypeKind.F64 } constant => BitConverter.Int64BitsToDouble(constant.Value),
-    IrConst { Type: { IsInteger: true, Bits: <= 32 } } constant => constant.Value,
-    IrConstRef { Constant: { Type: { Kind: IrTypeKind.F64 }, Values: [var bits] } } => BitConverter.Int64BitsToDouble(bits),
-    IrConstRef { Constant: { Type: { IsInteger: true, Bits: <= 32 }, Values: [var whole] } } => whole,
-    IrGlobalRef { Global.Name: var name } => constants.TryGetValue(name, out var number) ? number : null,
-    IrConvert { Type.Kind: IrTypeKind.F64, Operand: { Type: { IsInteger: true, Bits: <= 32 } } operand } => Number(operand, constants),
-    IrIntrinsic { Op: IrIntrinsicOp.Floor, Type.Kind: IrTypeKind.F64, Arguments: [var argument] } => Number(argument, constants) is { } floored ? Math.Floor(floored) : null,
-    IrIntrinsic { Op: IrIntrinsicOp.Truncate, Type.Kind: IrTypeKind.F64, Arguments: [var argument] } => Number(argument, constants) is { } cut ? Math.Truncate(cut) : null,
-    IrBinary { Type.Kind: IrTypeKind.F64 } binary when Number(binary.Left, constants) is { } left && Number(binary.Right, constants) is { } right => binary.Op switch {
-      IrBinaryOp.Add => left + right,
-      IrBinaryOp.Subtract => left - right,
-      IrBinaryOp.Multiply => left * right,
-      IrBinaryOp.Divide => left / right,
-      IrBinaryOp.Remainder => left % right,
-      _ => null
-    },
-    _ => null
-  };
+  /// <inheritdoc cref="ConstantNumbers.Of(IrExpr, IReadOnlyDictionary{string, double})"/>
+  public static double? Number(IrExpr expression, IReadOnlyDictionary<string, double> constants) => ConstantNumbers.Of(expression, constants);
 
   /// <summary>No globals.</summary>
   public static readonly IReadOnlyDictionary<string, double> NoConstants = new Dictionary<string, double>();
@@ -130,25 +113,14 @@ internal static partial class CppWholeNumbers {
   /// <summary>A loop nothing is known of.</summary>
   private static readonly Loop _unknown = new([]);
 
-  /// <summary>The variables some statements write, those of the steps and the block values in them included.</summary>
-  public static IEnumerable<IrLocal> Written(IEnumerable<IrStmt> statements) => statements.SelectMany(statement => statement switch {
-    IrDeclare declaration => [declaration.Local],
-    IrAssign assignment => [assignment.Local],
-    _ => Enumerable.Empty<IrLocal>()
-  }).Concat(statements.SelectMany(IrTree.Expressions).SelectMany(Written));
+  /// <inheritdoc cref="LoopCounters.Written(IEnumerable{IrStmt})"/>
+  public static IEnumerable<IrLocal> Written(IEnumerable<IrStmt> statements) => LoopCounters.Written(statements);
 
-  /// <summary>The same with the elements of loops and what a catch or a scope holds, each of which may have the name of a variable outside.</summary>
-  public static IEnumerable<IrLocal> WrittenOrDeclared(IReadOnlyList<IrStmt> statements) {
-    var all = IrBodies.Statements(new IrBlock(statements)).ToList();
-    return Written(all).Concat(all.SelectMany(CppDecidedConditions.Declared));
-  }
+  /// <inheritdoc cref="LoopCounters.Written(IrExpr)"/>
+  private static IEnumerable<IrLocal> Written(IrExpr expression) => LoopCounters.Written(expression);
 
-  private static IEnumerable<IrLocal> Written(IrExpr expression) => IrTree.Nodes(expression).SelectMany(node => node switch {
-    IrBlockValue value => Written(IrBodies.Statements(value.Body)),
-    IrStep { Target: IrLocalRef stepped } => [stepped.Local],
-    IrBind bind => [bind.Local],
-    _ => []
-  });
+  /// <inheritdoc cref="LoopCounters.WrittenOrDeclared"/>
+  public static IEnumerable<IrLocal> WrittenOrDeclared(IReadOnlyList<IrStmt> statements) => LoopCounters.WrittenOrDeclared(statements);
 
   /// <summary>The variables of a body a closure captures or a reference is made of, which something else than its statements may write.</summary>
   public static HashSet<IrLocal> Shared(IrBlock body) => [.. IrTree.Nodes(body).SelectMany(node => node switch {

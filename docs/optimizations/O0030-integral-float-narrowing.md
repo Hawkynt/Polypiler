@@ -814,6 +814,33 @@ static void g_words(std::array<std::uint32_t, 16>& state, …) {
   ply_at(state, d) = std::rotr(ply_at(state, d) ^ ply_at(state, a), 16);
 ```
 
+The array or the list of a variable of the module is followed as that of a field is ([#4840](https://github.com/Hawkynt/Polypiler/issues/4840)):
+it is not exported, no static field of a class, and no closure reads or writes it. The first values are walked as the
+statements of a function, so that a function only they call returns integers as well. A table that is read as a fraction, or
+one with a fraction in it that is compared, stays one of `double`.
+
+```cpp
+// mantis.js, the S-box of a round, before
+constexpr std::array<double, 16> ply_g_sbox = {12.0, 10.0, 13.0, 3.0, 14.0, 11.0, 15.0, 7.0, …};
+result[i] = ply_at(sbox, ply_float_to_int<std::int32_t, true>(nibbles[i]));
+// after
+constexpr std::array<std::int32_t, 16> ply_g_sbox = {12, 10, 13, 3, 14, 11, 15, 7, …};
+result[i] = ply_at(sbox, nibbles[i]);
+```
+
+The numbers of all rows of a list of lists are one ([#4842](https://github.com/Hawkynt/Polypiler/issues/4842)): a row that is put
+into the list, or read from it, has its type. Round keys are written so, `keys.push(next(keys[r], r))`. A row in a map or in
+a field of another object, one a closure reads and one a loop over the rows names keep `double` in all of them.
+
+```cpp
+// before
+std::vector<std::shared_ptr<std::vector<double>>> keys = …;
+t ^ ply_to_int32(ply_at(*keys[r], i))
+// after
+std::vector<std::shared_ptr<std::vector<std::uint32_t>>> keys = …;
+t ^ ply_at(*keys[r], i)
+```
+
 The elements of a copy are numbers of their own ([#4351](https://github.com/Hawkynt/Polypiler/issues/4351)): `[...s]`, a list made of
 an array and an array made of a list write each element of the one to the other, so that `s` may hold words where the copy is
 kept as numbers, and a copy may hold words of an array a caller gives. Where the two types differ a private function
@@ -856,6 +883,46 @@ std::uint32_t SnappyInstance::hash4(const std::vector<std::uint8_t>& input, doub
 std::uint32_t h = this->hash4(input, pos);
 std::uint32_t SnappyInstance::hash4(const std::vector<std::uint8_t>& input, std::int64_t pos) {
   std::uint32_t val = ply_load_endian<std::uint32_t, true>(input, pos);
+```
+
+In C++ two variables of one name are two ([#4846](https://github.com/Hawkynt/Polypiler/issues/4846)). The IR knows a
+variable by its name and its type, so a `for (let i = …)` from an unknown number would keep every other `i` of the function
+a `double`. `CppScopedVariables` gives each declaration a name of its own in front of the passes of O0030 and takes it back
+behind them, unless two of one type are in scope together by then. A variable a closure or a reference names is left alone.
+
+```cpp
+// rijndael.js, the key schedule: a loop from nk follows, before
+for (double i_3 = 0.0; i_3 < nk; ++i_3) {
+  double offset_2 = i_3 * 4.0;
+  std::uint32_t t6 = pack32_be(static_cast<std::uint32_t>(ply_at(key_copy, ply_float_to_int<std::int32_t, true>(offset_2))), …);
+// after
+for (std::int64_t i = 0LL; static_cast<double>(i) < nk; ply_pre_inc(i)) {
+  std::int64_t offset = static_cast<std::int64_t>(static_cast<std::uint64_t>(i) * 4ULL);
+  std::uint32_t t6 = ply_load_endian<std::uint32_t, false>(key_copy, offset);
+```
+
+In C++ the position of a block is an integer ([#4864](https://github.com/Hawkynt/Polypiler/issues/4864)),
+`for (let i = 0; i < data.length; i += size)` with `data.slice(i, i + size)`. The step is a variable of 32 bits, which may be
+below zero, and times 2^48 that is beyond 2^53. But then the loop never ends by its condition, and a comparison with an integer
+of 32 bits and a bound of a slice do not tell the numbers below -2^31 apart. So `CppBlockPositions` makes a position that nothing
+else reads an `i64`, and the slices of the module take their bounds with 64 bits and clamp them to the list. Above nothing
+overflows, as a pass begins below the length. Decision: a loop that goes the other way is taken to end, by an exception or a
+`return`, before the position is below -2^63; with a step of -2^15 that are the 2^48 passes of #4315, with one of -2^31 it is
+2^32 of them. A position that is an index, is divided or goes into `Math.min` stays a `double`.
+
+```cpp
+// aria.js, before
+double i = 0.0;
+while (i < static_cast<double>(static_cast<std::int32_t>(this->input_buffer->size()))) {
+  std::span<const std::uint8_t> block = slice0_view(*this->input_buffer, ply_float_to_int<std::int32_t, false>(i), ply_float_to_int<std::int32_t, false>(i + static_cast<double>(block_size)));
+  …
+  i += static_cast<double>(block_size);
+}
+// after
+for (std::int64_t i = 0LL; i < static_cast<std::int32_t>(this->input_buffer->size()); i += block_size) {
+  std::span<const std::uint8_t> block = slice0_view(*this->input_buffer, i, i + block_size);
+  …
+}
 ```
 
 A remainder of whole numbers is one of integers where it is converted to an integer or compared

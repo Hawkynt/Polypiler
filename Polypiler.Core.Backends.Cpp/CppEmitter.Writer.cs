@@ -58,6 +58,9 @@ public static partial class CppEmitter {
     /// <summary>What the ranges of the variables prove of its integers.</summary>
     private CppProvenRanges _proven = null!;
 
+    /// <summary>The functions that slice between positions of 64 bits.</summary>
+    private HashSet<string> _farSlices = [];
+
     /// <summary>The elements whose index something ahead of them shows to be inside.</summary>
     private CppKnownIndices _known = null!;
 
@@ -66,6 +69,9 @@ public static partial class CppEmitter {
 
     /// <summary>The arrays that are constants of the C++ program.</summary>
     private CppTables _tables = null!;
+
+    /// <summary>The tables of <c>int</c> that have a smaller type.</summary>
+    private CppTableElements _elements = null!;
 
     /// <summary>The constants of the classes that stand for fields, by these fields (#4563).</summary>
     private IReadOnlyDictionary<IrField, CppFieldTables.Constant> _fieldTables = null!;
@@ -94,6 +100,7 @@ public static partial class CppEmitter {
     public List<Diagnostic> Problems { get; } = [];
 
     public IReadOnlyList<GeneratedFile> EmitModule(IrModule module) {
+      module = CppIdleAssignments.Run(module);
       this._steps = CppTwoSteps.Of(module, module.Types.OfType<IrClassType>().Where(IsUserClass));
       module = CppFieldTables.Run(CppCauses.Drop(module), given => CppTableCopies.Run(CppFrameCopies.Run(given, this._steps)), out this._fieldTables);
       module = CppReadSlices.Run(CppKeptHalves.Run(CppReadViews.Narrow(module)), out var slices);
@@ -102,7 +109,7 @@ public static partial class CppEmitter {
       module = CppViewOwners.Hold(module, (function, construct) => {
         this._currentFunction = function;
         this.ReportUnsupportedConstruct(construct);
-      }, slices.Variables);
+      }, slices.Variables.Concat(CppTables.Views(module)).ToHashSet());
       this._module = module;
       this._joins = [.. CppJoins.Written(module), .. CppElementCopies.Written(module), .. CppFills.Written(module)];
       this._readsOrigins = CppJoins.ReadsOrigins(module);
@@ -127,6 +134,7 @@ public static partial class CppEmitter {
       var ns = this._namespace = CppNaming.Namespace(module.Name, this._options.Namespace);
 
       this._tables = new(module);
+      this._elements = new(module, this._tables, this._fieldTables.Where(field => !field.Value.IsShared || IsReference(field.Key, field.Value)).Select(field => field.Value.Table));
       this._variants = new(module);
       this._forms = CppForms.Of(module, this._tables, slices);
       this._carried = new(module, this._forms, this._exceptions);
@@ -138,6 +146,7 @@ public static partial class CppEmitter {
       this._fronts = new(module);
       this._fieldSteps = CppFieldSteps.Of(module);
       this._proven = new(module);
+      this._farSlices = [.. module.Functions.Where(CppBlockPositions.IsFar).Select(function => function.Name)];
       this._known = CppListStores.Known(module);
       this._parts = new(module);
       this.AssignTypesAndMembers(module);
@@ -452,7 +461,7 @@ public static partial class CppEmitter {
       foreach (var constant in module.Constants.Where(this._namedConstants.Contains)) {
         var name = this._constNames[constant];
         if (this._tables.Holds(constant)) {
-          text.Append(this.EmitTable(name, constant.Type, this.TableElements(constant.Type, constant.Values), [constant.Values.Count]));
+          text.Append(this.EmitTable(name, constant.Type, this.TableElements(this._elements.Of(constant) ?? constant.Type.Element!, constant.Values), [constant.Values.Count], narrow: this._elements.Of(constant)));
           continue;
         }
 
@@ -480,7 +489,7 @@ public static partial class CppEmitter {
           continue;
         var name = this._globalNames[global];
         if (this._tables.Holds(global)) {
-          text.Append(this.EmitTable(name, global.Initializer!));
+          text.Append(this.EmitTable(name, global.Initializer!, narrow: this._elements.Of(global)));
           continue;
         }
 
@@ -494,7 +503,9 @@ public static partial class CppEmitter {
     /// <summary>The declaration of a table that is only read (#3351), of rows too (#4532).</summary>
     /// <param name="name">Its name.</param>
     /// <param name="written">The list of its elements or rows.</param>
-    private string EmitTable(string name, IrExpr written, bool inHeader = false) => this.EmitTable(name, written.Type, this.TableRows(written), CppTables.Lengths(written)!, inHeader);
+    /// <param name="inHeader">Whether it stands in the header.</param>
+    /// <param name="narrow">The type of its elements, where it is not that of the source (#4832).</param>
+    private string EmitTable(string name, IrExpr written, bool inHeader = false, IrType? narrow = null) => this.EmitTable(name, written.Type, this.TableRows(written, narrow), CppTables.Lengths(written)!, inHeader, narrow);
 
     private string TableType(IrExpr written, bool inHeader) => this.TableType(written.Type, CppTables.Lengths(written)!, inHeader);
 
@@ -525,23 +536,30 @@ public static partial class CppEmitter {
       return $"const {this.TableType(table.Initializer!, inHeader: false)}& {className}::{this._fieldNames[field]} = {this._globalNames[table]};\n";
     }
 
-    private string EmitTable(string name, IrType type, string elements, IReadOnlyList<int> lengths, bool inHeader = false) {
+    private string EmitTable(string name, IrType type, string elements, IReadOnlyList<int> lengths, bool inHeader = false, IrType? narrow = null) {
       (inHeader ? this._headerIncludes : this._sourceIncludes).Add("<array>");
-      return $"constexpr {this.TableType(type, lengths, inHeader)} {name} = {elements};\n";
+      return $"constexpr {this.TableType(type, lengths, inHeader, narrow)} {name} = {elements};\n";
     }
 
-    private string TableType(IrType type, IReadOnlyList<int> lengths, bool inHeader) {
+    private string TableType(IrType type, IReadOnlyList<int> lengths, bool inHeader, IrType? narrow = null) {
       foreach (var _ in lengths)
         type = type.Element!;
-      return lengths.Reverse().Aggregate(this.CppType(type, inHeader), (inner, length) => $"std::array<{inner}, {length}>");
+      return lengths.Reverse().Aggregate(this.CppType(narrow ?? type, inHeader), (inner, length) => $"std::array<{inner}, {length}>");
     }
 
     /// <summary>The initializer of a table. A <c>std::array</c> holds an array, whose braces may only be left out around numbers.</summary>
-    private string TableRows(IrExpr written) => CppTables.Elements(written) is { } values
-      ? this.TableElements(written.Type, values)
-      : $"{{{{{string.Join(", ", CppTables.Listed(written)!.Select(this.TableRows))}}}}}";
+    private string TableRows(IrExpr written, IrType? narrow) => written is IrGlobalRef { Global: var table } ? this._globalNames[table]
+      : CppTables.Elements(written) is { } values ? this.TableElements(narrow ?? written.Type.Element!, values)
+      : $"{{{{{string.Join(", ", CppTables.Listed(written)!.Select(row => this.TableRows(row, narrow)))}}}}}";
 
-    private string TableElements(IrType type, IEnumerable<long> values) => $"{{{string.Join(", ", values.Select(value => this.FormatGiven(type.Element!, value)))}}}";
+    /// <summary>A copy of a table for a static field, whose type the header has (#4807).</summary>
+    /// <param name="table">The name of the table or the row.</param>
+    /// <param name="type">The type of the field or the row.</param>
+    /// <param name="lengths">The number of its elements, and of the rows in it.</param>
+    private string TableCopy(string table, IrType type, IReadOnlyList<int> lengths) => $"{this.CppType(type, inHeader: false, CppForm.Of(type))}"
+      + (lengths.Count == 1 ? $"({table}.begin(), {table}.end())" : $"{{{string.Join(", ", Enumerable.Range(0, lengths[0]).Select(row => this.TableCopy($"{table}[{row}]", type.Element!, [.. lengths.Skip(1)])))}}}");
+
+    private string TableElements(IrType element, IEnumerable<long> values) => $"{{{string.Join(", ", values.Select(value => this.FormatGiven(element, value)))}}}";
 
     private string FormatFunctionSignature(IrFunction fn, string cppName, bool inHeader, bool withParamNames, int skipParams = 0) {
       var ret = this.CppType(fn.ReturnType, inHeader, this._forms.ResultOf(fn));
@@ -690,6 +708,11 @@ public static partial class CppEmitter {
       // The parameter names the exception of the caller, whatever its class is.
       if (CppExceptions.IsException(parameter.Type))
         return $"const {this.ReferredException(parameter.Type.ClassType!, inHeader)}&";
+
+      if (this._tables.LengthsOf(fn.Name, parameter) is { } lengths) {
+        (inHeader ? this._headerIncludes : this._sourceIncludes).Add("<array>");
+        return $"const {this.TableType(parameter.Type, lengths, inHeader)}&";
+      }
 
       if (this._objects.Holds(fn.Name, parameter))
         return $"{this._typeNames[parameter.Type.ClassType!]}&";

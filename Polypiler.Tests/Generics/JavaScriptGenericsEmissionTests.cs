@@ -3,6 +3,7 @@ using System.Linq;
 using NUnit.Framework;
 using Polypiler.Core.Backends.CSharp;
 using Polypiler.Core.Backends.JavaScript;
+using Polypiler.Core.Frontends.JavaScript;
 using Polypiler.Core.IR;
 using Polypiler.Prototype.Testing;
 using Polypiler.Backends.Testing;
@@ -86,6 +87,58 @@ internal sealed class JavaScriptGenericsEmissionTests {
   public void Copies_MergeAgain(string level) {
     var text = Emit(GenericsFixtures.ImportedScript("middle.js"), level);
     Assert.That(text.Split("function middle(").Length, Is.EqualTo(2), text);
+  }
+
+  /// <summary>
+  /// An exported function whose calls in the file pass views has a copy for them (#2839): the two are one declaration where their text is
+  /// the same, the exported one, whichever is exported by a list; else the copy has a name of its own. Never are two of one name written.
+  /// </summary>
+  [TestCase("es5", "cjs")]
+  [TestCase("es2022", "esm")]
+  [TestCase("es2022", "cjs")]
+  public void AnExportedFunctionAndItsCopyForViews_AreNotTwoOfOneName(string level, string format) {
+    const string source = """
+      /** @param {Uint8Array} data @param {Uint8Array} into @returns {int32} */
+      export function same(data, into) { into[1] = 7; return data[0]; }
+      /** @param {Uint8Array} data @param {Uint8Array} into @returns {Uint8Array} */
+      export function other(data, into) { into[1] = 8; return data.slice(1); }
+      /** @returns {int32} */
+      export function f() { const b = new Uint8Array([1, 2, 3, 4]); return same(b.subarray(1), b) * 10 + other(b.subarray(0, 3), b)[0]; }
+      """;
+    var imported = JavaScriptFrontend.Import("views.mjs", source);
+    Assert.That(imported.Module!.Functions.Count(function => IrGenerics.IsInstance(function.Name)), Is.EqualTo(2), "the copies for views");
+    var text = Emit(imported.Module, JavaScriptProfile.Parse(level, format));
+    Assert.That(text.Split("function same(").Length, Is.EqualTo(2), text);
+    Assert.That(text.Split("function other(").Length, Is.EqualTo(2), text);
+    Assert.That(text, format == "esm" ? Does.Contain("export function same(").And.Contain("export function other(") : Does.Match(@"\bsame\b[^;]*;\s*$|exports\.same = same"), text);
+  }
+
+  /// <summary>The routine of a <c>sort</c> in the copy for views is named after the copy, whose name in the IR is no identifier.</summary>
+  [TestCase("es5", "cjs")]
+  [TestCase("es2022", "esm")]
+  public void ARoutineOfACopyForViews_HasAnIdentifier(string level, string format) {
+    var imported = JavaScriptFrontend.Import("views.mjs", """
+      /** @param {Uint8Array} data @param {Uint8Array} into @returns {int32} */
+      export function g(data, into) { into.sort((a, b) => b - a); return data[0]; }
+      /** @returns {int32} */
+      export function f() { const b = new Uint8Array([1, 2, 3, 4]); return g(b.subarray(1), b); }
+      """);
+    Assert.That(imported.Module!.Functions.Select(function => function.Name), Has.Some.Match(@"^g<.*>\$sort$"), "the routine of the copy");
+    var text = Emit(imported.Module, JavaScriptProfile.Parse(level, format));
+    Assert.That(text, Does.Contain("function g$sort(").And.Contain("function g$sort$(").And.Not.Contain("g<1>"), text);
+  }
+
+  /// <summary>The locals of a function inside the copy, which is inlined into it, and of a chain of array methods are named after the copy as well.</summary>
+  [TestCase("const q = i => data[i] * 2; return q(1) + q(0);")]
+  [TestCase("let t = data[1]; for (const x of Array.from(data).map(x => x * 2).filter(x => x > 2)) t += x; return t;")]
+  public void ALocalNamedAfterACopyForViews_HasAnIdentifier(string body) {
+    var imported = JavaScriptFrontend.Import("views.mjs", $$"""
+      /** @param {Uint8Array} data @param {Uint8Array} into @returns {number} */
+      export function g(data, into) { into[2] = 7; {{body}} }
+      /** @returns {number} */
+      export function f() { const b = new Uint8Array([1, 2, 3, 4]); return g(b.subarray(1), b); }
+      """);
+    Assert.That(Emit(imported.Module!, JavaScriptProfile.Default), Does.Not.Contain("g<"));
   }
 
   /// <summary>Test design 5: one equality of doubles over variables is written inline; two share the helper; an operand that is no variable takes the helper.</summary>

@@ -13,8 +13,8 @@ public static partial class CSharpEmitter {
     /// A global of the module as a private static field of the class, in the same form in every
     /// profile: initialised in its declaration, so that the class has no static constructor and the
     /// runtime initialises it as it initialises a constant table (<c>beforefieldinit</c>). The
-    /// initializer is static, so the order cannot be observed. An array global is <c>readonly</c>:
-    /// its elements change, the array does not. A global without an initializer is given its zero
+    /// initializer is static, so the order cannot be observed. An array global is <c>readonly</c>
+    /// unless a statement replaces it (#3938): its elements change, the array does not. A global without an initializer is given its zero
     /// all the same: the compiler warns about a field nothing assigns (CS0649); for a delegate, an
     /// object and a collection that is <c>null</c> (#3863).
     /// </summary>
@@ -42,7 +42,7 @@ public static partial class CSharpEmitter {
       if (!global.IsPublic)
         return field;
 
-      if (global.Mutability == IrGlobalMutability.Mutable && !global.Type.IsArray && this.Has(CSharpFeature.GetOnlyAutoProperty))
+      if (global.Mutability == IrGlobalMutability.Mutable && (!global.Type.IsArray || this.IsReplaced(global)) && this.Has(CSharpFeature.GetOnlyAutoProperty))
         return new CsProperty(["public", "static"], field.FieldType, field.Name, [new CsAccessor("get", null, null), new CsAccessor("private set", null, null)], null) {
           Initializer = field.Initializer
         };
