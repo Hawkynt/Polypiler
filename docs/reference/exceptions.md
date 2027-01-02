@@ -114,7 +114,7 @@ derives from the built-in exception of the nearest meaning, so that a caller sti
 trap is compared by its class, as everywhere; the message is the trap's own text where the backend
 raises it (`missing value` and `collection modified` tell the two traps of `RuntimeError` apart),
 and Python's own where Python raises (`//` and `%` by zero, an index past the end of a list, an
-absent key of a `dict`).
+absent key of a `dict`). A class of the module with one of these names gets a trailing underscore.
 
 | IR class (trap) | Python raises | derives from |
 | --- | --- | --- |
@@ -129,6 +129,8 @@ absent key of a `dict`).
 | `InvalidCastException` (`InvalidCast`) | `InvalidCastError`, declared | `TypeError` |
 | `InvalidOperationException` (`MissingValue`, `CollectionModified`) | `RuntimeError` | `Exception` |
 | `KeyNotFoundException` (`KeyNotFound`) | `KeyError` | `LookupError` |
+| `NotSupportedException` (`UnsupportedOperation`) | `NotSupportedError`, declared; Python's `NotImplementedError` is a `RuntimeError` | `Exception` |
+| `IoError` | `OSError` | `Exception` |
 | `AssertionException` | `AssertionError` | `Exception` |
 | `Exception` | `Exception` | `BaseException` |
 

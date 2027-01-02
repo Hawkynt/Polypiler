@@ -13,7 +13,8 @@ public static partial class PythonEmitter {
   /// a built-in exception where one has the meaning - <c>ValueError</c> for <c>ArgumentException</c>,
   /// which Python raises for an argument it does not accept - and otherwise a class the module declares
   /// that derives from the built-in exception of the nearest meaning: <c>ArgumentOutOfRangeException</c>
-  /// and <c>FormatException</c> from <c>ValueError</c>, <c>InvalidCastException</c> from <c>TypeError</c>.
+  /// and <c>FormatException</c> from <c>ValueError</c>, <c>InvalidCastException</c> from <c>TypeError</c>,
+  /// <c>NotSupportedException</c> from <c>Exception</c>.
   /// A caller still sees the built-in exception; a catch of <c>ArgumentException</c> leaves the
   /// <c>FormatError</c> out, which is no argument exception in the IR.
   /// </summary>
@@ -34,6 +35,8 @@ public static partial class PythonEmitter {
       "ArgumentException" => "ValueError",
       "ArgumentOutOfRangeException" => "ArgumentOutOfRangeError",
       "FormatException" => "FormatError",
+      "NotSupportedException" => "NotSupportedError",
+      "IoError" => "OSError",
       "Object" => "object",
       _ => "Exception"
     };
@@ -44,6 +47,8 @@ public static partial class PythonEmitter {
     ("ArgumentOutOfRangeError", "ValueError"),
     ("FormatError", "ValueError"),
     ("InvalidCastError", "TypeError"),
+    // Python's NotImplementedError is a RuntimeError, which a catch of InvalidOperationException takes (#4053).
+    ("NotSupportedError", "Exception"),
     // What .NET throws for a library or an entry point that is not there, which derive from no
     // exception the IR knows (#1379).
     ("DllNotFoundError", "Exception"),
