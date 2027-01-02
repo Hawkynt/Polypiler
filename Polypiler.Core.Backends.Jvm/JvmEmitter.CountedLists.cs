@@ -42,6 +42,14 @@ public static partial class JvmEmitter {
         code.EmitReturn(JvmOpcode.Return);
       });
 
+      if (this._sizedLists.Contains(name))
+        Method("<init>", "(I)V", [VType.Int], code => {
+          code.EmitLoad(0, self);
+          code.EmitLoad(1, VType.Int);
+          code.EmitInvoke(JvmOpcode.Invokespecial, ArrayListClass, "<init>", "(I)V", 1);
+          code.EmitReturn(JvmOpcode.Return);
+        });
+
       // The write comes first, so that one outside the list, which throws, is no change.
       Method("set", "(ILjava/lang/Object;)Ljava/lang/Object;", [VType.Int, item], code => {
         code.EmitLoad(0, self);

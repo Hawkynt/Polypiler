@@ -110,6 +110,12 @@ public sealed class JvmNumberListSteps {
     Assert.That(code, calls == "calls" ? Does.Contain($".{method}:") : Does.Not.Contain($".{method}:"));
   }
 
+  [Then("^the class of the module makes the list (with its|without a) size$")]
+  public void Size(string size) {
+    var code = JvmTools.Listing(this._work!.FullName, ["-p", "-c", "Lists.class"]);
+    Assert.That(code, Does.Contain($"IntList.\"<init>\":{(size == "with its" ? "(I)V" : "()V")}"));
+  }
+
   [Then(@"^(\w+) of (\d+) throws (\S+) with ""(.*)""$")]
   public void Throws(string method, string argument, string exception, string message)
     => Assert.That(this.Called(method, [argument]), Is.EqualTo(new[] { $"{exception}: {message}" }));

@@ -1,7 +1,7 @@
 # O0648 — Give a growing sequence its final size when the number of elements is known
 
 <!-- status: implemented -->
-> **Status: implemented.** The pass `ReserveKnownSize` in `Polypiler.Core.Optimize` runs in the pass pipeline of `translate` for the targets C#, Visual Basic .NET, MSIL and Rust ([#4648](https://github.com/Hawkynt/Polypiler/issues/4648)). Switched off with `--disable-opt O0648`.
+> **Status: implemented.** The pass `ReserveKnownSize` in `Polypiler.Core.Optimize` runs in the pass pipeline of `translate` for the targets C#, Visual Basic .NET, MSIL and Rust ([#4648](https://github.com/Hawkynt/Polypiler/issues/4648)), and in the legalization of the JVM backend ([#4941](https://github.com/Hawkynt/Polypiler/issues/4941)). Switched off with `--disable-opt O0648`.
 
 ## What it does
 
@@ -10,7 +10,8 @@ up to twice. Where the bounds of the loop tell how many elements it appends, the
 all of them: `ListNew` gets the number as its operand.
 
 C++ and Go have the same from their backends and keep it: C++ writes a `reserve` in front of the loop, from the
-same recognizer (`ListReserves`), and Go counts the appends in its own tree (#3900). The lists of the other
+same recognizer (`ListReserves`), and Go counts the appends in its own tree (#3900). The JVM backend runs the pass
+itself, last of all, when the counters of JavaScript are integers. The lists of the other
 targets take no capacity, or have not been looked at.
 
 Filling a list with `i * i` and copying it into an array, on an x86-64 desktop:
@@ -25,6 +26,19 @@ Filling a list with `i * i` and copying it into an array, on an x86-64 desktop:
 
 The Rust function returns the list itself. The one slower row is a matter of .NET's collector: both the list
 and the array are then large objects, and how often it runs depends on their sizes.
+
+On the JVM (jdk 27), the list returned, a list of numbers and one of strings:
+
+| n | numbers, grown | numbers, with the size | strings, grown | strings, with the size |
+|---:|---:|---:|---:|---:|
+| 3 | 24 ns | 32 ns | 35 ns | 28 ns |
+| 10 | 70 ns | 21 ns | 77 ns | 58 ns |
+| 100 | 487 ns | 100 ns | 806 ns | 503 ns |
+| 1,000 | 4.5 µs | 1.0 µs | 8.0 µs | 5.0 µs |
+| 20,000 | 98 µs | 15 µs | 148 µs | 92 µs |
+
+A list that never leaves its function and holds no more than eight elements is slower with its size (4 ns against
+9 ns at 5 numbers): HotSpot can do without the array of a fixed length, and not without one of a given length.
 
 ## Example
 
