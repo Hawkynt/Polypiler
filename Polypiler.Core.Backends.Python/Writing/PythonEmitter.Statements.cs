@@ -54,7 +54,10 @@ public static partial class PythonEmitter {
       if (this._locals.TryGetValue(local, out var name))
         return name;
 
-      this.Annotation(local.Type);
+      // A span always has a representation, and its class is declared where something is annotated with it.
+      if (!local.Type.IsView)
+        this.Annotation(local.Type);
+
       name = PythonNaming.Free(PythonNaming.Local(local.Name), candidate => this._localNames.Contains(candidate) || this._moduleNames.Contains(candidate));
       this._localNames.Add(name);
       this._locals[local] = name;

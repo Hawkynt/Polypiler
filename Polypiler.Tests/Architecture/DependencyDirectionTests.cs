@@ -58,6 +58,7 @@ public sealed class DependencyDirectionTests {
     "Polypiler.Core.Frontends.AArch64",
     "Polypiler.Core.Frontends.Arm32",
     "Polypiler.Core.Frontends.Batch",
+    "Polypiler.Core.Frontends.C",
     "Polypiler.Core.Frontends.CSharp",
     "Polypiler.Core.Frontends.Cpp",
     "Polypiler.Core.Frontends.Elf",
@@ -74,6 +75,7 @@ public sealed class DependencyDirectionTests {
     "Polypiler.Core.Frontends.VBScript",
     "Polypiler.Core.Frontends.VisualBasic",
     "Polypiler.Core.Frontends.X86",
+    "Polypiler.Core.Frontends.X86.Asm",
     "Polypiler.Core.IR",
     "Polypiler.Core.Languages.VisualBasic",
     "Polypiler.Core.Legalize",
@@ -351,7 +353,7 @@ public sealed class DependencyDirectionTests {
     var projects = ProjectFile.Discover(_root).ToDictionary(project => project.Name);
     Assert.That(projects["Polypiler.Core"].References, Is.Empty);
     Assert.That(projects["Polypiler.Tests.Acceptance"].References,
-      Is.EquivalentTo(new[] { "Polypiler.Cli", "Polypiler.Core.Analysis", "Polypiler.Core.DataFlow", "Polypiler.Core.Backends.Cpp", "Polypiler.Core.Backends.CSharp", "Polypiler.Core.Backends.Jvm", "Polypiler.Core.Backends.Msil", "Polypiler.Core.Backends.Perl", "Polypiler.Core.BinaryFormats", "Polypiler.Core.MachineSemantics", "Polypiler.Core.Recovery", "Polypiler.Core.Types", "Polypiler.Core.Backends.Rust", "Polypiler.Core.Backends.VBScript", "Polypiler.Core.Backends.VisualBasic", "Polypiler.Core.Backends.Go", "Polypiler.Core.Backends.Kotlin", "Polypiler.Core.Backends.PowerBasic", "Polypiler.Core.Backends.DosCom", "Polypiler.Core.Backends.Mos6502", "Polypiler.Core.Frontends.Cpp", "Polypiler.Core.Frontends.CSharp", "Polypiler.Core.Frontends.JavaScript", "Polypiler.Core.Frontends.Jvm", "Polypiler.Core.Frontends.Msil", "Polypiler.Core.Frontends.Perl", "Polypiler.Core.Frontends.Python", "Polypiler.Core.Frontends.Rust", "Polypiler.Core.Frontends.VBScript", "Polypiler.Core.Frontends.VisualBasic", "Polypiler.Core.Frontends.X86", "Polypiler.Core.Frontends.AArch64", "Polypiler.Core.Frontends.Arm32", "Polypiler.Core.Frontends.Go", "Polypiler.Core.Frontends.Kotlin", "Polypiler.Core.Frontends.PowerBasic", "Polypiler.Core.IR", "Polypiler.Core.Optimize", "Polypiler.Core.Verification", "Polypiler.Permutation", "Polypiler.Tooling", "Polypiler.Tests.Probe", "Polypiler.Tests.Generator" }));
+      Is.EquivalentTo(new[] { "Polypiler.Cli", "Polypiler.Core.Analysis", "Polypiler.Core.DataFlow", "Polypiler.Core.Backends.Cpp", "Polypiler.Core.Backends.CSharp", "Polypiler.Core.Backends.Jvm", "Polypiler.Core.Backends.Msil", "Polypiler.Core.Backends.Perl", "Polypiler.Core.BinaryFormats", "Polypiler.Core.MachineSemantics", "Polypiler.Core.Recovery", "Polypiler.Core.Types", "Polypiler.Core.Backends.Rust", "Polypiler.Core.Backends.VBScript", "Polypiler.Core.Backends.VisualBasic", "Polypiler.Core.Backends.Go", "Polypiler.Core.Backends.Kotlin", "Polypiler.Core.Backends.PowerBasic", "Polypiler.Core.Backends.DosCom", "Polypiler.Core.Backends.Mos6502", "Polypiler.Core.Frontends.Cpp", "Polypiler.Core.Frontends.CSharp", "Polypiler.Core.Frontends.JavaScript", "Polypiler.Core.Frontends.Jvm", "Polypiler.Core.Frontends.Msil", "Polypiler.Core.Frontends.Perl", "Polypiler.Core.Frontends.Python", "Polypiler.Core.Frontends.Rust", "Polypiler.Core.Frontends.VBScript", "Polypiler.Core.Frontends.VisualBasic", "Polypiler.Core.Frontends.X86", "Polypiler.Core.Frontends.AArch64", "Polypiler.Core.Frontends.Arm32", "Polypiler.Core.Frontends.Go", "Polypiler.Core.Frontends.Kotlin", "Polypiler.Core.Frontends.PowerBasic", "Polypiler.Core.Frontends.X86.Asm", "Polypiler.Core.IR", "Polypiler.Core.Optimize", "Polypiler.Core.Verification", "Polypiler.Permutation", "Polypiler.Tooling", "Polypiler.Tests.Probe", "Polypiler.Tests.Generator" }));
     Assert.That(projects["Polypiler.Tests"].References,
       Is.EquivalentTo(_projects.Except(["Polypiler.Tests", "Polypiler.Tests.Acceptance", "Polypiler.Benchmarks", "Polypiler.Tests.Generator"])));
     Assert.That(projects.Values.SelectMany(project => project.MissingReferences), Is.Empty);
@@ -420,6 +422,20 @@ public sealed class DependencyDirectionTests {
       Assert.That(projects.Select(project => project.Name), Is.EqualTo(new[] { "Polypiler.Core.IR", "Polypiler.Core.Types" }));
       Assert.That(entered, Does.Contain("vanishing"));
       Assert.That(entered, Does.Not.Contain("deeper"));
+    } finally {
+      Directory.Delete(tree, true);
+    }
+  }
+
+  /// <summary>The projects of the imported corpus are data: whoever has imported it has the same verdict as whoever has not (#4570).</summary>
+  [Test]
+  public void Discover_DoesNotEnterTheImportedCorpus() {
+    var tree = TemporaryTree();
+    try {
+      WriteProject(tree, "Polypiler.Core.IR");
+      WriteProject(Path.Combine(tree, "corpus", "upstream", "Owner", "Name"), "Compression.Registry");
+      WriteProject(Path.Combine(tree, "corpus", "other"), "Polypiler.Core.Types");
+      Assert.That(ProjectFile.Discover(tree).Select(project => project.Name), Is.EqualTo(new[] { "Polypiler.Core.IR", "Polypiler.Core.Types" }));
     } finally {
       Directory.Delete(tree, true);
     }

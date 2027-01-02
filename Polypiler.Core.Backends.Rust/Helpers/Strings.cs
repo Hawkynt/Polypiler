@@ -258,6 +258,11 @@ internal static partial class Strings {
           index as usize
       }
       """, []),
+    ["ply_list_row"] = ("""
+      fn ply_list_row<T>(list: &[T], index: i32) -> &T {
+          &list[ply_list_index(index, list.len())]
+      }
+      """, ["ply_list_index"]),
     ["ply_list_row_mut"] = ("""
       fn ply_list_row_mut<T>(list: &mut [T], index: i32) -> &mut T {
           let at = ply_list_index(index, list.len());
@@ -397,6 +402,35 @@ internal static partial class Strings {
           })
       }
       """, []),
+    ["ply_unwound"] = ("""
+      fn ply_unwound(payload: Box<dyn std::any::Any + Send>) -> Rc<PlyError> {
+          let text: String = match payload.downcast_ref::<&str>() {
+              Some(text) => text.to_string(),
+              None => payload.downcast_ref::<String>().cloned().unwrap_or_default(),
+          };
+          let kept: Option<(String, Rc<PlyError>)> = PLY_THROWN.with(|thrown| thrown.borrow_mut().take());
+          if let Some(kept) = kept.filter(|kept| kept.0 == text) {
+              return kept.1;
+          }
+          let name: &str = if text.starts_with("attempt to ") && text.ends_with(" with overflow") {
+              "IntegerOverflow"
+          } else if text == "attempt to divide by zero" || text == "attempt to calculate the remainder with a divisor of zero" {
+              "DivideByZero"
+          } else if text.starts_with("index out of bounds") || text.starts_with("range start index") || text.starts_with("range end index") || text.starts_with("slice index starts at") {
+              "IndexOutOfRange"
+          } else if text.starts_with("called `Option::unwrap()` on a `None` value") {
+              "NullReference"
+          } else {
+              text.split(": ").next().unwrap_or_default()
+          };
+          for &(trap, class, message) in PLY_TRAPS.iter() {
+              if trap == name {
+                  return ply_error(class, ply_utf16(message), None);
+              }
+          }
+          ply_error(0, ply_utf16(&text), None)
+      }
+      """, ["ply_error", "ply_utf16"]),
     ["ply_is"] = ("""
       fn ply_is(class: usize, target: usize) -> bool {
           let mut at = class;
@@ -406,6 +440,20 @@ internal static partial class Strings {
           at == target
       }
       """, []),
+    ["ply_thrown"] = ("""
+      fn ply_thrown(name: &str, error: Rc<PlyError>) -> ! {
+          let mut text: String = name.to_string();
+          text.push_str(": ");
+          text.push_str(&String::from_utf16_lossy(&error.message));
+          PLY_THROWN.with(|thrown| *thrown.borrow_mut() = Some((text.clone(), error)));
+          panic!("{}", text)
+      }
+      """, []),
+    ["ply_uncaught"] = ("""
+      fn ply_uncaught(error: Rc<PlyError>) -> ! {
+          ply_thrown(PLY_ERROR_NAMES[error.class], error)
+      }
+      """, ["ply_thrown"]),
     ["ply_unhandled"] = ("""
       fn ply_unhandled(error: &PlyError) -> ! {
           panic!("{}", PLY_ERROR_NAMES[error.class])
@@ -420,6 +468,11 @@ internal static partial class Strings {
     ["ply_value"] = ("""
       fn ply_value<T: Copy>(value: &Option<T>) -> T {
           value.expect("MissingValue")
+      }
+      """, []),
+    ["ply_value_cloned"] = ("""
+      fn ply_value_cloned<T: Clone>(value: &Option<T>) -> T {
+          value.as_ref().expect("MissingValue").clone()
       }
       """, []),
     ["ply_non_null"] = ("""
@@ -543,6 +596,18 @@ internal static partial class Strings {
                   -(span.as_secs() as i64 * 1_000_000_000 + i64::from(span.subsec_nanos()))
               }
           }
+      }
+      """, []),
+    ["ply_write_bytes"] = ("""
+      fn ply_write_bytes<T: std::io::Write>(stream: &mut T, text: &[u16]) {
+          let mut bytes: Vec<u8> = Vec::with_capacity(text.len());
+          for &unit in text {
+              if unit > 255 {
+                  panic!("codec can't encode a character above 255");
+              }
+              bytes.push(unit as u8);
+          }
+          stream.write_all(&bytes).expect("failed printing");
       }
       """, []),
     ["ply_view_mut"] = ("""
@@ -940,6 +1005,39 @@ internal static partial class Strings {
           if negative { -number } else { number }
       }
       """, ["ply_ecma_space", "ply_ecma_digit"]),
+    // StringToNumber of ECMA-262 (§7.1.4.1.1). Rust's parse takes every decimal literal of it, correctly rounded, and the
+    // words inf, infinity and nan besides, which no text of digits, signs, points and exponents spells.
+    ["ply_parse_number_ecma"] = ("""
+      fn ply_parse_number_ecma(text: &[u16]) -> f64 {
+          let blank = |unit: &&u16| ply_ecma_space(**unit);
+          let start = text.iter().take_while(blank).count();
+          let end = text.len() - text[start..].iter().rev().take_while(blank).count();
+          let text = &text[start..end];
+          if text.is_empty() {
+              return 0.0;
+          }
+          if text.len() > 2 && text[0] == 48 {
+              let radix = match text[1] {
+                  66 | 98 => 2,
+                  79 | 111 => 8,
+                  88 | 120 => 16,
+                  _ => 0,
+              };
+              if radix != 0 {
+                  let digits = &text[2..];
+                  let all = digits.iter().all(|unit| ply_ecma_digit(*unit) < radix as u32);
+                  return if all { ply_parse_int_ecma(digits, radix) } else { f64::NAN };
+              }
+          }
+          let text = String::from_utf16_lossy(text);
+          let decimal = text.bytes().all(|unit| unit.is_ascii_digit() || "+-.eE".as_bytes().contains(&unit));
+          if decimal || ["Infinity", "+Infinity", "-Infinity"].contains(&text.as_str()) {
+              text.parse().unwrap_or(f64::NAN)
+          } else {
+              f64::NAN
+          }
+      }
+      """, ["ply_ecma_space", "ply_ecma_digit", "ply_parse_int_ecma"]),
     ["ply_upper"] = ("""
       fn ply_upper(unit: u16) -> u16 {
           if (97..=122).contains(&unit) {

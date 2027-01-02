@@ -78,11 +78,11 @@ public sealed class StandardStreamsTests {
     Assert.That(() => IrStandardStreams.Refusals(Printing(IrTextEncoding.Latin1), "go", null!), Throws.ArgumentNullException);
   }
 
-  /// <summary>Error path: every backend but C# refuses the streams by name, and writes nothing.</summary>
-  [TestCase("javascript")]
-  [TestCase("python")]
+  /// <summary>Error path: a backend that writes no standard stream refuses them by name, and writes nothing.</summary>
   [TestCase("powerbasic")]
-  [TestCase("go")]
+  [TestCase("kotlin")]
+  [TestCase("vbscript")]
+  [TestCase("batch")]
   public void TheCommand_RefusesTheStreams_WhereTheBackendDoesNotWriteThem(string backend) {
     var directory = Path.Combine(Path.GetTempPath(), "polypiler-" + Guid.NewGuid().ToString("N"));
     try {
@@ -99,13 +99,24 @@ public sealed class StandardStreamsTests {
     }
   }
 
-  [Test]
-  public void TheCommand_WritesTheStreams_WhereTheBackendWritesThem() {
+  [TestCase("csharp", null)]
+  [TestCase("javascript", null)]
+  [TestCase("python", null)]
+  [TestCase("perl", null)]
+  [TestCase("cpp", null)]
+  [TestCase("go", null)]
+  [TestCase("rust", null)]
+  [TestCase("jvm", null)]
+  [TestCase("visualbasic", "vbnet/vb16.9")]
+  public void TheCommand_WritesTheStreams_WhereTheBackendWritesThem(string backend, string? profile) {
     var directory = Path.Combine(Path.GetTempPath(), "polypiler-" + Guid.NewGuid().ToString("N"));
     try {
       using var output = new StringWriter();
       using var error = new StringWriter();
-      var options = new Dictionary<string, string> { ["--to"] = "csharp", ["--output"] = directory };
+      var options = new Dictionary<string, string> { ["--to"] = backend, ["--output"] = directory };
+      if (profile is not null)
+        options["--profile"] = profile;
+
       Assert.That(TranslateCommand.Emit(Printing(IrTextEncoding.Latin1), options, output, error), Is.Zero, error.ToString());
     } finally {
       if (Directory.Exists(directory))

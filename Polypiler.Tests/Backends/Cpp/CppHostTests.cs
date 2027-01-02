@@ -58,6 +58,60 @@ public sealed class CppHostTests {
     Assert.That(Source(Statement(IrHost.Of(op, R(s)), s), CppProfile.Default), Does.Contain(statement).And.Contain("#include <iostream>"));
   }
 
+  /// <summary>A C++ string holds a byte for each character, so byte streams (#3977) are written as any others: C3 and 89 are one character of UTF-8 to the harness.</summary>
+  [Test, Category("Slow")]
+  public void ByteStreams_WriteAByteForACharacter() {
+    var target = CppProfile.Default;
+    var module = new IrModule("Host", [Function("say", IrType.Void, [], new IrExprStmt(IrHost.Of(IrHostOp.WriteOutput, new IrStrConst("\u00C3\u0089"))), new IrReturn(null))]) { StandardStreams = IrTextEncoding.Latin1 };
+    Assert.That(CompileAndRun(Legalize(module, target), target, "#include \"host.hpp\"\nint main() { host::say(); }\n").Trim(), Is.EqualTo("\u00C9"));
+  }
+
+  /// <summary>
+  /// Byte streams of a module whose strings are UTF-16 (#3977), as no proof says that the unit is a byte: each unit is its byte,
+  /// C3 and 89 one character of UTF-8 to the harness, and one above 255 throws before anything of its text is written.
+  /// </summary>
+  [Test, Category("Slow")]
+  public void ByteStreams_OfWideTexts_WriteAByteForACharacter() {
+    var target = CppProfile.Default;
+    var unit = L("unit", IrType.U16);
+    IrFunction Writes(string name, IrHostOp op) => Function(name, IrType.Void, [unit],
+      new IrExprStmt(IrHost.Of(op, new IrIntrinsic(IrIntrinsicOp.StrConcat, IrType.String, [new IrStrConst("\u00C3"), new IrIntrinsic(IrIntrinsicOp.StrFromCodeUnit, IrType.String, [R(unit)])]))), new IrReturn(null));
+    var module = new IrModule("Host", [Writes("say", IrHostOp.WriteOutput), Writes("warn", IrHostOp.WriteError)]) { StandardStreams = IrTextEncoding.Latin1 };
+    var legal = Legalize(module, target);
+    Assert.That(Source(legal, target), Does.Contain("std::cerr << ply_to_bytes(").And.Not.Contain("ply_to_utf8"));
+    Assert.That(CompileAndRun(legal, target, """
+      #include "host.hpp"
+      #include <iostream>
+      #include <stdexcept>
+      int main() {
+        host::say(0x89);
+        try { host::say(0x100); } catch (const std::runtime_error& error) { std::cout << error.what(); }
+      }
+      """).Trim(), Is.EqualTo("\u00C9codec can't encode a character above 255"));
+  }
+
+  /// <summary>The error of a character above 255 is the <c>IoError</c> of the files, which a clause for another class in front of it leaves (#3977).</summary>
+  [Test, Category("Slow")]
+  public void ByteStreams_OfWideTexts_ThrowAnIoErrorTheModuleCatches() {
+    var target = CppProfile.Default;
+    var unit = L("unit", IrType.U16);
+    var written = new IrBlock([new IrExprStmt(IrHost.Of(IrHostOp.WriteOutput, new IrIntrinsic(IrIntrinsicOp.StrFromCodeUnit, IrType.String, [R(unit)]))), new IrReturn(I(0))]);
+    var module = new IrModule("Host", [Function("say", IrType.I32, [unit], new IrTry(written, [
+      new IrCatch(IrExceptionClass.ArgumentException, null, null, new IrBlock([new IrReturn(I(1))])),
+      new IrCatch(IrExceptionClass.IoError, null, null, new IrBlock([new IrReturn(I(2))]))
+    ], null))]) { StandardStreams = IrTextEncoding.Latin1 };
+    var program = "#include \"host.hpp\"\n#include <iostream>\nint main() { const auto fine = host::say(0x41); const auto wide = host::say(0x100); std::cout << fine << wide; }\n";
+    Assert.That(CompileAndRun(Legalize(module, target), target, program).Trim(), Is.EqualTo("A02"));
+  }
+
+  /// <summary>A constant that is only written is UTF-8 in a narrow string (#4078), but a byte stream refuses its units above 255 (#3977).</summary>
+  [TestCase(IrTextEncoding.Utf8, "std::cout << std::string(\"\\342\\202\\254\");")]
+  [TestCase(IrTextEncoding.Latin1, "std::cout << ply_to_bytes(")]
+  public void AConstantAboveAByte_IsNotUtf8InAByteStream(IrTextEncoding streams, string expected) {
+    var module = Statement(IrHost.Of(IrHostOp.WriteOutput, new IrStrConst("\u20AC"))) with { StandardStreams = streams };
+    Assert.That(Source(module, CppProfile.Default), Does.Contain(expected));
+  }
+
   [Test]
   public void DroppedValue_IsStillAsked()
     => Assert.That(Source(Statement(IrHost.Of(IrHostOp.Random)), CppProfile.Default), Does.Contain("  ply_random();\n"));
@@ -82,7 +136,8 @@ public sealed class CppHostTests {
 
   [Test]
   public void EveryOperation_IsWrittenOrRefusedByName() {
-    foreach (var op in Enum.GetValues<IrHostOp>().Where(op => op != IrHostOp.Open && !IrHostOperations.OperandsOf(op).Any(type => type == IrHostFiles.TextFileType))) {
+    // A digest (#2993) takes a digest of the host as its operand, and HostDigestBackendTests holds its refusal.
+    foreach (var op in Enum.GetValues<IrHostOp>().Where(op => op != IrHostOp.Open && !IrHostDigests.IsDigest(op) && !IrHostOperations.OperandsOf(op).Any(type => type == IrHostFiles.TextFileType))) {
       var operands = IrHostOperations.OperandsOf(op).Select(type => type.IsString ? (IrExpr)new IrStrConst("p") : C(type, 1));
       var problems = CppEmitter.Check(Statement(IrHost.Of(op, [.. operands])));
       if (_written.Contains(op))

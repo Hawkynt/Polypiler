@@ -36,6 +36,12 @@ public static partial class JavaScriptFrontend {
           || Shaped(inference, models, model, parameter)))) {
       // An array the function writes an element of is the caller's: a list of bytes and one of words are two copies, not one of words (#2611).
       var fine = !model.Parameters.Exists(parameter => Undecided(parameter) && Split(parameter.Entry));
+      // A call of the function itself passed to a stated BigInt is of the kind its own argument there is: the copy of that kind gives it,
+      // where the one function of the first pass gives the variant of both kinds (#4184).
+      var own = models.SelectMany(caller => caller.Flows.Where(flow => flow.Kind == FlowKind.Argument && flow.Callee == model.Candidate).Select(flow => flow.Source))
+        .OfType<CallExpression>().ToHashSet();
+      string StatedKind(Node argument, int index)
+        => argument is CallExpression inner && own.Contains(inner) && index < inner.Arguments.Count ? StatedKind(inner.Arguments[index], index) : inference.Of(argument).Present.Kind.ToString();
       var calls = models
         .SelectMany(caller => caller.Flows.Where(flow => flow.Kind == FlowKind.Argument && flow.Callee == model.Candidate && flow.Source is CallExpression).Select(flow => (Caller: caller, Call: (CallExpression)flow.Source!)))
         .DistinctBy(entry => entry.Call)
@@ -44,7 +50,7 @@ public static partial class JavaScriptFrontend {
           // A value and the same value or null are one kind: the copy for both takes the null, as two copies of one signature cannot (#2344).
           // A stated BigInt the calls pass Numbers and BigInts gets a copy per kind, a Number of any range being one (#2677).
           return (entry.Caller, entry.Call, Kinds: string.Join(",", entry.Call.Arguments.Select((argument, index) => model.Parameters.ElementAtOrDefault(index) is { } parameter && IsStatedBigInt(parameter)
-            ? inference.Of(argument).Present.Kind.ToString() : Kind(inference.Of(argument), fine))), Views: Views(inference, model, entry.Call));
+            ? StatedKind(argument, index) : Kind(Passed(inference.Of(argument), model.Parameters.ElementAtOrDefault(index)), fine))), Views: Views(inference, model, entry.Caller, entry.Call));
         })
         .ToList();
       if (model.IsPublic) {
@@ -116,13 +122,14 @@ public static partial class JavaScriptFrontend {
   private static bool StatedArray(Variable parameter) => parameter.Declared is { Kind: JsKind.Array, IsGrowable: false, IsView: false };
 
   /// <summary>
-  /// Which arguments of a call are views passed for an array JSDoc states that the function writes: a <c>v</c> for each, a <c>-</c> for
-  /// any other. One the function only reads takes a copy of the view instead, which nobody can tell from it (#2839). The inference has
-  /// to have entered the caller.
+  /// Which arguments of a call are views passed for an array JSDoc states that the function writes, or a copy of which could be told
+  /// from the view (#2675): a <c>v</c> for each, a <c>-</c> for any other, which takes a copy of the view instead (#2839). A
+  /// function that keeps the parameter past the call takes no view, which lives on the stack of the caller, and the call is refused
+  /// where it is lowered. The inference has to have entered the caller.
   /// </summary>
-  private static string Views(TypeInference inference, FunctionModel model, CallExpression call)
-    => new([.. call.Arguments.Select((argument, index) => model.Parameters.ElementAtOrDefault(index) is { } parameter && StatedArray(parameter) && !inference.OnlyReads(parameter)
-      && inference.Of(argument).Present.IsView ? 'v' : '-')]);
+  private static string Views(TypeInference inference, FunctionModel model, FunctionModel caller, CallExpression call)
+    => new([.. call.Arguments.Select((argument, index) => model.Parameters.ElementAtOrDefault(index) is { } parameter && StatedArray(parameter) && inference.Of(argument).Present.IsView
+      && (!inference.OnlyReads(parameter) || inference.KeepsNoReference(parameter) && inference.TellsCopy(caller, call, argument, parameter)) ? 'v' : '-')]);
 
   /// <summary>Whether a call of the file passes a view for a parameter (#2839).</summary>
   private static bool PassesView(TypeInference inference, List<FunctionModel> models, FunctionModel model, Variable parameter) {
@@ -161,7 +168,7 @@ public static partial class JavaScriptFrontend {
         .DistinctBy(entry => entry.Call)
         .Select(entry => {
           inference.Enter(entry.Caller);
-          return (entry.Call, Kinds: string.Join(",", entry.Call.Arguments.Select(argument => Kind(inference.Of(argument), true))));
+          return (entry.Call, Kinds: string.Join(",", entry.Call.Arguments.Select((argument, index) => Kind(Passed(inference.Of(argument), copied[0].Parameters.ElementAtOrDefault(index)), true))));
         })
         .ToList();
       if (calls.GroupBy(call => copies[new(call.Call.Callee)].Copy).All(copy => copy.Select(call => call.Kinds).Distinct().Count() == 1)
@@ -193,7 +200,7 @@ public static partial class JavaScriptFrontend {
         .DistinctBy(entry => (entry.Caller, entry.Call))
         .Select(entry => {
           inference.Enter(entry.Caller);
-          return (entry.Caller, entry.Call, Views: Views(inference, model, entry.Call));
+          return (entry.Caller, entry.Call, Views: Views(inference, model, entry.Caller, entry.Call));
         })
         .Where(entry => entry.Views.Contains('v'))
         .ToList();
@@ -208,6 +215,13 @@ public static partial class JavaScriptFrontend {
 
     return cascaded.Count == copies.Count && cascaded.All(entry => copies.TryGetValue(entry.Key, out var copy) && copy == entry.Value) ? [] : cascaded;
   }
+
+  /// <summary>
+  /// What a call passes for a parameter as the copies group it: a null passed where JSDoc states an array is that array, absent, as a
+  /// copy of its own would have the signature of the array's (#4004).
+  /// </summary>
+  private static JsType Passed(JsType argument, Variable? parameter)
+    => argument.Kind == JsKind.Null && parameter is not null && StatedArray(parameter) ? parameter.Declared!.Decided : argument;
 
   /// <summary>
   /// The kind of a value a call passes, as the copies tell them apart: what it is when it is present; with <paramref name="fine"/>,
@@ -250,7 +264,11 @@ public static partial class JavaScriptFrontend {
     => IrModuleFormat.Write(IrGenerics.Rename(module with { Functions = [function with { IsPublic = false }] }, new Dictionary<string, string> { [function.Name] = "twin" }));
 
   /// <summary>The module with each copy named as an instantiation, after the types of its parameters: <c>middle&lt;i32[]&gt;</c>.</summary>
-  internal static IrModule Named(IrModule module, IEnumerable<string> copies) {
+  /// <param name="module">The module.</param>
+  /// <param name="copies">The names of the copies.</param>
+  /// <param name="guards">The int32 copy and the guard of each function that has them, by its name (#3410).</param>
+  /// <returns>The module renamed.</returns>
+  internal static IrModule Named(IrModule module, IEnumerable<string> copies, IReadOnlyDictionary<string, (string Copy, string Guard)> guards) {
     var names = new Dictionary<string, string>();
     var copied = copies.Distinct().ToList();
     // A copy that came out as the function it copies, or as another copy, of one signature and one body, is that function: its
@@ -265,6 +283,13 @@ public static partial class JavaScriptFrontend {
         names[copy] = twin.Name;
       }
     }
+
+    // The int32 copy and the guard of a copy that goes are those of the function it is: each would be a second one of its signature (#3410).
+    foreach (var twin in twins.ToList())
+      if (guards.TryGetValue(twin, out var own) && guards.TryGetValue(names[twin], out var kept)) {
+        twins.UnionWith([own.Copy, own.Guard]);
+        (names[own.Copy], names[own.Guard]) = kept;
+      }
 
     foreach (var twin in twins)
       while (twins.Contains(names[twin]))

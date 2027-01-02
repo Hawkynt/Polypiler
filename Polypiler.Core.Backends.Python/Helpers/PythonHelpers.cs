@@ -78,6 +78,9 @@ internal static partial class PythonHelpers {
   /// <summary>Writes a string to a stream of <c>sys</c> without a line terminator; a null string writes nothing.</summary>
   public const string Write = "_ply_write";
 
+  /// <summary>Writes a string to a stream of <c>sys</c> as a byte per character (#3977), a <c>UnicodeEncodeError</c> above 255; a null string writes nothing.</summary>
+  public const string WriteOctets = "_ply_write_octets";
+
   /// <summary>A list of as many bytes of <c>os.urandom</c>, the operating system's secure source, as a count says (#2687); a negative count overflows.</summary>
   public const string SecureBytes = "_ply_secure_bytes";
 
@@ -299,6 +302,14 @@ internal static partial class PythonHelpers {
             stream.write(text)
 
 
+    def _ply_write_octets(stream: object, text: str) -> None:
+        if text is not None:
+            data = text.encode("latin-1")
+            stream.flush()
+            stream.buffer.write(data)
+            stream.buffer.flush()
+
+
     def _ply_secure_bytes(count: int) -> list:
         return list(os.urandom(_ply_length(count)))
 
@@ -338,11 +349,18 @@ internal static partial class PythonHelpers {
   /// <exception cref="InvalidOperationException">There is no helper of that name.</exception>
   public static PyStatement Declaration(string name) => _declarations.Value.First(statement => NameOf(statement) == name);
 
+  /// <summary>The declaration of a helper as a module needs it: without the parts for views of the bytes of another type where it has none.</summary>
+  /// <param name="name">The name of the helper.</param>
+  /// <param name="reinterprets">Whether the module has views of the bytes of another type.</param>
+  /// <returns>The declaration.</returns>
+  public static PyStatement Declaration(string name, bool reinterprets) => reinterprets ? Declaration(name) : WithoutReinterpretation(Declaration(name));
+
   /// <summary>The helpers and the exception classes a helper names in its body, which a module that declares it declares as well.</summary>
   /// <param name="name">The name of the helper.</param>
+  /// <param name="reinterprets">Whether the module has views of the bytes of another type.</param>
   /// <returns>The names.</returns>
-  public static IEnumerable<string> Needs(string name) {
-    var names = PythonSyntaxRewriter.DescendantsAndSelf(Declaration(name)).OfType<PyName>().Select(reference => reference.Name).ToHashSet(StringComparer.Ordinal);
+  public static IEnumerable<string> Needs(string name, bool reinterprets) {
+    var names = PythonSyntaxRewriter.DescendantsAndSelf(Declaration(name, reinterprets)).OfType<PyName>().Select(reference => reference.Name).ToHashSet(StringComparer.Ordinal);
     names.Remove(name);
     return names;
   }

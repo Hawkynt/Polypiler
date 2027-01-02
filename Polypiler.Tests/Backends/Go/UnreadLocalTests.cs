@@ -69,6 +69,16 @@ public sealed class UnreadLocalTests {
     Assert.That(text, Does.Contain("if s < 9 {\n\t\tNext()\n\t}\n"));
   }
 
+  /// <summary>A variable only another one is made of, which nothing reads, is left out with it (#4434).</summary>
+  [Test]
+  public void AVariableOnlyCopied_IsLeftOutWithItsCopy() => Assert.Multiple(() => {
+    IrLocal a = L("a", IrType.I32), b = L("b", IrType.I32);
+    Assert.That(Behind([a, b], new IrDeclare(a, Called), new IrDeclare(b, R(a))), Does.Contain("\tNext()\n").And.Not.Contain("a := "), "a copy");
+    Assert.That(Behind([a, b, _y], new IrDeclare(a, Called), new IrDeclare(b, R(a)), new IrDeclare(_y, null), new IrAssign(_y, R(b))), Does.Contain("\tNext()\n").And.Not.Contain("a := ").And.Not.Contain("b := "), "a copy of a copy");
+    Assert.That(Behind([a, b], new IrDeclare(a, Called), new IrDeclare(b, R(a)), Adds(a)), Does.Contain("a := Next()").And.Not.Contain("b := "), "read elsewhere");
+    Assert.That(Behind([a, b], new IrDeclare(a, Called), new IrDeclare(b, R(a)), Adds(b)), Does.Contain("a := Next()"), "a copy that is read");
+  });
+
   [Test]
   public void AnAssignmentInsideAnExpression_IsItsValue() {
     var text = Behind([], Block(new IrDeclare(_x, null), new IrAssign(_s, Bin(IrBinaryOp.Multiply, new IrBind(_x, Called), R(_s)))));

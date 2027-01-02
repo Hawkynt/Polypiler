@@ -32,6 +32,12 @@ internal sealed partial class KotlinLowerer {
     public IrLocal? Collection { get; } = collection;
     public string Hidden { get; } = hidden;
     public (IrType? Key, IrType? Value) Found { get; set; }
+
+    /// <summary>The kind of a receiver of a type without tables of its own (#3145), whose members its type tells.</summary>
+    public const IrTypeKind Any = IrTypeKind.Void;
+
+    /// <summary>Whether it is a receiver of such a type.</summary>
+    public bool IsAny => this.Kind == Any;
   }
 
   /// <summary>The first value a builder's lambda adds or puts, found while its element types are not known: the lowering stops there.</summary>
@@ -42,7 +48,7 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>The members of a builder's receiver a name in its lambda may call without <c>this.</c>.</summary>
   private static readonly HashSet<string> _builderMembers = new(System.StringComparer.Ordinal) {
-    "add", "addAll", "put", "putAll", "remove", "removeAt", "contains", "containsKey", "get", "set", "isEmpty", "isNotEmpty", "clear", "indexOf",
+    "add", "addAll", "put", "putIfAbsent", "putAll", "remove", "removeAt", "contains", "containsKey", "get", "set", "isEmpty", "isNotEmpty", "clear", "indexOf",
     "first", "last", "firstOrNull", "lastOrNull", "getOrNull", "getOrDefault", "getValue"
   };
 
@@ -67,10 +73,7 @@ internal sealed partial class KotlinLowerer {
       throw Refuse(KotlinFrontend.Function, call, $"{name} with these arguments is outside the imported subset: it takes a capacity and a lambda without parameters");
 
     var label = lambda.Label ?? name;
-    var escaped = KotlinAstWalker.Descendants(lambda).FirstOrDefault(pair => pair.Node is KName { Name: var self } && (self == "this" || self == "this@" + label)
-      && !(pair.Parent is KMember member && ReferenceEquals(member.Receiver, pair.Node)) && !InNestedBuilder(lambda, pair.Node, self));
-    if (escaped.Node is not null)
-      throw Refuse(KotlinFrontend.Function, escaped.Node, $"the receiver of {name} as a value, which could write the built collection later, is outside the imported subset");
+    this.RefuseEscapedBuilder(name, lambda);
 
     var type = this.Checked(this.BuilderType(name, kind, call, lambda, expected), call);
     var capacity = others.Count == 1 ? this.Coerce(this.Value(this.Expression(others[0], IrType.I32)), IrType.I32, others[0]) : null;
@@ -102,9 +105,19 @@ internal sealed partial class KotlinLowerer {
     return new IrLocalRef(builder);
   }
 
+  /// <summary>The receiver of a builder's lambda as a value of its own, which could write the built collection or text later: refused.</summary>
+  private void RefuseEscapedBuilder(string name, KLambda lambda) {
+    var label = lambda.Label ?? name;
+    var escaped = KotlinAstWalker.Descendants(lambda).FirstOrDefault(pair => pair.Node is KName { Name: var self } && (self == "this" || self == "this@" + label)
+      && !(pair.Parent is KMember member && ReferenceEquals(member.Receiver, pair.Node)) && !(pair.Parent is KIndex index && ReferenceEquals(index.Receiver, pair.Node))
+      && !InNestedBuilder(lambda, pair.Node, self));
+    if (escaped.Node is not null)
+      throw Refuse(KotlinFrontend.Function, escaped.Node, $"the receiver of {name} as a value, which could write the built collection later, is outside the imported subset");
+  }
+
   /// <summary>Whether a node of a builder's lambda lies in the lambda of a builder nested in it that <paramref name="self"/> - <c>this</c> or <c>this@label</c> - names instead.</summary>
   private static bool InNestedBuilder(KLambda lambda, KNode node, string self)
-    => KotlinAstWalker.Descendants(lambda).Any(pair => pair.Node is KCall { Callee: KName { Name: var inner } } nested && BuilderKind(inner) is not null
+    => KotlinAstWalker.Descendants(lambda).Any(pair => pair.Node is KCall { Callee: KName { Name: var inner } } nested && (BuilderKind(inner) is not null || inner == "buildString")
       && LambdaOf(nested) is { } nestedLambda && (self == "this" || self == "this@" + (nestedLambda.Label ?? inner))
       && KotlinAstWalker.Descendants(nestedLambda).Any(descendant => ReferenceEquals(descendant.Node, node)));
 
@@ -177,7 +190,7 @@ internal sealed partial class KotlinLowerer {
       case ("addAll", 1) when !map && Probed(call.Arguments[0]) is { IsCollection: true, Element: { } element } source && !source.IsMap():
         builder.Found = (element, null);
         throw new BuilderFound();
-      case ("put", 2) when map:
+      case ("put" or "putIfAbsent", 2) when map:
         builder.Found = (Probed(call.Arguments[0]), Probed(call.Arguments[1]));
         throw new BuilderFound();
       case ("putAll", 1) when map && Probed(call.Arguments[0]) is { Key: { } key, Element: { } value } source && source.IsMap():
@@ -190,12 +203,49 @@ internal sealed partial class KotlinLowerer {
     }
   }
 
+  /// <summary>Whether <c>x()</c> may call a variable of a type: a function or an object, which may have an <c>invoke</c>. Beside a number, a text or an array of the name the call is the receiver's (#4409).</summary>
+  private static bool MayBeCalled(IrType type) => (type.IsOptional ? type.Underlying! : type) is { IsFunction: true } or { IsObject: true };
+
   /// <summary>An unqualified call in a builder's lambda of a member of its receiver: the member on the innermost builder; <see langword="null"/> where it is none or a variable hides it.</summary>
   private IrExpr? BuilderCall(string name, KCall call) {
-    if (this._builders.Count == 0 || !_builderMembers.Contains(name) || this.Scope.Find(name) is not null)
+    if (this.CallOfReceiver(name, call) is { } through)
+      return this.Call(through, null);
+
+    var receivers = this.Receivers;
+    if (receivers.Count == 0 || !(AnyReceiverMember(name) || receivers.Any(builder => this.LacksFunction(builder, name, call))) || this.Scope.Find(name) is { Local.Type: var type } && MayBeCalled(type))
       return null;
 
-    var builder = this._builders[^1];
+    // The innermost builder that has the member: append in a buildList inside a buildString is the text's (#3395);
+    // toString() and hashCode(), which every receiver has, the innermost's alone (#3760). A member the subset lacks is
+    // refused, since a receiver further out or a declaration of the file would be another function.
+    var builder = OfEveryObject(name)
+      ? receivers[^1] is { Kind: IrTypeKind.Object or IrTypeKind.String } innermost ? innermost : null
+      : receivers.LastOrDefault(builder => this.MembersOf(builder).Contains(name) || this.LacksFunction(builder, name, call));
+    if (builder is null)
+      return null;
+
+    if (!OfEveryObject(name) && !this.MembersOf(builder).Contains(name))
+      throw this.IsPropertiesReceiver(builder) ? JavaPropertiesMemberRefused(call, name)
+        : this.IsBufferReceiver(builder) ? JavaNioMemberRefused(call, "ByteBuffer", name)
+        : builder.Kind == IrTypeKind.Object ? JavaFileMemberRefused(call, name)
+        : StringBuilderMemberRefused(call, name);
+
+    if (this.IsPropertiesReceiver(builder))
+      return this.JavaPropertiesCall(new IrLocalRef(this.LocalOf(builder)!), new KMember(new KName("this") { At = call.At }, name, false) { At = call.At }, call)
+        ?? throw JavaPropertiesMemberRefused(call, name);
+
+    if (this.IsBufferReceiver(builder))
+      return this.ByteBufferCall(new IrLocalRef(this.LocalOf(builder)!), new KMember(new KName("this") { At = call.At }, name, false) { At = call.At }, call)
+        ?? throw JavaNioMemberRefused(call, "ByteBuffer", name);
+
+    if (builder.Kind == IrTypeKind.Object)
+      return this.JavaFileCall(new IrLocalRef(this.LocalOf(builder)!), new KMember(new KName("this") { At = call.At }, name, false) { At = call.At }, call)
+        ?? throw JavaFileMemberRefused(call, name);
+
+    if (builder.Kind == IrTypeKind.String)
+      return this.StringBuilderCall(new IrLocalRef(this.LocalOf(builder)!), new KMember(new KName("this") { At = call.At }, name, false) { At = call.At }, call)
+        ?? throw StringBuilderMemberRefused(call, name);
+
     return this.LocalOf(builder) is { } collection
       ? this.CollectionMethod(name, new IrLocalRef(collection), [.. call.Arguments, .. call.Trailing is { } trailing ? [trailing] : (KExpression[])[]], call)
       : this.Discovered(builder, name, call);
@@ -203,12 +253,36 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>A name in a builder's lambda: <c>size</c> of the innermost builder, <c>this</c> or <c>this@label</c> of the builder so named; <see langword="null"/> for any other.</summary>
   private IrExpr? BuilderName(KName name) {
-    if (this._builders.Count == 0)
+    var receivers = this.Receivers;
+    if (receivers.Count == 0)
       return null;
 
-    var builder = name.Name == "size" ? this._builders[^1] : this.ThisBuilder(name);
+    if (this.PropertyOfReceiver(name, name.Name) is { } through)
+      return this.Member(through);
+
+    if (name.Name == "length" && receivers.LastOrDefault(builder => builder.Kind == IrTypeKind.String) is { } text)
+      return new IrIntrinsic(IrIntrinsicOp.StrLength, IrType.I32, [this.TextOf(new IrLocalRef(this.LocalOf(text)!))]);
+
+    if (this.FileReceiverProperty(name) is { } property)
+      return property;
+
+    if (this.BufferReceiverProperty(name) is { } value)
+      return value;
+
+    if (_lackingFileProperties.Contains(name.Name) && receivers.Any(this.IsFileReceiver))
+      throw JavaFileMemberRefused(name, name.Name);
+
+    if (_lackingPropertiesProperties.Contains(name.Name) && receivers.Any(this.IsPropertiesReceiver))
+      throw JavaPropertiesMemberRefused(name, name.Name);
+
+    if (_lackingTextProperties.Contains(name.Name) && receivers.Any(builder => builder.Kind == IrTypeKind.String))
+      throw StringBuilderMemberRefused(name, name.Name);
+
+    // size of the innermost collection or properties (#4032); a file and a text have none.
+    var builder = name.Name == "size" ? receivers.LastOrDefault(builder => builder.Kind is not (IrTypeKind.String or IrTypeKind.Object or Builder.Any) || this.IsPropertiesReceiver(builder)) : this.ThisBuilder(name);
     return builder switch {
       null => null,
+      _ when name.Name == "size" && this.IsPropertiesReceiver(builder) => this.JavaPropertiesProperty(new IrLocalRef(this.LocalOf(builder)!), new KMember(new KName("this") { At = name.At }, "size", false) { At = name.At }),
       { Collection: not null } => name.Name == "size" ? Count(new IrLocalRef(this.LocalOf(builder)!)) : new IrLocalRef(this.LocalOf(builder)!),
       _ when name.Name == "size" => new IrConst(IrType.I32, 0),
       _ => throw Refuse(KotlinFrontend.Type, name, "the receiver of a builder whose elements are not known")
@@ -219,21 +293,21 @@ internal sealed partial class KotlinLowerer {
   private IrLocal? LocalOf(Builder builder) => builder.Collection is null ? null : this.Scope.Find(builder.Hidden)?.Local ?? builder.Collection;
 
   /// <summary>Whether a local function of a builder's lambda uses the builder: a member of it without a receiver, <c>this</c> or <c>size</c>.</summary>
-  private bool UsesBuilder(KFunction function) => this._builders.Count > 0 && KotlinAstWalker.Descendants(function).Any(pair => pair.Node switch {
-    KCall { Callee: KName { Name: var called } } => _builderMembers.Contains(called),
-    KName { Name: var used } => used is "this" or "size" || used.StartsWith("this@", StringComparison.Ordinal),
+  private bool UsesBuilder(KFunction function) => this._builders.Count > 0 && (this._builders.Any(builder => builder.IsAny) || KotlinAstWalker.Descendants(function).Any(pair => pair.Node switch {
+    KCall { Callee: KName { Name: var called } } => AnyReceiverMember(called),
+    KName { Name: var used } => used is "this" or "size" or "length" || _fileReceiverProperties.Contains(used) || _bufferReceiverProperties.Contains(used) || used.StartsWith("this@", StringComparison.Ordinal),
     _ => false
-  });
+  }));
 
   /// <summary>Whether a call of a local function's name, in a builder's lambda, is the builder's member of that name instead: the local function takes another number of arguments.</summary>
   private bool BuilderOverload(string name, LocalFunction local, KCall call)
-    => this._builders.Count > 0 && _builderMembers.Contains(name)
+    => this._builders.Count > 0 && (AnyReceiverMember(name) || this.CallOfReceiver(name, call) is not null)
       && local.Signature.Parameters.Count - local.Captures.Count != call.Arguments.Count + (call.Trailing is null ? 0 : 1);
 
   /// <summary>The builder <c>this</c> or <c>this@label</c> names in a builder's lambda: the innermost, or the innermost of the label; <see langword="null"/> where it names none.</summary>
-  private Builder? ThisBuilder(KName name) => this._builders.Count == 0 ? null
-    : name.Name == "this" ? this._builders[^1]
-    : this._builders.LastOrDefault(builder => name.Name == "this@" + builder.Label);
+  private Builder? ThisBuilder(KName name) => this.Receivers is not { Count: > 0 } receivers ? null
+    : name.Name == "this" ? receivers[^1]
+    : receivers.LastOrDefault(builder => name.Name == "this@" + builder.Label);
 
   /// <summary><c>this.add(x)</c> and the other members of a builder through <c>this</c> while its element types are found out.</summary>
   private IrExpr? DiscoveredThrough(KMember member, KCall call)

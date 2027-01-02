@@ -357,6 +357,11 @@ public sealed record JsClass(string Name, IReadOnlyList<JsClassMember> Members) 
 /// <param name="Declaration">The declaration.</param>
 public sealed record JsExport(JsStatement Declaration) : JsStatement;
 
+/// <summary><c>export { name as exported };</c>, a declaration exported under another name than it has in the module (#3783).</summary>
+/// <param name="Name">The name in the module.</param>
+/// <param name="Exported">The name an importer uses.</param>
+public sealed record JsExportName(string Name, string Exported) : JsStatement;
+
 /// <summary><c>import * as name from "source";</c>, the namespace of a module, as an ES module imports a binding module (#1332).</summary>
 /// <param name="Name">The name the namespace is bound to.</param>
 /// <param name="Source">The module specifier.</param>

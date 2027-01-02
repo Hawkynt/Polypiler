@@ -39,6 +39,8 @@ internal sealed partial class Lowering {
         throw this.Unsupported(tagged, $"the tagged template {types.Text(tagged.Tag)}");
       case RegExpLiteral expression:
         throw this.Unsupported(expression, "a regular expression");
+      case MemberExpression member when types.Of(member.Object).IsDynamic && (member.Computed || member.Property is Identifier { Name: "length" }):
+        return this.VariantMember(member);
       case MemberExpression member when types.Of(member.Object).Kind == JsKind.String:
         var text = this.Expression(member.Object);
         // s[i] is undefined outside the string, which no value of the IR is: the read traps there, as reading an array does (caveat js-oob-read).
@@ -48,6 +50,9 @@ internal sealed partial class Lowering {
           : member.Property is Identifier { Name: "length" } ? Str(IrIntrinsicOp.StrLength, IrType.I32, text) : throw this.Unsupported(member, types.Text(member));
       case CallExpression { Callee: MemberExpression { Computed: false, Property: Identifier { Name: var method } } callee } call:
         var receiver = types.Of(callee.Object);
+        if (receiver.IsDynamic && types.Of(call).Kind != JsKind.Unknown)
+          return this.VariantMethod(call, callee, method);
+
         if (receiver is { Kind: JsKind.Array, Element.Kind: JsKind.String or JsKind.Number or JsKind.Boolean or JsKind.BigInt } && method == "join")
           return this.Join(call, callee);
 
@@ -136,14 +141,18 @@ internal sealed partial class Lowering {
   /// <summary>
   /// <c>typeof x</c> of a value whose kind the types know (#1372): the constant of that kind, and of a
   /// value an absent value may reach a test of absence - <c>typeof null</c> is <c>object</c>,
-  /// <c>typeof undefined</c> is <c>undefined</c>. The operand is read for nothing but its kind, so it
-  /// may have no effect; a place both absent values reach cannot be told apart.
+  /// <c>typeof undefined</c> is <c>undefined</c>. An operand with an effect is evaluated once for it (#3033);
+  /// a place both absent values reach cannot be told apart.
   /// </summary>
   private IrExpr TypeOf(UnaryExpression unary) {
     var type = types.Of(unary.Argument);
     // Of a variant the tag tells (#1989): null is "object", undefined "undefined".
     if (type.IsDynamic)
       return this.Helper(JsHelpers.TypeOf, _str, this.Boxed(this.Evaluate(unary.Argument), unary.Argument));
+
+    // Of a BigInt or a Number the tag of the union tells (#3015).
+    if (type.IsBigOrNumber)
+      return this.Split(this.Evaluate(unary.Argument), member => new IrStrConst(member.Type.Kind == JsKind.BigInt ? "bigint" : "number"));
 
     var kind = type.Kind switch {
       JsKind.Boolean => "boolean",
@@ -162,27 +171,87 @@ internal sealed partial class Lowering {
     if (kind is null)
       throw this.Unsupported(unary, $"typeof of {types.Text(unary.Argument)}, whose kind is not known");
 
+    // An operand with an effect is evaluated once, for the effect, and typeof tells the kind of what it gives (ECMA-262 §13.5.3); so
+    // is one that may throw, a read of a property of what may be null or undefined, whose TypeError is the typeof's (#4205).
     var value = this.Expression(unary.Argument);
-    if (IrTree.Nodes(value).Any(part => part is IrCall or IrStep or IrMethodCall or IrNew or IrBind or IrCollection))
-      throw this.Unsupported(unary, "typeof of an operand with an effect");
+    var throws = this.MayThrow(unary.Argument);
+    if (TestsClass(value) || !throws && ReadsThroughClassTest(value))
+      throw this.Unsupported(unary, $"typeof of {types.Text(unary.Argument)}, which only some of the classes below declare");
+
+    var effect = IrTree.Nodes(value).Any(HasEffect);
+    IrExpr Constant() => effect || throws ? new IrBlockValue(new IrBlock([.. throws ? this.Evaluated(value) : this.Discarded(value)]), new IrStrConst(kind)) : new IrStrConst(kind);
 
     // Of an object, an array or null alike typeof is object; where an absent value of another spelling reaches the value, a test tells.
     if (type.Kind == JsKind.Null || !type.IsAbsent)
-      return new IrStrConst(kind);
+      return Constant();
+
+    var (first, again) = effect ? this.Bound(value) : (value, value);
 
     // Of an optional of both missing values typeof tells which one it holds (#2029).
     if (HoldsBoth(value.Type))
-      return new IrConditional(IsNull(value), new IrStrConst("object"), new IrConditional(new IrIsNone(value), new IrStrConst("undefined"), new IrStrConst(kind)));
+      return new IrConditional(IsNull(first), new IrStrConst("object"), new IrConditional(new IrIsNone(again), new IrStrConst("undefined"), new IrStrConst(kind)));
 
     if (type.MayBeNull && type.MayBeUndefined)
       throw this.Refuse(unary, JavaScriptFrontend.MixedKindsDescriptor, $"typeof of '{types.Text(unary.Argument)}', which holds both null and undefined");
 
     var absent = type.MayBeNull ? "object" : "undefined";
     if (absent == kind)
-      return new IrStrConst(kind);
+      return Constant();
 
-    return new IrConditional(value.Type.IsOptional ? new IrIsNone(value) : new IrIsNull(value), new IrStrConst(absent), new IrStrConst(kind));
+    return new IrConditional(value.Type.IsOptional ? new IrIsNone(first) : new IrIsNull(first), new IrStrConst(absent), new IrStrConst(kind));
   }
+
+  /// <summary>
+  /// Whether a node does more than give a value: a call of any kind, a step, an allocation, an operation of a collection or the
+  /// host other than the count of a list, or statements in front of a value, as an assignment is lowered to. Of statements that
+  /// only declare a temporary the values count, which a walk of the tree meets as nodes of their own.
+  /// </summary>
+  private static bool HasEffect(IrExpr part) => part switch {
+    IrCall or IrMethodCall or IrInvoke or IrForeignCall or IrHost or IrNew => true,
+    IrCollection { Op: IrCollectionOp.ListCount } => false,
+    IrStep or IrBind or IrCollection or IrSequence or IrCursor => true,
+    IrAwait or IrAsync or IrThrowExpression => true,
+    IrBlockValue { Body: var body } => body.Statements.Any(statement => statement is not IrDeclare),
+    _ => false
+  };
+
+  /// <summary>
+  /// The statements that evaluate a value for its effects and drop it: a call, a step or an allocation as it stands, an
+  /// assignment without the read of what it assigned, and anything else into a temporary, as an operator or a choice between
+  /// values is no statement in most targets.
+  /// </summary>
+  private IEnumerable<IrStmt> Discarded(IrExpr value) => value switch {
+    _ when !IrTree.Nodes(value).Any(HasEffect) => [],
+    IrBlockValue block => [.. block.Body.Statements, .. this.Discarded(block.Value)],
+    _ => this.Evaluated(value)
+  };
+
+  /// <summary>
+  /// The statements that evaluate a value and drop it as <see cref="Discarded"/> does, but also where it has no effect, for what it
+  /// may throw (#4205).
+  /// </summary>
+  private IEnumerable<IrStmt> Evaluated(IrExpr value) {
+    switch (value) {
+      case IrBlockValue block:
+        return [.. block.Body.Statements, .. this.Evaluated(block.Value)];
+      case IrCall or IrMethodCall or IrInvoke or IrNew or IrStep:
+        return [new IrExprStmt(value)];
+      case IrNull { Type.Kind: IrTypeKind.Void }:
+        return [];
+      default:
+        var temporary = new IrLocal($"$t{this._locals.Count}", value.Type);
+        this._locals.Add(temporary);
+        return [new IrDeclare(temporary, value)];
+    }
+  }
+
+  /// <summary>
+  /// Whether evaluating an expression may throw though it has no effect (#4205): a read of a property, not through <c>?.</c>, of a
+  /// value that may be null or undefined - <c>a.length</c> of an array a caller passes null for, <c>b.k.length</c> of a property an
+  /// object of a class above the declaring one reads as undefined (#2931). A function in it is made, not run.
+  /// </summary>
+  private bool MayThrow(Node operand)
+    => Contains(operand, node => node is MemberExpression { Optional: false, Object: not (ThisExpression or Super) } member && types.Of(member.Object).IsAbsent);
 
   /// <summary>A comparison of two strings: equality by code unit, order by the sign of the ordinal comparison (ECMA-262 §7.2.13).</summary>
   private IrExpr StringComparison(Operator op, Node left, Node right) {
@@ -398,7 +467,14 @@ internal sealed partial class Lowering {
       case "repeat":
         Takes(1, 1);
         return Str(IrIntrinsicOp.StrRepeat, _str, text, this.StringPosition(arguments[0]));
-      case "localeCompare" or "toLocaleUpperCase" or "toLocaleLowerCase":
+      case "localeCompare":
+        // Without locales or options, ICU's root collation, which is a table on ASCII (#3007).
+        if (arguments.Count > 1)
+          throw this.Unsupported(call, "localeCompare with locales or options, which depend on the locale");
+
+        Takes(1, 1);
+        return this.Helper(JsHelpers.LocaleCompare, IrType.I32, text, this.Text(arguments[0], "an argument of localeCompare"));
+      case "toLocaleUpperCase" or "toLocaleLowerCase":
         throw this.Unsupported(call, $"{method}, which depends on the locale");
       case "toUpperCase" or "toLowerCase":
         Takes(0, 0);
@@ -502,16 +578,16 @@ internal sealed partial class Lowering {
       throw this.Unsupported(call, $"join with {call.Arguments.Count} arguments");
 
     var element = types.Of(callee.Object).Element!;
-    var parts = this.Array(callee.Object);
+    var held = new List<IrStmt>();
+    var parts = this.HeldBefore(this.Array(callee.Object), call.Arguments, held);
     // A list of strings, an Array that grows by push, is joined as the array of its elements (#2413).
     if (parts.Type.Kind == IrTypeKind.List)
       parts = ListOp(IrCollectionOp.ListCopyToArray, parts.Type, parts);
 
     var separator = call.Arguments.Count == 0 ? new IrStrConst(",") : this.Text(call.Arguments[0], "the separator of join");
-    if (element.Kind == JsKind.String && !element.IsAbsent)
-      return Str(IrIntrinsicOp.StrJoin, _str, separator, parts);
-
-    return new IrCall(this.Joiner(call, parts.Type, element), _str, [parts, separator]);
+    IrExpr joined = element.Kind == JsKind.String && !element.IsAbsent ? Str(IrIntrinsicOp.StrJoin, _str, separator, parts)
+      : new IrCall(this.Joiner(call, parts.Type, element), _str, [parts, separator]);
+    return held.Count == 0 ? joined : new IrBlockValue(new IrBlock(held), joined);
   }
 
   private readonly Dictionary<string, string> _joiners = [];

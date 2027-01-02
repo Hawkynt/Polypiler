@@ -127,7 +127,10 @@ internal sealed partial class FunctionCollector {
 
   /// <summary>An ECMAScript 2015 class: its constructor, methods, accessors, fields and static fields.</summary>
   private void Class(ClassDeclaration declaration, Node statement, bool isPublic) {
-    var owner = new ClassModel(declaration.Id!.Name, declaration) { IsPublic = isPublic, IsHelper = declaration.Location.Start.Line < this.EntryLine };
+    // The name of a class the source writes stands behind the keyword; a class made for a table of tuples starts with its name.
+    var owner = new ClassModel(declaration.Id!.Name, declaration) {
+      IsPublic = isPublic, IsHelper = declaration.Location.Start.Line < this.EntryLine, IsMade = declaration.Id.Start == declaration.Start
+    };
     this._classes.Add(owner);
     this.ClassStatements.Add(statement);
     if (declaration.SuperClass is Identifier { Name: var inherited })
@@ -382,8 +385,82 @@ internal sealed partial class FunctionCollector {
       }
     }
 
+    foreach (var statement in program.Body.Where(statement => !this.ClassStatements.Contains(statement)))
+      this.HandedOn(statement);
+
     this.Hierarchy();
     this.Specialise();
+    this.NumberSetters();
+  }
+
+  /// <summary>
+  /// Marks every setter JSDoc states a BigInt of that takes a Number too, and does for it what it does for the BigInt of its value
+  /// (#4775): its class gets a method of a Number beside the property. None where a class of the lineage or one below has a member
+  /// of that method's name, nor for a setter that overrides one or is overridden, whose other implementations may tell the two apart.
+  /// </summary>
+  private void NumberSetters() {
+    if (this._candidates.Exists(candidate => candidate.Name == "BigInt"))
+      return;
+
+    foreach (var owner in this._classes)
+      foreach (var member in owner.Members.Where(member => member is { Member: MemberKind.Setter, IsStatic: false, IsOverridden: false, Overrides: null, OverridesField: null } && !member.Key.StartsWith('#'))) {
+        var name = ClassModel.NumberSetterName(member.Key);
+        member.TakesNumber = member.Function.Params is [Identifier { Name: var value }] && JsDoc.ParameterSpelling(member.Documentation, value) is "BigInt" or "bigint"
+          && ConvertsNumber(member.Function, value)
+          && !this._classes.Exists(other => (other.Lineage.Contains(owner) || owner.Lineage.Contains(other)) && (other.HasInstanceMember(name) || other.Statics.ContainsKey(name)));
+      }
+  }
+
+  /// <summary>
+  /// Whether a function does for a Number <c>n</c> what it does for <c>BigInt(n)</c>, as its first statement shows (#4775):
+  /// <c>if (typeof v === 'number') v = BigInt(v);</c>, or <c>if (typeof v === 'number') this.k = BigInt(v);</c> whose other branch
+  /// is <c>this.k = v</c>, behind a test for a BigInt or not. Nothing else runs before the conversion, which may throw.
+  /// </summary>
+  private static bool ConvertsNumber(IFunction function, string value) {
+    if (function.Body is not FunctionBody { Body: [IfStatement first, ..] } || !IsTypeOf(first.Test, "number") || Assigned(first.Consequent) is not var (target, source)
+        || source is not CallExpression { Callee: Identifier { Name: "BigInt" }, Arguments: [Identifier { Name: var converted }] } || converted != value)
+      return false;
+
+    if (target is Identifier { Name: var replaced })
+      return replaced == value && first.Alternate is null;
+
+    var other = first.Alternate is IfStatement second && IsTypeOf(second.Test, "bigint") ? second.Consequent : first.Alternate;
+    return KeyOfThis(target) is { } key && other is not null && Assigned(other) is var (stored, kept)
+      && KeyOfThis(stored) == key && kept is Identifier { Name: var given } && given == value;
+
+    bool IsTypeOf(Expression test, string kind)
+      => test is BinaryExpression { Operator: Operator.StrictEquality or Operator.Equality, Left: UnaryExpression { Operator: Operator.TypeOf, Argument: Identifier { Name: var tested } }, Right: StringLiteral { Value: var text } }
+        && tested == value && text == kind;
+
+    static (Node Target, Expression Source)? Assigned(Statement branch) => branch switch {
+      BlockStatement { Body: [var single] } => Assigned(single),
+      ExpressionStatement { Expression: AssignmentExpression { Operator: Operator.Assignment } assignment } => (assignment.Left, assignment.Right),
+      _ => null
+    };
+
+    static string? KeyOfThis(Node target) => target is MemberExpression { Computed: false, Object: ThisExpression, Property: Identifier { Name: var key } } ? key : null;
+  }
+
+  /// <summary>
+  /// Notes the classes a statement of the top level hands to other code, or gives a member in a way that declares none: any use
+  /// of <c>C.prototype</c>, <c>C</c> as an argument or under another name, and a store into a property of it. A local of the
+  /// name of a class counts as well, which errs on the safe side.
+  /// </summary>
+  private void HandedOn(Node node) {
+    IEnumerable<Node?> handed = node switch {
+      MemberExpression { Computed: false, Object: var owner, Property: Identifier { Name: "prototype" } } => [owner],
+      CallExpression call => call.Arguments,
+      VariableDeclarator declarator => [declarator.Init],
+      AssignmentExpression { Left: MemberExpression target } assignment => [target.Object, assignment.Right],
+      AssignmentExpression assignment => [assignment.Right],
+      _ => []
+    };
+    foreach (var identifier in handed.OfType<Identifier>())
+      if (this.ClassNamed(identifier.Name) is { } owner)
+        owner.IsHandedOn = true;
+
+    foreach (var child in node.ChildNodes)
+      this.HandedOn(child);
   }
 
   /// <summary>
@@ -466,15 +543,15 @@ internal sealed partial class FunctionCollector {
   /// </summary>
   private void Hierarchy() {
     foreach (var owner in this._classes.Where(owner => owner.BaseName is not null)) {
-      owner.Base = this.ClassNamed(owner.BaseName!) ?? (owner.BaseName == "Error" ? this.Errors?.Error : null);
+      owner.Base = this.ClassNamed(owner.BaseName!) ?? this.Errors?.ByName.GetValueOrDefault(owner.BaseName!);
       if (owner.Base is null)
         owner.Problem ??= $"extends {owner.BaseName}, which is no class of the file";
       else if (owner.Base.Lineage.Contains(owner))
         (owner.Problem, owner.Base) = (owner.Problem ?? "a class that extends itself", null);
     }
 
-    // The name an error gives itself is a field where the file stores and may see it (#3703): a class over Error holds
-    // Error.prototype's name, "Error", from its constructor on, and the stores of this.name and e.name write it.
+    // The name an error gives itself is a field where the file stores and may see it (#3703): a class over a native error
+    // holds the name of that one's prototype, "Error" or "TypeError", from its constructor on, and the stores of this.name and e.name write it.
     foreach (var owner in this._classes.Where(owner => owner.Base is { IsLibrary: true } && owner.Constructor is not null && this._errorNameObserved))
       owner.Fields.Insert(0, new ClassField("name", new Variable(ClassModel.IrName("name"), owner.Declaration, false),
         new StringLiteral(owner.Base!.Name, $"'{owner.Base.Name}'") { Range = owner.Declaration.Range, Location = owner.Declaration.Location }));

@@ -51,7 +51,7 @@ public sealed class KotlinSingletonsTests {
     });
   }
 
-  [TestCase("object O : Comparator<String> {\n  override fun compare(a: String, b: String): Int = 0\n}", "PLY1640")]
+  [TestCase("object O : Runnable {\n  override fun run() {}\n}", "PLY1640")]
   [TestCase("interface K\nclass C {\n  companion object : K\n}", "PLY1640")]
   [TestCase("data class D(val x: Int)\ninterface K\nobject O : K\nfun f(a: Int): Boolean = O == D(a)", "PLY1640")]
   public void OutsideTheSubset_IsRefused(string source, string code) {

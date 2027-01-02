@@ -8,11 +8,14 @@ namespace Polypiler.Core.Frontends.CSharp;
 
 /// <summary>
 /// Several static classes in one module (#2971). One of them is the host, whose name the module and whose
-/// members keep theirs: the first public one of the files, or the first where none is public. The fields
+/// members keep theirs: the one the import is asked for, else the first public one of the files, or the first where none is public. The fields
 /// and methods of any other are lowered as the host's are, under the name of their class and their own,
 /// <c>Tables_Crc</c>, and code outside the module sees such a member only where its class is public too.
 /// </summary>
 internal sealed partial class Lowering {
+
+  /// <summary>The full name of the class the import is asked for, which is the host where it is a static one; empty where it is asked for all.</summary>
+  public string Host { get; init; } = "";
 
   /// <summary>Every static class of the files, the host among them.</summary>
   private readonly HashSet<INamedTypeSymbol> _staticClasses = new(SymbolEqualityComparer.Default);
@@ -86,9 +89,9 @@ internal sealed partial class Lowering {
   private List<(string Path, BoundModel Model, ClassDeclarationSyntax Type)> HostLast(IReadOnlyList<(string Path, BoundModel Model, ClassDeclarationSyntax Type)> classes) {
     var symbols = classes.Select(part => part.Model.GetDeclaredSymbol(part.Type)!).ToList();
     this._staticClasses.UnionWith(symbols);
-    // One inside a class that holds objects is a part of that class.
-    var hosts = symbols.Where(symbol => !IsInObject(symbol)).ToList();
-    this._class = hosts.Find(IsVisible) ?? hosts.FirstOrDefault();
+    // One inside a class that holds objects is a part of that class, and the sorts are nobody's host.
+    var hosts = symbols.Where(symbol => !IsInObject(symbol) && symbol.ToDisplayString() != SortingSource.ClassName).ToList();
+    this._class = hosts.Find(symbol => symbol.ToDisplayString() == this.Host) ?? hosts.Find(IsVisible) ?? hosts.FirstOrDefault();
     foreach (var symbol in this._staticClasses.Where(symbol => !this.IsHost(symbol)))
       foreach (var group in symbol.GetMembers().Where(member => member is IFieldSymbol or IPropertySymbol or IMethodSymbol { MethodKind: MethodKind.Ordinary }).GroupBy(member => member.Name)) {
         var name = this.Unused($"{symbol.Name}_{group.Key}");

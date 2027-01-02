@@ -7,14 +7,14 @@ namespace Polypiler.Core.Backends.Go;
 
 public static partial class GoEmitter {
 
-  // Loops that append every element of an array or a list, one a pass (#3103).
+  // Loops that append every element of an array, a view or a list, one a pass (#3103, #4486).
   private sealed partial class Writer {
 
     /// <summary>
-    /// A loop from 0 up to the length of an array or a list whose passes append its element and do nothing
+    /// A loop from 0 up to the length of an array, a view or a list whose passes append its element and do nothing
     /// else, as the one append it is: <c>*l = append(*l, a...)</c>. Where the list, or an object it is read
     /// from, may be <c>nil</c>, the append stands behind <c>if len(a) > 0</c>: a loop without passes never
-    /// touches it. A list appended to itself has no end in the source; here it is doubled.
+    /// touches it. It has a pass where the statement in front has left without one (#3927). A list appended to itself has no end in the source; here it is doubled.
     /// </summary>
     /// <param name="counter">The counter, which nothing but the loop reads.</param>
     /// <param name="first">The value the counter starts with.</param>
@@ -26,7 +26,7 @@ public static partial class GoEmitter {
       if (first is not IrConst { Value: 0 } || Limit(counter, condition, step) is not { } limit)
         return null;
 
-      return Measured(limit) is { } source && IsPath(source) && Appended(body) is var (target, value) && Element(value) is var (from, index) && from == source
+      return Counted(limit) is { } source && IsPath(source) && Appended(body) is var (target, value) && Element(value) is var (from, index) && from == source
         && IsCounter(index, counter)
         ? this.AppendAll(target, source)
         : null;
@@ -39,7 +39,7 @@ public static partial class GoEmitter {
         : null;
 
     private GoStmt? AppendAll(IrExpr target, IrExpr source) {
-      if (target.Type.Element != source.Type.Element || target == source)
+      if (target.Type.Element != this.ElementOf(source) || target == source)
         return null;
 
       var (list, array) = (this.Expression(target), this.Expression(source));
@@ -49,8 +49,18 @@ public static partial class GoEmitter {
       if (this.IsMade(target))
         return Become(list, Append(Items(list), measured, true));
 
+      if (this._ahead is IrIf { Else: null, Then.Statements: [.., IrReturn or IrThrow], Condition: var left } && IsEmpty(left, source))
+        return Become(list, Append(Items(list), items, true));
+
       return new GoIf(null, new GoBinary(Call(Name("len"), measured), ">", new GoInt(0)), new GoBlock([Become(list, Append(Items(list), items, true))]), null);
     }
+
+    /// <summary>Whether a condition holds wherever an array, a view or a list has no element.</summary>
+    private static bool IsEmpty(IrExpr condition, IrExpr source) => condition switch {
+      IrBinary { Op: IrBinaryOp.LogicalOr } either => IsEmpty(either.Left, source) || IsEmpty(either.Right, source),
+      IrBinary { Op: IrBinaryOp.Equal, Left: var length, Right: IrConst { Value: 0 } } => Counted(length) == source,
+      _ => false
+    };
 
     /// <summary>The list a body appends one value to, and the value; a temporary the append alone reads stands for what it was made from.</summary>
     private static (IrExpr List, IrExpr Value)? Appended(IReadOnlyList<IrStmt> body) {
@@ -72,7 +82,7 @@ public static partial class GoEmitter {
       return IsPath(list) ? (list, value) : null;
     }
 
-    /// <summary>The array or list an expression reads an element of, and the index.</summary>
+    /// <summary>The array, view or list an expression reads an element of, and the index.</summary>
     private static (IrExpr From, IrExpr Index)? Element(IrExpr value) => value switch {
       IrArrayLoad load => (load.Array, load.Index),
       IrCollection { Op: IrCollectionOp.ListGet, Arguments: [var list, var index] } => (list, index),

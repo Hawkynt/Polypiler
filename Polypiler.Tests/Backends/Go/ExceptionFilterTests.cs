@@ -54,8 +54,8 @@ public sealed class ExceptionFilterTests {
   [TestCase("public static int F(List<int> a, int[] b, int k) { k = a[k]; try { return b[k]; } catch (Exception e) { e = new Exception(\"x\"); return e is IndexOutOfRangeException ? 1 : 2; } }", TestName = "Go exception filter: a variable that is assigned")]
   [TestCase("public static int F(List<int> a, int[] b, Exception o, int k) { k = a[k]; try { return b[k]; } catch (Exception) { return o is IndexOutOfRangeException ? 1 : 2; } }", TestName = "Go exception filter: another exception")]
   [TestCase("public static int F(List<int> a, int[] b, int k) { try { k = a[k]; } catch (Exception) { try { if (k > 1) throw; return b[k]; } catch (Exception e) when (e is IndexOutOfRangeException) { return 1; } } return k; }", TestName = "Go exception filter: a body that throws again what was caught around it")]
-  public void AnIndexThatMayBeOfBoth_IsRefused(string members)
-    => Assert.That(Problems(Import(members)), Has.Some.Contains("PLY2151").And.Some.Contains("TypeTest of an exception to IndexOutOfRangeException"));
+  public void AnIndexThatMayBeOfBoth_IsTestedForTheList(string members)
+    => Assert.That(Text(members), Does.Contain("*plyAt(a, int(k))").And.Contain("func plyIsIndexOutOfRangeException("));
 
   /// <summary>Two bodies that index differently have a test each, and so a conversion each.</summary>
   [Test]
@@ -67,7 +67,7 @@ public sealed class ExceptionFilterTests {
   /// <summary>The clause itself asks the same question of a body that throws again.</summary>
   [Test]
   public void AClauseAroundAThrowAgain_AsksTheModule()
-    => Assert.That(Problems(Import("public static int F(List<int> a, int[] b, int k) { try { k = a[k]; } catch (Exception) { try { if (k > 1) throw; return b[k]; } catch (IndexOutOfRangeException) { return 1; } } return k; }")), Has.Some.Contains("PLY2160").And.Some.Contains("catch of IndexOutOfRangeException"));
+    => Assert.That(Text("public static int F(List<int> a, int[] b, int k) { try { k = a[k]; } catch (Exception) { try { if (k > 1) throw; return b[k]; } catch (IndexOutOfRangeException) { return 1; } } return k; }"), Does.Contain("*plyAt(a, int(k))"));
 
   [Test]
   public void AThrowAgainInsideTheBody_IsOfTheBody()
@@ -79,6 +79,36 @@ public sealed class ExceptionFilterTests {
   [TestCase("e is FormatException && 10 / k > 1", TestName = "Go exception filter: a test beside a division")]
   public void AFilterThatHasToRunFirst_IsRefused(string filter)
     => Assert.That(Problems(Import($"public static int F(Exception o, int k) {{ try {{ return G(k); }} catch (Exception e) when ({filter}) {{ return 1; }} }}")), Has.Some.Contains("PLY2160").And.Some.Contains("exception filter"));
+
+  // #4466: a field nothing but the constructors of its class writes is the same after the finally blocks.
+  private const string Coded = "public enum Kind { A, B } public class Coded : Exception { public int Code; public string Name; public Kind Kind; public bool Hard; public Coded(int c, string m) : base(m) { this.Code = c; this.Name = m; this.Kind = c > 5 ? Kind.B : Kind.A; this.Hard = c > 7; } } public sealed class Deep : Coded { public Deep(int c) : base(c, \"deep\") { } } ";
+
+  private static string[] CodedProblems(string filter, string members = "", string classes = Coded)
+    => [.. Problems(PrototypeFixture.Import("S.cs", $"using System; {classes} public static class S {{ static int G(int k) {{ if (k > 3) throw new Coded(k, \"x\"); return k; }} {members} public static int F(Coded o, int k) {{ try {{ try {{ return G(k); }} finally {{ k = 0; }} }} catch (Coded e) when ({filter}) {{ return e.Code; }} }} }}"))];
+
+  [TestCase("e.Code > 5", TestName = "Go exception filter: a number of the exception")]
+  [TestCase("e.Name == \"x\" && e.Code != 4", TestName = "Go exception filter: a string of the exception")]
+  [TestCase("e.Kind == Kind.B", TestName = "Go exception filter: an enum of the exception")]
+  [TestCase("e.Hard || e.Message == \"x\"", TestName = "Go exception filter: a truth value of the exception")]
+  public void AFieldOnlyTheConstructorWrites_StaysTheSame(string filter) => Assert.That(CodedProblems(filter), Is.Empty);
+
+  [TestCase("o.Code > 5", "", TestName = "Go exception filter: a field of another exception")]
+  [TestCase("e.Code > 5", "static void Set(Coded e) { e.Code = 1; }", TestName = "Go exception filter: a field a method writes")]
+  [TestCase("e.Code > 5", "static void Set(Coded e) { e.Code++; }", TestName = "Go exception filter: a field a method steps")]
+  [TestCase("e.Code > 5", "static void One(ref int n) { n = 1; } static void Set(Coded e) { One(ref e.Code); }", TestName = "Go exception filter: a field passed by reference")]
+  [TestCase("e.Code > 5", "public sealed class Other { public Other(Coded e) { e.Code = 1; } }", TestName = "Go exception filter: a field the constructor of another class writes")]
+  public void AFieldThatMayChange_IsRefused(string filter, string members) => Assert.That(CodedProblems(filter, members), Has.Some.Contains("PLY2160").And.Some.Contains("exception filter"));
+
+  /// <summary>A clause without a variable, whose filter reads a field of another exception.</summary>
+  [Test]
+  public void AFieldInAClauseWithoutAVariable_IsRefused()
+    => Assert.That(Problems(PrototypeFixture.Import("S.cs", $"using System; {Coded} public static class S {{ public static int F(Coded o, int k) {{ try {{ return 10 / k; }} catch (Coded) when (o.Code > 5) {{ return 1; }} }} }}")), Has.Some.Contains("PLY2160"));
+
+  [TestCase("public Coded(int c, string m) : base(m) { this.Code = c; } public Coded(Coded o) : base(\"y\") { o.Code = 1; }", TestName = "Go exception filter: a constructor that writes another object")]
+  [TestCase("public Coded(int c, string m) : base(m) { try { this.Code = 10 / c; } catch (DivideByZeroException) { this.Code = 1; } }", TestName = "Go exception filter: a constructor with a try")]
+  [TestCase("public Coded(int c, string m) : base(m) { Action a = () => this.Code = c; a(); }", TestName = "Go exception filter: a constructor with a closure")]
+  public void AConstructorThatDoesMore_IsRefused(string constructors)
+    => Assert.That(CodedProblems("e.Code > 5", "", "public class Coded : Exception { public int Code; " + constructors + " }"), Has.Some.Contains("PLY2160"));
 
   /// <summary>A clause without a variable has no exception its filter could test.</summary>
   [Test]

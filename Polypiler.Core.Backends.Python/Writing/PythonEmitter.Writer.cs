@@ -27,6 +27,9 @@ public static partial class PythonEmitter {
 
     private string _function = "";
 
+    /// <summary>The encoding of the standard streams of the module written (#3977).</summary>
+    private IrTextEncoding _streams;
+
     /// <summary>What the profile cannot express of the module written; empty when it can express all of it.</summary>
     public IReadOnlyList<Diagnostic> Problems => this._problems;
 
@@ -53,6 +56,7 @@ public static partial class PythonEmitter {
     private static string KindOf(object node) => node.GetType().Name[2..];
 
     public PyModule Module(IrModule module) {
+      this._streams = module.StandardStreams;
       this.Reserve();
       foreach (var foreign in module.ForeignFunctions)
         this._foreign.TryAdd(foreign.Name, foreign);
@@ -61,15 +65,16 @@ public static partial class PythonEmitter {
       this.NameFunctions(module);
       this.NameForeignFunctions(module);
       foreach (var constant in module.Constants)
-        this._constants[constant.Name] = this.Take(PythonNaming.Constant(constant.Name));
+        this._constants[constant.Name] = this.Take(PythonNaming.Constant(constant.Name, constant.IsPublic));
 
       foreach (var type in module.Types.OfType<IrClassType>())
         foreach (var global in type.StaticFields)
           this._staticOwners[global.Name] = type;
 
       foreach (var global in module.Globals.Where(global => !this._staticOwners.ContainsKey(global.Name)))
-        this._globals[global.Name] = this.Take(PythonNaming.Global(global.Name));
+        this._globals[global.Name] = this.Take(PythonNaming.Global(global));
 
+      this._plainViews = PlainViews(module);
       var types = this.Types(module);
       var copied = module.Implementations.Select(pair => pair.Function).ToHashSet(StringComparer.Ordinal);
       var functions = new List<PyStatement>();
@@ -88,12 +93,18 @@ public static partial class PythonEmitter {
       var body = new List<PyStatement>();
       var exported = module.Functions.Where(function => function.IsPublic && !this.IsMember(function)).Select(function => this._functions[function.Name])
         .Concat(module.ForeignFunctions.Where(foreign => foreign.IsPublic).Select(foreign => this._foreignNames[foreign.Name]))
-        .Concat(this.PublicTypes(module)).Order(StringComparer.Ordinal);
+        .Concat(this.PublicTypes(module))
+        // A value the source exports is a global of the module in __all__ (#3783).
+        .Concat(module.Constants.Where(constant => constant.IsPublic).Select(constant => this._constants[constant.Name]))
+        .Concat(module.Globals.Where(global => global.IsPublic && this._globals.ContainsKey(global.Name)).Select(global => this._globals[global.Name]))
+        .Order(StringComparer.Ordinal);
       body.Add(new PyAssign(new PyName("__all__"), new PyList([.. exported.Select(name => new PyString(name))])) { Leading = PyTrivia.Blank });
       // A helper declares what it calls and raises: other helpers and the exception classes of the library.
+      // No helper reinterprets on its own, so whether the module does is known before their closure is.
+      var reinterprets = this._helpers.Contains(PythonHelpers.Reinterpret);
       var pending = new Stack<string>(this._helpers);
       while (pending.TryPop(out var helper))
-        foreach (var needed in PythonHelpers.Needs(helper)) {
+        foreach (var needed in PythonHelpers.Needs(helper, reinterprets)) {
           if (PythonHelpers.Order.Contains(needed) && this._helpers.Add(needed))
             pending.Push(needed);
 
@@ -102,12 +113,14 @@ public static partial class PythonEmitter {
         }
 
       var helpers = new List<HelperText>();
+      var declared = new List<PyStatement>();
       foreach (var name in PythonHelpers.Order.Where(this._helpers.Contains)) {
-        body.Add(PythonHelpers.Declaration(name) with { Leading = PyTrivia.TwoBlank });
+        declared.Add(PythonHelpers.Declaration(name, reinterprets) with { Leading = PyTrivia.TwoBlank });
         var (licence, origin) = HelperOrigins[name];
         helpers.Add(new(name, name, licence, origin, ""));
       }
 
+      body.AddRange(PythonHelpers.Reachable(declared, functions.Concat(types)));
       helpers.AddRange(module.Implementations.Select(pair => ImplementationSources.Helper(this._functions[pair.Function], pair.Implementation, "")));
       this.Helpers = helpers;
       body.AddRange(this.ExceptionClasses().Select(declaration => declaration with { Leading = PyTrivia.TwoBlank }));
@@ -341,7 +354,8 @@ public static partial class PythonEmitter {
       this.BeginFunction(function.Name);
       this.Prepare(function.Body);
       var parameters = new List<PyParameter>();
-      foreach (var parameter in function.Parameters) {
+      for (var index = 0; index < function.Parameters.Count; ++index) {
+        var parameter = function.Parameters[index];
         if (parameter == receiver) {
           this._locals[parameter] = "self";
           this._localNames.Add("self");
@@ -351,7 +365,7 @@ public static partial class PythonEmitter {
 
         var name = this.LocalName(parameter);
         this._annotated.Add(name);
-        parameters.Add(new PyParameter(name, this.Annotation(parameter.Type)));
+        parameters.Add(new PyParameter(name, this.ParameterAnnotation(function, index)));
       }
 
       foreach (var local in function.Locals)
@@ -370,6 +384,9 @@ public static partial class PythonEmitter {
 
       if (this._assignedGlobals.Count > 0)
         body.Insert(0, new PyGlobal([.. this._assignedGlobals.Order(StringComparer.Ordinal)]));
+
+      if (function.IsPublic && receiver is null && this.PlainViewText(function) is { } text)
+        body.Insert(0, new PyExpressionStatement(new PyString(text)));
 
       var written = this._functions.TryGetValue(function.Name, out var known) ? known : PythonNaming.Local(function.Name);
       return new PyFunctionDef(written, parameters, returns, body) { IsAsync = function.IsAsync };

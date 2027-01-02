@@ -147,10 +147,8 @@ public sealed class ExceptionClassTests {
     => Assert.That(Text(Named, "public static string F(Named n) => n.Message;"), Does.Contain("return n.Error()\n"));
 
   [TestCase(Coded, "public static int F(int k) { try { return G(k); } catch (Coded e) when (e.Message == (k > 1 ? \"a\" : \"b\")) { return 2; } }", "PLY2160", "needs statements", TestName = "Go exception class: a filter that needs statements")]
-  [TestCase(Coded, "public static int F(int k) { try { return G(k); } catch (Coded e) when (e.Code > 3) { return 2; } }", "PLY2160", "exception filter", TestName = "Go exception class: a filter that reads a field")]
+  [TestCase(Coded, "public static void Set(Coded e) { e.Code = 1; } public static int F(int k) { try { return G(k); } catch (Coded e) when (e.Code > 3) { return 2; } }", "PLY2160", "exception filter", TestName = "Go exception class: a filter that reads a field a method writes")]
   [TestCase("public class A : System.Exception { } public sealed class B : A { } ", "public static void F() { throw new B(); }", "PLY2151", "the message of an object made without one", TestName = "Go exception class: a message only the object knows")]
-  [TestCase("public sealed class A : System.Exception { public A(string m) : base(m, new System.Exception(\"b\")) { } } ", "public static void F() { throw new A(\"a\"); }", "PLY2151", "an inner exception that is computed", TestName = "Go exception class: an inner exception that is computed")]
-  [TestCase(Plain, "public static bool F(Plain p) => p.InnerException == null;", "PLY2151", "InnerException of an exception", TestName = "Go exception class: the inner exception read")]
   [TestCase(Plain, "public static bool F(Plain p, System.Exception e) => p == e;", "PLY2151", "identity of two exceptions", TestName = "Go exception class: identity with an error")]
   public void WhatGoCannotTell_IsRefused(string classes, string members, string code, string what)
     => Assert.That(Problems(Import(classes, members)), Has.Some.Contains(code).And.Some.Contains(what));

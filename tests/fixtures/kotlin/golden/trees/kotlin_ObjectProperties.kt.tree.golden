@@ -1,0 +1,178 @@
+KFile(At: 0:0, Declarations: [
+  KClass(At: 8:1, IsInterface: true, Members: [
+    KFunction(At: 9:5, Name: "on", Parameters: [
+      KParameter(At: 9:12, Name: "x", Type: KTypeRef(At: 9:15, Name: "Int"))], Result: KTypeRef(At: 9:21, Name: "Int"))], Name: "Listener")
+  KClass(At: 12:1, Constructor: [
+    KClassParameter(At: 12:17, Binding: "val", Name: "base", Type: KTypeRef(At: 12:27, Name: "Int"))], Members: [
+    KFunction(At: 13:5, Expression: KName(At: 13:29, Name: "base"), Modifiers: [
+      "open"], Name: "value", Result: KTypeRef(At: 13:23, Name: "Int"))
+    KFunction(At: 14:5, Expression: KBinary(At: 14:32, Left: KCall(At: 14:29, Callee: KName(At: 14:24, Name: "value")), Operator: "*", Right: KInteger(At: 14:34, Value: 2)), Name: "twice", Result: KTypeRef(At: 14:18, Name: "Int"))], Modifiers: [
+    "open"], Name: "Base")
+  KProperty(At: 17:1, Initializer: KString(At: 17:19, Value: ""), Modifiers: [
+    "private"], Mutable: true, Name: "log")
+  KFunction(At: 19:1, Body: KBlock(At: 19:32, Statements: [
+    KAssignment(At: 20:5, Operator: "+=", Target: KName(At: 20:5, Name: "log"), Value: KTemplate(At: 20:12, Parts: [
+      KName(At: 20:12, Name: "text")
+      KString(At: 20:12, Value: " ")]))]), Modifiers: [
+    "private"], Name: "note", Parameters: [
+    KParameter(At: 19:18, Name: "text", Type: KTypeRef(At: 19:24, Name: "String"))])
+  KClass(At: 23:1, Constructor: [
+    KClassParameter(At: 23:15, Binding: "val", Name: "k", Type: KTypeRef(At: 23:22, Name: "Int"))], Members: [
+    KInit(At: 24:5, Body: KBlock(At: 24:10, Statements: [
+      KExpressionStatement(At: 24:12, Expression: KCall(Arguments: [
+        KTemplate(At: 24:17, Parts: [
+          KString(At: 24:17, Value: "C")
+          KName(At: 24:17, Name: "k")
+          KString(At: 24:17, Value: "-before")])], At: 24:16, Callee: KName(At: 24:12, Name: "note")))]))
+    KProperty(At: 26:5, Initializer: KInteger(At: 26:21, Value: 0), Modifiers: [
+      "private"], Mutable: true, Name: "n")
+    KProperty(At: 28:5, Initializer: KObjectExpression(At: 28:28, Members: [
+      KInit(At: 29:9, Body: KBlock(At: 29:14, Statements: [
+        KExpressionStatement(At: 29:16, Expression: KCall(Arguments: [
+          KTemplate(At: 29:21, Parts: [
+            KString(At: 29:21, Value: "C")
+            KName(At: 29:21, Name: "k")
+            KString(At: 29:21, Value: ".l")])], At: 29:20, Callee: KName(At: 29:16, Name: "note")))]))
+      KFunction(At: 31:9, Body: KBlock(At: 31:38, Statements: [
+        KAssignment(At: 32:13, Operator: "+=", Target: KName(At: 32:13, Name: "n"), Value: KBinary(At: 32:20, Left: KName(At: 32:18, Name: "x"), Operator: "+", Right: KName(At: 32:22, Name: "k")))
+        KReturn(At: 33:13, Value: KName(At: 33:20, Name: "n"))]), Modifiers: [
+        "override"], Name: "on", Parameters: [
+        KParameter(At: 31:25, Name: "x", Type: KTypeRef(At: 31:28, Name: "Int"))], Result: KTypeRef(At: 31:34, Name: "Int"))], Supertypes: [
+      KSupertype(At: 28:37, Type: KTypeRef(At: 28:37, Name: "Listener"))]), Modifiers: [
+      "private"], Name: "listener")
+    KInit(At: 37:5, Body: KBlock(At: 37:10, Statements: [
+      KExpressionStatement(At: 37:12, Expression: KCall(Arguments: [
+        KTemplate(At: 37:17, Parts: [
+          KString(At: 37:17, Value: "C")
+          KName(At: 37:17, Name: "k")
+          KString(At: 37:17, Value: "-after")])], At: 37:16, Callee: KName(At: 37:12, Name: "note")))]))
+    KFunction(At: 39:5, Expression: KCall(Arguments: [
+      KName(At: 39:38, Name: "a")], At: 39:37, Callee: KMember(At: 39:34, Name: "on", Receiver: KName(At: 39:26, Name: "listener"))), Name: "f", Parameters: [
+      KParameter(At: 39:11, Name: "a", Type: KTypeRef(At: 39:14, Name: "Int"))], Result: KTypeRef(At: 39:20, Name: "Int"))], Name: "Counter")
+  KObject(At: 42:1, Members: [
+    KProperty(At: 43:5, Initializer: KObjectExpression(At: 43:19, Members: [
+      KFunction(At: 44:9, Expression: KBinary(At: 44:42, Left: KName(At: 44:40, Name: "x"), Operator: "*", Right: KCall(At: 44:49, Callee: KName(At: 44:44, Name: "later"))), Modifiers: [
+        "override"], Name: "on", Parameters: [
+        KParameter(At: 44:25, Name: "x", Type: KTypeRef(At: 44:28, Name: "Int"))], Result: KTypeRef(At: 44:34, Name: "Int"))], Supertypes: [
+      KSupertype(At: 43:28, Type: KTypeRef(At: 43:28, Name: "Listener"))]), Name: "doubled")
+    KFunction(At: 47:5, Expression: KName(At: 47:32, Name: "factor"), Modifiers: [
+      "private"], Name: "later", Result: KTypeRef(At: 47:26, Name: "Int"))
+    KProperty(At: 49:5, Initializer: KInteger(At: 49:32, Value: 4), Modifiers: [
+      "private"
+      "const"], Name: "factor")], Name: "Registry")
+  KClass(At: 52:1, Constructor: [
+    KClassParameter(At: 52:13, Binding: "val", Name: "size", Type: KTypeRef(At: 52:23, Name: "Int"))], Members: [
+    KObject(At: 53:5, Companion: true, Members: [
+      KProperty(At: 54:9, Initializer: KObjectExpression(At: 54:20, Members: [
+        KFunction(At: 55:13, Expression: KBinary(At: 55:47, Left: KPrefix(At: 55:44, Operand: KName(At: 55:45, Name: "x"), Operator: "-"), Operator: "-", Right: KName(At: 55:49, Name: "hidden")), Modifiers: [
+          "override"], Name: "on", Parameters: [
+          KParameter(At: 55:29, Name: "x", Type: KTypeRef(At: 55:32, Name: "Int"))], Result: KTypeRef(At: 55:38, Name: "Int"))], Supertypes: [
+        KSupertype(At: 54:29, Type: KTypeRef(At: 54:29, Name: "Listener"))]), Name: "None")
+      KProperty(At: 58:9, Initializer: KInteger(At: 58:30, Value: 5), Modifiers: [
+        "private"], Name: "hidden")], Modifiers: [
+      "companion"])], Name: "Store")
+  KProperty(At: 62:1, Initializer: KObjectExpression(At: 62:11, Members: [
+    KFunction(At: 63:5, Expression: KBinary(At: 63:38, Left: KName(At: 63:36, Name: "x"), Operator: "+", Right: KName(At: 63:40, Name: "after")), Modifiers: [
+      "override"], Name: "on", Parameters: [
+      KParameter(At: 63:21, Name: "x", Type: KTypeRef(At: 63:24, Name: "Int"))], Result: KTypeRef(At: 63:30, Name: "Int"))], Supertypes: [
+    KSupertype(At: 62:20, Type: KTypeRef(At: 62:20, Name: "Listener"))]), Name: "top")
+  KProperty(At: 66:1, Initializer: KInteger(At: 66:21, Value: 30), Modifiers: [
+    "private"], Name: "after")
+  KProperty(At: 68:1, Initializer: KObjectExpression(At: 68:15, Members: [
+    KFunction(At: 69:5, Expression: KBinary(At: 69:47, Left: KCall(At: 69:44, Callee: KMember(At: 69:38, Name: "value", Receiver: KSuper(At: 69:33))), Operator: "+", Right: KName(At: 69:49, Name: "base")), Modifiers: [
+      "override"], Name: "value", Result: KTypeRef(At: 69:27, Name: "Int"))], Supertypes: [
+    KSupertype(Arguments: [
+      KInteger(At: 68:29, Value: 3)], At: 68:24, Type: KTypeRef(At: 68:24, Name: "Base"))]), Name: "derived")
+  KClass(At: 72:1, Constructor: [
+    KClassParameter(At: 72:13, Name: "k", Type: KTypeRef(At: 72:16, Name: "Int"))
+    KClassParameter(At: 72:21, Binding: "val", Name: "w", Type: KTypeRef(At: 72:28, Name: "Int"))
+    KClassParameter(At: 72:33, Binding: "var", Name: "m", Type: KTypeRef(At: 72:40, Name: "Int"))
+    KClassParameter(At: 72:45, Name: "text", Type: KTypeRef(At: 72:51, Name: "String"))], Members: [
+    KProperty(At: 73:5, Initializer: KBinary(At: 73:18, Left: KName(At: 73:16, Name: "k"), Operator: "+", Right: KInteger(At: 73:20, Value: 1)), Name: "size")
+    KProperty(At: 75:5, Initializer: KObjectExpression(At: 75:17, Members: [
+      KFunction(At: 76:9, Expression: KBinary(At: 76:87, Left: KBinary(At: 76:75, Left: KBinary(At: 76:61, Left: KBinary(At: 76:57, Left: KBinary(At: 76:53, Left: KBinary(At: 76:46, Left: KBinary(At: 76:42, Left: KName(At: 76:40, Name: "x"), Operator: "+", Right: KName(At: 76:44, Name: "k")), Operator: "+", Right: KName(At: 76:48, Name: "size")), Operator: "+", Right: KName(At: 76:55, Name: "w")), Operator: "+", Right: KName(At: 76:59, Name: "m")), Operator: "+", Right: KMember(At: 76:67, Name: "length", Receiver: KName(At: 76:63, Name: "text"))), Operator: "+", Right: KCall(Arguments: [
+        KName(At: 76:84, Name: "x")], At: 76:83, Callee: KName(At: 76:77, Name: "helper"))), Operator: "+", Right: KMember(At: 76:99, Name: "w", Receiver: KName(At: 76:89, Name: "this@Mixed"))), Modifiers: [
+        "override"], Name: "on", Parameters: [
+        KParameter(At: 76:25, Name: "x", Type: KTypeRef(At: 76:28, Name: "Int"))], Result: KTypeRef(At: 76:34, Name: "Int"))], Supertypes: [
+      KSupertype(At: 75:26, Type: KTypeRef(At: 75:26, Name: "Listener"))]), Name: "reads")
+    KProperty(At: 79:5, Initializer: KObjectExpression(At: 79:29, Members: [
+      KFunction(At: 80:9, Body: KBlock(At: 80:38, Statements: [
+        KAssignment(At: 81:13, Operator: "+=", Target: KName(At: 81:13, Name: "m"), Value: KName(At: 81:18, Name: "x"))
+        KReturn(At: 82:13, Value: KName(At: 82:20, Name: "m"))]), Modifiers: [
+        "override"], Name: "on", Parameters: [
+        KParameter(At: 80:25, Name: "x", Type: KTypeRef(At: 80:28, Name: "Int"))], Result: KTypeRef(At: 80:34, Name: "Int"))], Supertypes: [
+      KSupertype(At: 79:38, Type: KTypeRef(At: 79:38, Name: "Listener"))]), Mutable: true, Name: "current", Type: KTypeRef(At: 79:18, Name: "Listener"))
+    KFunction(At: 86:5, Expression: KBinary(At: 86:41, Left: KName(At: 86:39, Name: "q"), Operator: "*", Right: KInteger(At: 86:43, Value: 1000)), Modifiers: [
+      "private"], Name: "helper", Parameters: [
+      KParameter(At: 86:24, Name: "q", Type: KTypeRef(At: 86:27, Name: "Int"))], Result: KTypeRef(At: 86:33, Name: "Int"))
+    KFunction(At: 88:5, Body: KBlock(At: 88:21, Statements: [
+      KVariable(At: 89:9, Initializer: KName(At: 89:19, Name: "current"), Name: "old")
+      KAssignment(At: 90:9, Operator: "=", Target: KName(At: 90:9, Name: "current"), Value: KObjectExpression(At: 90:19, Members: [
+        KFunction(At: 91:13, Expression: KBinary(At: 91:58, Left: KBinary(At: 91:54, Left: KCall(Arguments: [
+          KName(At: 91:51, Name: "x")], At: 91:50, Callee: KMember(At: 91:47, Name: "on", Receiver: KName(At: 91:44, Name: "old"))), Operator: "*", Right: KInteger(At: 91:56, Value: 2)), Operator: "+", Right: KName(At: 91:60, Name: "w")), Modifiers: [
+          "override"], Name: "on", Parameters: [
+          KParameter(At: 91:29, Name: "x", Type: KTypeRef(At: 91:32, Name: "Int"))], Result: KTypeRef(At: 91:38, Name: "Int"))], Supertypes: [
+        KSupertype(At: 90:28, Type: KTypeRef(At: 90:28, Name: "Listener"))]))
+      KReturn(At: 93:9, Value: KCall(Arguments: [
+        KInteger(At: 93:27, Value: 1)], At: 93:26, Callee: KMember(At: 93:23, Name: "on", Receiver: KName(At: 93:16, Name: "current"))))]), Name: "swap", Result: KTypeRef(At: 88:17, Name: "Int"))], Name: "Mixed")
+  KFunction(At: 97:1, Body: KBlock(At: 97:27, Statements: [
+    KVariable(At: 98:5, Initializer: KCall(Arguments: [
+      KInteger(At: 98:27, Value: 10)], At: 98:26, Callee: KName(At: 98:19, Name: "Counter")), Name: "counter")
+    KReturn(At: 99:5, Value: KBinary(At: 99:25, Left: KCall(Arguments: [
+      KName(At: 99:22, Name: "a")], At: 99:21, Callee: KMember(At: 99:19, Name: "f", Receiver: KName(At: 99:12, Name: "counter"))), Operator: "+", Right: KCall(Arguments: [
+      KInteger(At: 99:37, Value: 2)], At: 99:36, Callee: KMember(At: 99:34, Name: "f", Receiver: KName(At: 99:27, Name: "counter")))))]), Name: "captures", Parameters: [
+    KParameter(At: 97:14, Name: "a", Type: KTypeRef(At: 97:17, Name: "Int"))], Result: KTypeRef(At: 97:23, Name: "Int"))
+  KFunction(At: 102:1, Body: KBlock(At: 102:27, Statements: [
+    KVariable(At: 103:5, Initializer: KCall(Arguments: [
+      KInteger(At: 103:23, Value: 10)], At: 103:22, Callee: KName(At: 103:15, Name: "Counter")), Name: "one")
+    KVariable(At: 104:5, Initializer: KCall(Arguments: [
+      KInteger(At: 104:25, Value: 20)], At: 104:24, Callee: KName(At: 104:17, Name: "Counter")), Name: "other")
+    KReturn(At: 105:5, Value: KTemplate(At: 105:12, Parts: [
+      KCall(Arguments: [
+        KName(At: 105:21, Name: "a")], At: 105:20, Callee: KMember(At: 105:18, Name: "f", Receiver: KName(At: 105:15, Name: "one")))
+      KString(At: 105:12, Value: " ")
+      KCall(Arguments: [
+        KName(At: 105:35, Name: "a")], At: 105:34, Callee: KMember(At: 105:32, Name: "f", Receiver: KName(At: 105:27, Name: "other")))
+      KString(At: 105:12, Value: " ")
+      KCall(Arguments: [
+        KInteger(At: 105:47, Value: 0)], At: 105:46, Callee: KMember(At: 105:44, Name: "f", Receiver: KName(At: 105:41, Name: "one")))]))]), Name: "apart", Parameters: [
+    KParameter(At: 102:11, Name: "a", Type: KTypeRef(At: 102:14, Name: "Int"))], Result: KTypeRef(At: 102:20, Name: "String"))
+  KFunction(At: 108:1, Body: KBlock(At: 108:21, Statements: [
+    KAssignment(At: 109:5, Operator: "=", Target: KName(At: 109:5, Name: "log"), Value: KString(At: 109:11, Value: ""))
+    KExpressionStatement(At: 110:5, Expression: KCall(Arguments: [
+      KInteger(At: 110:13, Value: 1)], At: 110:12, Callee: KName(At: 110:5, Name: "Counter")))
+    KExpressionStatement(At: 111:5, Expression: KCall(Arguments: [
+      KInteger(At: 111:13, Value: 2)], At: 111:12, Callee: KName(At: 111:5, Name: "Counter")))
+    KReturn(At: 112:5, Value: KName(At: 112:12, Name: "log"))]), Name: "order", Result: KTypeRef(At: 108:14, Name: "String"))
+  KFunction(At: 115:1, Expression: KTemplate(At: 115:31, Parts: [
+    KCall(Arguments: [
+      KName(At: 115:54, Name: "a")], At: 115:53, Callee: KMember(At: 115:50, Name: "on", Receiver: KMember(At: 115:42, Name: "doubled", Receiver: KName(At: 115:34, Name: "Registry"))))
+    KString(At: 115:31, Value: " ")
+    KBinary(At: 115:77, Left: KMember(At: 115:68, Name: "doubled", Receiver: KName(At: 115:60, Name: "Registry")), Operator: "===", Right: KMember(At: 115:89, Name: "doubled", Receiver: KName(At: 115:81, Name: "Registry")))
+    KString(At: 115:31, Value: " ")
+    KCall(Arguments: [
+      KName(At: 115:115, Name: "a")], At: 115:114, Callee: KMember(At: 115:111, Name: "on", Receiver: KMember(At: 115:106, Name: "None", Receiver: KName(At: 115:101, Name: "Store"))))
+    KString(At: 115:31, Value: " ")
+    KCall(Arguments: [
+      KName(At: 115:128, Name: "a")], At: 115:127, Callee: KMember(At: 115:124, Name: "on", Receiver: KName(At: 115:121, Name: "top")))
+    KString(At: 115:31, Value: " ")
+    KCall(At: 115:147, Callee: KMember(At: 115:141, Name: "twice", Receiver: KName(At: 115:134, Name: "derived")))]), Name: "statics", Parameters: [
+    KParameter(At: 115:13, Name: "a", Type: KTypeRef(At: 115:16, Name: "Int"))], Result: KTypeRef(At: 115:22, Name: "String"))
+  KFunction(At: 117:1, Body: KBlock(At: 117:27, Statements: [
+    KVariable(At: 118:5, Initializer: KCall(Arguments: [
+      KInteger(At: 118:23, Value: 1)
+      KInteger(At: 118:26, Value: 2)
+      KInteger(At: 118:29, Value: 3)
+      KString(At: 118:32, Value: "four")], At: 118:22, Callee: KName(At: 118:17, Name: "Mixed")), Name: "mixed")
+    KAssignment(At: 119:5, Operator: "=", Target: KMember(At: 119:10, Name: "m", Receiver: KName(At: 119:5, Name: "mixed")), Value: KName(At: 119:15, Name: "a"))
+    KReturn(At: 120:5, Value: KTemplate(At: 120:12, Parts: [
+      KCall(Arguments: [
+        KInteger(At: 120:30, Value: 1)], At: 120:29, Callee: KMember(At: 120:26, Name: "on", Receiver: KMember(At: 120:20, Name: "reads", Receiver: KName(At: 120:15, Name: "mixed"))))
+      KString(At: 120:12, Value: " ")
+      KCall(Arguments: [
+        KInteger(At: 120:53, Value: 5)], At: 120:52, Callee: KMember(At: 120:49, Name: "on", Receiver: KMember(At: 120:41, Name: "current", Receiver: KName(At: 120:36, Name: "mixed"))))
+      KString(At: 120:12, Value: " ")
+      KCall(At: 120:69, Callee: KMember(At: 120:64, Name: "swap", Receiver: KName(At: 120:59, Name: "mixed")))
+      KString(At: 120:12, Value: " ")
+      KMember(At: 120:80, Name: "m", Receiver: KName(At: 120:75, Name: "mixed"))]))]), Name: "mixed", Parameters: [
+    KParameter(At: 117:11, Name: "a", Type: KTypeRef(At: 117:14, Name: "Int"))], Result: KTypeRef(At: 117:20, Name: "String"))], Package: "objectproperties")

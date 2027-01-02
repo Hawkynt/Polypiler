@@ -56,6 +56,10 @@ public static partial class IrInterpreter {
       for (var index = 0; index < operands.Length; ++index)
         operands[index] = this.Evaluate(operation.Arguments[index], frame);
 
+      // A digest hashes in the interpreter itself (#2993): it needs no host.
+      if (IrHostDigests.IsDigest(operation.Op))
+        return DigestOperation(operation.Op, operands);
+
       var host = this.Host ?? throw new InvalidOperationException(NoHost);
       if (IrHostOperations.IsFile(operation.Op))
         return FileOperation(operation, operands, host, program.Streams);
@@ -107,11 +111,37 @@ public static partial class IrInterpreter {
     }
 
     /// <summary>
-    /// An operation on a file (#1760): the host opens, reads, writes, tests and removes bytes, and the
-    /// interpreter decodes, encodes and translates the text of a text file (<see cref="IrFileText"/>).
-    /// A failure of the host is an <see cref="IrExceptionClass.IoError"/>; a read or write of a closed
-    /// file and a read or write the mode does not allow trap.
+    /// An operation of a digest (#2993) over .NET's <see cref="System.Security.Cryptography.IncrementalHash"/>:
+    /// a new one of the algorithm, the bytes of a range appended - a range outside the array traps - and the
+    /// hash taken and the digest reset.
     /// </summary>
+    private static object DigestOperation(IrHostOp op, object[] operands) {
+      if (op == IrHostOp.DigestNew) {
+        var name = (string)operands[0] switch {
+          "MD5" => System.Security.Cryptography.HashAlgorithmName.MD5,
+          "SHA-1" => System.Security.Cryptography.HashAlgorithmName.SHA1,
+          "SHA-256" => System.Security.Cryptography.HashAlgorithmName.SHA256,
+          "SHA-384" => System.Security.Cryptography.HashAlgorithmName.SHA384,
+          _ => System.Security.Cryptography.HashAlgorithmName.SHA512
+        };
+        return System.Security.Cryptography.IncrementalHash.CreateHash(name);
+      }
+
+      var digest = (System.Security.Cryptography.IncrementalHash)operands[0];
+      if (op == IrHostOp.DigestUpdate) {
+        var bytes = (byte[])operands[1];
+        var offset = System.Convert.ToInt64(operands[2], System.Globalization.CultureInfo.InvariantCulture);
+        var length = System.Convert.ToInt64(operands[3], System.Globalization.CultureInfo.InvariantCulture);
+        if (offset < 0 || length < 0 || offset > bytes.Length - length)
+          throw new IrTrapException(IrTrap.IndexOutOfRange);
+
+        digest.AppendData(bytes, (int)offset, (int)length);
+        return NullReference.Value;
+      }
+
+      return digest.GetHashAndReset();
+    }
+
     /// <summary>
     /// Text written to standard output or standard error: as text where the module's streams are UTF-8, and
     /// with its bytes in the module's encoding otherwise (#3997), where a character the encoding cannot hold
@@ -133,6 +163,12 @@ public static partial class IrInterpreter {
       host.Write(stream, text, bytes);
     }
 
+    /// <summary>
+    /// An operation on a file (#1760): the host opens, reads, writes, tests and removes bytes, and the
+    /// interpreter decodes, encodes and translates the text of a text file (<see cref="IrFileText"/>).
+    /// A failure of the host is an <see cref="IrExceptionClass.IoError"/>; a read or write of a closed
+    /// file and a read or write the mode does not allow trap.
+    /// </summary>
     private static object FileOperation(IrHost operation, object[] operands, IIrHost host, IrTextEncoding streams) {
       try {
         switch (operation.Op) {

@@ -69,7 +69,7 @@ flowchart LR
 | list, map, set | `list`, `dict`, `dict` of keys to `None`; a map or set in .NET's slot order whose keys are removed `_PlySlots` |
 | function value | a nested function or a `lambda`, a bound method, a function of the module |
 | lazy sequence | a generator; a restartable one an object of `_PlySequence` that calls the generator anew on every enumeration |
-| span, memory | `_PlyView` |
+| span, memory | `_PlyView`; a span parameter that is only measured and read or written by index is `bytes`, `bytearray` or a list (#4573) |
 | pointer | `_PlyPointer`, the null pointer `None` |
 
 ## Lowering

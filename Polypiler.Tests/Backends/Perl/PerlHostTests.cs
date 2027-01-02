@@ -51,10 +51,28 @@ public sealed class PerlHostTests {
     Assert.That(exit, Is.EqualTo(3));
   }
 
-  [TestCase(IrHostOp.WallClock)]
+  /// <summary>Standard streams of a byte per character (#3977): the characters C3 and 89 are the two bytes the harness reads as one character of UTF-8.</summary>
+  [Test]
+  public void ByteStreams_WriteAByteForACharacter() {
+    var text = L("text", IrType.String);
+    var module = new IrModule("Proc", [
+      Function("put", IrType.Void, [text], new IrExprStmt(IrHost.Of(IrHostOp.WriteOutput, R(text))), new IrReturn(null)),
+      Function("warned", IrType.Void, [], new IrExprStmt(IrHost.Of(IrHostOp.WriteError, new IrStrConst("w\n"))), new IrReturn(null))
+    ]) { StandardStreams = IrTextEncoding.Latin1 };
+    var (exit, stdout, stderr) = Run(Emit(module), """
+      Proc::put(chr(0xC3) . chr(0x89));
+      Proc::put(undef);
+      Proc::warned();
+      eval { Proc::put('A' . chr(0x100)); 1 } and die "above 255\n";
+      print $@;
+      """);
+    Assert.That((exit, stdout, stderr), Is.EqualTo((0, "\u00C9codec can't encode a character above 255\n", "w\n")));
+  }
+
+  [TestCase(IrHostOp.LocalOffset)]
   [TestCase(IrHostOp.Input)]
   public void FilesAndClock_AreRefused(IrHostOp op) {
-    var module = new IrModule("Refused", [Function("f", IrType.Void, [], new IrExprStmt(IrHost.Of(op)), new IrReturn(null))]);
+    var module = new IrModule("Refused", [Function("f", IrType.Void, [], new IrExprStmt(op == IrHostOp.LocalOffset ? IrHost.Of(op, new IrConst(IrType.I64, 0L)) : IrHost.Of(op)), new IrReturn(null))]);
     Assert.That(Problems(module), Has.Some.Contains($"PLY1751: operation '{IrHostOperations.Name(op)}'"));
   }
 

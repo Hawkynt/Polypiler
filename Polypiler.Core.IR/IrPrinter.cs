@@ -181,7 +181,7 @@ public static class IrPrinter {
 
     private void Fields(IrTypeDeclaration declaration) {
       foreach (var field in declaration.Fields)
-        this.Line($"field {field.Name}: {field.Type} {field.Visibility}{Flag(field.IsReadOnly, "readonly")}");
+        this.Line($"field {field.Name}: {field.Type} {field.Visibility}{Flag(field.IsReadOnly, "readonly")}{Flag(field.IsVolatile, "volatile")}");
     }
 
     private void Methods(IReadOnlyList<IrMethod> methods) {
@@ -240,7 +240,7 @@ public static class IrPrinter {
 
     private void Global(string keyword, IrGlobal global) {
       this._text.Append(' ', this._indent).Append(keyword).Append(" @").Append(global.Name).Append(": ").Append(global.Type.ToString())
-        .Append(' ').Append(global.Mutability.ToString()).Append(' ').Append(global.Visibility.ToString());
+        .Append(' ').Append(global.Mutability.ToString()).Append(' ').Append(global.Visibility.ToString()).Append(Flag(global.IsVolatile, "volatile"));
       if (global.Initializer is { } initializer) {
         this._text.Append(" = ");
         this.Expression(initializer);
@@ -422,6 +422,10 @@ public static class IrPrinter {
           this.Expression(scope.Initializer);
           this._text.Append('\n');
           this.Block(scope.Body);
+          break;
+        case IrMonitor monitor:
+          this.Assigned("monitor ", monitor.Target);
+          this.Block(monitor.Body);
           break;
         case IrForEachCollection loop:
           this.Start($"foreach {loop.Mode}{(loop.Element is { } element ? $" {Declared(element)}" : " _")}{(loop.Value is { } item ? $", {Declared(item)}" : "")} in ");

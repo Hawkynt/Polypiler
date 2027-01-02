@@ -412,7 +412,7 @@ public static partial class CSharpEmitter {
     if (problems.Count > 0)
       throw new ArgumentException($"The module '{module.Name}' cannot be emitted: {problems[0].Message}.", nameof(module));
 
-    module = WithoutInstances(module);
+    module = CSharpUnreadLocals.Drop(IrInstances.WithoutLeading(module, IrInstances.Creations(module).Count));
     // The first pass finds out which helpers the class calls; their names are settled before the second one writes it.
     var draft = new Writer(module, profile, table, [], mode);
     draft.Module(@namespace);
@@ -512,6 +512,7 @@ public static partial class CSharpEmitter {
     IrReturn result => (result.Value is null ? [] : [result.Value], []),
     IrThrow or IrRethrow or IrTry or IrForEachCollection => (IrTree.Expressions(statement), IrTree.Blocks(statement)),
     IrUsing scope => ([scope.Initializer], [scope.Body]),
+    IrMonitor monitor => ([monitor.Target], [monitor.Body]),
     IrYield or IrYieldBreak or IrYieldFrom or IrForEachSequence => (IrTree.Expressions(statement), IrTree.Blocks(statement)),
     _ => null
   };
@@ -620,6 +621,7 @@ public static partial class CSharpEmitter {
     IrIf conditional => Breaks(conditional.Then) || (conditional.Else is not null && Breaks(conditional.Else)),
     IrTry attempt => IrTree.Blocks(attempt).Any(Breaks),
     IrUsing scope => Breaks(scope.Body),
+    IrMonitor monitor => Breaks(monitor.Body),
     _ => false
   };
 
@@ -633,6 +635,7 @@ public static partial class CSharpEmitter {
     IrTry attempt => (Completes(attempt.Body) || attempt.Catches.Any(clause => Completes(clause.Body))) && (attempt.Finally is null || Completes(attempt.Finally)),
     IrBlock block => block.Statements.All(Completes),
     IrUsing scope => Completes(scope.Body),
+    IrMonitor monitor => Completes(monitor.Body),
     IrIf conditional => Completes(conditional.Then) || conditional.Else is null || Completes(conditional.Else),
     IrWhile loop => !Always(loop.Condition) || Breaks(loop.Body),
     IrDoWhile loop => !Always(loop.Condition) || Breaks(loop.Body),
@@ -756,7 +759,7 @@ public static partial class CSharpEmitter {
         .Concat(type.Properties.Select(property => property.Name)).Contains(this.ClassName)) ? "global::" + this._class : this._class;
       this.NestTypes();
       // The nested classes of the collections give way to every name of the module and its helpers.
-      this._nested = Names([CSharpCollectionClasses.KeyedSlotsName, CSharpCollectionClasses.JavaSlotsName, CSharpCollectionClasses.FloatKeysName, CSharpCollectionClasses.SingleKeysName, CSharpCollectionClasses.AssertionExceptionName, CSharpCollectionClasses.UninitializedName, CSharpCollectionClasses.VariantDateName, CSharpCollectionClasses.VariantBoxName, CSharpHostFiles.HostFileName, CSharpHostFiles.IoErrorName, CSharpHostFiles.HostStreamsName, CSharpHostFiles.HostClockName, CSharpHostFiles.HostRandomName, CSharpHostFiles.HostSecureRandomName],
+      this._nested = Names([CSharpCollectionClasses.KeyedSlotsName, CSharpCollectionClasses.JavaSlotsName, CSharpCollectionClasses.NullableKeysName, CSharpCollectionClasses.FloatKeysName, CSharpCollectionClasses.SingleKeysName, CSharpCollectionClasses.AssertionExceptionName, CSharpCollectionClasses.UninitializedName, CSharpCollectionClasses.VariantDateName, CSharpCollectionClasses.VariantBoxName, CSharpHostFiles.HostFileName, CSharpHostFiles.IoErrorName, CSharpHostFiles.HostStreamsName, CSharpHostFiles.HostClockName, CSharpHostFiles.HostRandomName, CSharpHostFiles.HostSecureRandomName, CSharpXml.TreeName, CSharpHostFiles.HostDigestName],
         [.. this._taken, .. this._typeNames.Values, .. this._nestedNames.Values.Select(name => name.TrimStart('@'))]);
     }
 
@@ -837,7 +840,7 @@ public static partial class CSharpEmitter {
       // The regular expressions come before the variables of the module, whose initializers may test them: static fields start in the order they stand.
       members.AddRange(this.RegexFields());
       foreach (var global in this._module.Globals.Where(global => !this.IsOwned(global)))
-        members.Add(this.Global(global));
+        members.Add(this.Exported(global));
 
       // The classes are written first: the names of their variables are settled before those of the static class.
       var classes = this.Classes();
@@ -1111,6 +1114,9 @@ public static partial class CSharpEmitter {
         case IrUsing scope:
           statements.Add(this.Using(scope));
           break;
+        case IrMonitor monitor:
+          statements.Add(this.Lock(monitor));
+          break;
         default:
           if (!this.SequenceStatement(statement, statements))
             this.ExceptionStatement(statement, statements);
@@ -1153,6 +1159,8 @@ public static partial class CSharpEmitter {
           return new CsAssignment(variable, "=", this.Stored(assign.Value));
         case IrRefStore store:
           return new CsAssignment(this.Variable(store.Reference), "=", this.Stored(store.Value));
+        case IrGlobalAssign assign when ThroughVolatile(assign.Global.IsVolatile, assign.Global.Type):
+          return this.VolatileWrite(this.GlobalName(assign.Global), assign.Value);
         case IrGlobalAssign assign:
           var global = this.GlobalName(assign.Global);
           return new CsAssignment(global, "=", this.Stored(assign.Value));
@@ -1168,7 +1176,8 @@ public static partial class CSharpEmitter {
         case IrFieldStore store:
           var name = store.Target.Type.IsObject ? this.ObjectFieldName(store.Field, store.Target) : this.FieldName(store.Field, store.Target.Type);
           var field = new CsMemberAccess(this.Operand(store.Target, Primary), name) { Type = store.Field.Type };
-          return new CsAssignment(field, "=", this.Stored(store.Value));
+          var through = store.Target.Type.IsObject ? this.VolatileAccess(store.Field, store.Target) : ThroughVolatile(store.Field.IsVolatile, store.Field.Type);
+          return through ? this.VolatileWrite(field, this.Stored(store.Value)) : new CsAssignment(field, "=", this.Stored(store.Value));
         default:
           var expression = ((IrExprStmt)statement).Expression;
           return expression.Type.Representation == IrType.Void || expression is IrCall or IrStep { Trap: false } or IrNew or IrMethodCall { Method.Kind: IrMethodKind.Method }
@@ -1413,6 +1422,8 @@ public static partial class CSharpEmitter {
           return (this.Variable(reference.Local), Primary);
         case IrRefLoad load:
           return (this.Variable(load.Reference), Primary);
+        case IrGlobalRef reference when ThroughVolatile(reference.Global.IsVolatile, reference.Global.Type):
+          return (this.VolatileRead(this.GlobalName(reference.Global), reference.Type), Primary);
         case IrGlobalRef reference:
           return (this.GlobalName(reference.Global), Primary);
         case IrNull or IrGenericEquals or IrGenericCompare or IrCall when this.GenericNode(expression) is { } generic:
@@ -1480,7 +1491,8 @@ public static partial class CSharpEmitter {
             ? (new CsDefaultExpression(new CsType(this.TypeName(value.Type))), Primary)
             : (new CsObjectCreation(new CsType(this.TypeName(value.Type)), []), Primary);
         case IrFieldLoad load:
-          return (new CsMemberAccess(this.Operand(load.Target, Primary), this.FieldName(load.Field, load.Target.Type)), Primary);
+          var loaded = new CsMemberAccess(this.Operand(load.Target, Primary), this.FieldName(load.Field, load.Target.Type));
+          return (ThroughVolatile(load.Field.IsVolatile, load.Field.Type) ? this.VolatileRead(loaded, load.Type) : loaded, Primary);
         case IrStructEquals equality when SameVariable(equality.Left, equality.Right):
           // C# warns about == between a variable and itself (CS1718); Equals is the same comparison.
           var self = this.Operand(equality.Left, Primary);
@@ -1506,7 +1518,12 @@ public static partial class CSharpEmitter {
       }
 
       // A floating-point variable compared with itself is the test for a NaN, which C# warns about (CS1718) when written so.
-      if (binary is { Op: IrBinaryOp.Equal or IrBinaryOp.NotEqual, Left: IrLocalRef { Type.IsFloat: true } self, Right: IrLocalRef other } && self.Local == other.Local) {
+      // So is the member a variable of a union holds, compared with itself (#4394).
+      if (binary is { Op: IrBinaryOp.Equal or IrBinaryOp.NotEqual, Left: { Type.IsFloat: true } self } && (self, binary.Right) switch {
+        (IrLocalRef one, IrLocalRef other) => one.Local == other.Local,
+        (IrUnionValue { Value: IrLocalRef one } held, IrUnionValue { Value: IrLocalRef other } again) => one.Local == other.Local && held.Member == again.Member,
+        _ => false
+      }) {
         var test = new CsInvocation(CSharpFragments.Expression(self.Type.Representation == IrType.F32 ? "float.IsNaN" : "double.IsNaN"), [this.Text(self)]) { Type = IrType.Bool };
         return binary.Op == IrBinaryOp.NotEqual ? (test, Primary) : (new CsPrefixUnary("!", test) { Type = IrType.Bool }, Unary);
       }
@@ -1582,7 +1599,8 @@ public static partial class CSharpEmitter {
       if (this.Rewritten(intrinsic) is { } rewritten)
         return this.Expression(rewritten);
 
-      return this.Stream(intrinsic) ?? this.View(intrinsic) ?? this.Call(Row(intrinsic, this._table)!, intrinsic.Arguments, EnumOperations.IsEnum(intrinsic.Op) ? this.TypeName(EnumOperations.Of(intrinsic).Type) : null);
+      return this.Stream(intrinsic) ?? this.View(intrinsic) ?? this.Call(Row(intrinsic, this._table)!, intrinsic.Arguments,
+        EnumOperations.IsEnum(intrinsic.Op) ? this.TypeName(EnumOperations.Of(intrinsic).Type) : IrXml.IsXml(intrinsic.Op) ? this.Nested(CSharpXml.TreeName) : null);
     }
 
     /// <summary>

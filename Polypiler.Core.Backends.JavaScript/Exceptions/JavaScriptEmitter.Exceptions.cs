@@ -89,8 +89,10 @@ public static partial class JavaScriptEmitter {
         return new JsTry(block, null, null, final);
 
       var outer = this._taken.Keys.ToHashSet();
-      // The catch binds the exception to the variable of the first clause that has one, or to a name of its own.
-      var first = attempt.Catches.Select(clause => clause.Local).FirstOrDefault(local => local is not null);
+      // The catch binds the exception to the variable of the first clause that has one, or to a name of its own; to the latter
+      // too where that clause gives its variable another value and then throws on what it caught (#3230).
+      var binding = attempt.Catches.FirstOrDefault(clause => clause.Local is not null);
+      var first = binding is not null && Rethrows(binding.Body) && IrClosures.Within(binding.Body).Any(statement => statement is IrAssign assign && assign.Local == binding.Local) ? null : binding?.Local;
       var name = first is null ? this.Fresh("$e") : this.Declare(first);
       this._caught.Push(name);
       JsStatement? chain = null;
@@ -100,15 +102,19 @@ public static partial class JavaScriptEmitter {
           this._problems.Add(InexpressibleDescriptor.At(
             $"the exception filter of a catch of {clause.Class.Name} runs before finally blocks; it cannot be expressed in profile '{this._profile.LevelName}'"));
 
-        var body = new List<JsStatement>();
-        if (clause.Local is { } local && local != first)
-          body.Add(new JsVariableDeclaration(this.Let, [new JsDeclarator(this.Declare(local), Id(name))]));
-
         var test = this.CatchTest(clause.Class, Id(name));
         if (clause.Filter is { } filter) {
+          // The variable of the clause is declared in its block, behind the test: the filter reads what the catch binds (#3230).
+          if (clause.Local is { } read && read != first)
+            this._renamed[read] = name;
+
           var condition = this.Operand(filter);
           test = test is null ? condition : Infix(Parenthesized(test), "&&", condition);
         }
+
+        var body = new List<JsStatement>();
+        if (clause.Local is { } local && local != first)
+          body.Add(new JsVariableDeclaration(this.Let, [new JsDeclarator(this.Declare(local), Id(name))]));
 
         this.Statements(clause.Body, body);
         var handler = new JsBlock(body);
