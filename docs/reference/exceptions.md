@@ -466,10 +466,24 @@ a string or a container (seen with 23.1.7, not with g++); the exception and all 
 
 ## Perl
 
+**Backend.** An exception of a library class is the text `Kind: message` perl dies with, one kind per class:
+`DivideByZero` (perl's own `Illegal division by zero` too), `Overflow`, `ArithmeticException`, `IndexOutOfRange`,
+`NullReference`, `InvalidCast`, `InvalidOperation`, `ContractViolation` for `ArgumentException`, `ArgumentOutOfRange`,
+`KeyNotFound`, `InvalidFormat`, `Assertion`, `NotSupportedException`, `IoError`, and `User` for `Exception` itself. A
+handler of `ArithmeticException` takes `DivideByZero` and `Overflow`, one of `ArgumentException` takes
+`ArgumentOutOfRange`, and no other class takes another's kind (#4258).
+
+An exception class of the module is a package of its own (#4096, #4558): a blessed hash in every object model, with the
+`kind` of the library class it derives from, its `message` and its fields. Its constructor runs, its methods are called
+as those of any class, and a handler of it asks `UNIVERSAL::isa`, so that it takes the classes derived from it as well;
+a handler of its library class finds the kind. A constructor that gives no message leaves .NET's ("Exception of type 'X' was thrown.",
+or the library class's own). The text of a library class has no room for an inner exception: where the module reads one, an
+exception made with one is a hash as well, and that of a text is `undef`.
+
 **The runner** ([#440](https://github.com/Hawkynt/Polypiler/issues/440), `PerlTrapTable`) classifies what
 a sub died with: perl's own `Illegal division by zero` and `Illegal modulus zero` are `divide-by-zero`;
 a message that starts with a canonical kind and a colon is that kind's class (`Overflow` `overflow`,
-`IndexOutOfRange` `bounds`, `NullReference` `null`, `ContractViolation` `invalid-argument`,
+`IndexOutOfRange` `bounds`, `NullReference` `null`, `ContractViolation` and `ArgumentOutOfRange` `invalid-argument`,
 `Unreachable` `unreachable`); an exception object is `other:` and its class (`ref($@)`); every other
 message `other:` and the message without its location and non-word characters. The native name is the
 first line of the message without the ` at <file> line <n>.` perl appends, as in

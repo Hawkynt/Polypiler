@@ -99,44 +99,6 @@ public static partial class PerlEmitter {
 
     private string EmitObjectNew(IrNew objNew) => this.EmitClassObjectNew(objNew);
 
-    private string EmitExceptionConstruction(IrClassType cls, IReadOnlyList<IrExpr> arguments) {
-      var kind = ExceptionKindName(cls);
-      if (arguments.Count == 0) {
-        var def = PerlNaming.StringLiteral(IrExceptionClass.DefaultMessage(cls));
-        return $"\"{kind}: \" . {def} . \"\\n\"";
-      }
-      var msg = this.EmitExpr(arguments[0]);
-      var safeMsg = this._profile.HasDefinedOr ? $"({msg} // '')" : $"do {{ my $_m = {msg}; defined($_m) ? $_m : '' }}";
-      if (IrExceptionClass.IsLibrary(cls))
-        return $"\"{kind}: \" . {safeMsg} . \"\\n\"";
-      return $"{{ kind => '{kind}', message => {safeMsg} }}";
-    }
-
-    private string EmitExceptionValue(IrExpr exception) {
-      if (exception is IrNew { Type.ClassType: { } cls } n && IrExceptionClass.IsException(cls))
-        return this.EmitExceptionConstruction(cls, n.Arguments);
-      return this.EmitExpr(exception);
-    }
-
-    private static readonly Dictionary<string, string> _exceptionKinds = new(StringComparer.Ordinal) {
-      ["DivideByZeroException"] = "DivideByZero",
-      ["OverflowException"] = "Overflow",
-      ["IndexOutOfRangeException"] = "IndexOutOfRange",
-      ["NullReferenceException"] = "NullReference",
-      ["InvalidCastException"] = "InvalidCast",
-      ["InvalidOperationException"] = "InvalidOperation",
-      ["ArgumentException"] = "ContractViolation",
-      ["ArgumentOutOfRangeException"] = "ContractViolation",
-      ["KeyNotFoundException"] = "KeyNotFound",
-      ["FormatException"] = "InvalidFormat",
-      ["AssertionException"] = "Assertion",
-      ["ArithmeticException"] = "ArithmeticException",
-      ["Exception"] = "User"
-    };
-
-    private static string ExceptionKindName(IrClassType cls)
-      => _exceptionKinds.GetValueOrDefault(cls.Name, cls.Name);
-
     private string EmitMethodCall(IrMethodCall call) => this.EmitClassMethodCall(call);
 
     private string EmitReferenceEquals(IrReferenceEquals refEq) {
@@ -186,12 +148,12 @@ public static partial class PerlEmitter {
         IrCollectionOp.ListFromArray => $"[@{{{Deref(args[0])}}}]",
         IrCollectionOp.ListCopyToArray => $"[@{{{Deref(args[0])}}}]",
         IrCollectionOp.ListCount => $"scalar(@{{{Deref(args[0])}}})",
-        IrCollectionOp.ListGet when IsPlain(args[0]) && IsPlain(args[1]) => CheckedElement(args[0], args[1], "ContractViolation"),
-        IrCollectionOp.ListGet => $"do {{ my ($_l, $_i) = ({args[0]}, {args[1]}); die \"ContractViolation: index $_i\\n\" if $_i < 0 || $_i > $#$_l; $_l->[$_i] }}",
-        IrCollectionOp.ListSet => $"do {{ my ($_l, $_i, $_v) = ({args[0]}, {args[1]}, {args[2]}); die \"ContractViolation: index $_i\\n\" if $_i < 0 || $_i > $#$_l; $_l->[$_i] = $_v; }}",
+        IrCollectionOp.ListGet when IsPlain(args[0]) && IsPlain(args[1]) => CheckedElement(args[0], args[1], "ArgumentOutOfRange"),
+        IrCollectionOp.ListGet => $"do {{ my ($_l, $_i) = ({args[0]}, {args[1]}); die \"ArgumentOutOfRange: index $_i\\n\" if $_i < 0 || $_i > $#$_l; $_l->[$_i] }}",
+        IrCollectionOp.ListSet => $"do {{ my ($_l, $_i, $_v) = ({args[0]}, {args[1]}, {args[2]}); die \"ArgumentOutOfRange: index $_i\\n\" if $_i < 0 || $_i > $#$_l; $_l->[$_i] = $_v; }}",
         IrCollectionOp.ListAdd => $"push(@{{{Deref(args[0])}}}, {args[1]})",
-        IrCollectionOp.ListInsert => $"do {{ my ($_l, $_i, $_v) = ({args[0]}, {args[1]}, {args[2]}); die \"ContractViolation: index $_i\\n\" if $_i < 0 || $_i > scalar(@$_l); splice(@$_l, $_i, 0, $_v); }}",
-        IrCollectionOp.ListRemoveAt => $"do {{ my ($_l, $_i) = ({args[0]}, {args[1]}); die \"ContractViolation: index $_i\\n\" if $_i < 0 || $_i > $#$_l; splice(@$_l, $_i, 1); }}",
+        IrCollectionOp.ListInsert => $"do {{ my ($_l, $_i, $_v) = ({args[0]}, {args[1]}, {args[2]}); die \"ArgumentOutOfRange: index $_i\\n\" if $_i < 0 || $_i > scalar(@$_l); splice(@$_l, $_i, 0, $_v); }}",
+        IrCollectionOp.ListRemoveAt => $"do {{ my ($_l, $_i) = ({args[0]}, {args[1]}); die \"ArgumentOutOfRange: index $_i\\n\" if $_i < 0 || $_i > $#$_l; splice(@$_l, $_i, 1); }}",
         IrCollectionOp.ListRemoveLast => $"do {{ my $_l = {args[0]}; @$_l ? pop(@$_l) : undef }}",
         IrCollectionOp.ListClear => $"@{{{Deref(args[0])}}} = ()",
         IrCollectionOp.ListContains or IrCollectionOp.ListIncludesSameValueZero => this.EmitListSearch(collection.Arguments[0].Type.Element!, args[0], args[1], returnIndex: false),
@@ -295,7 +257,6 @@ public static partial class PerlEmitter {
 
       var rethrowVar = this.Temp("_rethrow");
       if (@try.Catches.Count > 0) {
-        var trapMatchFn = this.HelperCall(PerlHelpers.TrapMatches);
         text.Append(pad).Append("my ").Append(rethrowVar).Append(" = 0;\n");
         text.Append(pad).Append("if (!").Append(okVar).Append(") {\n");
         text.Append(innerPad).Append("my $_e = ").Append(errVar).Append(";\n");
@@ -305,8 +266,7 @@ public static partial class PerlEmitter {
         this._tryFrames.Push(frame);
         var first = true;
         foreach (var @catch in @try.Catches) {
-          var targetKind = @catch.Class == IrExceptionClass.Exception ? "Exception" : ExceptionKindName(@catch.Class);
-          var matchExpr = $"{trapMatchFn}($_e, '{targetKind}')";
+          var matchExpr = this.EmitInstanceCheck("$_e", IrType.Object(@catch.Class));
           if (@catch.Filter is { } filter) {
             var bind = @catch.Local is not null ? $"my {this.LocalName(@catch.Local)} = $_e; " : "";
             matchExpr = $"({matchExpr} && do {{ {bind}{this.EmitExpr(filter)} }})";

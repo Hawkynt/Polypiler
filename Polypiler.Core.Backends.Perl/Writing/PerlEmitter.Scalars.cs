@@ -53,7 +53,7 @@ public static partial class PerlEmitter {
         IrFunctionRef funcRef => "\\&" + this.EmitQualifyCall(funcRef.Function),
         IrBoundMethod bound => this.EmitBoundMethod(bound),
         IrInvoke invoke => this.EmitInvoke(invoke),
-        IrThrowExpression throwExpr => $"do {{ die {this.EmitExceptionValue(throwExpr.Exception)}; }}",
+        IrThrowExpression throwExpr => $"do {{ die {this.EmitExpr(throwExpr.Exception)}; }}",
         IrTypeTest typeTest => this.EmitTypeTest(typeTest),
         IrCast cast => this.EmitCast(cast),
         IrAsCast asCast => this.EmitAsCast(asCast),
@@ -77,7 +77,7 @@ public static partial class PerlEmitter {
     /// </summary>
     private string EmitUntestedPayload(IrVariantValue payload) {
       var invalid = new IrNew(IrType.Object(IrExceptionClass.InvalidCastException), IrExceptionClass.Constructor(IrExceptionClass.InvalidCastException, 1), [new IrStrConst("invalid cast")]);
-      return $"do {{ my $_v = {this.EmitExpr(payload.Value)}; $_v->[0] == {(int)payload.Tag} ? $_v->[1] : die {this.EmitExceptionValue(invalid)} }}";
+      return $"do {{ my $_v = {this.EmitExpr(payload.Value)}; $_v->[0] == {(int)payload.Tag} ? $_v->[1] : die {this.EmitExpr(invalid)} }}";
     }
 
     private string EmitAsyncExpr(IrAsync asyncExpr) => asyncExpr.Op switch {
@@ -121,6 +121,9 @@ public static partial class PerlEmitter {
     }
 
     private string EmitCall(IrCall call) {
+      if (IrExceptionClass.ConstructorOf(call.Function) is { } constructor)
+        return this.EmitLibraryConstructorCall(constructor, call.Arguments);
+
       var target = this.EmitQualifyCall(call.Function);
       var args = string.Join(", ", call.Arguments.Select(this.EmitExpr));
       return $"{target}({args})";
