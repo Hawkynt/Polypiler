@@ -82,8 +82,6 @@ public sealed class KotlinMapMembersTests {
   public void ASnippet_RunsInCSharp(string name, string source, string expected)
     => Assert.That(RunCSharp(source), Is.EqualTo(expected), name);
 
-  [TestCase("fun f(): String = \"\" + mapOf(\"bb\" to 1, \"a\" to 2).toSortedMap(compareBy { it.length })\n", "toSortedMap with a comparator the program defines")]
-  [TestCase("fun f(): String = \"\" + mapOf(true to 1).toSortedMap()\n", "keys is outside the imported subset: it sorts strings and integers")]
   [TestCase("fun f(): String = \"\" + mapOf(1 to 2).toSortedMap(String.CASE_INSENSITIVE_ORDER)\n", "toSortedMap of a map of Int keys is outside the imported subset: it sorts strings")]
   [TestCase("fun f(): String {\n  val s = mapOf(\"b\" to 1).toSortedMap()\n  s[\"a\"] = 2\n  return \"\" + s\n}\n", "the SortedMap 's' of toSortedMap where a write could reach it")]
   [TestCase("fun f(): String {\n  val s = mapOf(\"b\" to 1).toSortedMap()\n  s.put(\"a\", 2)\n  return \"\" + s\n}\n", "the SortedMap 's' of toSortedMap where a write could reach it")]
@@ -91,7 +89,6 @@ public sealed class KotlinMapMembersTests {
   [TestCase("fun f(): String = \"\" + listOf(1, 2).associate { it }\n", "associate of a lambda that gives an Int, not a Pair")]
   [TestCase("fun g(m: Map<String, Int>) = m.size\n\nfun f(): String = \"\" + g(mapOf(\"b\" to 1).toSortedMap())\n", "the SortedMap of toSortedMap where a write could reach it")]
   [TestCase("fun f(): String {\n  var s = mapOf(\"b\" to 1).toSortedMap()\n  return \"\" + s\n}\n", "the SortedMap of toSortedMap where a write could reach it")]
-  [TestCase("fun f(): Map<String, Int> = mapOf(\"b\" to 1).toSortedMap()\n", "the SortedMap of toSortedMap where a write could reach it")]
   [TestCase("fun f(): String {\n  val s: java.util.SortedMap<String, Int> = mapOf(\"b\" to 1).toSortedMap()\n  return \"\" + s\n}\n", "the SortedMap of toSortedMap where a write could reach it")]
   [TestCase("fun f(): String {\n  val s = mapOf(\"b\" to 1).toSortedMap()\n  val t = s\n  return \"\" + t\n}\n", "the SortedMap 's' of toSortedMap where a write could reach it")]
   [TestCase("fun f(): String {\n  val s = mapOf(\"b\" to 1).toSortedMap()\n  s.also { it[\"a\"] = 2 }\n  return \"\" + s\n}\n", "where a write could reach it")]

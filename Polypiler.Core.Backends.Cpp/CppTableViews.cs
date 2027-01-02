@@ -23,6 +23,7 @@ internal sealed class CppTableViews {
   private readonly CppRowReferences _rows;
   private readonly Dictionary<string, Body> _bodies;
   private readonly HashSet<object> _fields;
+  private readonly IReadOnlyList<IrGlobal> _replaced;
 
   /// <summary>The places found so far, and at last those that are views.</summary>
   private readonly HashSet<Place> _places = [];
@@ -40,7 +41,7 @@ internal sealed class CppTableViews {
   /// <summary>Finds the places of a module.</summary>
   /// <param name="module">The module, its views read-only where they are only read.</param>
   public CppTableViews(IrModule module) {
-    (this._module, this._rows) = (module, new(module));
+    (this._module, this._rows, this._replaced) = (module, new(module), CppTables.Replaced(module));
     this._fields = module.Types.OfType<IrClassType>().SelectMany(type => type.StaticFields).ToHashSet<object>(ReferenceEqualityComparer.Instance);
     this._bodies = module.Functions.ToDictionary(function => function.Name, BodyOf);
     var known = Called(module);
@@ -128,6 +129,7 @@ internal sealed class CppTableViews {
     foreach (var global in this._module.Globals)
       if (global.Initializer is { } initializer)
         this._ofModule.Add(IrTree.Nodes(initializer));
+    this._ofModule.AddReplaced(this._replaced);
     this._ofFunctions = this._bodies.ToDictionary(body => body.Key, body => new CppTables.Uses(body.Value.Uses));
     foreach (var body in this._bodies.Values)
       this._ofModule.Add(body.Uses);

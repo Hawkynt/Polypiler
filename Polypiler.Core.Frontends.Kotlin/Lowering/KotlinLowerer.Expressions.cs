@@ -117,7 +117,7 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>The functions of the library that return a new collection, which nothing else holds.</summary>
   private static readonly HashSet<string> _freshCollections = new(StringComparer.Ordinal) {
-    "listOf", "setOf", "mapOf", "mutableListOf", "mutableSetOf", "mutableMapOf", "arrayListOf", "linkedSetOf", "linkedMapOf", "listOfNotNull",
+    "listOf", "setOf", "mapOf", "mutableListOf", "mutableSetOf", "mutableMapOf", "arrayListOf", "linkedSetOf", "linkedMapOf", "listOfNotNull", "toSortedMap",
     "buildList", "buildSet", "buildMap", "map", "mapNotNull", "mapIndexed", "filter", "filterNot", "filterIsInstance", "sorted", "sortedBy",
     "sortedByDescending", "sortedDescending", "sortedWith", "reversed", "distinct", "distinctBy", "toList", "toMutableList", "toSet", "toMutableSet",
     "take", "drop", "takeLast", "dropLast", "flatMap", "plus", "minus", "associate", "associateBy", "associateWith", "filterKeys", "filterValues", "mapValues", "toMap"
@@ -938,6 +938,9 @@ internal sealed partial class KotlinLowerer {
   /// string of its code unit, a floating-point number as the JVM writes it (<see cref="FloatText"/>, #3304).
   /// </summary>
   private IrExpr Text(IrExpr value, KNode at) {
+    if (this.IsUnit(value))
+      return this.UnitText(value, at);
+
     if (value.Type.IsOptional)
       return this.NullableText(value, at);
 

@@ -27,8 +27,7 @@ internal static class CppComputedTables {
   /// <param name="module">The module in front of the legalization.</param>
   /// <returns>The module without what only computed them; itself where it has none.</returns>
   public static IrModule Run(IrModule module) {
-    var assigned = module.Functions.SelectMany(function => CppInPlace.Statements(function.Body).Concat(CppInPlace.Closures(function.Body).SelectMany(lambda => CppInPlace.Statements(lambda.Body))))
-      .OfType<IrGlobalAssign>().Select(assign => assign.Global).ToHashSet<object>(ReferenceEqualityComparer.Instance);
+    var assigned = IrReplacedGlobals.AllAssignments(module).Select(assign => assign.Global).ToHashSet<object>(ReferenceEqualityComparer.Instance);
     // A static field is declared in the header, whose types stay as they are, and has a copy of the table it names where nobody writes into either (#4807).
     var uses = CppTables.Uses.Of(module);
     foreach (var field in module.Types.OfType<IrClassType>().SelectMany(type => type.StaticFields))
