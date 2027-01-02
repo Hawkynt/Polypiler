@@ -4,6 +4,8 @@ using Polypiler.Backends.Testing;
 using Polypiler.Core.Backends.JavaScript;
 using Polypiler.Core.Frontends.JavaScript;
 using Polypiler.Core.IR;
+using Polypiler.Core.Optimize;
+using Polypiler.Core.Optimize.Passes;
 using Polypiler.Prototype.Testing;
 
 namespace Polypiler.Tests.Objects;
@@ -96,6 +98,11 @@ public sealed class JavaScriptPrivateNameTests {
       Is.All.EqualTo(("_z", IrVisibility.Private)));
   }
 
+  /// <summary>A private static field is its class's alone, as a private field of an object is: two of one name hide nothing (CS0108).</summary>
+  [Test]
+  public void AStaticFieldOfBothClasses_IsPrivateInBoth()
+    => Assert.That(new[] { "P", "Q" }.Select(name => ClassOf(Import(Statics), name).StaticFields.Single().Visibility), Is.All.EqualTo(IrVisibility.Private));
+
   /// <summary>A target that looks a method up by name in the class of the object, as the JVM, would run the derived class's for the base class's.</summary>
   [Test]
   public void AMethodOrAnAccessorOfBothClasses_IsNamedApart() {
@@ -138,7 +145,8 @@ public sealed class JavaScriptPrivateNameTests {
   public void ANestedFunction_ReadsTheObjectOfTheMethod(string level) {
     var module = Import("export class Q { constructor() { /** @type {int32} */ this.z = 5; } " + I + "mine() { let sum = 0; const add = () => { const one = () => this.z; sum = sum + one(); }; add(); add(); return sum + this.z; } }\n"
       + "export function f() { return new Q().mine(); }");
-    var text = LegalizedJavaScript.Emit(module, JavaScriptProfile.Parse(level)).Single().Content;
+    // The optimizer tells which closures are functions of their scope, which are written as nested functions.
+    var text = LegalizedJavaScript.Emit(IrPassPipeline.Default.Run(module, new OptimizerOptions()).Module, JavaScriptProfile.Parse(level)).Single().Content;
     Assert.That(text, Does.Contain("$self = this;").And.Contain("$self.z").And.Contain("sum + this.z"));
     Assert.That(GeneratedJavaScript.Problems(text, JavaScriptProfile.Parse(level)), Is.Empty);
   }

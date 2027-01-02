@@ -126,7 +126,9 @@ internal sealed partial class FunctionCollector {
 
   /// <summary>A static field: a variable of the module named <c>Class.key</c>, which the class owns.</summary>
   private void Static(ClassModel owner, string key, Node declaration, Node? initializer) {
-    var variable = new Variable($"{owner.Name}.{ClassModel.IrName(key)}", declaration, false) { IsGlobal = true, Initializer = initializer, IsUninitialized = initializer is null };
+    var variable = new Variable($"{owner.Name}.{ClassModel.IrName(key)}", declaration, false) {
+      IsGlobal = true, Initializer = initializer, IsUninitialized = initializer is null, IsPrivate = key.StartsWith('#')
+    };
     owner.Statics[key] = variable;
     this._globals.Add(variable);
   }
