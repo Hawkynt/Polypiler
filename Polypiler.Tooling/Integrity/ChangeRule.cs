@@ -13,7 +13,8 @@ namespace Polypiler.Tooling.Integrity;
 /// file changes nothing outside <see cref="Companions"/>, and the files of
 /// <c>tests/fixtures/golden.changes/</c> gain, between the base and <c>HEAD</c>, a line
 /// <c>- &lt;path&gt;: &lt;reason&gt; (source: &lt;source&gt;)</c> for every golden path changed; where the
-/// path has a provenance, the source is that provenance's. Each pull request writes a file of its own
+/// path has a provenance, the source is that provenance's. A path that is at <c>HEAD</c> as at the
+/// base needs no line: it came with a pull request that has landed since. Each pull request writes a file of its own
 /// there, so two never conflict (#1793). A line added to the frozen <c>tests/fixtures/golden.changes.md</c>
 /// is no entry.
 /// </summary>
@@ -51,6 +52,9 @@ public sealed class ChangeRule(GitProcess git, string root, IntegrityChecker che
       }
     }
 
+    // What the base holds already, byte for byte, landed there with its entry: the commit of a pull request this one is stacked on.
+    var differing = this.Git("diff", "--name-only", "--no-renames", "-z", baseRevision, "HEAD").Split('\0', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
+    changed.RemoveAll(path => !differing.Contains(path));
     if (changed.Count == 0)
       return problems;
 

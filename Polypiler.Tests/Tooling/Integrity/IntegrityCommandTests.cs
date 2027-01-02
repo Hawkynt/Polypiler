@@ -194,6 +194,26 @@ public sealed class IntegrityCommandTests {
     Assert.That(this.Run("check", "--base", "c1"), Is.EqualTo((0, $"0 golden files verified, 1 commits since c1 checked{Environment.NewLine}", "")));
   }
 
+  /// <summary>A branch stacked on a pull request that landed as one commit: the golden file and its line are in the base already.</summary>
+  [TestCase(false, 0)]
+  [TestCase(true, 1)]
+  public void ChangeTheBaseHasToo_NeedsNoLine_UnlessTheBranchChangesItFurther(bool further, int exitCode) {
+    this._tree.History(changeCompiler: false).Seal(GoldenTree.Adler32);
+    var stacked = this._tree.Declare(Line).Commit("c2");
+    this._tree.Git("-C", this._tree.Root, "checkout", "--quiet", "--detach", "c1");
+    this._tree.Git("-C", this._tree.Root, "checkout", "--quiet", stacked, "--", ".");
+    var landed = this._tree.Commit("landed");
+    this._tree.Git("-C", this._tree.Root, "checkout", "--quiet", "--detach", stacked);
+    if (further) {
+      this._tree.Write(GoldenTree.Adler32, this._tree.Read(GoldenTree.Adler32) + "\n").Seal(GoldenTree.Adler32);
+      this._tree.Commit("c3");
+    }
+
+    var (code, _, error) = this.Run("check", "--base", landed);
+    Assert.That(code, Is.EqualTo(exitCode), error);
+    Assert.That(error, further ? Does.Contain("no entry in") : Is.Empty);
+  }
+
   [Test]
   public void UnbornHead_IsAUsageError() {
     this._tree.History(changeCompiler: false);
