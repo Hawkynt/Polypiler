@@ -69,6 +69,15 @@ public sealed class GivenByTryEmitTests {
   public void BranchesOfAChoiceInsideAClause_AreTheValue()
     => Assert.That(Program("both branches of a choice"), Does.Not.Contain("let mut r").And.Not.Contain("r = 70"));
 
+  /// <summary>A <c>match</c> of the call would hold the field's cell borrowed while the clause writes it.</summary>
+  [Test]
+  public void ACallThatBorrowsAField_IsBoundBeforeItsOutcomeIsAsked()
+    => Assert.That(Program("a call that holds a field the clause writes"), Does.Match(@"let outcome: Result<i32, Rc<PlyError>> = sum\([^;]*borrow_mut\(\), n\);\s+let r: i32 = match outcome"));
+
+  [TestCase("a switch")]
+  [TestCase("two clauses that leave")]
+  public void AValueOfEveryBranch_NeedsNoFirstValue(string program) => Assert.That(Program(program), Does.Not.Contain("let mut r"));
+
   [Test]
   public void AnArrayWrittenAfterwards_IsMutable() {
     Assert.That(Program("an array written afterwards"), Does.Contain("let mut r: Vec<i32> = match a(n)"));
@@ -80,6 +89,9 @@ public sealed class GivenByTryEmitTests {
     => Assert.That(Program("not the last statement"), Does.Contain("let mut r: i32 = 0;"));
 
   [TestCase("an object before a finally", "let mut r: Option<Rc<Held>> = None;")]
+  [TestCase("a view", "let mut r: &[i32] = &[];")]
+  [TestCase("a view written afterwards", "let mut r: &mut [i32] = &mut [];")]
+  [TestCase("an enumeration", "let mut r: Tone = Tone::default();")]
   [TestCase("a struct", "let mut r: Point = Point::default();")]
   [TestCase("a truth value and a fraction", "let mut d: f64 = 0.0;")]
   public void AValueOfAnotherType_StartsAsTheEmptyValueOfItsType(string program, string expected)
