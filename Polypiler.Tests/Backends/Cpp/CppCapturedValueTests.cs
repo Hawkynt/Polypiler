@@ -48,6 +48,26 @@ public sealed class CppCapturedValueTests {
   [TestCase("int r = 0; { int d = n; r += Ap(x => x + d, 1); } { int d = n; Func<int, int> g = x => x + d; d = 50; r += Ap(g, 1); } return r;", TestName = "another one of its name is written")]
   public void AVariableThatIsWritten_KeepsItsCell(string body) => Assert.That(Written($"public static int F(int n) {{ {body} }}"), Does.Contain("std::make_shared<std::int32_t>("));
 
+  /// <summary>Equivalence classes: where a variable that the closure writes gets its value, if not from a declaration.</summary>
+  [TestCase("public static int F(int n) => Ap(x => { n += x; return n; }, 1);", "auto ply_cell_n = std::make_shared<std::int32_t>(n);", TestName = "a written parameter")]
+  [TestCase("public class T { public int R; public T(int n) { this.R = Ap(x => { n += x; return n; }, 1); } } public static int F(int n) => new T(n).R;", "auto ply_cell_n = std::make_shared<std::int32_t>(n);", TestName = "a written parameter of a constructor")]
+  [TestCase("public static int F(int n) { Func<int, Func<int, int>> m = a => b => { a++; return a + b; }; return m(n)(1); }", "auto ply_cell_a = std::make_shared<std::int32_t>(a);", TestName = "a written parameter of a closure")]
+  [TestCase("static IEnumerable<int> Q(int n) { yield return Ap(x => { n += x; return n; }, 1); } public static int F(int n) { int s = 0; foreach (var v in Q(n)) s += v; return s; }", "auto ply_cell_n = std::make_shared<std::int32_t>(ply_cap", TestName = "a written parameter of an iterator")]
+  public void AParameterThatIsWritten_HasACell(string members, string expected) => Assert.That(Written(members), Does.Contain(expected));
+
+  /// <summary>Equivalence classes: the elements of a list, a map and a sequence, read by the closure and written by it.</summary>
+  [Test]
+  public void AnElementOfALoop_HasACellWhereItIsWritten([Values] bool isWritten, [Values("list", "map", "sequence")] string kind) {
+    var (e, v, get) = (L("e", IrType.I32), L("v", IrType.I32), L("get", IrType.Function(IrType.I32)));
+    var source = L("source", kind == "list" ? IrType.List(IrType.I32) : kind == "map" ? IrType.Map(IrType.I32, IrType.I32, MapOrder.Insertion) : IrType.Sequence(IrType.I32, true));
+    IrStmt[] writes = isWritten ? [new IrAssign(e, I(1)), .. kind == "map" ? [new IrAssign(v, I(2))] : Array.Empty<IrStmt>()] : [];
+    IrExpr read = kind == "map" ? Bin(IrBinaryOp.Xor, R(e), R(v)) : R(e);
+    var body = Block(new IrDeclare(get, IrLambda.Of([], IrType.I32, [], Block([.. writes, new IrReturn(read)]))), new IrReturn(new IrInvoke(IrType.I32, R(get), [])));
+    IrStmt loop = kind == "sequence" ? new IrForEachSequence(e, R(source), body) : new IrForEachCollection(R(source), EnumerationMode.Live, e, kind == "map" ? v : null, body);
+    var code = Written(new IrModule("m", [Function("f", IrType.I32, [source], loop, new IrReturn(I(0)))]));
+    Assert.That(code, isWritten ? Does.Contain("auto e = std::make_shared<std::int32_t>(").And.Contain(kind == "map" ? "auto v = std::make_shared<std::int32_t>(" : "(*e) = 1;") : Does.Contain(kind == "map" ? "[e, v]()" : "[e]()").And.Not.Contain("std::make_shared"));
+  }
+
   /// <summary>Equivalence classes: what is costly to copy, or has content of its own.</summary>
   [TestCase("string t = \"ab\" + n; return Ap(x => t.Length + x, n);", "auto t = std::make_shared<std::", TestName = "a text")]
   [TestCase("P p = new P(); p.A = n; return Ap(x => p.A + x, n);", "auto p = std::make_shared<", TestName = "a struct")]
