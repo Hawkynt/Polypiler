@@ -21,6 +21,12 @@ public static partial class PythonEmitter {
     /// </summary>
     private readonly HashSet<IrLocal> _cells = [];
 
+    /// <summary>
+    /// The locals a call may write: those a closure of the function assigns, and those whose address is
+    /// taken, which a pointer writes. The accessors of a storage reference are such closures (ADR 0013).
+    /// </summary>
+    private readonly HashSet<IrLocal> _writtenByClosures = [];
+
     /// <summary>The locals that hold one lambda for good, written as a nested function of that name.</summary>
     private IReadOnlyDictionary<IrLocal, IrLambda> _held = new Dictionary<IrLocal, IrLambda>();
 
@@ -37,15 +43,25 @@ public static partial class PythonEmitter {
     private void Prepare(IrBlock body) {
       this._captured.Clear();
       this._cells.Clear();
+      this._writtenByClosures.Clear();
       this._captured.UnionWith(IrClosures.Captured(body));
       this._held = IrClosures.Held(body);
       if (this._captured.Count > 0)
         this.Cells(body, false);
 
+      // What a closure declares itself is no variable of the code around it.
+      foreach (var lambda in IrTree.Nodes(body).OfType<IrLambda>()) {
+        var writes = new HashSet<IrLocal>();
+        Written(lambda.Body, writes);
+        this._writtenByClosures.UnionWith(lambda.Captures.Where(writes.Contains));
+      }
+
       // A local whose address is taken is the region of its pointers: a cell, written through them.
       foreach (var address in IrTree.Nodes(body).OfType<IrIntrinsic>().Where(node => node.Op == IrIntrinsicOp.AddressOf))
-        if (address.Arguments[0] is IrLocalRef { Local: var local })
+        if (address.Arguments[0] is IrLocalRef { Local: var local }) {
           this._cells.Add(local);
+          this._writtenByClosures.Add(local);
+        }
     }
 
     private void Cells(IrStmt statement, bool inLoop) {
@@ -103,13 +119,14 @@ public static partial class PythonEmitter {
     /// <summary>
     /// A lambda: <c>lambda a: expression</c> where its body returns one expression and it writes no
     /// variable it captures, otherwise a nested function declared in front of the statement that makes
-    /// it. A captured cell is bound when the function is made, as a default of a parameter.
+    /// it. So is one that steps a global, which an assignment expression in a <c>lambda</c> would make a
+    /// variable of the lambda. A captured cell is bound when the function is made, as a default of a parameter.
     /// </summary>
     private PyExpression Lambda(IrLambda lambda, string? name = null) {
       var cells = lambda.Captures.Where(this.IsCell).ToList();
       var assigned = this.AssignedCaptures(lambda).ToList();
       if (name is null && cells.Count == 0 && assigned.Count == 0 && lambda.Body.Statements is [IrReturn { Value: { } returned }]
-        && !IrTree.Nodes(returned).Any(node => node is IrLambda or IrBind) && !lambda.Parameters.Any(this.IsCell)) {
+        && !IrTree.Nodes(returned).Any(node => node is IrLambda or IrBind or IrStep { Target: IrGlobalRef }) && !lambda.Parameters.Any(this.IsCell)) {
         var outer = this._pending;
         this._pending = [];
         ++this._lambdaDepth;
@@ -132,9 +149,6 @@ public static partial class PythonEmitter {
       var writes = new HashSet<IrLocal>();
       foreach (var statement in lambda.Body.Statements)
         Written(statement, writes);
-
-      foreach (var bind in IrTree.Nodes(lambda.Body).OfType<IrBind>())
-        writes.Add(bind.Local);
 
       return lambda.Captures.Where(local => writes.Contains(local) && captures.Contains(local) && !this.IsCell(local)).Distinct();
     }

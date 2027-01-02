@@ -199,7 +199,9 @@ public static partial class PythonEmitter {
 
       writes.Remove(counter);
       // A counter a closure captures is read after the loop through the closure, which a range leaves at its last value.
-      if (Written(new IrBlock(statements), counter) || !Invariant(bound, writes, counter) || ReadAfter(after, counter) || this._captured.Contains(counter))
+      // A call in the loop may reach a closure that writes the bound.
+      writes.UnionWith(this._writtenByClosures);
+      if (Written(new IrBlock(statements), counter) || !Invariant(bound, writes, counter) || ReadFirst(after, counter) == true || this._captured.Contains(counter))
         return null;
 
       var upward = op is IrBinaryOp.Less or IrBinaryOp.LessOrEqual;
@@ -327,7 +329,10 @@ public static partial class PythonEmitter {
       _ => false
     };
 
-    /// <summary>Collects every local a statement declares, assigns or steps.</summary>
+    /// <summary>
+    /// Collects every local a statement declares, assigns, binds or steps, at any depth. The body of a
+    /// lambda runs when the lambda is called, not here: what it writes is in <see cref="_writtenByClosures"/>.
+    /// </summary>
     private static void Written(IrStmt statement, HashSet<IrLocal> writes) {
       switch (statement) {
         case IrDeclare declaration:
@@ -336,37 +341,32 @@ public static partial class PythonEmitter {
         case IrAssign assignment:
           writes.Add(assignment.Local);
           break;
-        case IrBlock block:
-          foreach (var inner in block.Statements)
-            Written(inner, writes);
+      }
 
-          break;
-        case IrIf conditional:
-          Written(conditional.Then, writes);
-          if (conditional.Else is { } otherwise)
-            Written(otherwise, writes);
+      foreach (var expression in IrTree.Expressions(statement))
+        Written(expression, writes);
 
-          break;
-        case IrWhile loop:
-          Written(loop.Body, writes);
-          break;
-        case IrDoWhile loop:
-          Written(loop.Body, writes);
-          break;
-        case IrFor loop:
-          Written(loop.Body, writes);
-          Written(loop.Step, writes);
-          break;
-        case IrSwitch selection:
-          foreach (var section in selection.Sections)
-            Written(section.Body, writes);
+      foreach (var block in statement is IrBlock own ? [own] : IrTree.Blocks(statement))
+        foreach (var inner in block.Statements)
+          Written(inner, writes);
+    }
 
+    /// <summary>Collects every local an expression binds or steps, and those the body of a block value writes.</summary>
+    private static void Written(IrExpr expression, HashSet<IrLocal> writes) {
+      switch (expression) {
+        case IrStep { Target: IrLocalRef { Local: var stepped } }:
+          writes.Add(stepped);
+          break;
+        case IrBind bind:
+          writes.Add(bind.Local);
+          break;
+        case IrBlockValue block:
+          Written(block.Body, writes);
           break;
       }
 
-      foreach (var step in Expressions(statement).SelectMany(Descendants).OfType<IrStep>())
-        if (step.Target is IrLocalRef { Local: var local })
-          writes.Add(local);
+      foreach (var operand in IrTree.Operands(expression))
+        Written(operand, writes);
     }
 
     private static bool Written(IrStmt statement, IrLocal local) {
@@ -376,73 +376,31 @@ public static partial class PythonEmitter {
     }
 
     /// <summary>
-    /// Whether a statement after the loop may read the counter before it is written again: a read
-    /// anywhere in a statement that does not start by assigning it.
+    /// Whether statements may read the counter a loop before them left, or <see langword="null"/> where
+    /// they neither read it nor write it on every way through: the first of them that reads it or gives it
+    /// a new value decides.
     /// </summary>
-    private static bool ReadAfter(IReadOnlyList<IrStmt> after, IrLocal counter) {
-      foreach (var statement in after) {
+    private static bool? ReadFirst(IEnumerable<IrStmt> statements, IrLocal counter)
+      => statements.Select(statement => ReadFirst(statement, counter)).FirstOrDefault(read => read is not null);
+
+    private static bool? ReadFirst(IrStmt statement, IrLocal counter) {
+      if (IrTree.Expressions(statement).Any(expression => Reads(expression, counter)))
+        return true;
+
+      switch (statement) {
         // A declaration is a new variable, whose value cannot be the old one's.
-        if (statement is IrDeclare { Local: var declared } && declared == counter)
+        case IrDeclare { Local: var declared } when declared == counter:
+        case IrAssign { Local: var assigned } when assigned == counter:
           return false;
-
-        if (statement is IrAssign { Local: var assigned } assignment && assigned == counter)
-          return Reads(assignment.Value, counter);
-
-        if (Reads(statement, counter))
-          return true;
+        case IrBlock block:
+          return ReadFirst(block.Statements, counter);
+        default:
+          // A block of a branch or a loop may be skipped or left early: a write in it does not hide a read behind it.
+          return IrTree.Blocks(statement).Any(block => ReadFirst(block.Statements, counter) == true) ? true : null;
       }
-
-      return false;
     }
 
-    private static bool Reads(IrExpr expression, IrLocal local) => Descendants(expression).Any(node => node is IrLocalRef { Local: var read } && read == local);
-
-    private static bool Reads(IrStmt statement, IrLocal local) => statement switch {
-      IrBlock block => block.Statements.Any(inner => Reads(inner, local)),
-      IrIf conditional => Reads(conditional.Condition, local) || Reads(conditional.Then, local) || (conditional.Else is { } otherwise && Reads(otherwise, local)),
-      IrWhile loop => Reads(loop.Condition, local) || Reads(loop.Body, local),
-      IrDoWhile loop => Reads(loop.Condition, local) || Reads(loop.Body, local),
-      IrFor loop => Reads(loop.Condition, local) || Reads(loop.Body, local) || Reads(loop.Step, local),
-      IrSwitch selection => Reads(selection.Value, local) || selection.Sections.Any(section => Reads(section.Body, local)),
-      _ => Expressions(statement).Any(expression => Reads(expression, local))
-    };
-
-    /// <summary>The expressions a simple statement evaluates.</summary>
-    private static IEnumerable<IrExpr> Expressions(IrStmt statement) => statement switch {
-      IrDeclare { Initializer: { } value } => [value],
-      IrAssign assignment => [assignment.Value],
-      IrGlobalAssign assignment => [assignment.Value],
-      IrStore store => [store.Array, store.Index, store.Value],
-      IrExprStmt expression => [expression.Expression],
-      IrReturn { Value: { } value } => [value],
-      IrIf conditional => [conditional.Condition],
-      IrWhile loop => [loop.Condition],
-      IrDoWhile loop => [loop.Condition],
-      IrFor loop => [loop.Condition],
-      IrSwitch selection => [selection.Value],
-      _ => []
-    };
-
-    /// <summary>An expression and every expression below it.</summary>
-    private static IEnumerable<IrExpr> Descendants(IrExpr expression) {
-      yield return expression;
-      IEnumerable<IrExpr> children = expression switch {
-        IrUnary unary => [unary.Operand],
-        IrBinary binary => [binary.Left, binary.Right],
-        IrConvert conversion => [conversion.Operand],
-        IrConditional choice => [choice.Condition, choice.WhenTrue, choice.WhenFalse],
-        IrArrayLoad load => [load.Array, load.Index],
-        IrArrayLength length => [length.Array],
-        IrNewArray creation => [creation.Length],
-        IrCall call => call.Arguments,
-        IrStep step => [step.Target],
-        IrIntrinsic intrinsic => intrinsic.Arguments,
-        _ => []
-      };
-      foreach (var child in children)
-        foreach (var descendant in Descendants(child))
-          yield return descendant;
-    }
+    private static bool Reads(IrExpr expression, IrLocal local) => IrTree.Nodes(expression).Any(node => node is IrLocalRef { Local: var read } && read == local);
 
   }
 
