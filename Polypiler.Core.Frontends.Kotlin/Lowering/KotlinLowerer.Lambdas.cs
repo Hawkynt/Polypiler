@@ -189,7 +189,8 @@ internal sealed partial class KotlinLowerer {
     var names = lambda.Parameters.Count == 0 ? types.Select(_ => "it").ToList() : lambda.Parameters.Select(parameter => parameter.Name).ToList();
     var locals = new List<IrLocal>();
     foreach (var (name, type) in names.Zip(types)) {
-      var local = this.NewLocal(name == "_" ? "unused" : name, type, declare);
+      // The key of a function value's parameter, argument@1.0, is no name a target can spell.
+      var local = this.NewLocal(name == "_" ? "unused" : name.Split('@')[0], type, declare);
       if (name != "_")
         this.Scope.Add(name, new Variable(local, false));
 
@@ -516,6 +517,13 @@ internal sealed partial class KotlinLowerer {
     if (member.Name == "joinToString" && call.Trailing is null && call.Arguments.Count <= 1 && call.Arguments.All(argument => argument is not (KLambda or KNamedArgument or KSpread)))
       call = call with { Trailing = new KLambda([], [new KExpressionStatement(new KName("it") { At = call.At }) { At = call.At }]) { At = call.At } };
 
+    // zipWithNext() is the transform that pairs the two neighbours, { a, b -> a to b } (#4278).
+    if (member.Name == "zipWithNext" && call.Trailing is null && call.Arguments.Count == 0)
+      call = call with {
+        Trailing = new KLambda([new KParameter("a", null, null) { At = call.At }, new KParameter("b", null, null) { At = call.At }],
+          [new KExpressionStatement(new KBinary(new KName("a") { At = call.At }, "to", new KName("b") { At = call.At }) { At = call.At }) { At = call.At }]) { At = call.At }
+      };
+
     if (LambdaOf(call) is not { } lambda)
       return null;
 
@@ -535,7 +543,7 @@ internal sealed partial class KotlinLowerer {
       case "forEach" or "forEachIndexed" or "map" or "mapIndexed" or "filter" or "filterNot" or "any" or "all" or "none" or "count"
         or "sumOf" or "firstOrNull" or "lastOrNull" or "first" or "last" or "indexOfFirst" or "indexOfLast" or "maxOf" or "minOf"
         or "maxByOrNull" or "minByOrNull" or "maxBy" or "minBy" or "fold" or "joinToString" or "mapNotNull" or "filterIndexed" or "associateWith" or "sortedBy" or "sortedByDescending"
-        or "flatMap" or "associate":
+        or "flatMap" or "associate" or "zipWithNext":
         return this.Looping(member, call, lambda, others, expected);
       // The selectors of a list or a set alone; a map, an array or a string keeps the refusal of its own members.
       case "minOfOrNull" or "maxOfOrNull" or "firstNotNullOfOrNull" when others.Count == 0 && this.ProbedType(member.Receiver) is { } probed && (probed.IsOptional ? probed.Underlying! : probed) is { IsList: true } or { Kind: IrTypeKind.Set }:
@@ -564,7 +572,7 @@ internal sealed partial class KotlinLowerer {
     "let", "also", "run", "apply", "takeIf", "takeUnless", "forEach", "forEachIndexed", "map", "mapIndexed", "filter", "filterNot", "any", "all", "none", "count",
     "sumOf", "firstOrNull", "lastOrNull", "first", "last", "indexOfFirst", "indexOfLast", "maxOf", "minOf", "maxByOrNull", "minByOrNull", "maxBy", "minBy", "fold", "joinToString",
     "mapNotNull", "filterIndexed", "associateWith", "sortedBy", "sortedByDescending", "mapValues", "flatMap", "filterKeys", "filterValues", "associate", "groupBy", "associateBy", "distinctBy",
-    "minOfOrNull", "maxOfOrNull", "firstNotNullOfOrNull"
+    "minOfOrNull", "maxOfOrNull", "firstNotNullOfOrNull", "zipWithNext"
   };
 
   /// <summary>
@@ -909,6 +917,37 @@ internal sealed partial class KotlinLowerer {
         });
         statements.Add(new IrExprStmt(new IrCall(this.StableSort(listType, keyType, name == "sortedByDescending"), IrType.Void, [new IrLocalRef(items), new IrLocalRef(keys)])));
         result = new IrLocalRef(items);
+        break;
+      }
+      // zipWithNext { a, b -> … } (#4278): the lambda of each element and the one before it, from the second element on.
+      case "zipWithNext": {
+        if (others.Count != 0)
+          throw Refuse(KotlinFrontend.Function, call, "zipWithNext takes the lambda alone");
+
+        // The neighbours of a string are characters, as every u16 is where no file names UShort (#4828).
+        if (isChar)
+          this.RequireChars(call, "zipWithNext");
+
+        if (element.IsOptional)
+          throw Refuse(KotlinFrontend.Type, call, $"zipWithNext of a list of nullable {Spelled(element.Underlying!)} elements is outside the imported subset");
+
+        var produced = Result([element, element]);
+        var type = this.Checked(IrType.List(produced), call);
+        var list = this.NewLocal("zipped", type);
+        var previous = this.NewLocal("previous", IrType.Optional(element));
+        statements.Add(new IrDeclare(list, new IrCollection(IrCollectionOp.ListNew, type, [])));
+        statements.Add(new IrDeclare(previous, new IrNone(IrType.Optional(element))));
+        this.Each(member.Receiver, statements, (value, _, body) => {
+          var pair = new List<IrStmt>();
+          var target = this.Inline(lambda, name, [new IrUnwrap(new IrLocalRef(previous)) { IsTested = true }, value], produced, pair)!;
+          if (this._charLocals.Contains(target))
+            this.RequireChars(lambda, "a list");
+
+          pair.Add(new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [new IrLocalRef(list), new IrLocalRef(target)])));
+          body.Add(new IrIf(new IrUnary(IrUnaryOp.LogicalNot, new IrIsNone(new IrLocalRef(previous))), new IrBlock(pair), null));
+          body.Add(new IrAssign(previous, new IrSome(value)));
+        });
+        result = new IrLocalRef(list);
         break;
       }
       case "fold": {
