@@ -117,10 +117,6 @@ internal sealed class PerlZeroSigns {
         this.Read(choice.WhenTrue, reader);
         this.Read(choice.WhenFalse, reader);
         break;
-      case IrBlockValue value:
-        this.Block(value.Body);
-        this.Read(value.Value, reader);
-        break;
       case IrLambda lambda:
         this._seen.UnionWith(lambda.Captures);
         this.Block(lambda.Body);

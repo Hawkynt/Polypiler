@@ -139,6 +139,7 @@ public sealed class PerlZeroSignTests {
       Assert.That(Repairs(new IrDeclare(_r, F64(1)), new IrAssign(_r, product), new IrReturn(Bin(IrBinaryOp.Add, R(_r), F64(1)))), Is.False);
       Assert.That(Repairs(new IrDeclare(_r, F64(1)), new IrReturn(Bin(IrBinaryOp.Add, new IrBind(_r, product), Bin(IrBinaryOp.Divide, F64(1), R(_r))))), Is.True, "bound in an expression");
       Assert.That(Repairs(new IrDeclare(_r, product), new IrReturn(new IrStep(R(_r), true, true, false))), Is.True, "the value before a step");
+      Assert.That(Repairs(new IrDeclare(_r, null), new IrAssign(_r, product), new IrReturn(R(_r))), Is.True, "declared without a value");
     });
   }
 
