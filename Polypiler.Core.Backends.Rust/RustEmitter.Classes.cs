@@ -248,9 +248,15 @@ public static partial class RustEmitter {
       return this.Checked(this.Method(this.ObjectValue(value, false), this.Conversion("into_", target), target), IrTrap.InvalidCast);
     }
 
-    /// <summary>A value of a class type as a variable or a result of a type holds it: converted to the type's trait where it is an <c>Option</c> of a struct, else as it is.</summary>
-    private RsExpression ObjectValueAs(IrExpr value, bool optional, IrType target)
-      => this.IsUpcast(value, optional, target) ? this.ObjectValue(value, optional, target) : this.ObjectValue(value, optional);
+    /// <summary>
+    /// A value of a class type as a variable or a result of a type holds it: converted to the type's trait as <see cref="ObjectValue(IrExpr, bool, IrType)"/>
+    /// does (#4944). The <c>Rc</c> of a struct made where the type is known is converted by Rust, and a choice converts each branch.
+    /// </summary>
+    private RsExpression ObjectValueAs(IrExpr value, bool optional, IrType target) => value switch {
+      IrCall made when !this.IsUpcast(value, optional, target) && this._members.GetValueOrDefault(made.Function) is { Kind: MemberKind.Maker } => this.ObjectValue(value, optional),
+      IrConditional choice when value.Type != target && this.IsPolymorphic(target) && this.IsPolymorphic(value.Type) => this.Choice(choice, branch => this.ObjectValueAs(branch, optional, target)),
+      _ => this.ObjectValue(value, optional, target)
+    };
 
     /// <summary>Whether a value is of a struct and goes to a place of a trait.</summary>
     private bool IsUpcast(IrExpr value, bool optional, IrType target)
