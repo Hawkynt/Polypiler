@@ -100,7 +100,7 @@ public sealed class KotlinZipWithNextTests {
 
   // A variable last in the lambda is null where it may be (#4639), a value where the flow proves one; the list is a new one of a supertype too.
   [TestCase("fun g(s: String?): List<String> { if (s == null) return listOf(\"none\"); return listOf(1, 2, 3).zipWithNext { _, _ -> s } }\nfun f(): String = \"${g(null)} ${g(\"x\")}\"", "[none] [x, x]")]
-  [TestCase("fun g(s: String?): String = listOf(1, 2, 3).zipWithNext { _, _ -> s }.toString()\nfun f(): String = g(null) + g(\"x\")", "[null, null][x, x]")]
+  [TestCase("fun g(s: Int?): String = listOf(1, 2, 3).zipWithNext { _, _ -> s }.toString()\nfun f(): String = g(null) + g(7)", "[null, null][7, 7]")]
   [TestCase("interface S { fun n(): Int }\nclass A(val k: Int) : S { override fun n(): Int = k }\nfun g(): List<S> = listOf(A(1), A(2), A(3)).zipWithNext { _, b -> b }\nfun f(): String = g().map { it.n() }.toString()", "[2, 3]")]
   public void WhatTheLambdaGives_HasKotlinsType(string source, string expected)
     => Assert.That(Run(source), Is.EqualTo(expected));
