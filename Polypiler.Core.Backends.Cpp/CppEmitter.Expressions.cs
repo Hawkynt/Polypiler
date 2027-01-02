@@ -1158,6 +1158,7 @@ public static partial class CppEmitter {
         }
       }
 
+      var depth = this._depth;
       var usedLocals = CollectReferencedLocals(lambda.Body);
       var paramDecls = functions is null ? [] : this.EmitFunctionParameters(functions, taken);
       var cellBinds = new System.Text.StringBuilder();
@@ -1171,14 +1172,13 @@ public static partial class CppEmitter {
           var cell = CppNaming.Free("ply_cell_" + pname, taken.Contains);
           taken.Add(cell);
           this._locals[p] = cell;
-          cellBinds.Append("  auto ").Append(cell).Append(" = std::make_shared<").Append(ptype).Append(">(").Append(pname).Append(");\n");
+          cellBinds.Append(Indent(depth + 1)).Append("auto ").Append(cell).Append(" = std::make_shared<").Append(ptype).Append(">(").Append(pname).Append(");\n");
         }
       }
 
       var retType = this.CppType(lambda.ReturnType, inHeader: false, this.FormOf(lambda)?.Element);
       var body = new System.Text.StringBuilder();
       body.Append(cellBinds);
-      var depth = isInPlace || functions is not null ? this._depth : 0;
       this.EmitBlockStatements(lambda.Body, body, depth + 1);
 
       this._locals.Clear();

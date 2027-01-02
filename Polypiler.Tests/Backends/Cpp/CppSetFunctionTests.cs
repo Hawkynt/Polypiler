@@ -70,6 +70,14 @@ public sealed class CppSetFunctionTests {
   [TestCase("public interface I { int Run(Func<int, int> g, int n); } public class A : I { public int Run(Func<int, int> g, int n) => g(n); } public static class C { public static int F(int n) { I i = new A(); return i.Run(null, n) + new A().Run(x => x, n); } }", TestName = "a method of an interface")]
   public void AnyOtherFunctionOfAClass_IsTested(string types) => Assert.That(Written(types), Does.Contain(Test));
 
+  /// <summary>Equivalence classes of a closure that is a value: its body stands one step deeper than its statement (#4998).</summary>
+  [TestCase("return Ap(x => x + n, n);", "  return ap([n](std::int32_t x) -> std::int32_t {\n    return ", "\n  }, n);", TestName = "in a function")]
+  [TestCase("int s = 0; for (int i = 0; i < 2; i++) s += Ap(x => x * 2, n); return s;", ") -> std::int32_t {\n      return ", "\n    }, n)", TestName = "in a loop")]
+  [TestCase("return Ap(x => Ap(y => y + x, x), n);", ") -> std::int32_t {\n      return ", "\n    }, x);\n  }, n);", TestName = "in another closure")]
+  [TestCase("return Ap(x => { Func<int> up = () => ++x; return up() + x; }, n);", ") -> std::int32_t {\n    auto ply_cell_x = std::make_shared<std::int32_t>(x);\n    ", "\n  }, n);", TestName = "with a parameter in a cell")]
+  public void AClosure_IsIndentedWithItsStatement(string body, string inside, string end)
+    => Assert.That(InClass($"static int Ap(Func<int, int> g, int n) => g(n); public static int F(int n) {{ {body} }}"), Does.Contain(inside).And.Contain(end));
+
   private const string Program = """
     using System;
     using System.Collections.Generic;
