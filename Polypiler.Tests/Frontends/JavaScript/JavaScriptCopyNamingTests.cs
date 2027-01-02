@@ -36,7 +36,7 @@ public sealed class JavaScriptCopyNamingTests {
   /// </summary>
   [Test]
   public void ACopyOfOneSignatureAndOneBody_IsTheOther() {
-    var named = JavaScriptFrontend.Named(Copies(), ["f<1>", "f<2>", "f<3>"]);
+    var named = JavaScriptFrontend.Named(Copies(), ["f<1>", "f<2>", "f<3>"], new Dictionary<string, (string Copy, string Guard)>());
     Assert.That(named.Functions.Select(function => function.Name), Is.EquivalentTo(new[] { "Box.ctor", "f", "f<f64[]>", "run" }));
     Assert.That(IrVerifier.Verify(named), Is.Empty);
     // node: [1, 2, 3] gives 5 + 5 * 10 + 6 * 100 + 6 * 1000.
@@ -47,7 +47,7 @@ public sealed class JavaScriptCopyNamingTests {
   [Test]
   public void NoCopy_LeavesTheModule() {
     var module = Copies();
-    Assert.That(JavaScriptFrontend.Named(module, []), Is.SameAs(module));
+    Assert.That(JavaScriptFrontend.Named(module, [], new Dictionary<string, (string Copy, string Guard)>()), Is.SameAs(module));
   }
 
   /// <summary>

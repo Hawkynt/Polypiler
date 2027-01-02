@@ -781,6 +781,9 @@ and a call through the base class stays where no object of the hiding class can 
 refused at the call where one can (#2371);
 `++` and `--` of a local JSDoc states an integer are `x += 1` and `x -= 1`,
 checked (#2394);
+a function of the module whose stated int32 parameters the calls widen to doubles gets an int32 copy where that copy lowers to less,
+and the calls of the file call a guard that runs the copy for arguments that are int32 and not -0 and the function for any other,
+which keeps its body for a caller from outside (#3410, #3881);
 the counter of a `for` loop whose test bounds it by an int32 and that only the update writes is an `int32` (#2398),
 stepped by `++`,
 `--` or by `+=` and `-=` of a positive integer literal (#3196),
