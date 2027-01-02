@@ -1459,6 +1459,42 @@ internal sealed partial class KotlinLowerer {
   }
 
   /// <summary>
+  /// The function of <c>take</c>, <c>drop</c>, <c>takeLast</c> or <c>dropLast</c> of a list or a set (#4280): a new
+  /// list of the elements kept, in order; a count past the size takes or drops everything, a negative one throws
+  /// <c>IllegalArgumentException</c>.
+  /// </summary>
+  private string TakenElements(string name, IrType type) => this.Helper($"{name} {type}", IrType.List(type.Element!),
+    [new IrLocal("source", type), new IrLocal("count", IrType.I32)], parameters => {
+      var (source, count) = (Local(parameters[0]), Local(parameters[1]));
+      var (size, at, from, to) = (new IrLocal("size", IrType.I32), new IrLocal("at", IrType.I32), new IrLocal("from", IrType.I32), new IrLocal("to", IrType.I32));
+      var (kept, element) = (new IrLocal("kept", IrType.List(type.Element!)), new IrLocal("element", type.Element!));
+      // The elements kept are those at [from, to): at the start (take, dropLast) or at the end (drop, takeLast).
+      IrExpr fewer = new IrBinary(IrBinaryOp.Subtract, Local(size), Local(at));
+      var (start, end) = name switch {
+        "take" => ((IrExpr)Integer(0), (IrExpr)Local(at)),
+        "drop" => (Local(at), Local(size)),
+        "takeLast" => (fewer, Local(size)),
+        _ => (Integer(0), fewer)
+      };
+      var inside = new IrBinary(IrBinaryOp.LogicalAnd, new IrBinary(IrBinaryOp.GreaterOrEqual, Local(at), Local(from)), new IrBinary(IrBinaryOp.Less, Local(at), Local(to)));
+      return [
+        new IrIf(new IrBinary(IrBinaryOp.Less, count, Integer(0)), new IrBlock([new IrThrow(this.NewException(IrExceptionClass.ArgumentException,
+          Concat(new IrStrConst("Requested element count "), Concat(Decimal(count), new IrStrConst(" is less than zero.")))))]), null),
+        new IrDeclare(size, Count(source)),
+        new IrDeclare(at, new IrConditional(new IrBinary(IrBinaryOp.Greater, count, Local(size)), Local(size), count)),
+        new IrDeclare(from, start),
+        new IrDeclare(to, end),
+        new IrAssign(at, Integer(0)),
+        new IrDeclare(kept, new IrCollection(IrCollectionOp.ListNew, IrType.List(type.Element!), [])),
+        new IrForEachCollection(source, EnumerationMode.Checked, element, null, new IrBlock([
+          new IrIf(inside, new IrBlock([new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [Local(kept), Local(element)]))]), null),
+          new IrAssign(at, new IrBinary(IrBinaryOp.Add, Local(at), Integer(1)))
+        ])),
+        new IrReturn(Local(kept))
+      ];
+    });
+
+  /// <summary>
   /// <c>getOrElse(i) { j -> d }</c> of a list (#4298): the element inside the list, else the lambda's value
   /// for the index, run only then.
   /// </summary>
@@ -1538,6 +1574,9 @@ internal sealed partial class KotlinLowerer {
         return this.CollectionIfEmpty(receiver, fallback, call);
       case ("clear", 0):
         return Op(type.Kind switch { IrTypeKind.List => IrCollectionOp.ListClear, IrTypeKind.Set => IrCollectionOp.SetClear, _ => IrCollectionOp.MapClear }, IrType.Void);
+      case ("take" or "drop", 1) when !type.IsMap():
+      case ("takeLast" or "dropLast", 1) when type.IsList:
+        return new IrCall(this.TakenElements(name, type), IrType.List(element), [receiver, Argument(0, IrType.I32)]);
       case ("toList" or "toMutableList", 0) when !type.IsMap():
         return this.Copy(receiver, IrType.List(element));
       case ("distinct", 0) when !type.IsMap():
