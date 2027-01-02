@@ -92,6 +92,10 @@ public static partial class PerlEmitter {
       this.AssignFunctionNames(module);
       this.AssignEnums(module);
       this.AssignConstantsAndGlobals(module);
+<<<<<<< HEAD
+=======
+      this.FindCopiedReads(module);
+>>>>>>> origin/4430-perl-keyed-order
       this.FindKeyedUses(module);
       this.FindHeldOperands(module);
 

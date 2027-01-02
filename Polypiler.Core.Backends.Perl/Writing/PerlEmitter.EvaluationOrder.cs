@@ -65,7 +65,7 @@ public static partial class PerlEmitter {
 
     /// <summary>The places an operand may leave on the stack as themselves rather than as a new value.</summary>
     private static IEnumerable<IrExpr> Aliases(IrExpr operand) => operand switch {
-      IrLocalRef or IrGlobalRef or IrRefLoad or IrArrayLoad or IrFieldLoad or IrCollection { Op: IrCollectionOp.ListGet } => [operand],
+      IrLocalRef or IrGlobalRef or IrRefLoad or IrArrayLoad or IrFieldLoad or IrCollection { Op: IrCollectionOp.ListGet } or IrUnionValue { IsTested: true } => [operand],
       IrConditional choice => Aliases(choice.WhenTrue).Concat(Aliases(choice.WhenFalse)),
       IrCoalesce choice => Aliases(choice.Value).Concat(Aliases(choice.Fallback)),
       // An integer that becomes a float, and a float that becomes an integer, is computed.

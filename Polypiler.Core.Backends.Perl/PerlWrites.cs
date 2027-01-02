@@ -60,9 +60,12 @@ internal sealed class PerlWrites {
     }
   }
 
-  /// <summary>Whether evaluating an expression may write the place another one reads.</summary>
+  /// <summary>
+  /// Whether evaluating an expression may write the place another one reads, or a variable on the way to it: an array, a list, an
+  /// object or the pair of a union that is replaced is freed with what it held.
+  /// </summary>
   /// <param name="later">The expression evaluated after the read.</param>
-  /// <param name="read">A variable, a global, an element, a field or a read through a reference.</param>
+  /// <param name="read">A variable, a global, an element, a field, the payload of a union or a read through a reference.</param>
   public bool MayWrite(IrExpr later, IrExpr read) {
     var written = this.Of(later);
     if (written.Count == 0)
@@ -73,14 +76,25 @@ internal sealed class PerlWrites {
     while (place is IrFieldLoad { Target.Type.IsObject: false } part)
       place = part.Target;
 
-    return place switch {
-      IrLocalRef { Local: var local } => written.Contains(Place(place)!) || (this._shared.Contains(local) && written.Any(IsReferent)),
+    return Writes(place) || (Holder(place) is { } holder && this.MayWrite(later, holder));
+
+    bool Writes(IrExpr named) => named switch {
+      IrLocalRef { Local: var local } => written.Contains(Place(named)!) || (this._shared.Contains(local) && written.Any(IsReferent)),
       IrArrayLoad { Array: IrConstRef } => false,
       // What a parameter passed by reference names may be any place but a variable of this function.
       IrRefLoad => true,
-      _ => Place(place) is { } named && (written.Contains(named) || written.Any(IsReferent))
+      _ => Place(named) is { } at && (written.Contains(at) || written.Any(IsReferent))
     };
   }
+
+  /// <summary>What holds the place an expression reads.</summary>
+  private static IrExpr? Holder(IrExpr read) => read switch {
+    IrArrayLoad load => load.Array,
+    IrFieldLoad load => load.Target,
+    IrUnionValue payload => payload.Value,
+    IrCollection { Op: IrCollectionOp.ListGet } element => element.Arguments[0],
+    _ => null
+  };
 
   private static bool IsReferent(IrPlace place) => place.Kind == IrPlaceKind.Referent;
 

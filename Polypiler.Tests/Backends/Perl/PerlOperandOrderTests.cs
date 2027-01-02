@@ -78,6 +78,14 @@ public sealed class PerlOperandOrderTests {
       public static int StructVariable(int k) { Pair p = new Pair(); p.X = k; p.Y = Two(p.X, k++); p.X = p.Y + k; return p.X; }
       public static int StructOfAClosure(int k) { Pair p = new Pair(); p.X = k; System.Func<int> f = () => { p.X = 9; return 2; }; return Two(p.X, f()) * 10 + p.X; }
       public static int Nested(int k) { return Two(Two(k, k++), Two(k, k++)) + k; }
+      private static int Fresh() { var b = new int[] { 3, 4, 5, 6, 7 }; return b[1]; }
+      private static int Renew() { _l = new List<int>(); return Fresh(); }
+      public static int ReplacedElement(int k) { var a = new int[] { k, 2 }; return a[0] + ((a = new int[] { 8, 9 })[1] + Fresh()); }
+      public static int ReplacedRow(int k) { var a = new int[][] { new int[] { k } }; return a[0][0] + Row(a); }
+      private static int Row(int[][] a) { a[0] = new int[] { 8, 9 }; return Fresh(); }
+      public static int ReplacedList(int k) { _l = new List<int>(); _l.Add(k); return _l[0] + Renew(); }
+      public static int ReplacedObject(int k) { var u = new Up(); u.N = k; return u.N + ((u = new Up()).N + Fresh()); }
+      public static int EntryWalked(int k) { var d = new Dictionary<int, long>(); d[k++] = k; d[k] = k++; d[1] = k++; int s = k; foreach (var e in d) s = s * 100 + e.Key * 10 + (int)e.Value; return s; }
       public static long Wide(long k) { return k * 3 + (k = 4) + k; }
       public static double Real(double k) { return k - (k = 0.5) * k; }
     }
@@ -87,7 +95,8 @@ public sealed class PerlOperandOrderTests {
 
   private static readonly Lazy<GeneratedCSharp> _compiled = new(() => GeneratedCSharp.CompileSource(Source));
 
-  private static readonly string[] _functions = ["Sum", "Handed", "ListElement", "Virtual", "Interface", "EntryKey", "EntryByCalls", "StructElement", "StructVariable", "StructOfAClosure", "Nested"];
+  private static readonly string[] _functions = ["Sum", "Handed", "ListElement", "Virtual", "Interface", "EntryKey", "EntryByCalls", "StructElement", "StructVariable", "StructOfAClosure", "Nested",
+    "ReplacedElement", "ReplacedRow", "ReplacedList", "ReplacedObject", "EntryWalked"];
 
   private static readonly PrototypeCall[] _calls = [.. _functions.Select(name => new PrototypeCall(name, [1])), new("Wide", [7L]), new("Real", [2.0])];
 
@@ -159,6 +168,18 @@ public sealed class PerlOperandOrderTests {
     var module = new IrModule("M", [Of("Chosen", new IrCoalesce(R(held), I(3))), Of("Tested", new IrUnwrap(R(held)) { IsTested = true })]);
     PrototypeCall[] calls = [new("Chosen", [1]), new("Tested", [1])];
     Assert.That(Emit(module), Does.Contain("(do { my $_h = $o })"));
+    Assert.That(PerlReferenceTests.Outcomes(module, calls, "perl/5"), Is.EqualTo(calls.Select(call => $"{call}: {PrototypeFixture.InterpretedOutcome(module, call)}")));
+  }
+
+  /// <summary>Test design, equivalence: the payload of a union goes with the pair that holds it, when a later operand replaces the variable; the values are the interpreter's.</summary>
+  [TestCase(true), TestCase(false)]
+  public void APayloadOfAUnionALaterOperandReplaces_IsCopied(bool isTested) {
+    var type = IrType.Union(IrType.I32, IrType.String);
+    var (held, k) = (L("u", type), L("k", IrType.I32));
+    var replaced = new IrUnionValue(new IrBind(held, new IrUnionOf(type, 0, I(5))), 0);
+    var function = Function("F", IrType.I32, [k], new IrDeclare(held, new IrUnionOf(type, 0, R(k))), new IrReturn(Bin(IrBinaryOp.Add, new IrUnionValue(R(held), 0) { IsTested = isTested }, replaced)));
+    var module = new IrModule("M", [function]);
+    PrototypeCall[] calls = [new("F", [1]), new("F", [40])];
     Assert.That(PerlReferenceTests.Outcomes(module, calls, "perl/5"), Is.EqualTo(calls.Select(call => $"{call}: {PrototypeFixture.InterpretedOutcome(module, call)}")));
   }
 
