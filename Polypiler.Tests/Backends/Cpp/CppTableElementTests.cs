@@ -35,6 +35,7 @@ public sealed class CppTableElementTests {
         public static int Given(int i) { var x = Box[i]; x += Below[i]; var c = new Cell(Wide[i]); c.Value -= Twice(Box[i]); return x + c.Value; }
         public static int Inner(int i) => Box[Rows[0][i] - 1] + Rows[1][i];
         public static int Row(int i) { var s = 0; for (var k = 0; k < Rows.Length; ++k) { var row = Rows[k]; s = s * 300 + row[i]; } return s; }
+        public static int Named(int i) { var named = Rows; var row = named[1]; var s = named.Length; for (var k = 0; k < named.Length; ++k) s = s * 300 + named[k][i]; return s - row[i]; }
         public static int Local(int i) { int[] t = { 9, 8, 255 }; return t[i] - t.Length; }
         public static int Each(int i) { var s = i; foreach (var x in Below) s = s * 3 + x; return s; }
         public static int Stored(int i) { var a = new int[3]; a[1] = Below[i]; return a[1] - 1; }
@@ -87,6 +88,14 @@ public sealed class CppTableElementTests {
     var source = Of($"static readonly int[] T = {{ 7, 200, 255 }}; {members}");
     var isOfRows = members.Contains("Rows", StringComparison.Ordinal);
     Assert.That(source, Does.Contain(isOfRows ? "constexpr std::array<std::array<std::int32_t, 3>, 2> ply_g_rows = " : "constexpr std::array<std::int32_t, 3> ply_c_t = "));
+  }
+
+  /// <summary>A variable that is a reference to a whole table (#4780) is no use of its own: what is read through it decides.</summary>
+  [TestCase("r[1][i] + r.Length", "std::uint8_t")]
+  [TestCase("System.Math.Max(r[1][i], 2)", "std::int32_t")]
+  public void AReferenceToATable_IsReadLikeTheTable(string value, string type) {
+    var source = Of($"static readonly int[][] Rows = {{ new[] {{ 1, 2, 3 }}, new[] {{ 4, 5, 6 }} }}; public static int F(int i) {{ var r = Rows; return {value}; }}");
+    Assert.That(source, Does.Contain("const auto& r = ply_g_rows;").And.Contain($"constexpr std::array<std::array<{type}, 3>, 2> ply_g_rows = "));
   }
 
   /// <summary>Test design 5: a comparison the type would decide keeps it.</summary>

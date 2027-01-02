@@ -129,6 +129,11 @@ internal sealed class CppTables {
     _ => HolderOf(expression) is { } holder && this.LengthsOf(function, holder) is { } lengths ? [.. lengths.Skip(1)] : null
   };
 
+  /// <summary>Whether a variable is a reference to a table or to a row of one.</summary>
+  /// <param name="function">The function it stands in.</param>
+  /// <param name="local">The variable.</param>
+  public bool IsReference(string function, IrLocal local) => this._rows.ContainsKey((function, local));
+
   /// <summary>Where the table is declared an expression names, or names a row of; nothing where it names none.</summary>
   /// <param name="function">The function the expression stands in.</param>
   /// <param name="expression">The expression.</param>
@@ -137,7 +142,7 @@ internal sealed class CppTables {
     IrConstRef { Constant: var constant } when this.Holds(constant) => constant,
     IrGlobalRef { Global: var global } when this.Holds(global) => global,
     IrLocalRef { Local: var local } when this.Holds(function, local) => (function, local),
-    IrLocalRef { Local: var local } when this._rows.ContainsKey((function, local)) => this.PlaceOf(function, this.Rows.Of(function, local)),
+    IrLocalRef { Local: var local } when this.IsReference(function, local) => this.PlaceOf(function, this.Rows.Of(function, local)),
     _ => HolderOf(expression) is { } holder ? this.PlaceOf(function, holder) : null
   };
 

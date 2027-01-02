@@ -104,8 +104,8 @@ internal sealed class CppTableElements {
     foreach (var statement in Statements(function)) {
       var converts = statement is IrDeclare or IrAssign or IrGlobalAssign or IrStore or IrFieldStore or IrReturn or IrExprStmt;
       foreach (var expression in IrTree.Expressions(statement))
-        // A variable that is a reference to a row is looked at where it is read; a row nobody keeps is none.
-        if (CppTables.HolderOf(expression) is not null && (statement is IrExprStmt || (statement is IrDeclare { Local: var local } && this._tables.PlaceOf(function.Name, new IrLocalRef(local)) is not null)))
+        // A variable that is a reference to a row or a table is looked at where it is read; a row nobody keeps is none.
+        if (statement is IrDeclare { Local: var local } ? this._tables.IsReference(function.Name, local) : statement is IrExprStmt && CppTables.HolderOf(expression) is not null)
           this.LookInside(function.Name, expression);
         else
           this.Look(function.Name, expression, converts);

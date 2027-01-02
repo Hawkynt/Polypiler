@@ -217,6 +217,7 @@ a table of rows of one length, an array or a list of them, as a `constexpr std::
 whose rows a variable, a copy or a view reads where they are (#4532),
 each with the narrowest of `std::uint8_t`, `std::int8_t`, `std::uint16_t` and `std::int16_t` that holds its numbers where the source has an `int`,
 an S-box is a `constexpr std::array<std::uint8_t, 256>` and `state[i] = sbox[state[i]]` has no cast;
+a name for the whole table, `const auto& r = rows`, is no use of its own;
 one whose element gives a place its type, `std::max(t[i], n)`, one a function views and one the header declares keep `std::int32_t` (#4832),
 a table a function is given, or a variable holds or chooses, that only looks into it as a `std::span<const T>` of the constant,
 `step(v, rc00, round)`,
