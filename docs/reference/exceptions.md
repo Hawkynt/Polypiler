@@ -464,6 +464,16 @@ A block that only computes, makes an empty container, assigns variables and fiel
 more than that keeps `ply_finally` alone. Where the block throws behind a `return`, clang leaks the memory of the result,
 a string or a container (seen with 23.1.7, not with g++); the exception and all values are right.
 
+The guard runs behind the `return`. C++ has moved a variable that is returned by then, or has made it the result itself.
+Where the block names that variable or gives it another value, or the variable is the one of the `using`, the `return` is
+`return std::as_const(x);`, which leaves it alone (#4948). A container such a block names has two names, the variable and
+the result, and is a `std::shared_ptr` where something writes it, so that the caller sees what the block writes:
+
+```cpp
+auto ply_guard1 = ply_finally([&]() { t = static_cast<std::int32_t>(x.size()); });
+return std::as_const(x);
+```
+
 ## Perl
 
 **The runner** ([#440](https://github.com/Hawkynt/Polypiler/issues/440), `PerlTrapTable`) classifies what

@@ -83,6 +83,9 @@ internal sealed partial class CppForms {
   /// <summary>The functions that join views (<see cref="CppJoins"/>) or copy one (<see cref="CppElementCopies"/>).</summary>
   private HashSet<string> _joins = [];
 
+  /// <summary>The returns of each function whose variable a pending block works on (#4948).</summary>
+  private readonly Dictionary<string, CppPendingReturns> _pending = new(StringComparer.Ordinal);
+
   private string _function = "";
   private HashSet<IrLocal> _captured = [];
   private HashSet<IrLocal> _parameters = [];
@@ -197,6 +200,12 @@ internal sealed partial class CppForms {
   /// <param name="function">The function.</param>
   /// <param name="local">The variable.</param>
   public IrExpr? RowOf(string function, IrLocal local) => this._tables.Rows.Of(function, local);
+
+  /// <summary>Whether a pending block uses a variable or gives it another value, so that C++ must not move it where it is returned (#4948).</summary>
+  /// <param name="function">The function.</param>
+  /// <param name="value">The value of the return.</param>
+  /// <param name="local">The variable.</param>
+  public bool KeepsReturned(string function, IrExpr value, IrLocal local) => this._pending.TryGetValue(function, out var returns) && returns.Keeps(value, local);
 
   /// <summary>How C++ passes the parameters of a function.</summary>
   public ParamMode[] Modes(IrFunction function) => this._modes[function.Name];
@@ -316,6 +325,7 @@ internal sealed partial class CppForms {
     this._function = function.Name;
     this._captured = CppInPlace.Captured(function.Body);
     this._parameters = [.. function.Parameters];
+    this._pending[function.Name] = CppPendingReturns.Of(function);
     foreach (var (load, container) in this._tables.Rows.Taken(function.Name))
       this._taken[(function.Name, load)] = this.Local(container)!;
     foreach (var (value, source) in CppLastUses.Of(function, this._captured, local => this.RowOf(function.Name, local) is not null || this._tables.Holds(function.Name, local)))
@@ -397,7 +407,8 @@ internal sealed partial class CppForms {
         this.Walk(store);
         break;
       case IrReturn { Value: { } value }:
-        this.Give(value, this._result, isLast: value is IrLocalRef { Local: var returned } && !this._captured.Contains(returned) && !this._parameters.Contains(returned) && !this._outer.Contains(returned));
+        this.Give(value, this._result, isLast: value is IrLocalRef { Local: var returned } && !this._captured.Contains(returned) && !this._parameters.Contains(returned) && !this._outer.Contains(returned)
+          && !this._pending[this._function].Uses(value, returned));
         break;
       case IrYield produced:
         this.Give(produced.Value, this._result);

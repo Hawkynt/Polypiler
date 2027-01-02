@@ -204,7 +204,7 @@ public static partial class CppEmitter {
             // C++ moves a variable it returns.
             text.Append(pad).Append("return ").Append(this.EmitRead(returned)).Append(";\n");
           } else if (ret.Value is { } val) {
-            text.Append(pad).Append("return ").Append(Braced(this.TypeOf(val), this.EmitGiven(val))).Append(";\n");
+            text.Append(pad).Append("return ").Append(this.EmitReturned(val)).Append(";\n");
           } else {
             text.Append(pad).Append("return;\n");
           }
@@ -358,6 +358,17 @@ public static partial class CppEmitter {
       IrIf { Else: { } otherwise } choice => Ends(choice.Then) && Ends(otherwise),
       _ => false
     };
+
+    /// <summary>The value of a <c>return</c>. C++ moves a variable that stands there alone, or makes it the result itself, before a pending block runs (#4948).</summary>
+    private string EmitReturned(IrExpr value) {
+      var given = this.EmitGiven(value);
+      if (!value.Type.IsNumeric && IrTree.Nodes(value).OfType<IrLocalRef>().Any(read => this._forms.KeepsReturned(this.FunctionName, value, read.Local) && this._locals.GetValueOrDefault(read.Local) == given)) {
+        this._sourceIncludes.Add("<utility>");
+        given = $"std::as_const({given})";
+      }
+
+      return Braced(this.TypeOf(value), given);
+    }
 
     private void EmitTry(IrTry @try, StringBuilder text, int indent) {
       var pad = Indent(indent);
