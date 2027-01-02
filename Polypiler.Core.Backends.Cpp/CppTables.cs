@@ -12,8 +12,8 @@ namespace Polypiler.Core.Backends.Cpp;
 /// an element, a word of its bytes (#4714), the length, a search (#4541), a copy from them, a view nobody writes through, which a parameter or a variable may be (<see cref="CppTableViews"/>). C++ keeps such a table as a
 /// <c>constexpr std::array</c>, which needs no storage of its own when the program runs and whose length the
 /// compiler knows. So does it an array of rows of one length (#4532), whose rows are read the same way, also by
-/// a variable that is a reference to one (<see cref="CppRowReferences"/>). A table with any other use is an array
-/// like every other one.
+/// a variable that is a reference to one (<see cref="CppRowReferences"/>). A table with any other use, or a global
+/// a statement replaces (#4017), is an array like every other one.
 /// </summary>
 internal sealed class CppTables {
 
@@ -56,6 +56,7 @@ internal sealed class CppTables {
       if (global.Initializer is { } initializer)
         uses.Add(IrTree.Nodes(initializer));
 
+    uses.AddReplaced(Replaced(module));
     var passed = parameters.Values.SelectMany(given => given).ToLookup(given => given.Function, given => given.Value);
     var written = new HashSet<(string Function, IrLocal Local)>();
     var references = module.Functions.Select(function => this.AddFunction(function, uses, passed[function.Name], [.. parameters.Keys.Where(parameter => parameter.Function == function.Name).Select(parameter => parameter.Local)], written)).ToList();
@@ -263,6 +264,13 @@ internal sealed class CppTables {
     return references;
   }
 
+  /// <summary>The globals of a module a statement gives another array (#3938) or list.</summary>
+  /// <param name="module">The module.</param>
+  internal static IReadOnlyList<IrGlobal> Replaced(IrModule module) {
+    var names = IrReplacedGlobals.AllAssignments(module).Where(assign => assign.Global.Type is { IsArray: true } or { IsList: true }).Select(assign => assign.Global.Name).ToHashSet(StringComparer.Ordinal);
+    return [.. module.Globals.Where(global => names.Contains(global.Name))];
+  }
+
   /// <summary>The statements of a block and of the blocks in it, those of a lambda aside.</summary>
   internal static IEnumerable<IrStmt> Statements(IrBlock block)
     => block.Statements.SelectMany(statement => statement is IrBlock inner ? Statements(inner) : IrTree.Blocks(statement).SelectMany(Statements).Prepend(statement));
@@ -305,6 +313,15 @@ internal sealed class CppTables {
         if (node is IrRef passed)
           this.Count(LoadedFrom(passed.Place), 0, -1);
       }
+    }
+
+    /// <summary>
+    /// Counts each global a statement replaces (<see cref="Replaced"/>) as named without a read: it holds another array afterwards, so it
+    /// is no table, and a variable given it before keeps the old one (#4017).
+    /// </summary>
+    public void AddReplaced(IEnumerable<IrGlobal> replaced) {
+      foreach (var global in replaced)
+        this.Add(global, 1, 0);
     }
 
     /// <summary>Counts each row a statement reads and nobody keeps, <c>t[i];</c>, as a read of it (#4807).</summary>
