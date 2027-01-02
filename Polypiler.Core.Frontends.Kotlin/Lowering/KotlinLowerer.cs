@@ -144,6 +144,8 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
 
     this.DeclareTypes(kotlin.Declarations, this._file);
     this._importScopes = [.. parsed.Select(this.ImportScope)];
+    this._extensionImports = [.. parsed.Select(this.ImportedMembers)];
+    this._declaredMembers = MemberNames(kotlin.Declarations).ToHashSet(StringComparer.Ordinal);
     this.DeclareLocalClasses(kotlin.Declarations, this._file);
     this.DeclareInstances(instances ?? []);
     this.Inherit(this._file);

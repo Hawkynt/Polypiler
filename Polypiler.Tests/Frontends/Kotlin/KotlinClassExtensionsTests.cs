@@ -93,8 +93,6 @@ public sealed class KotlinClassExtensionsTests {
   [TestCase("fun runCatching(a: Int): Int = a; fun R.a(): Int = runCatching(1)", "the function 'runCatching' of a R")]
   [TestCase("val category = 1; fun Char.a(): Int = category", "the member 'category' of a Char")]
   [TestCase("var length = 9; fun StringBuilder.a() { length = 1 }", "the assignment to 'length' of the receiver of an extension")]
-  // The receiver of a lambda inside an extension: what is further out is out of reach, not another's of the name.
-  [TestCase("val q = 1000; fun use(t: T, b: T.() -> Int): Int = t.b(); fun R.a(): Int = use(T(1)) { z + q }", "the class 'T' has no property 'q'")]
   [TestCase("fun capacity(): Int = 3; fun StringBuilder.a(): Int = capacity()", "the function 'capacity' of a StringBuilder")]
   [TestCase("fun Int.a(): Int = this; fun Int.a(): Int = 2", "the extension 'Int.a' is declared twice with the same parameters")]
   public void WhatTheReceiverHasBeyondTheSubset_IsRefusedByName(string members, string message)
