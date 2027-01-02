@@ -133,6 +133,8 @@ public static partial class JvmEmitter {
       var hasMain = this.EmitMainBridgeIfNeeded(writer);
       for (var i = 0; i < this._moduleHelpers.Count; ++i)
         writer.AddMethod(this._moduleHelpers[i]);
+      // Before the tables: it may be the first to name that of the maps a value holds.
+      this.EmitVariantClass();
       this.EmitNumberListClasses();
       this.EmitLinkedTableClasses();
       this.EmitCountedListClass();
@@ -1296,6 +1298,9 @@ public static partial class JvmEmitter {
             break;
           case IrUnionOf or IrUnionTagOf or IrUnionValue:
             this.EmitUnion(expr);
+            break;
+          case IrVariantOf or IrVariantTagOf or IrVariantValue:
+            this.EmitVariant(expr);
             break;
           case IrMethodCall call:
             this.EmitMethodCall(call);

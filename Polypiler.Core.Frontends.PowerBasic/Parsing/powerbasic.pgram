@@ -41,6 +41,8 @@ IDENT - Identifier PbToken
 LABEL - LabelName PbToken
 LINENUMBER - LineNumber PbToken
 COMPARISON - Comparison PbToken
+SHIFT - Shift PbToken
+COMPOUND - Compound PbToken
 UNIMPORTED - Unimported PbToken
 DEFTYPE - DefType PbToken
 LINEEND - LineEnd PbToken
@@ -60,6 +62,7 @@ Blanks[object]: (EOL | ':')+
 Statements[List<PbStatement>]:
     | l=Label &LINEEND { [l] }
     | s=ArrayInitializer &&(StatementTail) { s }
+    | s=Using &&(StatementTail) { s }
     | l=Label s=&&(Statement) &&(StatementTail) { [l, s] }
     | s=&&(Statement) &&(StatementTail) { [s] }
 
@@ -104,6 +107,7 @@ Statement[PbStatement]:
     | k='RESUME' 'NEXT' { new PbResume(PbResumeKind.Next, null, At(k)) }
     | k='RESUME' l=&&(LabelRef) { new PbResume(l.Text == "0" ? PbResumeKind.Same : PbResumeKind.Label, l.Text == "0" ? null : l.Text, At(k)) }
     | k='ERROR' c=&&(Expression) { new PbRaise(c, At(k)) }
+    | k='DEFER' s=&&(Statement) { this.Defer(k, s) }
     | k='ERRCLEAR' { new PbErrClear(At(k)) }
     # an event trap - ON KEY(1) GOSUB 10 - is no computed jump
     | k='ON' n=('KEY' | 'TIMER' | 'COM' | 'PEN' | 'PLAY' | 'STRIG') (?more ANY)* { new PbUnsupported("ON " + n.Text.ToUpperInvariant(), At(k)) }
@@ -130,10 +134,15 @@ Statement[PbStatement]:
     | k='FUNCTION' &(IDENT (?more !'=' !EOL !EOF ANY)* '=') n=&&(IDENT) g=TypeParameters? p=Parameters? r=('AS' t=&&(TypeRef) { t })? Modifier* '=' e=&&(Expression) { this.Generic(this.ExpressionBodied(k, n, p, r, e), g) }
     # FUNCTION = value assigns the result of the function it stands in (#4151)
     | k='FUNCTION' '=' v=&&(Expression) { new PbAssign(new PbResult(At(k)), v, At(k)) }
+    | k='FUNCTION' o=COMPOUND v=&&(Expression) { Compounded(new PbResult(At(k)), this.CompoundTail(o, v), At(k)) }
     | k='FUNCTION' n=&&(IDENT) g=TypeParameters? p=Parameters? r=('AS' t=&&(TypeRef) { t })? Modifier* &&(EndStatement) b=&&(FunctionBlock) { this.Generic(this.Procedure(k, true, false, n, p, r, b), g) }
     | k='DEF' 'SEG' e=('=' s=&&(Expression) { s })? { new PbDefSeg(e, At(k)) }
     | k='DEF' n=&&(IDENT) p=Parameters? r=&&(DefBody) { this.DefFn(k, n, p, r) }
+    # pb36's type alias (#4242): TYPE Name AS type on one line
+    | k='TYPE' n=&&(IDENT) 'AS' t=&&(TypeRef) { this.TypeAlias(k, n, t) }
     | k='TYPE' n=&&(IDENT) g=TypeParameters? &&(EndStatement) f=TypeMember* e=&&(TypeEnd) { this.TypeDeclaration(k, n, f, e, g) }
+    # pb36's ENUM (#4242); a name must follow, so a variable or an array named ENUM stays one
+    | k='ENUM' n=IDENT t=('AS' r=&&(TypeRef) { r })? &&(EndStatement) m=EnumMember* e=&&(EnumEnd) { this.Enumeration(k, n, t, m, e) }
     | k='UNION' n=&&(IDENT) &&(EndStatement) f=TypeField* e=&&(UnionEnd) { this.UnionDeclaration(k, n, f, e) }
     | k='DECLARE' (?more ANY)* { new PbDeclare(k.Text, At(k)) }
     | k=DEFTYPE f=&&(LetterRange) r=(',' x=&&(LetterRange) { x })* { DefType(k, Gathered(f, r)) }
@@ -146,8 +155,8 @@ Statement[PbStatement]:
     | k='LINE' 'INPUT' '#' n=&&(Expression) &&',' t=&&(Target) { new PbInputFile(n, true, [t], At(k)) }
     | k='INPUT' p=InputPrompt? f=&&(Target) r=(',' t=&&(Target) { t })* { new PbInputFile(null, false, Gathered(f, r), At(k)) { Prompt = p?.Text, Question = p?.Question ?? false } }
     | k='LINE' 'INPUT' p=InputPrompt? t=&&(Target) { new PbInputFile(null, true, [t], At(k)) { Prompt = p?.Text, Question = p?.Question ?? false } }
-    | k='FIELD' !'=' n=&&(FileNumber) r=(',' w=&&(Expression) &&'AS' t=&&(Target) { new PbFieldItem(w, t) })+ { new PbField(n, r, At(k)) }
-    | k=('GET' | 'PUT') !'(' !'=' n=&&(FileNumber) a=(',' x=RecordNumber? { x })? b=(',' t=&&(Target) { t })? { new PbRecordIo(k.Is("PUT"), n, a, b, At(k)) }
+    | k='FIELD' !'=' !COMPOUND n=&&(FileNumber) r=(',' w=&&(Expression) &&'AS' t=&&(Target) { new PbFieldItem(w, t) })+ { new PbField(n, r, At(k)) }
+    | k=('GET' | 'PUT') !'(' !'=' !COMPOUND n=&&(FileNumber) a=(',' x=RecordNumber? { x })? b=(',' t=&&(Target) { t })? { new PbRecordIo(k.Is("PUT"), n, a, b, At(k)) }
     | ?bytes_get k=ANY n=&&(FileNumber) &&',' c=&&(Expression) &&',' t=&&(Target) { new PbGetBytes(n, c, t, At(k)) }
     | ?bytes_put k=ANY n=&&(FileNumber) &&',' v=&&(Expression) { new PbPutBytes(n, v, At(k)) }
     | k='SEEK' n=&&(FileNumber) &&',' p=&&(Expression) { new PbSeek(n, p, At(k)) }
@@ -160,7 +169,7 @@ Statement[PbStatement]:
     | k=('MKDIR' | 'RMDIR' | 'CHDIR') p=&&(Expression) { new PbDirectory(k.Text.ToUpperInvariant(), p, At(k)) }
     | k='REG' r=&&(Expression) &&',' v=&&(Expression) { new PbRuntimeStatement("REG", [r, v], At(k)) }
     | k='CALL' 'INTERRUPT' n=&&(Expression) { new PbRuntimeStatement("INTERRUPT", [n], At(k)) }
-    | k=UNIMPORTED !'=' (?more ANY)* { new PbUnsupported(k.Text.ToUpperInvariant(), At(k)) }
+    | k=UNIMPORTED !'=' !COMPOUND (?more ANY)* { new PbUnsupported(k.Text.ToUpperInvariant(), At(k)) }
     | k='CALL' n='ABSOLUTE' (?more ANY)* { new PbUnsupported("CALL " + n.Text.ToUpperInvariant(), At(k)) }
     | k='CALL' n=&&(IDENT) a=CallArguments? { new PbCallStatement(n.Text, n.Suffix, a ?? [], At(k)) }
     | &&(Subject) t=&&(CallTail) { this.Finish(t) }
@@ -236,6 +245,12 @@ DimVariable[PbVariable]: v=&&(Variable) i=('=' e=&&(Expression) { e })? { this.W
 
 Variable[PbVariable]: n=&&(IDENT) d=Dimensions? t=('AS' s='SHARED'? r=&&(TypeRef) { new PbAsClause(r, s is not null) })? { Variable(n, d, t) }
 
+# pb36: USING v = Type(args) or USING v AS Type declares v and defers v.Dispose (#4180)
+Using[List<PbStatement>]:
+    | k='USING' n=IDENT 'AS' t=NAME '(' { this.UsingAsCall(k, n, t) }
+    | k='USING' n=IDENT 'AS' t=&&(TypeRef) { this.Using(k, n, t, null) }
+    | k='USING' n=IDENT '=' v=&&(Expression) { this.Using(k, n, null, v) }
+
 # pb36: DIM a%() = { v, lo TO hi, ..arr } fills the array, auto-sized from 0 without bounds (#4127)
 ArrayInitializer[List<PbStatement>]: k='DIM' &((?more !'=' ANY)* '=' ('{' | '[')) v=&&(Variable) &&'=' l=&&(Collection) { Initialized(k, v, l) }
 
@@ -288,6 +303,11 @@ TypeMember[PbNode]:
 TypeField[PbVariable]: Blanks? !'END' !EOF v=&&(Variable) &&(EndStatement) { v }
 TypeEnd[PbToken]:
     | Blanks? k='END' &&'TYPE' { k }
+    | Blanks? t=&&(HERE) { t }
+# the members stand on lines of their own or after commas
+EnumMember[PbEnumMember]: Blanks? !'END' !EOF n=&&(IDENT) v=('=' e=&&(Expression) { e })? (',' | &&(EndStatement)) { new PbEnumMember(n.Text, v, At(n)) }
+EnumEnd[PbToken]:
+    | Blanks? k='END' &&'ENUM' { k }
     | Blanks? t=&&(HERE) { t }
 UnionEnd[PbToken]:
     | Blanks? k='END' &&'UNION' { k }
@@ -365,6 +385,7 @@ Clause[PbCaseClause]:
 Subject[PbExpr]: h=&&(HERE) 'LET'? s=&&(Postfix) { this.PushSubject(h, s) }
 CallTail[PbCallTail]:
     | '=' v=&&(Expression) { new PbCallTail(true, [v]) }
+    | o=COMPOUND v=&&(Expression) { this.CompoundTail(o, v) }
     | ?more f=&&(Argument) r=(',' e=&&(Argument) { e })* { new PbCallTail(false, Gathered(f, r)) }
     | &&(HERE) { new PbCallTail(false, []) }
 
@@ -380,8 +401,10 @@ B3[PbExpr]: l=&&(B4) r=[XorOps] { Fold(l, r) }
 B4[PbExpr]: l=&&(B5) r=[OrOps] { Fold(l, r) }
 B5[PbExpr]: l=&&(B6) r=[AndOps] { Fold(l, r) }
 B6[PbExpr]: k='NOT' o=&&(B6) { new PbUnary("NOT", o, At(k)) } | &&(B7)
-B7[PbExpr]: l=&&(B8) r=[CompareOps] { Fold(l, r) }
-B8[PbExpr]: l=&&(B9) r=[ConcatOps] { Fold(l, r) }
+B7[PbExpr]: l=&&(B8) t=InTail? r=[CompareOps] { Fold(this.Membership(l, t), r) }
+B8[PbExpr]: l=&&(BS) r=[ConcatOps] { Fold(l, r) }
+# pb36's shifts and rotates (#4233) bind looser than + and -, tighter than the comparisons
+BS[PbExpr]: l=&&(B9) r=[ShiftOps] { Fold(l, r) }
 B9[PbExpr]: l=&&(B10) r=[AddOps] { Fold(l, r) }
 B10[PbExpr]: l=&&(B11) r=[ModOps] { Fold(l, r) }
 B11[PbExpr]: l=&&(B12) r=[IntDivOps] { Fold(l, r) }
@@ -396,7 +419,14 @@ XorOps[List<PbOperation>]: ('XOR' x=&&(B4) { new PbOperation("XOR", x) })+
 OrOps[List<PbOperation>]: (k=('OR' | 'ORELSE') x=&&(B5) { new PbOperation(this.Logical(k), x) })+
 AndOps[List<PbOperation>]: (k=('AND' | 'ANDALSO') x=&&(B6) { new PbOperation(this.Logical(k), x) })+
 CompareOps[List<PbOperation>]: (o=COMPARISON x=&&(B8) { new PbOperation(o.Text, x) })+
-ConcatOps[List<PbOperation>]: ('&' x=&&(B9) { new PbOperation("+", x) })+
+ConcatOps[List<PbOperation>]: ('&' x=&&(BS) { new PbOperation("+", x) })+
+ShiftOps[List<PbOperation>]: (o=SHIFT x=&&(B9) { new PbOperation(this.ShiftOperator(o), x) })+
+
+# pb36's x IN lo TO hi and x IN {a, lo TO hi} (#4233); without the braces or TO the IN is REPLACE's
+InTail[List<PbInitElement>]:
+    | 'IN' '{' f=&&(InElement) r=(',' e=&&(InElement) { e })* &&'}' { Gathered(f, r) }
+    | 'IN' a=B8 'TO' b=&&(B8) { [new PbInitElement(a, b, null)] }
+InElement[PbInitElement]: a=&&(Expression) b=('TO' e=&&(Expression) { e })? { new PbInitElement(a, b, null) }
 AddOps[List<PbOperation>]: (o=('+' | '-') x=&&(B10) { new PbOperation(o.Text, x) })+
 ModOps[List<PbOperation>]: ('MOD' x=&&(B11) { new PbOperation("MOD", x) })+
 IntDivOps[List<PbOperation>]: ('\\' x=&&(B12) { new PbOperation("\\", x) })+

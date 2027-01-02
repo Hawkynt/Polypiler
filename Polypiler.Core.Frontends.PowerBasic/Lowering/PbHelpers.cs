@@ -324,6 +324,52 @@ internal static class PbHelpers {
       PlyVal# = PLYPARSE#(t)
     END FUNCTION
 
+    ' pb36's shifts and rotates of w bits whose operands stand once: every count is defined (#4233)
+    FUNCTION PlyShl&&(BYVAL v AS QUAD, BYVAL n AS QUAD, BYVAL w AS LONG)
+      DIM k AS LONG
+      IF n >= 0 AND n < w THEN
+        k = n
+        SHIFT LEFT v, k
+        PlyShl&& = v
+      END IF
+    END FUNCTION
+
+    FUNCTION PlyShr&&(BYVAL v AS QUAD, BYVAL n AS QUAD, BYVAL w AS LONG)
+      DIM k AS LONG
+      IF n >= 0 AND n < w THEN
+        k = n
+        SHIFT RIGHT v, k
+        PlyShr&& = v
+      END IF
+    END FUNCTION
+
+    FUNCTION PlySar&&(BYVAL v AS QUAD, BYVAL n AS QUAD, BYVAL w AS LONG)
+      DIM k AS LONG
+      k = w - 1
+      IF n >= 0 AND n < w THEN k = n
+      IF v < 0 THEN
+        v = NOT v
+        SHIFT RIGHT v, k
+        PlySar&& = NOT v
+      ELSE
+        SHIFT RIGHT v, k
+        PlySar&& = v
+      END IF
+    END FUNCTION
+
+    FUNCTION PlyRol&&(BYVAL v AS QUAD, BYVAL n AS QUAD, BYVAL w AS LONG)
+      DIM k AS LONG, low AS QUAD
+      k = n AND (w - 1)
+      IF k > 0 THEN
+        low = v
+        SHIFT LEFT v, k
+        SHIFT RIGHT low, w - k
+        PlyRol&& = v OR low
+      ELSE
+        PlyRol&& = v
+      END IF
+    END FUNCTION
+
     ' PRINT's output, its column, which a comma and TAB move to, and its row, which stops at the
     ' bottom of a 25-line screen
     SUB PlyOut(BYVAL s AS STRING)

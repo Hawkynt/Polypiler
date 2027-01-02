@@ -90,7 +90,12 @@ internal sealed record PbDefSeg(PbExpr? Segment, PbAt At) : PbStatement(At);
 /// <summary>An equate, <c>%NAME = value</c>.</summary>
 internal sealed record PbEquate(string Name, PbExpr Value, PbAt At) : PbStatement(At);
 
-internal sealed record PbAssign(PbExpr Target, PbExpr Value, PbAt At) : PbStatement(At);
+internal sealed record PbAssign(PbExpr Target, PbExpr Value, PbAt At) : PbStatement(At) {
+
+  /// <summary>The operator of pb36's compound assignment it was written as (<c>+=</c>, #4233), <see langword="null"/> for <c>=</c>.</summary>
+  public string? Compound { get; init; }
+
+}
 
 /// <summary>A call of a <c>SUB</c>: <c>CALL name(args)</c>, <c>name args</c> or <c>name</c>.</summary>
 internal sealed record PbCallStatement(string Name, string Suffix, IReadOnlyList<PbExpr> Arguments, PbAt At) : PbStatement(At) {
@@ -153,6 +158,9 @@ internal sealed record PbResume(PbResumeKind Kind, string? Label, PbAt At) : PbS
 
 /// <summary><c>ERROR n</c>: raises the error of that number.</summary>
 internal sealed record PbRaise(PbExpr Code, PbAt At) : PbStatement(At);
+
+/// <summary>pb36's <c>DEFER statement</c> (#4194): the statement runs when the enclosing block exits, normally or while a fault unwinds.</summary>
+internal sealed record PbDefer(PbStatement Statement, PbAt At) : PbStatement(At);
 
 /// <summary><c>ERRCLEAR</c> as a statement: <c>ERR</c> is 0 again.</summary>
 internal sealed record PbErrClear(PbAt At) : PbStatement(At);
@@ -353,6 +361,15 @@ internal sealed record PbTypeDeclaration(string Name, IReadOnlyList<PbVariable> 
   public bool IsUnion { get; init; }
 
 }
+
+/// <summary>pb36's <c>TYPE Name AS type</c> (#4242): another name of a type, resolved where it is used.</summary>
+internal sealed record PbTypeAlias(string Name, PbTypeRef Type, PbAt At) : PbStatement(At);
+
+/// <summary>A member of pb36's <c>ENUM</c>, with the value it is set to, <see langword="null"/> for the previous one plus one.</summary>
+internal sealed record PbEnumMember(string Name, PbExpr? Value, PbAt At);
+
+/// <summary>pb36's <c>ENUM Name [AS type] ... END ENUM</c> (#4242): integer constants, and the name an alias of their type.</summary>
+internal sealed record PbEnum(string Name, PbTypeRef? Type, IReadOnlyList<PbEnumMember> Members, PbAt At) : PbStatement(At);
 
 /// <summary><c>DECLARE SUB|FUNCTION …</c>: nothing the lowering needs, the procedure itself is in the source.</summary>
 internal sealed record PbDeclare(string Name, PbAt At) : PbStatement(At);

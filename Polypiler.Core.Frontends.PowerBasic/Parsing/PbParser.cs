@@ -33,7 +33,12 @@ internal sealed record PbArm(List<PbCaseClause>? Clauses, PbPart Part);
 internal sealed record PbSelectShape(List<PbArm> Arms, PbToken? Close);
 
 /// <summary>What follows the expression a statement starts with: <c>= value</c>, or the arguments of a <c>SUB</c>.</summary>
-internal sealed record PbCallTail(bool Assign, List<PbExpr> Values);
+internal sealed record PbCallTail(bool Assign, List<PbExpr> Values) {
+
+  /// <summary>pb36's compound assignment <c>target OP= value</c> (#4233) as written, <see langword="null"/> for <c>=</c> and a call.</summary>
+  public string? Compound { get; init; }
+
+}
 
 /// <summary>What follows an expression: <c>.member</c> or an argument list.</summary>
 internal sealed record PbSuffix(string? Member, List<PbExpr>? Arguments, string Suffix = "") {
@@ -110,6 +115,34 @@ internal sealed partial class PbParser {
 
   /// <summary>The counter of the element an array initializer fills next, and that of its ranges and spreads.</summary>
   private const string InitIndex = "PLYINITK", InitItem = "PLYINITT";
+
+  /// <summary>pb36's <c>DEFER statement</c> (#4194).</summary>
+  private PbDefer Defer(PbToken keyword, PbStatement statement)
+    => this._pb36 ? new(statement, At(keyword)) : throw new PbSyntaxException(keyword.File, keyword.Line, "DEFER needs the pb36 dialect");
+
+  /// <summary>
+  /// pb36's <c>USING v = Type(args)</c> or <c>USING v AS Type</c> (#4180): <c>v</c> declared as the <c>TYPE</c>, its
+  /// constructor run by the assignment, and <c>v.Dispose</c> deferred to the end of the enclosing block.
+  /// </summary>
+  private List<PbStatement> Using(PbToken keyword, PbToken name, PbTypeRef? type, PbExpr? value) {
+    if (!this._pb36)
+      throw new PbSyntaxException(keyword.File, keyword.Line, "USING needs the pb36 dialect");
+    var at = At(keyword);
+    if (type is null && value is not PbCall { Target: PbName constructor })
+      throw new PbSyntaxException(keyword.File, keyword.Line, $"USING {name.Text} = needs a constructor call: write USING {name.Text} = <type>(...)");
+    type ??= new PbTypeRef(((PbName)((PbCall)value!).Target).Name.ToUpperInvariant(), null, at);
+    List<PbStatement> statements = [new PbDim(PbDeclareKind.Dim, false, false, [new PbVariable(name.Text, name.Suffix, [], false, type, false, at)], at)];
+    if (value is not null)
+      statements.Add(new PbAssign(new PbName(name.Text, name.Suffix, at), value, at));
+    statements.Add(new PbDefer(new PbMemberCall(new PbName(name.Text, name.Suffix, at), "Dispose", "", [], at), at));
+    return statements;
+  }
+
+  /// <summary>The <c>USING v AS Type(args)</c> pb36 removed.</summary>
+  private List<PbStatement> UsingAsCall(PbToken keyword, PbToken name, PbToken type)
+    => throw new PbSyntaxException(keyword.File, keyword.Line, this._pb36
+      ? $"USING {name.Text} AS {type.Text}(...) was removed in pb36: write USING {name.Text} = {type.Text}(...) to run the constructor, as DIM {name.Text} = {type.Text}(...) does"
+      : "USING needs the pb36 dialect");
 
   /// <summary>
   /// pb36's <c>DIM a() = { ... }</c> (#4127) as the statements PB-Compiler lowers it to: the <c>DIM</c>, from 0 to
@@ -248,6 +281,10 @@ internal sealed partial class PbParser {
 
   /// <summary>A line number: an integer at the start of its line.</summary>
   private PbToken? LineNumber() => this.Take(this.Peek() is { Kind: PbTokenKind.Integer, LineStart: true, Radix: false });
+
+  private PbToken? Shift() => this.Take(this.Peek() is { Kind: PbTokenKind.Symbol, Text: "<<" or ">>" or ">>>" or "<<>" or "<>>" or "<<<" or "|" });
+
+  private PbToken? Compound() => this.Take(this.Peek() is { Kind: PbTokenKind.Symbol, Text: "+=" or "-=" or "*=" or "/=" or "\\=" or "^=" or "&=" or "<<=" or ">>=" or ">>>=" or "<<>=" or "<>>=" or "<<<=" or "|=" });
 
   private PbToken? Comparison() => this.Take(this.Peek() is { Kind: PbTokenKind.Symbol, Text: "=" or "<>" or "<" or "<=" or ">" or ">=" });
 
@@ -589,6 +626,17 @@ internal sealed partial class PbParser {
     _ => null
   };
 
+  /// <summary>pb36's <c>TYPE Name AS type</c> (#4242), another name of an existing type.</summary>
+  private PbTypeAlias TypeAlias(PbToken start, PbToken name, PbTypeRef type)
+    => this._pb36 ? new(name.Text, type, At(start)) : throw new PbSyntaxException(start.File, start.Line, "type aliases ('TYPE Name AS type') need the pb36 dialect");
+
+  /// <summary>pb36's <c>ENUM Name [AS type] ... END ENUM</c> (#4242).</summary>
+  private PbEnum Enumeration(PbToken start, PbToken name, PbTypeRef? type, List<PbEnumMember> members, PbToken end) {
+    if (!this._pb36)
+      throw new PbSyntaxException(start.File, start.Line, "ENUM declarations need the pb36 dialect");
+    return end.Kind == PbTokenKind.Eof ? throw new PbSyntaxException(start.File, start.Line, "ENUM has no END ENUM") : new(name.Text, type, members, At(start));
+  }
+
   private PbTypeDeclaration UnionDeclaration(PbToken start, PbToken name, List<PbVariable> fields, PbToken end)
     => end.Kind == PbTokenKind.Eof ? throw new PbSyntaxException(start.File, start.Line, "UNION has no END UNION") : new(name.Text, fields, At(start)) { IsUnion = true };
 
@@ -704,8 +752,50 @@ internal sealed partial class PbParser {
     return subject;
   }
 
+  private const string ShiftDialect = "shift and rotate operators (<<, >>, >>>, <<>, <>>) need the pb36 dialect";
+
+  /// <summary>A shift or rotate operator of pb36 (#4233), checked for the dialect and for the operators pb36 removed.</summary>
+  private string ShiftOperator(PbToken op) => this._pb36
+    ? op.Text switch {
+      "<<<" => throw new PbSyntaxException(op.File, op.Line, "'<<<' was removed in pb36: write '<<' (it is the same shift)"),
+      "|" => throw new PbSyntaxException(op.File, op.Line, "'|' was removed in pb36: write OR"),
+      var text => text
+    }
+    : throw new PbSyntaxException(op.File, op.Line, ShiftDialect);
+
+  /// <summary>pb36's <c>target OP= value</c> (#4233), which <see cref="Finish"/> makes <c>target = target OP value</c>.</summary>
+  private PbCallTail CompoundTail(PbToken op, PbExpr value) {
+    if (!this._pb36)
+      throw new PbSyntaxException(op.File, op.Line, "compound assignment operators (+=, -=, *=, /=, \\=, ^=, &=, <<=, >>=, >>>=, <<>=, <>>=) need the pb36 dialect");
+    if (op.Text is "<<<=" or "|=")
+      throw new PbSyntaxException(op.File, op.Line, op.Text == "|=" ? "'|=' was removed in pb36: write target = target OR value" : "'<<<=' was removed in pb36: write '<<=' (it is the same shift)");
+    return new(true, [value]) { Compound = op.Text };
+  }
+
+  /// <summary>pb36's <c>x IN lo TO hi</c> or <c>x IN {a, lo TO hi}</c> (#4233): the OR of a test per element, <c>x</c> evaluated in each.</summary>
+  private PbExpr Membership(PbExpr value, List<PbInitElement>? elements) {
+    if (elements is null)
+      return value;
+    if (!this._pb36)
+      throw new PbSyntaxException(value.At.File, value.At.Line, "membership test ('x IN lo TO hi', 'x IN {a, b, lo TO hi}') needs the pb36 dialect");
+    PbExpr Test(PbInitElement element) => element.To is null
+      ? new PbBinary(value, "=", element.Value!, value.At)
+      : new PbBinary(new PbBinary(value, ">=", element.Value!, value.At), "AND", new PbBinary(value, "<=", element.To, value.At), value.At);
+    return elements.Skip(1).Aggregate(Test(elements[0]), (tests, element) => new PbBinary(tests, "OR", Test(element), value.At));
+  }
+
+  /// <summary><c>target = target OP value</c> for a compound assignment, the target read on both sides as pbc reads it.</summary>
+  private static PbAssign Compounded(PbExpr target, PbCallTail tail, PbAt at) {
+    // &= appends as & does, which the parser reads as +.
+    var op = tail.Compound![..^1] == "&" ? "+" : tail.Compound[..^1];
+    return new PbAssign(target, new PbBinary(target, op, tail.Values[0], at), at) { Compound = tail.Compound };
+  }
+
   private PbStatement Finish(PbCallTail tail) {
     var (at, subject) = this._subjects.Pop();
+    if (tail.Compound is not null)
+      return Compounded(subject, tail, at);
+
     if (tail.Assign) {
       // MID$(target, start[, length]) = value replaces characters of the target.
       if (subject is PbCall { Target: PbName { Name: var mid, Suffix: "$" }, Arguments: { Count: 2 or 3 } arguments } && string.Equals(mid, "MID", StringComparison.OrdinalIgnoreCase))

@@ -299,6 +299,14 @@ internal sealed class PbLexer {
         continue;
       }
 
+      // pb36's shift, rotate and compound assignment operators (#4233), longest first; none of them is pb35,
+      // so the parser refuses them there. A '&' glued to a name is its suffix and never gets here.
+      if (_operators.FirstOrDefault(op => string.CompareOrdinal(line, at, op, 0, op.Length) == 0) is { } multi) {
+        tokens.Add(Make(PbTokenKind.Symbol, multi, at));
+        at += multi.Length;
+        continue;
+      }
+
       var two = at + 1 < line.Length ? line.Substring(at, 2) : "";
       if (two is "<>" or "<=" or ">=" or "=<" or "=>" or "><") {
         tokens.Add(Make(PbTokenKind.Symbol, two switch { "=<" => "<=", "=>" => ">=", "><" => "<>", _ => two }, at));
@@ -343,6 +351,9 @@ internal sealed class PbLexer {
 
     return tokens;
   }
+
+  /// <summary>pb36's operators of more than one character the lexer reads as one symbol, longest first, with the removed <c>&lt;&lt;&lt;</c> and <c>|</c> that the parser names the replacement of.</summary>
+  private static readonly string[] _operators = ["<>>=", "<<>=", ">>>=", "<<<=", "<<=", ">>=", ">>>", "<<>", "<>>", "<<<", "<<", ">>", "+=", "-=", "*=", "/=", "\\=", "^=", "&=", "|=", "|"];
 
   /// <summary>Whether a value - a digit, a string, a <c>$</c> - follows a suffix after blanks, as PB-Compiler's lexer tests it.</summary>
   private static bool GluedValue(string line, int at) {

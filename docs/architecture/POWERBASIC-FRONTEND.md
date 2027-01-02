@@ -153,7 +153,23 @@ record, so `a(F()).M` calls `F` once; a member call on a value that is no record
 `TYPE` lacks, is refused. A procedure that calls a member on a parameter, or gives a member one, takes that
 parameter by reference, as the member may write it. pbc refuses a member call on an array element, which
 this frontend makes as on any other record, and its x64 target does not hand a `REDIM` in a member back to
-the caller's array, which this frontend does as for any `SUB`. Constructors and `USING` are not read yet.
+the caller's array, which this frontend does as for any `SUB`.
+
+A `SUB` member named like its `TYPE` is its constructor (#4180, "Constructors"):
+`r = Type(args)` calls it with `r` as `THIS`, which it overwrites in place, so it reads what `r` held; a
+`TYPE` without one refuses the assignment. `USING r = Type(args)` declares `r` as the `TYPE`, runs the
+constructor and defers `r.Dispose`; `USING r AS Type` does the same without a constructor, and the former
+`USING r AS Type(args)` is refused with pbc's message. A `TYPE` without `Dispose` refuses the `USING`.
+`DIM r = Type(args)` declares `r` as the `TYPE` and runs the constructor. `m = Type(args)` of a
+nullable of the `TYPE` (#4208) runs it on the value `m` holds, which `m` then has; `DIM m AS Type? = Type(args)` is
+refused, as in pbc.
+
+pb36's `DEFER statement` (#4194, "DEFER") runs the statement when the enclosing block - a procedure body,
+the main program, an `IF` branch, one pass of a loop - exits, normally or while a fault unwinds; several
+run last-in-first-out. As pbc does, the rest of the block after a `DEFER` becomes the body of a try whose
+finally is the deferred statement, so `EXIT SUB` and an error that a caller's handler takes run it too
+(pbc skips it on `EXIT SUB`, PB-Compiler#1024, against its specification). A body that jumps - labels,
+`GOTO`, `GOSUB`, `ON ERROR` - is a state machine, where a `DEFER` is refused.
 
 A pb36 `PROPERTY GET P [AS T]` member (#4178, "TYPE properties") is lifted to a `FUNCTION Type.get_P`, a
 `PROPERTY SET P [AS T]` to a `SUB Type.set_P` whose second parameter is `BYVAL VALUE`; a `SET` without `AS`
@@ -173,8 +189,12 @@ argument list a declaration names (`AS Box OF LONG`, `AS Pair OF (INTEGER, STRIN
 first), with their members; `SUB` or `FUNCTION Max OF T` becomes `Max@Long` per call, its type arguments
 given (`Max OF LONG (a, b)`) or inferred from the arguments a parameter of type `T` takes: a literal by
 its suffix or its value, a variable by its suffix, its declaration or its `DEFtype` letter, a function by
-what it returns, a field by its `TYPE`, a property (#4178) by its `PROPERTY GET`, `FIELD` by its accessor, a `DIM x = value` by its value, except arithmetic over variables, whose
-width only the lowering knows: there the type arguments have to be given. An instance keeps the template's name for its result and stands
+what it returns, a field by its `TYPE`, a property (#4178) by its `PROPERTY GET`, `FIELD` by its accessor,
+a `DIM x = value` by its value, a constructor call `Type(args)` (#4180) among them, and an operator by the
+rules the lowering types it with (#4166, #4233): `l& * 2` is a `QUAD`. A parameter `Box OF T` takes `T` from
+the instance it is given, `T PTR` from a pointer. Aliases and `ENUM` names (#4242) count as the types they
+name, for `NUMERIC` too, though `Box OF Handle` and `Box OF LONG` stay two types, as in pbc. A constructor
+of a generic `TYPE` is refused, as pbc refuses it. An instance keeps the template's name for its result and stands
 before the statement that first needs it; the templates leave the program. Refused as pbc refuses them:
 the wrong number of type arguments, one `NUMERIC` rejects, arguments that infer two types or none, a
 generic `TYPE` used without arguments, a duplicate type parameter, an instance that contains itself by
@@ -205,6 +225,22 @@ value of `x` is an `INTEGER`; here they are one variable, so an `x%` declared, o
 refused too. A record or an `ASCIIZ` value, which pbc accepts, is still refused here. `FUNCTION f(...) [AS type] = expression` is a function whose body is the one assignment of its
 result ("Expression-bodied FUNCTION"). Under pb35 both are syntax errors that name pb36.
 
+pb36's operators (#4233, docs/PB36-LANGUAGE.md "Compound assignment", "Shift and rotate operators",
+"IN membership test") are read by the parser. The lexer reads `<<`, `>>`, `>>>`, `<<>`, `<>>`, the
+compound forms `+=` to `<>>=` and the removed `<<<`, `<<<=`, `|` and `|=` as one symbol each, none of
+them pb35. `target OP= value` becomes `target = target OP value` with the target read on both sides, so a
+subscript with an effect has it twice, as in pbc; a `PROPERTY` as the target runs its `GET` and then its `SET`; `FUNCTION OP= value` reads the result of the function it stands in. The
+lowering refuses the bare name of a procedure, in parentheses or not, after `+=` and `-=` as pbc does, unless it
+names a variable there or the result of the `FUNCTION`, or `FUNCTION` member, it stands in. The shifts bind looser than `+` and
+`-` and tighter than the comparisons and work in the type pbc's binder gives the left operand: a
+`DWORD` for `h??? XOR i%`, that of its operand for `ABS`, a `LONG` for a real. A rotate turns by the count modulo the width, `<<` and `>>>` by a count at or past it give 0, `>>`
+gives 0 or -1 by the sign and is logical for `BYTE`, `WORD` and `DWORD`, and a negative count reads as a
+large unsigned one. Constants are folded, so `DIM a%(1 << 3)` has a constant bound; plain operands stand in
+the result as often as it needs them, any other is an argument of a helper (`PlyShl`, `PlyShr`, `PlySar`,
+`PlyRol`), which keeps it evaluated once and in its place. `x IN lo TO hi` becomes `(x >= lo) AND (x <= hi)` and `x IN {a, lo TO hi}` the
+`OR` of a test per element, each element a whole expression (`x IN {m ?? 1, a OR b}`); a bound without braces
+ends before `??`, `AND` and `OR`. An `IN` without braces or `TO` stays `REPLACE`'s.
+
 The pb36 ternary `IF(c, a, b)` (#4198, "Ternary IF()") is an expression of the arms' common type - the
 binder's widest of two numbers, `STRING` of two strings, an error when they are mixed - that evaluates
 only the arm the condition selects, an `IrConditional`; a constant condition is its arm, so `%N = IF(1, 3, 4)`
@@ -217,6 +253,14 @@ choice becomes an `IF` in front of the statement, and what the statement evaluat
 temporaries, so everything runs in the order of the source. The condition of a loop with such statements is
 tested inside the loop; one tested after its body that an `ITERATE` reaches is tested at the start of each pass
 but the first, statements included.
+
+pb36's sized type names (#4262, docs/PB36-LANGUAGE.md "Sized type names") name the classic scalars in type
+position only: `UINT8` is `BYTE`, `INT16` `INTEGER`, `UINT16` `WORD`, `INT32` `LONG`, `UINT32` `DWORD`,
+`INT64` `QUAD`, so a variable may still be called `int16`. A user `TYPE` of the name wins, but for
+a nullable: `INT16?` is `INTEGER?` whatever `TYPE` there is, as in pbc. The spellings
+pb36 removed (`SBYTE`, `SHORT`, `DQUAD`, ...) are refused with the name that replaces them, in `SIZEOF`
+too unless a variable or a `TYPE` has the name; `INT8`, `QWORD` and the wide integers are not read yet.
+`SIZEOF(UINT8)` is 4, as in pbc: outside a type position the name is a variable's.
 
 A pb36 nullable `AS T?` or `AS T ?` (#4208, "Nullable types") is a record of its own per type, `$NUL@T`, of an
 `INTEGER` `HasValue` and a `Value` of `T` - a number, a string or a `TYPE`, no pointer and no string of a
@@ -233,6 +277,26 @@ empty; as in pbc it takes no arguments there, and `x.m` of the nullable itself i
 `NOTHING` is reserved and stands nowhere else. As in pbc's lexer a `??` with a blank before it coalesces
 and one glued to a name is the `WORD` suffix, refused where a digit, a string
 or a `$` follows it (`a??15`) or a bracket or a string precedes it (`f(x)??5`).
+
+pb36's `ENUM Name [AS type] ... END ENUM` and `TYPE Name AS type` (#4242, docs/PB36-LANGUAGE.md "ENUM
+blocks", "Type aliases") name types before anything is lowered: an alias resolves to what it names, chains
+transitively, and an `ENUM` names its type, `INTEGER` without `AS`. A name that is a type already, a
+keyword or a `TYPE` among them, is refused, and so is a chain that comes back to itself. The members are
+constants of the enum's type, which must be an integer one, on lines of their own or after commas; they
+count up from 0 or from the value set before, a later one of the same name replacing the earlier. A member
+folds to its constant wherever it is read, unless a variable of its name is in scope, and passed by
+reference it is a copy. The first assignment to its name makes such a variable; as in pbc its value still reads
+the member in the left operand of its outermost operator, whatever that holds, and where it is a name or a member
+access alone (`q(Blue).a`, `r.F(Blue)`); the right operand, a call, `-`, `NOT`, an `IF()` and a `??` read the new
+variable. Values and equates see the equates and members before them, and fold
+with the bounds and lengths as pbc's constant folder folds them (64 bits, `+ - * \ MOD`, comparisons,
+`NOT AND OR XOR EQV IMP`, the arm a constant `IF()` takes); in all four a member is its value even beside a
+variable of its name. A member named `FIELD` or `VALUE` gives way inside a `PROPERTY` accessor (#4178) to the
+accessor's own, but for those four. Exact arithmetic on a member or an equate is typed as on any value of its type, `%B + 1`
+of an `INTEGER` a `LONG`, where a literal counts as itself. `T?` of an alias is the nullable of what it names,
+and an alias may name a nullable, but not both at once. `ENUM` is no reserved word: without a name after it, it is a
+variable, an array or a procedure. pbc lets a type name used again pass in some orders, and an `ENUM` of
+reals or strings; both are refused here.
 
 ## Output
 

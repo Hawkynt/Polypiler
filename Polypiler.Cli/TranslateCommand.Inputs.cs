@@ -85,7 +85,7 @@ public sealed partial class TranslateCommand {
       folders = true;
       IReadOnlyList<string> files;
       try {
-        files = SourceFolder.Files(context.Resolve(operand), frontend.Extensions, excluded, context.Resolve(options[Output]));
+        files = SourceFolder.Files(context.Resolve(operand), frontend.Extensions, excluded, options.TryGetValue(Output, out var output) ? context.Resolve(output) : null);
       } catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) {
         return Unreadable(CliDiagnostics.InputUnreadable, operand);
       }

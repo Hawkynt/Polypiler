@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using Polypiler.Core.Frontends.PowerBasic.Lowering;
+using Polypiler.Core.IR;
 
 namespace Polypiler.Core.Frontends.PowerBasic.Parsing;
 
@@ -20,6 +21,9 @@ internal sealed class PbGenerics {
 
   /// <summary>What a variable's declaration says of its type: the type, or the value pb36's <c>DIM x = value</c> (#4143) takes it from.</summary>
   private readonly record struct Declared(PbTypeRef? Type, PbExpr? Value);
+
+  /// <summary>The kind of a number, with the values it can take where pb36's exact arithmetic (#4166) or a literal tells them.</summary>
+  private readonly record struct Number(PbKind Kind, (Int128 Low, Int128 High)? Range);
 
   private static readonly StringComparer Names = StringComparer.OrdinalIgnoreCase;
 
@@ -42,6 +46,15 @@ internal sealed class PbGenerics {
   private readonly Dictionary<string, PbProcedure> _functions = new(Names);
   private readonly Dictionary<string, Declared> _main = new(Names);
   private readonly Dictionary<string, PbExpr> _equates = new(Names);
+  /// <summary>The type aliases and the names of the <c>ENUM</c>s (#4242), each with the type it names.</summary>
+  private readonly Dictionary<string, PbTypeRef> _aliases = new(Names);
+
+  /// <summary>The members of the <c>ENUM</c>s with their type, <see langword="null"/> for one whose name the program also assigns as a variable.</summary>
+  private readonly Dictionary<string, PbTypeRef?> _members = new(Names);
+
+  /// <summary>The instances of the generic <c>TYPE</c>s, each with the use it came from: <c>Stack@Long</c> with <c>Stack OF LONG</c>.</summary>
+  private readonly Dictionary<string, PbTypeRef> _origins = new(Names);
+
   private readonly HashSet<string> _instances = new(Names);
   private readonly HashSet<string> _building = new(Names);
   private readonly List<PbStatement> _emitted = [];
@@ -69,6 +82,14 @@ internal sealed class PbGenerics {
         case PbEquate equate:
           this._equates[equate.Name] = equate.Value;
           break;
+        case PbTypeAlias alias:
+          this._aliases[alias.Name] = alias.Type;
+          break;
+        case PbEnum enumeration:
+          this._aliases[enumeration.Name] = enumeration.Type ?? Keyword("INTEGER", enumeration.At);
+          foreach (var member in enumeration.Members)
+            this._members[member.Name] = this._aliases[enumeration.Name];
+          break;
         case PbDefType defType:
           foreach (var (from, to) in defType.Ranges)
             for (var letter = char.ToUpperInvariant(from); letter <= char.ToUpperInvariant(to); ++letter)
@@ -78,6 +99,17 @@ internal sealed class PbGenerics {
 
     foreach (var statement in program.Statements)
       Declare(statement, this._main);
+    if (this._members.Count > 0)
+      foreach (var statement in program.Statements)
+        this.Reassigned(statement);
+  }
+
+  /// <summary>Forgets the type of the members whose names a statement assigns: each is a variable of its own from there on.</summary>
+  private void Reassigned(object node) {
+    if (node is PbAssign { Target: PbName { Suffix: "" } assigned } && this._members.ContainsKey(assigned.Name))
+      this._members[assigned.Name] = null;
+    foreach (var child in Children(node))
+      this.Reassigned(child);
   }
 
   /// <summary>The program with its generics monomorphized.</summary>
@@ -116,6 +148,7 @@ internal sealed class PbGenerics {
     if (!this._instances.Add(name))
       return name;
 
+    this._origins[name] = reference with { Arguments = arguments };
     var (substitution, scope, outer) = (this._substitution, this._scope, this._field);
     this._substitution = Bound(template.TypeParameters, arguments);
     // The receiver THIS of a method is typed with the template's own name.
@@ -191,23 +224,23 @@ internal sealed class PbGenerics {
     if (arguments.Count != parameters.Count)
       throw Error(at, $"generic {kind} takes {parameters.Count} type argument(s), got {arguments.Count}");
     for (var index = 0; index < parameters.Count; ++index)
-      if (parameters[index].Constraint == "NUMERIC" && (arguments[index].IsNullable || !arguments[index].IsPointer && !Numeric.Contains(arguments[index].Name)))
+      if (parameters[index].Constraint == "NUMERIC" && !IsNumeric(this.Unaliased(arguments[index])))
         throw Error(at, $"generic {template}: type argument for '{parameters[index].Name}' violates constraint NUMERIC");
     return template + string.Concat(arguments.Select(argument => "@" + this.Spelled(argument)));
   }
+
+  private static bool IsNumeric(PbTypeRef type) => type is { IsNullable: false, IsPointer: false } && Numeric.Contains(type.Name);
 
   /// <summary>The type arguments of a call of a generic procedure, from the types of the arguments its parameters of a type parameter take.</summary>
   private List<PbTypeRef> Inferred(PbProcedure template, string kind, IReadOnlyList<PbExpr> arguments, PbAt at) {
     var bound = new Dictionary<string, PbTypeRef>(Names);
     for (var index = 0; index < Math.Min(template.Parameters.Count, arguments.Count); ++index) {
-      if (template.Parameters[index].Type is not { Arguments: null, IsPointer: false } type || !template.TypeParameters.Any(parameter => parameter.Name == type.Name))
+      if (template.Parameters[index].Type is not { } pattern || Mentioned(pattern) is not { } mentioned)
         continue;
       // an argument that does not tell its type is no reason to take the other arguments' word for it
       if (this.TypeOf(arguments[index]) is not { } actual)
-        throw Uninferred(type.Name);
-      if (!bound.TryGetValue(type.Name, out var seen))
-        bound[type.Name] = actual;
-      else if (Key(seen) != Key(actual))
+        throw Uninferred(mentioned);
+      if (!Unified(pattern, actual))
         throw Error(at, $"conflicting inference for generic {kind}");
     }
 
@@ -215,6 +248,28 @@ internal sealed class PbGenerics {
       if (!bound.ContainsKey(parameter.Name))
         throw Uninferred(parameter.Name);
     return [.. template.TypeParameters.Select(parameter => bound[parameter.Name])];
+
+    string? Mentioned(PbTypeRef pattern)
+      => pattern.Arguments is { } inner ? inner.Select(Mentioned).FirstOrDefault(name => name is not null)
+        : template.TypeParameters.FirstOrDefault(parameter => Names.Equals(parameter.Name, pattern.Name))?.Name;
+
+    // Box OF T takes T from a Box OF LONG, T PTR from a pointer, T alone the whole type
+    bool Unified(PbTypeRef pattern, PbTypeRef actual) {
+      if (Mentioned(pattern) is null)
+        return true;
+      if (pattern.Arguments is { } inner)
+        return this._origins.TryGetValue(actual.Name, out var origin) && Names.Equals(origin.Name, pattern.Name) && actual.IsPointer == pattern.IsPointer
+          && inner.Zip(origin.Arguments!).All(pair => Unified(pair.First, pair.Second));
+      if (pattern.IsPointer) {
+        if (!actual.IsPointer)
+          return true;
+        actual = actual with { IsPointer = false };
+      }
+
+      if (bound.TryAdd(pattern.Name, actual))
+        return true;
+      return Key(this.Unaliased(bound[pattern.Name])) == Key(this.Unaliased(actual));
+    }
 
     PbSyntaxException Uninferred(string parameter) => Error(at, $"cannot infer type parameter '{parameter}' of generic {kind} from the arguments (give explicit type arguments: {template.Name} OF <type>)");
   }
@@ -241,7 +296,24 @@ internal sealed class PbGenerics {
   #region Types of arguments
 
   /// <summary>The type of an argument as far as inference needs it, <see langword="null"/> where it cannot tell.</summary>
-  private PbTypeRef? TypeOf(PbExpr expression) => expression switch {
+  private PbTypeRef? TypeOf(PbExpr expression) => this.Written(expression) is { } type ? this.Unaliased(type) : null;
+
+  /// <summary>A type with its aliases and <c>ENUM</c> names resolved as the lowering resolves them; a chain that comes back to itself, which the lowering refuses, ends somewhere on it.</summary>
+  private PbTypeRef Unaliased(PbTypeRef type) {
+    for (var step = 0; step < this._aliases.Count && !type.IsPointer && this._aliases.TryGetValue(type.Name, out var target); ++step) {
+      // the target stands outside every template, so the type parameters in scope are none of its names
+      var substitution = this._substitution;
+      this._substitution = new(Names);
+      target = this.Concrete(target);
+      this._substitution = substitution;
+      type = target with { At = type.At, IsNullable = type.IsNullable || target.IsNullable };
+    }
+
+    return type;
+  }
+
+  /// <summary>The type of an argument as its declaration writes it, which may be an alias.</summary>
+  private PbTypeRef? Written(PbExpr expression) => expression switch {
     PbInteger { Suffix.Length: > 0 } integer => Keyword(Suffixes[integer.Suffix], integer.At),
     PbInteger { Radix: true } integer => Keyword(integer.Bits <= 16 ? "INTEGER" : integer.Bits <= 32 ? "LONG" : "QUAD", integer.At),
     PbInteger integer => Keyword(integer.Value is >= short.MinValue and <= short.MaxValue ? "INTEGER" : integer.Value is >= int.MinValue and <= int.MaxValue ? "LONG" : "QUAD", integer.At),
@@ -249,16 +321,16 @@ internal sealed class PbGenerics {
     PbFloat number => Keyword(number.Digits <= 7 && Math.Abs(number.Value) <= float.MaxValue ? "SINGLE" : "DOUBLE", number.At),
     PbString text => Keyword("STRING", text.At),
     PbParenthesized parenthesized => this.TypeOf(parenthesized.Inner),
-    PbUnary unary => this.Held(unary.Operand),
-    PbBinary { Operator: "=" or "<>" or "<" or ">" or "<=" or ">=" } comparison => Keyword("INTEGER", comparison.At),
+    PbBinary { Operator: "+" } text when this.Held(text.Left) is { Name: "STRING" } && this.Held(text.Right) is { Name: "STRING" } => Keyword("STRING", text.At),
+    PbUnary or PbBinary => this.Counted(expression, false) is { } number ? Keyword(number.Kind, expression.At) : null,
     PbTernary ternary => this.Widest(this.Held(ternary.WhenTrue), this.Held(ternary.WhenFalse)),
     PbCoalesce coalesce => this.Widest(this.Held(coalesce.Nullable), this.Held(coalesce.Default)),
     PbNullMember member => this.FieldOf(new PbMember(member.Nullable, member.Name, member.At, member.Suffix)),
-    PbBinary { Operator: "+" or "-" or "*" } binary => this.Arithmetic(binary),
     PbName name when Suffixes.TryGetValue(name.Suffix, out var keyword) => Keyword(keyword, name.At),
-    PbName name when this._equates.TryGetValue(name.Name, out var value) => this.TypeOf(value),
+    PbName name when this._equates.ContainsKey(name.Name) => this.Equate(name.Name),
     PbName name when this._functions.TryGetValue(name.Name, out var function) && !this._scope.ContainsKey(name.Name) => this.Returned(function, name.At),
-    PbName name => this._scope.ContainsKey(name.Name) ? this.Variable(name.Name) : this.Default(name.Name, name.At),
+    PbName name when this._scope.ContainsKey(name.Name) => this.Variable(name.Name),
+    PbName name => this._members.TryGetValue(name.Name, out var member) ? member : this.Default(name.Name, name.At),
     PbCall { Target: PbName name } call when this._functions.TryGetValue(name.Name, out var function) => this.Returned(function, call.At),
     PbCall { Target: PbName name } when Suffixes.TryGetValue(name.Suffix, out var keyword) => Keyword(keyword, name.At),
     PbCall { Target: PbName name } => this.Variable(name.Name),
@@ -275,30 +347,82 @@ internal sealed class PbGenerics {
     if (left is { Name: "STRING" } && right is { Name: "STRING" })
       return Keyword("STRING", left.At);
     return left is not null && right is not null && Numeric.Contains(left.Name) && Numeric.Contains(right.Name)
-      ? Keyword(PbLowerer.Widest(Kind(left), Kind(right)).ToString().ToUpperInvariant(), left.At)
+      ? Keyword(PbLowerer.Widest(Kind(left), Kind(right)), left.At)
       : null;
-
-    static PbKind Kind(PbTypeRef type) => Enum.Parse<PbKind>(type.Name, true);
   }
 
-  /// <summary>The order the numeric types widen in, for the type of <c>+</c>, <c>-</c> and <c>*</c> over two of them.</summary>
-  private static readonly string[] Widening = ["BYTE", "INTEGER", "WORD", "LONG", "DWORD", "QUAD", "FIX", "SINGLE", "DOUBLE", "BCD", "EXT"];
+  private static PbKind Kind(PbTypeRef type) => Enum.Parse<PbKind>(type.Name, true);
 
   /// <summary>
-  /// The type of <c>+</c>, <c>-</c> or <c>*</c>: a literal without a suffix takes the other operand's type, two
-  /// operands of one type keep it, two numeric ones give the wider (a hypothesis where pbc's docs say nothing).
+  /// The kind of an operator's result, or of a number that is its operand, as the lowering types it: integer
+  /// <c>+ - *</c> and negation exactly, of the narrowest type that holds every result (#4166), the others as the
+  /// binder types them, where a <c>FIX</c> or a <c>BCD</c> computes as an <c>EXT</c>.
   /// </summary>
-  private PbTypeRef? Arithmetic(PbBinary binary) {
-    if (this.Held(binary.Left) is not { } left || this.Held(binary.Right) is not { } right)
-      return null;
-    if (binary.Right is PbInteger { Suffix.Length: 0 } or PbFloat { Suffix.Length: 0 } && binary.Left is not (PbInteger or PbFloat))
-      return left;
-    if (binary.Left is PbInteger { Suffix.Length: 0 } or PbFloat { Suffix.Length: 0 } && binary.Right is not (PbInteger or PbFloat))
-      return right;
-    if (Key(left) == Key(right))
-      return left;
-    var (wide, narrow) = (Array.IndexOf(Widening, left.Name), Array.IndexOf(Widening, right.Name));
-    return wide < 0 || narrow < 0 ? null : wide >= narrow ? left : right;
+  /// <param name="folded">Whether an equate counts as its value, as it does in the value of another, and not as any of its type.</param>
+  private Number? Counted(PbExpr expression, bool folded) {
+    switch (expression) {
+      case PbParenthesized parenthesized:
+        return this.Counted(parenthesized.Inner, folded);
+      case PbInteger { Suffix: not ("!" or "#" or "##" or "@" or "@@") } literal:
+        var constant = PbLowerer.IntegerLiteral(literal);
+        Int128 value = ((IrConst)constant.Expr).Value;
+        return new(constant.Type.Kind, (value, value));
+      case PbName name when folded && this._equates.TryGetValue(name.Name, out var equate):
+        return this.WithoutEquate(name.Name, () => this.Counted(equate, true));
+      case PbUnary unary:
+        return this.Counted(unary.Operand, folded) is { } operand ? Applied(unary, Binary(operand)) : null;
+      case PbBinary binary:
+        if (this.Counted(binary.Left, folded) is not { } left || this.Counted(binary.Right, folded) is not { } right)
+          return null;
+        (left, right) = (Binary(left), Binary(right));
+        if (binary.Operator is "=" or "<>" or "<" or ">" or "<=" or ">=")
+          return new(PbKind.Integer, null);
+        return binary.Operator is "+" or "-" or "*" && PbLowerer.IsExact(left.Kind) && PbLowerer.IsExact(right.Kind)
+          ? Exact(PbLowerer.ExactRange(binary.Operator, RangeOf(left), RangeOf(right)))
+          : new(PbLowerer.OperationKind(binary, left.Kind, right.Kind), null);
+      default:
+        return this.Held(expression) is { IsPointer: false } held && Numeric.Contains(held.Name) ? new(Kind(held), null) : null;
+    }
+
+    static Number Binary(Number number) => number.Kind is PbKind.Fix or PbKind.Bcd ? new(PbKind.Ext, null) : number;
+  }
+
+  private static Number Applied(PbUnary unary, Number operand) {
+    if (unary.Operator == "NOT")
+      return new(PbLowerer.IntegralOf(operand.Kind), null);
+    if (!PbLowerer.IsExact(operand.Kind))
+      return operand with { Range = null };
+    var (low, high) = RangeOf(operand);
+    // a suffixed literal keeps its suffix's type while the negated value fits it
+    return unary.Operand is PbInteger { Suffix: not "" } && PbLowerer.FullRange(operand.Kind) is var full && -high >= full.Low && -high <= full.High
+      ? new(operand.Kind, (-high, -high))
+      : Exact((-high, -low));
+  }
+
+  private static Number Exact((Int128 Low, Int128 High) range) => new(PbLowerer.Holding(range.Low, range.High), range);
+
+  private static (Int128 Low, Int128 High) RangeOf(Number number) => number.Range ?? PbLowerer.FullRange(number.Kind);
+
+  /// <summary>
+  /// The type of an equate: that of its value, which an operation gives by what it folds to; <see langword="null"/>
+  /// for one this cannot fold.
+  /// </summary>
+  private PbTypeRef? Equate(string name) {
+    var value = this._equates[name];
+    while (value is PbParenthesized parenthesized)
+      value = parenthesized.Inner;
+    return this.WithoutEquate(name, () => this.TypeOf(value) is not { } type || value is not (PbUnary or PbBinary) || type.Name == "STRING" ? this.TypeOf(value)
+      : this.Counted(value, true) is { Range: var (low, high) } number && low == high ? Keyword(number.Kind, type.At)
+      : null);
+  }
+
+  /// <summary>What a question about an equate's value gives without the equate itself, which a value that reads its own equate would ask for again.</summary>
+  private T WithoutEquate<T>(string name, Func<T> question) {
+    var value = this._equates[name];
+    this._equates.Remove(name);
+    var answer = question();
+    this._equates[name] = value;
+    return answer;
   }
 
   /// <summary>The type of a declared variable, <see langword="null"/> for one that is not declared and for one whose value does not tell.</summary>
@@ -314,15 +438,12 @@ internal sealed class PbGenerics {
     return started;
   }
 
-  /// <summary>
-  /// The type <c>DIM x = value</c> gives <c>x</c>. Arithmetic over variables is <see langword="null"/>: pb36 widens
-  /// it by the range of its operands, which only the lowering knows, so a call that needs it asks for its type arguments.
-  /// </summary>
-  private PbTypeRef? Started(PbExpr value) => value switch {
-    PbParenthesized parenthesized => this.Started(parenthesized.Inner),
-    PbBinary or PbUnary { Operand: not (PbInteger or PbFloat) } => null,
-    _ => this.TypeOf(value)
-  };
+  /// <summary>The type <c>DIM x = value</c> gives <c>x</c>, of a constructor call <c>Type(args)</c> (#4180) the <c>TYPE</c>.</summary>
+  private PbTypeRef? Started(PbExpr value)
+    => value is PbCall { Target: PbName { Suffix: "" } called } && !this._scope.ContainsKey(called.Name) && !this._functions.ContainsKey(called.Name)
+      && this._records.TryGetValue(called.Name, out var record) && record.Methods.Any(method => Names.Equals(method.Name, record.Name + "." + record.Name))
+      ? Keyword(record.Name.ToUpperInvariant(), value.At)
+      : this.TypeOf(value);
 
   private PbTypeRef? Returned(PbProcedure function, PbAt at)
     => function.Returns is { } returns ? this.Concrete(returns) : Suffixes.TryGetValue(function.Suffix, out var keyword) ? Keyword(keyword, at) : this.Default(function.Name, at);
@@ -349,6 +470,8 @@ internal sealed class PbGenerics {
   }
 
   private static PbTypeRef Keyword(string keyword, PbAt at) => new(keyword, null, at);
+
+  private static PbTypeRef Keyword(PbKind kind, PbAt at) => Keyword(kind.ToString().ToUpperInvariant(), at);
 
   /// <summary>Notes the types of the variables a statement declares, outside procedures and <c>TYPE</c>s.</summary>
   private static void Declare(object node, Dictionary<string, Declared> scope) {

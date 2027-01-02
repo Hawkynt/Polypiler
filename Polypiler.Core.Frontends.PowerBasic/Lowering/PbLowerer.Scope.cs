@@ -253,7 +253,7 @@ internal sealed partial class PbLowerer {
       var global = dim.Kind == PbDeclareKind.Static && !this.IsMain || this.IsMain && owner._globalKeys.Contains("()" + key);
       var dynamic = dim.Kind == PbDeclareKind.ReDim || dim.Virtual || source.Bounds.Count == 0
         || Walk(body).OfType<PbDim>().Any(other => other.Kind == PbDeclareKind.ReDim && other.Variables.Any(redim => string.Equals(redim.Name, source.Name, StringComparison.OrdinalIgnoreCase)))
-        || source.Bounds.Any(bound => !IsConstant(bound.Upper) || bound.Lower is { } lower && !IsConstant(lower))
+        || source.Bounds.Any(bound => !owner.IsConstant(bound.Upper) || bound.Lower is { } lower && !owner.IsConstant(lower))
         || owner.PassesToResizer(body, source.Name)
         || global && this.IsMain && owner.ResizedByAProcedure(source.Name);
       var name = global && !this.IsMain ? this.Signature!.IrName + "_" + source.Name : source.Name;
@@ -349,6 +349,7 @@ internal sealed partial class PbLowerer {
         PbSelect select => select.Cases.SelectMany(arm => arm.Body).Concat(select.Else ?? []),
         PbFor loop => loop.Body,
         PbDo loop => loop.Body,
+        PbDefer defer => [defer.Statement],
         _ => []
       };
       foreach (var nested in Walk([.. inner]))
