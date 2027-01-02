@@ -78,7 +78,7 @@ is seen. A copy whose result may be `-0.0` is called only where the sign is unse
 
 ```python
 # before: panama's a(i) = a[((i)*13+16) % 17], with JavaScript's numbers
-self.a[_ply_index(_ply_f2i_trap(self.a_index(float(i) + 9.0), -2147483648, 2147483647))]
+self.a[_ply_f2i_index(self.a_index(float(i) + 9.0))]
 # after
 self.a[_ply_index(((_panama_core__a_index_integral(i + 9) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)]
 

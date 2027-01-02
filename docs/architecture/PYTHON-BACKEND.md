@@ -96,6 +96,7 @@ flowchart LR
 | a constant | decimal; masks in hexadecimal, `_` every four digits beyond 32 bits; `math.inf`, `math.nan`, a NaN with payload by its bits |
 | a step as a value | `(x := new)`, or `(x, (x := new))[0]` for the old value; of an array element a tuple of assignment expressions ending in `__setitem__` |
 | an array element | `a[i]`, `a[_ply_index(i)]` where the index could be negative (Python counts it from the end); a new array `[0] * n`, `_ply_length(n)` where `n` could be negative |
+| an element at a double (#4044) | `a[_ply_f2i_index(x)]`, which raises `OverflowError` for a NaN and outside int32, then `IndexError` for a negative index; the guard "x is a whole index" of a JavaScript source is `len(a) > x >= 0.0 and x == int(x)`, and `a[int(x)]` what it guards, as long as `x` keeps its value there |
 | a store whose value can trap or act, into a place that is no variable | the array and the index computed first, as the IR evaluates them |
 | `if`/`else` | `if`/`elif`/`else`; an empty branch disappears |
 | `while`, `do … while` | `while`; `while True:` with `if not c: break` last, a `continue` testing first |

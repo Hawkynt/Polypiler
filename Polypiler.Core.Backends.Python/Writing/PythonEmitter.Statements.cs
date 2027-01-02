@@ -254,7 +254,7 @@ public static partial class PythonEmitter {
     /// <summary><c>if</c>, with an <c>else</c> that holds one <c>if</c> printed as <c>elif</c>; an empty branch disappears.</summary>
     private PyStatement If(IrIf conditional) {
       var test = this.Expression(conditional.Condition);
-      var then = this.Statements(conditional.Then.Statements);
+      var then = this.Under(conditional.Condition, conditional.Then);
       var otherwise = conditional.Else is { } branch ? this.Statements(branch.Statements) : [];
       if (then.Count == 0 && otherwise.Count == 0)
         return new PyExpressionStatement(test);
@@ -278,6 +278,12 @@ public static partial class PythonEmitter {
     /// array or the index is computed into a variable of its own first.
     /// </summary>
     private void Store(IrStore store, List<PyStatement> written) {
+      // A double as the index is converted and checked in one call where the value cannot tell when that happens.
+      if (TrappingDouble(store.Index) is not null && IsQuiet(store.Value)) {
+        written.Add(new PyAssign(new PySubscript(this.Expression(store.Array), this.Index(store.Index)), this.Expression(store.Value)));
+        return;
+      }
+
       var (array, index) = this.HeldPlace((store.Array, this.Expression(store.Array)), (store.Index, this.Expression(store.Index)), store.Value, written);
 
       // The index is checked after the value is computed, as the IR checks it.
@@ -291,7 +297,7 @@ public static partial class PythonEmitter {
     /// nor a closure or pointer it may reach writes (#3571).
     /// </summary>
     private bool IsUndisturbed(IrExpr part, IrExpr value) {
-      if (IsQuiet(value))
+      if (IsQuiet(value) || this.IsWholeIndex(part))
         return true;
 
       if (part is not IrLocalRef { Local: var local })
