@@ -33,11 +33,8 @@ public static partial class CppEmitter {
     /// <summary>The string of one unit.</summary>
     private string TextOfUnit(string unit) {
       this._sourceIncludes.Add("<string>");
-      return $"{this.TextType}(1, {this.Character(unit)})";
+      return $"{this.TextType}(1, static_cast<{(this._isWide ? "char16_t" : "char")}>({unit}))";
     }
-
-    /// <summary>A unit as the character of a string of the module.</summary>
-    private string Character(string unit) => $"static_cast<{(this._isWide ? "char16_t" : "char")}>({unit})";
 
     /// <summary>A <c>std::string</c> of ASCII characters, the text of a number, as a string of the module.</summary>
     private string Ascii(string code) => this._isWide ? $"{this.Helper(CppHelpers.Widen)}({code})" : code;
