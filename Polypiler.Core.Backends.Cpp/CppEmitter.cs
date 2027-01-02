@@ -72,6 +72,9 @@ public static partial class CppEmitter {
   /// <summary>The part of O0001 the legalization runs last (#4469): the clamps of a slice that do nothing (<see cref="CppClamps"/>).</summary>
   public static PassEntry Clamps { get; } = new("O0001", "constant folding", PassStage.Target, PassKind.Optional);
 
+  /// <summary>The part of O0010 the legalization runs ahead of O0030: texts of one unit that are only looked at (<see cref="CppUnitTexts"/>).</summary>
+  public static PassEntry UnitTexts { get; } = new("O0010", "copy elision", PassStage.Target, PassKind.Optional);
+
   /// <summary>The part of O0015 the legalization runs last (#4692): numbers in the bytes of a buffer at their offsets (<see cref="CppByteAccess"/>).</summary>
   public static PassEntry ByteAccess { get; } = new("O0015", "bounds-check elimination", PassStage.Target, PassKind.Optional);
 
@@ -94,7 +97,7 @@ public static partial class CppEmitter {
   /// <param name="implementations">Supplies the precomputed library module on demand.</param>
   /// <param name="profile">The target C++ profile, or <see langword="null"/> for <see cref="CppProfile.Default"/>.</param>
   /// <param name="floatMode">The floating-point accuracy mode.</param>
-  /// <param name="passes">Whether <see cref="ComputedTables"/>, <see cref="DecidedConditions"/>, <see cref="IntegralFloats"/>, <see cref="OperatorCalls"/>, <see cref="Words"/>, <see cref="Joins"/>, <see cref="ElementCopies"/>, <see cref="Fills"/>, <see cref="Clamps"/>, <see cref="WordCalls"/>, <see cref="LookupTables"/> and <see cref="ByteAccess"/> run; they do by default.</param>
+  /// <param name="passes">Whether <see cref="ComputedTables"/>, <see cref="DecidedConditions"/>, <see cref="IntegralFloats"/>, <see cref="OperatorCalls"/>, <see cref="Words"/>, <see cref="Joins"/>, <see cref="ElementCopies"/>, <see cref="UnitTexts"/>, <see cref="Fills"/>, <see cref="Clamps"/>, <see cref="WordCalls"/>, <see cref="LookupTables"/> and <see cref="ByteAccess"/> run; they do by default.</param>
   /// <returns>The legalized IR module.</returns>
   public static IrModule Legalize(IrModule module, Func<IrModule> implementations, CppProfile? profile = null, FloatMode floatMode = FloatMode.Accurate, TargetPassOptions? passes = null) {
     // Selection runs first (ADR 0400): until #2195 the chosen part of every alternative.
@@ -105,6 +108,9 @@ public static partial class CppEmitter {
     _ = floatMode;
     if (Runs(ComputedTables, passes ?? TargetPassOptions.Default))
       module = CppComputedTables.Run(module);
+    // Ahead of O0030: the code of a character is an integer then.
+    if (Runs(UnitTexts, passes ?? TargetPassOptions.Default))
+      module = CppUnitTexts.Run(module);
     if (Runs(Words, passes ?? TargetPassOptions.Default) && Runs(OperatorCalls, passes ?? TargetPassOptions.Default))
       module = CppOperatorCalls.RunOfAnySize(module);
     if (Runs(IntegralFloats, passes ?? TargetPassOptions.Default)) {
