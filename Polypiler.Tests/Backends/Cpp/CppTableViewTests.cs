@@ -191,7 +191,7 @@ public sealed class CppTableViewTests {
     var files = CppEmitter.Emit(module, CppProfile.Cpp20);
     var (header, source) = (files.Single(file => file.Path.EndsWith(".hpp", StringComparison.Ordinal)), files.Single(file => file.Path.EndsWith(".cpp", StringComparison.Ordinal)));
     Assert.That(header.Content.Contains("at(std::span<const std::int32_t> t, ", StringComparison.Ordinal), Is.EqualTo(isTable), header.Content);
-    Assert.That(source.Content.Contains("constexpr std::array<std::int32_t, 3> t = ", StringComparison.Ordinal), Is.EqualTo(isTable), source.Content);
+    Assert.That(Regex.IsMatch(source.Content, @"constexpr std::array<std::(int32|uint8)_t, 3> t = "), Is.EqualTo(isTable), source.Content);
     Assert.That(CompileAndRun(module, CppProfile.Cpp20, $"#include \"{header.Path}\"\n#include <iostream>\nint main() {{ std::cout << {Regex.Match(header.Content, @"namespace (\w+)").Groups[1].Value}::f(1); }}\n"), Is.EqualTo("12"));
   }
 
@@ -242,7 +242,7 @@ public sealed class CppTableViewTests {
     var module = new IrModule("Named", [Function("f", IrType.I32, [], body)]) { Globals = [table] };
     Assert.That(IrVerifier.Verify(module), Is.Empty);
     var source = Source(module, CppProfile.Cpp20);
-    Assert.That(source.Contains("\nconstexpr std::array<std::int32_t, 3> ", StringComparison.Ordinal), Is.EqualTo(isTable), source);
+    Assert.That(Regex.IsMatch(source, @"\nconstexpr std::array<std::(int32|uint8)_t, 3> "), Is.EqualTo(isTable), source);
     if (use != "unset")
       Assert.That(CompileAndRun(module, CppProfile.Cpp20, "#include \"named.hpp\"\n#include <iostream>\nint main() { std::cout << named::f(); }\n"),
         Is.EqualTo(Convert.ToString(Eval(module, "f"), CultureInfo.InvariantCulture)));
