@@ -22,9 +22,6 @@ internal sealed partial class KotlinLowerer {
   /// <summary>The methods of the interfaces of the module, whose calls are interface calls.</summary>
   private readonly HashSet<IrMethod> _interfaceMethods = new(ReferenceEqualityComparer.Instance);
 
-  /// <summary>The function of the default body of a member of an interface, by the member's method.</summary>
-  private readonly Dictionary<IrMethod, Signature> _defaults = new(ReferenceEqualityComparer.Instance);
-
   /// <summary>The types the conditions around the code being lowered proved a variable to have, the innermost last.</summary>
   private readonly List<(string Name, IrType Type)> _narrowings = [];
 
@@ -170,9 +167,18 @@ internal sealed partial class KotlinLowerer {
     /// <summary>Of a property that overrides nothing.</summary>
     public static Overriding None { get; } = new(null, []);
 
+    /// <summary>Whether a class below may override the property: one declared <c>open</c>, <c>abstract</c> or <c>override</c> and not <c>final</c> (#5026).</summary>
+    public bool Open { get; init; }
+
+    /// <summary>Whether the property has accessors of its own: it overrides another one, or may be overridden in an open class.</summary>
+    public bool HasAccessors(Container container) => this.Base is not null || this.Interfaces.Count > 0 || this.Open && container.IsOpen;
+
     /// <summary>How the accessor of a class is called: virtual where a derived class may override it.</summary>
     public IrDispatch Dispatch(Container container)
-      => this.Base is not null ? IrDispatch.Override : this.Interfaces.Count > 0 && container.IsOpen ? IrDispatch.Virtual : IrDispatch.Instance;
+      => this.Base is not null ? IrDispatch.Override : this.Open && container.IsOpen ? IrDispatch.Virtual : IrDispatch.Instance;
+
+    /// <summary>Whether the accessor overrides one of a base class and no class below overrides it again.</summary>
+    public bool IsSealed(Container container) => this.Base is not null && !(this.Open && container.IsOpen);
   }
 
   /// <summary>
@@ -207,10 +213,19 @@ internal sealed partial class KotlinLowerer {
       if (property.Mutable && !IsComputedVar(property) && (property.Getter ?? property.Setter) is not null)
         throw Refuse(KotlinFrontend.Type, property, $"the var '{property.Name}' of an interface with a body for one accessor is outside the imported subset");
 
-      if (property.Initializer is not null || property.Type is null)
+      // Without a declared type the getter of a property declared again has the type of the one it overrides.
+      var inherited = property.Modifiers.Contains("override") && property.Getter is not null ? MemberOf(container, property.Name)?.Type : null;
+      if (property.Initializer is not null || property.Type is null && inherited is null)
         throw Refuse(KotlinFrontend.Type, property, $"the property '{property.Name}' of an interface declares its type and has no initializer");
 
-      var valueType = this.TypeOf(property.Type);
+      var valueType = property.Type is { } declared ? this.TypeOf(declared) : inherited!;
+      var declaration = new KFunction(property.Name, [], property.Type, property.Getter?.Body, property.Getter?.Expression) { At = property.At };
+      if (this.RedeclaresProperty(container, property, valueType, declaration))
+        continue;
+
+      if (property.Type is null)
+        throw Refuse(KotlinFrontend.Type, property, $"the property '{property.Name}' of an interface that overrides those of several interfaces declares its type");
+
       var irName = this.TakeName($"{container.Interface!.Name}.get_{property.Name}");
       var getter = new IrMethod(property.Name, irName, false) { Kind = IrMethodKind.Getter, Dispatch = IrDispatch.Abstract };
       this._interfaceMethods.Add(getter);
@@ -219,12 +234,11 @@ internal sealed partial class KotlinLowerer {
       container.IrProperties.Add(new IrProperty(property.Name, valueType) { Getter = getter, Setter = setter, HasSetter = setter is not null });
       container.Members[property.Name] = new InstanceProperty(property.Name, valueType, null, getter, setter is not null, false, false, container) { Setter = setter };
       this.MarkCharGetter(getter, property.Type);
-      var declaration = new KFunction(property.Name, [], property.Type, property.Getter?.Body, property.Getter?.Expression) { At = property.At };
       this._bodies.Add(new Signature(property.Name, irName, [], [], valueType, true, declaration with { Body = null, Expression = null }) {
         Owner = container, Kind = Callable.Getter, Method = getter
       });
       if (property.Getter is not null)
-        this.DefaultBody(container, getter, declaration, [], valueType);
+        this._defaults[getter] = this.DefaultBody(container, getter, declaration, [], valueType);
     }
   }
 
@@ -243,91 +257,9 @@ internal sealed partial class KotlinLowerer {
     var declaration = SetterDeclaration(property);
     this._bodies.Add(new Signature(property.Name, setter.Function, [type], [null], IrType.Void, true, declaration with { Body = null, Expression = null }) { Owner = container, Kind = Callable.Method, Method = setter });
     if (property.Setter is not null)
-      this.DefaultBody(container, setter, declaration, [type], IrType.Void);
+      this._defaults[setter] = this.DefaultBody(container, setter, declaration, [type], IrType.Void);
 
     return setter;
-  }
-
-  /// <summary>The default body of a member of an interface: a function of the module whose first parameter is the receiver.</summary>
-  private void DefaultBody(Container container, IrMethod method, KFunction declaration, IReadOnlyList<IrType> parameters, IrType? result) {
-    var irName = this.TakeName(method.Function + "_default");
-    var signature = new Signature(declaration.Name, irName, parameters, [.. declaration.Parameters.Select(parameter => parameter.Default)], result ?? IrType.Void, true, declaration) {
-      Owner = container, Kind = Callable.DefaultMethod, Infer = result is null ? this.Inferred : null
-    };
-    this._defaults[method] = signature;
-    this._bodies.Add(signature);
-  }
-
-  /// <summary>
-  /// Every class with instances implements the abstract members of its base classes and interfaces: a
-  /// member of an interface with a default body by a method that calls it, any other by itself.
-  /// </summary>
-  private void Implement(Container container) {
-    foreach (var nested in container.Nested.Values)
-      this.Implement(nested);
-
-    if (container.Type is null || container.Failed || container.Class is null)
-      return;
-
-    var own = container.Supers.TakeWhile(super => super.Interface is null).ToList();
-    bool Implemented(IrMethod member) => own.Any(type => type.IrMethods.Any(method => method.Implements.Contains(member) || ReferenceEquals(method.Overrides?.Root, member.Root) && method.Dispatch != IrDispatch.Abstract));
-    foreach (var contract in container.Supers.Where(super => super.Interface is not null))
-      foreach (var member in contract.IrMethods.Where(member => !Implemented(member)))
-        this.Guard(container.Class, () => {
-          if (this._defaults.TryGetValue(member, out var body))
-            this.Delegate(container, contract, member, body);
-          else if (!container.IsAbstract)
-            throw Refuse(KotlinFrontend.Type, container.Class, $"the class '{container.Name}' does not implement '{member.Name}' of '{contract.Name}'");
-        });
-
-    if (container.IsAbstract)
-      return;
-
-    foreach (var abstraction in own.Skip(1).SelectMany(type => type.IrMethods).Where(method => method.Dispatch == IrDispatch.Abstract && !Implemented(method)))
-      this.Guard(container.Class, () => throw Refuse(KotlinFrontend.Type, container.Class, $"the class '{container.Name}' does not implement the abstract '{abstraction.Name}'"));
-  }
-
-  /// <summary>The method of a class that implements a member of an interface by calling the member's default body.</summary>
-  private void Delegate(Container container, Container contract, IrMethod member, Signature body) {
-    var at = container.Class!.At;
-    var irName = this.TakeName($"{container.Type!.Name}.{member.Kind switch { IrMethodKind.Getter => "get_", IrMethodKind.Setter => "set_", _ => "" }}{member.Name}");
-    var method = new IrMethod(member.Name, irName, false) {
-      Kind = member.Kind, Implements = [member], Dispatch = container.IsOpen ? IrDispatch.Virtual : IrDispatch.Instance
-    };
-    container.IrMethods.Add(method);
-    var parameters = body.Declaration.Parameters.Select(parameter => parameter with { Default = null }).ToList();
-    var target = new KMember(new KSuper(new KTypeRef(contract.Name, [], false) { At = at }) { At = at }, member.Name, false) { At = at };
-    KExpression called = member.Kind == IrMethodKind.Getter ? target
-      : new KCall(target, [.. parameters.Select(parameter => (KExpression)new KName(parameter.Name) { At = at })], null) { At = at };
-    var declaration = new KFunction(member.Name, parameters, body.Declaration.Result, null, called) { At = at };
-    if (member.Kind == IrMethodKind.Setter) {
-      var assigned = new KAssignment(target, "=", new KName(parameters[0].Name) { At = at }) { At = at };
-      declaration = declaration with { Body = new KBlock([assigned]) { At = at }, Expression = null };
-    }
-
-    var signature = new Signature(member.Name, irName, body.Parameters, body.Defaults, body.Result, true, declaration) {
-      Owner = container, Kind = member.Kind == IrMethodKind.Getter ? Callable.Getter : Callable.Method, Method = method
-    };
-    if (member.Kind == IrMethodKind.Getter) {
-      container.IrProperties.Add(new IrProperty(member.Name, body.Result) { Getter = method });
-      container.Members[member.Name] = new InstanceProperty(member.Name, body.Result, null, method, false, false, false, container);
-      this._bodies.Add(signature);
-      return;
-    }
-
-    // The getter of the property came first, as the interface declares it.
-    if (member.Kind == IrMethodKind.Setter) {
-      var index = container.IrProperties.FindIndex(property => property.Name == member.Name);
-      container.IrProperties[index] = container.IrProperties[index] with { Setter = method, HasSetter = true };
-      container.Members[member.Name] = container.Members[member.Name] with { Mutable = true, Setter = method };
-      this._bodies.Add(signature);
-      return;
-    }
-
-    if (!container.Methods.TryGetValue(member.Name, out var overloads))
-      container.Methods[member.Name] = overloads = [];
-
-    overloads.Add(signature);
   }
 
   #endregion
@@ -337,7 +269,7 @@ internal sealed partial class KotlinLowerer {
   /// <summary>The class or interface <c>super</c> or <c>super&lt;T&gt;</c> names in the member being lowered.</summary>
   private Container SuperOf(KSuper super) {
     var own = this._this is { } self ? this.ContainerOf(self.Type) : null;
-    if (own is null || own.Interface is not null)
+    if (own is null)
       throw Refuse(KotlinFrontend.Function, super, "super outside a member of a class");
 
     if (super.Qualifier is { } qualifier)
@@ -353,11 +285,11 @@ internal sealed partial class KotlinLowerer {
     var overloads = this.MethodsOf(target, member.Name) ?? throw Refuse(KotlinFrontend.Function, call, $"'{target.Name}' has no function '{member.Name}'");
     var self = new IrLocalRef(this._this!);
     var lowered = this.UserCall(member.Name, overloads, call, self);
-    return this.Super(lowered, call);
+    return this.Super(target, lowered, call);
   }
 
   /// <summary><c>super.p</c>: the property of the supertype, whatever overrides it.</summary>
-  private IrExpr SuperRead(KSuper super, KMember member) => this.Super(this.Read(this.SuperProperty(super, member), new IrLocalRef(this._this!), member), member);
+  private IrExpr SuperRead(KSuper super, KMember member) => this.Super(this.SuperOf(super), this.Read(this.SuperProperty(super, member), new IrLocalRef(this._this!), member), member);
 
   /// <summary>The property <c>super.p</c> names: one with a field is that field, which is all its accessors reach (#5006).</summary>
   private InstanceProperty SuperProperty(KSuper super, KMember member) {
@@ -370,19 +302,19 @@ internal sealed partial class KotlinLowerer {
   private (IrType Type, Func<IrExpr, IrStmt> Store, Func<IrExpr> Load) SuperPlace(KSuper super, KMember member) {
     var (type, store) = this.MemberPlace(this.SuperProperty(super, member), new IrLocalRef(this._this!), member);
     IrStmt Stored(IrExpr value) => store(value) switch {
-      IrExprStmt { Expression: var written } => new IrExprStmt(this.Super(written, member)),
+      IrExprStmt { Expression: var written } => new IrExprStmt(this.Super(this.SuperOf(super), written, member)),
       var direct => direct
     };
     return (type, Stored, () => this.SuperRead(super, member));
   }
 
-  /// <summary>A call of a method of a supertype as <c>super</c> calls it: the method itself, or the default body of an abstract member.</summary>
-  private IrExpr Super(IrExpr lowered, KNode at) {
+  /// <summary>A call of a method of a supertype as <c>super</c> calls it: the method itself, or the default body the supertype has for an abstract member.</summary>
+  private IrExpr Super(Container target, IrExpr lowered, KNode at) {
     if (lowered is not IrMethodCall { Method: var method } call)
       return lowered;
 
-    if (method.Dispatch == IrDispatch.Abstract)
-      return this._defaults.TryGetValue(method, out var body)
+    if (this.IsAbstract(method))
+      return this.DefaultIn(target, method) is { } body
         ? new IrCall(body.IrName, call.Type, [call.Target!, .. call.Arguments])
         : throw Refuse(KotlinFrontend.Function, at, $"the abstract '{method.Name}' has no body for super to call");
 

@@ -77,7 +77,6 @@ public sealed class KotlinInheritanceTests {
   [TestCase("class C {\n  abstract fun g(): Int\n}", "PLY1640")]
   [TestCase("abstract class C {\n  abstract fun g(): Int = 1\n}", "PLY1640")]
   [TestCase("class C {\n  override fun g(): Int = 1\n}", "PLY1640")]
-  [TestCase("open class C {\n  open val g: Int = 1\n}", "PLY1640")]
   [TestCase("interface I {\n  var g: Int\n}\nclass C(override val g: Int) : I", "PLY1640")]
   [TestCase("class C(override val g: Int)", "PLY1640")]
   [TestCase("interface I {\n  var g: Int\n    get() = 1\n}", "PLY1640")]

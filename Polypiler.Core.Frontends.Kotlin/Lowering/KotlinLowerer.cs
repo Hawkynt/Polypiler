@@ -431,6 +431,8 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
     var body = new List<IrStmt>();
     if (signature.Method is { Dispatch: IrDispatch.Abstract }) {
       // The signature of an abstract member, which nothing calls: its body is empty.
+    } else if (signature.Method is { } without && this._unimplemented.Contains(without)) {
+      body.Add(new IrThrow(this.NewException(IrExceptionClass.InvalidOperationException, $"The abstract {without.Name} has no body.")));
     } else if (signature.Kind == Callable.Constructor) {
       this.ConstructorBody(signature.Owner, this._this!, own, body);
     } else if (function.Expression is { } expression) {

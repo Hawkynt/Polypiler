@@ -99,6 +99,9 @@ internal sealed partial class KotlinLowerer {
     /// <summary>The interfaces it names as implemented or, for an interface, extended.</summary>
     public List<Container> Interfaces { get; } = [];
 
+    /// <summary>The members of wider interfaces an interface declares again, each with the default body it has here, or <see langword="null"/> (#5010).</summary>
+    public Dictionary<IrMethod, Signature?> Redeclared { get; } = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>The element type of the <c>Comparator</c> it implements (#3191), or <see langword="null"/>.</summary>
     public IrType? Compared { get; set; }
 
@@ -423,8 +426,20 @@ internal sealed partial class KotlinLowerer {
 
   private readonly HashSet<Container> _fielded = new(ReferenceEqualityComparer.Instance);
 
+  /// <summary>The classes whose properties are being declared.</summary>
+  private readonly HashSet<Container> _fielding = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>The classes whose properties wait for those of a base class around them, each with that class (#5021).</summary>
+  private readonly List<(Container Waiting, Container For)> _waiting = [];
+
   /// <summary>Gives every class its fields, from the parameters of its primary constructor and the properties of its body.</summary>
   private void DeclareFields(Container container) {
+    // A class nested in the one it derives from waits for the properties of that one, which it may override (#5021).
+    if (!this._fielded.Contains(container) && container.Supers.Skip(1).FirstOrDefault(this._fielding.Contains) is { } unfinished) {
+      this._waiting.Add((container, unfinished));
+      return;
+    }
+
     if (!this._fielded.Add(container))
       return;
 
@@ -433,9 +448,25 @@ internal sealed partial class KotlinLowerer {
       this.DeclareFields(super);
 
     // The properties of an interface come before the classes in it, which may override them (#5006).
-    if (container.Interface is null)
+    if (container.Interface is null) {
+      this._fielding.Add(container);
       foreach (var nested in container.Nested.Values)
         this.DeclareFields(nested);
+    }
+
+    try {
+      this.DeclareOwnFields(container);
+    } finally {
+      this._fielding.Remove(container);
+    }
+
+    foreach (var (waiting, _) in this._waiting.Where(pair => ReferenceEquals(pair.For, container)).ToList()) {
+      this._waiting.RemoveAll(pair => ReferenceEquals(pair.Waiting, waiting));
+      this.DeclareFields(waiting);
+    }
+  }
+
+  private void DeclareOwnFields(Container container) {
 
     if (container.Interface is not null) {
       this.Guard(container.Class!, () => {
@@ -480,6 +511,7 @@ internal sealed partial class KotlinLowerer {
       this.Guard(type, () => {
         try {
           this.Fields(container, type);
+          this.Complete(container, accessors: true);
         } catch {
           container.Failed = true;
           throw;
@@ -517,6 +549,11 @@ internal sealed partial class KotlinLowerer {
       if (property.Modifiers.Contains("const"))
         throw Refuse(KotlinFrontend.Type, property, $"the const property '{property.Name}' outside an object");
 
+      if (property.Modifiers.Contains("abstract")) {
+        this.AddAbstract(container, property);
+        continue;
+      }
+
       if (IsComputedVar(property)) {
         this.AddAccessors(container, property, this.TypeOf(property.Type!));
         continue;
@@ -540,7 +577,7 @@ internal sealed partial class KotlinLowerer {
         var getterType = property.Type is { } declaredType ? this.TypeOf(declaredType)
           : property.Getter.Expression is { } expression ? this.InitializerType(container, type, property with { Initializer = expression, Getter = null }, out inferredChar)
           : throw Refuse(KotlinFrontend.Function, property, $"the property '{property.Name}' has a getter with a block body and no declared type, which kotlinc refuses as well");
-        this.AddGetter(container, property, getterType, this.OverriddenBy(container, property.Name, property.Modifiers, mutable: false, privateSetter: false, property).Read);
+        this.AddGetter(container, property, getterType, this.OverriddenBy(container, property.Name, getterType, property.Modifiers, mutable: false, privateSetter: false, property).Read);
         if (inferredChar)
           this._charGetters.Add(container.Members[property.Name].Getter!);
 
@@ -733,30 +770,28 @@ internal sealed partial class KotlinLowerer {
     if (isVolatile && !mutable)
       throw Refuse(KotlinFrontend.Type, at, $"the val '{name}' is @Volatile, which only a var may be");
 
-    var (read, written) = this.OverriddenBy(container, name, modifiers ?? [], mutable, privateSetter, at);
-    var implemented = read.Interfaces;
+    var (read, written) = this.OverriddenBy(container, name, type, modifiers ?? [], mutable, privateSetter, at);
+    var hasAccessors = read.HasAccessors(container);
 
-    // A property that overrides one of an interface keeps its value in a field of its own name and
-    // is read through the getter that implements the interface's.
-    var field = new IrField(implemented.Count > 0 ? name + "_" : name, type, !mutable) { Visibility = isPrivate ? this.Hidden(container) : IrVisibility.Public, IsVolatile = isVolatile };
+    // A property that overrides another one or may be overridden keeps its value in a field of its own
+    // name and is read through its getter.
+    var field = new IrField(hasAccessors ? name + "_" : name, type, !mutable) { Visibility = isPrivate ? this.Hidden(container) : IrVisibility.Public, IsVolatile = isVolatile };
     container.Fields.Add(field);
     IrMethod? getter = null, setter = null;
-    if (implemented.Count > 0) {
+    if (hasAccessors) {
+      this.NoteField(read);
+      this.NoteField(written);
       // A base class that has the property keeps its own value in a field of the name.
       while (container.Supers.Skip(1).Any(super => super.Fields.Any(inherited => inherited.Name == field.Name)))
         container.Fields[^1] = field = new IrField(field.Name + "_", type, !mutable) { Visibility = field.Visibility, IsVolatile = isVolatile };
 
       var self = new KMember(new KName("this") { At = at.At }, name, false) { At = at.At };
-      getter = this.Accessor(container, name, IrMethodKind.Getter, read, type, new KFunction(name, [], null, null, self) { At = at.At });
+      getter = this.Accessor(container, name, this.DeclareAccessor(container, name, IrMethodKind.Getter, read), type, new KFunction(name, [], null, null, self) { At = at.At });
       // Whoever may write the property does it through a setter, as an interface's var and a class below ask (#5006).
-      if (mutable && !privateSetter) {
-        var value = new KName("value") { At = at.At };
-        var body = new KBlock([new KAssignment(self, "=", value) { At = at.At }]) { At = at.At };
-        var parameter = new KParameter(value.Name, new KTypeRef("Any", [], false) { At = at.At }, null) { At = at.At };
-        setter = this.Accessor(container, name, IrMethodKind.Setter, written, type, new KFunction(name, [parameter], new KTypeRef("Unit", [], false) { At = at.At }, body, null) { At = at.At });
-      }
+      if (mutable && !privateSetter)
+        setter = this.Accessor(container, name, this.DeclareSetter(container, name, read, written), type, SetterOf(name, self, at.At));
 
-      container.IrProperties.Add(new IrProperty(name, type) { Getter = getter, Setter = setter, HasSetter = setter is not null });
+      container.IrProperties.Add(new IrProperty(name, type) { Getter = getter, Setter = setter?.Kind == IrMethodKind.Setter ? setter : null, HasSetter = setter?.Kind == IrMethodKind.Setter });
     } else if (!isPrivate) {
       container.IrProperties.Add(new IrProperty(name, type) { BackingField = field, HasSetter = mutable });
     }
@@ -771,30 +806,65 @@ internal sealed partial class KotlinLowerer {
       this._overriddenAccessors.Add(overridden);
   }
 
-  /// <summary>An accessor of a property with a field that overrides another property: a method of the class with the body given.</summary>
-  private IrMethod Accessor(Container container, string name, IrMethodKind kind, Overriding overridden, IrType type, KFunction body) {
-    var reads = kind == IrMethodKind.Getter;
-    var method = new IrMethod(name, this.TakeName($"{container.Type!.Name}.{(reads ? "get" : "set")}_{name}"), false) {
-      Kind = kind, Overrides = overridden.Base, Implements = overridden.Interfaces, IsSealedOverride = overridden.Base is not null && !container.IsOpen, Dispatch = overridden.Dispatch(container)
+  /// <summary>An accessor of a class with what it overrides, without its body.</summary>
+  private IrMethod DeclareAccessor(Container container, string name, IrMethodKind kind, Overriding overridden, IrVisibility visibility = IrVisibility.Public) {
+    var method = new IrMethod(name, this.TakeName($"{container.Type!.Name}.{(kind == IrMethodKind.Getter ? "get" : "set")}_{name}"), false) {
+      Kind = kind, Visibility = visibility, Overrides = overridden.Base, Implements = overridden.Interfaces, IsSealedOverride = overridden.IsSealed(container), Dispatch = overridden.Dispatch(container)
     };
     this.Declare(container, method);
+    return method;
+  }
+
+  /// <summary>
+  /// The setter of a <c>var</c>. Where the property of the base class it overrides is a <c>val</c> it is a method of its
+  /// own, <c>setX</c> as on the JVM: C# adds no setter to an overridden property, and neither do others (#5021).
+  /// </summary>
+  private IrMethod DeclareSetter(Container container, string name, Overriding read, Overriding written, IrVisibility visibility = IrVisibility.Public) {
+    if (read.Base is null || written.Base is { Kind: IrMethodKind.Setter })
+      return this.DeclareAccessor(container, name, IrMethodKind.Setter, written, visibility);
+
+    if (written.Interfaces.Count > 0)
+      throw Refuse(KotlinFrontend.Type, container.Class!, $"the var '{name}' of '{container.Name}' that overrides the val of a base class and implements the var of an interface is outside the imported subset");
+
+    var own = "set" + char.ToUpperInvariant(name[0]) + name[1..];
+    var method = new IrMethod(own, this.TakeName($"{container.Type!.Name}.{own}"), false) {
+      Visibility = visibility, Overrides = written.Base, IsSealedOverride = written.IsSealed(container), Dispatch = written.Dispatch(container)
+    };
+    this.Declare(container, method);
+    return method;
+  }
+
+  /// <summary>The accessors of properties a class below keeps in a field, which has no value while its base class is made.</summary>
+  private readonly HashSet<IrMethod> _fieldBelow = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>Notes what the accessor of a property with a field overrides, up to the first declaration.</summary>
+  private void NoteField(Overriding overridden) {
+    for (var method = overridden.Base; method is not null; method = method.Overrides)
+      this._fieldBelow.Add(method);
+  }
+
+  /// <summary>An accessor of a property with a field that overrides another property: a method of the class with the body given.</summary>
+  private IrMethod Accessor(Container container, string name, IrMethod method, IrType type, KFunction body) {
+    var reads = method.Kind == IrMethodKind.Getter;
     this._bodies.Add(new Signature(name, method.Function, reads ? [] : [type], reads ? [] : [null], reads ? type : IrType.Void, true, body) { Owner = container, Kind = reads ? Callable.Getter : Callable.Method, Method = method });
     return method;
   }
 
-  /// <summary>The accessors a property declared <c>override</c> overrides, none of any other; an <c>open</c> or <c>abstract</c> property is refused.</summary>
-  private (Overriding Read, Overriding Written) OverriddenBy(Container container, string name, IReadOnlyList<string> modifiers, bool mutable, bool privateSetter, KNode at) {
-    if (modifiers.FirstOrDefault(modifier => modifier is "open" or "abstract") is { } modifier)
-      throw Refuse(KotlinFrontend.Type, at, $"the {modifier} property '{name}' is outside the imported subset");
+  /// <summary>The accessors a property declared <c>override</c> overrides, none of any other, and whether a class below may override it.</summary>
+  private (Overriding Read, Overriding Written) OverriddenBy(Container container, string name, IrType type, IReadOnlyList<string> modifiers, bool mutable, bool privateSetter, KNode at) {
+    var overrides = modifiers.Contains("override");
+    var open = !modifiers.Contains("final") && (overrides || modifiers.Contains("open") || modifiers.Contains("abstract"));
+    if (!overrides)
+      return (Overriding.None with { Open = open }, Overriding.None with { Open = open });
 
-    if (!modifiers.Contains("override"))
-      return (Overriding.None, Overriding.None);
+    var (read, written) = (OverriddenAccessors(container, name, member => member.Getter) with { Open = open }, OverriddenAccessors(container, name, member => member.Setter) with { Open = open });
+    if (read.Base is null && read.Interfaces.Count == 0)
+      throw Refuse(KotlinFrontend.Type, at, $"the property '{name}' overrides no property of a supertype of '{container.Name}'");
 
-    var (read, written) = (OverriddenAccessors(container, name, member => member.Getter), OverriddenAccessors(container, name, member => member.Setter));
-    if (read.Interfaces.Count == 0)
-      throw Refuse(KotlinFrontend.Type, at, $"the property '{name}' overrides no property of an interface of '{container.Name}'");
+    if (container.Supers.Skip(1).Select(super => super.Members.GetValueOrDefault(name)).FirstOrDefault(member => member is not null && member.Type != type) is { } wider)
+      throw Refuse(KotlinFrontend.Type, at, $"the property '{name}', {this.An(type)}, that overrides {this.An(wider.Type)} is outside the imported subset");
 
-    return written.Interfaces.Count == 0 || mutable && !privateSetter ? (read, written)
+    return written.Base is null && written.Interfaces.Count == 0 || mutable && !privateSetter ? (read, written)
       : throw Refuse(KotlinFrontend.Type, at, $"the property '{name}' of '{container.Name}' overrides a var, so it needs a setter as visible as that, which kotlinc asks for as well");
   }
 
@@ -803,17 +873,12 @@ internal sealed partial class KotlinLowerer {
       throw Refuse(KotlinFrontend.Function, property, $"the property '{property.Name}' is declared twice");
 
     var isPrivate = property.Modifiers.Contains("private");
-    var irName = this.TakeName($"{container.Type!.Name}.get_{property.Name}");
-    var getter = new IrMethod(property.Name, irName, false) {
-      Kind = IrMethodKind.Getter, Visibility = isPrivate ? this.Hidden(container) : IrVisibility.Public, Overrides = overridden.Base, Implements = overridden.Interfaces,
-      IsSealedOverride = overridden.Base is not null && !container.IsOpen, Dispatch = overridden.Dispatch(container)
-    };
-    this.Declare(container, getter);
+    var getter = this.DeclareAccessor(container, property.Name, IrMethodKind.Getter, overridden, isPrivate ? this.Hidden(container) : IrVisibility.Public);
     container.IrProperties.Add(new IrProperty(property.Name, type) { Getter = getter, Visibility = getter.Visibility });
     container.Members[property.Name] = new InstanceProperty(property.Name, type, null, getter, false, false, isPrivate, container);
     this.MarkCharGetter(getter, property.Type);
     var body = new KFunction(property.Name, [], property.Type, property.Getter!.Body, property.Getter.Expression) { At = property.At };
-    this._bodies.Add(new Signature(property.Name, irName, [], [], type, !isPrivate, body) { Owner = container, Kind = Callable.Getter, Method = getter });
+    this._bodies.Add(new Signature(property.Name, getter.Function, [], [], type, !isPrivate, body) { Owner = container, Kind = Callable.Getter, Method = getter });
   }
 
   /// <summary>
@@ -821,16 +886,15 @@ internal sealed partial class KotlinLowerer {
   /// makes and a setter method of the instances that takes the value, both accessors of one property (#2566).
   /// </summary>
   private void AddAccessors(Container container, KProperty property, IrType type) {
-    var overridden = this.OverriddenBy(container, property.Name, property.Modifiers, mutable: true, property.Setter!.Modifiers.Contains("private"), property);
+    var overridden = this.OverriddenBy(container, property.Name, type, property.Modifiers, mutable: true, property.Setter!.Modifiers.Contains("private"), property);
     this.AddGetter(container, property, type, overridden.Read);
     var read = container.Members[property.Name];
-    var setter = new IrMethod(property.Name, this.TakeName($"{container.Type!.Name}.set_{property.Name}"), false) {
-      Kind = IrMethodKind.Setter, Visibility = read.Getter!.Visibility, Overrides = overridden.Written.Base, Implements = overridden.Written.Interfaces,
-      IsSealedOverride = overridden.Written.Base is not null && !container.IsOpen, Dispatch = overridden.Written.Dispatch(container)
-    };
-    this.Declare(container, setter);
-    var index = container.IrProperties.FindIndex(declared => declared.Getter == read.Getter);
-    container.IrProperties[index] = new IrProperty(property.Name, type) { Getter = read.Getter, Setter = setter, HasSetter = true, Visibility = read.Getter.Visibility };
+    var setter = this.DeclareSetter(container, property.Name, overridden.Read, overridden.Written, read.Getter!.Visibility);
+    if (setter.Kind == IrMethodKind.Setter) {
+      var index = container.IrProperties.FindIndex(declared => declared.Getter == read.Getter);
+      container.IrProperties[index] = new IrProperty(property.Name, type) { Getter = read.Getter, Setter = setter, HasSetter = true, Visibility = read.Getter.Visibility };
+    }
+
     container.Members[property.Name] = read with { Mutable = true, Setter = setter };
     this._bodies.Add(new Signature(property.Name, setter.Function, [type], [null], IrType.Void, !property.Modifiers.Contains("private"), SetterDeclaration(property)) { Owner = container, Kind = Callable.Method, Method = setter });
   }
@@ -876,6 +940,9 @@ internal sealed partial class KotlinLowerer {
       foreach (var alias in type.Members.OfType<KTypeAlias>())
         this.Guard(alias, () => throw NestedAlias(alias));
     }
+
+    if (!container.Failed)
+      this.Complete(container, accessors: false);
 
     foreach (var unsupported in container.Statics.OfType<KUnsupportedDeclaration>())
       this.Guard(unsupported, () => throw Refuse(KotlinFrontend.Type, unsupported, $"the {unsupported.Kind} '{unsupported.Name}' is outside the imported subset"));
@@ -924,6 +991,9 @@ internal sealed partial class KotlinLowerer {
       if (overloads.Any(other => other.Parameters.SequenceEqual(parameters)))
         throw Refuse(KotlinFrontend.Function, function, $"the function '{function.Name}' is declared twice with the same parameters");
 
+      if (container.Interface is not null && this.RedeclaresFunction(container, function, parameters, result))
+        return;
+
       var own = stem ?? function.Name;
       stem = container.Type is { } owner ? $"{owner.Name}.{own}" : container.Enum is { } enumeration ? $"{enumeration.Name}.{own}" : own;
       var irName = this.TakeName(overloads.Count == 0 ? stem : stem + "_" + string.Join("_", parameters.Select(type => type.ToString())));
@@ -936,7 +1006,7 @@ internal sealed partial class KotlinLowerer {
         method = this.MethodOf(function, container, instance, irName, parameters, isPublic);
         container.IrMethods.Add(method);
         if (container.Interface is not null && (function.Body is not null || function.Expression is not null))
-          this.DefaultBody(container, method, function, parameters, result);
+          this._defaults[method] = this.DefaultBody(container, method, function, parameters, result);
       }
 
       var signature = new Signature(function.Name, irName, parameters, [.. function.Parameters.Select(parameter => parameter.Default)], result ?? IrType.Void, isPublic, function) {
@@ -986,10 +1056,14 @@ internal sealed partial class KotlinLowerer {
       throw Refuse(KotlinFrontend.Type, function, $"the function '{function.Name}' overrides nothing of a supertype of '{container.Name}'");
 
     var open = container.IsOpen && (isAbstract || function.Modifiers.Contains("open") || isOverride && !function.Modifiers.Contains("final"));
-    return new IrMethod(function.Name, irName, false) {
+    var method = new IrMethod(function.Name, irName, false) {
       Visibility = visibility, Overrides = overridden, Implements = implemented, IsSealedOverride = overridden is not null && !open,
-      Dispatch = isAbstract ? IrDispatch.Abstract : overridden is not null ? IrDispatch.Override : open ? IrDispatch.Virtual : IrDispatch.Instance
+      Dispatch = isAbstract && overridden is null ? IrDispatch.Abstract : overridden is not null ? IrDispatch.Override : open ? IrDispatch.Virtual : IrDispatch.Instance
     };
+    if (isAbstract && overridden is not null)
+      this._unimplemented.Add(method);
+
+    return method;
   }
 
   /// <summary>
@@ -1438,6 +1512,9 @@ internal sealed partial class KotlinLowerer {
     this.CheckAccess(member.Private, member.Owner, member.Name, at);
     if (member.Field is { } field && !this.IsOverridden(member, member.Getter, target, at))
       return new IrFieldLoad(target, field);
+
+    if (this._unimplemented.Contains(member.Getter!) && this._fieldBelow.Contains(member.Getter!) && this.IsBeingMade(target))
+      throw Refuse(KotlinFrontend.Type, at, $"the property '{member.Name}', which a class below '{member.Owner.Name}' keeps in a field, is outside the imported subset while an instance is made");
 
     var call = new IrMethodCall(member.Type, member.Getter!, target, []) { Kind = this.CallKind(member.Getter!) };
     return this._charGetters.Contains(member.Getter!) || member.Field is { } held && this._charFields.Contains(held) ? this.Char(call) : call;
