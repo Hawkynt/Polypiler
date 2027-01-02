@@ -72,8 +72,9 @@ public sealed class ObjectEmitTests {
   [Test]
   public void Hierarchy_IsTraits() {
     var text = Emitted(Shapes + "public static class S { public static double F(double w) { Shape s = new Rect(w); IShape i = s; s.Scale = 2; return s.Area() + i.Area() + s.Sides(); } }");
-    Assert.That(text, Does.Contain("pub trait IShape {\n    fn area(&self) -> f64;\n}"));
-    Assert.That(text, Does.Contain("pub trait Shape: PlyObject + IShape {").Or.Contain("pub trait Shape: IShape {"));
+    Assert.That(text, Does.Contain("pub trait IShape: PlyObject {\n    fn area(&self) -> f64;\n}"));
+    Assert.That(text, Does.Contain("pub trait Shape: PlyObject + IShape {"));
+    Assert.That(text, Does.Contain("let i: Rc<dyn IShape> = Rc::clone(&s).into_i_shape()"));
     Assert.That(text, Does.Contain("fn field_scale(&self) -> &Cell<f64>;"));
     Assert.That(text, Does.Contain("fn sides(&self) -> i32 {\n        shape_sides(self)\n    }"));
     Assert.That(text, Does.Contain("impl Shape for Rect {"));

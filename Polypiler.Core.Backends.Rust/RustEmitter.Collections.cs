@@ -263,7 +263,7 @@ public static partial class RustEmitter {
 
     /// <summary>Whether a collection is one no variable holds yet: made, returned by a call, or chosen among such.</summary>
     private static bool IsNewCollection(IrExpr value)
-      => value is IrCollection or IrCall or IrMethodCall || value is IrConditional conditional && IsNewCollection(conditional.WhenTrue) && IsNewCollection(conditional.WhenFalse);
+      => value is IrCollection or IrCall or IrMethodCall or IrThrowExpression || value is IrConditional conditional && IsNewCollection(conditional.WhenTrue) && IsNewCollection(conditional.WhenFalse);
 
     /// <summary>
     /// Whether a variable is read for the last time here, so that the collection it holds can be moved:

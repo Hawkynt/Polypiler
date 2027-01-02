@@ -66,7 +66,7 @@ public static partial class RustEmitter {
     private bool Diverges(IrFunction caller, IrStmt call, IrExpr argument, IrField field, HashSet<(string, int)> seen) {
       switch (argument) {
         // A copy a view makes is a new array too, `v.slice(0, n)` of a typed array (#3904, asymmetric/hqc.js).
-        case IrNewArray or IrIntrinsic { Op: IrIntrinsicOp.ArrayOf or IrIntrinsicOp.ViewToArray } or IrCall or IrMethodCall or IrNull:
+        case IrNewArray or IrIntrinsic { Op: IrIntrinsicOp.ArrayOf or IrIntrinsicOp.ViewToArray } or IrCall or IrMethodCall or IrNull or IrThrowExpression:
           return false;
         // A copy of part of an array, key.slice(0, n), is a new one (modes/ede.js, #3286).
         case IrIntrinsic { Op: IrIntrinsicOp.ViewToArray } or IrCollection { Op: IrCollectionOp.ListCopyToArray }:

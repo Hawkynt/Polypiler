@@ -184,7 +184,12 @@ public abstract record RsStatement : RsNode;
 /// <param name="Mutable">Whether it is <c>mut</c>.</param>
 /// <param name="TypeName">The declared type, or <see langword="null"/>.</param>
 /// <param name="Initializer">The value, or <see langword="null"/> for a binding initialized later.</param>
-public sealed record RsLet(string Name, bool Mutable, string? TypeName, RsExpression? Initializer) : RsStatement;
+public sealed record RsLet(string Name, bool Mutable, string? TypeName, RsExpression? Initializer) : RsStatement {
+
+  /// <summary>Whether only a <c>try</c> and its clauses assign it: written as the value the <c>try</c> gives, it needs no <c>mut</c>.</summary>
+  public bool IsGivenByTry { get; init; }
+
+}
 
 /// <summary>An expression as a statement; one ending in a block (<c>if</c>, <c>while</c>, <c>match</c>…) takes no semicolon.</summary>
 /// <param name="Expression">The expression.</param>

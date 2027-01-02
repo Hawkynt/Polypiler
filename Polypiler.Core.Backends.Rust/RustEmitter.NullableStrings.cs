@@ -40,6 +40,8 @@ public static partial class RustEmitter {
       switch (text) {
         case IrNull:
           return new RsPath("None") { Type = text.Type };
+        case IrThrowExpression thrown:
+          return this.Throw(thrown.Exception);
         case IrConditional choice:
           return this.Choice(choice, this.NullableStringValue);
         case IrBind bind:

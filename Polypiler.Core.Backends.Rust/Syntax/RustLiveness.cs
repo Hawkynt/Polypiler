@@ -18,6 +18,7 @@ public sealed class RustLiveness {
 
   private readonly List<Frame> _frames = [];
   private readonly List<string> _dead = [];
+  private readonly HashSet<RsLet> _unset = new(ReferenceEqualityComparer.Instance);
   private bool _recording = true;
 
   private RustLiveness() {
@@ -33,6 +34,18 @@ public sealed class RustLiveness {
     return [.. analysis._dead.Distinct(StringComparer.Ordinal)];
   }
 
+  /// <summary>
+  /// The bindings of a body declared without a value that some path reads before one is given, as rustc sees the paths (E0381):
+  /// a path it cannot tell from one nothing takes counts.
+  /// </summary>
+  /// <param name="body">The body of a function or a closure.</param>
+  /// <returns>The declarations.</returns>
+  internal static IReadOnlySet<RsLet> ReadUnset(RsBlock body) {
+    var analysis = new RustLiveness();
+    analysis.Block(body, []);
+    return analysis._unset;
+  }
+
   private void Dead(string name) {
     if (this._recording && !name.StartsWith('_'))
       this._dead.Add(name);
@@ -44,13 +57,20 @@ public sealed class RustLiveness {
 
     for (var index = block.Statements.Count - 1; index >= 0; --index)
       live = block.Statements[index] switch {
-        RsLet { Initializer: null } binding => Without(live, binding.Name),
+        RsLet { Initializer: null } binding => this.Declare(binding, live),
         RsLet binding => this.Let(binding, live),
         RsExpressionStatement statement => this.Expression(statement.Expression, live),
         _ => live
       };
 
     return live;
+  }
+
+  private HashSet<string> Declare(RsLet binding, HashSet<string> live) {
+    if (live.Contains(binding.Name))
+      this._unset.Add(binding);
+
+    return Without(live, binding.Name);
   }
 
   private HashSet<string> Let(RsLet binding, HashSet<string> live) {
@@ -88,7 +108,7 @@ public sealed class RustLiveness {
       case RsWhile loop:
         return this.Loop(loop.Label, live, head => this.Expression(loop.Condition, Union(this.Block(loop.Body, head), live)));
       case RsLoop loop:
-        return this.Loop(loop.Label, live, head => this.Block(loop.Body, head));
+        return this.Loop(loop.Label, live, head => this.Block(loop.Body, head), true);
       case RsFor loop: {
         var head = this.Loop(loop.Label, live, start => Without(this.Block(loop.Body, Union(start, live)), loop.Pattern.TrimStart('&')));
         return this.Expression(loop.Iterator, Union(head, live));
@@ -104,6 +124,9 @@ public sealed class RustLiveness {
         return result.Value is null ? [] : this.Expression(result.Value, []);
       case RsMacro { Name: "panic" or "unreachable" } macro:
         return macro.Arguments.Reverse().Aggregate(new HashSet<string>(StringComparer.Ordinal), (after, argument) => this.Expression(argument, after));
+      case RsCall { Callee: RsPath { Name: "ply_unhandled" or "ply_uncaught" or "ply_thrown" } } leaving:
+        // These never come back.
+        return leaving.Arguments.Reverse().Aggregate(new HashSet<string>(StringComparer.Ordinal), (after, argument) => this.Expression(argument, after));
       case RsClosure closure:
         // A closure reads what it names whenever it is called: every name in it counts as read where it is made.
         return Union(live, new HashSet<string>(RustSyntaxRewriter.DescendantsAndSelf(closure.Body).OfType<RsPath>().Select(path => path.Name), StringComparer.Ordinal));
@@ -114,8 +137,9 @@ public sealed class RustLiveness {
   }
 
   /// <summary>The bindings live at the head of a loop: the fixed point of its body, then one more pass that records the dead stores.</summary>
-  private HashSet<string> Loop(string? label, HashSet<string> live, Func<HashSet<string>, HashSet<string>> pass) {
-    var head = new HashSet<string>(live, StringComparer.Ordinal);
+  private HashSet<string> Loop(string? label, HashSet<string> live, Func<HashSet<string>, HashSet<string>> pass, bool endless = false) {
+    // A loop without a condition ends by a break alone, which takes what is live after it along.
+    var head = new HashSet<string>(endless ? [] : live, StringComparer.Ordinal);
     var recording = this._recording;
     this._recording = false;
     while (true) {

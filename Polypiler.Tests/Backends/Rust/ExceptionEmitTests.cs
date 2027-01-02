@@ -176,7 +176,6 @@ public sealed class ExceptionEmitTests {
   [TestCase("public static int F(int a, int b) { try { System.Func<int, int> g = x => x / b; return g(a); } catch (Exception) { return 0; } }", TestName = "ACatchOfEveryExceptionAroundAClosure_IsRefused")]
   [TestCase("public static int F(int a, int b) { try { try { return a / b; } catch (Exception) { return 0; } } catch (X) { return 1; } }", TestName = "ACatchOfEveryExceptionInsideATry_IsRefused")]
   [TestCase("public static int F(int[] a, int i) { try { while (true) { a[i] = i; ++i; } } catch (Exception e) { return e.Message.Length; } }", TestName = "ACatchThatReadsTheExceptionAroundAnEndlessLoop_IsRefused")]
-  [TestCase("public static int F(int a, int b) { int r; try { r = a / b; } catch (Exception) { return 0; } return r; }", TestName = "ACatchOfEveryExceptionAroundTheFirstValueOfAVariable_IsRefused")]
   public void ACatchOfEveryException_ThatCannotBeUnwound_IsRefused(string methods)
     => Assert.That(Problems(methods), Has.Some.Contain("'a catch of a class a trap belongs to, around code that may trap'"));
 

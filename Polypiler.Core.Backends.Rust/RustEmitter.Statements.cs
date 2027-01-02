@@ -138,10 +138,12 @@ public static partial class RustEmitter {
         case IrDeclare { Local.Type.IsLazySequence: true } declare:
           this.SequenceDeclaration(declare, into);
           return false;
-        case IrDeclare declare:
-          into.Add(new RsLet(this._locals[declare.Local], this._mutable.Contains(declare) || this.IsWrittenVector(declare.Local) || this._fieldWritten.Contains(declare.Local) || this.IsChangedCollection(declare.Local) && !this.IsBorrowedCollection(declare.Local)
+        case IrDeclare declare: {
+          // What changes the value a variable holds, beside an assignment of another one.
+          var changed = this.IsWrittenVector(declare.Local) || this._fieldWritten.Contains(declare.Local) || this.IsChangedCollection(declare.Local) && !this.IsBorrowedCollection(declare.Local)
             || this.IsFieldAlias(declare.Local) && this._arrayFacts.MutableLocals.Contains(declare.Local) && (this._takenAliases.Contains(declare.Local) || this._arrayFacts.FieldAliases[declare.Local].Target.Type is { IsObject: true } owner && !this.IsPlain(owner))
-            || this.IsMutatedObject(declare.Local) || this.StartsEmpty(declare) && IrClosures.Within(this._function.Body).Any(statement => statement is IrAssign assign && assign.Local == declare.Local), this.LocalType(declare.Local),
+            || this.IsMutatedObject(declare.Local) || this.StartsEmpty(declare) && IrClosures.Within(this._function.Body).Any(statement => statement is IrAssign assign && assign.Local == declare.Local);
+          into.Add(new RsLet(this._locals[declare.Local], changed || this._mutable.Contains(declare), this.LocalType(declare.Local),
             declare.Initializer switch {
               null when this.StartsEmpty(declare) => new RsPath(this.Kind(IrVariantTag.Empty)),
               null => null,
@@ -155,8 +157,9 @@ public static partial class RustEmitter {
               var value when declare.Local.Type.IsCollection && this.IsBorrowedCollection(declare.Local) => this.BorrowedCollection(declare.Local, value),
               var value when declare.Local.Type.IsCollection => this.CollectionValue(value, declare.Local),
               var value => this.Expression(value)
-            }));
+            }) { IsGivenByTry = !changed && this.IsGivenByTry(declare) });
           return false;
+        }
         case IrStore { Array.Type.IsVolatile: true } store:
           this.VolatileStore(store, into);
           return false;
@@ -280,7 +283,7 @@ public static partial class RustEmitter {
           return this.Statement(result with { Value = new IrLocalRef(held) }, into);
         case IrReturn result: {
           var returnType = this._function.ReturnType.IsAsync ? this._function.ReturnType.Element! : this._function.ReturnType;
-          into.Add(new RsExpressionStatement(this.Leaving(result.Value switch {
+          var returned = result.Value switch {
             null => null,
             { Type.IsArray: true } value => this.ArrayResult(this._function, value),
             { Type.IsString: true } value when this._stringNulls.ReturnsNull(this._function.Name) => this.NullableStringValue(value),
@@ -290,7 +293,15 @@ public static partial class RustEmitter {
             { Type.IsFunction: true } value => this.FunctionValue(value),
             { Type.IsCollection: true } value => this.CollectionValue(value),
             var value => this.Expression(value)
-          })));
+          };
+          // What may leave the body of a try is bound before the return, which may not hold it (clippy's diverging_sub_expression).
+          if (this._tries.Count > 0 && returned is RsMatch && RustSyntaxRewriter.DescendantsAndSelf(returned).Any(node => node is RsBreak)) {
+            var bound = this.Temporary("value");
+            into.Add(new RsLet(bound, false, null, returned));
+            returned = new RsPath(bound) { Type = result.Value!.Type };
+          }
+
+          into.Add(new RsExpressionStatement(this.Leaving(returned)));
           return true;
         }
         case IrRethrow:

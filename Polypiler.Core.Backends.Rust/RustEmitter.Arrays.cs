@@ -175,6 +175,8 @@ public static partial class RustEmitter {
     /// </summary>
     private RsExpression Vector(IrExpr array, bool move = true) {
       switch (array) {
+        case IrThrowExpression thrown:
+          return this.Throw(thrown.Exception);
         case IrGlobalRef { Global: var global } when this.IsUnwrittenTable(global):
           return this.LockedCopy(global);
         case IrGlobalRef:
@@ -245,6 +247,8 @@ public static partial class RustEmitter {
     /// </summary>
     private RsExpression Borrow(IrExpr array, bool mutable) {
       switch (array) {
+        case IrThrowExpression thrown:
+          return this.Throw(thrown.Exception);
         case IrGlobalRef { Global: var global } when !mutable && this.IsUnwrittenTable(global):
           // A table nothing writes, lent to a function that only reads it: a copy no one can tell from it.
           return new RsReference(false, this.LockedCopy(global)) { Type = array.Type };
@@ -286,6 +290,12 @@ public static partial class RustEmitter {
           return new RsReference(mutable, new RsArray([this.Zero(creation.Type.Element!)]) { Count = this.Length(creation.Length), Type = array.Type }) { Type = array.Type };
         case IrCall call when this._arrays.TryGetValue(call.Function, out var callee) && callee.Result != ArrayHolder.Owned:
           return this.Expression(call);
+        case IrConditional choice when !mutable && ThrownChoices.GuardsNull(choice):
+          // The one branch that gives a value lends the slice the Option holds, which Rust dereferences by itself (clippy's explicit_auto_deref).
+          return this.Choice(choice, branch => this.Borrow(branch, false) switch {
+            RsUnary { Operator: "*", Operand: var held } => held,
+            var lent => lent
+          });
         case IrConditional choice when this.HoldsNew(choice) && mutable:
           return this.Refuse("an exclusive borrow of a choice between a new array and another one");
         case IrConditional choice when this.HoldsNew(choice):
@@ -352,10 +362,16 @@ public static partial class RustEmitter {
     /// <summary><c>if c { a } else { b }</c> of two arrays written the same way.</summary>
     private RsIf Choice(IrConditional choice, Func<IrExpr, RsExpression> branch) {
       var otherwise = branch(choice.WhenFalse);
-      static RsBlock Of(RsExpression value) => value is RsBlockExpression { Block: var block } ? block : new RsBlock([], value);
-      return new RsIf(this.Expression(choice.Condition), Of(branch(choice.WhenTrue)),
-        otherwise is RsIf nested ? nested : new RsBlockExpression(Of(otherwise))) { Type = choice.Type };
+      return new RsIf(this.Expression(choice.Condition), Branch(branch(choice.WhenTrue)),
+        otherwise is RsIf nested ? nested : new RsBlockExpression(Branch(otherwise))) { Type = choice.Type };
     }
+
+    /// <summary>A branch of a choice as a block: one that leaves - a throw the function hands on, one nothing catches - is a statement, as it gives no value.</summary>
+    private static RsBlock Branch(RsExpression value) => value switch {
+      RsBlockExpression { Block: var block } => block,
+      RsReturn or RsBreak or RsContinue or RsCall { Callee: RsPath { Name: "ply_unhandled" or "ply_uncaught" or "ply_thrown" } } => new RsBlock([new RsExpressionStatement(value)], null),
+      _ => new RsBlock([], value)
+    };
 
     /// <summary>The zero of an element type: <c>0</c>, <c>0.0</c>, <c>false</c>, <c>ply_big(0)</c>.</summary>
     private RsExpression Zero(IrType element) => this._standIns.TryGetValue(element, out var parameter) ? new RsCall(new RsPath(parameter + "::default"), []) { Type = element }

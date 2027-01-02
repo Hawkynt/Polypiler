@@ -163,7 +163,7 @@ public static partial class RustEmitter {
       this._closureResults.RemoveAt(this._closureResults.Count - 1);
       this._breakables.AddRange(breakables);
       this._tries.AddRange(tries);
-      return Tidy.Function(new RsBlock(statements, null), lambda.ReturnType.Representation == IrType.Void);
+      return this.FirstValues(Tidy.Function(new RsBlock(statements, null), lambda.ReturnType.Representation == IrType.Void));
     }
 
     /// <summary>The parameters of the lambdas of the function being written that their bodies assign.</summary>

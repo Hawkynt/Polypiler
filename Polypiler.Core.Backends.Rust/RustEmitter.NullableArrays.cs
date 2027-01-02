@@ -30,6 +30,8 @@ public static partial class RustEmitter {
       switch (value) {
         case IrNull:
           return new RsPath("None") { Type = value.Type };
+        case IrThrowExpression thrown:
+          return this.Throw(thrown.Exception);
         case IrConditional { WhenTrue: IrFieldLoad first, WhenFalse: IrFieldLoad second } choice when borrowed && this.IsNullableCell(first) && this.IsNullableCell(second):
           // Rust 2024 drops the temporaries of a branch at its end: the branches choose the cell, its guard outlives the choice.
           return this.Method(this.Method(this.Choice(choice, branch => new RsReference(false, this.FieldCell(((IrFieldLoad)branch).Target, ((IrFieldLoad)branch).Field))), "borrow", value.Type), "as_deref", value.Type);

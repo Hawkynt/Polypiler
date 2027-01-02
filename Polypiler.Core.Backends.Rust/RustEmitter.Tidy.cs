@@ -258,6 +258,15 @@ public static partial class RustEmitter {
           RsExpressionStatement { Expression: RsMatch choice } => AssignedMatch(choice, binding.Name),
           _ => null
         };
+        if (value is null && first + 1 < statements.Count && Tried(statements[first], statements[first + 1], binding.Name, binding.TypeName) is { } tried
+            && (tried.Outcome is null || !statements.Skip(first + 2).Concat<RsNode>(Optional(block.Tail)).Any(node => Names(node, tried.Outcome.Name)))) {
+          statements.RemoveAt(first + 1);
+          if (tried.Outcome is { } outcome)
+            statements.Insert(first++, outcome);
+          value = tried.Value;
+          binding = binding with { Mutable = binding.Mutable && !binding.IsGivenByTry };
+        }
+
         if (value is null)
           continue;
 
@@ -270,23 +279,100 @@ public static partial class RustEmitter {
     }
 
     /// <summary>An <c>if</c> every branch of which ends assigning a binding as the <c>if</c> giving the values, or <see langword="null"/>.</summary>
-    private static RsIf? AssignedIf(RsIf choice, string name, bool assigned = false) {
+    private static RsIf? AssignedIf(RsIf choice, string name, bool assigned = false, bool nested = false) {
+      RsBlock? Given(RsBlock block) => nested ? Giving(block, name) : Assigning(block, name);
       if (choice.Else is null || Names(choice.Condition, name))
         return null;
 
       // A branch that never ends gives no value and may stand beside those that do, as long as one does.
-      var then = Assigning(choice.Then, name) ?? (Leaving(choice.Then, name) is not null ? choice.Then : null);
+      var then = Given(choice.Then) ?? (Leaving(choice.Then, name) is not null ? choice.Then : null);
       if (then is null)
         return null;
 
       assigned |= then.Tail is not null;
       RsExpression? otherwise = choice.Else switch {
-        RsIf nested => AssignedIf(nested, name, assigned),
-        RsBlockExpression { Block: var block } when Assigning(block, name) is { } value => new RsBlockExpression(value),
+        RsIf inner => AssignedIf(inner, name, assigned, nested),
+        RsBlockExpression { Block: var block } when Given(block) is { } value => new RsBlockExpression(value),
         RsBlockExpression { Block: var block } when assigned && Leaving(block, name) is not null => new RsBlockExpression(block),
         _ => null
       };
       return otherwise is null ? null : choice with { Then = then, Else = otherwise };
+    }
+
+    private static IEnumerable<RsNode> Optional(RsNode? node) => node is null ? [] : [node];
+
+    /// <summary>What the result of a <c>try</c> that only ends starts with: <c>Result&lt;(), Rc&lt;PlyError&gt;&gt;</c>.</summary>
+    private const string Ended = "Result<(), ";
+
+    /// <summary>
+    /// A <c>try</c> whose body and every clause that ends give a binding its value last,
+    /// <c>let outcome: Result&lt;(), E&gt; = 't0: { .. r = v; Ok(()) }; if let Err(e) = outcome { r = w; }</c>, as the value of the
+    /// <c>try</c> (#4963), <c>match outcome { Ok(value) =&gt; value, Err(e) =&gt; w }</c> of an <c>outcome</c> that holds the
+    /// value: rustc cannot tell that an outcome without an error means a body that ran to its end (E0381). A body that is a call
+    /// is the outcome itself; a constant in place of an error is <c>unwrap_or</c> (clippy's <c>manual_unwrap_or</c>).
+    /// </summary>
+    private static (RsLet? Outcome, RsExpression Value)? Tried(RsStatement first, RsStatement second, string name, string? type) {
+      if (type is null
+          || first is not RsLet { TypeName: { } declared, Initializer: RsLabeledBlock { Label: var label, Body: var body } } outcome || !declared.StartsWith(Ended, System.StringComparison.Ordinal)
+          || second is not RsExpressionStatement { Expression: RsIf { Else: null, Condition: RsLetCondition { Value: RsPath { Name: var tested } } condition } handler } || tested != outcome.Name)
+        return null;
+
+      if (body.Tail is not RsCall { Callee: RsPath { Name: "Ok" } } || Giving(body with { Tail = null }, name) is not { Tail: { } last } given)
+        return null;
+
+      var caught = Giving(handler.Then, name) is { } other ? Unwrapped(other)
+        : Leaving(handler.Then, name) ?? (Leaves(handler.Then) && !Names(handler.Then, name) ? new RsBlockExpression(handler.Then) : null);
+      if (caught is null)
+        return null;
+
+      // A last call that hands its error on as it is gives the outcome as it is.
+      given = given with {
+        Tail = last is RsMatch { Scrutinee: var call, Arms: [{ Patterns: ["Ok(value)"], Body: RsPath { Name: "value" } }, { Patterns: ["Err(error)"], Body: RsBreak { Value: RsCall { Callee: RsPath { Name: "Err" }, Arguments: [RsPath { Name: "error" }] } } exit }] }
+          && exit.Label == label ? call : new RsCall(new RsPath("Ok"), [last])
+      };
+      RsExpression run = RustSyntaxRewriter.DescendantsAndSelf(given).Any(node => node is RsBreak left && left.Label == label) ? new RsLabeledBlock(label, given)
+        : given.Statements.Count == 0 ? given.Tail!
+        : new RsBlockExpression(given);
+
+      // What a call borrows of a cell would live as long as a match of it.
+      var direct = run is RsCall or RsMethodCall && !RustSyntaxRewriter.DescendantsAndSelf(run).Any(node => node is RsMethodCall { Name: "borrow" or "borrow_mut" or "lock" or "read" or "write" or "with" });
+      var result = direct ? run : new RsPath(outcome.Name);
+      RsExpression value = caught is RsLiteral or RsUnary { Operand: RsLiteral } ? new RsMethodCall(result, "unwrap_or", [caught])
+        : new RsMatch(result, [new RsMatchArm(["Ok(value)"], new RsPath("value")), new RsMatchArm([condition.Pattern], caught)]);
+      return (direct ? null : outcome with { TypeName = $"Result<{type}, {declared[Ended.Length..]}", Initializer = run }, value);
+    }
+
+    /// <summary>Whether a block never ends, by its last statement or by every branch of it.</summary>
+    private static bool Leaves(RsBlock block) => block is { Tail: null, Statements: [.., var last] }
+      && (RustEmitter.Writer.Diverges(last) || last is RsExpressionStatement { Expression: RsIf choice } && LeavesIf(choice));
+
+    private static bool LeavesIf(RsIf choice) => Leaves(choice.Then) && choice.Else switch {
+      RsIf nested => LeavesIf(nested),
+      RsBlockExpression { Block: var block } => Leaves(block),
+      _ => false
+    };
+
+    /// <summary>A block that gives a binding its value last - by an assignment, a choice, a <c>match</c> or a <c>try</c> - as the block that gives the value; otherwise <see langword="null"/>.</summary>
+    private static RsBlock? Giving(RsBlock block, string name) {
+      if (Assigning(block, name) is { } assigning)
+        return assigning;
+      if (block is not { Tail: null, Statements: [.., RsExpressionStatement { Expression: var last } ending] })
+        return null;
+
+      var before = block.Statements.Take(block.Statements.Count - 1).ToList();
+      RsExpression? value = last switch {
+        RsIf { Else: not null } choice => AssignedIf(choice, name, false, true),
+        RsMatch choice => AssignedMatch(choice, name),
+        _ => null
+      };
+      if (value is null && before.Count > 0 && Tried(before[^1], ending, name, "_") is { } tried) {
+        before.RemoveAt(before.Count - 1);
+        if (tried.Outcome is { } outcome)
+          before.Add(outcome);
+        value = tried.Value;
+      }
+
+      return value is null || before.Any(statement => Names(statement, name)) ? null : new RsBlock(before, value);
     }
 
     private static RsMatch? AssignedMatch(RsMatch choice, string name) {
