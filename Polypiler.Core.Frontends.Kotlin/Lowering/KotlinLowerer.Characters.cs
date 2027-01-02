@@ -23,6 +23,7 @@ internal sealed partial class KotlinLowerer {
     ("isDigit", 0, null) => new IrCall(this.DigitTest(), IrType.Bool, [receiver]),
     ("isWhitespace", 0, null) => new IrCall(this.WhitespaceTest(), IrType.Bool, [receiver]),
     ("lowercaseChar" or "uppercaseChar", 0, null) => this.Char(new IrCall(this.CharCased(name == "lowercaseChar"), IrType.U16, [receiver])),
+    ("isHighSurrogate" or "isLowSurrogate", 0, null) => SurrogateTest(name, receiver),
     _ => null
   };
 
