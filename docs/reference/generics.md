@@ -173,6 +173,7 @@ the copies of `middle` in the module `middle` are `middle_`.
 | IR | es5 (with or without typed arrays) | es2015 · es2017 | es2020 · es2022 |
 | --- | --- | --- | --- |
 | instantiations or copies whose declarations are the same text once each bears the source name | one function or class under the source name (`Swap`, `Max`, `middle`); the comment above it lists every type a parameter takes | same | same |
+| an exported function and the copies of it for the views its calls in the file pass ([views](views.md)) | one exported function where the texts are the same; else the function under its name and each copy as `name$type` | same | same |
 | any other | `name$type` per instantiation: `IndexOf$f64`, `IndexOf$i32`, `Ring$i64`, `Ring$f64`, `middle$i32Array` | same | same; an `i64` instantiation uses `BigInt` and `BigInt64Array`, which makes its text differ from an `f64` one |
 | `IrGenericEquals` of floating point | `a === b \|\| (a !== a && b !== b)` over variables and constants, the helper `$sameValueZero` where an operand is none or the module has two or more | same | same |
 | `IrGenericEquals` of integers, truth values, references; of a record | `===` (the halves' comparison for a 64-bit integer at es5); `$equals_<Record>` | same | same |

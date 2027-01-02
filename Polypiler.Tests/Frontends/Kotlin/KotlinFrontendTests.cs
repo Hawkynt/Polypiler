@@ -296,7 +296,7 @@ public sealed class KotlinFrontendTests {
   [TestCase("val A: Int", "PLY1630")]
   [TestCase("fun f(a: Int) {}\nfun f(b: Int) {}", "PLY1630")]
   [TestCase("fun f(a: Int): Int = f(\"x\")", "PLY1601")]
-  [TestCase("fun f() { mapOf(1 to 2).forEach { } }", "PLY1630")]
+  [TestCase("fun f() { mapOf(1 to 2).sumOf { 1 } }", "PLY1630")]
   [TestCase("fun f(): Int = { 1 }", "PLY1601")]
   [TestCase("fun f() { require(true) { val a = 1; \"x\" } }", "PLY1630")]
   [TestCase("fun f() { repeat(2) { a, b -> } }", "PLY1630")]

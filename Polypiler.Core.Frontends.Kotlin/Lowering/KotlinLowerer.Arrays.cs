@@ -146,7 +146,7 @@ internal sealed partial class KotlinLowerer {
       this._pending.Clear();
       var value = this.Initialized(initializer, index, element, body);
       if (this.IsChar(value))
-        throw Refuse(KotlinFrontend.Type, initializer, "a list of Char elements is outside the imported subset: the IR's list holds their codes");
+        this.RequireChars(initializer, "a list");
 
       this.Flush(body);
       body.Add(new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [new IrLocalRef(list), value])));
@@ -220,6 +220,12 @@ internal sealed partial class KotlinLowerer {
         IrExpr at = name == "first" ? Integer(0) : new IrBinary(IrBinaryOp.Subtract, Size(array), Integer(1));
         return Held(new IrConditional(new IrBinary(IrBinaryOp.Equal, Size(array), Integer(0)),
           new IrThrowExpression(element, this.NewException(IrExceptionClass.KeyNotFoundException, "Array is empty.")), new IrArrayLoad(array, at)));
+      }
+      case ("firstOrNull" or "lastOrNull", 0) when call.Trailing is null: {
+        var result = Nullable(element, call);
+        var array = this.Once(receiver, "array");
+        IrExpr at = name == "firstOrNull" ? Integer(0) : new IrBinary(IrBinaryOp.Subtract, Size(array), Integer(1));
+        return Held(new IrConditional(new IrBinary(IrBinaryOp.Equal, Size(array), Integer(0)), new IrNone(result), AsNullable(new IrArrayLoad(array, at), result)));
       }
       case ("contentHashCode", 0) when element.IsFloat && call.Trailing is null:
         return new IrCall(this.ArrayContentHash(type), IrType.I32, [receiver]);
