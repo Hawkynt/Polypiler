@@ -1,3 +1,6 @@
+# A C# raw string keeps the line ends of its file, and the helper texts of the backends are raw strings (#4802):
+# every checkout has LF, so that every build writes the same code.
+*.cs text eol=lf
 # Machine vector files promise a byte-identical round trip through MachineVectorFile.Save, which
 # writes LF; keep them LF in every checkout.
 *.mvec.json text eol=lf
