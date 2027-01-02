@@ -57,7 +57,7 @@ public sealed class GlobalFoldingConfinedTests {
   [Test]
   public void ATableFilledFromAnEarlierGlobalsArray_IsItsConstant() {
     var text = RustCrates.ModuleText(RustCrates.Emit(WithEarlier([])));
-    Assert.That(text, Does.Contain("Mutex::new([0, 9])"), text);
+    Assert.That(text, Does.Contain("static MADE: [u8; 2] = [0, 9];").And.Not.Contains("Mutex"), text);
   }
 
   [Test]
@@ -67,7 +67,7 @@ public sealed class GlobalFoldingConfinedTests {
       new IrDeclare(list, new IrCollection(IrCollectionOp.ListNew, list.Type, [])),
       new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [new IrLocalRef(list), U8(3)])));
     var text = RustCrates.ModuleText(RustCrates.Emit(module));
-    Assert.That(text, Does.Contain("Mutex::new([0, 9])"), text);
+    Assert.That(text, Does.Contain("static MADE: [u8; 2] = [0, 9];").And.Not.Contains("Mutex"), text);
   }
 
   /// <summary>Each statement may write the earlier global's array, or is seen: the table is refused as before.</summary>

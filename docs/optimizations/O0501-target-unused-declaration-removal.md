@@ -11,7 +11,7 @@ inlines every call of a helper, and a helper used only by that helper loses its 
 pass removes every helper and every private constant of the module that nothing in the file names any
 more, again and again until every one left is named. The empty lines in front of a removed
 declaration stay in front of what follows it. In Python it also removes an `import` whose module nothing names once the
-helpers that used it are gone; a private function of the module's own stays, since a caller may still
+helpers that used it are gone, and in Rust a `use` line of what only removed declarations named; a private function of the module's own stays, since a caller may still
 reach into the module for it.
 
 ## Example

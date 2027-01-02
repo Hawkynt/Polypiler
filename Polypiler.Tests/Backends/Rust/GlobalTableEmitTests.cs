@@ -6,8 +6,8 @@ using Polypiler.Core.Frontends.JavaScript;
 namespace Polypiler.Tests.Backends.Rust;
 
 /// <summary>
-/// Global tables that only ever are read (#2468): a table given to a function that only reads it, or kept in a
-/// field nothing writes through, is copied out of its lock - no one can tell the copy from the table. A table a
+/// Global tables that only ever are read (#2468): a table given to a function that only reads it is a plain static
+/// lent to it (#4935), one kept in a field nothing writes through is copied out of its lock - no one can tell the copy from the table. A table a
 /// function or a field writes through stays refused.
 /// </summary>
 [TestFixture]
@@ -31,8 +31,8 @@ public sealed class GlobalTableEmitTests {
   private static string[] Problems(string source) => [.. RustCrates.Check(JavaScriptFrontend.Import("tables.mjs", source).Module!).Select(problem => problem.Message)];
 
   [Test]
-  public void ATableGivenToAFunctionThatOnlyReadsIt_IsACopyOfIt()
-    => Assert.That(Emitted(), Does.Contain("self.iv = widen0(&ply_with(&IV, |iv| iv.to_vec()));"));
+  public void ATableGivenToAFunctionThatOnlyReadsIt_IsLent()
+    => Assert.That(Emitted(), Does.Contain("self.iv = widen0(&IV);"));
 
   [Test]
   public void ATableKeptInAFieldOnlyRead_IsACopyOfIt()
@@ -47,9 +47,9 @@ public sealed class GlobalTableEmitTests {
     => Assert.That(Problems(Source.Replace("poke(v) { this.iv[0] = v;", "poke(v) { this.iv[0] = v; this.t[0] = v;", System.StringComparison.Ordinal)),
       Has.Some.Contain("'a global array used as a whole'"));
 
-  /// <summary>A table a variable names and only reads (#2471): the variable holds a copy of it.</summary>
+  /// <summary>A table a variable names and only reads (#2471): the variable is the table (#4935).</summary>
   [Test]
-  public void ATableAVariableOnlyReads_IsACopyOfIt() {
+  public void ATableAVariableOnlyReads_IsTheTable() {
     var text = Emitted("""
       const TABLE = [3, 1, 2, 0];
       const OTHER = [9, 9];
@@ -58,7 +58,7 @@ public sealed class GlobalTableEmitTests {
       /** @param {number} x @returns {number} */
       export function f(x) { const o = permute([x, x + 1, x + 2, x + 3]); OTHER[0] = x; return o[0] * 1000 + o[3] * 10 + OTHER[0]; }
       """);
-    Assert.That(text, Does.Contain("let p: Vec<i32> = ply_with(&TABLE, |table| table.to_vec());"));
+    Assert.That(text, Does.Contain("= TABLE[i as usize];").And.Not.Contains("let p"));
   }
 
   /// <summary>A table a variable names and writes: the variable is the table, written under its lock (#3182).</summary>

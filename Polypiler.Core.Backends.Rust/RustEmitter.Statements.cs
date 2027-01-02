@@ -216,6 +216,12 @@ public static partial class RustEmitter {
         case IrExprStmt { Expression: IrHost { Op: IrHostOp.WriteOutput or IrHostOp.WriteError, Arguments: [{ Type.IsString: true }] } host }:
           this.HostWrite(host, into);
           return false;
+        case IrExprStmt { Expression: IrConditional choice }: {
+          // A choice whose value is dropped, `_ = i > 2 ? Next(8) : 0`, is an if: a branch that does nothing is none (#2964).
+          static IrBlock Acts(IrExpr branch) => IrPurity.IsPure(branch) ? new IrBlock([]) : new IrBlock([new IrExprStmt(branch)]);
+          var (then, otherwise) = (Acts(choice.WhenTrue), Acts(choice.WhenFalse));
+          return this.Statement(IsEmpty(then) ? new IrIf(new IrUnary(IrUnaryOp.LogicalNot, choice.Condition), otherwise, null) : new IrIf(choice.Condition, then, IsEmpty(otherwise) ? null : otherwise), into);
+        }
         case IrExprStmt expression: {
           var written = this.Expression(expression.Expression);
           // A call that propagates inside a try body, its value unused: the error alone, if let Err(error) = f(x) { break 't0 error; }.

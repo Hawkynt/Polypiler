@@ -97,6 +97,9 @@ public static partial class RustEmitter {
         case IrGlobalRef { Global: var global }:
           // A table of the module nobody writes, kept by objects that never write it either (ecc/bacon-shor-code.js, hash/cubehash.js).
           return !this.IsUnwrittenTable(global) || this.FieldWritten(field);
+        case IrConstRef:
+          // The same of a table that is a constant (#4935).
+          return this.FieldWritten(field);
         default:
           return true;
       }

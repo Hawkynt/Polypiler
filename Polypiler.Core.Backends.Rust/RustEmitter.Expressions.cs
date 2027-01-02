@@ -175,6 +175,8 @@ public static partial class RustEmitter {
       IrArrayLoad load => this.Element(this.ArrayTarget(load.Array), this.Index(load.Index), load.Type),
       IrArrayLength { Array: IrGlobalRef { Global: var locked } } when this._globalLengths.TryGetValue(locked.Name, out var count)
         => Literal(new IrConst(IrType.I32, count)),
+      IrArrayLength { Array: IrConstRef { Constant.Name: var table } } when this._globalLengths.TryGetValue(table, out var elements)
+        => Literal(new IrConst(IrType.I32, elements)),
       IrArrayLength length => this.ArrayLength(length),
       IrNewArray or IrIntrinsic { Op: IrIntrinsicOp.ArrayOf } => this.Vector(expression),
       IrIntrinsic { Op: IrIntrinsicOp.ArrayCopy } copy => this.ArrayCopy(copy),
