@@ -115,6 +115,28 @@ It is `std::vector<std::uint8_t> c = std::vector<std::uint8_t>(a);`, and a join 
 itself. The function is found by its body. It does not fire where a variable gives a position, where the constants leave an element
 out, `a.slice(1)`, or for lists of objects.
 
+## Texts of one unit that are units in C++
+
+JavaScript has no character: `String.fromCharCode(b)` and `s[i]` are texts, and a test for a digit compares texts. `CppUnitTexts`
+([#5035](https://github.com/Hawkynt/Polypiler/issues/5035)) runs ahead of O0030 and makes the variable the unit:
+
+```cpp
+std::string char_ = std::string(1, static_cast<char>((*data)[i]));
+if ((ply_str_cmp(char_, std::string("0")) >= 0) && (ply_str_cmp(char_, std::string("9")) <= 0)) {
+```
+
+becomes
+
+```cpp
+std::uint16_t char_ = static_cast<std::uint16_t>((*data)[i]);
+if ((static_cast<std::int32_t>(char_) >= 48) && (static_cast<std::int32_t>(char_) <= 57)) {
+```
+
+`char.charCodeAt(0)` is the variable and its length 1, a pattern of one class is asked about the unit, and a character that may be
+missing, `s.charAt(i) === 'y'`, is compared where it is there: it is less than any unit and equal to none. One place may still need the
+text, which is made there. It does not fire where the variable is written again, where a closure or a reference knows it, or where two
+places or one in a loop need the text.
+
 ## Copies that are moves in C++
 
 A container with one name is a value in C++, so giving it to another variable copies all its elements. `CppLastUses`

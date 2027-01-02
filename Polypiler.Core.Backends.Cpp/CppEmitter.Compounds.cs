@@ -81,6 +81,10 @@ public static partial class CppEmitter {
       if (this.FormOf(parts[0]) is { IsOptionalText: true })
         return null;
 
+      // One unit is appended as the character it is, without a text of its own (#5016).
+      if (parts is [_, IrIntrinsic { Op: IrIntrinsicOp.StrFromCodeUnit } character])
+        return $"{place} += static_cast<{(this._isWide ? "char16_t" : "char")}>({this.EmitAlone(character.Arguments[0])})";
+
       return $"{place} += {(parts is not [_, var single] ? CppText.Alone(this.EmitConcatenation(parts[1..])) : single is IrStrConst text ? this.EmitLiteral(text) : CppText.Alone(this.EmitText(single)))}";
     }
 

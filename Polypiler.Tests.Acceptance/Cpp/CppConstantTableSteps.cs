@@ -19,7 +19,7 @@ namespace Polypiler.Tests.Acceptance.Cpp;
  Scope(Feature = "C++ reads what a function computes of a byte from a constant table"),
  Scope(Feature = "C++ exchanges two values with std::swap"), Scope(Feature = "C++ makes a new array with the value the next statement fills it with"),
  Scope(Feature = "C++ reads and writes an element whose index is proven by its subscript"), Scope(Feature = "C++ divides by a constant with its operator"),
- Scope(Feature = "C++ names a constant of an enumeration by its member"),
+ Scope(Feature = "C++ names a constant of an enumeration by its member"), Scope(Feature = "C++ reads a text by its code points"), Scope(Feature = "C++ has a character that is only compared as a number"),
  Scope(Feature = "C++ keeps an array whose length is a named constant in its frame"), Scope(Feature = "C++ proves ranges with the constants of the module"),
  Scope(Feature = "C++ compares an unsigned length as it is"), Scope(Feature = "C++ constructs an array whose length is never negative"),
  Scope(Feature = "C++ casts a number that fits its integer behind two comparisons"), Scope(Feature = "C++ compares records and numbers as .NET does"),

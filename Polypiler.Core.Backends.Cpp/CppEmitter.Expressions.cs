@@ -537,7 +537,7 @@ public static partial class CppEmitter {
           return this.EmitViewIntrinsic(intrinsic, args);
         case >= IrIntrinsicOp.Pin and <= IrIntrinsicOp.PointerCast:
           return this.EmitPointerIntrinsic(intrinsic, args);
-        case >= IrIntrinsicOp.StrLength and <= IrIntrinsicOp.StrPadEnd:
+        case >= IrIntrinsicOp.StrLength and <= IrIntrinsicOp.StrNextCodePoint:
           return this.EmitStringIntrinsic(intrinsic, args);
         case >= IrIntrinsicOp.EnumToString and <= IrIntrinsicOp.EnumValues:
           return this.EmitEnumIntrinsic(intrinsic, args);
@@ -765,6 +765,8 @@ public static partial class CppEmitter {
     }
 
     private string EmitStringIntrinsic(IrIntrinsic intrinsic, string[] args) {
+      bool IsUnit(int index) => intrinsic.Arguments[index].Type.Representation == IrType.U16;
+
       string AsString(int index) {
         if (intrinsic.Arguments[index].Type.Representation == IrType.String)
           return args[index];
@@ -776,9 +778,18 @@ public static partial class CppEmitter {
         case IrIntrinsicOp.StrLength:
           this._sourceIncludes.Add("<cstdint>");
           return $"static_cast<std::int32_t>({CppText.Member(args[0], "size()")})";
+        case IrIntrinsicOp.StrCodePointAt when this._isWide:
+          return $"{this.Helper(CppHelpers.CodePointAt)}({args[0]}, {args[1]})";
+        // A std::string holds no half of a surrogate pair: its code points are its units.
+        case IrIntrinsicOp.StrCodePointAt:
+          return $"static_cast<std::int32_t>({this.Helper(CppHelpers.StrCodeUnitAt)}({args[0]}, {args[1]}))";
         case IrIntrinsicOp.StrCodeUnitAt:
           this.UseHelper(CppHelpers.StrCodeUnitAt);
           return $"{CppHelpers.StrCodeUnitAt}({args[0]}, {args[1]})";
+        case IrIntrinsicOp.StrNextCodePoint:
+          if (this._isWide)
+            this.UseHelper(CppHelpers.CodePointAt);
+          return $"{this.Helper(CppHelpers.CodePointUnits)}({args[0]}, {args[1]})";
         case IrIntrinsicOp.StrFromCodeUnit:
           this._sourceIncludes.Add("<string>");
           return this.TextOfUnit(args[0]);
@@ -799,16 +810,19 @@ public static partial class CppEmitter {
         case IrIntrinsicOp.StrCompareOrdinal:
           this.UseHelper(CppHelpers.StrCompare);
           return $"{CppHelpers.StrCompare}({args[0]}, {args[1]})";
+        // One unit is searched for as the character it is (#5039).
+        case IrIntrinsicOp.StrIndexOf when IsUnit(1):
+          return $"{this.Helper(CppHelpers.UnitIndexOf)}({args[0]}, {this.Character(args[1])}, {(args.Length == 2 ? "0" : args[2])})";
         case IrIntrinsicOp.StrIndexOf:
           this.UseHelper(CppHelpers.StrIndexOf);
           return args.Length == 2
-            ? $"{CppHelpers.StrIndexOf}({args[0]}, {AsString(1)}, 0)"
-            : $"{CppHelpers.StrIndexOf}({args[0]}, {AsString(1)}, {args[2]})";
+            ? $"{CppHelpers.StrIndexOf}({args[0]}, {args[1]}, 0)"
+            : $"{CppHelpers.StrIndexOf}({args[0]}, {args[1]}, {args[2]})";
         case IrIntrinsicOp.StrLastIndexOf:
-          this.UseHelper(CppHelpers.StrLastIndexOf);
+          var (search, needle) = IsUnit(1) ? (this.Helper(CppHelpers.UnitLastIndexOf), this.Character(args[1])) : (this.Helper(CppHelpers.StrLastIndexOf), args[1]);
           return args.Length == 2
-            ? $"[&]() {{ const auto& ply_s = {args[0]}; return {CppHelpers.StrLastIndexOf}(ply_s, {AsString(1)}, static_cast<std::int32_t>(ply_s.size())); }}()"
-            : $"{CppHelpers.StrLastIndexOf}({args[0]}, {AsString(1)}, {args[2]})";
+            ? $"[&]() {{ const auto& ply_s = {args[0]}; return {search}(ply_s, {needle}, static_cast<std::int32_t>(ply_s.size())); }}()"
+            : $"{search}({args[0]}, {needle}, {args[2]})";
         case IrIntrinsicOp.StrStartsWith:
           this.UseHelper(CppHelpers.StrStartsWith);
           return $"{CppHelpers.StrStartsWith}({args[0]}, {AsString(1)})";
@@ -816,7 +830,7 @@ public static partial class CppEmitter {
           this.UseHelper(CppHelpers.StrEndsWith);
           return $"{CppHelpers.StrEndsWith}({args[0]}, {AsString(1)})";
         case IrIntrinsicOp.StrContains:
-          return $"({CppText.Member(args[0], $"find({AsString(1)})")} != {this.TextType}::npos)";
+          return $"({CppText.Member(args[0], $"find({(IsUnit(1) ? this.Character(args[1]) : args[1])})")} != {this.TextType}::npos)";
         case IrIntrinsicOp.StrReplaceAll:
           this.UseHelper(CppHelpers.StrReplaceAll);
           return $"{CppHelpers.StrReplaceAll}({args[0]}, {AsString(1)}, {AsString(2)})";
