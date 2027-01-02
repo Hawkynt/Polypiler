@@ -57,8 +57,8 @@ safe Rust, and how does a crate report a trap to a caller that does not want a p
 5. **`PLY1552` names what `result` cannot write without a panic:** a call of a helper of the string and collection
    library that panics and has no form of its own for `result` (since #1415 every helper that traps has one: an
    `Option`, or a `Result` of the errors the call passes, checked at the call), a trap inside a closure
-   (a function value cannot hand an error on through `Rc<dyn Fn>`), a step of an element of module state behind a
-   lock, and a type of the module named `Error`.
+   (a function value cannot hand an error on through `Rc<dyn Fn>`) and a step of an element of module state behind a
+   lock. A type of the module named `Error` gives way to the crate's and is `Error2` (#4974).
 6. `#![forbid(unsafe_code)]` stays, and no generated crate uses `catch_unwind`.
 
 The exception regions `PLY1560` refuses under both policies stay refused by this decision: a filter with a

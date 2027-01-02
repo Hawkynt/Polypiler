@@ -94,7 +94,7 @@ public static partial class RustEmitter {
     private void NameIterators(IrModule module) {
       var iterators = module.Functions.Where(IrSequences.IsIterator).ToList();
       var taken = new HashSet<string>(this._types.Values, StringComparer.Ordinal);
-      var names = RustNames.Unique([.. iterators.Select(function => function.Name)], name => RustNames.UpperCamel(this._functions[name].Replace("r#", "", StringComparison.Ordinal), this.Edition), taken);
+      var names = this.TypeNames([.. iterators.Select(function => this._functions[function.Name].Replace("r#", "", StringComparison.Ordinal))], taken);
       foreach (var (function, name) in iterators.Zip(names)) {
         var sequences = function.Parameters.Where(parameter => parameter.Type.IsLazySequence).ToList();
         this._iterators[function.Name] = new(name, [.. sequences.Select((parameter, index) => (parameter, index == 0 ? "S" : "S" + index.ToString(CultureInfo.InvariantCulture)))],

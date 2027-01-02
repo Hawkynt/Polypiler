@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using Polypiler.Core.Backends.Rust.Naming;
 using Polypiler.Core.Backends.Rust.Syntax;
 using Polypiler.Core.IR;
 
@@ -55,16 +56,23 @@ public static partial class RustEmitter {
   /// functions return a <c>Result</c> depends on what their bodies write: the crate is built again,
   /// with every function that let an error out declared fallible, until no build adds one - a fixed
   /// point over the calls, reached since the set only grows and is bounded by the module's functions.
+  /// Likewise a type that gave way to a library name the crate then does not write has its name back in the next build.
   /// </summary>
   private static (Writer Writer, RustCrate? Crate) Written(IrModule module, RustProfile profile, RustCapabilities capabilities, RustEmitOptions options) {
     var fallible = new HashSet<string>(StringComparer.Ordinal);
+    var reserved = new HashSet<string>(RustNames.LibraryTypes, StringComparer.Ordinal);
     while (true) {
-      var writer = new Writer(profile, capabilities, options, fallible);
+      var writer = new Writer(profile, capabilities, options, fallible, reserved);
       var crate = writer.Crate(module);
       var known = fallible.Count;
       fallible.UnionWith(writer.Escaping);
-      if (fallible.Count == known)
+      if (fallible.Count > known)
+        continue;
+
+      if (writer.NeedlesslyAvoided.Count == 0)
         return (writer, crate);
+
+      reserved.ExceptWith(writer.NeedlesslyAvoided);
     }
   }
 
@@ -82,9 +90,11 @@ public static partial class RustEmitter {
     /// <summary>Whether a spelling function is being built, whose errors leave it with <c>return Err(e)</c> whatever stands around the call that asked for it.</summary>
     private bool _spelling;
 
-    /// <summary>Creates the writer of a module with the functions declared fallible already.</summary>
-    public Writer(RustProfile profile, RustCapabilities capabilities, RustEmitOptions options, IReadOnlySet<string> fallible) : this(profile, capabilities, options)
-      => this._declared = fallible;
+    /// <summary>Creates the writer of a module with the functions declared fallible already and the library names no type of the module takes.</summary>
+    public Writer(RustProfile profile, RustCapabilities capabilities, RustEmitOptions options, IReadOnlySet<string> fallible, IReadOnlySet<string> reserved) : this(profile, capabilities, options) {
+      this._declared = fallible;
+      this._reserved = reserved;
+    }
 
     /// <summary>The functions an error left, which must return a <c>Result</c>.</summary>
     public IReadOnlySet<string> Escaping => this._escaping;

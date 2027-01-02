@@ -242,7 +242,6 @@ public sealed class TrapPolicyEmitTests {
     yield return new TestCaseData("public static int F(System.Collections.Generic.List<int> l, int i) { System.Func<int, int> g = x => l[x]; if (i > 9) g = x => l[x] + 1; return g(i); }", "a trap inside a closure").SetName("HelperTrapInAClosure");
     yield return new TestCaseData("public static int F(int a) { System.Func<int, int> g = x => checked(x * a); return g(2); }", "a trap inside a closure").SetName("TrapInAClosure");
     yield return new TestCaseData("static int[] t = new int[4]; public static int F(int i) => t[i]++;", "a step of an element of module state behind a lock").SetName("LockedStep");
-    yield return new TestCaseData("public struct Error { public int A; } public static int F(Error e) => checked(e.A * 2);", "a type of the module named 'Error'").SetName("TypeNamedError");
     yield return new TestCaseData("static int R(int a) => checked(a * 2); public static int F(int a) { System.Func<int, int> g = x => R(x) + a; return g(a); }", "a call that may trap inside a closure").SetName("FallibleCallInAClosure");
   }
 

@@ -31,9 +31,7 @@ public static partial class RustEmitter {
 
     /// <summary>Names the declared types: each by the last part of its name in upper camel case, made unique.</summary>
     private void NameTypes(IrModule module) {
-      var names = module.Types.Select(type => type.Name).ToList();
-      var taken = new HashSet<string>(StringComparer.Ordinal);
-      foreach (var (type, rust) in module.Types.Zip(RustNames.Unique(names, name => RustNames.UpperCamel(name[(name.LastIndexOfAny(['.', '+']) + 1)..], this.Edition), taken)))
+      foreach (var (type, rust) in module.Types.Zip(this.TypeNames([.. module.Types.Select(type => type.Name[(type.Name.LastIndexOfAny(['.', '+']) + 1)..])], [])))
         this._types[type] = rust;
     }
 

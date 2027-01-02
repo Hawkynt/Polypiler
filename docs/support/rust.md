@@ -269,6 +269,7 @@ arrays the module tests for null as `Option<&[T]>`/`Option<Vec<T>>`,
 written ones as `Option<&mut [T]>`;
 a list that may be null as `Option<Rc<RefCell<Vec<T>>>>`,
 fields whose Rust names meet told apart by the class that declares them;
+a type named as one of the library that the crate writes, `Cell` or `Box`, under a number of its own, `Cell2`;
 lists of arrays that may hold null as `Option<Vec<T>>` elements,
 lists of optional numbers as `Vec<Option<T>>` and of string arrays as `Vec<Vec<Vec<u16>>>`,
 an array of a shared list written in place,

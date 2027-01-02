@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text;
 
@@ -42,6 +43,18 @@ public static class RustNames {
   /// </summary>
   public static IReadOnlySet<string> RcMethods { get; } = new HashSet<string>(StringComparer.Ordinal) {
     "as_ref", "borrow", "borrow_mut", "clone", "clone_from", "clone_into", "drop", "eq", "into", "ne", "to_owned", "try_into", "type_id"
+  };
+
+  /// <summary>
+  /// The names of types, traits and variants a crate may write without a path: the prelude's (<c>std::prelude::rust_2024</c>),
+  /// the ones the backend imports and the ones it declares itself. A type of the source gives way to one its crate writes (#4974).
+  /// </summary>
+  public static IReadOnlySet<string> LibraryTypes { get; } = new HashSet<string>(StringComparer.Ordinal) {
+    "Send", "Sized", "Sync", "Unpin", "Copy", "Drop", "Fn", "FnMut", "FnOnce", "AsyncFn", "AsyncFnMut", "AsyncFnOnce", "Box", "ToOwned", "Clone",
+    "PartialEq", "PartialOrd", "Eq", "Ord", "AsRef", "AsMut", "Into", "From", "Default", "Iterator", "Extend", "IntoIterator", "DoubleEndedIterator",
+    "ExactSizeIterator", "Option", "Some", "None", "Result", "Ok", "Err", "String", "ToString", "Vec", "TryFrom", "TryInto", "FromIterator", "Future", "IntoFuture",
+    "Cell", "RefCell", "Rc", "Mutex", "PoisonError", "LazyLock", "Ordering", "AtomicBool", "AtomicI8", "AtomicU8", "AtomicI16", "AtomicU16", "AtomicI32", "AtomicU32", "AtomicI64", "AtomicU64",
+    "Error", "PlyBigInt", "PlyError", "PlyObject", "PlyVariant"
   };
 
   /// <summary>Whether a word is a keyword of an edition.</summary>
@@ -112,6 +125,32 @@ public static class RustNames {
       return name + "_";
 
     return IsKeyword(name, edition) ? "r#" + name : name;
+  }
+
+  /// <summary>
+  /// The names of types in <c>UpperCamelCase</c>, in declaration order: one that is reserved or that a type before it has takes
+  /// the first free number, <c>Cell2</c> - with an underscore rustc would find it no camel case (<c>non_camel_case_types</c>).
+  /// </summary>
+  /// <param name="names">The IR names, in declaration order.</param>
+  /// <param name="edition">The edition, whose keywords are escaped.</param>
+  /// <param name="reserved">The names no type takes.</param>
+  /// <param name="taken">Names that are taken already; the ones given are added.</param>
+  /// <returns>The Rust name of each IR name, in order.</returns>
+  public static IReadOnlyList<string> UniqueTypes(IEnumerable<string> names, int edition, IReadOnlySet<string> reserved, ISet<string> taken) {
+    ArgumentNullException.ThrowIfNull(names);
+    ArgumentNullException.ThrowIfNull(reserved);
+    ArgumentNullException.ThrowIfNull(taken);
+    var own = names.Select(name => UpperCamel(name, edition)).ToList();
+    var result = new List<string>();
+    foreach (var name in own) {
+      var candidate = name;
+      // A number never makes the name another type has of its own.
+      for (var suffix = 2; reserved.Contains(candidate) || candidate != name && own.Contains(candidate) || !taken.Add(candidate); ++suffix)
+        candidate = name + suffix.ToString(CultureInfo.InvariantCulture);
+      result.Add(candidate);
+    }
+
+    return result;
   }
 
   /// <summary>
