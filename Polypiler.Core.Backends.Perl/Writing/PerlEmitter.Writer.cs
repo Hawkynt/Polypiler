@@ -91,6 +91,7 @@ public static partial class PerlEmitter {
       this.AssignFunctionNames(module);
       this.AssignEnums(module);
       this.AssignConstantsAndGlobals(module);
+      this.FindCopiedReads(module);
 
       var testFunctions = module.Functions.Where(f => this._options.TestFunctions.Contains(f.Name)).ToList();
       var codeFunctions = module.Functions.Where(f =>

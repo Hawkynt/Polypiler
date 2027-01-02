@@ -213,24 +213,19 @@ internal static class KotlinDriver {
   /// <param name="options">Further options of <c>kotlinc</c>.</param>
   /// <returns>The bytes of the jar, or <see langword="null"/> and the compiler's messages.</returns>
   public static async Task<(ReadOnlyMemory<byte>? Jar, string Messages)> TryBuildAsync(IReadOnlyList<KotlinUnit> units, IReadOnlyList<string>? options = null) {
+    var build = await WarmKotlinc.CompileAsync(Files(units), options ?? []);
+    return (build.Jar, build.Messages);
+  }
+
+  /// <summary>The sources of units, each with its driver, by their paths.</summary>
+  internal static IReadOnlyDictionary<string, ReadOnlyMemory<byte>> Files(IReadOnlyList<KotlinUnit> units) {
     var files = new Dictionary<string, ReadOnlyMemory<byte>>(StringComparer.Ordinal);
     foreach (var unit in units) {
       files[$"{unit.Package}/Unit.kt"] = Encoding.UTF8.GetBytes(unit.Source);
       files[$"{unit.Package}/PolypilerDriver.kt"] = Encoding.UTF8.GetBytes(Source(unit));
     }
 
-    var compile = new ProcessSpec(JvmCommands.Kotlinc, [.. files.Keys.Order(StringComparer.Ordinal), "-Werror", "-include-runtime", .. options ?? [], "-d", JvmCommands.Jar]);
-    if (Commands.JdkHome is { } home)
-      compile = compile with { Environment = new Dictionary<string, string>(StringComparer.Ordinal) { ["JAVA_HOME"] = home } };
-
-    var limits = new RunLimits(TimeSpan.FromMinutes(10), RunLimits.Default.MemoryBytes, RunLimits.Default.OutputBytes, RunLimits.Default.Processes);
-    var plan = new RunPlan(files, [compile], new ProcessSpec(JvmCommands.Java, "-version"), limits, TrustLevel.Trusted) { Collect = [JvmCommands.Jar] };
-    var result = await Commands.RunAsync(plan, Host);
-    // Two returns, not a conditional: one would take the type of the jar's branch, and null would become an empty jar.
-    if (result.Outcome == RunOutcome.Completed)
-      return (result.Collected[JvmCommands.Jar], "");
-
-    return (null, string.Join("\n", result.Diagnostics.Select(diagnostic => $"{diagnostic.Code}: {diagnostic.Message}\n{diagnostic.Cause}")) + "\n" + Encoding.UTF8.GetString(result.Stderr.Span));
+    return files;
   }
 
   /// <summary>The options of the JVM that runs the drivers: those a <c>java</c> of its own had, so that deep recursion meets the same limit.</summary>

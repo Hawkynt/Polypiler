@@ -189,11 +189,15 @@ dotnet run --project Polypiler.Cli -c Release -- translate tests/fixtures/protot
 # A folder: every .cs file in it, at any depth, becomes one Go package
 dotnet run --project Polypiler.Cli -c Release -- translate path/to/folder \
   --from csharp --to go --implicit-usings --exclude Tests --output ./generated
+
+# One class of a C# project, with what it needs of the project and of those it references
+dotnet run --project Polypiler.Cli -c Release -- translate path/to/Project.csproj \
+  --from csharp --to go --entry MyCompressor --output ./generated
 ```
 
 This is a walking skeleton, not the product: one thin path from source to generated code, with the first recognition rules as its only optimization and without `--verify`. The [fact facade](docs/architecture/IR.md#the-fact-facade-what-exists) with its constant, range and pointer-provenance analyses and the per-target cost model exist as libraries that no pass consults yet.
 
-- **Input:** one C# file, or several files and folders that become one module ([docs/cli/translate.md](docs/cli/translate.md)), holding one `static class` of `static` methods and constants, and the structs and record structs it uses ([value records](docs/reference/records.md)); or types alone, which make a module named after the first of them, `Rc4Module` ([rules](docs/architecture/CSHARP-FRONTEND.md#parsing-binding-and-the-import-boundary)).
+- **Input:** one C# file, or several files and folders, or a `.csproj`, that become one module ([docs/cli/translate.md](docs/cli/translate.md)), holding one `static class` of `static` methods and constants, and the structs and record structs it uses ([value records](docs/reference/records.md)); or types alone, which make a module named after the first of them, `Rc4Module` ([rules](docs/architecture/CSHARP-FRONTEND.md#parsing-binding-and-the-import-boundary)).
   - **Types:** `sbyte`, `byte`, `short`, `ushort`, `char`, `int`, `uint`, `long`, `ulong`, `float`, `double`, `bool`, and one-dimensional arrays of the numeric ones.
   - **Expressions:** arithmetic, bitwise, shift, comparison and logical operators with the promotions of C# (`uint` with `int` is computed as `long`), `?:`, every cast between numeric types, `checked` and `unchecked`, `++`/`--` as statements and as values, compound assignment to variables and array elements, calls within the class, `is` and `switch` expressions with [constant, relational, `not`, `and` and `or` patterns](docs/architecture/CSHARP-FRONTEND.md#patterns) on scalars.
   - **Statements:** `if`/`else`, `while`, `do … while`, `for`, `foreach` over an array, `switch` on an integer or `char` with constant labels and with [patterns](docs/architecture/CSHARP-FRONTEND.md#patterns), `break`, `continue`, `return`, local `const`.

@@ -50,6 +50,10 @@ internal sealed partial class Lowering {
     }
 
     if ((collection.Key ?? (collection.Kind == IrTypeKind.Set ? collection.Element : null)) is { } key) {
+      // A Dictionary throws for a null key, which the IR's map takes as one more (#4345).
+      if (key.IsOptional)
+        throw new UnsupportedException(node, type!.ToDisplayString());
+
       this.RefuseComparison(key, node, "a key that is");
       // A key of the IR that is an object is the object itself, whatever its class compares (#4484).
       if (key.ClassType is { IsRecord: true })

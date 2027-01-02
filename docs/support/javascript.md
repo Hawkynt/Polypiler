@@ -277,6 +277,10 @@ since an importer may store any number;
 a handed-out value no member holds,
 or a copy of a variable the module changes later,
 is the warning PLY1108 (#3783);
+a module of values alone,
+tables and constants with no function,
+is a module of them,
+and a file that hands out nothing is refused rather than written empty (#4140);
 typed arrays,
 array literals,
 `new Array(n)`;
@@ -311,13 +315,18 @@ and a `DataView` takes a view with its offset and length;
 and a view stored into a field of a class is a `Memory` (not a typed array over `buffer`,
 which reads in the host's byte order);
 a view goes where JSDoc states a typed array (#2839),
+as a copy of its elements where the function only reads them,
+unless the call may write the viewed array,
+where the function takes the view itself and a member of a class is refused,
+or the function keeps the parameter past the call,
+which is refused (#2675),
 and one that may be null is an optional memory,
 which the Rust backend refuses (#2848);
 a view a variable holds that a field keeps is that memory where the view is made,
 also through the constructor of a class the module exports (#2851);
 views in an array literal passed where JSDoc states an array of typed arrays the function only reads,
 in place or by handing the rows on,
-are copies,
+are copies under the same rule,
 and so is a typed array among rows that are lists,
 the list of its elements (#3131);
 a `const` table of rows that mix strings with other values,
@@ -781,6 +790,9 @@ and a call through the base class stays where no object of the hiding class can 
 refused at the call where one can (#2371);
 `++` and `--` of a local JSDoc states an integer are `x += 1` and `x -= 1`,
 checked (#2394);
+a function of the module whose stated int32 parameters the calls widen to doubles gets an int32 copy where that copy lowers to less,
+and the calls of the file call a guard that runs the copy for arguments that are int32 and not -0 and the function for any other,
+which keeps its body for a caller from outside (#3410, #3881);
 the counter of a `for` loop whose test bounds it by an int32 and that only the update writes is an `int32` (#2398),
 stepped by `++`,
 `--` or by `+=` and `-=` of a positive integer literal (#3196),
@@ -927,6 +939,12 @@ is a constant of the same value (#2663).
 A `const` that names a `const` array of the module declared before it,
 `const GF256_BYTE_MUL = GF256_MUL`,
 is that array: a write through either name is seen through the other (#3810).
+An array variable of the module that a statement gives another Array,
+`N = [7]`,
+is replaced,
+and a reader that took the old Array keeps it,
+on the C#, JavaScript, Python, Perl and, by an Array nothing else holds, Rust targets;
+any other target refuses it with `PLY0174` (#3938).
 `concat` joins an argument JSDoc states as `T[]` that no call decides as an Array (#2665).
 A computed `const` that only the initializers of variables of the module read,
 `const GF = build(); const EXP = GF[0]`,

@@ -55,6 +55,12 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   /// <summary>The copy of a function each call that the import gave one calls instead of the function, by the callee of the call.</summary>
   public IReadOnlyDictionary<CallSite, Candidate> Redirects { get; init; } = new Dictionary<CallSite, Candidate>();
 
+  /// <summary>
+  /// The int32 copy of each function that has one, by the function (#3410): a call of the function passes the copy what it passes the
+  /// function, but at a parameter JSDoc states int32, which the copy takes as stated (#3881).
+  /// </summary>
+  public IReadOnlyDictionary<Candidate, Candidate> GuardedCopies { get; init; } = new Dictionary<Candidate, Candidate>();
+
   /// <summary>Whether a JSDoc integer type of a parameter is a contract rather than a hint (#2450).</summary>
   public bool Contracts { get; init; }
 
@@ -287,6 +293,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
     }
 
     var called = this.Flowing(models).SelectMany(model => model.Flows).Where(flow => flow.Kind == FlowKind.Argument).Select(flow => flow.Callee).ToHashSet();
+    called.UnionWith(this.GuardedCopies.Where(entry => called.Contains(entry.Key)).Select(entry => entry.Value));
     // A function no call of the file can pass anything: not called, no method, no function value, no nested function.
     var values = this.Flowing(models).SelectMany(model => model.FunctionValues.Values).ToHashSet();
     // The keys of the methods a call of the file passes an argument at a place, whatever class the types later say the object is.
@@ -644,9 +651,15 @@ internal sealed partial class TypeInference(string path, string source, List<Can
             && this.Alias(model, flow.Node, called.Type))
           | (called is { Declared: not null } absent && flow.Missing && this.LeftOut(this.ModelOf(flow.Callee!), absent))
           | (called is { Declared: null } && !flow.Missing && this.Overrun(model, flow.Node, this.ModelOf(flow.Callee!), called))
-          | (called is { Type: { IsView: true, IsMemory: true } } && !flow.Missing && this.Kept(model, flow.Node));
+          | (called is { Type: { IsView: true, IsMemory: true } } && !flow.Missing && this.Kept(model, flow.Node))
+          | (this.GuardedCopies.TryGetValue(reached, out var guardedCopy) && this.ModelOf(guardedCopy).Parameters.ElementAtOrDefault(flow.Index) is { } taken
+            && !IsStatedInt32(taken) && this.Apply(model, flow with { Callee = guardedCopy }));
     }
   }
+
+  /// <summary>Whether JSDoc states a parameter int32, which the int32 copy of its function takes as stated (#3410, #3881).</summary>
+  internal static bool IsStatedInt32(Variable parameter)
+    => parameter.Declared is { Kind: JsKind.Number, IsInteger: true, Enum: null } declared && declared.Ir == IrType.I32;
 
   /// <summary>Whether a function stores a parameter, or a part of it, into a field of an object.</summary>
   private static bool KeptInField(FunctionModel model, Variable parameter)
@@ -995,6 +1008,63 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       this._readOnly[(parameter, typed)] = reads;
 
     return reads;
+  }
+
+  /// <summary>
+  /// Whether a function keeps nothing of a parameter it only reads past the call (#2675): no closure that may run later names it or
+  /// an array it holds, and the function is no generator or async function, whose body runs on after the caller has gone on. A
+  /// function it is handed on to and an override of the method keep nothing either. A parameter stored into a field, a variable, a
+  /// list or a result is not only read (<see cref="OnlyReads"/>).
+  /// </summary>
+  public bool KeepsNoReference(Variable parameter) => this.Uncaptured(parameter, []);
+
+  private bool Uncaptured(Variable parameter, HashSet<Variable> seen) {
+    if (!seen.Add(parameter))
+      return true;
+    if (this._binders.Keys.FirstOrDefault(model => model.Parameters.Contains(parameter)) is not { } owner || owner.Candidate.Function is { Generator: true } or { Async: true })
+      return false;
+
+    var parents = this.Parents(owner);
+    bool Holds(Node node) => node is MemberExpression { Computed: true, Object: Identifier { Name: var held } } && held == parameter.Name;
+    var names = parents.Keys.OfType<VariableDeclarator>().Where(local => local.Init is { } init && Holds(init)).Select(local => local.Id).OfType<Identifier>()
+      .Select(local => local.Name).Append(parameter.Name).ToHashSet();
+    bool Named(Node node) => node is Identifier { Name: var name } && names.Contains(name);
+    foreach (var node in parents.Keys.Append((Node)owner.Candidate.Function.Body)) {
+      if (node is IFunction && node.DescendantNodes().Any(Named) && !RunsWithin(node, parents, []))
+        return false;
+      if (node is CallExpression call && call.Arguments.Where(argument => Named(argument) || Holds(argument))
+          .Any(argument => this.HandedTo(owner, call, argument) is { } handed && !this.Uncaptured(handed, seen)))
+        return false;
+    }
+
+    var index = owner.Parameters.IndexOf(parameter);
+    return this.OverridesOf(owner).TrueForAll(below => below.Parameters.ElementAtOrDefault(index) is { } overriding && this.Uncaptured(overriding, seen));
+  }
+
+  /// <summary>
+  /// Whether a function inside another only runs while that one does: the callback of <c>map</c> and its like, or one whose name is
+  /// only called, by the function around it or by another such one.
+  /// </summary>
+  private static bool RunsWithin(Node function, Dictionary<Node, Node> parents, HashSet<Node> seen) {
+    if (!seen.Add(function))
+      return true;
+    if (function is IFunction { Generator: true } or IFunction { Async: true })
+      return false;
+
+    var parent = parents.GetValueOrDefault(function);
+    if (parent is CallExpression call)
+      return call.Callee == function || call.Callee is MemberExpression { Computed: false, Property: Identifier { Name: var method } } && CallingMethods.Contains(method);
+    if ((function is FunctionDeclaration { Id: { } declared } ? declared : parent is VariableDeclarator { Id: Identifier local } ? local : null) is not { } name)
+      return false;
+
+    return parents.Keys.OfType<Identifier>().Where(use => use.Name == name.Name && !Declares(use, parents) && parents.GetValueOrDefault(use) != function).All(use => {
+      if (parents.GetValueOrDefault(use) is not CallExpression called || called.Callee != use)
+        return false;
+      for (var around = parents.GetValueOrDefault(called); around is not null; around = parents.GetValueOrDefault(around))
+        if (around is IFunction && !RunsWithin(around, parents, seen))
+          return false;
+      return true;
+    });
   }
 
   /// <summary>
