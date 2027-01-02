@@ -190,7 +190,7 @@ pb36's operators (#4233, docs/PB36-LANGUAGE.md "Compound assignment", "Shift and
 "IN membership test") are read by the parser. The lexer reads `<<`, `>>`, `>>>`, `<<>`, `<>>`, the
 compound forms `+=` to `<>>=` and the removed `<<<`, `<<<=`, `|` and `|=` as one symbol each, none of
 them pb35. `target OP= value` becomes `target = target OP value` with the target read on both sides, so a
-subscript with an effect has it twice, as in pbc; `FUNCTION OP= value` reads the result of the function it stands in. The
+subscript with an effect has it twice, as in pbc; a `PROPERTY` as the target runs its `GET` and then its `SET`; `FUNCTION OP= value` reads the result of the function it stands in. The
 lowering refuses the bare name of a procedure, in parentheses or not, after `+=` and `-=` as pbc does, unless it
 names a variable there or the result of the `FUNCTION`, or `FUNCTION` member, it stands in. The shifts bind looser than `+` and
 `-` and tighter than the comparisons and work in the type pbc's binder gives the left operand: a

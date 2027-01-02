@@ -171,6 +171,9 @@ internal sealed partial class PbLowerer {
   private void Lower(PbStatement statement, List<IrStmt> into) {
     var at = statement.At;
     this._current = at;
+    if (statement is PbAssign { Compound: not null } compound)
+      this.RefuseBareProcedure(compound);
+
     switch (statement) {
       case PbAssign assign when this.SetterOf(assign) is { } setter:
         this.CallStatement(setter, into);
@@ -314,7 +317,8 @@ internal sealed partial class PbLowerer {
   /// <summary>Whether a name is the result of the function it stands in, a <c>FUNCTION</c> member's by the member's own name.</summary>
   private bool IsOwnResult(PbName name) => this._scope.Signature is { IsFunction: true } function && ResultName(function).Equals(name.Name, StringComparison.OrdinalIgnoreCase);
 
-  private void Assign(PbAssign assign, List<IrStmt> into) {
+  /// <summary>Refuses the bare name of a procedure after <c>+=</c> and <c>-=</c>, whatever the target is, a property too.</summary>
+  private void RefuseBareProcedure(PbAssign assign) {
     // pb36 reads a bare procedure name after += and -= only on an EVENT, as arithmetic on a silent call is no
     // more than a slip (#4233, docs/PB36-LANGUAGE.md "Compound assignment"); a variable of the name is read.
     if (assign is { Compound: "+=" or "-=", Value: PbBinary { Right: var addend } } && Bare(addend) is PbName read && !this.IsVariable(read) && !this.IsOwnResult(read) && this.ProcedureOf(read.Name) is { } procedure) {
@@ -322,7 +326,9 @@ internal sealed partial class PbLowerer {
       var instead = procedure.IsFunction ? $"{read.Name}() to use its result, or CODEPTR32({read.Name}) for its address" : $"CODEPTR32({read.Name}) for its address";
       throw this.Unresolved(assign.At, $"'{assign.Compound}' takes a bare procedure name only on an EVENT, and '{target}' is not one: write {instead}");
     }
+  }
 
+  private void Assign(PbAssign assign, List<IrStmt> into) {
     var place = this.Target(assign.Target);
     if (IsNullable(place)) {
       this.AssignNullable(place, assign, into);
