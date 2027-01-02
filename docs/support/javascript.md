@@ -91,7 +91,8 @@ fill of a whole Array of BigInts stores element by element as a statement as wel
 `new Array(n)` of strings holds empty strings until they are stored (#2490);
 a static getter is read as a static method is called (#2494);
 a call,
-a `new` or a `super` that gives more arguments than parameters drops those whose evaluation has no effect,
+a `new` or a `super` that gives more arguments than parameters drops those whose evaluation has no effect and cannot throw,
+and but for `super`, where it is refused, evaluates any other in its place (#4508),
 and a `new` or `super` that leaves a parameter out passes `undefined` as a call does (#2495);
 an Array spread as the last argument of a call of a function of the file gives it its parameters from there (#2507);
 an Array of Arrays whose elements reach a list holds lists,
@@ -179,7 +180,13 @@ a list or a typed array copy its elements,
 each converted as a store converts it,
 `null` the length 0 (#2479).
 `slice` of a typed array takes positions that are module constants or have an effect,
-evaluated once (#2480).
+evaluated once (#2480);
+an end that is `undefined`,
+left out by a caller or written out,
+is the length in `slice` of a typed array,
+of an Array and of a string,
+in `substring` and in `substr` (#4800).
+An assignment that is a condition or the operand of `Array.isArray` happens where the type of what it assigns alone gives the answer (#4918).
 [Module graphs](../reference/module-graphs.md):
 a UMD factory,
 a wrapper that assigns `module.exports` or a CommonJS file is imported with the files it requires (`require` relative to it),
@@ -204,6 +211,8 @@ and `this.key = …` calls the inherited setter;
 a derived class without a constructor takes the parameters of the nearest one;
 a frozen object of object literals of one shape (`Object.freeze({ HASH: { name: '…', … } })`) is a class of read-only fields whose members are read as new objects;
 `typeof` of a value of a known kind is its constant,
+of a function written in place `function`,
+without running it (#4509),
 and of an operand with an effect - a call,
 `new`,
 an assignment,

@@ -58,6 +58,37 @@ internal sealed partial class Lowering {
   }
 
   /// <summary>
+  /// The end of a part of a string, an array or a view: ECMA-262 takes the length for one that is <c>undefined</c> (§22.1.3.22, §23.1.3.28,
+  /// §23.2.3.27, #4800), which is what an infinity is clamped to. <c>null</c> is the 0 ToNumber makes of it.
+  /// </summary>
+  private Typed End(Node node) {
+    var infinity = new IrConst(IrType.F64, IrOperators.Bits(IrType.F64, double.PositiveInfinity));
+    if (types.Names.IsAbsentLiteral(node) && node is not NullLiteral)
+      return new Typed(infinity, JsType.F64);
+
+    var value = this.Evaluate(node);
+    if (value.Type is not { Kind: JsKind.Number, MayBeUndefined: true } || !value.Expr.Type.IsOptional || value.Expr is IrLocalRef { Local: var tested } && this._present.Contains(tested))
+      return value;
+
+    // An end that may be null and undefined alike, which the optional does not tell apart, is refused as any number of it is.
+    if (value.Type.MayBeNull && !HoldsBoth(value.Expr.Type))
+      return this.Present(value, node);
+
+    if (!value.Type.MayBeNull && value.Expr.Type.Underlying == IrType.F64)
+      return new Typed(new IrCoalesce(value.Expr, infinity), JsType.F64);
+
+    var (held, again) = this.Bound(value.Expr);
+    IrExpr present = new IrUnwrap(again) { IsTested = true };
+    if (present.Type != IrType.F64)
+      present = new IrConvert(IrType.F64, present);
+
+    if (!value.Type.MayBeNull)
+      return new Typed(new IrConditional(new IrIsNone(held), infinity, present), JsType.F64);
+
+    return new Typed(new IrConditional(IsNull(held), new IrConst(IrType.F64, IrOperators.Bits(IrType.F64, 0)), new IrConditional(new IrIsNone(again), infinity, present)), JsType.F64);
+  }
+
+  /// <summary>
   /// A value an operator computes with, which ToNumber makes of an absent one: <c>null</c> is 0,
   /// <c>undefined</c> a NaN. A value both may be is refused: the IR does not know which one it is.
   /// </summary>

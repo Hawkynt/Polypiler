@@ -12,7 +12,7 @@ namespace Polypiler.Tests.Frontends.JavaScript;
 
 /// <summary>
 /// Calls with more or fewer arguments than parameters (#2495): an argument past the parameters is dropped where evaluating it
-/// has no effect, and a parameter no argument is given for is undefined - for a function, a method, a constructor reached by
+/// has no effect and cannot throw and evaluated where it does (#4508), and a parameter no argument is given for is undefined - for a function, a method, a constructor reached by
 /// <c>new</c> and one reached by <c>super</c>. The expected values are node's.
 /// </summary>
 [TestFixture]
@@ -77,15 +77,12 @@ public sealed class JavaScriptArityTests {
   }
 
   /// <summary>
-  /// Error path: an argument past the parameters whose evaluation has an effect - a call, a <c>new</c>, an assignment, a step or a
-  /// spread - is refused by name rather than dropped.
+  /// Error path: a spread past the parameters, and an argument past those of <c>super</c> that has an effect or may throw, whose
+  /// call stands first in the constructor, are refused by name rather than dropped.
   /// </summary>
-  [TestCase("function g(a) { return a; } function h() { return 1; } export function f(n) { return g(n, h()); }", "a call of g with 2 arguments for 1 parameters")]
-  [TestCase("function g(a) { return a; } export function f(n) { let k = 0; return g(n, k++); }", "a call of g with 2 arguments for 1 parameters")]
-  [TestCase("function g(a) { return a; } export function f(n) { let k = 0; return g(n, k = 2); }", "a call of g with 2 arguments for 1 parameters")]
-  [TestCase("class B { constructor(a) { this.a = a; } } export function f(n) { return new B(n, new B(n)).a; }", "a call with 2 arguments for 1 parameters")]
-  [TestCase("class P { m() { return 1; } } export function f(n) { return new P().m(n, Math.random()); }", "a call with 2 arguments for 0 parameters")]
   [TestCase("function g(a) { return a; } export function f(n) { const xs = [1]; return g(n, ...xs); }", "a call of g with 2 arguments for 1 parameters")]
+  [TestCase("class B { constructor(a) { this.a = a; } } class K extends B { constructor(a) { super(a, Math.random()); } } export function f(n) { return new K(n).a; }", "a call of the constructor of B with an argument past its 1 parameters that has an effect or may throw")]
+  [TestCase("class B { constructor() { this.a = 1; } } class K extends B { constructor() { super(Math.random()); } } export function f(n) { return new K().a + n; }", "a call of the constructor of B with an argument past its 0 parameters that has an effect or may throw")]
   public void Effect_PastTheParameters_IsRefused(string source, string message) {
     var result = JavaScriptFrontend.Import("refused.mjs", source);
     Assert.That(result.Module, Is.Null);

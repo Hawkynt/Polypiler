@@ -300,8 +300,8 @@ internal sealed partial class Lowering {
   /// A position as ECMA-262's <c>ToIntegerOrInfinity</c> makes it: a proven 32-bit integer as it is, any
   /// other number without its fraction as a double, a NaN becoming 0 where it is clamped.
   /// </summary>
-  private IrExpr Position(Node node) {
-    var position = this.Evaluate(node);
+  private IrExpr Position(Node node, bool end = false) {
+    var position = end ? this.End(node) : this.Evaluate(node);
     if (position.Type.IsWord && position.Type.Within(IrType.I32))
       return Convert(position.Expr, IrType.I32);
 
@@ -322,7 +322,7 @@ internal sealed partial class Lowering {
   /// </summary>
   private IrIntrinsic Clamped(CallExpression call, IrExpr view, Node begin, Node? end, List<IrStmt>? into = null) {
     var first = this.Position(begin);
-    var last = end is null ? null : this.Position(end);
+    var last = end is null ? null : this.Position(end, true);
     // A copy of the part reads the array and the positions once, each into a local where it is more than that, in the order
     // JavaScript evaluates them: the array, then the positions (#2480). A view of the part or a fill, which are no value a block
     // computes, still need them repeatable.

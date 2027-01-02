@@ -301,7 +301,11 @@ internal sealed partial class Lowering {
     var type = types.Of(unary, coercion);
     switch (unary.Operator) {
       case Operator.LogicalNot:
-        return new IrUnary(IrUnaryOp.LogicalNot, this.Condition(unary.Argument));
+        // Behind an assignment the answer is a constant, and so is its negation (#4918).
+        return this.Condition(unary.Argument) switch {
+          IrBlockValue { Value: IrConst answer } decided => decided with { Value = new IrConst(IrType.Bool, answer.Value == 0 ? 1 : 0) },
+          var condition => new IrUnary(IrUnaryOp.LogicalNot, condition)
+        };
       case Operator.Void when unary.Argument is Literal:
         return AbsentValue;
       case Operator.TypeOf:
@@ -908,6 +912,9 @@ internal sealed partial class Lowering {
     if (IsShaped(target))
       return this.ShapedCall(call, callee.Name, target);
 
+    // Arguments past the parameters run behind the last one a parameter takes, or in front of the call where there is none (#4508).
+    var surplus = this.Surplus(call.Arguments, target.Parameters.Count);
+
     var given = System.Math.Min(call.Arguments.Count, target.Parameters.Count);
     var arguments = new List<IrExpr>();
     if (call.Arguments is [.., SpreadElement spread]) {
@@ -924,7 +931,7 @@ internal sealed partial class Lowering {
     // A parameter no argument is given for is undefined.
     arguments.AddRange(this.Missing(call, target, given));
 
-    return new IrCall(callee.Name, target.ReturnType, arguments);
+    return this.WithSurplus(arguments, surplus, new IrCall(callee.Name, target.ReturnType, arguments));
   }
 
   /// <summary>
@@ -956,13 +963,55 @@ internal sealed partial class Lowering {
   }
 
   /// <summary>
-  /// Whether arguments past the parameters of a function are more than JavaScript would evaluate and drop (#2495): one that calls,
-  /// constructs, assigns, steps, awaits or yields, which the translation would have to run for its effect. Any other is dropped:
-  /// <c>super(algorithm, isInverse)</c> of a base class that takes the algorithm alone.
+  /// Whether arguments past the parameters of a function are none the translation evaluates and drops: a spread, whose length
+  /// decides which parameters it gives, and one that awaits or yields.
   /// </summary>
   private static bool Extra(IReadOnlyList<Node> arguments, int parameters)
-    => arguments.Skip(parameters).Any(argument => argument is SpreadElement
-      || Contains(argument, part => part is CallExpression or NewExpression or UpdateExpression or AssignmentExpression or AwaitExpression or YieldExpression or TaggedTemplateExpression));
+    => arguments.Skip(parameters).Any(argument => argument is SpreadElement || Contains(argument, part => part is AwaitExpression or YieldExpression));
+
+  /// <summary>
+  /// The statements that evaluate the arguments past the parameters of a function, in order, as JavaScript evaluates every argument
+  /// (ECMA-262 §13.3.8.1, #4508): one that calls, constructs, assigns or steps, and one that may throw, a read of a property of what may be
+  /// null or undefined or a quotient of BigInts. Any other does nothing and is dropped (#2495): <c>super(algorithm, isInverse)</c> of a base
+  /// class that takes the algorithm alone.
+  /// </summary>
+  private List<IrStmt> Surplus(IReadOnlyList<Node> arguments, int parameters)
+    => [.. arguments.Skip(parameters).Where(argument => this.MayThrow(argument) || Contains(argument, part
+      => part is CallExpression or NewExpression or UpdateExpression or AssignmentExpression or TaggedTemplateExpression
+        || part is BinaryExpression { Operator: Operator.Division or Operator.Remainder or Operator.Exponentiation } quotient && types.Of(quotient.Right).Kind is JsKind.BigInt or JsKind.Conflict))
+      .SelectMany(argument => this.Evaluated(this.Expression(argument)))];
+
+  /// <summary>
+  /// A call whose surplus arguments run where JavaScript runs them: behind the last argument given, which keeps the value it has before them,
+  /// or in front of the call where no parameter takes one.
+  /// </summary>
+  private IrExpr WithSurplus(List<IrExpr> arguments, List<IrStmt> surplus, IrExpr call) {
+    if (surplus.Count == 0)
+      return call;
+
+    if (arguments.Count == 0)
+      return new IrBlockValue(new IrBlock(surplus), call);
+
+    arguments[^1] = this.Before(arguments[^1], surplus);
+    return call;
+  }
+
+  /// <summary>The value of an expression evaluated before some statements, which run before the value is used.</summary>
+  private IrExpr Before(IrExpr value, List<IrStmt> then) {
+    if (then.Count == 0)
+      return value;
+
+    var steps = new List<IrStmt>();
+    var kept = value is IrConst ? value : this.Kept(value, steps);
+    return new IrBlockValue(new IrBlock([.. steps, .. then]), kept);
+  }
+
+  /// <summary>What a value gives once the statements in front of it ran, as an assignment gives the variable it stored into.</summary>
+  private static IrExpr Given(IrExpr value) => value is IrBlockValue block ? Given(block.Value) : value;
+
+  /// <summary>An answer the type of a value gives alone, behind the statements the value runs: an assignment (#4918).</summary>
+  private IrExpr Behind(IrExpr value, IrExpr answer)
+    => value is IrBlockValue block ? new IrBlockValue(new IrBlock([.. this.Discarded(block)]), answer) : answer;
 
   private string? _emptyStrings;
 
@@ -1262,8 +1311,9 @@ internal sealed partial class Lowering {
       case JsKind.Object or JsKind.Array or JsKind.Function when value.Expr.Type.IsNullable && !(value.Expr.Type.IsList && !value.Type.IsAbsent):
         return new IrUnary(IrUnaryOp.LogicalNot, new IrIsNull(value.Expr));
       // A list nothing absent reaches, a map or a set is never null in the IR: present, it counts as true; read without an effect, it is nothing but that.
-      case JsKind.Array or JsKind.Map or JsKind.Set when value.Expr.Type.IsCollection && !IrTree.Nodes(value.Expr).Any(part => part is IrCall or IrStep or IrMethodCall or IrNew or IrCollection):
-        return new IrConst(IrType.Bool, 1);
+      // An assignment that gives it happens all the same (#4918).
+      case JsKind.Array or JsKind.Map or JsKind.Set when value.Expr.Type.IsCollection && !IrTree.Nodes(Given(value.Expr)).Any(part => part is IrCall or IrStep or IrMethodCall or IrNew or IrCollection):
+        return this.Behind(value.Expr, new IrConst(IrType.Bool, 1));
       default:
         throw this.Unsupported(node, $"{value.Type.Describe()} as a condition");
     }
@@ -1294,7 +1344,8 @@ internal sealed partial class Lowering {
     var tested = value.Type is { Kind: JsKind.Array } array && array.IsPlain != view;
     // One whose type has no absent value is an Array where it is read, an array of fixed length as well as a list (#2650);
     // an array of fixed length that an effect makes is read for the effect, and tested for null.
-    var effect = IrTree.Nodes(value.Expr).Any(part => part is IrCall or IrStep or IrMethodCall or IrNew or IrCollection);
+    // What an assignment stores is evaluated with it and only what it gives counts here (#4918).
+    var effect = IrTree.Nodes(Given(value.Expr)).Any(part => part is IrCall or IrStep or IrMethodCall or IrNew or IrCollection);
     if (tested && value.Expr.Type.IsNullable && (value.Type.IsAbsent || effect && !value.Expr.Type.IsList))
       return new IrUnary(IrUnaryOp.LogicalNot, new IrIsNull(value.Expr));
 
@@ -1313,9 +1364,8 @@ internal sealed partial class Lowering {
     if (value.Type is { Kind: JsKind.Array, IsPlain: false, IsStated: true })
       throw this.Unsupported(node, $"{name} of {value.Type.Describe()}, which JSDoc may have meant as an Array");
 
-    return new IrConst(IrType.Bool, tested ? 1 : 0);
+    return this.Behind(value.Expr, new IrConst(IrType.Bool, tested ? 1 : 0));
   }
-
 
   /// <summary>A number as a double: an integer of up to 32 bits and a binary32 number are doubles exactly.</summary>
   private IrExpr Float(Typed value, Node node) {
