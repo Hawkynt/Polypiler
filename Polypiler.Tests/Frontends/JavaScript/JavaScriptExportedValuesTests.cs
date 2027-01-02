@@ -304,10 +304,10 @@ public sealed class JavaScriptExportedValuesTests {
   }
 
   /// <summary>
-  /// Each target writes an exported value as its language exports one: C# a public static field, JavaScript the export, Python a global
+  /// Each target writes an exported value as its language exports one: C# a public static field, or a property of a read-only type for a frozen Array (#3754), JavaScript the export, Python a global
   /// in <c>__all__</c>, Perl a package variable in <c>@EXPORT_OK</c>, Rust a public static - for an ES module and for a CommonJS one.
   /// </summary>
-  [TestCase("csharp", "public static readonly int[] T", "public static readonly int[] U")]
+  [TestCase("csharp", "public static global::System.Collections.Generic.IReadOnlyList<int> T => TMutable;", "public static readonly int[] U")]
   [TestCase("javascript", "export const T", "export const U")]
   [TestCase("python", "\"T\"", "\"U\"")]
   [TestCase("perl", "@EXPORT_OK", "$U")]
@@ -325,9 +325,9 @@ public sealed class JavaScriptExportedValuesTests {
 
   /// <summary>
   /// An exported const that holds rows, a list of arrays rather than an array, is read-only and keeps the name of a constant on each target,
-  /// as a table of one dimension does: C# a read-only field, Python and Perl its capitals, never the snake_case of a variable the module writes.
+  /// as a table of one dimension does: C# a read-only property, as the rows are frozen (#3754), Python and Perl its capitals, never the snake_case of a variable the module writes.
   /// </summary>
-  [TestCase("csharp", "public static readonly global::System.Collections.Generic.List<int[]> B ")]
+  [TestCase("csharp", "public static global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.IReadOnlyList<int>> B => BMutable;")]
   [TestCase("javascript", "export const B ")]
   [TestCase("python", "__all__ = [\"B\", \"run\"]")]
   [TestCase("perl", "@EXPORT_OK = qw($B run)")]

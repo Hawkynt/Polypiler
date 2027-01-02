@@ -10,10 +10,10 @@ namespace Polypiler.Core.Frontends.Kotlin.Lowering;
 /// <c>associate</c>, <c>filterKeys</c>, <c>filterValues</c> and <c>toSortedMap</c>, and <c>singleOrNull</c> of a
 /// set. Each map they make is a <c>LinkedHashMap</c>, filled in the order of its source: a key put
 /// again keeps the place of its first insertion and takes the last value. <c>toSortedMap</c> is a
-/// <c>TreeMap</c>, of the natural order of its keys or of <c>String.CASE_INSENSITIVE_ORDER</c>: a map of the
+/// <c>TreeMap</c>, of the natural order of its keys, of <c>String.CASE_INSENSITIVE_ORDER</c> or of a comparator: a map of the
 /// module in the order of the sorted keys, where keys the comparator finds equal merge into the first of them
 /// with the last value, as <c>TreeMap.put</c> keeps its key. A later write to it is refused, since a map of the
-/// module would put a new key last, and so is a lookup in one that ignores case.
+/// module would put a new key last, and so is a lookup in one whose comparator finds keys equal that are not.
 /// </summary>
 internal sealed partial class KotlinLowerer {
 
@@ -40,10 +40,44 @@ internal sealed partial class KotlinLowerer {
   /// <summary>Whether an expression is a call of <c>toSortedMap</c>, whose result is a <c>TreeMap</c>.</summary>
   private static bool IsSortedMapCall(KNode expression) => expression is KCall { Callee: KMember { Name: "toSortedMap" } };
 
+  /// <summary>How a <c>TreeMap</c> of <c>toSortedMap</c> orders its keys.</summary>
+  private enum KeyOrder {
+    /// <summary>By the keys' own <c>compareTo</c>.</summary>
+    Natural,
+    /// <summary>By the keys' own <c>compareTo</c>, the greatest first.</summary>
+    Descending,
+    /// <summary>By <c>String.CASE_INSENSITIVE_ORDER</c>.</summary>
+    IgnoringCase,
+    /// <summary>By any other comparator.</summary>
+    Comparator
+  }
+
+  /// <summary>The comparator of a call of <c>toSortedMap</c>, in its parentheses or a lambda after them; <see langword="null"/> where it has none.</summary>
+  private static KExpression? SortingComparator(KCall call) => call.Trailing ?? call.Arguments.FirstOrDefault();
+
+  /// <summary>
+  /// How a call of <c>toSortedMap</c> orders the keys: <c>compareBy { it }</c> and <c>compareByDescending { it }</c>
+  /// are the natural order and its reverse, which find no keys equal that are not.
+  /// </summary>
+  private KeyOrder KeyOrderOf(KCall call) => SortingComparator(call) switch {
+    null => KeyOrder.Natural,
+    KCall { Callee: KName { Name: "compareBy" or "compareByDescending" } builder } built when this.Scope.FindFunction(builder.Name) is null && !this._functions.ContainsKey(builder.Name)
+      && (built.Trailing is { } trailing ? [.. built.Arguments, trailing] : built.Arguments) is [KLambda { Body: [KExpressionStatement { Expression: KName read }], Parameters: var parameters }]
+      && read.Name == (parameters is [var parameter] ? parameter.Name : "it") => builder.Name == "compareBy" ? KeyOrder.Natural : KeyOrder.Descending,
+    var comparator => this.IsCaseInsensitiveOrder(comparator) ? KeyOrder.IgnoringCase : KeyOrder.Comparator
+  };
+
+  /// <summary>Whether a declared type is Kotlin's <c>Map</c>, which has no member that puts a key, and no cast of the subset leads from it to one that has.</summary>
+  private bool IsReadOnlyMap(KTypeRef? type) => type?.Name is "Map" or "kotlin.collections.Map" && this.TypeNamed("Map") is null;
+
   /// <summary>Every node below a node with its parent, the members of classes and objects among them, which <see cref="KotlinAstWalker"/> leaves out.</summary>
   private static IEnumerable<(KNode Node, KNode Parent)> WithMembers(KNode root)
     => KotlinAstWalker.Descendants(root).Prepend((root, root)).SelectMany(pair => {
-      var members = pair.Item1 switch { KClass type => type.Members, KObject value => value.Members, _ => [] };
+      IEnumerable<KNode> members = pair.Item1 switch {
+        KClass type => [.. (type.Constructor ?? []).Select(parameter => parameter.Default).OfType<KExpression>(), .. type.Supertypes.SelectMany(super => super.Arguments ?? []), .. type.Entries.SelectMany(entry => entry.Arguments), .. type.Members],
+        KObject value => [.. value.Supertypes.SelectMany(super => super.Arguments ?? []), .. value.Members],
+        _ => []
+      };
       return members.SelectMany(member => WithMembers(member).Select(below => ReferenceEquals(below.Node, member) ? (member, pair.Item1) : below))
         .Prepend((pair.Item1, pair.Item2));
     });
@@ -52,15 +86,16 @@ internal sealed partial class KotlinLowerer {
   private static bool IsTextChain(KExpression left) => left is KTemplate or KString || left is KBinary { Operator: "+" } chain && IsTextChain(chain.Left);
 
   private static string SortedMapEscape(string what)
-    => $"{what} where a write could reach it is outside the imported subset: a new key would not take its sorted place, so it is only read where it stands or held in a val that is only read";
+    => $"{what} where a write could reach it is outside the imported subset: a new key would not take its sorted place, so it is only read where it stands, held in a val that is only read, or returned or held as a Map";
 
   /// <summary>
   /// Refuses each result of <c>toSortedMap</c> that flows where a write could reach it, since a map of the module
   /// would put a new key last: it is read where it stands - by a member known to give no way to it, an index, a
   /// template, a comparison, <c>in</c>, a <c>+</c>, the range of a loop - or held in a local <c>val</c> of no type
-  /// or of <c>Map</c> that is read the same way, and nowhere else. A map of <c>String.CASE_INSENSITIVE_ORDER</c>
-  /// finds a key written in another case, which a map of the module does not, so a lookup or a comparison of one
-  /// is refused too.
+  /// or of <c>Map</c> that is read the same way. One of the natural order or its reverse also goes where a declared
+  /// <c>Map</c> is its only way out: the result of a function, a property, a variable (#4838). A map of another comparator,
+  /// <c>String.CASE_INSENSITIVE_ORDER</c> among them, finds a key that comparator finds equal, which a map of the
+  /// module does not, so a lookup or a comparison of one is refused too.
   /// </summary>
   private void FindSortedMapEscapes(KFile kotlin) {
     var nodes = WithMembers(kotlin).ToList();
@@ -95,9 +130,38 @@ internal sealed partial class KotlinLowerer {
       _ => false
     };
 
-    void Judge(KNode use, KNode user, bool ignoringCase, string what) {
+    // Whether the place a call stands in is declared a Map, through which nothing writes.
+    bool HeldAsMap(KNode node, KNode parent) {
+      switch (parent) {
+        case KVariable { Delegate: null } variable:
+          return this.IsReadOnlyMap(variable.Type);
+        case KProperty { Delegate: null } held:
+          return this.IsReadOnlyMap(held.Type);
+        case KFunction function when ReferenceEquals(function.Expression, node):
+          return this.IsReadOnlyMap(function.Result);
+        case KAccessor accessor when ReferenceEquals(accessor.Expression, node):
+          return parents.GetValueOrDefault(accessor) is KProperty computed && this.IsReadOnlyMap(computed.Type);
+        case KReturn { Label: null }: {
+          // The function the return leaves, no lambda between.
+          var around = parents.GetValueOrDefault(parent);
+          while (around is not (null or KFunction or KAccessor or KLambda or KFile))
+            around = parents.GetValueOrDefault(around);
+
+          return around switch {
+            KFunction function => this.IsReadOnlyMap(function.Result),
+            KAccessor => parents.GetValueOrDefault(around) is KProperty property && this.IsReadOnlyMap(property.Type),
+            _ => false
+          };
+        }
+        default:
+          return false;
+      }
+    }
+
+    void Judge(KNode use, KNode user, KeyOrder order, string what) {
       string? message = !Read(use, user) ? SortedMapEscape(what)
-        : ignoringCase && LooksUp(use, user) ? $"a key looked up in {what}, or a comparison of it, is outside the imported subset where it sorts by String.CASE_INSENSITIVE_ORDER: it finds a key written in another case, which a map of the module does not"
+        : order == KeyOrder.IgnoringCase && LooksUp(use, user) ? $"a key looked up in {what}, or a comparison of it, is outside the imported subset where it sorts by String.CASE_INSENSITIVE_ORDER: it finds a key written in another case, which a map of the module does not"
+        : order == KeyOrder.Comparator && LooksUp(use, user) ? $"a key looked up in {what}, or a comparison of it, is outside the imported subset where it sorts by a comparator: it finds a key that comparator finds equal, which a map of the module does not"
         : null;
       if (message is not null)
         this.Report(KotlinFrontend.Function, use.At, message);
@@ -105,15 +169,18 @@ internal sealed partial class KotlinLowerer {
 
     foreach (var (node, parent) in nodes.Where(pair => IsSortedMapCall(pair.Node))) {
       this._judgedSortedMaps.Add(node.At);
-      var ignoringCase = ((KCall)node).Arguments.Count > 0;
+      var order = this.KeyOrderOf((KCall)node);
+      if (order is KeyOrder.Natural or KeyOrder.Descending && HeldAsMap(node, parent))
+        continue;
+
       if (parent is not KVariable { Mutable: false, Delegate: null } variable || !ReferenceEquals(variable.Initializer, node) || variable.Type?.Name is not (null or "Map")) {
-        Judge(node, parent, ignoringCase, "the SortedMap of toSortedMap");
+        Judge(node, parent, order, "the SortedMap of toSortedMap");
         continue;
       }
 
       // The uses of the val in the statements it is declared among.
       foreach (var (use, user) in WithMembers(parents[variable]).Where(pair => pair.Node is KName { Name: var name } && name == variable.Name).ToList())
-        Judge(use, user, ignoringCase, $"the SortedMap '{variable.Name}' of toSortedMap");
+        Judge(use, user, order, $"the SortedMap '{variable.Name}' of toSortedMap");
     }
   }
 
@@ -195,38 +262,53 @@ internal sealed partial class KotlinLowerer {
   }
 
   /// <summary>
-  /// <c>m.toSortedMap()</c> and <c>m.toSortedMap(String.CASE_INSENSITIVE_ORDER)</c>: a new map in the order of
+  /// <c>m.toSortedMap()</c> and <c>m.toSortedMap(comparator)</c>: a new map in the order of
   /// its sorted keys. Each entry of the source goes, in the source's order, before the first key the comparator
   /// puts after it; a key it finds equal to one there takes its value and leaves the key as it was, as
-  /// <c>TreeMap.put</c> does. Strings sort by their code units and integers by their value; another comparator
-  /// is refused.
+  /// <c>TreeMap.put</c> does. Strings sort by their code units, integers by their value, other keys as
+  /// <c>compareValues</c> orders them, and any keys by a comparator, of which only the sign is read.
   /// </summary>
-  private IrExpr SortedMap(IrExpr receiver, IReadOnlyList<KExpression> arguments, KCall call) {
+  private IrExpr SortedMap(IrExpr receiver, KCall call) {
     var type = receiver.Type;
     var key = type.Key!;
     // One of an implicit receiver, toSortedMap() in an extension of the map, was not judged.
     if (!this._judgedSortedMaps.Contains(call.At))
       throw Refuse(KotlinFrontend.Function, call, SortedMapEscape("the SortedMap of toSortedMap"));
 
-    if (arguments.Count == 1 && !this.IsCaseInsensitiveOrder(arguments[0]))
-      throw Refuse(KotlinFrontend.Function, arguments[0], "toSortedMap with a comparator the program defines is outside the imported subset: it takes String.CASE_INSENSITIVE_ORDER");
-
-    var ignoreCase = arguments.Count == 1;
-    if (ignoreCase ? !key.IsString : !key.IsString && !key.IsInteger)
-      throw Refuse(KotlinFrontend.Function, call, $"toSortedMap of a map of {this.Spelled(key)} keys is outside the imported subset: it sorts {(ignoreCase ? "strings" : "strings and integers")}");
+    var order = this.KeyOrderOf(call);
+    var natural = order is KeyOrder.Natural or KeyOrder.Descending;
+    if (order == KeyOrder.IgnoringCase && !key.IsString)
+      throw Refuse(KotlinFrontend.Function, call, $"toSortedMap of a map of {this.Spelled(key)} keys is outside the imported subset: it sorts strings");
 
     var result = this.Checked(IrType.Map(key, type.Element!, MapOrder.Insertion), call);
-    var compare = ignoreCase ? this.CompareIgnoringCase() : null;
+    var plain = key.IsString || key.IsInteger && !key.IsEnum;
+    var compare = order == KeyOrder.IgnoringCase ? this.CompareIgnoringCase() : natural && !plain ? this.ValuesCompared(key, call) : null;
+    IrExpr? comparator = null;
+    if (order == KeyOrder.Comparator) {
+      var before = this._pending.Count;
+      comparator = this.ComparatorArgument(SortingComparator(call)!, key, "toSortedMap");
+      // What the comparator needs evaluated goes before the statement, and the map before that; a lambda alone evaluates nothing.
+      if (this._pending.Skip(before).Any(statement => statement is not IrDeclare { Initializer: IrLambda })) {
+        var held = this.NewLocal("source", type);
+        this._pending.Insert(before, new IrDeclare(held, receiver));
+        receiver = Local(held);
+      }
+    }
+
     // The IR compares integers from 32 bits on.
     IrExpr Wide(IrExpr value) => key == IrType.I8 || key == IrType.U8 || key == IrType.I16 || key == IrType.U16 ? new IrConvert(IrType.I32, value) : value;
-    IrExpr Order(IrExpr a, IrExpr b) => compare is not null ? new IrCall(compare, IrType.I32, [a, b])
+    IrExpr Ascending(IrExpr a, IrExpr b) => compare is not null ? new IrCall(compare, IrType.I32, [a, b])
       : key.IsString ? new IrIntrinsic(IrIntrinsicOp.StrCompareOrdinal, IrType.I32, [a, b])
       : new IrConditional(Binary(IrBinaryOp.Less, Wide(a), Wide(b)), Integer(-1), new IrConditional(Binary(IrBinaryOp.Equal, Wide(a), Wide(b)), Integer(0), Integer(1)));
-    var name = this.Helper($"toSortedMap {type} {(ignoreCase ? "ignoreCase" : "natural")}", result, [new IrLocal("source", type)], parameters => {
+    var name = this.Helper($"toSortedMap {type} {order}", result, comparator is null ? [new IrLocal("source", type)] : [new IrLocal("source", type), new IrLocal("comparator", comparator.Type)], parameters => {
       var (keys, values) = (new IrLocal("keys", IrType.List(key)), new IrLocal("values", IrType.List(type.Element!)));
       var (entryKey, entryValue, index, made) = (new IrLocal("key", key), new IrLocal("value", type.Element!), new IrLocal("index", IrType.I32), new IrLocal("made", result));
       var inside = Binary(IrBinaryOp.Less, Local(index), Count(Local(keys)));
-      IrExpr Placed() => Order(Get(Local(keys), Local(index)), Local(entryKey));
+      IrExpr Placed() => order switch {
+        KeyOrder.Comparator => new IrInvoke(IrType.I32, Local(parameters[1]), [Get(Local(keys), Local(index)), Local(entryKey)]),
+        KeyOrder.Descending => Ascending(Local(entryKey), Get(Local(keys), Local(index))),
+        _ => Ascending(Get(Local(keys), Local(index)), Local(entryKey))
+      };
       return [
         new IrDeclare(keys, new IrCollection(IrCollectionOp.ListNew, keys.Type, [])),
         new IrDeclare(values, new IrCollection(IrCollectionOp.ListNew, values.Type, [])),
@@ -250,7 +332,7 @@ internal sealed partial class KotlinLowerer {
         new IrReturn(Local(made))
       ];
     });
-    return new IrCall(name, result, [receiver]);
+    return new IrCall(name, result, comparator is null ? [receiver] : [receiver, comparator]);
   }
 
   /// <summary>
