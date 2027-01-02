@@ -6,6 +6,8 @@ Feature: Go backend: sources of the tests of the frontends
   one value around a flag are written so that the compiler does not join them wrongly (#4517). A list a function makes at
   every call is none a loop beside it goes over (#4521). A row of an array of arrays that may be missing is asked for null
   (#4523), one a list or a map holds as well (#4528), and so is every array where a module tells a null reference from an index outside an array (#4527).
+  A try with nothing but a jump in it is that jump (#4819), a variable of the type Exception that begins with an exception of the module is an error (#4820),
+  and a view that may be missing is a slice that may be nil, an empty one a slice that is not (#4821).
 
   Scenario: The highest bit of a negative number
     Given the Kotlin source "fun f(a: Int): Int = Integer.highestOneBit(a)"
@@ -179,3 +181,51 @@ Feature: Go backend: sources of the tests of the frontends
     When it is translated to Go
     Then the package contains "len(l[i])"
     And "F" of 0 is "11" and of 1 is "trap: null reference"
+
+  Scenario: A return that is all there is in a try
+    Given the C# source "using System; public static class S { static int _n; static void G(int k) { _n = k; try { return; } catch (Exception) { _n = 50; } _n += 100; } public static int F(int k) { G(k); return _n; } }"
+    When it is translated to Go
+    Then the package does not contain "plyCatch"
+    And "F" of 1 is "1" and of 2 is "2"
+
+  Scenario: A break that is all there is in a try
+    Given the C# source "using System; public static class S { public static int F(int k) { var s = 0; for (var i = 0; i < 5; ++i) { s += k; try { try { break; } catch (FormatException) { s = 7; } } catch (Exception) { s = 8; } s += 1000; } return s; } }"
+    When it is translated to Go
+    Then the package does not contain "plyCatch"
+    And "F" of 1 is "1" and of 2 is "2"
+
+  Scenario: A continue that is all there is in a try
+    Given the C# source "using System; public static class S { public static int F(int k) { var s = 0; for (var i = 0; i < 3; ++i) { s += k; try { continue; } catch (Exception) { s = 7; } s += 1000; } return s; } }"
+    When it is translated to Go
+    Then the package does not contain "plyCatch"
+    And "F" of 1 is "3" and of 2 is "6"
+
+  Scenario: A break with a finally around it
+    Given the C# source "using System; public static class S { public static int F(int k) { var s = 0; for (var i = 0; i < 5; ++i) { try { s += k; try { break; } catch (Exception) { s = 7; } finally { s += 20; } s += 1000; } finally { s += 300; } } return s; } }"
+    When it is translated to Go
+    Then "F" of 1 is "321" and of 2 is "322"
+
+  Scenario: A break whose finally may throw
+    Given the C# source "using System; public static class S { public static int F(int k) { var s = 0; for (var i = 0; i < 2; ++i) { try { try { break; } finally { if (k > 1) throw new Exception(\"x\"); s += 1; } } catch (Exception) { s += 10; } s += 100; } return s; } }"
+    When it is translated to Go
+    Then "F" of 1 is "1" and of 2 is "220"
+
+  Scenario: A variable of the type Exception that takes exceptions of two classes
+    Given the C# source "using System; public static class S { public class A : Exception { public A(string m) : base(m) { } } public class B : Exception { public B(string m) : base(m) { } } public static string F(int k) { Exception e = new B("x"); if (k > 1) e = new A("y"); return e.Message + (e is A ? 1 : 0); } }"
+    When it is translated to Go
+    Then the package contains "var e error = NewB("
+    And "F" of 1 is "x0" and of 2 is "y1"
+
+  Scenario: A view a variable may hold, an empty one among them
+    Given the JavaScript source "/** @param {int32} n @returns {int32} */ export function f(n) { /** @type {uint8[]|null} */ let v = null; const d = new Uint8Array(4); d[0] = 9; if (n > 0) v = d.subarray(0, n - 1); return v === null ? -1 : v.length * 100 + (v.length > 0 ? v[0] : 0); }" of "s.mjs"
+    When it is translated to Go
+    Then the package contains "var v []uint8"
+    And "f" of 0 is "-1" and of 1 is "0"
+    And "f" of 2 is "109" and of 4 is "309"
+
+  Scenario: A view a field may hold writes the array
+    Given the JavaScript source "class H { constructor() { /** @type {uint8[]|null} */ this.kept = null; } /** @param {uint8[]} v */ keep(v) { this.kept = v; } } /** @param {int32} n @returns {int32} */ export function g(n) { const d = new Uint8Array(3); d[1] = 4; const h = new H(); if (n > 0) h.keep(d.subarray(n)); const k = h.kept; if (k !== null && k.length > 0) k[0] += 5; return k === null ? -1 : k.length * 100 + d[1]; }" of "s.mjs"
+    When it is translated to Go
+    Then the package contains "Kept []uint8"
+    And "g" of 0 is "-1" and of 1 is "209"
+    And "g" of 2 is "104" and of 3 is "4"

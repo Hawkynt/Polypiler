@@ -252,3 +252,34 @@ Feature: C++ computes the 64-bit words of BigInt in std::uint64_t
       | cpp/cpp17 |
       | cpp/cpp20 |
       | cpp/cpp23 |
+
+  Scenario Outline: A word a loop takes apart byte by byte is one
+    Given the word module "export function f(n) { const x = BigInt(n | 0) * 0x9E3779B97F4A7C15F39Cn; const v = [x, x * x - 5n]; let r = 0; for (let i = 0; i < v.length; ++i) { let w = v[i]; for (let j = 0; j < 8; ++j) { r = (r * 31 + Number(w & 0xFFn)) | 0; w = w >> 8n; } } return r; }"
+    When the word module is translated to C++ with "--profile <profile>"
+    Then the word C++ contains "for (std::uint64_t w : v)"
+    And the word C++ does not contain "PlyBigInt"
+    And "f" of the word C++ gives -1604157401 for 1 and 1027320096 for -1
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: A ninth byte a loop shifts out of the number keeps it
+    Given the word module "export function f(n) { const x = BigInt(n | 0) * 0x9E3779B97F4A7C15F39Cn; const v = [x, x * x - 5n]; let r = 0; for (let i = 0; i < v.length; ++i) { let w = v[i]; for (let j = 0; j < 9; ++j) { r = (r * 31 + Number(w & 0xFFn)) | 0; w = w >> 8n; } } return r; }"
+    When the word module is translated to C++ with "--profile cpp/cpp20"
+    Then the word C++ contains "for (PlyBigInt w : v)"
+    And "f" of the word C++ gives -146165635 for 1 and 538284485 for -1
+
+  Scenario: The remainder of a counter is a count whatever its loop ends at
+    Given the word module "export function f(n) { const x = (BigInt(n >>> 0) * 0x9E3779B97F4A7C15n) ^ -77n; const size = n & 7 | 16; let r = 0; for (let i = 0; i < size; ++i) { const at = i % 8; r = (r * 31 + Number((x >> BigInt(at * 8)) & 0xFFn)) | 0; } return r; }"
+    When the word module is translated to C++ with "--profile cpp/cpp20"
+    Then the word C++ contains "std::uint64_t x = "
+    And "f" of the word C++ gives -435568860 for 1 and -942702798 for -1
+
+  Scenario: A word is turned around by taking one apart
+    Given the word module "export function f(n) { let y = BigInt(n >>> 0) * 0x9E3779B97F4A7C15n & 0xFFFFFFFFFFFFFFFFn; let z = 0n; for (let i = 0; i < 8; ++i) { z = (z << 8n) | (y & 0xFFn); y = y >> 8n; } const s = [z, z ^ (z >> 7n)]; return Number((s[0] ^ (s[1] >> 9n)) & 0xFFFFFFFFn) | 0; }"
+    When the word module is translated to C++ with "--profile cpp/cpp20"
+    Then the word C++ does not contain "PlyBigInt"
+    And "f" of the word C++ gives -858115460 for 1 and 783272426 for -1

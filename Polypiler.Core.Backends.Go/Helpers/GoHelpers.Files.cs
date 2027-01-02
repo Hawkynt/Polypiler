@@ -52,6 +52,9 @@ internal static partial class GoHelpers {
   /// <summary>The name of the helper of standard input as a text file.</summary>
   public const string Input = "plyInput";
 
+  /// <summary>The name of the helper of standard input as a text file of a byte per character (#3977).</summary>
+  public const string InputBytes = "plyInputBytes";
+
   private const string DecodeText = "plyDecodeText";
 
   private const string EncodeText = "plyEncodeText";
@@ -100,6 +103,7 @@ internal static partial class GoHelpers {
     [OpenText] = [TextFile, OpenAny, OpenFile, .. _failures, DecodeText, EncodeText, LineEnd],
     [OpenBinary] = [BinaryFile, OpenAny, OpenFile, .. _failures],
     [Input] = [TextFile, OpenFile, .. _failures, DecodeText, EncodeText, LineEnd],
+    [InputBytes] = [TextFile, OpenFile, .. _failures, DecodeText, EncodeText, LineEnd],
     [RemoveFile] = _failures,
     [MakeDirectory] = _failures,
     [RemoveDirectory] = _failures,
@@ -419,6 +423,11 @@ internal static partial class GoHelpers {
     [Input] = """
       func plyInput() *plyTextFile {
       	return &plyTextFile{plyFile: plyFile{file: os.Stdin}, encoding: "utf-8"}
+      }
+      """,
+    [InputBytes] = """
+      func plyInputBytes() *plyTextFile {
+      	return &plyTextFile{plyFile: plyFile{file: os.Stdin}, encoding: "latin-1"}
       }
       """,
     [BinaryFile] = """

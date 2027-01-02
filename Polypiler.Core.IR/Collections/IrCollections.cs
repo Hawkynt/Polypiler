@@ -66,7 +66,7 @@ public enum EnumerationMode {
 /// </summary>
 public enum IrCollectionOp {
 
-  /// <summary>A new empty list.</summary>
+  /// <summary>A new empty list; its one operand, if it has one, is the number of elements to make room for at once, an <c>i32</c> not below zero (#4648).</summary>
   ListNew,
 
   /// <summary>The number of elements of a list, an <c>i32</c>.</summary>
