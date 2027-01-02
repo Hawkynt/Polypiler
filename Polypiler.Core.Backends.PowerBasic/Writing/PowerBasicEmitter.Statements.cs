@@ -656,10 +656,20 @@ public static partial class PowerBasicEmitter {
     private PbExpression Step(IrStep step, bool value) {
       IrExpr target = step.Target;
       if (step.Target is IrArrayLoad load) {
+        // The step reads the element and writes it: a shared array is evaluated once, before the index (#4529).
+        var array = load.Array;
+        if (array is not IrLocalRef && this.IsPooledValue(array)) {
+          var handle = new IrLocal(this.Hold(IrType.I32, "handle"), array.Type);
+          this._locals[handle] = handle.Name;
+          this._pooledArrays.Add(handle);
+          this._out.Add(new PbAssign(new PbName(handle.Name), this.Expression(array)));
+          array = new IrLocalRef(handle);
+        }
+
         var index = new IrLocal(this.Hold(IrType.I32, "index"), IrType.I32);
         this._locals[index] = index.Name;
         this._out.Add(new PbAssign(new PbName(index.Name), this.Expression(load.Index)));
-        target = load with { Index = new IrLocalRef(index) };
+        target = load with { Array = array, Index = new IrLocalRef(index) };
       }
 
       var place = this.Place(target);

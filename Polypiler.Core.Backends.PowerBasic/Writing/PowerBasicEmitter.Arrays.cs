@@ -323,7 +323,7 @@ public static partial class PowerBasicEmitter {
           store.Blank = true;
           return new PbCall(new PbName(this.StoreProcedure(store, "{New}")), [length]);
         case IrIntrinsic { Op: IrIntrinsicOp.ArrayOf } made:
-          var elements = this.Sequence(made.Arguments);
+          var elements = this.Settled(made.Arguments);
           var handle = this.Kept(IrType.I32, new PbCall(new PbName(this.StoreProcedure(store, "{New}")), [new PbInteger(elements.Count)]));
           for (var index = 0; index < elements.Count; ++index)
             this._out.Add(new PbAssign(this.PooledElement(store, handle, new PbInteger(index)), elements[index]));
@@ -436,19 +436,6 @@ public static partial class PowerBasicEmitter {
     /// <summary>An element of a pooled array, its index checked against the length with error 9.</summary>
     private PbExpression PooledElement(ListStore store, PbExpression handle, PbExpression index)
       => new PbCall(new PbName(store.Names["{A}"]), [new PbCall(new PbName(this.SequenceProcedure("{At}")), [handle, index, new PbInteger(ErrorNumbers[IrTrap.IndexOutOfRange])])]);
-
-    /// <summary>
-    /// The operands of an element of a store, none of which calls a function of the module any more: PowerBASIC takes
-    /// the address of the store's array before it evaluates a subscript or the value stored, and a call may make an
-    /// array, which grows the store with <c>REDIM PRESERVE</c> and moves it (#3781).
-    /// </summary>
-    private List<PbExpression> Settled(IReadOnlyList<IrExpr> source) {
-      var operands = this.Sequence(source);
-      for (var index = 0; index < operands.Count; ++index)
-        if (operands[index] is not (PbName or PbInteger) && IrTree.Nodes(source[index]).Any(node => node is IrCall or IrMethodCall or IrInvoke or IrNew))
-          operands[index] = this.Kept(source[index].Type.IsArray ? IrType.I32 : source[index].Type, operands[index]);
-      return operands;
-    }
 
     /// <summary>The handle of a pooled array and an index, in the order the IR evaluates them.</summary>
     private PbExpression PooledLoad(IrArrayLoad load) {

@@ -374,6 +374,14 @@ the indexer (error 5 outside the list),
 copies to and from arrays,
 and loops over a list,
 which raise error 203 where .NET's enumerator sees the list changed.
+PowerBASIC takes the address of such an array before it evaluates a subscript,
+and a call may make the array grow and move,
+so a call in the list,
+the object,
+the array,
+the index or the value of an access runs first (#3781, #4529),
+after whatever the source evaluates before it;
+a call of a function that only computes stays in its place.
 A function whose allocations all die with its call is a region (#3815, [O0503](../optimizations/O0503-target-region-release.md)):
 it marks the top of every pool,
 store and the table of sequences it reaches when it starts and sets them back before each exit,
