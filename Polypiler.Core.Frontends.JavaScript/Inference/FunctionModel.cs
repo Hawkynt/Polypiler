@@ -249,6 +249,15 @@ internal enum FlowKind {
   /// <summary>The node is a call of <c>fill</c> on the variable: where it holds an Array, its value is stored into every element (#2500).</summary>
   Fill,
 
+  /// <summary>The node is a call of <c>fill</c> on the array a field holds, the field <see cref="Flow.Source"/> reads (#4957).</summary>
+  FieldFill,
+
+  /// <summary>
+  /// The node is a call of <c>fill</c> on an array an element of another holds - <c>rows[r].fill(null)</c> -, whose value the arrays of the
+  /// holder hold; <see cref="Flow.Source"/> is the holder, a variable or a field (#4957).
+  /// </summary>
+  ElementFill,
+
   /// <summary>The node steps an element of the array the variable holds.</summary>
   StepElement,
 

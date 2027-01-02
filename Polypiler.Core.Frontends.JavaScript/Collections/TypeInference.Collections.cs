@@ -98,6 +98,20 @@ internal sealed partial class TypeInference {
   }
 
   /// <summary>
+  /// <c>rows[r].fill(x)</c> of an Array an element of a variable or a field holds (#4957): the arrays the holder holds hold the value as
+  /// well. Says whether a type changed.
+  /// </summary>
+  private bool ElementFill(FunctionModel model, Flow flow) {
+    var value = this.Of(((CallExpression)flow.Node).Arguments[0]);
+    bool Filled(Variable holder)
+      => holder.Type is { Kind: JsKind.Array, IsPlain: true, Element: { Kind: JsKind.Array, IsPlain: true } row } outer
+        && JsType.Join(row, JsType.ArrayOf(value, true)) is { Kind: JsKind.Array } filled
+        && this.Reach(holder, outer.IsGrowable ? JsType.ListOf(filled) : JsType.ArrayOf(filled, true), flow.Node);
+    return flow.Source is Identifier name ? Filled((Variable)model.Bindings[name])
+      : this.FieldsOf((MemberExpression)flow.Source!).Aggregate(false, (changed, field) => changed | Filled(field.Variable));
+  }
+
+  /// <summary>
   /// Whether a write into a row of a variable, <c>rows[r][c] = x</c>, is proven inside the row (#2513), given every row the variable
   /// takes: the elements of the literal it is made as, what is stored into it and pushed onto it, each a literal, a <c>new Array</c>,
   /// a copy, a variable made as one of those, or what a function of the file returns. A holder the function does not make, and a
