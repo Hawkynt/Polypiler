@@ -167,8 +167,10 @@ cannot, commit the captured expected output with a note saying what produced it.
 - **Documentation moves with the code.** A pull request that adds or widens a frontend, a backend, a
   lifter or an emitter updates that language's file under `docs/support/` (dialect, what is read and
   written, the supported subset) in the same change — it states what works today, never what is
-  planned. The tables of the README's `## 🧩 Support matrix` are generated from those files and the
-  profiles `polypiler` registers, on `main` only: never edit or regenerate them in a pull request.
+  planned. The README's status, the tables of its `## 🧩 Support matrix` and the output of its quick
+  start are generated, on `main` only: never edit or regenerate them in a pull request - except one
+  that lowers a state or a count, since a README that claims more than its sources fails the tests
+  (CONTRIBUTING.md, "The support matrix").
   A pull request that implements
   an optimization rewrites its page under `docs/optimizations/` (drop the `status: planned` marker,
   describe what the code does, keep a before/after example and the cases where it must not fire),

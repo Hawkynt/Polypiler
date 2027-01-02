@@ -23,56 +23,76 @@
 
 ## 🧭 Vision
 
-**Polypiler** is a planned, cross-language optimizing compiler and algorithm ecosystem. Its goal is to accept algorithm implementations written in supported source languages—or recovered from supported intermediate and machine-code formats—and generate readable, executable, verified implementations for other languages, runtimes, processors and operating environments.
+A correct algorithm should not have to be rewritten by hand for every language and processor. Polypiler reads it in one language, turns it into a typed intermediate representation with exact semantics, recognizes what it *computes*, and writes it for another language the way that language wants it: a spelled-out rotation becomes the target's own, a byte-by-byte load its native one.
 
-It is designed to do more than translate syntax. Polypiler recognizes the *computation* represented by source code, type patterns, library operations, pointer arithmetic, inline assembly and machine instructions. It can reverse source-specific optimizations, reconstruct higher-level operations, then choose a different implementation suited to the destination.
+**Project status: early, without a stable release.** Algorithms - checksums, ciphers, codecs, image and audio formats - translate between many languages, and hundreds of them pass their tests in the target language; the [status table](#status) counts them. Whole applications do not. What a source contains beyond the supported subset is refused by name and position, and nothing is written: Polypiler does not guess.
 
-**Project status: specification and initial implementation planning.** This README describes the intended product, not a finished transpiler. The commands and language combinations below are **planned interfaces and acceptance scenarios**, not claims that they already work. The one exception is a first prototype that translates a small subset of C# and of JavaScript, with or without type annotations, to JavaScript or C#; [Quick start](#-quick-start) shows it and says where it ends. The detailed agent implementation contract is in [PRD.md](docs/PRD.md).
+The goal is wider than today: bytecode and machine code back to source, native code for machines as small as an 8086 or a 6502, and a catalogue from which a tested algorithm is generated for any language. The [PRD](docs/PRD.md) is the plan; this README says what works now and marks the rest.
 
-A correct algorithm should not need to be manually rewritten for every programming language and processor. Polypiler aims to make algorithm implementations portable through a common, semantically precise intermediate representation (IR) and a verifier-driven compiler pipeline.
-
-The same engine should eventually support:
-
-- **Source → source:** JavaScript Cipher implementation → C#, PowerBASIC → Rust, Kotlin deinterlacer → Perl.
-- **Source → executable:** C# numeric algorithm → DOS x86-16 executable, Rust bit manipulation → MOS 6502 machine code.
-- **Binary/bytecode → source:** MSIL → PHP, JVM bytecode → Delphi, x86 → C++, ARM → PowerBASIC, MOS 6502 → C#.
-- **IR interchange:** LLVM `.ll` / `.bc` → Polypiler → other languages, and Polypiler → LLVM IR for compatible toolchains.
-- **Algorithm distribution:** Import a tested algorithm from the catalogue and generate only its relevant implementation, runtime helpers, tests and dependencies.
-
-Every pair is useful only when the supported language subset, source semantics, target runtime, external dependencies and ABI have been independently verified. Polypiler will report unsupported features instead of fabricating superficially plausible code.
+```mermaid
+flowchart LR
+  Source["Source<br/>C#, JavaScript, Python, …"] --> Frontend["Frontend<br/>types, exact arithmetic"]
+  Frontend --> IR["Typed IR"]
+  IR --> Optimize["Recognize and rewrite<br/>rotations, byte order, loops"]
+  Optimize --> Backend["Backend<br/>legal for the profile"]
+  Backend --> Target["Target<br/>source or bytecode, and a manifest"]
+  Frontend -. "not supported" .-> Refused["Refused by name,<br/>nothing is written"]
+  Backend -. "not supported" .-> Refused
+```
 
 ## ✨ Features
 
-All of the following is **planned** — nothing is advertised as working before its verification gate passes.
+### What works today
 
-- **Source → source translation** between C#, JavaScript, Rust, C, C++, Kotlin, Perl, Python, PowerBASIC and more — every language planned as both input and output.
-- **Binary and bytecode recovery** — MSIL, JVM, WebAssembly, LLVM IR, tokenized BASIC, x86/x64, ARM and 6502 lifted back to readable source.
-- **Native executables** for constrained targets such as 8086 DOS and MOS 6502.
-- **Semantic recovery and de-optimization** — popcount, min/max, rotations, bit permutations, unrolled and interleaved loops recognized regardless of how they were written.
-- **Proof-driven optimization** — every rewrite backed by range/alias facts, exhaustive small-width tests or SMT bitvector proofs.
-- **De-dynamicization** — JavaScript, Python and Perl specialized into typed code with guarded fallbacks.
-- **Foreign libraries and ABIs preserved** — native bindings, binary-compatible UDTs and marshalling plans.
-- **Rich language features lowered** — generics, classes, closures, exceptions, coroutines and async turned into dispatch tables, state machines and cleanup code for targets that lack them.
-- **Verification built in** — generated code is compiled, executed and compared against independent oracles before a pair is called supported.
+- **Source to source**, for the subset each language's page states: the languages with a mark in both directions of the [support matrix](#-support-matrix).
+- **Whole folders and C# projects** as one module ([`translate`](docs/cli/translate.md)), or only what one class of them needs (`--entry`).
+- **A report before you start:** [`check`](docs/cli/check.md) says which functions of a folder or project translate and what keeps the others from it.
+- **Old and new targets:** C# from .NET Framework 2.0 to .NET 10, JavaScript from ES5 to ES2022, Python from 3.8, Go from 1.18, each by `--profile`.
+- **Exact semantics:** integer widths, overflow, shifts, rounding to `float` and what throws are those of the source language. Where an import cannot keep them, a note says so ([import differences](docs/reference/import-differences.md)).
+- **Optimization with a proof or an exact rule:** rotations, population counts, byte swaps, endian loads and more ([list](docs/optimizations/README.md)); `--explain-opt` lists every rewrite and every refusal.
+- **Types for dynamic code:** JavaScript without annotations gets integers where the program proves them; `--explain-types` says why.
+- **A manifest** beside every output, with the hash of each input and output, and [`verify`](docs/cli/verify.md), which checks them again and runs the code against test vectors.
+
+### What does not work yet
+
+- **Applications.** User interfaces, frameworks, reflection and the library calls no page names are refused. Of a base library only the listed members are known.
+- **Full languages.** Every `⚠️` is a subset, and not every target takes as much of it: the status table shows what each one leaves of the same corpus.
+- **Machine code.** x86, ARM, 6502 and Z80 are decoded, but at most small routines are lifted to source; native output is limited to tiny programs. LLVM IR and WebAssembly are planned in both directions.
+- **Checking other targets with `verify`.** It runs JavaScript output only.
+- **Stability.** Options, generated names and the manifest may change with every nightly.
+- **Planned commands:** `inspect`, `recover` and `generate`, and `translate --verify` ([PRD §10](docs/prd/04-roadmap-and-delivery.md#s10)).
 
 ## 🧩 Support matrix
 
-What works **today**, per direction. A frontend reads the language, a backend writes it; the two advance
-separately, and supporting one is no evidence for the other. Every cell is backed by tests that run the
-generated code. The tables are generated from [`docs/support`](docs/support) and the profiles the
-executable registers; each name links to what is supported in detail.
+### Status
+
+Which pairs work, and how far that is proved. **State** is what the [capability report](docs/capabilities.md) proves with the gate records it was made from, and nothing else raises it: `planned` means that it holds no such record for the pair, not that nothing was run. The last column is what the corpus reports counted: real algorithms, translated, built, and run against the original program or its published test values.
+
+<!-- status:start -->
+| `--from` | `--to` | State | Algorithms that pass every test |
+| --- | --- | --- | --- |
+| `csharp` | `cpp` | planned | 124 of 127 [CompressionWorkbench](docs/corpus/compression.md), 4 of 4 [CompressionWorkbench folders](docs/corpus/compression.md), 47 of 47 [PNGCrushCS](docs/corpus/images.md) |
+| `csharp` | `csharp` | planned | 127 of 127 [CompressionWorkbench](docs/corpus/compression.md), 4 of 4 [CompressionWorkbench folders](docs/corpus/compression.md), 47 of 47 [PNGCrushCS](docs/corpus/images.md) |
+| `csharp` | `go` | planned | 127 of 127 [CompressionWorkbench](docs/corpus/compression.md), 4 of 4 [CompressionWorkbench folders](docs/corpus/compression.md), 47 of 47 [PNGCrushCS](docs/corpus/images.md) |
+| `csharp` | `javascript` | planned | 4 of 4 [CompressionWorkbench folders](docs/corpus/compression.md) |
+| `csharp` | `jvm` | planned | 127 of 127 [CompressionWorkbench](docs/corpus/compression.md), 4 of 4 [CompressionWorkbench folders](docs/corpus/compression.md), 47 of 47 [PNGCrushCS](docs/corpus/images.md) |
+| `csharp` | `perl` | planned | 57 of 127 [CompressionWorkbench](docs/corpus/compression.md), 0 of 4 [CompressionWorkbench folders](docs/corpus/compression.md), 31 of 47 [PNGCrushCS](docs/corpus/images.md) |
+| `csharp` | `python` | planned | 118 of 127 [CompressionWorkbench](docs/corpus/compression.md), 3 of 4 [CompressionWorkbench folders](docs/corpus/compression.md), 46 of 47 [PNGCrushCS](docs/corpus/images.md) |
+| `csharp` | `rust` | planned | 43 of 127 [CompressionWorkbench](docs/corpus/compression.md), 0 of 4 [CompressionWorkbench folders](docs/corpus/compression.md), 25 of 47 [PNGCrushCS](docs/corpus/images.md) |
+| `javascript` | `csharp` | planned | 804 of 933 [Cipher](docs/corpus/cipher.md) |
+| `javascript` | `javascript` | planned | — |
+| `javascript` | `perl` | planned | 794 of 933 [Cipher](docs/corpus/cipher.md) |
+| `javascript` | `python` | planned | 804 of 933 [Cipher](docs/corpus/cipher.md) |
+| `javascript` | `rust` | planned | 702 of 933 [Cipher](docs/corpus/cipher.md) |
+| `visualbasic` | `csharp` | planned | — |
+| `visualbasic` | `javascript` | planned | — |
+<!-- status:end -->
+
+The states from `planned` to `verified` are explained in the [capability report](docs/capabilities.md), the same pairs as a grid in the [capability matrix](docs/capabilities/index.html). What the constructs of C# look like in every target shows the generated [translation showcase](docs/translation-showcase.md).
+
+Below, per direction: a frontend reads the language, a backend writes it. The two advance separately, and supporting one is no evidence for the other. Each name links to what is supported in detail.
 
 `✅` full for the declared subset · `⚠️` partial, explained behind the name · `—` not yet (planned).
-
-The state of every source-profile and target-profile pair, as far as gate records prove it, is the
-generated [capability report](docs/capabilities.md) ([JSON](docs/capabilities.json)); a pair without
-evidence reads `planned` there. The [capability matrix](docs/capabilities/index.html) shows the same
-report as a grid of source against target languages, each cell at the highest state of its profile
-pairs and linked to them with their evidence. Live cross-backend translations of high-level C# constructs —
-including structs, records, classes, statics, inheritance, generics, closures, callbacks,
-recursion, overloading, collections, iterators, LINQ, exceptions, async tasks, stdio, spans/pointers
-and native interop across all supported text and disassembled binary backends — are generated in the
-[translation showcase](docs/translation-showcase.md).
 
 ### Languages
 
@@ -130,7 +150,7 @@ For these, the frontend *lifts* (decodes and recovers semantics) and the backend
 | [Microsoft BASIC p-code](docs/support/microsoft-basic-p-code.md) | per dialect, after an inventory | — | — |  |
 <!-- support-formats:end -->
 
-No instruction set is lifted or emitted yet. The machine level they build on exists: [MachineIR](docs/architecture/MACHINE-IR.md) with machine profiles (`test-m32`, `test-m64`, `mos6502`), sub-registers, flags, traps and memory regions, its verifier and interpreter, observable-state traces with machine vector files, and the binary image model with its manifest.
+The instruction sets share one machine level: [MachineIR](docs/architecture/MACHINE-IR.md) with machine profiles (`test-m32`, `test-m64`, `mos6502`), sub-registers, flags, traps and memory regions, its verifier and interpreter, observable-state traces with machine vector files, and the binary image model with its manifest.
 
 ### Instruction-set extensions
 
@@ -158,251 +178,68 @@ frontend. GCC GENERIC/GIMPLE requires a separate verified adapter.
 
 ## 📦 Installation
 
-There is no stable release yet. Dated nightly prereleases carry self-contained `polypiler` binaries for Windows (`Polypiler-win-x64.zip`) and Linux (`Polypiler-linux-x64.tar.gz`) on the [releases page](https://github.com/Hawkynt/Polypiler/releases). Polypiler is not published on NuGet. To build from source (see [🛠️ Building](#️-building)), the only requirement is the .NET 10 SDK.
+There is no stable release yet. Dated nightly prereleases carry one self-contained program for Windows (`Polypiler-win-x64.zip`) and Linux (`Polypiler-linux-x64.tar.gz`) on the [releases page](https://github.com/Hawkynt/Polypiler/releases): download, unpack, and put the folder on your `PATH`. Neither an SDK nor the target language is needed to translate; only ELF output calls Clang and LLD. Polypiler is not published on NuGet; to build it from source, see [🛠️ Building](#️-building).
 
 ## 🚀 Quick start
 
-One public command name is planned: `polypiler`. Today it has five working commands: the `translate` prototype below, [`check`](docs/cli/check.md) (which functions of a folder or project translate, and what blocks the others), [`verify`](#verify-a-generated-directory), [`capabilities`](#see-what-is-supported) and `targets` (the target backends and their dialect profiles as JSON); `polypiler help exit-codes` prints [the exit-code table](docs/cli/exit-codes.md). Every other example in this section establishes the product interface and **will not run until the corresponding features have been implemented and verified.**
-
-### Run the prototype: a small C# algorithm to a JavaScript module
+Save [`Adler32.cs`](tests/fixtures/prototype/Adler32.cs), the Adler-32 checksum in twenty lines of C#, into an empty folder, and translate it there:
 
 ```bash
-# Works today, from a checkout with the .NET 10 SDK
-dotnet run --project Polypiler.Cli -c Release -- translate tests/fixtures/prototype/Adler32.cs \
-  --from csharp --to javascript --output ./generated
-
-# The generated module runs as it is; this prints 300286872, the published Adler-32 of "Wikipedia"
-node --input-type=module -e "import { Compute } from './generated/Adler32.mjs'; console.log(Compute(new TextEncoder().encode('Wikipedia')))"
-
-# The same algorithm for an old engine: ./generated/Adler32.js, an ES5 script that declares the global Checksums
-dotnet run --project Polypiler.Cli -c Release -- translate tests/fixtures/prototype/Adler32.cs \
-  --from csharp --to javascript --profile es5 --module iife --global Checksums --output ./generated
-
-# The same subset written back out as C# (prototype subset): ./generated/Adler32.cs, here in a namespace
-dotnet run --project Polypiler.Cli -c Release -- translate tests/fixtures/prototype/Adler32.cs \
-  --from csharp --to csharp --namespace Demo.Checksums --output ./generated
-
-# The same again for an old framework: C# 7.3 that compiles for .NET Framework 4.8
-dotnet run --project Polypiler.Cli -c Release -- translate tests/fixtures/prototype/wide/Library.cs \
-  --from csharp --to csharp --profile net4.8 --output ./generated
-
-# A folder: every .cs file in it, at any depth, becomes one Go package
-dotnet run --project Polypiler.Cli -c Release -- translate path/to/folder \
-  --from csharp --to go --implicit-usings --exclude Tests --output ./generated
-
-# One class of a C# project, with what it needs of the project and of those it references
-dotnet run --project Polypiler.Cli -c Release -- translate path/to/Project.csproj \
-  --from csharp --to go --entry MyCompressor --output ./generated
+polypiler translate Adler32.cs --from csharp --to go --output generated
 ```
 
-This is a walking skeleton, not the product: one thin path from source to generated code, with the first recognition rules as its only optimization and without `--verify`. The [fact facade](docs/architecture/IR.md#the-fact-facade-what-exists) with its constant, range and pointer-provenance analyses and the per-target cost model exist as libraries that no pass consults yet.
+That writes `generated/adler32.go`, a `go.mod` and the manifest:
 
-- **Input:** one C# file, or several files and folders, or a `.csproj`, that become one module ([docs/cli/translate.md](docs/cli/translate.md)), holding one `static class` of `static` methods and constants, and the structs and record structs it uses ([value records](docs/reference/records.md)); or types alone, which make a module named after the first of them, `Rc4Module` ([rules](docs/architecture/CSHARP-FRONTEND.md#parsing-binding-and-the-import-boundary)).
-  - **Types:** `sbyte`, `byte`, `short`, `ushort`, `char`, `int`, `uint`, `long`, `ulong`, `float`, `double`, `bool`, and one-dimensional arrays of the numeric ones.
-  - **Expressions:** arithmetic, bitwise, shift, comparison and logical operators with the promotions of C# (`uint` with `int` is computed as `long`), `?:`, every cast between numeric types, `checked` and `unchecked`, `++`/`--` as statements and as values, compound assignment to variables and array elements, calls within the class, `is` and `switch` expressions with [constant, relational, `not`, `and` and `or` patterns](docs/architecture/CSHARP-FRONTEND.md#patterns) on scalars.
-  - **Statements:** `if`/`else`, `while`, `do … while`, `for`, `foreach` over an array, `switch` on an integer or `char` with constant labels and with [patterns](docs/architecture/CSHARP-FRONTEND.md#patterns), `break`, `continue`, `return`, local `const`.
-  - **Constants and tables:** `const` fields, and `static readonly` fields whose initializer is a constant or — for an array — a list of constants (`new uint[] { … }`, `{ … }`, `[ … ]`). A table is read-only: it can be indexed, measured, iterated and copied from.
-  - **Arrays:** `new T[n]`, `new T[] { … }`, `Length`, `Array.Copy(source, sourceIndex, target, targetIndex, length)`, `Array.Fill(array, value)`, `Array.Clear(array)`, `Array.Resize(ref array, size)`.
-  - **Base library, where the result is exact:** `Math`/`MathF` `Abs`, `Min`, `Max`, `Sign`, `Sqrt`, `Floor`, `Ceiling`, `Truncate`, `Round` (to even, or `MidpointRounding.AwayFromZero`); `BitConverter` `DoubleToInt64Bits`, `Int64BitsToDouble`, `SingleToInt32Bits`, `Int32BitsToSingle` and their unsigned forms; the constants of the numeric types such as `uint.MaxValue`.
-  - **Integer and bit operations:** the members of [`CSharpIntegerApi`](docs/reference/integer-operations.md#c-frontend) — every member of `BitOperations` the IR has an operation for (not `Crc32C`); `RotateLeft`, `RotateRight`, `PopCount`, `LeadingZeroCount`, `TrailingZeroCount`, `Log2`, `IsPow2`, `Clamp`, `Min`, `Max`, `Abs`, `Sign`, `DivRem`, `CreateSaturating`, `CreateTruncating`, `CreateChecked` of the integer types; `Math.BigMul`, `Math.Clamp` and `Math.DivRem` (the out argument of a 64-bit `BigMul` and of `DivRem` a local, in a statement); `BinaryPrimitives.ReverseEndianness` and `Read…`/`Write…LittleEndian`/`BigEndian` on a `byte[]`, its `AsSpan(index)` or its `AsSpan(index, size)`; `BitConverter.ToInt16` to `ToUInt64` (little-endian, as on every supported host). `Log2` of a negative signed value and crossed `Clamp` bounds trap with another kind than the exception .NET throws.
-- **Output:** `<class>.mjs`, an ES module that exports every `public` method and states above each function what crosses its boundary.
-  - Integers of up to 32 bits and floating-point numbers are JavaScript numbers; `long` and `ulong` are `BigInt`s. Arrays are the typed array of their element type, from `Int8Array` to `BigUint64Array` and `Float64Array`.
-  - Integers wrap around at their width as in C#, shift counts are masked, and `float` arithmetic is rounded to binary32 after every operation. Conversions from floating point to an integer saturate as .NET 10 does them.
-  - What throws in C# throws a `RangeError`: a division by zero, an index outside its array, `MinValue / -1`, and every overflow in a `checked` context.
-- **Output for another JavaScript:** `--profile <es5|es2015|es2017|es2020|es2022>` names the language level and `--module <esm|cjs|iife>` the packaging; the file is `<class>.mjs`, `<class>.cjs` or `<class>.js` and states its profile in its second line.
-  - **Module formats:** `esm` exports every `public` method, `cjs` assigns them to `exports`, `iife` is a script that declares one global object holding them, named by `--global <name>`. Without `--module` the level decides: `esm` from ES2015 on, `cjs` at ES5, which has no modules — `--profile es5 --module esm` is a usage error.
-  - **Below ES2020 there is no `BigInt`:** a `long` or `ulong` is an object `{ hi, lo }` of its upper and lower 32 bits, each an unsigned number, also as a parameter and as a result — the comment above the function says so — and arrays of them are plain arrays. Addition, subtraction, multiplication, division, remainder, shifts, comparisons and conversions are computed on the halves by helpers that never leave the integers a number holds exactly.
-  - **At ES5 there is no `let`, `Math.imul`, `Math.clz32`, `Math.fround`, `Math.trunc` or `Math.sign`:** variables are `var`s, renamed where two of one name would otherwise become one variable, and the functions are helpers; `float` arithmetic is rounded to binary32 by arithmetic. Arrays are plain arrays whose stores wrap around as a typed array would; `--typed-arrays` says the engine has typed arrays and `DataView`, and they are used.
-  - **One known difference:** without a `DataView` a NaN has no bits a program can read, so `BitConverter.SingleToInt32Bits` and `DoubleToInt64Bits` give every NaN the bits of the quiet NaN `0x7FC00000` and `0x7FF8000000000000`, whatever payload it had.
-  - **Native calls** ([foreign calls](docs/reference/foreign-calls.md), [ADR 0007](docs/adr/0007-javascript-native-calls.md)): a `[DllImport]` or `[LibraryImport]` function of the source calls the function of its symbol in the binding that `--bind <library>=<module or global>` names - imported by `esm`, required by `cjs`, read from a global by `iife` - with the value contract of the reference page; the manifest records each as an unverified external. Without a binding the translation is refused with `PLY1152`.
-- **Output with `--to csharp`:** `<class>.cs`, one `public static class` with a method per function — `public` where the source was — in the namespace `--namespace` names, or in none. It holds everything the input list names.
-  - `--profile` names what the file is written for; the header of the file repeats it. A profile is a target framework and the C# version of that framework's time: `net2.0` (C# 2), `net3.5` (C# 3), `net4.6` (C# 6), `net4.8` and `netstandard2.0` (C# 7.3), `netstandard2.1` and `netcoreapp3.1` (C# 8), `net8.0` (C# 12) and `net10.0` (C# 14), which is the default. `--langversion` raises the language version (`--profile net4.8 --langversion 10`); it cannot lower it.
-  - The file uses what its profile has and nothing else. An API the framework lacks is replaced — `MathF.Sqrt(x)` by `(float)Math.Sqrt(x)`, which has the same bits, a rotate or a population count by a private helper that the class gets only when it calls it — and the language is written in the forms of its version: a file-scoped namespace from C# 10 on and a block before, `=>` bodies from C# 6, `var` from C# 3, `>>>` from C# 11, the discard from C# 7. The generated code depends on no package in any profile, and a public method has the same name in every profile.
-  - Variables keep their names. A local named like a parameter or like a local of an enclosing or enclosed block, which JavaScript and the IR allow and C# does not (CS0136), becomes `<name>_<k>` with the smallest free `k`; of two such locals the later one is renamed.
-  - Every call returns the same in every profile. That includes what an older framework's own library would do differently: `Math.Min` and `Math.Max` did not order `-0.0` and `+0.0` before .NET Core 3.0, and a cast from floating point to an integer saturates only from .NET 9 on, so a file for an older profile calls a helper for both.
-  - Arithmetic that wraps around stands in an `unchecked` block and what was `checked` in a `checked(…)` expression, so the file computes the same with and without `CheckForOverflowUnderflow`. Every `float` result is cast to `float`, so that it is binary32 wherever the file is compiled.
-  - A division by zero, an overflow in a checked context, the one quotient that does not fit and an index outside its array throw `DivideByZeroException`, `OverflowException` and `IndexOutOfRangeException`; `Array.Copy` reports a range outside an array as an `ArgumentException`.
-  - Constants come back as `private const` fields, tables as `private static readonly` arrays that no method writes to, a `char` as `char`, and the library operations as the calls of `System.Math`, `MathF`, `BitOperations`, `BitConverter` and `Array` they were, named in full.
-  - A `for` with a `continue` comes back as a `for` when its step is one statement and otherwise as a `while` that runs the step before each `continue`; any other `for` and every `foreach` come back as a `while`, and `x += y` as `x = x + y`.
-- **Everything else is refused, not approximated:** `decimal`, `Half`, `Int128`, `nint`, multi-dimensional arrays, generic math of floating-point types and `typeof(T)`, events, `goto` backwards, pattern matching beyond type tests, `is null` and patterns on scalars, and `ref`/`out` are reported as `PLY1002` with their position, and nothing is written. So is every library member outside the mapping tables, by its name, and every write to a `static readonly` array. LINQ is not referenced at all, so its use is a compiler error.
-- **Optimization:** between the frontend and the backend the pass pipeline runs 26 recognition rules over the IR until nothing changes: rotates (O0100), population counts from loops and from the SWAR sequence (O0101, O0102), zero counts from bit-scanning loops (O0103), bit reversal (O0105), byte swaps (O0106), single-bit test, set, clear and toggle (O0108), sign extension (O0109), parity (O0110), minimum and maximum (O0120), the absolute value that wraps (O0121), sign (O0122), clamp (O0123), multiplication by a constant (O0125), the remainder from the quotient (O0127, where the target's table prefers it) endian loads and stores (O0140, O0141), for JavaScript and C++ a truth value added in a loop in the place of a branch (O0632), for JavaScript and C++ a signed division that leaves no remainder from a product (O0628), for JavaScript and C++ a ring index advanced by a comparison (O0625), for JavaScript, C++ and Python a floating-point image of an integer compared as the integer (O0613), for C#, MSIL, C++ and Rust an exact math function called in single precision (O0615), and for JavaScript divisibility by a constant (O0627) and range tests (O0633) with one comparison. A spelled-out rotate becomes `BitOperations.RotateLeft`, four byte loads `BinaryPrimitives.ReadUInt32LittleEndian`. A rule applies only where its result is exact, traps included; each [page](docs/optimizations/README.md#recognition-and-recovery) says what it matches and what it leaves alone. `--opt none|default` (default `default`) switches the pipeline off or on, `--disable-opt O####[,O####…]` (repeatable) switches single rules off, and `--explain-opt` lists, grouped by rule, every rule application with its number, function, statement and proof and every refusal with its reason code and detail on standard error, and `--remarks <path|->` writes the same as JSON. `--compat semantic|hardware` chooses the [compatibility contract](docs/adr/0014-compatibility-contract.md): `semantic` (the default) keeps what the source language defines, `hardware` also the width of every memory access, so byte loads and stores are not merged and `--explain-opt` names the contract. Every source language defaults to `semantic`, and the manifest records the contract with its floating-point profile. An unknown or malformed number or level is `PLY0003`.
-- **`--float strict|accurate`** (default `accurate`, [ADR 0005](docs/adr/0005-floating-point-tolerance.md)): `strict` writes the portable, correctly rounded implementation of every floating-point function with a tolerance, so every target and profile returns the same bits; `accurate` calls the target's own function where its measured error is admitted and names each one with its comparison bound in the header of the file.
-- **Manifest ([PRD §10.2](docs/prd/04-roadmap-and-delivery.md#s10-2)):** beside the files, `translate` writes `polypiler.manifest.json`, which [`spec/schemas/manifest.schema.json`](spec/schemas/manifest.schema.json) describes: the compiler and IR version, the command line with its paths relative to the output directory, the SHA-256 of every input and of every file written, the source language, the target profile and runtime, the exported functions with their IR signatures, the intrinsics, the floating-point mode with every native function and bound the header of the file names, every helper the backend emitted with its origin, licence, call sites, size and dependencies, the licence of the output — the input's `SPDX-License-Identifier` header together with the helpers' MIT ([LICENSE-OUTPUT.md](LICENSE-OUTPUT.md)), `NOASSERTION` without a header — the optimizations applied, the caveats of a JavaScript import and the warnings. Its state is `generated`: a manifest reaches `built`, `executed` or `verified` only with the build, run and oracle results recorded in it, and `ManifestValidator` refuses one that claims more (`PLY0054`) or breaks the schema (`PLY0053`). The text is canonical — the same output gives the same bytes, with no timestamp, host name or absolute path.
-- **Gate states ([PRD §23.6](docs/prd/06-recovery-acceptance-and-gates.md#s23-6)):** the acceptance tests that run the generated code record how far each fixture got in `artifacts/gates/<from>--<to>--<source-profile>--<target-profile>.json` ([`spec/schemas/gate-record.schema.json`](spec/schemas/gate-record.schema.json)), with the files that show it: C# to JavaScript per JavaScript profile (`node-es2022-esm` …), JavaScript to C# per C# profile. `parsed` needs a translation without an error, `lifted` and `legalized` the frontend's IR as the verifier and the target's check accept it, `emitted` the manifest of the translation, `compiled`, `executed` and `verified` a manifest that records the build, the run and the comparison with the compiled original or `node` on the original; recognition and proof are not recorded, since the rewrites are reported unproven. A pair is the lowest state of its fixtures. `GateStore` re-hashes every file and rejects a record that claims more than its evidence (`PLY0058`); a C# profile whose code an earlier profile runs reaches `compiled` only.
-- **Equivalence proofs ([docs/quality/VERIFICATION.md](docs/quality/VERIFICATION.md#equivalence-proofs)):** a rewrite is handed over as a `ProofObligation` - before and after IR in the notation of ADR 0002, inputs, preconditions. `ExhaustiveProver` evaluates every input of up to 24 bits with the IR interpreter (proof class `exhaustive-8bit` for a width-generic obligation); `SmtBitvectorProver` asks Z3 (NuGet `Microsoft.Z3` 4.11.2) at 16, 32 and 64 bits and re-evaluates every model with the interpreter (`smt-bitvector`). A counterexample is `PLY0056`, a too large domain `PLY0057`, a timeout or vacuous preconditions `PLY0055` (the rewrite stays off), floating point, memory and calls `PLY0062`. No rule engine asks them yet.
-- **Command line ([ADR 0004](docs/adr/0004-cli-design.md)):** `polypiler [--diagnostics text|json] [--quiet] <command> [arguments] [options]`; `polypiler help <command>` and `<command> --help` print a command's operands and options. Diagnostics go to standard error, as text or, with `--diagnostics json`, one JSON object per line; `--quiet` leaves infos and warnings off. A command line the grammar refuses is one diagnostic and nothing else: `PLY0002` for an unknown command, `PLY0003` for an unknown option, a missing value or operand, a repeated option or an empty list item, `PLY0011` for two options that exclude each other.
-- **Exit codes:** 0 success, 1 a file that cannot be read or written (`PLY0004` for the source, `PLY0005` for the output directory), 2 usage error (`PLY0002`, `PLY0003`, `PLY0011`), 3 unsupported construct (`PLY1002` in the source, `PLY1052` for IR the C# backend cannot write, `PLY1053` for IR that has no form in the chosen C# profile, `PLY1152` for IR that has no form in the chosen JavaScript profile — nothing today), 4 invalid C# (`PLY1000`, or `PLY1003` for a constant expression that overflows, each with the compiler's own message), 70 internal error (`PLY0101` when the float implementations the executable carries precomputed are missing or damaged, `PLY0001` for any exception nothing anticipated, which a stack trace follows on standard error only with `POLYPILER_DEBUG=1`), 130 a run cancelled by the user. The exit code is the one of the first error reported, 70 once `PLY0001` was; in text format a command that ran and reported something ends standard error with `polypiler: <e> error(s), <w> warning(s)`. `polypiler help exit-codes` prints the whole table of [PRD §10.1](docs/cli/exit-codes.md), with the codes no command raises yet.
+<!-- quick-start-output:start -->
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// Adler32: change the source, not this file.
+// Go profile: go1.27.
 
-The pair C# → JavaScript is `executed` on the fixtures in `tests/fixtures/prototype`, `tests/fixtures/prototype/wide`, `tests/fixtures/prototype/bits` and `tests/fixtures/prototype/records`: every call of every fixture has the same outcome in `node`, in the IR interpreter and in the fixture as the C# compiler built it — in every profile and module format, where each generated file is also parsed at the language level it claims. The pair C# → C# is `executed` on the same fixtures, in each of the nine profiles: the generated file compiles in the profile's language version against the reference assemblies of the profile's framework with warnings as errors, and every call has the same outcome in the generated C#, compiled for the running runtime with and without overflow checking, in the interpreter and in the fixture itself. The files are run on .NET 10 only — what the runtime of an older framework does with them is not measured. Neither pair is `verified`.
+package adler32
 
-### Run the prototype: JavaScript to C# or JavaScript
+func Compute(data []uint8) uint32 {
+	var a uint32 = 1
+	var b uint32
+	for _, x := range data {
+		a = (a + uint32(x)) % 65521
+		b = (b + a) % 65521
+	}
+	return b<<16 | a
+}
+```
+<!-- quick-start-output:end -->
+
+Another target is another word. `check` asks first and writes nothing, and `capabilities` prints the state of a pair:
 
 ```bash
-# Works today: two functions of Cipher's OpCodes.js, pinned in this repository, become ./generated/OpCodes.cs
-dotnet run --project Polypiler.Cli -c Release -- translate tests/fixtures/prototype/js/OpCodes.js \
-  --from javascript --to csharp --export RotL32,RotR32 --namespace Cipher --output ./generated
-
-# JavaScript without a single annotation goes through the same IR and comes out as a module again; this prints 300286872
-dotnet run --project Polypiler.Cli -c Release -- translate tests/fixtures/prototype/js/untyped/adler32.mjs \
-  --from javascript --to javascript --output ./generated --explain-types
-node --input-type=module -e "import { compute } from './generated/adler32.mjs'; console.log(compute(new TextEncoder().encode('Wikipedia')))"
+polypiler translate Adler32.cs --from csharp --to javascript --output generated/js
+polypiler translate Adler32.cs --from csharp --to csharp --profile net4.8 --output generated/net48
+polypiler check Adler32.cs --from csharp --to rust
+polypiler capabilities --from csharp --to javascript
 ```
 
-`--explain-types` prints why every parameter, local and result has its type — the first expression that decided it, with line and column. For `compute`:
-
-```text
-tests/fixtures/prototype/js/untyped/adler32.mjs: type compute: parameter data: u8[] from 'new Uint8Array([87, 105, 107, 105, 112, 101, 100, 105, 97])' at (17,18)
-tests/fixtures/prototype/js/untyped/adler32.mjs: type compute: local a: u32 from '((a + data[i]) % 65521) >>> 0' at (9,9)
-tests/fixtures/prototype/js/untyped/adler32.mjs: type compute: local b: u32 from '((b + a) % 65521) >>> 0' at (10,9)
-tests/fixtures/prototype/js/untyped/adler32.mjs: type compute: local i: f64 from 'i++' at (8,36)
-tests/fixtures/prototype/js/untyped/adler32.mjs: type compute: result: u32 from '((b << 16) | a) >>> 0' at (12,10)
-```
-
-JavaScript has no static types. This importer models what JavaScript itself does — a number is a double — and makes an integer of a value only where the program proves it is one. It never guesses from a name, from a literal alone or from typical usage.
-
-- **Which functions:** `function` declarations, `export function`, the declarations directly inside the one immediately invoked function that wraps the file (helpers nothing outside can call), and the function-valued properties of an object literal that stands in either place, also of a literal inside it (`O.Bits.low(x)`). `--export <name>[,<name>...]` imports the named functions and what they call; without it every function of the file must import. Only the functions are read — what a file does while it loads is not — and the constants around them: a `const` of a number, or of a list of numbers or a typed array of listed numbers that the file only ever reads an element or the length of.
-- **A number is a double:** `+ - * / %` are double arithmetic with NaN, both zeros and the infinities; `| & ^ ~ << >>` work on `ToInt32` of their operands and `>>>` on `ToUint32`, exact also beyond 2^53; a number as a condition is false for a zero and a NaN; `Math.imul`, `clz32`, `fround`, `trunc`, `floor`, `ceil`, `round` (half up), `abs`, `sign`, `min`, `max` and `sqrt` mean what they mean in JavaScript. `==` and `!=` are accepted between two values of one kind, where they are `===` and `!==`.
-- **Integers where the program proves them:** a local, a parameter of a function nothing outside can call, or a result is an `int32` or `uint32` when every value that reaches it comes from a bitwise operator, `>>> 0`, `Math.imul`, `Math.clz32`, an element of a typed array, a `length`, an integer literal in range, a variable already so typed, or `+`/`-` of such values directly under a coercion — `(a + b) | 0` is the wrapping addition, because the exact sum of 32-bit integers is a double. `(a * b) | 0` stays a double multiplication followed by the conversion: its exact value can exceed 2^53. A mask (`& 0xFF`, `& 0xFFFF`) or a small typed array proves an 8- or 16-bit integer. A place that integers and other numbers reach is a double; `i++` is `i + 1` in doubles, so a loop counter is one.
-- **Parameters:** JSDoc states a contract — `@param {type} name` with `int8`, `uint8`, `int16`, `uint16`, `int32`, `uint32`, `int64`, `uint64`, `number`/`float64`, `float32`, `boolean`, `type[]` or the name of a typed array — and a call inside the file that passes something else is refused. Without JSDoc a parameter of an exported function is a double, unless the function reads it under `ToInt32`/`ToUint32` only or re-assigns it coerced before anything else (`x = x | 0`): then it is that integer. A parameter used as an array - indexed, its `length` read, a callback method or `push`, `pop`, `shift`, `unshift` or `splice` called on it (#2934) - needs JSDoc, or a call in the same file that shows which array it is. `@returns` is taken where it holds every value the function returns.
-- **64-bit integers:** a `BigInt` the program bounds is a 64-bit integer — a literal, `BigInt.asUintN(64, …)` and `BigInt.asIntN(64, …)` with `+ - * & | ^ ~`, `<<`, `>>`, `/` and `%` directly inside, `BigInt(x)` of a proven integer, `BigUint64Array`/`BigInt64Array`, JSDoc `uint64`/`int64`.
-- **BigInts of any magnitude:** one nothing bounds - JSDoc `{BigInt}`, an operator outside the wrappers, a literal past 64 bits - is the IR's arbitrary-precision `bigint` (#2383), with every operator but `**` and `>>>`, `++`/`--`, comparisons, `BigInt(x)` of a double (a fraction is the `RangeError` node throws), `Number(b)`, arrays of them (`bigint[]`) and `slice()` of one; a BigInt where JSDoc states `int64`/`uint64` traps outside the type (`js-stated-integer`); a BigInt mixed with a Number is `PLY1102`.
-- **Statements and arrays:** `if`, `while`, `do … while`, `for`, `switch` on an integer whose sections end in `break`, `return` or `continue`, `break`, `continue`, compound assignment and `++`/`--` on variables and array elements, `let x;` when an assignment precedes every read. Every typed array, array literals of numbers and `new Array(n)` of a proven integer `n` filled by indexed stores, typed by what is stored in them.
-- **Everything else is refused, not approximated,** each with its position, one diagnostic per refused function, and nothing is written: strings, objects, classes, `this`, closures, generators, exceptions, growable arrays (`push`, `pop`), a `switch` section that falls through, a `var` used outside its block and a JSDoc contract a call does not keep are `PLY1102`; a JSDoc type the importer does not know and an array parameter nothing gives a type are `PLY1101`; a `BigInt` that nothing bounds is `PLY1103`; a place that numbers, truth values, strings, `null` and `undefined` reach together is a variant whose operators, `ToNumber`, `ToString` and truthiness are those of ECMA-262, computed by JavaScript's semantics table and narrowed by the shared de-dynamicization (#1593), and so is an operator on values of kinds no typed operator takes, such as `true + 1`; a variable that holds values of two kinds no variant holds (a number and an array, say) is `PLY1105`; a variable that may be read before it is assigned is `PLY1106`.
-- **Known differences are announced:** where the imported code cannot behave like the original, the command says so in a note. `js-oob-read`: at an index that is not the integer of an element JavaScript reads `undefined` and lets an `Array` grow; where that value is returned or computed with before a coercion the imported code traps, and takes an index that is a double without its fraction. A read directly under `ToInt32`, `ToUint32` or `ToNumber` is 0 or a NaN outside the array and a store into a typed array is made only inside it, as in JavaScript, and an index the program proves inside needs no note. `js-div-zero`: a remainder of non-negative integers that is no operand of a coercion, a `BigInt` division and a quotient whose dividend has an effect trap on a zero divisor; `(a / b) | 0` and `(a % b) >>> 0` of two integers are 0 there, as in JavaScript ([import differences](docs/reference/import-differences.md)). `js-param-integer-inferred` and `js-param-array-inferred` name the parameters that got an integer or an array type without JSDoc: JavaScript coerces or takes whatever is passed, the imported function takes that type.
-- **Exit codes:** as above, with 3 for `PLY1101` to `PLY1106` (`PLY1104`: `--export` names a function the file does not have) and 4 for a syntax error (`PLY1100`, with the parser's own message).
-
-Of the 155 functions that stand directly in the `OpCodes` object, 103 import today — all 37 that imported while every type had to be stated in JSDoc among them; `tests/fixtures/prototype/js/OpCodes.import.txt` lists every one with the reason it is refused. The pairs JavaScript → JavaScript and JavaScript → C# are `executed` on the fixtures in `tests/fixtures/prototype/js` — `node` running the original is the oracle, a double compared by its bits — not `verified`.
-
-### Verify a generated directory
-
-```bash
-# Works today: checks the JavaScript of a generated directory with node, calls its adler32 on every vector and
-# compares; prints "tests/fixtures/cli/verify/adler32-js: verified (4 of 4 vectors)" and exits with 0
-dotnet run --project Polypiler.Cli -c Release -- verify tests/fixtures/cli/verify/adler32-js \
-  --against tests/fixtures/cli/verify/adler32.vectors.json --no-update --evidence ./artifacts/evidence
-```
-
-`verify` re-establishes from a directory and its `polypiler.manifest.json` alone whether the output still builds, runs and matches independent vectors ([docs/cli/verify.md](docs/cli/verify.md)): it recomputes the hash of every listed output (an edited file is `PLY0054` and nothing runs), reads a vector file of the oracle framework (`--against`, or the one the manifest recorded), checks every JavaScript source with `node --check`, calls the function the vector file exports once per vector in the sandbox and compares the outputs under the file's exactness policy. Each vector is a `pass` or `FAIL expected <e> actual <a>` line. The manifest's build, execution and verification are then rewritten to what this run found — a `verified` manifest that now fails goes back to `executed` — unless `--no-update` is given; `--evidence <directory>` writes an evidence bundle. `PLY0016` for a directory without a manifest, `PLY0017` for a vector file that is not one, `PLY0063` when no independent oracle is left. Only JavaScript output is run so far.
-
-### See what is supported
-
-```bash
-# Works today: the pairs the embedded capability report states with evidence, and a planned row for a pair
-# without any; --all lists every pair, --format json the same as JSON
-dotnet run --project Polypiler.Cli -c Release -- capabilities --from csharp --to javascript
-```
-
-`capabilities` reads the capability report the executable embeds (`docs/capabilities.json`), or `--report <file>`, and prints the state of each source and target pair with its evidence ([docs/cli/capabilities.md](docs/cli/capabilities.md)); it never computes or upgrades a state. A report that claims a state without evidence is `PLY0061` and prints nothing.
-
-### Translate an existing algorithm
-
-```bash
-# A JavaScript checksum from Cipher to a compiled C# library
-polypiler translate path/to/Cipher/algorithms/checksum/example.js \
-  --from javascript --to csharp --runtime net9.0 \
-  --verify --output ./generated/checksum-csharp
-
-# A PowerBASIC numeric kernel to Rust
-polypiler translate path/to/example.bas \
-  --from powerbasic --dialect pb35 --to rust \
-  --verify --output ./generated/example-rust
-
-# A Kotlin CPU deinterlacer to Perl
-polypiler translate path/to/Deinterlacer.kt \
-  --from kotlin --to perl --profile perl5 \
-  --verify --output ./generated/deinterlace-perl
-```
-
-### Translate a lower-level representation
-
-```bash
-# LLVM bitcode, preserving supported ABI/effect contracts
-polypiler translate kernel.bc --from llvm --to csharp \
-  --verify --output ./generated/kernel-csharp
-
-# A supported C# algorithm as an 8086 DOS executable
-polypiler translate Checksum.cs --from csharp --to x86-16 \
-  --os dos --cpu 8086 --verify --output ./generated/checksum-dos
-
-# A 6502 binary routine to C# (machine profile/entry point required)
-polypiler recover checksum.bin --from mos6502 --to csharp \
-  --cpu mos6502 --entry 0x8000 --verify --output ./generated/checksum-csharp
-```
-
-### Inspect and verify optimizations
-
-```bash
-polypiler inspect path/to/algorithm.cs --from csharp \
-  --show types,ranges,effects,patterns,ir,proofs
-
-polypiler capabilities --from kotlin --to perl --profile perl5
-
-polypiler verify ./generated/checksum-csharp \
-  --against ./tests/fixtures/checksum-vectors.json
-```
-
-### Generate an existing catalogue algorithm
-
-```bash
-polypiler search "Floyd-Steinberg"
-polypiler generate color.dithering.floyd-steinberg \
-  --to rust --verify --output ./generated/floyd-steinberg
-```
-
-`polypiler search` works on the catalogue today ([docs/cli/search.md](docs/cli/search.md)); `generate` and the publishing workflows are later deliverables. A generated package is not automatically published to NuGet, crates.io, npm, CPAN, PyPI or any other registry.
+A folder or a `.csproj` takes the place of the file ([`translate`](docs/cli/translate.md)). `polypiler help translate` lists every option, `polypiler help exit-codes` the [exit codes](docs/cli/exit-codes.md). What each language may contain is on its page: [C#](docs/support/csharp.md), [JavaScript](docs/support/javascript.md), and the others of the [support matrix](#-support-matrix).
 
 ## 📚 Documentation
 
 Before starting work, follow the [issue-writing standard](ISSUES.md) and its
 [Ready and Blocked examples](docs/examples/ISSUE-READINESS.md).
 
-Start with the [documentation index](docs/README.md), then follow the [end-to-end compilation flow](docs/architecture/PIPELINE.md), [IR and analysis contracts](docs/architecture/IR.md), [semantic recovery](docs/architecture/SEMANTIC-RECOVERY.md), [foreign interoperability](docs/architecture/INTEROP.md), and [verification gates](docs/quality/VERIFICATION.md). The [full PRD](docs/PRD.md) remains the normative implementation plan; these pages describe the proposed design, not shipped features.
+Start with the [documentation index](docs/README.md), then follow the [end-to-end compilation flow](docs/architecture/PIPELINE.md), [IR and analysis contracts](docs/architecture/IR.md), [semantic recovery](docs/architecture/SEMANTIC-RECOVERY.md), [foreign interoperability](docs/architecture/INTEROP.md), and [verification gates](docs/quality/VERIFICATION.md). The [full PRD](docs/PRD.md) is the normative plan. The architecture pages describe the design and state at their top what of it exists.
 
 Every diagnostic code Polypiler reports, from `PLY0001` on, has a page in the [error catalogue](docs/errors/README.md): its severity, its exit code and what to do about it. The catalogue is generated from [`spec/diagnostics.yaml`](spec/diagnostics.yaml) by `polypiler-tooling report errors`, and CI refuses a copy that is out of date.
 
 ## 🔬 What makes it different
 
-### Recover semantics before optimizing
+These are the aims the design follows; how far each has come is in the linked pages.
 
-An algorithm may already contain hand-written bit tricks, custom unrolling, interleaved computations, compiler-generated state machines, or inline assembly. Polypiler aims to recognize operations such as `PopCount`, `Min`, `Max`, multiplication, bit permutation, memory copy, matrix multiplication, loop maps/reductions and deterministic disposal regardless of the particular implementation pattern.
-
-Recognition and instruction selection are separate. For example, the same recovered bit permutation might become PEXT/PDEP on a compatible CPU, masks and shifts on another, or an 8-bit assembly routine on a 6502. A recognized sequence is rewritten only when its equivalence preconditions and effects are proven.
-
-### One optimization middle-end, many frontends and backends
-
-The intended architecture is:
-
-```mermaid
-flowchart TB
-  Inputs["Source, bytecode or machine code"] --> IR["Frontend and semantic lifting<br/>Typed IR with explicit effects"]
-  IR --> Transform["Analyze and recover operations<br/>Prove legal rewrites"]
-  Transform --> Target["Legalize target and ABI<br/>Emit source, IR or binary"]
-  Target --> Verify["Compile, execute and compare"]
-  Oracle["Independent source oracle"] --> Verify
-  Verify --> Evidence["Manifest and support evidence"]
-```
-
-The IR must preserve source-language arithmetic, conversions, ownership, error handling, runtime identity and observable effects. Native operations and external code are neither discarded nor treated as permanently opaque if their semantics can be recovered.
-
-### Specialize dynamic code into typed code
-
-When an algorithm's actual values and call contracts permit it, Polypiler should recover concrete types from JavaScript, Python and Perl and replace dynamic objects, conversions and boxed collections with typed values, arrays, records, spans or buffers. Speculative fast paths require guards and valid fallbacks; only proven cases can be lowered without runtime checks.
-
-### Support old and new machines
-
-The target profile may describe .NET 9, .NET Framework 2.0-compatible helper code, modern x86/x64, ARM, GPU/NPU runtimes or 8086/6502-class systems. Bounds checks, integer widths, pointers, banked memory, CPU flags, stack behavior and memory-mapped I/O are part of the compilation problem—not implementation details the translator can ignore.
-
-### Preserve foreign libraries and ABIs
-
-Polypiler should generate native target-language bindings for recognized external calls: for example, C declarations using a DLL can become PowerBASIC `DECLARE ... LIB ... ALIAS` declarations for the same compatible Windows DLL.
-
-It must also synthesize binary-compatible target UDTs, byte-backed records, `pack`/`unpack` marshaling, unaligned accessors and ABI bridge code when native target representations have different padding, alignment or calling conventions. A byte-compatible structure is not necessarily callable **by value** under another ABI. Unknown external calls or memory effects are preserved or explicitly diagnosed, never erased.
-
-### Lower rich language features to constrained targets
-
-Generics, classes, abstract classes, interfaces, multiple/diamond inheritance, anonymous types, structural records, enums, closures, overloads, operator overloads, variadic functions, type-switch and pattern-matching expressions, exceptions, `On Error Resume Next`, `using`, RAII, generators, coroutines, async/await and iterators should be represented semantically.
-
-When the target lacks a feature, Polypiler can specialize it away or generate explicit UDTs, dispatch tables, state machines, cleanup control flow and minimal runtime helpers. Observable behavior must be preserved. A real-time DOS or 6502 target may reject capabilities its environment cannot implement within its resource constraints.
+- **Semantics before optimization.** Hand-written bit tricks, unrolled loops and library calls are recovered to the operation they compute, then the target's best form is chosen. Recognition and selection are separate, and a rewrite needs its preconditions proven ([semantic recovery](docs/architecture/SEMANTIC-RECOVERY.md)).
+- **One middle end.** Every frontend and backend shares the IR, its verifier and its interpreter, which is one of the oracles ([pipeline](docs/architecture/PIPELINE.md)).
+- **Dynamic code becomes typed code** where its values allow it; a speculative path needs a guard and a fallback ([static types first](docs/adr/0300-static-types-first.md)).
+- **Constrained machines are targets, not exceptions.** Integer widths, pointers, banked memory and missing language features are part of the target profile ([targets](docs/architecture/TARGETS.md)).
+- **Foreign libraries stay callable.** External calls keep their binding and layout or are refused, never dropped ([interoperability](docs/architecture/INTEROP.md)).
 
 ## 💡 Prior art and reference corpora
 
@@ -424,18 +261,7 @@ The first Kotlin→Perl showcase targets the actual [MediaDroyd `Deinterlacer.kt
 
 ## 🗺️ Roadmap
 
-The complete product contract, implementation phases, architecture and acceptance tests are in **[PRD.md](docs/PRD.md)**. That document is authoritative for agent work; this README is an overview and planned user experience.
-
-The initial milestone is deliberately narrow: set up a reproducible repository and build an actual CLI that translates a pinned **Cipher JavaScript algorithm → C#** and a **PowerBASIC algorithm → C#**, compiling and executing generated code against independent known-answer vectors. Only expand the advertised language matrix when those gates pass.
-
-At project bootstrap, the agent should:
-
-1. Read `docs/PRD.md` and upstream `AGENTS.md` files, pin sources/toolchains, and inventory licenses and existing tests.
-2. Create `Polypiler.slnx`, `.editorconfig`, `AGENTS.md`, versioned specifications, NUnit tests and CI on a feature branch.
-3. Implement typed/effect-aware IR, verification, real JavaScript and PowerBASIC imports and C# emission; add runnable acceptance tests and negative diagnostics.
-4. Merge only via reviewed, green PRs with linear history. Never push directly to `main`, `master` or `trunk`.
-
-For regular compiler projects, target .NET 10 and current stable C# features; keep framework compatibility backports separate, with .NET Framework 2.0 as their compatibility baseline where applicable. The repository's C# style and testing conventions are specified in the PRD and `AGENTS.md`.
+The product contract, the phases and the acceptance tests are in the **[PRD](docs/PRD.md)**, the open work in the [issues](https://github.com/Hawkynt/Polypiler/issues). Next is the [first stable release](https://github.com/Hawkynt/Polypiler/issues/4567): whole projects, and a list of the pairs it stands for.
 
 ## 📈 Optimizations
 
@@ -488,16 +314,7 @@ The implementation is initially C# on **.NET 10**, with NUnit-based testing and 
 
 ### Semantic correctness is a release gate
 
-Support states are reported at the granularity of source language/version, source construct, target language/version, target ABI/architecture/runtime and optimization configuration:
-
-| State | Meaning |
-|---|---|
-| `planned` | Specified, not implemented |
-| `experimental` | Prototype exists; full execution/equivalence gate not met |
-| `compiled` | Destination compiler accepts the generated output; behavior not yet verified |
-| `executed` | Output runs with test inputs; complete conformance not yet established |
-| `verified` | Independent source/target oracles and required semantic/effect tests pass |
-| `unsupported` / `blocked` | Not implemented or cannot be verified in the configured environment |
+A pair is reported per source profile and target profile, at the lowest state all its fixtures reached: `planned`, `parsed`, `lifted`, `recognized`, `proved`, `legalized`, `emitted`, `compiled`, `executed`, `verified` or `performance-validated`. Each state needs the files that show it, and `verified` needs an oracle that is not Polypiler ([verification](docs/quality/VERIFICATION.md)).
 
 For optimizations, a successful pattern match is not a correctness proof. Polypiler will use proof preconditions, range and alias analysis, exhaustive small-width tests, differential testing and SMT bitvector reasoning where applicable. An unknown or timed-out proof must not silently authorize a rewrite.
 
