@@ -909,18 +909,17 @@ internal sealed partial class Lowering {
       return this.ShapedCall(call, callee.Name, target);
 
     var given = System.Math.Min(call.Arguments.Count, target.Parameters.Count);
-    var handed = new HandOver(call, [.. call.Arguments], target);
     var arguments = new List<IrExpr>();
     if (call.Arguments is [.., SpreadElement spread]) {
       for (var index = 0; index < call.Arguments.Count - 1; ++index)
-        arguments.Add(this.Argument(call.Arguments[index], target.Parameters[index], call: handed));
+        arguments.Add(this.Argument(call, call.Arguments[index], target.Parameters[index]));
 
       arguments.AddRange(this.Spread(spread, target.Parameters.Skip(call.Arguments.Count - 1).ToList()));
       return new IrCall(callee.Name, target.ReturnType, arguments);
     }
 
     for (var index = 0; index < given; ++index)
-      arguments.Add(this.Argument(call.Arguments[index], target.Parameters[index], call: handed));
+      arguments.Add(this.Argument(call, call.Arguments[index], target.Parameters[index]));
 
     // A parameter no argument is given for is undefined.
     arguments.AddRange(this.Missing(call, target, given));
@@ -1425,11 +1424,13 @@ internal sealed partial class Lowering {
   /// reads only under <c>ToInt32</c> or <c>ToUint32</c> any integer of up to 32 bits wrapped into it,
   /// which leaves the low 32 bits those coercions see as they are.
   /// </summary>
-  private IrExpr Argument(Node argument, Variable parameter, IrType? stated = null, HandOver? call = null) {
+  private IrExpr Argument(Node call, Node argument, Variable parameter, IrType? stated = null) {
     var type = stated ?? parameter.Parameter?.Type ?? this.Storable(parameter.Entry, argument);
     // A view passed for an array of the same elements that the function only reads is a copy of the view: nobody writes the copy,
-    // so nobody sees it is one (#2839).
+    // so nobody sees it is one (#2839). Not where something the call runs may write the array the view is of, nor where the function
+    // keeps the parameter past the call, after which a write to the array would not be seen through the copy (#2675).
     if (type is { IsArray: true, Element: { } stored } && types.Of(argument) is { IsView: true } && types.OnlyReads(parameter)
+        && !types.TellsCopy(this._model, call, argument, parameter)
         && Spanned(this.Expression(argument)) is { Type.IsView: true, Type.Element: var viewed } view && viewed == stored)
       return new IrIntrinsic(IrIntrinsicOp.ViewToArray, type, [view]);
 
@@ -1440,7 +1441,7 @@ internal sealed partial class Lowering {
         && ofViews.Elements.All(item => item is not null and not SpreadElement) && types.OnlyReadsElements(parameter)
         && (type.Element.IsArray || ofViews.Elements.All(item => !types.Of(item!).IsAbsent))
         && ofViews.Elements.Where(item => types.Of(item!) is { IsView: true } || type.Element.IsList && types.Of(item!) is { Kind: JsKind.Array, IsPlain: false }).ToList() is { Count: > 0 } copies
-        && this.RowsStay(ofViews, copies!, call)) {
+        && copies.TrueForAll(item => !types.TellsCopy(this._model, call, item!, parameter))) {
       var inner = type.Element;
       IrExpr Row(Node item) {
         if (types.Of(item) is { IsView: true } && Spanned(this.Expression(item)) is { Type.IsView: true, Type.Element: var part } partView && part == parts) {

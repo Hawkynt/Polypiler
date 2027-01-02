@@ -20,6 +20,7 @@ internal sealed class StringNullness {
   private readonly HashSet<string> _results = new(StringComparer.Ordinal);
   private readonly HashSet<IrField> _fields = new(ReferenceEqualityComparer.Instance);
   private readonly HashSet<IrType> _arrays = [];
+  private bool _variants;
 
   /// <summary>Whether a string variable or parameter of a function may hold null.</summary>
   public bool MayBeNull(string function, IrLocal local) => local.Type.IsString && this._variables.Contains((function, local));
@@ -33,8 +34,11 @@ internal sealed class StringNullness {
   /// <summary>Whether the elements of an array of strings may be null: the module stores null in one of its type, or tests one of its elements for it (#3317).</summary>
   public bool ElementsMayBeNull(IrType array) => array is { IsArray: true, Element.IsString: true } && this._arrays.Contains(array);
 
+  /// <summary>Whether the string a dynamic value holds may be null: the module makes one of a string that may be, not tested for it there (#4757).</summary>
+  public bool VariantsMayHoldNull => this._variants;
+
   /// <summary>Whether any string of the module may be null.</summary>
-  public bool Any => this._variables.Count > 0 || this._results.Count > 0 || this._fields.Count > 0 || this._arrays.Count > 0;
+  public bool Any => this._variables.Count > 0 || this._results.Count > 0 || this._fields.Count > 0 || this._arrays.Count > 0 || this._variants;
 
   /// <summary>Whether a string value in a function may be null.</summary>
   public bool MayBeNull(string function, IrExpr value) => value.Type.IsString && value switch {
@@ -43,6 +47,7 @@ internal sealed class StringNullness {
     IrBind bind => this._variables.Contains((function, bind.Local)),
     IrFieldLoad load => this._fields.Contains(load.Field),
     IrArrayLoad { Array: not IrConstRef } load => this.ElementsMayBeNull(load.Array.Type),
+    IrVariantValue => this._variants,
     IrCall call => this._results.Contains(call.Function),
     IrAwait { Operand: IrCall call } => this._results.Contains(call.Function),
     IrAwait { Operand: IrAsync { Op: IrAsyncOp.FromResult } result } => this.MayBeNull(function, result.Arguments[0]),
@@ -57,6 +62,14 @@ internal sealed class StringNullness {
     IrReferenceEquals { Right: IrNull, Left.Type.IsString: true } equality => equality.Left,
     _ => null
   };
+
+  /// <summary>
+  /// The dynamic value a choice makes of a string it has just found not to be null, <c>s == null ? Null : String(s)</c> as
+  /// the JavaScript frontend writes one of a string that may be absent; <see langword="null"/> for any other choice.
+  /// </summary>
+  private static IrVariantOf? Guarded(IrConditional choice)
+    => choice is { Condition: IrIsNull { Value: var asked }, WhenFalse: IrVariantOf { Tag: IrVariantTag.String, Value: IrLocalRef { Local: var held } } made }
+      && (asked is IrBind bind ? bind.Local : asked is IrLocalRef reference ? reference.Local : null) == held ? made : null;
 
   /// <summary>The nullness of every string of a module.</summary>
   /// <param name="module">The module, its objects lowered to calls.</param>
@@ -73,6 +86,7 @@ internal sealed class StringNullness {
 
     var groups = SlotGroups.Of(module);
     var arrays = StringArrayUses.AllowNull(module);
+    var guarded = module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).OfType<IrConditional>().Select(Guarded).OfType<IrVariantOf>().ToHashSet<IrVariantOf>(ReferenceEqualityComparer.Instance);
     for (var changed = true; changed;) {
       changed = false;
       foreach (var function in module.Functions) {
@@ -116,6 +130,9 @@ internal sealed class StringNullness {
             switch (node) {
               case IrIntrinsic { Op: IrIntrinsicOp.ArrayOf, Type: { IsArray: true, Element.IsString: true } } literal when arrays && literal.Arguments.Any(Nullable):
                 changed |= facts._arrays.Add(literal.Type);
+                break;
+              case IrVariantOf { Tag: IrVariantTag.String, Value: { } held } made when !facts._variants && !guarded.Contains(made) && Nullable(held):
+                changed = facts._variants = true;
                 break;
               case IrBind { Local.Type.IsString: true } bind when Nullable(bind.Value):
                 changed |= Add(bind.Local);

@@ -152,6 +152,19 @@ public sealed class VbNetHostTests {
     });
   }
 
+  /// <summary>Standard streams of a byte per character (#3977): the helper's bytes, nothing for a null text, and an exception above 255.</summary>
+  [Test]
+  public void ByteStreams_AreAByteForACharacter() {
+    var module = Hosted with { StandardStreams = IrTextEncoding.Latin1 };
+    Assert.That(Written(module), Does.Contain("PlyWriteBytes(").And.Not.Contain("UTF8"));
+    var write = Built(module).GetTypes().SelectMany(type => type.GetMethods(BindingFlags.Static | BindingFlags.NonPublic)).Single(method => method.Name == "PlyWriteBytes");
+    using var stream = new MemoryStream();
+    write.Invoke(null, [stream, "\u007F\u0080\u00C9\u00FF"]);
+    write.Invoke(null, [stream, null]);
+    Assert.That(() => write.Invoke(null, [stream, "A\u0100"]), Throws.InnerException.InstanceOf<System.Text.EncoderFallbackException>());
+    Assert.That(stream.ToArray(), Is.EqualTo(new byte[] { 0x7F, 0x80, 0xC9, 0xFF }));
+  }
+
   /// <summary>#3315, test design 1 to 3: the texts written out.</summary>
   [TestCase(" a b ", "a b", "a b ", " a b")]
   [TestCase("a", "a", "a", "a")]
