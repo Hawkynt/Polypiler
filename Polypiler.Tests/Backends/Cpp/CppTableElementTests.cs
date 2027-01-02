@@ -130,7 +130,7 @@ public sealed class CppTableElementTests {
   [Test]
   public void TablesOfOneName_HaveOneType() {
     var source = Of("public static int F(int i) { if (i > 1) { int[] t = { 1, 2, 3 }; return t[i - 2] + 1; } else { int[] t = { 4, 500, 6 }; return t[i] + 2; } }");
-    Assert.That(source, Does.Contain("std::array<std::uint16_t, 3> t_2 = {1u, 2u, 3u};").And.Contain("std::array<std::uint16_t, 3> t_2 = {4u, 500u, 6u};"));
+    Assert.That(source, Does.Contain("std::array<std::uint16_t, 3> t = {1u, 2u, 3u};").And.Contain("std::array<std::uint16_t, 3> t = {4u, 500u, 6u};"));
   }
 
   /// <summary>What a closure reads is looked at like the rest of its function.</summary>
