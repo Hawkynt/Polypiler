@@ -202,7 +202,7 @@ internal sealed partial class Lowering {
       return CollectionOp(op, owner, [target, .. arguments.Select(argument => this.Value(argument.Expression))]);
     }
 
-    return this.LookupValue(invocation) ?? this.DefaultedLookup(invocation, member, owner)
+    return this.RemovalValue(invocation) ?? this.LookupValue(invocation) ?? this.DefaultedLookup(invocation, member, owner)
       ?? throw new UnsupportedException(invocation, Member(model.GetTypeInfo(member.Expression).Type!, name));
   }
 
