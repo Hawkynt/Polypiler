@@ -62037,7 +62037,7 @@ namespace statics_showcase {
 
 namespace {
 
-constexpr std::array<std::int32_t, 4> ply_c_weights = {3, 5, 11, 17};
+constexpr std::array<std::uint8_t, 4> ply_c_weights = {3u, 5u, 11u, 17u};
 std::int32_t ply_g_counter = 1;
 
 } // namespace
