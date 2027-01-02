@@ -118,8 +118,8 @@ public static partial class RustEmitter {
       RsExpression empty = this.PlainFields(member.Class).Count == 0 ? new RsPath("Self") : new RsCall(new RsPath("Self::default"), []);
       var make = new RsLet("this", this._ownership.MutatesParameter(source, 0), null, empty);
       var arguments = written.Parameters.Select(parameter => (RsExpression)new RsPath(parameter.Name)).ToList();
-      var run = new RsExpressionStatement(new RsMethodCall(new RsPath("this"), init.Name, arguments));
-      return written with { Visibility = "pub", Returns = "Self", Body = new RsBlock([make, run], new RsPath("this")) };
+      var run = this.Constructed(member, new RsMethodCall(new RsPath("this"), init.Name, arguments));
+      return this.Made(written, member, "Self", [make, run]);
     }
 
   }

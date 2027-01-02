@@ -51,7 +51,7 @@ internal sealed class StringNullness {
     IrCall call => this._results.Contains(call.Function),
     IrAwait { Operand: IrCall call } => this._results.Contains(call.Function),
     IrAwait { Operand: IrAsync { Op: IrAsyncOp.FromResult } result } => this.MayBeNull(function, result.Arguments[0]),
-    IrConditional choice => this.MayBeNull(function, choice.WhenTrue) || this.MayBeNull(function, choice.WhenFalse),
+    IrConditional choice => !ThrownChoices.GuardsNull(choice) && (this.MayBeNull(function, choice.WhenTrue) || this.MayBeNull(function, choice.WhenFalse)),
     _ => false
   };
 

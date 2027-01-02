@@ -347,6 +347,9 @@ internal static class ArrayOwnership {
           }))
             attached.Add(node);
           break;
+        case IrThrowExpression:
+          // A branch that throws gives no array: the other one alone says who owns it (#4462).
+          break;
         case IrNull:
           // Null holds no array: the variable is an Option, which ArrayNullness finds.
           break;

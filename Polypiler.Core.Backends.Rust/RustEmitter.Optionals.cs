@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Polypiler.Core.Backends.Rust.Syntax;
 using Polypiler.Core.IR;
 
@@ -43,7 +44,7 @@ public static partial class RustEmitter {
           if (Eager(coalesce.Fallback))
             return this.Method(value, optional ? "or" : "unwrap_or", coalesce.Type, this.Expression(coalesce.Fallback));
 
-          return this.Method(value, optional ? "or_else" : "unwrap_or_else", coalesce.Type, new RsClosure(false, [], this.Expression(coalesce.Fallback)));
+          return this.Otherwise(value, coalesce.Type, this.Expression(coalesce.Fallback));
         }
         case IrBind bind:
           return this.Bound(bind, value => value);
@@ -69,13 +70,27 @@ public static partial class RustEmitter {
           return this.Bound(unwrap.Value, value => this.Checked(new RsMethodCall(this.Receiver(value), "clone", []) { Type = unwrap.Value.Type }, IrTrap.MissingValue));
         case IrCoalesce coalesce when IsOptionalCollection(coalesce.Value.Type): {
           var value = new RsMethodCall(this.Receiver(this.Expression(coalesce.Value)), "clone", []) { Type = coalesce.Value.Type };
-          var optional = coalesce.Type.IsOptional;
           var fallback = coalesce.Fallback.Type.IsCollection ? this.SharedCollectionValue(coalesce.Fallback) : this.Expression(coalesce.Fallback);
-          return this.Method(value, optional ? "or_else" : "unwrap_or_else", coalesce.Type, new RsClosure(false, [], fallback));
+          return this.Otherwise(value, coalesce.Type, fallback);
         }
         default:
           return null;
       }
+    }
+
+    /// <summary>
+    /// A value, or a fallback evaluated only where there is none: <c>v.unwrap_or_else(|| f())</c>, <c>or_else</c> where the
+    /// fallback is optional itself. One that leaves the function - a throw it hands on, a call that may fail - cannot do so
+    /// out of a closure and is the arm of a <c>match</c>.
+    /// </summary>
+    private RsExpression Otherwise(RsExpression value, IrType type, RsExpression fallback) {
+      if (!RustSyntaxRewriter.DescendantsAndSelf(fallback).Any(node => node is RsReturn or RsBreak or RsContinue or RsTry))
+        return this.Method(value, type.IsOptional ? "or_else" : "unwrap_or_else", type, new RsClosure(false, [], fallback));
+
+      return new RsMatch(value, [
+        new RsMatchArm(["Some(value)"], type.IsOptional ? new RsCall(new RsPath("Some"), [new RsPath("value")]) : new RsPath("value")),
+        new RsMatchArm(["None"], fallback)
+      ]) { Type = type };
     }
 
     /// <summary>

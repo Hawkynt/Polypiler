@@ -30,13 +30,13 @@ internal sealed class Nullness {
 
   /// <summary>Whether a value in a function may be null.</summary>
   public bool MayBeNull(string function, IrExpr value) => value switch {
-    IrNew => false,
+    IrNew or IrThrowExpression => false,
     IrLocalRef reference => this._variables.Contains((function, reference.Local)),
     IrCall call => this._results.Contains(call.Function),
     IrAwait { Operand: IrCall call } => this._results.Contains(call.Function),
     IrAwait { Operand: IrAsync { Op: IrAsyncOp.FromResult } result } => this.MayBeNull(function, result.Arguments[0]),
     IrMethodCall call => this._results.Contains(call.Method.Function),
-    IrConditional choice => this.MayBeNull(function, choice.WhenTrue) || this.MayBeNull(function, choice.WhenFalse),
+    IrConditional choice => !ThrownChoices.GuardsNull(choice) && (this.MayBeNull(function, choice.WhenTrue) || this.MayBeNull(function, choice.WhenFalse)),
     IrCast cast => this.MayBeNull(function, cast.Value),
     IrCollection { Op: IrCollectionOp.ListGet } read => this._elements.Contains(read.Arguments[0].Type),
     // A map's value found, which TryGetValue gives where it finds the key: null only where the map holds null (#3188).

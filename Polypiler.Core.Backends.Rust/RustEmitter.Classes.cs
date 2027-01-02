@@ -286,6 +286,10 @@ public static partial class RustEmitter {
 
     /// <summary>A value of a class type as a place owns it: <c>Rc&lt;T&gt;</c>, or <c>Option&lt;Rc&lt;T&gt;&gt;</c> where it may be null.</summary>
     private RsExpression ObjectValue(IrExpr value, bool optional) {
+      // A throw gives no object to wrap (#4722).
+      if (value is IrThrowExpression thrown)
+        return this.Throw(thrown.Exception);
+
       var (expression, held) = this.Object(value);
       RsExpression Some(RsExpression shared) => optional ? new RsCall(new RsPath("Some"), [shared]) { Type = value.Type } : shared;
       return held switch {
@@ -614,13 +618,36 @@ public static partial class RustEmitter {
         // The constructor of a hierarchy is a function of the module, generic over the class's trait where it has one.
         // One that takes the Rc of a type of its own is given the maker's (#3167).
         var target = this._traits.Contains(owner) && !this._rcFree.Contains(member.Constructor.Function) ? new RsReference(false, new RsUnary("*", self)) : new RsReference(false, self);
-        run = new RsExpressionStatement(new RsCall(new RsPath(this._functions[member.Constructor.Function]), [target, .. arguments]));
+        run = this.Constructed(member, new RsCall(new RsPath(this._functions[member.Constructor.Function]), [target, .. arguments]));
       } else {
         var init = this._members.First(pair => pair.Value.Kind == MemberKind.Instance && pair.Value.Constructor == member.Constructor).Value;
-        run = new RsExpressionStatement(new RsMethodCall(self, init.Name, arguments));
+        run = this.Constructed(member, new RsMethodCall(self, init.Name, arguments));
       }
 
-      return written with { Visibility = "pub", Returns = "Rc<Self>", Body = new RsBlock([make, run], self) };
+      return this.Made(written, member, "Rc<Self>", [make, run]);
+    }
+
+    /// <summary>
+    /// The constructor's body run on the object a maker makes: <c>this.init(v);</c>, or <c>this.init(v)?;</c> where it lets an
+    /// exception out, which the maker hands on to whoever makes the object (#4722).
+    /// </summary>
+    private RsStatement Constructed(Member member, RsExpression call) {
+      var constructor = member.Constructor!.Function;
+      if (!this._throwing.Contains(constructor))
+        return new RsExpressionStatement(call);
+
+      // Under the trap policy result the next build declares the maker fallible as well.
+      if (this.Results)
+        this._escaping.Add(ObjectLowering.NewPrefix + constructor);
+      return new RsExpressionStatement(new RsTry(call));
+    }
+
+    /// <summary>A maker as written: the object it gives, or <c>Ok(this)</c> of a <c>Result</c> where its constructor lets an exception out.</summary>
+    private RsFunction Made(RsFunction written, Member member, string type, IReadOnlyList<RsStatement> statements) {
+      var self = new RsPath("this");
+      return this._throwing.Contains(member.Constructor!.Function)
+        ? written with { Visibility = "pub", Returns = Fallible(type, this.FailureType), Body = new RsBlock(statements, new RsCall(new RsPath("Ok"), [self])) }
+        : written with { Visibility = "pub", Returns = type, Body = new RsBlock(statements, self) };
     }
 
     /// <summary>A member written as a function of its class: its name there, <c>pub</c>, the object as <c>self</c>.</summary>

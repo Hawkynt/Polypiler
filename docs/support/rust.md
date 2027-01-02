@@ -235,6 +235,11 @@ virtual calls,
 a method that hands its object on called directly with the caller's own (Simpira's test vectors, #3167),
 `is`/`as`/casts,
 a constructor's argument that may be null elsewhere given as `Some` by a maker whose callers never pass null;
+a constructor that throws as a `new` that gives a `Result`;
+an array,
+an object,
+a string or a number beside a throw (`box ?? throw new ArgumentNullException(nameof(box))`, #4959),
+after which a value tested for null is no `Option`;
 generic methods as Rust generics with the bounds their bodies need (`fn max<T: Ord + Copy>`,
 `where` clauses),
 an instantiation a bound would give another meaning - a float under `Ord`/`Eq` - kept per instantiation;
