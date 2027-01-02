@@ -78,6 +78,11 @@ public sealed class PerlZeroSignTests {
     AgreesOnIntegers(Returning(IrType.F64, [_i, _j], Times(Real(R(_i)), Real(R(_j)))), row => (double)row[0] * row[1], [[0, 0], [0, -1], [-1, 0], [0, 1], [-1, -1]]);
   }
 
+  /// <summary>Two integers are written twice, which costs less than a lexical for each in a do block.</summary>
+  [Test]
+  public void TwoIntegers_AreNotHeld()
+    => Assert.That(Emit(Returning(IrType.F64, [_i, _j], Times(Real(R(_i)), Real(R(_j))))), Does.Contain(" || _ply_zero_f64(($i + 0.0), ($j + 0.0))").And.Not.Contain("my ($_l, $_r)"));
+
   /// <summary>A binary32 keeps the sign, its rounding done behind the product.</summary>
   [Test]
   public void ABinary32_KeepsTheSign() {
@@ -99,7 +104,7 @@ public sealed class PerlZeroSignTests {
 
   /// <summary>Whether the text of the function repairs a zero.</summary>
   private static bool Repairs(params IrStmt[] body)
-    => Emit(new IrModule("M", [Function("f", IrType.F64, [_x, _y, _i], body)])) is var text && (text.Contains("|| 0.0", StringComparison.Ordinal) || text.Contains("sin(", StringComparison.Ordinal) || text.Contains("_ply_zero", StringComparison.Ordinal) || text.Contains("|| -0.0", StringComparison.Ordinal));
+    => Emit(new IrModule("M", [Function("f", IrType.F64, [_x, _y, _i], body)]) { Constants = [.. body.SelectMany(IrTree.Nodes).OfType<IrConstRef>().Select(read => read.Constant)] }) is var text && (text.Contains("|| 0.0", StringComparison.Ordinal) || text.Contains("sin(", StringComparison.Ordinal) || text.Contains("_ply_zero", StringComparison.Ordinal) || text.Contains("|| -0.0", StringComparison.Ordinal));
 
   private static IrExpr Chosen(IrExpr condition) => new IrConditional(condition, F64(1), F64(2));
 
@@ -116,6 +121,8 @@ public sealed class PerlZeroSignTests {
       Assert.That(Repairs(new IrExprStmt(product), new IrReturn(F64(1))), Is.False, "a value nothing takes");
       Assert.That(Repairs(new IrReturn(new IrIntrinsic(IrIntrinsicOp.Floor, IrType.F64, [product]))), Is.True, "a rounding hands it on");
       Assert.That(Repairs(new IrReturn(Bin(IrBinaryOp.Divide, F64(1), product))), Is.True, "a divisor");
+      Assert.That(Repairs(new IrReturn(Bin(IrBinaryOp.Divide, product, F64(3)))), Is.True, "a dividend hands it on");
+      Assert.That(Repairs(new IrReturn(Chosen(Bin(IrBinaryOp.Less, Bin(IrBinaryOp.Divide, product, F64(3)), F64(1))))), Is.False, "a quotient that is compared");
       Assert.That(Repairs(new IrReturn(Bin(IrBinaryOp.Remainder, F64(5), product))), Is.False, "the divisor of a remainder");
       Assert.That(Repairs(new IrReturn(Bin(IrBinaryOp.Remainder, product, F64(5)))), Is.True, "the dividend of a remainder");
       Assert.That(Repairs(new IrReturn(new IrConditional(Bin(IrBinaryOp.Less, R(_x), F64(1)), product, F64(2)))), Is.True, "a choice hands it on");
@@ -151,6 +158,8 @@ public sealed class PerlZeroSignTests {
   [Test]
   public void FactorsWithoutANegativeZero_NeedNothing() {
     var byteLocal = L("b", IrType.U8);
+    var words = new IrModuleConst("Words", IrType.I32, [16]);
+    var half = new IrModuleConst("Half", IrType.F64, [BitConverter.DoubleToInt64Bits(0.5)]);
     Assert.Multiple(() => {
       Assert.That(Repairs(new IrReturn(Times(R(_x), R(_x)))), Is.False, "a square");
       Assert.That(Repairs(new IrReturn(Times(R(_x), F64(0.5)))), Is.False, "a factor with a fraction");
@@ -159,6 +168,8 @@ public sealed class PerlZeroSignTests {
       Assert.That(Repairs(new IrReturn(Times(Real(R(_i)), F64(-4)))), Is.True, "an integer times a negative number");
       Assert.That(Repairs(new IrDeclare(byteLocal, new IrConvert(IrType.U8, R(_i), IrConversion.Wrap)), new IrReturn(Times(Real(R(byteLocal)), Bin(IrBinaryOp.Add, Real(R(byteLocal)), F64(1))))), Is.False, "numbers not below zero");
       Assert.That(Repairs(new IrDeclare(byteLocal, new IrConvert(IrType.U8, R(_i), IrConversion.Wrap)), new IrReturn(Minus(Bin(IrBinaryOp.Add, Real(R(byteLocal)), F64(1))))), Is.True);
+      Assert.That(Repairs(new IrReturn(Times(Real(new IrConstRef(words)), Real(R(_i))))), Is.False, "a constant of the module above zero");
+      Assert.That(Repairs(new IrReturn(Times(new IrConstRef(half), R(_x)))), Is.False, "a constant of the module with a fraction");
       Assert.That(Repairs(new IrReturn(Minus(F64(3)))), Is.False, "a number that is no zero");
     });
   }

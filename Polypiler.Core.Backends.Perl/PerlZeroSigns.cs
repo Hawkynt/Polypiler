@@ -98,7 +98,12 @@ internal sealed class PerlZeroSigns {
         or IrIntrinsic { Op: IrIntrinsicOp.ToInt32 or IrIntrinsicOp.ToUint32 or IrIntrinsicOp.Abs or IrIntrinsicOp.IsNaN or IrIntrinsicOp.IsFinite or IrIntrinsicOp.IsInfinity }:
         this.Operands(expression, Reader.Blind);
         break;
-      // The remainder has the sign of its dividend; a quotient that of both, and by a zero it is an infinity of its sign.
+      // A zero dividend makes a zero of some sign, a zero divisor an infinity, whose sign everything tells.
+      case IrBinary { Op: IrBinaryOp.Divide, Type.IsFloat: true } quotient:
+        this.Read(quotient.Left, reader);
+        this.Read(quotient.Right, Reader.Any);
+        break;
+      // The remainder has the sign of its dividend.
       case IrBinary { Op: IrBinaryOp.Remainder, Type.IsFloat: true } remainder:
         this.Read(remainder.Left, reader);
         this.Read(remainder.Right, Reader.Blind);

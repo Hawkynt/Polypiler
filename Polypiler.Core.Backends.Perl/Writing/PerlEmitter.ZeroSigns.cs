@@ -45,36 +45,48 @@ public static partial class PerlEmitter {
         return $"({compute(left, right)} || -0.0)";
 
       var zero = this.HelperCall(PerlHelpers.FloatZeroOfProduct);
-      return IsPlainNumber(left) && IsPlainNumber(right) ? $"({compute(left, right)} || {zero}({left}, {right}))" : BindBinary(left, right, $"{compute("$_l", "$_r")} || {zero}($_l, $_r)");
+      return IsRepeated(left) && IsRepeated(right) ? $"({compute(left, right)} || {zero}({left}, {right}))" : BindBinary(left, right, $"{compute("$_l", "$_r")} || {zero}($_l, $_r)");
     }
+
+    /// <summary>Whether a factor is written twice rather than held in a lexical: a plain number, or an integer variable made a double.</summary>
+    private static bool IsRepeated(string text) => IsPlainNumber(text) || (text.StartsWith('(') && text.EndsWith(" + 0.0)", StringComparison.Ordinal) && IsPlainNumber(text[1..^7]));
 
     /// <summary>Whether perl gives a product its zero as IEEE 754 does: it is no zero, it is +0, or perl computes it with doubles.</summary>
     private bool KeepsItsZero(IrExpr left, IrExpr right)
       => HasFraction(left) || HasFraction(right)
         || (this.IsNoZero(left) && this.IsNoZero(right))
         || (this.IsNotNegative(left) && this.IsNotNegative(right))
-        || (IsPositiveConstant(left) && this.HasPlusZero(right)) || (IsPositiveConstant(right) && this.HasPlusZero(left))
+        || (this.IsPositive(left) && this.HasPlusZero(right)) || (this.IsPositive(right) && this.HasPlusZero(left))
         || (left is IrLocalRef { Local: var one } && right is IrLocalRef { Local: var other } && one == other);
 
-    private static double? Constant(IrExpr value) => value is IrConst { Type.IsFloat: true } constant ? IrOperators.Float(constant.Type, constant.Value) : null;
+    /// <summary>The value of a float that is a constant, one of the module among them.</summary>
+    private static double? Constant(IrExpr value) => value switch {
+      IrConst { Type.IsFloat: true } constant => IrOperators.Float(constant.Type, constant.Value),
+      IrConstRef { Type.IsFloat: true, Constant.Values: [var bits] } named => IrOperators.Float(named.Type, bits),
+      _ => null
+    };
 
     private static bool HasFraction(IrExpr value) => Constant(value) is { } number && number != Math.Floor(number);
 
     private static bool IsNegativeConstant(IrExpr value) => Constant(value) < 0;
 
-    private static bool IsPositiveConstant(IrExpr value) => Constant(value) > 0;
+    private bool IsPositive(IrExpr value) => this.IsNoZero(value) && this.IsNotNegative(value);
+
+    /// <summary>The range of an integer, a constant of the module as its value.</summary>
+    private ValueRange IntegerRange(IrExpr integer)
+      => integer is IrConstRef { Constant.Values: [var value] } && integer.Type.Representation != IrType.U64 ? new(value, value) : this.RangeAt(integer, ValueRange.Of(integer.Type.Integral));
 
     /// <summary>Whether a float is never a zero.</summary>
     private bool IsNoZero(IrExpr value) => value switch {
-      IrConst => Constant(value) != 0,
-      IrConvert { Operand: { Type.IsInteger: true } integer } => this.RangeAt(integer, ValueRange.Of(integer.Type.Integral)) is { IsEmpty: false } range && (range.Min > 0 || range.Max < 0),
+      IrConst or IrConstRef => Constant(value) is { } number && number != 0,
+      IrConvert { Operand: { Type.IsInteger: true } integer } => this.IntegerRange(integer) is { IsEmpty: false } range && (range.Min > 0 || range.Max < 0),
       _ => false
     };
 
     /// <summary>Whether a float is neither below zero nor -0.</summary>
     private bool IsNotNegative(IrExpr value) => value switch {
-      IrConst => Constant(value) is { } number && number >= 0 && !double.IsNegative(number),
-      IrConvert { Operand: { Type.IsInteger: true } integer } => this.RangeAt(integer, ValueRange.Of(integer.Type.Integral)).Min >= 0,
+      IrConst or IrConstRef => Constant(value) is { } number && number >= 0 && !double.IsNegative(number),
+      IrConvert { Operand: { Type.IsInteger: true } integer } => this.IntegerRange(integer).Min >= 0,
       IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Multiply } both => this.IsNotNegative(both.Left) && this.IsNotNegative(both.Right),
       _ => false
     };
