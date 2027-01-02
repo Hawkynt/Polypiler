@@ -82,6 +82,9 @@ public static partial class RustEmitter {
       this.NameForeign(module);
       this.NameIterators(module);
       this.NameGlobals(module);
+      // A table nothing writes is a constant, read without a lock or the module's start and lent without a copy (#3038).
+      module = this.ConstantTables(module);
+      this._module = module;
       this.NameReaders(module);
       this.SharedCollections(module);
       this.Loading(module);

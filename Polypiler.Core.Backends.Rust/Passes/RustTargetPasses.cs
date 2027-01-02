@@ -188,17 +188,25 @@ public sealed class RustUnusedDeclarations : ITargetPass<RustCrate, RustProfile>
   public RustCrate Run(RustCrate tree, RustProfile profile, Action<string> applied) {
     ArgumentNullException.ThrowIfNull(tree);
     ArgumentNullException.ThrowIfNull(applied);
+    var removed = new List<RsItem>();
     while (true) {
       var items = tree.Module.Items;
       var unused = items.Where(item => Removable(item) is { } name && RustTargetPasses.Count(tree.Module, name) == RustTargetPasses.Count(item, name)).ToList();
       if (unused.Count == 0)
-        return tree;
+        return removed.Count == 0 ? tree : tree with { Module = tree.Module with { Items = Imported(items, removed) } };
 
+      removed.AddRange(unused);
       foreach (var item in unused)
         applied($"'{Removable(item)}'");
 
       tree = tree with { Module = tree.Module with { Items = [.. items.Where(item => !unused.Contains(item))] } };
     }
+  }
+
+  /// <summary>The items without the imports only removed ones named (rustc's <c>unused_imports</c>): <c>use std::sync::Mutex;</c> of a static nothing reads (#4935).</summary>
+  private static IReadOnlyList<RsItem> Imported(IReadOnlyList<RsItem> items, List<RsItem> removed) {
+    var (gone, left) = (RustEmitter.Named(removed), RustEmitter.Named([.. items.Where(item => item is not RsUse)]));
+    return [.. items.Where(item => item is not RsUse { Path: var path } || path[(path.LastIndexOf(':') + 1)..] is var name && (!gone.Contains(name) || left.Contains(name)))];
   }
 
   /// <summary>The name of an item this pass may remove: a private function's - a helper, or a function every call of which was inlined - or a private constant's; <see langword="null"/> for any other item.</summary>

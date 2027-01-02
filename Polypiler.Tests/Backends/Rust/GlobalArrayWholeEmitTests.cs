@@ -31,7 +31,7 @@ public sealed class GlobalArrayWholeEmitTests {
   public void AGlobalTheInitializerFillsFromAPart_IsCopiedWhole() {
     var text = Emitted("const S = [3, 1, 4, 1];\nconst L = S.slice(0, 3);\nconst E = S.slice(4, 4);\nexport function f() { const c = [...L]; const e = [...E]; c[0] = 9; return c[0] + L[1] + e.length; }");
     Assert.That(text, Does.Contain("ply_with(&L, |l| ply_copy(source, from, l, to, length))"));
-    Assert.That(text, Does.Contain("&ply_with(&S, |s| s.to_vec()),"));
+    Assert.That(text, Does.Contain("static S: [i32; 4] = [3, 1, 4, 1];").And.Contain("&S,"));
     Assert.That(text, Does.Contain("let mut c: Vec<i32> = ply_with(&L, |l| l.to_vec());"));
     Assert.That(text, Does.Contain("static E: Mutex<[i32; 0]> = Mutex::new([0; 0]);").And.Contain("let e: Vec<i32> = ply_with(&E, |e1| e1.to_vec());"), "an empty part");
   }

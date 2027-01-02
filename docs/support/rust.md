@@ -302,7 +302,10 @@ module state with no atomic form (arrays,
 strings,
 floats) behind a `Mutex` (Rust 1.63,
 `LazyLock` 1.80),
-a table only ever read lent to functions and fields as a copy out of its lock;
+a private table nothing writes or keeps as a plain `static`,
+read without a lock and lent without a copy;
+a table a field keeps that is only read as a copy out of its lock;
+a choice whose value is dropped as an `if`;
 an inherited method that hands its object on (`CreateInstance`) taking the `Rc` of each type;
 module state of objects,
 collections and function values in a `thread_local!` with a public reader (`pub fn algorithms()`),
