@@ -427,7 +427,7 @@ public sealed class CppFrameArrayTests {
       Assert.That(source, Does.Contain("  std::array<std::uint32_t, 8> w{};\n"));
       Assert.That(source, Does.Contain("  std::array<std::uint32_t, 3> t = {w[1], w[7], w[3]};\n"));
       Assert.That(source, Does.Contain("  std::array<bool, 4> a{};\n").And.Contain("  std::array<Kind, 3> a{};\n").And.Contain("  std::array<std::int32_t, 1> a{};\n"));
-      Assert.That(source, Does.Match(@"  std::array<std::int32_t, 4> ply_sa\w*\{\};\n"));
+      Assert.That(source, Does.Not.Contain("ply_sa"), "a stackalloc has its name (#5029)");
       Assert.That(source, Does.Contain("ply_at(a, 2)"), "an index outside keeps its test");
       Assert.That(Vectors(source), Is.Empty);
     });

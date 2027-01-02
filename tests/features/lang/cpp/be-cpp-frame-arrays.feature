@@ -125,3 +125,35 @@ Feature: C++ keeps a small array of a function in its frame
     When it is translated to C++ for "cpp/cpp20" and compiled with g++
     Then the C++ contains "std::vector<double> g(std::int32_t i)"
     And the program prints "997444" for 2
+
+  Scenario Outline: The memory of a stackalloc is a std::array of its name
+    Given the C# class body "static void Turn(System.Span<uint> s, uint k) { for (var i = 0; i < 4; ++i) s[i] = s[i] * 3u + k; s[3] ^= s[0]; } static uint Sum(System.ReadOnlySpan<uint> s) { var t = 0u; foreach (var x in s) t = t * 10u + x; return t; } public static uint F(int i) { System.Span<uint> s = stackalloc uint[4]; s[1] = 2u; Turn(s, 1u); return Sum(s) + s[i]; }"
+    When it is translated to C++ for "<profile>" and compiled with g++
+    Then the C++ contains "std::array<std::uint32_t, 4> s{};"
+    And the C++ contains "s[3] ^= s[0];"
+    And the C++ does not contain "ply_sa"
+    And the program prints "1711" for 2
+    And the program prints "out of range" for 4
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: A stackalloc of a computed length stays a view
+    Given the C# class body "public static int F(int i) { System.Span<int> s = stackalloc int[i + 1]; s[i] = 7; return s[i] + s.Length; }"
+    When it is translated to C++ for "cpp/cpp20" and compiled with g++
+    Then the C++ contains "std::span<std::int32_t> s("
+    And the program prints "10" for 2
+
+  Scenario Outline: A method named like a function of the standard library is called by its own name
+    Given the C# class body "static readonly int[] T = { 5, 6, 7, 8, 1, 2, 3, 4 }, U = { 7, 7, 7, 1, 1, 1, 2, 2 }; static int Apply(System.ReadOnlySpan<int> t, System.ReadOnlySpan<int> u) { var s = 0; for (var i = 0; i < t.Length; ++i) s = s * 3 + t[i] * u[i]; return s; } public static int F(int n) { var s = 0; for (var i = 0; i < n; ++i) s += Apply(T, U) + i; return s; }"
+    When it is translated to C++ for "<profile>" and compiled with g++
+    Then the program prints "239579" for 2
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |

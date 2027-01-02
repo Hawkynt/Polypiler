@@ -19,12 +19,14 @@ public static partial class CppEmitter {
 
     /// <summary>
     /// The name a function of the namespace is called by: the bare one, or, where a variable or a member of the class
-    /// hides it (C++ [basic.lookup.unqual]), the one from the global namespace on (#3264).
+    /// hides it (C++ [basic.lookup.unqual]), the one from the global namespace on (#3264). So it is where a function of
+    /// the standard library would be called instead (<see cref="CppStandardFunctions"/>).
     /// </summary>
     /// <param name="function">The C++ name of the function.</param>
+    /// <param name="converts">Whether an argument is converted to the type of its parameter, an array to a <c>std::span</c>.</param>
     /// <returns>The name to write in front of the arguments.</returns>
-    private string Reach(string function)
-      => this._variableNames.Contains(function) || (this._currentClass is { } type && this._memberNames[type].Contains(function))
+    private string Reach(string function, bool converts = false)
+      => (converts && CppStandardFunctions.Has(function)) || this._variableNames.Contains(function) || (this._currentClass is { } type && this._memberNames[type].Contains(function))
         ? $"::{this._namespace}::{function}"
         : function;
 

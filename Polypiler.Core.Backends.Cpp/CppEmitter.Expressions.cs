@@ -134,7 +134,7 @@ public static partial class CppEmitter {
         return this.EmitWithArguments(call.Function, 1, [.. call.Arguments.Skip(1)], call.Type, arguments => $"this->{this._typeNames[owner]}::{this._twoSteps[owner].Construct}({arguments})", isMade: true);
       }
 
-      return this.EmitWithArguments(call.Function, 0, call.Arguments, call.Type, arguments => $"{this.Reach(this._functionNames[call.Function])}({arguments})");
+      return this.EmitWithArguments(call.Function, 0, call.Arguments, call.Type, arguments => $"{this.Reach(this._functionNames[call.Function], call.Arguments.Where((argument, index) => this.ConvertedOf(argument, call.Function, index) is not null).Any())}({arguments})");
     }
 
     private string EmitUnary(IrUnary unary) {
@@ -235,6 +235,13 @@ public static partial class CppEmitter {
     /// <summary>The container an argument is a view of the whole of, where the parameter is a <c>std::span&lt;const T&gt;</c> of <see cref="CppReadSlices"/>, which is made of it by itself; <see langword="null"/> for any other argument.</summary>
     private IrExpr? ShownBy(IrExpr argument, string function, int parameter) => this._profile.HasSpanHeader && this._shown.Contains((function, parameter))
       && argument is IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Arguments: [var container] } && CppForm.IsContainer(container.Type) ? container : null;
+
+    /// <summary>What an argument is a view of the whole of, where a <c>std::span</c> is made of it by itself (#5029): an array in the frame, which is never <c>null</c> or <c>const</c>, or a writable view given as a read-only one; <see langword="null"/> for any other argument.</summary>
+    private IrExpr? WholeOf(IrExpr argument) => this._profile.HasSpanHeader && argument is IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Type: { IsView: true, IsVolatile: false }, Arguments: [IrLocalRef whole] }
+      && (whole.Type is { IsView: true, IsVolatile: false } || (CppForm.IsContainer(whole.Type) && this.FormOf(whole) is { Length: not null })) ? whole : null;
+
+    /// <summary>The variable, table or container an argument is written as where C++ itself makes the <c>std::span</c> of it that the function takes; <see langword="null"/> for any other argument.</summary>
+    private IrExpr? ConvertedOf(IrExpr argument, string function, int parameter) => this.TableOf(argument) ?? this.ShownBy(argument, function, parameter) ?? this.WholeOf(argument);
 
     /// <summary>The first value of a variable; that of the receiver of a call is tested for <c>null</c>.</summary>
     private string HeldValue(IrLocal local, IrExpr value) {
