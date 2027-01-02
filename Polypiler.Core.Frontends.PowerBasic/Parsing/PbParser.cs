@@ -277,7 +277,9 @@ internal sealed partial class PbParser {
 
   private PbToken? Shift() => this.Take(this.Peek() is { Kind: PbTokenKind.Symbol, Text: "<<" or ">>" or ">>>" or "<<>" or "<>>" or "<<<" or "|" });
 
-  private PbToken? Compound() => this.Take(this.Peek() is { Kind: PbTokenKind.Symbol, Text: "+=" or "-=" or "*=" or "/=" or "\\=" or "^=" or "&=" or "<<=" or ">>=" or ">>>=" or "<<>=" or "<>>=" or "<<<=" or "|=" });
+  private PbToken? Compound() => this.Take(IsCompound(this.Peek()));
+
+  private static bool IsCompound(PbToken token) => token is { Kind: PbTokenKind.Symbol, Text: "+=" or "-=" or "*=" or "/=" or "\\=" or "^=" or "&=" or "<<=" or ">>=" or ">>>=" or "<<>=" or "<>>=" or "<<<=" or "|=" };
 
   private PbToken? Comparison() => this.Take(this.Peek() is { Kind: PbTokenKind.Symbol, Text: "=" or "<>" or "<" or "<=" or ">" or ">=" });
 
@@ -324,16 +326,36 @@ internal sealed partial class PbParser {
   private void LeaveSingle() => --this._singleLine;
 
   /// <summary>Whether the statement ends here: the end of the line, <c>:</c>, or <c>ELSE</c> in a single-line <c>IF</c>.</summary>
-  private bool AtStatementEnd {
-    get {
-      var token = this.Peek();
-      return token.Kind is PbTokenKind.End or PbTokenKind.Eof || token.Kind == PbTokenKind.Symbol && token.Text == ":" || this._singleLine > 0 && token.Is("ELSE");
-    }
-  }
+  private bool AtStatementEnd => this.EndsStatement(this.Peek());
+
+  private bool EndsStatement(PbToken token)
+    => token.Kind is PbTokenKind.End or PbTokenKind.Eof || token.Is(":") || this._singleLine > 0 && token.Is("ELSE");
 
   private bool more() => !this.AtStatementEnd;
 
   private bool at_end() => this.AtStatementEnd;
+
+  /// <summary>
+  /// Whether the parentheses behind a name open the first argument of a statement call, <c>S (i + 1) * 2</c> (#5025),
+  /// and are neither its argument list, which ends the statement, nor part of the target of an assignment or of a member.
+  /// </summary>
+  private bool argument_ahead() {
+    var index = this.Mark;
+    if (this.TokenAt(index).Kind != PbTokenKind.Name || !this.TokenAt(++index).Is("("))
+      return false;
+
+    var depth = 0;
+    do {
+      var token = this.TokenAt(index++);
+      if (token.Kind is PbTokenKind.End or PbTokenKind.Eof)
+        return false;
+
+      depth += token.Is("(") ? 1 : token.Is(")") ? -1 : 0;
+    } while (depth > 0);
+
+    var next = this.TokenAt(index);
+    return !this.EndsStatement(next) && !IsCompound(next) && next is not { Kind: PbTokenKind.Symbol, Text: "=" or "." or "(" or "?" };
+  }
 
   /// <summary>Whether <c>ON</c> starts a computed jump: a <c>GOTO</c> or <c>GOSUB</c> follows on its line.</summary>
   private bool on_jump() {

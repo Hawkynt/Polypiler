@@ -19,6 +19,11 @@ Feature: PowerBASIC statements and operators of the differential battery
     When it is imported and run
     Then it prints " 518"
 
+  Scenario: The first argument of a statement call starts with a parenthesis
+    Given the PowerBASIC line "i% = 3 : S (i% + 1) * 2 : S (i%) : SUB S(BYVAL a%) : PRINT a%; : END SUB"
+    When it is imported and run
+    Then it prints " 8  3"
+
   Scenario: ARRAY SORT orders the elements and ARRAY SCAN finds one
     Given the PowerBASIC line "DIM a%(3) : a%(0) = 4 : a%(1) = 1 : a%(2) = 3 : ARRAY SORT a%() : ARRAY SCAN a%(), = 3, TO f% : PRINT a%(0); a%(3); f%"
     When it is imported and run

@@ -17,6 +17,7 @@
 #   - The hook single is a single-line IF: inside it, ELSE ends a statement (?more, ?at_end).
 #   - A call statement is decided on the expression it starts with (Subject), as in the classic Visual
 #     Basic grammar: '=' makes it an assignment, otherwise what follows are the arguments of a SUB.
+#     Parentheses behind its name that do not end the statement open the first argument (?argument_ahead).
 #   - The operators by precedence, lowest first: IMP, EQV, XOR, OR, AND, NOT, the relations, &, + and -,
 #     MOD, \, * and /, negation, ^ (PowerBASIC 3.5 reference, "Operator precedence").
 
@@ -172,6 +173,8 @@ Statement[PbStatement]:
     | k=UNIMPORTED !'=' !COMPOUND (?more ANY)* { new PbUnsupported(k.Text.ToUpperInvariant(), At(k)) }
     | k='CALL' n='ABSOLUTE' (?more ANY)* { new PbUnsupported("CALL " + n.Text.ToUpperInvariant(), At(k)) }
     | k='CALL' n=&&(IDENT) a=CallArguments? { new PbCallStatement(n.Text, n.Suffix, a ?? [], At(k)) }
+    # S (i + 1) * 2 without CALL: the parentheses open the first argument, they are not the argument list (#5025)
+    | ?argument_ahead n=IDENT f=&&(Argument) r=(',' e=&&(Argument) { e })* { new PbCallStatement(n.Text, n.Suffix, Gathered(f, r), At(n)) }
     | &&(Subject) t=&&(CallTail) { this.Finish(t) }
 
 JumpWord[PbToken]: 'GOTO' | 'GOSUB'
