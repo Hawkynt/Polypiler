@@ -131,6 +131,18 @@ public sealed class CSharpFrozenBoundaryTests {
     Assert.That(System.Convert.ToDouble(GeneratedCSharp.Compile(Emitted(module, CSharpProfile.Default), false).Method("run").Invoke(null, [])), Is.EqualTo(7.0));
   }
 
+  /// <summary>A module of values alone (#4140) has no function that writes, and its frozen Arrays are read-only for an importer all the same; an Array nothing froze keeps its type.</summary>
+  [TestCase("net10.0", "  public static " + List + "<int> T => TMutable;\n")]
+  [TestCase("net2.0", "    return TMutable == null ? null : new " + Collection + "<int>(TMutable);\n")]
+  public void AModuleOfValuesAlone_IsReadOnly(string name, string face) {
+    var profile = CSharpProfile.All.Single(candidate => candidate.Name == name);
+    var module = Imported("values.mjs", "export let T = Object.freeze([1, 2]); T = Object.freeze([7, 8, 9]); export const P = [3, 4];");
+    var text = Emitted(module, profile);
+    Assert.That(text, Does.Contain(face).And.Contain("  public static readonly int[] P = "));
+    Assert.That(Compiled(text, profile, "public static int Read() { return values.T[2] + values.T.Count + values.P.Length; }"), Is.Empty, text);
+    Assert.That(Compiled(text, profile, "public static void Write() { values.T[0] = 1; }"), Has.Some.Contains("CS0200"));
+  }
+
   /// <summary>
   /// The writable member behind a face has a name no class of the module uses: one of a class below would hide it from that class's code
   /// and one of a class above would be hidden by it, which reads another Array without a word where the types agree.
