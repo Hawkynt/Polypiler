@@ -217,7 +217,7 @@ public static partial class PerlEmitter {
     private static string EndianBound(IrType bufferType, string buf, string offset, int width, string value) {
       var (name, given) = value.Length == 0 ? ("", "") : (", $_v", ", " + value);
       return bufferType.IsView
-        ? $"my ($_s, $_o{name}) = ({buf}, {offset}{given}); die \"ContractViolation: offset $_o\\n\" if $_o < 0 || $_o + {width} > $_s->[2]; my $_b = $_s->[0]; $_o += $_s->[1];"
+        ? $"my ($_s, $_o{name}) = ({buf}, {offset}{given}); die \"ArgumentOutOfRange: offset $_o\\n\" if $_o < 0 || $_o + {width} > $_s->[2]; my $_b = $_s->[0]; $_o += $_s->[1];"
         : $"my ($_b, $_o{name}) = ({buf}, {offset}{given}); die \"IndexOutOfRange: offset $_o\\n\" if $_o < 0 || $_o + {width} > scalar(@$_b);";
     }
 

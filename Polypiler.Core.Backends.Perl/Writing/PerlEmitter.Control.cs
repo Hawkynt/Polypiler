@@ -23,6 +23,7 @@ public static partial class PerlEmitter {
         if (statement is IrDeclare { Initializer: not null } decl &&
             index + 1 < block.Statements.Count &&
             block.Statements[index + 1] is IrFor nextFor &&
+            !IsNamedFrom(block, index + 2, decl.Local) &&
             this.TryEmitCountedLoop(decl, nextFor, text, indent)) {
           ++index;
           continue;
@@ -126,7 +127,7 @@ public static partial class PerlEmitter {
           break;
 
         case IrThrow @throw:
-          text.Append(pad).Append("die ").Append(this.EmitExceptionValue(@throw.Exception)).Append(";\n");
+          text.Append(pad).Append("die ").Append(this.EmitExpr(@throw.Exception)).Append(";\n");
           break;
 
         case IrRethrow:
@@ -675,6 +676,12 @@ public static partial class PerlEmitter {
             return true;
       }
       return false;
+    }
+
+    /// <summary>Whether a statement of a block, from one on, names a variable: the <c>my</c> of a range loop ends with the loop, so a counter used behind it stays a variable of the block (#4915).</summary>
+    private static bool IsNamedFrom(IrBlock block, int first, IrLocal local) {
+      var rest = new IrBlock([.. block.Statements.Skip(first)]);
+      return IsLocalModified(rest, local) || IrTree.Nodes(rest).Any(node => node is IrLocalRef named && named.Local == local);
     }
 
     private static bool IsLocalModified(IrBlock block, IrLocal local) {

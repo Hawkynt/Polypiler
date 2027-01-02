@@ -65,7 +65,7 @@ public sealed class PerlTypesEmissionTests {
     Assert.That(src, Does.Contain("defined("));
     Assert.That(src, Does.Contain("exists("));
     Assert.That(src, Does.Contain("delete "));
-    Assert.That(src, Does.Contain("sort keys"));
+    Assert.That(src, Does.Contain("_ply_keyed_order("));
   }
 
   [Test]

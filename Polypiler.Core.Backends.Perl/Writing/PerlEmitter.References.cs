@@ -49,10 +49,11 @@ public static partial class PerlEmitter {
 
     private string EmitObjectFieldReference(IrFieldLoad load) {
       var owner = load.Target.Type.ClassType!.OwnerOf(load.Field)!;
-      if (this._profile.ObjectModel == PerlObjectModel.InsideOut && !ReferenceEquals(this._currentClass, owner))
+      var model = this.ModelOf(owner);
+      if (model == PerlObjectModel.InsideOut && !ReferenceEquals(this._currentClass, owner))
         return this.UnsupportedOp("reference to a field of another class in the inside-out object model");
 
-      string slot(string target) => this._profile.ObjectModel switch {
+      string slot(string target) => model switch {
         PerlObjectModel.InsideOut => InsideOutHashElement(load.Field, this.InsideOutKey(target)),
         PerlObjectModel.Moose => $"{target}->{{'{this.MooseAttrName(load.Field)}'}}",
         _ => $"{target}->{{{this.FieldKey(load.Field)}}}"

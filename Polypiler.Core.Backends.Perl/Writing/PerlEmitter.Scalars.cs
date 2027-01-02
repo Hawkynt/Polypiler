@@ -28,6 +28,7 @@ public static partial class PerlEmitter {
         IrLocalRef localRef => this.LocalName(localRef.Local),
         IrGlobalRef globalRef => "$" + this._globalNames[globalRef.Global],
         IrUnary unary => this.EmitUnary(unary),
+        IrBinary { Left.Type.UnionType: { } union } compared => this.UnionEquals(compared, union),
         IrBinary binary => this.EmitBinary(binary),
         IrConvert convert => this.EmitConvert(convert),
         IrConditional cond => $"({this.EmitExpr(cond.Condition)} ? {this.EmitExpr(cond.WhenTrue)} : {this.EmitExpr(cond.WhenFalse)})",
@@ -57,7 +58,7 @@ public static partial class PerlEmitter {
         IrFunctionRef funcRef => "\\&" + this.EmitQualifyCall(funcRef.Function),
         IrBoundMethod bound => this.EmitBoundMethod(bound),
         IrInvoke invoke => this.EmitInvoke(invoke),
-        IrThrowExpression throwExpr => $"do {{ die {this.EmitExceptionValue(throwExpr.Exception)}; }}",
+        IrThrowExpression throwExpr => $"do {{ die {this.EmitExpr(throwExpr.Exception)}; }}",
         IrTypeTest typeTest => this.EmitTypeTest(typeTest),
         IrCast cast => this.EmitCast(cast),
         IrAsCast asCast => this.EmitAsCast(asCast),
@@ -73,7 +74,7 @@ public static partial class PerlEmitter {
         IrHost host => this.EmitHost(host),
         IrRef reference => this.EmitReference(reference.Place),
         IrRefLoad load => "$" + this.LocalName(load.Reference),
-        _ => this.UnsupportedOp(expression.GetType().Name)
+        _ => this.UnionExpression(expression) ?? this.UnsupportedOp(expression.GetType().Name)
       };
 
     /// <summary>
@@ -82,7 +83,7 @@ public static partial class PerlEmitter {
     /// </summary>
     private string EmitUntestedPayload(IrVariantValue payload) {
       var invalid = new IrNew(IrType.Object(IrExceptionClass.InvalidCastException), IrExceptionClass.Constructor(IrExceptionClass.InvalidCastException, 1), [new IrStrConst("invalid cast")]);
-      return $"do {{ my $_v = {this.EmitExpr(payload.Value)}; $_v->[0] == {(int)payload.Tag} ? $_v->[1] : die {this.EmitExceptionValue(invalid)} }}";
+      return $"do {{ my $_v = {this.EmitExpr(payload.Value)}; $_v->[0] == {(int)payload.Tag} ? $_v->[1] : die {this.EmitExpr(invalid)} }}";
     }
 
     private string EmitAsyncExpr(IrAsync asyncExpr) => asyncExpr.Op switch {
@@ -126,6 +127,9 @@ public static partial class PerlEmitter {
     }
 
     private string EmitCall(IrCall call) {
+      if (IrExceptionClass.ConstructorOf(call.Function) is { } constructor)
+        return this.EmitLibraryConstructorCall(constructor, call.Arguments);
+
       var target = this.EmitQualifyCall(call.Function);
       var args = string.Join(", ", this.EmitArguments(call));
       return $"{target}({args})";
