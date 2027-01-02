@@ -67,6 +67,12 @@ public sealed record RuleTarget(bool RemainderFromQuotient) {
   public bool ValueTables { get; init; }
 
   /// <summary>
+  /// Whether a list is made with the room its elements will need where <see cref="IrCollectionOp.ListNew"/> has an operand, which the
+  /// optimization O0648 asks; not where the backend makes the room itself or its lists have none to give.
+  /// </summary>
+  public bool ListCapacities { get; init; }
+
+  /// <summary>
   /// The target whose capability set is what the backend's legalization leaves as it is and its check
   /// accepts: an operation is native when legalizing a function that only computes it keeps that function
   /// unchanged and the check accepts the result, and missing when legalizing replaces it, by a library

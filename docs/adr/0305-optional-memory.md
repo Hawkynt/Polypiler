@@ -42,9 +42,9 @@ verifier refuses it as it refuses any type it cannot store.
 
 The JavaScript frontend gives a view that may be null the IR type `memory<T>?`, never `span<T>?`. A view
 assigned there is made as a memory (`Memoried`), as for a field, and a null is `IrNone`. Every read,
-`.length` or an element, unwraps with `IrUnwrap` and views the memory. That traps with
-`IrTrap.MissingValue` where it holds none, where node throws a TypeError. A test `=== null` or
-`== undefined` is `IrIsNone`. An empty view is a value, not none.
+`.length`, an element, a spread or a method of the view, unwraps with `IrUnwrap` and views the memory.
+That traps with `IrTrap.MissingValue` where it holds none, where node throws a TypeError. A test
+`=== null` or `== undefined` is `IrIsNone`. An empty view is a value, not none.
 
 ## Representation per target
 

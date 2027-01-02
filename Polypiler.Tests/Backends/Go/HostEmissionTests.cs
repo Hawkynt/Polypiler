@@ -38,6 +38,14 @@ public sealed class HostEmissionTests {
     Assert.That(constant, Does.Not.Contain("WriteString"));
   }
 
+  /// <summary>Standard streams of a byte per character (#3977): a helper for both streams.</summary>
+  [Test]
+  public void WritesOfByteStreams_AreTheHelper() {
+    var module = new IrModule("M", [Function("f", IrType.Void, [_s],
+      new IrExprStmt(IrHost.Of(IrHostOp.WriteOutput, R(_s))), new IrExprStmt(IrHost.Of(IrHostOp.WriteError, new IrStrConst("\u00C9"))), new IrReturn(null))]) { StandardStreams = IrTextEncoding.Latin1 };
+    Assert.That(Emit(module), Does.Contain("\tplyWriteBytes(os.Stdout, s)\n\tplyWriteBytes(os.Stderr, \"\u00C9\")\n").And.Not.Contain("WriteString"));
+  }
+
   [Test]
   public void Exit_IsThatOfOs() {
     Assert.That(Statement(IrHost.Of(IrHostOp.Exit, R(_n)), _n), Does.Contain("\n\tos.Exit(int(n))\n"));
@@ -134,6 +142,15 @@ public sealed class HostEmissionTests {
     Assert.That(Statement(operation, operands), Does.Contain($"\n\t{expected}\n"), "its value dropped");
   }
 
+  /// <summary>Standard input of a byte per character (#3977) is read by a helper of its own, and that of UTF-8 by the one it always had.</summary>
+  [TestCase(IrTextEncoding.Utf8, "plyInput()")]
+  [TestCase(IrTextEncoding.Latin1, "plyInputBytes()")]
+  [TestCase(IrTextEncoding.Ascii, "plyInput()")]
+  public void StandardInput_IsReadInTheEncodingOfTheStreams(IrTextEncoding streams, string expected) {
+    var module = new IrModule("M", [Function("f", IrType.Void, [], new IrExprStmt(IrHost.Of(IrHostOp.Input)), new IrReturn(null))]) { StandardStreams = streams };
+    Assert.That(Emit(module), Does.Contain($"\n\t{expected}\n"));
+  }
+
   [TestCase(IrHostOp.Remove, "plyRemove(s)")]
   [TestCase(IrHostOp.MakeDirectory, "plyMakeDirectory(s)")]
   [TestCase(IrHostOp.RemoveDirectory, "plyRemoveDirectory(s)")]
@@ -191,7 +208,7 @@ public sealed class HostEmissionTests {
 
   [Test]
   public void EveryOtherOperation_IsWritten() {
-    // A digest (#2993) is refused by Go, as HostDigestBackendTests checks.
+    // The digests (#4865) have tests of their own, DigestEmissionTests.
     foreach (var op in Enum.GetValues<IrHostOp>().Where(op => !IrHostOperations.IsFile(op) && !IrHostDigests.IsDigest(op))) {
       var operands = IrHostOperations.OperandsOf(op).Select(type => type.IsString ? (IrExpr)new IrStrConst("p") : C(type, 1));
       var module = new IrModule("M", [Function("f", IrType.Void, [], new IrExprStmt(IrHost.Of(op, [.. operands])), new IrReturn(null))]);

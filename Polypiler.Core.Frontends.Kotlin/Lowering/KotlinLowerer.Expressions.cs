@@ -19,11 +19,31 @@ internal sealed partial class KotlinLowerer {
     return expression;
   }
 
-  private bool IsChar(IrExpr expression) => this._chars.Contains(expression) || expression is IrLocalRef reference && this._charLocals.Contains(reference.Local)
+  /// <summary>
+  /// Whether a value is a <c>Char</c> or a <c>Char?</c>: any <c>u16</c> of files that name no <c>UShort</c>, the one other type the
+  /// IR holds in 16 unsigned bits (#4828); beside one only a value the lowering knows as a character.
+  /// </summary>
+  private bool IsChar(IrExpr expression) => !this.NamesUShort && Plain(expression.Type) == IrType.U16
+    || this._chars.Contains(expression) || expression is IrLocalRef reference && this._charLocals.Contains(reference.Local)
     || expression is IrFieldLoad load && this._charFields.Contains(load.Field)
     || expression is IrGlobalRef global && this._charStatics.Contains(global.Global)
     || expression is IrConstRef constant && this._charStatics.Contains(constant.Constant)
     || expression is IrBlockValue block && this.IsChar(block.Value);
+
+  /// <summary>Whether a file names <c>UShort</c>, whose values the IR's <c>u16</c> does not tell from a <c>Char</c>'s (#4828).</summary>
+  public bool NamesUShort { get; init; }
+
+  /// <summary>A type without its <c>null</c>.</summary>
+  private static IrType Plain(IrType type) => type.IsOptional ? type.Underlying! : type;
+
+  /// <summary>
+  /// Refuses a <c>Char</c> in a collection, a pair, a <c>Result</c> or a sequence of files that name <c>UShort</c> (#4828): read
+  /// back it is a <c>u16</c>, and nothing tells which of the two it was.
+  /// </summary>
+  private void RequireChars(KNode at, string holder = "a collection") {
+    if (this.NamesUShort)
+      throw Refuse(KotlinFrontend.Type, at, $"{holder} of Char beside a UShort is outside the imported subset: both are 16 bits here, and its elements would be numbers");
+  }
 
   /// <summary>The fields of properties declared <c>Char</c> or <c>Char?</c>, whose values are characters, not numbers.</summary>
   private readonly HashSet<IrField> _charFields = new(ReferenceEqualityComparer.Instance);
@@ -97,9 +117,9 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>The functions of the library that return a new collection, which nothing else holds.</summary>
   private static readonly HashSet<string> _freshCollections = new(StringComparer.Ordinal) {
-    "listOf", "setOf", "mapOf", "mutableListOf", "mutableSetOf", "mutableMapOf", "arrayListOf", "linkedSetOf", "linkedMapOf", "listOfNotNull",
+    "listOf", "setOf", "mapOf", "mutableListOf", "mutableSetOf", "mutableMapOf", "arrayListOf", "linkedSetOf", "linkedMapOf", "listOfNotNull", "toSortedMap",
     "buildList", "buildSet", "buildMap", "map", "mapNotNull", "mapIndexed", "filter", "filterNot", "filterIsInstance", "sorted", "sortedBy",
-    "sortedByDescending", "sortedDescending", "sortedWith", "reversed", "distinct", "toList", "toMutableList", "toSet", "toMutableSet",
+    "sortedByDescending", "sortedDescending", "sortedWith", "reversed", "distinct", "distinctBy", "toList", "toMutableList", "toSet", "toMutableSet",
     "take", "drop", "takeLast", "dropLast", "flatMap", "plus", "minus", "associate", "associateBy", "associateWith", "filterKeys", "filterValues", "mapValues", "toMap"
   };
 
@@ -208,7 +228,8 @@ internal sealed partial class KotlinLowerer {
         return this.Member(member);
       case KCall call:
         // Regex.escape keeps its own order: what it binds is read again by the pattern it stands in (#3761).
-        return this.IsRegexEscape(call) ? this.RegexEscape(call) : this.InPlace(call, () => this.Call(call, expected));
+        return this.IsRegexEscape(call) ? this.RegexEscape(call) : this.InPlace(call, () => this.ReadBefore(call) is { Count: > 0 } read
+          ? this.After(read, () => this.Call(call, expected)) : this.Call(call, expected));
       case KIndex index:
         return this.Index(index);
       case KPrefix prefix:
@@ -526,6 +547,9 @@ internal sealed partial class KotlinLowerer {
     if ((target is KName { Name: var named } && this.Scope.Find(named) is null || target is KMember { Receiver: KName, Safe: false }) && this.IsBackingField(target))
       return this.PropertyStep(target, increment, postfix);
 
+    if (this.IsListElement(target))
+      return this.ElementStep((KIndex)target, increment, postfix);
+
     IrExpr place;
     switch (target) {
       case KName name:
@@ -552,10 +576,10 @@ internal sealed partial class KotlinLowerer {
     if (!place.Type.IsNumeric)
       throw Refuse(KotlinFrontend.Scalar, target, $"the step of {this.An(place)}");
 
-    // A Char of the file is a u16 the global does not mark as a character, so u16 globals keep their refusal.
+    // A Char of the file is a u16 the global does not mark as a character, so u16 globals keep their refusal beside a UShort.
     // The read of an object's property comes after the object's initializer (#3879).
     var stored = place is IrBlockValue { Value: IrGlobalRef global } ? global : place;
-    if (stored is IrGlobalRef && place.Type != IrType.U16)
+    if (stored is IrGlobalRef && (place.Type != IrType.U16 || !this.NamesUShort))
       return this.PropertyStep(target, increment, postfix);
 
     if (stored is IrConstRef or IrGlobalRef)
@@ -618,8 +642,22 @@ internal sealed partial class KotlinLowerer {
     }
   }
 
-  /// <summary><c>value in container</c> and <c>value !in container</c>.</summary>
+  /// <summary>
+  /// <c>value in container</c> and <c>value !in container</c>. Kotlin calls <c>contains</c> of the container: it, or the ends of a
+  /// range written there, comes before the value (#4544), held where the program could tell. kotlinc compiles <c>a..b</c> and
+  /// <c>a until b</c> to comparisons that read an end that is a variable of the function after the value, which is kept.
+  /// </summary>
   private IrExpr Membership(KBinary binary) {
+    var compared = binary.Right is KBinary { Operator: ".." or "..<" or "until" };
+    List<KExpression> container = [.. RangeOperands(binary.Right).Where(end => !compared || this.HoldsJump(binary.Right) || end is not KName name || this.Scope.Find(name.Name) is null)];
+    IrExpr Tested() => this.HoldsJump(binary.Right) || container.Any(operand => this.OrderMatters(operand, binary.Left))
+      ? this.After(container, () => this.Inside(binary))
+      : this.Inside(binary);
+
+    return this.FollowsInOrder(binary) ? this.Standing(Tested) : Tested();
+  }
+
+  private IrExpr Inside(KBinary binary) {
     // null in s: the null of the elements or the keys of the collection (#4345).
     var value = this.Once(this.Expression(binary.Left, binary.Left is KNull ? this.KeyOf(binary.Right) : null), "value");
     var inside = this.OperatorContains(binary.Right, value, binary) ?? this.Contains(binary.Right, value, binary);
@@ -630,8 +668,6 @@ internal sealed partial class KotlinLowerer {
     switch (binary.Operator) {
       case "&&" or "||":
         return this.ShortCircuit(binary);
-      case "in" or "!in" when this.HoldsJump(binary.Right):
-        return this.After(RangeOperands(binary.Right), () => this.Membership(binary));
       case "in" or "!in":
         return this.Membership(binary);
       case ".." or "..<" or "until" or "downTo" or "step":
@@ -902,6 +938,9 @@ internal sealed partial class KotlinLowerer {
   /// string of its code unit, a floating-point number as the JVM writes it (<see cref="FloatText"/>, #3304).
   /// </summary>
   private IrExpr Text(IrExpr value, KNode at) {
+    if (this.IsUnit(value))
+      return this.UnitText(value, at);
+
     if (value.Type.IsOptional)
       return this.NullableText(value, at);
 

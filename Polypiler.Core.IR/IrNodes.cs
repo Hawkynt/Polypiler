@@ -1639,6 +1639,15 @@ public sealed record IrModule(string Name, IReadOnlyList<IrFunction> Functions, 
   /// </summary>
   public IrAliasing Aliasing { get; init; }
 
+  /// <summary>
+  /// The encoding of standard output, standard error and standard input (ADR 0010, amendment of #3977):
+  /// <see cref="IrTextEncoding.Utf8"/> by default; <see cref="IrTextEncoding.Latin1"/> for a source language
+  /// whose strings are bytes, such as PowerBASIC, whose <c>PRINT CHR$(201)</c> writes the byte <c>C9</c>.
+  /// A backend that cannot write the encoding refuses the module where it uses the streams
+  /// (<see cref="IrStandardStreams.Refusals"/>).
+  /// </summary>
+  public IrTextEncoding StandardStreams { get; init; }
+
   /// <summary>The frozen Arrays the module lets out and the writes that are safe only while they are read-only there (#3753).</summary>
   public IrFrozenBoundary FrozenBoundary { get; init; } = IrFrozenBoundary.None;
 

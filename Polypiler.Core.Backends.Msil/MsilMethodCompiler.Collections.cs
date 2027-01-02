@@ -15,6 +15,13 @@ internal sealed partial class MsilMethodCompiler {
     switch (collection.Op) {
       case IrCollectionOp.ListNew: {
         var spec = this._ctx.GetListSpec(collType.Element!);
+        if (args is [var room]) {
+          this.EmitExpr(room);
+          this._il.OpCode(ILOpCode.Newobj);
+          this._il.Token(this._ctx.GetMemberRef($"inst:List<{collType.Element}>..ctor(int)", spec, ".ctor", sig => sig.Parameters(1, r => r.Void(), p => p.AddParameter().Type().Int32())));
+          break;
+        }
+
         this._il.OpCode(ILOpCode.Newobj);
         this._il.Token(this._ctx.GetMemberRef($"inst:List<{collType.Element}>..ctor()", spec, ".ctor", sig => sig.Parameters(0, r => r.Void(), _ => { })));
         break;

@@ -95,6 +95,17 @@ public static partial class GoEmitter {
       ], written);
     }
 
+    /// <summary>Whether an exception of the module is written as the pointer it is where an <c>error</c> is taken, so that <c>:=</c> would give a variable the type of the pointer (#4820).</summary>
+    private bool IsPointerAsError(IrExpr value, IrType type) {
+      if (!IsError(type))
+        return false;
+
+      while (value is IrCast { Value: var derived })
+        value = derived;
+
+      return this.IsOwnError(value.Type) && (value is IrNew || (this.IsObject(value) && !this._bases.Contains(value.Type.ClassType!)));
+    }
+
     /// <summary>The call of a constructor of the library with which one of the module begins: it stores the message.</summary>
     private IEnumerable<GoStmt> Initialized(IrCall call, IrConstructor constructor) {
       var type = call.Arguments[0].Type.ClassType!;
@@ -297,9 +308,9 @@ public static partial class GoEmitter {
           this.Refuse(ControlUnsupportedDescriptor, "control-flow construct 'exception filter that has to run before the finally blocks' cannot be emitted as Go");
       }
 
-      // Without a statement nothing can fail.
+      // Without a statement nothing can fail; a jump that was all there is stands behind the literal (#4819).
       if (body.Body.Statements.Count == 0)
-        return [];
+        return this.Behind(enclosed);
 
       var caught = attempt.Catches is [{ Local: { } only, Body: var single, Class.IsLibrary: true }] && !Reassigns(single, only) ? this.LocalName(only) : this.FreeLocal("err");
       var indexes = this._asksForClasses ? this.IndexesOf(attempt.Body) : [];
