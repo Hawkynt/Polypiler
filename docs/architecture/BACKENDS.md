@@ -464,6 +464,27 @@ be one only calls in functions of the module reach - not public, no method, no f
 and may ask `p` only for its elements, its length, a fill or a part, or hand it on to another such parameter. One call
 with a slice or with a span of somebody else keeps the view for all.
 
+## The length of a match in the JVM backend
+
+`while (n < max && a[x + n] == b[y + n]) ++n` is the inner loop of an LZ compressor, and HotSpot does not vectorize a
+loop that leaves on data. In front of it the backend writes a call
+([#4909](https://github.com/Hawkynt/Polypiler/issues/4909)), `more = $matching_LL(a, x, b, y, n, max)`, which compares
+words of eight bytes as long as they lie in both sides and below `max` and returns how many bytes more are equal. Where a
+word differs, the exclusive or of both has the first such byte; the method returns the complement then, and the
+loop is skipped. Otherwise the loop stays as it is: it does the last bytes, and it throws for an index outside, so nothing
+has to be proven about the bounds. The two letters name what holds the bytes, an array, a view or a list; there is one
+method for each pair the module has.
+
+The first word is compared in front of the loop over the others, since most candidates of a compressor differ in it. Where
+every pass of the nearest loop around the match ends by moving `x` or `y` by one, a search through a whole window, nearly
+every place differs in its first byte, and `$matching_LL_scan` compares that byte alone before the word. Candidates from a table of
+hashes seldom differ there, and for them this comparison costs more than it gives.
+
+`JvmMatchLoop` reads the loop, a `while` or a `for`. Both sides have to hold bytes of one sign, `n` is an `i32` the loop adds
+1 to and nothing else, and `x`, `y` and `max` have no effect and the same value in every pass; `x` and `y`
+may not throw either, for the loop computes them only behind `n < max`. Java 8 has no `VarHandle`, and the loop
+stays alone.
+
 ## Checked conversions of floats in the JVM backend
 
 `d2i` and `d2l` saturate and give 0 for a NaN, and the JDK has no checked form for a `double`. A conversion
