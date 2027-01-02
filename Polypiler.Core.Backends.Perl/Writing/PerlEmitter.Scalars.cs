@@ -144,7 +144,7 @@ public static partial class PerlEmitter {
         IrUnaryOp.LogicalNot => $"(({operand}) ? 0 : 1)",
         IrUnaryOp.BitNot when type.IsSigned => $"(-1 - ({operand}))",
         IrUnaryOp.BitNot => $"(({operand}) ^ {Mask(type)})",
-        IrUnaryOp.Negate when type.IsFloat => this.RoundFloat(type, $"-({operand})"),
+        IrUnaryOp.Negate when type.IsFloat => this.RoundFloat(type, this.EmitFloatNegation(unary, operand)),
         IrUnaryOp.Negate => Wrap(type, this.InInteger($"-({operand})")),
         _ => $"do {{ my $_v = {operand}; $_v == {Minimum(type)} ? die(\"Overflow: negation outside {type}\\n\") : -$_v }}"
       };
@@ -170,14 +170,9 @@ public static partial class PerlEmitter {
 
       var type = binary.Type.Integral;
       if (type.IsFloat) {
-        var value = this.EmitFloatBinary(binary.Op, type, left, right);
-        if (type.Representation != IrType.F64 || binary.Op is not (IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply) || this.FloatBound(binary) <= ExactIntegers)
-          return value;
-
-        // Of plain operands the sum is computed again rather than held in a lexical of a do block, which costs more.
-        return IsPlainNumber(left) && IsPlainNumber(right)
-          ? $"({value} > 9007199254740992 || {value} < -9007199254740992 ? {ToDouble(value)} : {value})"
-          : $"do {{ my $_f = {value}; $_f > 9007199254740992 || $_f < -9007199254740992 ? {ToDouble("$_f")} : $_f }}";
+        var isExact = type.Representation != IrType.F64 || binary.Op is not (IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply) || this.FloatBound(binary) <= ExactIntegers;
+        string compute(string one, string other) => this.EmitFloatBinary(binary.Op, type, one, other) is var value && isExact ? value : RoundedOnce(value, one, other);
+        return binary.Op == IrBinaryOp.Multiply ? this.EmitFloatProduct(binary, left, right, compute) : compute(left, right);
       }
 
       if (type.IsBigInt)
@@ -191,6 +186,13 @@ public static partial class PerlEmitter {
         return BindBinary(left, right, this.EmitIntegerBinary(binary, type, "$_l", "$_r"));
       return this.EmitIntegerBinary(binary, type, left, right);
     }
+
+    /// <summary>A sum, a difference or a product that perl may compute exactly as an integer beyond 2^53, rounded to a double there.</summary>
+    private static string RoundedOnce(string value, string left, string right)
+      // Of plain operands the sum is computed again rather than held in a lexical of a do block, which costs more.
+      => IsPlainNumber(left) && IsPlainNumber(right)
+        ? $"({value} > 9007199254740992 || {value} < -9007199254740992 ? {ToDouble(value)} : {value})"
+        : $"do {{ my $_f = {value}; $_f > 9007199254740992 || $_f < -9007199254740992 ? {ToDouble("$_f")} : $_f }}";
 
     /// <summary>
     /// Whether an equality compares an integer with itself (#3526): the NaN test of a computed index, <c>(int)(t + 1) == t + 1</c>, whose
@@ -448,8 +450,11 @@ public static partial class PerlEmitter {
 
       if (target == IrType.F32 && source.IsLong)
         return $"{this.HelperCall(PerlHelpers.IntToF32)}({operand})";
+      // perl holds a binary32 as a double, and a sum with 0.0 would take the sign of a -0 (#4284).
       if (target == IrType.F32)
-        return this.RoundFloat(IrType.F32, $"({operand} + 0.0)");
+        return this.RoundFloat(IrType.F32, source.IsFloat ? operand : $"({operand} + 0.0)");
+      if (target == IrType.F64 && source.IsFloat)
+        return operand;
       if (target == IrType.F64)
         return source.IsLong && this.FloatBound(convert) > ExactIntegers ? ToDouble(operand) : $"({operand} + 0.0)";
 

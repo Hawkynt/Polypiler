@@ -11,6 +11,7 @@ internal static class PerlHelpers {
 
   public const string OriginFolder = "Polypiler.Core.Backends.Perl/Helpers";
 
+  public const string FloatZeroOfProduct = "_ply_zero_f64";
   public const string FloatDivide = "_ply_fdiv_f64";
   public const string FloatDivide56 = "_ply_fdiv_f64_56";
   public const string FloatRemainder = "_ply_frem_f64";
@@ -89,7 +90,7 @@ internal static class PerlHelpers {
   public const string KeyedClear = "_ply_keyed_clear";
 
   public static IReadOnlyList<string> Order { get; } = [
-    FloatSignBit, FloatDivide, FloatDivide56, FloatRemainder, FloatRemainder56,
+    FloatSignBit, FloatZeroOfProduct, FloatDivide, FloatDivide56, FloatRemainder, FloatRemainder56,
     FloatTrunc, FloatRoundAway, FloatRoundEven, FloatCopySign, FloatIsNormal,
     SwapEndian, RoundF32, IntToF32, ArrayCopy, ArrayEq,
     ViewSlice, ViewCopy, ViewEqual, TrapKind, TrapMessage, TrapMatches,
@@ -106,6 +107,13 @@ internal static class PerlHelpers {
     [FloatSignBit] = """
       sub _ply_signbit {
           return (unpack('Q', pack('d', $_[0])) >> 63) & 1;
+      }
+      """,
+    // The zero of a product: negative where one factor is (#4284).
+    [FloatZeroOfProduct] = """
+      sub _ply_zero_f64 {
+          my ($left, $right) = @_;
+          return _ply_signbit($left) != _ply_signbit($right) ? -0.0 : 0.0;
       }
       """,
     [FloatDivide] = """
