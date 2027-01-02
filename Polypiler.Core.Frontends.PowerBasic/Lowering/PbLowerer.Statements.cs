@@ -310,7 +310,7 @@ internal sealed partial class PbLowerer {
         break;
       case PbMeta { Name: "LINK" }:
         throw this.Unsupported(at, "$LINK of an object file, or of a unit whose source is not beside it");
-      case PbData or PbMeta or PbOptionBase or PbProcedure or PbTypeDeclaration or PbDeclare or PbDefType or PbEquate:
+      case PbData or PbMeta or PbOptionBase or PbProcedure or PbTypeDeclaration or PbDeclare or PbDefType or PbEquate or PbTypeAlias or PbEnum:
         break;
       default:
         throw this.Unsupported(at, statement.GetType().Name);
@@ -344,6 +344,17 @@ internal sealed partial class PbLowerer {
   }
 
   private void Assign(PbAssign assign, List<IrStmt> into) {
+    // the first assignment to the name of an ENUM's member makes the variable: what pbc binds of its value before that still reads the member
+    if (assign.Target is PbName name && this.IsMember(name)) {
+      var before = new HashSet<PbName>(BoundBefore(assign.Value).Where(this.IsMember), ReferenceEqualityComparer.Instance);
+      var made = this.Target(assign.Target);
+      this._stillMembers = before;
+      var first = this.Expression(assign.Value);
+      this._stillMembers = [];
+      this.Store(made, first, assign.At, into);
+      return;
+    }
+
     var place = this.Target(assign.Target);
     if (IsNullable(place)) {
       this.AssignNullable(place, assign, into);

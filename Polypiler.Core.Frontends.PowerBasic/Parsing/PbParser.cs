@@ -583,6 +583,17 @@ internal sealed partial class PbParser {
     _ => null
   };
 
+  /// <summary>pb36's <c>TYPE Name AS type</c> (#4242), another name of an existing type.</summary>
+  private PbTypeAlias TypeAlias(PbToken start, PbToken name, PbTypeRef type)
+    => this._pb36 ? new(name.Text, type, At(start)) : throw new PbSyntaxException(start.File, start.Line, "type aliases ('TYPE Name AS type') need the pb36 dialect");
+
+  /// <summary>pb36's <c>ENUM Name [AS type] ... END ENUM</c> (#4242).</summary>
+  private PbEnum Enumeration(PbToken start, PbToken name, PbTypeRef? type, List<PbEnumMember> members, PbToken end) {
+    if (!this._pb36)
+      throw new PbSyntaxException(start.File, start.Line, "ENUM declarations need the pb36 dialect");
+    return end.Kind == PbTokenKind.Eof ? throw new PbSyntaxException(start.File, start.Line, "ENUM has no END ENUM") : new(name.Text, type, members, At(start));
+  }
+
   private PbTypeDeclaration UnionDeclaration(PbToken start, PbToken name, List<PbVariable> fields, PbToken end)
     => end.Kind == PbTokenKind.Eof ? throw new PbSyntaxException(start.File, start.Line, "UNION has no END UNION") : new(name.Text, fields, At(start)) { IsUnion = true };
 

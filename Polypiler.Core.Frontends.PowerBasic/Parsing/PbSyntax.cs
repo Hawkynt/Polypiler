@@ -342,6 +342,15 @@ internal sealed record PbTypeDeclaration(string Name, IReadOnlyList<PbVariable> 
 
 }
 
+/// <summary>pb36's <c>TYPE Name AS type</c> (#4242): another name of a type, resolved where it is used.</summary>
+internal sealed record PbTypeAlias(string Name, PbTypeRef Type, PbAt At) : PbStatement(At);
+
+/// <summary>A member of pb36's <c>ENUM</c>, with the value it is set to, <see langword="null"/> for the previous one plus one.</summary>
+internal sealed record PbEnumMember(string Name, PbExpr? Value, PbAt At);
+
+/// <summary>pb36's <c>ENUM Name [AS type] ... END ENUM</c> (#4242): integer constants, and the name an alias of their type.</summary>
+internal sealed record PbEnum(string Name, PbTypeRef? Type, IReadOnlyList<PbEnumMember> Members, PbAt At) : PbStatement(At);
+
 /// <summary><c>DECLARE SUB|FUNCTION …</c>: nothing the lowering needs, the procedure itself is in the source.</summary>
 internal sealed record PbDeclare(string Name, PbAt At) : PbStatement(At);
 

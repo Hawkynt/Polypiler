@@ -138,7 +138,11 @@ Statement[PbStatement]:
     | k='FUNCTION' n=&&(IDENT) p=Parameters? r=('AS' t=&&(TypeRef) { t })? Modifier* &&(EndStatement) b=&&(FunctionBlock) { this.Procedure(k, true, false, n, p, r, b) }
     | k='DEF' 'SEG' e=('=' s=&&(Expression) { s })? { new PbDefSeg(e, At(k)) }
     | k='DEF' n=&&(IDENT) p=Parameters? r=&&(DefBody) { this.DefFn(k, n, p, r) }
+    # pb36's type alias (#4242): TYPE Name AS type on one line
+    | k='TYPE' n=&&(IDENT) 'AS' t=&&(TypeRef) { this.TypeAlias(k, n, t) }
     | k='TYPE' n=&&(IDENT) &&(EndStatement) f=TypeMember* e=&&(TypeEnd) { this.TypeDeclaration(k, n, f, e) }
+    # pb36's ENUM (#4242); a name must follow, so a variable or an array named ENUM stays one
+    | k='ENUM' n=IDENT t=('AS' r=&&(TypeRef) { r })? &&(EndStatement) m=EnumMember* e=&&(EnumEnd) { this.Enumeration(k, n, t, m, e) }
     | k='UNION' n=&&(IDENT) &&(EndStatement) f=TypeField* e=&&(UnionEnd) { this.UnionDeclaration(k, n, f, e) }
     | k='DECLARE' (?more ANY)* { new PbDeclare(k.Text, At(k)) }
     | k=DEFTYPE f=&&(LetterRange) r=(',' x=&&(LetterRange) { x })* { DefType(k, Gathered(f, r)) }
@@ -290,6 +294,11 @@ TypeMember[PbNode]:
 TypeField[PbVariable]: Blanks? !'END' !EOF v=&&(Variable) &&(EndStatement) { v }
 TypeEnd[PbToken]:
     | Blanks? k='END' &&'TYPE' { k }
+    | Blanks? t=&&(HERE) { t }
+# the members stand on lines of their own or after commas
+EnumMember[PbEnumMember]: Blanks? !'END' !EOF n=&&(IDENT) v=('=' e=&&(Expression) { e })? (',' | &&(EndStatement)) { new PbEnumMember(n.Text, v, At(n)) }
+EnumEnd[PbToken]:
+    | Blanks? k='END' &&'ENUM' { k }
     | Blanks? t=&&(HERE) { t }
 UnionEnd[PbToken]:
     | Blanks? k='END' &&'UNION' { k }
