@@ -826,6 +826,10 @@ internal sealed partial class KotlinLowerer {
       this.Guard(property, () => this.DeclareExtensionProperty(property, container));
 
     if (container.Class is { } type && !container.Failed) {
+      if (type.Modifiers.Contains("data") || this._dataObjects.Contains(type))
+        foreach (var function in this.GeneratedMembers(container, type))
+          this.Guard(type, () => this.DeclareFunction(function, container, instance: true));
+
       foreach (var function in type.Members.OfType<KFunction>().Concat(container.EnumGetters.Values).Where(function => !this._declaredEarly.Contains(function)))
         this.Guard(function, () => this.DeclareFunction(function, container, instance: true));
 
@@ -994,8 +998,8 @@ internal sealed partial class KotlinLowerer {
   /// <summary>
   /// Whether two instances of a data class are equal as Kotlin's generated <c>equals</c> says: every
   /// property of the primary constructor equal - a floating-point one as <c>Double.equals</c> compares,
-  /// NaN equal to NaN and -0.0 not to 0.0; another data class by its own equality; any other object and
-  /// an array by identity.
+  /// NaN equal to NaN and -0.0 not to 0.0; an object as <see cref="Same"/> compares it; an array by
+  /// identity.
   /// </summary>
   private string DataEquals(Container container) {
     var key = container.Type!.Name + ".equals";
@@ -1009,18 +1013,21 @@ internal sealed partial class KotlinLowerer {
       this._enumHelpers[key] = name;
     }
 
-    this._building.Add(name);
     var type = IrType.Object(container.Type);
     var (left, right) = (new IrLocal("a", type), new IrLocal("b", type));
     IrExpr all = new IrConst(IrType.Bool, 1);
-    foreach (var parameter in container.Class!.Constructor!.Reverse()) {
-      var field = container.Members[parameter.Name].Field!;
-      IrExpr a = new IrFieldLoad(new IrLocalRef(left), field), b = new IrFieldLoad(new IrLocalRef(right), field);
-      var same = this.Same(a, b, field.Type);
-      all = all is IrConst ? same : new IrBinary(IrBinaryOp.LogicalAnd, same, all);
+    this._building.Add(name);
+    try {
+      foreach (var parameter in container.Class!.Constructor!.Reverse()) {
+        var field = container.Members[parameter.Name].Field!;
+        IrExpr a = new IrFieldLoad(new IrLocalRef(left), field), b = new IrFieldLoad(new IrLocalRef(right), field);
+        var same = this.Same(a, b, field.Type);
+        all = all is IrConst ? same : new IrBinary(IrBinaryOp.LogicalAnd, same, all);
+      }
+    } finally {
+      this._building.Remove(name);
     }
 
-    this._building.Remove(name);
     this._helpers[name] = new IrFunction(name, false, IrType.Bool, [left, right], [], new IrBlock([new IrReturn(all)]));
     return name;
   }

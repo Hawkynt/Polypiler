@@ -47,10 +47,13 @@ internal sealed partial class KotlinLowerer {
       throw Refuse(KotlinFrontend.Type, function, $"the function '{function.Name}' returns {this.Spelled(result)}, where Any's returns {this.Spelled(expected)}");
   }
 
-  /// <summary>The member of <c>Any</c> named so that objects of a class type run, their class's own or one it inherits; <see langword="null"/> for none.</summary>
+  /// <summary>
+  /// The member of <c>Any</c> named so that objects of a class type run, their class's own or one it inherits; <see langword="null"/> for
+  /// none, and for one generated for a data class or a data object, whose own functions of the module do the same (#4888).
+  /// </summary>
   private Signature? AnyMember(IrType type, string name)
     => this.ContainerOf(type) is { Type: not null } container
-      ? this.MethodsOf(container, name)?.FirstOrDefault(this._anyMembers.Contains)
+      ? this.MethodsOf(container, name)?.FirstOrDefault(member => this._anyMembers.Contains(member) && !this._generatedMembers.Contains(member.Declaration))
       : null;
 
   /// <summary>Whether a class below a type, but not the type itself, declares the member of <c>Any</c> named so, which only a call at run time would select.</summary>
@@ -80,6 +83,32 @@ internal sealed partial class KotlinLowerer {
       throw Refuse(KotlinFrontend.Type, at, $"the function 'equals' of '{equals.Owner.Name}' returns {this.Spelled(equals.Result)}, where Any's returns Boolean");
 
     return this.Invoke(equals, receiver, [this.Coerce(other, equals.Parameters[0], at)], at);
+  }
+
+  /// <summary>
+  /// Whether two objects of a type that is no data class are equal (#4584): the same object, or two of one data class below
+  /// the type, which a function of the module finds at run time, by that class's equality. Refused where a class below the
+  /// type has an <c>equals</c> of its own, and of two Results, whose class has none here.
+  /// </summary>
+  private IrExpr ObjectEquals(IrExpr a, IrExpr b, IrType type) {
+    if (this._anyMembers.FirstOrDefault(member => member.Name == "equals" && IrType.Object(member.Owner.Type!).IsAssignableTo(type)) is { } own)
+      throw Refuse(KotlinFrontend.Type, own.Declaration, $"== of {this.An(type)}, below which a class compares by its own equals, is outside the imported subset");
+
+    if (this.ResultValue(type) is not null)
+      throw Refuse(KotlinFrontend.Function, this.ContainerOf(type)!.Class!, "== of two Results is outside the imported subset");
+
+    var below = this.DataClassesBelow(type);
+    if (below.Count == 0)
+      return new IrReferenceEquals(a, b);
+
+    return new IrCall(this.Helper($"equals {type}", IrType.Bool, [new IrLocal("a", type), new IrLocal("b", type)], parameters => {
+      var (left, right) = (Local(parameters[0]), Local(parameters[1]));
+      return [
+        .. below.Select(each => new IrIf(new IrTypeTest(left, each), new IrBlock([new IrReturn(Binary(IrBinaryOp.LogicalAnd, new IrTypeTest(right, each),
+          new IrCall(this.DataEquals(this.DataClassOf(each)!), IrType.Bool, [new IrCast(each, left), new IrCast(each, right)])))]), null)),
+        new IrReturn(new IrReferenceEquals(left, right))
+      ];
+    }), IrType.Bool, [a, b]);
   }
 
   /// <summary>The text of an object of a class with its own <c>toString</c>; <see langword="null"/> where it has none, refused where a class below its type has one.</summary>

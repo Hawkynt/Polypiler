@@ -83,6 +83,7 @@ public sealed class KotlinValueKeysTests {
   [TestCase("data class M(var a: Int)\nfun f(a: Int): String {\n  val k = M(1)\n  val m = mutableMapOf(k to 1)\n  k.a = a\n  return \"${m[k]} ${m[M(1)]} ${m[M(a)]} ${m.size}\"\n}", 2, "null null null 1")]
   [TestCase(Shapes + "fun f(a: Int): String {\n  val s = setOf<Sh>(Ci(1), Ci(a), Sq(1), No, No)\n  return \"${s.size} ${Ci(a) in s} ${Sq(2) in s} ${No in s}\"\n}", 1, "3 true false true")]
   [TestCase(Shapes + "fun f(a: Int): String {\n  val m = mutableMapOf<Sh, Int>()\n  m[Ci(1)] = 1\n  m[Ci(a)] = 2\n  m[Sq(1)] = 3\n  return \"${m.size} ${m[Ci(1)]} ${m[Sq(1)]} ${m[Sq(4)]}\"\n}", 1, "2 2 3 null")]
+  [TestCase("import java.io.File\ndata class G(val g: List<File>)\nfun f(a: Int): String = \"${setOf(G(listOf(File(\"a$a\"))), G(listOf(File(\"a1\")))).size}\"", 1, "1")]
   [TestCase(Shapes + "fun f(a: Int): String = \"${setOf<Ba>(De(1), De(a), Ba(1)).size} ${listOf<Ba>(De(1), De(a)).distinct().size}\"", 1, "2 1")]
   public void TheKeysOfOtherTypes_AreKotlins(string source, int a, string expected) {
     var module = Import(source);
@@ -96,6 +97,7 @@ public sealed class KotlinValueKeysTests {
   // distinct() of data classes compares by a loop of the module, which every backend writes.
   [TestCase("data class P(val a: Int)\nfun f(a: Int): Int = listOf(P(a), P(1), P(2)).distinct().size")]
   [TestCase("fun f(a: Int): Int = listOf(a to 1, 1 to 1, 2 to 1).distinct().size")]
+  [TestCase(Shapes + "fun f(a: Int): Int = listOf<Sh>(Ci(a), Ci(1), Sq(1)).distinct().size")]
   public void TheJavaScriptBackend_WritesDistinctOfValues(string source) {
     var module = Import(source);
     Assert.Multiple(() => {
@@ -107,18 +109,13 @@ public sealed class KotlinValueKeysTests {
   // A key of a type above a data class is one by value too: identity would find no equal one.
   [TestCase("setOf<Sh>(Ci(a), Ci(1)).size")]
   [TestCase("setOf<Ba>(De(a), De(1)).size")]
-  [TestCase("listOf<Sh>(Ci(a), Ci(1)).distinct().size")]
   public void TheJavaScriptBackend_RefusesKeysOfATypeAboveADataClass(string value)
     => Assert.That(JavaScriptEmitter.Check(Import(Shapes + "fun f(a: Int): Int = " + value), JavaScriptProfile.Default).Select(diagnostic => diagnostic.Message),
       Has.Some.Contains("a map or a set keyed by value"));
 
-  // What a data class's equality compares by identity where Kotlin does not makes no key: a File in a list, an object of a type
-  // above a data class, a MatchGroup; also where only a declaration names the collection, before the class has its fields.
-  [TestCase("import java.io.File\ndata class G(val g: List<File>)\nfun f(a: Int): Int = setOf(G(listOf(File(\"a\"))), G(listOf(File(\"a\")))).size")]
-  [TestCase("import java.io.File\nfun f(s: Set<G>): Int = s.size\ndata class G(val g: File)")]
-  [TestCase("import java.io.File\nclass A(val m: Map<G, Int>)\ndata class G(val g: File)")]
-  [TestCase(Shapes + "data class H(val s: Sh)\nfun f(a: Int): Int = setOf(H(Ci(a)), H(Ci(1))).size")]
-  [TestCase(Shapes + "data class H(val s: Ba?)\nfun f(s: Set<H>): Int = s.size")]
+  // What a data class's equality does not compare as Kotlin does makes no key: a MatchGroup, also in a list; also where only a declaration names the collection, before the class has its fields.
+  [TestCase("fun f(s: Set<G>): Int = s.size\ndata class G(val g: MatchGroup)")]
+  [TestCase("class A(val m: Map<G, Int>)\ndata class G(val g: List<MatchGroup>)")]
   [TestCase("data class G(val g: MatchGroup)\nfun f(s: Set<G>): Int = s.size")]
   [TestCase("fun f(s: Set<MatchGroup>): Int = s.size")]
   public void AKeyComparedOtherwise_IsRefusedByName(string source)

@@ -95,7 +95,7 @@ internal sealed partial class KotlinLowerer {
     var key = type.Key ?? (type.IsList ? null : type.Element);
     // A nullable key is compared by its value, and null is one key more (#4345).
     key = key?.Underlying ?? key;
-    if (key is not null && this._declaredKeys is { } pending && this.DataClassOf(key) is not null) {
+    if (key is not null && this._declaredKeys is { } pending && key.IsObject && (this.DataClassOf(key) is not null || this.IsAboveDataClass(key))) {
       pending.Add((type, at));
       return type;
     }
@@ -109,7 +109,8 @@ internal sealed partial class KotlinLowerer {
   /// <summary>
   /// Whether two values of a type are equal as a key of a set or a map of the IR when they are equal as Kotlin's equals and hashCode say:
   /// a data class, a pair or a triple too, which the IR compares by its value equality (#2817), unless it declares an equality of its own,
-  /// is a MatchGroup, whose class has no value (#3865), or has a property its equality does not compare as Kotlin's does.
+  /// is a MatchGroup, whose class has no value (#3865), or has a property its equality does not compare as Kotlin's does; a type above
+  /// data classes where each of them is such a key.
   /// </summary>
   private bool IsPlainKey(IrType type) => this.IsPlainKey(type, []);
 
@@ -117,8 +118,11 @@ internal sealed partial class KotlinLowerer {
     if (this.IsPlainElement(type))
       return true;
 
-    if (!type.IsObject || this.DataClassOf(type) is not { } data || this.HasOwnEquality(type) || this.IsGroup(type))
+    if (!type.IsObject || this.HasOwnEquality(type) || this.IsGroup(type))
       return false;
+
+    if (this.DataClassOf(type) is not { } data)
+      return this.DataClassesBelow(type) is { Count: > 0 } below && below.All(each => this.IsPlainKey(each, visiting));
 
     // A data class that holds itself, through a nullable property, is compared by the fields of each level.
     return !visiting.Add(type) || data.Fields.All(field => this.IsPlainPart(field.Type, visiting));
@@ -126,21 +130,28 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>
   /// Whether the equality of a data class (<see cref="Same"/>) compares a property of a type as Kotlin does: a range by its ends (#4328),
-  /// a collection by its elements; not an object of a type above a data class, which is compared by identity.
+  /// a collection by its elements, an object of a type above a data class by its class at run time (#4584), a file, a byte order and a
+  /// charset by what they name (#4593).
   /// </summary>
   private bool IsPlainPart(IrType type, HashSet<IrType> visiting) => type switch {
     { IsOptional: true } => this.IsPlainPart(type.Underlying!, visiting),
     { IsCollection: true } => (type.Key is null || this.IsPlainPart(type.Key, visiting)) && this.IsPlainPart(type.Element!, visiting),
-    { IsObject: true } => this.IsProgression(type) || !this.IsAboveDataClass(type) && this.IsPlainKey(type, visiting),
+    { IsObject: true } => this.IsProgression(type) || this.IsNamedValue(type) || this.IsPlainKey(type, visiting),
     _ => true
   };
 
   /// <summary>Whether a class below a type is a data class, whose objects Kotlin compares by value and hashes by their properties.</summary>
-  private bool IsAboveDataClass(IrType type)
-    => this._byType.Keys.Any(declared => IrType.Object(declared) is var below && below != type && below.IsAssignableTo(type) && this.DataClassOf(below) is not null);
+  private bool IsAboveDataClass(IrType type) => this.DataClassesBelow(type).Count > 0;
+
+  /// <summary>The data classes below a type, in the order of their declaration.</summary>
+  private List<IrType> DataClassesBelow(IrType type)
+    => [.. this._byType.Keys.Select(IrType.Object).Where(below => below != type && below.IsAssignableTo(type) && this.DataClassOf(below) is not null)];
+
+  /// <summary>Whether a type is a class of the library whose objects are equal where they name the same: a file, a byte order or a charset.</summary>
+  private bool IsNamedValue(IrType type) => this.IsJavaFile(type) || this.IsByteOrder(type) || this.IsCharset(type);
 
   /// <summary>
-  /// The collections keyed by a data class that a declaration names before every class has its fields, checked by
+  /// The collections keyed by a data class, or a type above one, that a declaration names before every class has its fields, checked by
   /// <see cref="CheckDeclaredKeys"/> once they do; <see langword="null"/> from then on.
   /// </summary>
   private List<(IrType Collection, KNode At)>? _declaredKeys = [];
@@ -161,7 +172,7 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>Whether the IR's search of a list (<see cref="IrCollectionOp.ListIndexOfEquals"/>), which compares objects by identity, finds a value as Kotlin's <c>equals</c> does.</summary>
   private bool IsPlainElement(IrType type)
-    => type.IsInteger || type == IrType.Bool || type.IsString || type.IsEnum || type.IsObject && this.DataClassOf(type) is null && !this.HasOwnEquality(type) && !this.IsJavaFile(type) && !this.IsByteBuffer(type) && !this.IsBufferView(type) && !this.IsJavaProperties(type) && !this.IsByteOrder(type) && !this.IsCharset(type) && !this.IsStringBuilder(type)
+    => type.IsInteger || type == IrType.Bool || type.IsString || type.IsEnum || type.IsObject && this.DataClassOf(type) is null && !this.IsAboveDataClass(type) && !this.HasOwnEquality(type) && !this.IsNamedValue(type) && !this.IsByteBuffer(type) && !this.IsBufferView(type) && !this.IsJavaProperties(type) && !this.IsStringBuilder(type)
       && !this.IsProgression(type) && !this.IsNodeList(type);
 
   #endregion
@@ -348,8 +359,9 @@ internal sealed partial class KotlinLowerer {
   /// <summary>
   /// Whether two values are equal as Kotlin's equals says: a number of floating point as
   /// <c>Double.equals</c> compares (NaN equal to NaN, -0.0 not to 0.0), a string by its characters, a
-  /// data class and a collection by their contents, any other object by identity. Each value may be
-  /// read twice.
+  /// data class and a collection by their contents, an object of a type above a data class by its class at
+  /// run time, a file, a byte order and a charset by what they name, any other object by identity. Each
+  /// value may be read twice.
   /// </summary>
   private IrExpr Same(IrExpr a, IrExpr b, IrType type) => type switch {
     { IsOptional: true } => new IrBinary(IrBinaryOp.LogicalAnd, new IrBinary(IrBinaryOp.Equal, new IrIsNone(a), new IrIsNone(b)),
@@ -359,11 +371,14 @@ internal sealed partial class KotlinLowerer {
     { IsString: true } => new IrIntrinsic(IrIntrinsicOp.StrEquals, IrType.Bool, [a, b]),
     { IsEnum: true } => new IrBinary(IrBinaryOp.Equal, Ordinal(a), Ordinal(b)),
     { IsObject: true } when this.IsJavaProperties(type) => this.SameProperties(a, b),
+    { IsObject: true } when this.IsJavaFile(type) => new IrIntrinsic(IrIntrinsicOp.StrEquals, IrType.Bool, [this.PathOf(a), this.PathOf(b)]),
+    { IsObject: true } when this.IsByteOrder(type) => Binary(IrBinaryOp.Equal, this.OrderLittle(a), this.OrderLittle(b)),
+    { IsObject: true } when this.IsCharset(type) => Binary(IrBinaryOp.Equal, this.CharsetCode(a), this.CharsetCode(b)),
     { IsObject: true } when this.IsByteBuffer(type) || this.IsBufferView(type) => new IrCall(this.BufferEquals(type), IrType.Bool, [a, b]),
     { IsObject: true } when this.IsNodeList(type) => this.NodeListEquals(a, b),
     { IsObject: true } when this.IsProgression(type) => new IrCall(this.ProgressionEquals(this._progressions[this.ProgressionElement(type)!.Kind].Class!, type), IrType.Bool, [a, b]),
     { IsObject: true } when this.AnyMember(type, "equals") is { } equals => this.CalledEquals(equals, a, b, equals.Declaration),
-    { IsObject: true } => this.DataClassOf(type) is { } nested ? new IrCall(this.DataEquals(nested), IrType.Bool, [a, b]) : new IrReferenceEquals(a, b),
+    { IsObject: true } => this.DataClassOf(type) is { } nested ? new IrCall(this.DataEquals(nested), IrType.Bool, [a, b]) : this.ObjectEquals(a, b, type),
     { IsArray: true } => new IrReferenceEquals(a, b),
     { IsCollection: true } => new IrCall(this.CollectionEquals(type), IrType.Bool, [a, b]),
     // The IR compares integers of 32 bits and more, in which a Char, a Byte or a Short is the same value.
@@ -539,7 +554,7 @@ internal sealed partial class KotlinLowerer {
     var made = new IrLocal("made", target);
     var name = this.Helper($"distinct {source.Type}", target, [new IrLocal("source", source.Type)], parameters => {
       var item = new IrLocal("element", element);
-      var seen = new IrBinary(IrBinaryOp.Less, this.IndexOf(Local(made), Local(item)), Integer(0));
+      var seen = new IrBinary(IrBinaryOp.Less, this.IndexOf(Local(made), Local(item), OwnSearch.Table), Integer(0));
       return [
         new IrDeclare(made, new IrCollection(IrCollectionOp.ListNew, target, [])),
         new IrForEachCollection(Local(parameters[0]), EnumerationMode.Checked, item, null,
@@ -723,19 +738,31 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>
   /// The first index of an element equal to a value as Kotlin's equals says, or -1: the IR's own
-  /// search where its equality is Kotlin's, else a loop that compares by <see cref="Same"/>.
+  /// search where its equality is Kotlin's, else a loop that compares by <see cref="Same"/>, the value's
+  /// <c>equals</c> asked about the element as the JDK's lists ask it.
   /// </summary>
-  private IrExpr IndexOf(IrExpr list, IrExpr value) {
+  /// <param name="list">The list.</param>
+  /// <param name="value">The value searched.</param>
+  /// <param name="search">Which of the library's searches it is, where the elements have an <c>equals</c> of their own.</param>
+  private IrExpr IndexOf(IrExpr list, IrExpr value, OwnSearch search = OwnSearch.List) {
     var element = list.Type.Element!;
     if (this.IsPlainElement(element))
       return new IrCollection(IrCollectionOp.ListIndexOfEquals, IrType.I32, [list, value]);
 
-    var name = this.Helper($"indexOf {list.Type}", IrType.I32, [new IrLocal("list", list.Type), new IrLocal("value", element)], parameters => {
+    var present = element.Underlying ?? element;
+    var hash = search == OwnSearch.Table ? this.AnyMember(present, "hashCode") : null;
+    var asked = search == OwnSearch.Minus && this.AnyMember(present, "equals") is not null;
+    var name = this.Helper($"indexOf {list.Type}{(hash is not null ? " hashed" : asked ? " asked" : "")}", IrType.I32, [new IrLocal("list", list.Type), new IrLocal("value", element)], parameters => {
       var index = new IrLocal("index", IrType.I32);
+      var (sought, at) = (Local(parameters[1]), Get(Local(parameters[0]), Local(index)));
+      var same = asked ? this.Same(at, sought, element) : this.Same(sought, at, element);
+      if (hash is not null)
+        same = Binary(IrBinaryOp.LogicalAnd, Binary(IrBinaryOp.Equal, this.OwnHash(hash, sought), this.OwnHash(hash, at)), same);
+
       return [
         new IrDeclare(index, Integer(0)),
         new IrFor(new IrBinary(IrBinaryOp.Less, Local(index), Count(Local(parameters[0]))),
-          new IrBlock([new IrIf(this.Same(Get(Local(parameters[0]), Local(index)), Local(parameters[1]), element), new IrBlock([new IrReturn(Local(index))]), null)]),
+          new IrBlock([new IrIf(same, new IrBlock([new IrReturn(Local(index))]), null)]),
           new IrBlock([new IrAssign(index, new IrBinary(IrBinaryOp.Add, Local(index), Integer(1)))])),
         new IrReturn(Integer(-1))
       ];
@@ -1171,7 +1198,7 @@ internal sealed partial class KotlinLowerer {
           new IrDeclare(rest, this.Copy(source, result)),
           .. type.IsList
             ? (IrStmt[])[
-              new IrDeclare(found, this.IndexOf(source, removed)),
+              new IrDeclare(found, this.IndexOf(source, removed, OwnSearch.Minus)),
               new IrIf(new IrBinary(IrBinaryOp.GreaterOrEqual, Local(found), Integer(0)),
                 new IrBlock([new IrExprStmt(new IrCollection(IrCollectionOp.ListRemoveAt, IrType.Void, [Local(rest), Local(found)]))]), null)
             ]
