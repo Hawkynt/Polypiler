@@ -179,6 +179,9 @@ public static partial class RustEmitter {
           return this.LockedCopy(global);
         case IrGlobalRef:
           return this.Refuse("a global array used as a whole");
+        case IrConstRef table when this._constants.TryGetValue(table.Constant.Name, out var constant):
+          // A branch of a choice that gives a vector, or the argument of a function that writes its own copy.
+          return new RsMethodCall(new RsPath(constant) { Type = array.Type }, "to_vec", []) { Type = array.Type };
         case IrCollection { Op: IrCollectionOp.ListGet } element when this.IsNullableArray(array):
           return new RsMethodCall(this.ListElement(element, false), "clone", []) { Type = array.Type };
         case IrCollection { Op: IrCollectionOp.ListCopyToArray or IrCollectionOp.ListGet }:

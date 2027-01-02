@@ -19,6 +19,9 @@ public sealed record RustModule(string Name, RsFile File) {
 
 public static partial class RustEmitter {
 
+  /// <summary>The names items use, as <see cref="Modules"/> finds the imports of a file by them.</summary>
+  internal static HashSet<string> Named(IReadOnlyList<RsItem> items) => Modules.Named(items);
+
   /// <summary>
   /// Places functions of a crate into modules of their own, one file each: the layout
   /// <see cref="RustEmitOptions.Modules"/> asks for, such as the modules of a Rust crate the source
@@ -163,7 +166,7 @@ public static partial class RustEmitter {
     /// the names of the variables, parameters and closure parameters they bind, which a path of the
     /// same name would mean.
     /// </summary>
-    private static HashSet<string> Named(IReadOnlyList<RsItem> items) {
+    public static HashSet<string> Named(IReadOnlyList<RsItem> items) {
       var text = _quoted.Replace(string.Concat(items.Select(RustPrinter.Print)), " ");
       var names = _name.Matches(text).Select(match => match.Value).ToHashSet(StringComparer.Ordinal);
       foreach (var node in items.SelectMany(RustSyntaxRewriter.DescendantsAndSelf))
