@@ -157903,10 +157903,10 @@ sub extract_bits {
 sub sum_slice {
     @_ == 3 or Carp::croak('usage: sum_slice($data, $offset, $length_)');
     my ($data, $offset, $length_) = @_;
-    my $view = do { my $_s = do { my $_s = $data; _ply_view_slice([$_s, 0, scalar(@$_s)], $offset, $length_) }; [$_s, 0, scalar(@$_s)] };
+    my $view = do { my $_s = $data; _ply_view_slice([$_s, 0, scalar(@$_s)], $offset, $length_) };
     my $total = 0;
     {
-        my $ptr = do { my $_s = $view; defined($_s) && @$_s ? [$_s, 0] : undef };
+        my $ptr = do { my $_s = $view; $_s->[2] > 0 ? [$_s->[0], $_s->[1]] : undef };
         {
             my $i = 0;
             LOOP1: while ($i < ($view)->[2]) {
@@ -158024,10 +158024,10 @@ sub extract_bits {
 sub sum_slice {
     @_ == 3 or Carp::croak('usage: sum_slice($data, $offset, $length_)');
     my ($data, $offset, $length_) = @_;
-    my $view = do { my $_s = do { my $_s = $data; _ply_view_slice([$_s, 0, scalar(@$_s)], $offset, $length_) }; [$_s, 0, scalar(@$_s)] };
+    my $view = do { my $_s = $data; _ply_view_slice([$_s, 0, scalar(@$_s)], $offset, $length_) };
     my $total = 0;
     {
-        my $ptr = do { my $_s = $view; defined($_s) && @$_s ? [$_s, 0] : undef };
+        my $ptr = do { my $_s = $view; $_s->[2] > 0 ? [$_s->[0], $_s->[1]] : undef };
         {
             my $i = 0;
             LOOP1: while ($i < ($view)->[2]) {
@@ -158143,10 +158143,10 @@ sub extract_bits {
 sub sum_slice {
     @_ == 3 or Carp::croak('usage: sum_slice($data, $offset, $length_)');
     my ($data, $offset, $length_) = @_;
-    my $view = do { my $_s = do { my $_s = $data; _ply_view_slice([$_s, 0, scalar(@$_s)], $offset, $length_) }; [$_s, 0, scalar(@$_s)] };
+    my $view = do { my $_s = $data; _ply_view_slice([$_s, 0, scalar(@$_s)], $offset, $length_) };
     my $total = 0;
     {
-        my $ptr = do { my $_s = $view; defined($_s) && @$_s ? [$_s, 0] : undef };
+        my $ptr = do { my $_s = $view; $_s->[2] > 0 ? [$_s->[0], $_s->[1]] : undef };
         {
             my $i = 0;
             LOOP1: while ($i < ($view)->[2]) {
