@@ -85,6 +85,28 @@ public sealed class PrinterTests {
     Assert.That(CSharpRoundTrip(new CsElementAccess(new CsPostfixUnary(A, "++"), B)), Is.EqualTo("a++[b]"));
   }
 
+  [TestCase("global::System.ArithmeticException")]
+  [TestCase("Derived")]
+  [TestCase("A.B")]
+  [TestCase("System.Collections.Generic.List<int>")]
+  public void CSharpTypeBehindAs_ReadsBackAsTheNameItWasPrintedFrom(string type)
+    => Assert.That(CSharpRoundTrip(new CsBinary(A, "as", new CsName(type))), Is.EqualTo($"a as {type}"));
+
+  [Test]
+  public void CSharpMemberAccessesAroundAs_StayMemberAccesses() {
+    Assert.That(CSharpRoundTrip(new CsMemberAccess(new CsBinary(A, "as", new CsName("A.B")), "Member")), Is.EqualTo("(a as A.B).Member"));
+    Assert.That(CSharpRoundTrip(new CsBinary(new CsMemberAccess(A, "b"), "as", new CsName("A.B"))), Is.EqualTo("a.b as A.B"));
+  }
+
+  [TestCase("a as A.B", false)]
+  [TestCase("a\n  as A.B", true)]
+  public void CSharpAs_KeepsTheLineBreakInFrontOfIt(string source, bool apart)
+    => Assert.That(CSharpSyntaxReader.Expression(source), Is.EqualTo(new CsBinary(A, "as", new CsName("A.B")) { BreakBefore = apart }));
+
+  [Test]
+  public void CSharpAsWithoutAType_IsRefused()
+    => Assert.That(() => CSharpSyntaxReader.Expression("a as"), Throws.ArgumentException);
+
   [Test]
   public void JavaScriptParentheses_AreMinimal() {
     Assert.That(JavaScriptRoundTrip(new JsBinary(X, "-", new JsBinary(Y, "-", Z))), Is.EqualTo("x - (y - z);\n"));
