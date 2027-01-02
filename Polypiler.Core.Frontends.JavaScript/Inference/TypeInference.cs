@@ -1011,6 +1011,63 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   }
 
   /// <summary>
+  /// Whether a function keeps nothing of a parameter it only reads past the call (#2675): no closure that may run later names it or
+  /// an array it holds, and the function is no generator or async function, whose body runs on after the caller has gone on. A
+  /// function it is handed on to and an override of the method keep nothing either. A parameter stored into a field, a variable, a
+  /// list or a result is not only read (<see cref="OnlyReads"/>).
+  /// </summary>
+  public bool KeepsNoReference(Variable parameter) => this.Uncaptured(parameter, []);
+
+  private bool Uncaptured(Variable parameter, HashSet<Variable> seen) {
+    if (!seen.Add(parameter))
+      return true;
+    if (this._binders.Keys.FirstOrDefault(model => model.Parameters.Contains(parameter)) is not { } owner || owner.Candidate.Function is { Generator: true } or { Async: true })
+      return false;
+
+    var parents = this.Parents(owner);
+    bool Holds(Node node) => node is MemberExpression { Computed: true, Object: Identifier { Name: var held } } && held == parameter.Name;
+    var names = parents.Keys.OfType<VariableDeclarator>().Where(local => local.Init is { } init && Holds(init)).Select(local => local.Id).OfType<Identifier>()
+      .Select(local => local.Name).Append(parameter.Name).ToHashSet();
+    bool Named(Node node) => node is Identifier { Name: var name } && names.Contains(name);
+    foreach (var node in parents.Keys.Append((Node)owner.Candidate.Function.Body)) {
+      if (node is IFunction && node.DescendantNodes().Any(Named) && !RunsWithin(node, parents, []))
+        return false;
+      if (node is CallExpression call && call.Arguments.Where(argument => Named(argument) || Holds(argument))
+          .Any(argument => this.HandedTo(owner, call, argument) is { } handed && !this.Uncaptured(handed, seen)))
+        return false;
+    }
+
+    var index = owner.Parameters.IndexOf(parameter);
+    return this.OverridesOf(owner).TrueForAll(below => below.Parameters.ElementAtOrDefault(index) is { } overriding && this.Uncaptured(overriding, seen));
+  }
+
+  /// <summary>
+  /// Whether a function inside another only runs while that one does: the callback of <c>map</c> and its like, or one whose name is
+  /// only called, by the function around it or by another such one.
+  /// </summary>
+  private static bool RunsWithin(Node function, Dictionary<Node, Node> parents, HashSet<Node> seen) {
+    if (!seen.Add(function))
+      return true;
+    if (function is IFunction { Generator: true } or IFunction { Async: true })
+      return false;
+
+    var parent = parents.GetValueOrDefault(function);
+    if (parent is CallExpression call)
+      return call.Callee == function || call.Callee is MemberExpression { Computed: false, Property: Identifier { Name: var method } } && CallingMethods.Contains(method);
+    if ((function is FunctionDeclaration { Id: { } declared } ? declared : parent is VariableDeclarator { Id: Identifier local } ? local : null) is not { } name)
+      return false;
+
+    return parents.Keys.OfType<Identifier>().Where(use => use.Name == name.Name && !Declares(use, parents) && parents.GetValueOrDefault(use) != function).All(use => {
+      if (parents.GetValueOrDefault(use) is not CallExpression called || called.Callee != use)
+        return false;
+      for (var around = parents.GetValueOrDefault(called); around is not null; around = parents.GetValueOrDefault(around))
+        if (around is IFunction && !RunsWithin(around, parents, seen))
+          return false;
+      return true;
+    });
+  }
+
+  /// <summary>
   /// Whether a method is one outside code is meant to implement (#2849): of a public class, its body only throws, and no override of
   /// the file implements it. What an implementation from outside does with an array is not known, so it reads none.
   /// </summary>
