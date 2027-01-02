@@ -54,6 +54,12 @@ internal static partial class PythonHelpers {
   /// <summary>A float truncated toward zero; the overflow trap for a NaN and a value outside a range.</summary>
   public const string Truncated = "_ply_f2i_trap";
 
+  /// <summary>
+  /// The index of an element access a double gives (#4044): the overflow trap for a NaN and a value outside int32, then the
+  /// bounds trap for a negative index, which <see cref="Truncated"/> and <see cref="Index"/> give in two calls.
+  /// </summary>
+  public const string FloatIndex = "_ply_f2i_index";
+
   /// <summary>The square root of IEEE 754, a NaN for a negative operand where Python raises.</summary>
   public const string SquareRoot = "_ply_sqrt";
 
@@ -200,6 +206,15 @@ internal static partial class PythonHelpers {
         if value != value or value <= low - 1 or value >= high + 1:
             raise OverflowError("integer overflow")
         return int(value)
+
+
+    def _ply_f2i_index(value: float) -> int:
+        if value != value or value <= -2147483649 or value >= 2147483648:
+            raise OverflowError("integer overflow")
+        index = int(value)
+        if index < 0:
+            raise IndexError("index out of range")
+        return index
 
 
     def _ply_sqrt(value: float) -> float:

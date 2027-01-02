@@ -133,7 +133,7 @@ public static partial class PythonEmitter {
       IrBigConst big => big.Value.Sign >= 0,
       IrArrayLength => true,
       IrLocalRef reference => this._nonNegative.Contains(reference.Local),
-      _ => false
+      _ => this.IsWholeIndex(expression)
     };
 
     /// <summary>
@@ -188,7 +188,7 @@ public static partial class PythonEmitter {
         case IrConvert conversion:
           return this.Conversion(conversion);
         case IrConditional choice:
-          return new PyConditional(this.Expression(choice.Condition), this.Expression(choice.WhenTrue), this.Expression(choice.WhenFalse));
+          return new PyConditional(this.Expression(choice.Condition), this.Under(choice.Condition, choice.WhenTrue), this.Expression(choice.WhenFalse));
         case IrCall call when this._functions.TryGetValue(call.Function, out var callee):
           return new PyCall(Name(callee), [.. call.Arguments.Select(this.Expression)]);
         case IrCall call:
@@ -234,7 +234,9 @@ public static partial class PythonEmitter {
     }
 
     /// <summary>An index: as it is where it cannot be negative, otherwise checked, because Python counts a negative index from the end.</summary>
-    private PyExpression Index(IrExpr index) => this.NonNegative(index) ? this.Expression(index) : this.Helper(PythonHelpers.Index, this.Expression(index));
+    private PyExpression Index(IrExpr index) => this.NonNegative(index) ? this.Expression(index)
+      : TrappingDouble(index) is { } value ? this.Helper(PythonHelpers.FloatIndex, this.Expression(value))
+      : this.Helper(PythonHelpers.Index, this.Expression(index));
 
     private PyExpression Unary(IrUnary unary) {
       var type = unary.Operand.Type;
@@ -266,9 +268,12 @@ public static partial class PythonEmitter {
     };
 
     private PyExpression Binary(IrBinary binary) {
+      if (this.GuardTest(binary) is { } guard)
+        return guard;
+
       var type = binary.Left.Type;
       var left = this.Expression(binary.Left);
-      var right = this.Expression(binary.Right);
+      var right = binary.Op == IrBinaryOp.LogicalAnd ? this.Under(binary.Left, binary.Right) : this.Expression(binary.Right);
       if (_comparisons.TryGetValue(binary.Op, out var comparison))
         return Compare(left, comparison, right);
 
@@ -346,6 +351,9 @@ public static partial class PythonEmitter {
     }
 
     private PyExpression Conversion(IrConvert conversion) {
+      if (this.IsWholeIndex(conversion))
+        return this.Whole(conversion.Operand);
+
       var (from, to) = (conversion.Operand.Type, conversion.Type);
       if (conversion.Operand is IrConst constant && from.IsInteger && to.IsInteger && conversion.Contract == IrConversion.Wrap)
         return this.Literal(to, IrOperators.Wrap(to, constant.Value));

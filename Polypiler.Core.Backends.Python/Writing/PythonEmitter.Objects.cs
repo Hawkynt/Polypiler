@@ -79,16 +79,10 @@ public static partial class PythonEmitter {
         this._typeNames[declaration] = this.Take(wanted);
       }
 
-      foreach (var contract in module.Types.OfType<IrInterfaceType>()) {
-        foreach (var function in contract.Functions)
-          this._signatures.Add(function);
+      foreach (var function in module.Types.OfType<IrInterfaceType>().SelectMany(contract => contract.Functions))
+        this._signatures.Add(function);
 
-        foreach (var method in contract.Methods)
-          this._memberNames[method] = MemberWord(method.Name);
-
-        foreach (var property in contract.Properties)
-          this._memberNames[property] = MemberWord(property.Name);
-      }
+      this.NameContracts(module);
 
       // A class is named after its base, whose names it may not take.
       var taken = new Dictionary<IrClassType, HashSet<string>>(ReferenceEqualityComparer.Instance);
@@ -123,7 +117,10 @@ public static partial class PythonEmitter {
 
         // A member that implements one of an interface has the name of the interface's. A field of that name, here
         // or in a base class, would stand in front of it: it takes the name behind an underscore (#4273, #4403).
-        var fixedNames = this.InterfaceNames(type);
+        // The other members leave the names of the methods alone.
+        var implemented = this.ImplementedNames(type);
+        var fixedNames = new HashSet<string>(implemented.Concat(this.InterfaceNames(type)), StringComparer.Ordinal);
+        names.UnionWith(implemented);
         foreach (var field in type.Fields) {
           var property = type.PropertyOf(field);
           var wanted = property?.Name ?? field.Name;
@@ -136,13 +133,8 @@ public static partial class PythonEmitter {
             : this.InterfaceName(type, property) ?? Named(property.Name, property.Visibility);
 
         foreach (var method in type.Methods.Where(method => method.Kind == IrMethodKind.Method)) {
-          if (method.Overrides is { } overridden && this._memberNames.TryGetValue(overridden.Root, out var name))
-            this._memberNames[method] = name;
-          else if (method.Implements.FirstOrDefault(member => this._memberNames.ContainsKey(member)) is { } member) {
-            this._memberNames[method] = this._memberNames[member];
-            names.Add(this._memberNames[member]);
-          } else
-            this._memberNames[method] = Named(method.Name, method.Visibility);
+          if (!this._memberNames.ContainsKey(method))
+            this._memberNames[method] = method.Overrides is not null && this._memberNames.TryGetValue(method.Root, out var name) ? name : Named(method.Name, method.Visibility);
         }
 
         // The specialisations of one method of the source (#2744): the name is a method that tests the
@@ -214,21 +206,16 @@ public static partial class PythonEmitter {
       return snake.Length == 0 ? "member" : PythonNaming.Usable(snake) == snake + "_" && !PythonNaming.Keywords.Contains(snake) ? snake : PythonNaming.Usable(snake);
     }
 
-    /// <summary>The names that the members of a class and of the classes derived from it take from the interfaces they implement, fields aside.</summary>
-    private HashSet<string> InterfaceNames(IrClassType type) {
-      var names = new HashSet<string>(StringComparer.Ordinal);
-      foreach (var member in this._module.Types.OfType<IrClassType>().Where(other => other.Lineage.Contains(type))) {
-        foreach (var property in member.Properties.Where(property => property.BackingField is null))
-          if (this.InterfaceName(member, property) is { } name)
-            names.Add(name);
+    /// <summary>The names that the accessors of a class and of the classes derived from it take from the interfaces they implement.</summary>
+    private IEnumerable<string> InterfaceNames(IrClassType type)
+      => this.DerivedFrom(type).SelectMany(member => member.Properties.Where(property => property.BackingField is null).Select(property => this.InterfaceName(member, property))).OfType<string>();
 
-        foreach (var implemented in member.Methods.SelectMany(method => method.Implements))
-          if (this._memberNames.TryGetValue(implemented, out var name))
-            names.Add(name);
-      }
+    /// <summary>The names <see cref="NameContracts"/> gave methods of a class and of the classes derived from it, none of which has another name yet.</summary>
+    private IReadOnlyList<string> ImplementedNames(IrClassType type)
+      => [.. this.DerivedFrom(type).SelectMany(member => member.Methods).Select(method => this._memberNames.GetValueOrDefault(method)).OfType<string>()];
 
-      return names;
-    }
+    /// <summary>A class and the classes of the module derived from it.</summary>
+    private IEnumerable<IrClassType> DerivedFrom(IrClassType type) => this._module.Types.OfType<IrClassType>().Where(other => other.Lineage.Contains(type));
 
     /// <summary>The name of a member that implements a property of an interface, or <see langword="null"/>.</summary>
     private string? InterfaceName(IrClassType type, IrProperty property) {
@@ -727,6 +714,11 @@ public static partial class PythonEmitter {
       switch (statement) {
         case IrFieldStore store:
           this.FieldStore(store, written);
+          return true;
+        case IrExprStmt { Expression: IrMethodCall { Method.Kind: IrMethodKind.Setter, Kind: IrMethodCallKind.Base, Target: { } self } call }:
+          // super().p = v finds no setter (#3682): the property of the base class, which super gives for a class, sets it.
+          var inherited = new PyAttribute(new PyCall(Name("super"), [this.TypeReference(this._class!), new PyCall(Name("type"), [this.Place(self)])]), this.MethodName(call.Method));
+          written.Add(new PyExpressionStatement(new PyCall(new PyAttribute(inherited, "fset"), [this.Place(self), this.Expression(call.Arguments[0])])));
           return true;
         case IrExprStmt { Expression: IrMethodCall { Method.Kind: IrMethodKind.Setter, Target: { } target } call }:
           var place = this.HeldObject(target, call.Arguments[0], written);

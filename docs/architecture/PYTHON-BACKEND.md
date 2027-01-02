@@ -61,7 +61,7 @@ flowchart LR
 | array | `list` (`List` from `typing` before 3.9); a constant table a `tuple` |
 | `str` | `str` whose every character is one UTF-16 code unit - a character beyond the BMP is its two surrogates - so that lengths, indexes and the ordinal comparison are the IR's |
 | class | a class: `__init__` for its constructor, the fields its attributes with their defaults, methods, properties for accessors, static fields as class attributes; a base class and the interfaces the base does not implement as bases |
-| interface | a class whose methods raise `NotImplementedError`, which an implementing class derives from, so that a type test is `isinstance`; an async method is an `async def` stub typed with its result (#1380) |
+| interface | a class whose methods raise `NotImplementedError`, which an implementing class derives from, so that a type test is `isinstance`; an async method is an `async def` stub typed with its result (#1380); overloads have names of their own, `get` and `get_2`, the same ones in the interface, the classes that implement it and the methods those override (#3120) |
 | struct | a `@dataclass`, `frozen=True` where nothing writes one of its fields; a mutable one is copied with `copy.copy` wherever a value is read from a place that can still be used |
 | record class, equatable struct | `__eq__` and `__hash__` field by field as `IrStructEquals` says (a float by `Equals`: NaN equal to NaN) |
 | enum | `enum.IntEnum`, members in UPPER_SNAKE_CASE; a value is an `int`, the member where the IR names one |
@@ -96,6 +96,7 @@ flowchart LR
 | a constant | decimal; masks in hexadecimal, `_` every four digits beyond 32 bits; `math.inf`, `math.nan`, a NaN with payload by its bits |
 | a step as a value | `(x := new)`, or `(x, (x := new))[0]` for the old value; of an array element a tuple of assignment expressions ending in `__setitem__` |
 | an array element | `a[i]`, `a[_ply_index(i)]` where the index could be negative (Python counts it from the end); a new array `[0] * n`, `_ply_length(n)` where `n` could be negative |
+| an element at a double (#4044) | `a[_ply_f2i_index(x)]`, which raises `OverflowError` for a NaN and outside int32, then `IndexError` for a negative index; the guard "x is a whole index" of a JavaScript source is `len(a) > x >= 0.0 and x == int(x)`, and `a[int(x)]` what it guards, as long as `x` keeps its value there |
 | a store whose value can trap or act, into a place that is no variable | the array and the index computed first, as the IR evaluates them |
 | `if`/`else` | `if`/`elif`/`else`; an empty branch disappears |
 | `while`, `do … while` | `while`; `while True:` with `if not c: break` last, a `continue` testing first |

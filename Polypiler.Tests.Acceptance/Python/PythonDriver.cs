@@ -94,6 +94,8 @@ internal static class PythonDriver {
             return "argument out of range"
         if "InvalidCastError" in kinds:
             return "invalid cast"
+        if "NotSupportedError" in kinds:
+            return "unsupported operation"
         if "KeyError" in kinds:
             return "key not found"
         if "FormatError" in kinds:
