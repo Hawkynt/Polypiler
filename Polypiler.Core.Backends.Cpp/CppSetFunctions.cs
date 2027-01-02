@@ -119,7 +119,7 @@ internal sealed class CppSetFunctions {
     // A field read of or stored into the object does not show it.
     bool Shows(IrStmt statement) {
       var (named, members) = (IrClosures.Named(statement).Count(local => local == self), IrTree.Nodes(statement).Count(node => node is IrFieldLoad { Target: IrLocalRef { Local: var target } } && target == self));
-      return named > members + IrClosures.Within(statement).Count(inner => inner is IrFieldStore { Target: IrLocalRef { Local: var target } } && target == self) 
+      return named > members + IrClosures.Within(statement).Count(inner => inner is IrFieldStore { Target: IrLocalRef { Local: var target } } && target == self)
         || IrClosures.Within(statement).Any(inner => inner is IrReturn) || IrTree.Nodes(statement).Any(node => node is IrLambda lambda && lambda.Captures.Contains(self));
     }
   }
