@@ -7,6 +7,7 @@ using Polypiler.Core.Backends.Go.Printing;
 using Polypiler.Core.Backends.Go.Syntax;
 using Polypiler.Core.Frontends.JavaScript;
 using Polypiler.Core.IR;
+using Polypiler.Core.Optimize.Target;
 using Polypiler.Prototype.Testing;
 using static Polypiler.Tests.Backends.Go.GoIr;
 
@@ -14,7 +15,7 @@ namespace Polypiler.Tests.Backends.Go;
 
 /// <summary>
 /// What the sources of the frontend tests showed when each was built as Go: packages the compiler refused (#4512,
-/// #4513, #4514) and answers other than those of the original (#4515, #4516, #4517, #4523, #4528).
+/// #4513, #4514, #4820), a type it had no form for (#4821) and answers other than those of the original (#4515, #4516, #4517, #4523, #4528, #4819).
 /// </summary>
 [TestFixture]
 public sealed class FrontendSourceTests {
@@ -50,6 +51,86 @@ public sealed class FrontendSourceTests {
   [Test]
   public void AValueThatIsNoConstant_IsConvertedAsBefore()
     => Assert.That(Emit(Returning(IrType.I32, [L("x", IrType.I32)], new IrIntrinsic(IrIntrinsicOp.PopCount, IrType.I32, [R(L("x", IrType.I32))]))), Does.Contain("OnesCount32(uint32(x))"));
+
+  // #4819, rows 1 to 3: the jump alone, and nothing behind it.
+  [TestCase("static int _n; static void G() { try { return; } catch (Exception) { _n = 50; } _n += 100; } public static int F(int k) { _n = k; G(); return _n; }", "func F(k int32) int32 {\n\treturn k\n}", "100")]
+  [TestCase("public static int F(int k) { while (k > 0) { --k; try { break; } catch (Exception) { k = 50; } k += 1000; } return k; }", "\t\tk--\n\t\tbreak\n", "1000")]
+  [TestCase("public static int F(int k) { for (var i = 0; i < 3; ++i) { k += i; try { continue; } catch (FormatException) { k = 50; } k += 1000; } return k; }", "\t\tk += i\n\t\tcontinue\n", "1000")]
+  [TestCase("public static int F(int k) { while (k > 0) { --k; try { try { break; } catch (FormatException) { k = 50; } } catch (Exception) { k = 60; } k += 1000; } return k; }", "\t\tk--\n\t\tbreak\n", "1000")]
+  public void ATryThatOnlyLeaves_IsItsJump(string members, string form, string dead)
+    => Assert.That(OfCSharp(members), Does.Contain(form).And.Not.Contain("plyCatch").And.Not.Contain("plyTry").And.Not.Contain(dead));
+
+  // #4819: what the passes leave out by the option is still there, behind the jump.
+  [Test]
+  public void ATryThatOnlyLeaves_LeavesWithoutThePasses() {
+    var module = PrototypeFixture.Import("S.cs", "using System; public static class S { static int _n; public static void F() { try { return; } catch (Exception) { _n = 50; } _n += 100; } }");
+    var text = GoEmitter.Emit(module, GoProfile.Default, FloatMode.Accurate, null, TargetPassOptions.None).Files.Single(file => file.Path == "s.go").Content;
+    Assert.That(text, Does.Contain("\treturn\n").And.Not.Contain("plyTry"));
+  }
+
+  // #4819, row 4.
+  [Test]
+  public void ATryWithoutAStatement_IsNothing()
+    => Assert.That(OfCSharp("public static int F(int k) { try { } catch (Exception) { k = 50; } return k; }"), Does.Contain("func F(k int32) int32 {\n\treturn k\n}"));
+
+  private const string Errors = "public class A : Exception { public A(string m) : base(m) { } } public class B : Exception { public B(string m) : base(m) { } } public sealed class C : A { public C(string m) : base(m) { } } ";
+
+  // #4820, rows 1 to 4: a pointer to a class of the module, whose type := would give the variable.
+  [TestCase("Exception e = new B(\"x\"); if (k > 0) e = new A(\"y\"); return e.Message;", "var e error = NewB(\"x\")")]
+  [TestCase("Exception e = new A(\"x\"); if (k > 0) e = new C(\"y\"); return e.Message;", "var e error = NewA(\"x\")")]
+  [TestCase("Exception e; if (k > 0) e = new A(\"y\"); else e = new B(\"z\"); return e.Message;", "var e error\n")]
+  [TestCase("var e = k > 0 ? new A(\"y\") : (Exception)new B(\"z\"); return e.Message;", "var e error\n")]
+  [TestCase("Exception e; var s = (e = new B(\"x\")).Message; if (k > 0) e = new A(\"y\"); return s + e.Message;", "var e error = NewB(\"x\")")]
+  [TestCase("var b = new B(\"x\"); Exception e = b; if (k > 0) e = new A(\"y\"); return e.Message + b.Message;", "var e error = b\n")]
+  public void AVariableOfTheTypeException_KeepsItsType(string body, string form) => Assert.That(OfCSharp($"{Errors} public static string F(int k) {{ {body} }}"), Does.Contain(form));
+
+  // #4820, row 5: what Go has as an error gives the variable the type by itself.
+  [TestCase("Exception e = new FormatException(\"x\"); if (k > 0) e = new A(\"y\"); return e.Message;")]
+  [TestCase("A a = k > 1 ? new A(\"x\") : new C(\"z\"); Exception e = a; if (k > 0) e = new B(\"y\"); return e.Message;")]
+  public void AnError_GivesTheVariableItsType(string body) => Assert.That(OfCSharp($"{Errors} public static string F(int k) {{ {body} }}"), Does.Contain("e := ").And.Not.Contain("var e error"));
+
+  // #4821, rows 1 and 2: the slice of the view, whose nil is the one that is absent.
+  [Test]
+  public void AViewThatMayBeNull_IsASliceThatMayBeNil() {
+    var text = Text(OfJavaScript("class H { constructor() { /** @type {Uint8Array} */ this.m = null; } /** @param {Uint8Array} b @param {int32} n */ put(b, n) { this.m = b.subarray(n); } } /** @param {int32} n @returns {int32} */ export function f(n) { const h = new H(); if (n > 0) h.put(new Uint8Array(4), n); return h.m === null ? -1 : h.m.length; }"));
+    Assert.That(text, Does.Contain("\tm []uint8\n").Or.Contain("\tM []uint8\n"));
+    Assert.That(text, Does.Contain(" == nil {").Or.Contain(" != nil {"));
+    Assert.That(text, Does.Not.Contain("plySome").And.Not.Contain("*[]uint8"));
+  }
+
+  private static readonly IrType _memory = IrType.Memory(IrType.U8), _view = IrType.Optional(_memory);
+
+  // #4821, row 3: a memory nothing was stored into is nil as well, and no absent one.
+  [Test]
+  public void AMemoryThatMayBeNil_IsSomeOfAnEmptyOne() {
+    var m = L("m", _memory);
+    Assert.That(Emit(Returning(_view, [m], new IrSome(R(m)))), Does.Contain("return plySomeUint8(m2)").And.Contain("func plySomeUint8(v []uint8) []uint8 {\n\tif v == nil {\n\t\treturn []uint8{}\n\t}\n\treturn v\n}"));
+  }
+
+  // #4820: a class of a hierarchy is given as an error by its function, and a choice with a constant arm.
+  [TestCase("static string G(C c, int k) { Exception e = c; if (k > 0) e = new B(\"y\"); return e.Message; } public static string F(int k) => G(new C(\"x\"), k) + G(new C(\"z\"), 0);", "e := plyCAsError(c)\n")]
+  [TestCase("static string G(A a, int k) { Exception e = a; if (k > 0) e = new B(\"y\"); return e.Message; } public static string F(int k) => G(new A(\"x\"), k) + G(new C(\"z\"), 0);", "e := plyAAsError(a)\n")]
+  [TestCase("public static string F(int k) { Exception e = k > 0 ? new B(\"y\") : null; return e == null ? \"none\" : e.Message; }", "var e error\n")]
+  public void AVariableThatBeginsWithAnother_KeepsItsType(string members, string declaration) => Assert.That(OfCSharp(Errors + members), Does.Contain(declaration));
+
+  // #4821: one function for all memories of a type.
+  [Test]
+  public void TwoMemoriesThatMayBeNil_ShareTheFunction() {
+    var (m, n, t) = (L("m", _memory), L("n", _memory), L("t", IrType.Bool));
+    var text = Emit(Returning(_view, [m, n, t], new IrConditional(R(t), new IrSome(R(m)), new IrSome(R(n)))));
+    Assert.That(text.Split("func plySomeUint8(").Length, Is.EqualTo(2));
+    Assert.That(text.Split("plySomeUint8(").Length, Is.EqualTo(4));
+  }
+
+  // #4821: what a slice expression or the storage of an array gives is never nil, nor is what an optional is known to hold.
+  [Test]
+  public void AMemoryMadeThere_IsTheSliceItself() {
+    var (a, v) = (L("a", IrType.Array(IrType.U8)), L("v", _view));
+    var whole = new IrIntrinsic(IrIntrinsicOp.ViewOf, _memory, [R(a)]);
+    Assert.That(Emit(Returning(_view, [a], new IrSome(whole))), Does.Contain("return a\n").And.Not.Contain("plySome"));
+    Assert.That(Emit(Returning(_view, [a], new IrSome(new IrIntrinsic(IrIntrinsicOp.Slice, _memory, [whole, C(IrType.I32, 1)])))), Does.Not.Contain("plySome"));
+    Assert.That(Emit(Returning(_view, [v], new IrSome(new IrUnwrap(R(v))))), Does.Contain("panic(\"missing value\")").And.Not.Contain("plySome"));
+  }
 
   // #4513, row 1.
   [Test]

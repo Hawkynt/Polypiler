@@ -231,7 +231,7 @@ public static partial class IrInterpreter {
     if (creations.Count > 0)
       functions[module.Initializer!] = functions[module.Initializer!] with { Body = new IrBlock([.. functions[module.Initializer!].Body.Statements.Skip(creations.Count)]) };
 
-    return new Program(functions, constants, creations.ToDictionary(creation => creation.Global, creation => creation.Value));
+    return new Program(functions, constants, creations.ToDictionary(creation => creation.Global, creation => creation.Value)) { Streams = module.StandardStreams };
   }
 
   /// <summary>A constant as the interpreter carries a value of its type.</summary>
@@ -392,7 +392,12 @@ public static partial class IrInterpreter {
     _ => External(HostType(type), value)
   };
 
-  private sealed record Program(Dictionary<string, IrFunction> Functions, Dictionary<IrModuleConst, object> Constants, Dictionary<IrGlobal, IrExpr> Instances);
+  private sealed record Program(Dictionary<string, IrFunction> Functions, Dictionary<IrModuleConst, object> Constants, Dictionary<IrGlobal, IrExpr> Instances) {
+
+    /// <summary>The encoding of the module's standard streams (<see cref="IrModule.StandardStreams"/>, #3997).</summary>
+    public IrTextEncoding Streams { get; init; }
+
+  }
 
   private sealed partial class Machine(Program program, Dictionary<IrGlobal, object> globals, Action<string>? standardOutput) {
 

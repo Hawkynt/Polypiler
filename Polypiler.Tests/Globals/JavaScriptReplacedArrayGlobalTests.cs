@@ -145,17 +145,19 @@ public sealed class JavaScriptReplacedArrayGlobalTests {
   [TestCase("perl", "our $_g_n;", "$_g_n = [7];")]
   [TestCase("go", "= []int32{1, 2}", "n = []int32{7}")]
   [TestCase("rust", "static N: LazyLock<Mutex<Vec<i32>>> = LazyLock::new(|| Mutex::new(vec![1, 2]));", "ply_with(&N, |n| *n = vec![7]);")]
+  [TestCase("cpp", "std::vector<std::int32_t> ply_g_n = {1, 2};", "ply_g_n = std::vector<std::int32_t>{7};")]
   public void EachTarget_WritesTheReplacedArrayGlobal(string target, string declared, string replaced) {
     var (exitCode, error, text) = this.Translate(Swap, target);
     Assert.That(exitCode, Is.EqualTo(0), error);
     Assert.That(text, Does.Contain(declared).And.Contain(replaced), text);
   }
 
-  /// <summary>Boundary: an array global no statement replaces keeps the fixed form in C#, JavaScript, Go and Rust.</summary>
+  /// <summary>Boundary: an array global no statement replaces keeps the fixed form in C#, JavaScript, Go, Rust and C++.</summary>
   [TestCase("csharp", "private static readonly int[] N")]
   [TestCase("javascript", "const N = new Int32Array([1, 2]);")]
   [TestCase("go", "= []int32{1, 2}")]
   [TestCase("rust", "static N: Mutex<[i32; 2]>")]
+  [TestCase("cpp", "std::vector<std::int32_t> ply_g_n = {1, 2};")]
   public void AnArrayGlobalNothingReplaces_KeepsItsFixedForm(string target, string declared) {
     var (exitCode, error, text) = this.Translate("let N = [1, 2]; export function f(k) { N[0] = k | 0; return N[0] + N[1]; }", target);
     Assert.That(exitCode, Is.EqualTo(0), error);
@@ -211,6 +213,21 @@ public sealed class JavaScriptReplacedArrayGlobalTests {
       Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains(refused));
   }
 
+  /// <summary>
+  /// C++ (#4017): a replaced global whose elements the source writes down is no <c>constexpr</c> table, whatever reads it; one an alias
+  /// writes through is shared, so the store reaches the global and the replacement leaves the alias the old array.
+  /// </summary>
+  [TestCase("let N = [1]; N = [2, 3]; export function f() { return N.length; }", "std::vector<std::int32_t> ply_g_n = {1};", "ply_g_n = std::vector<std::int32_t>{2, 3};")]
+  [TestCase("let N = [1, 2]; export function f() { N = []; return N.length; }", "std::vector<std::int32_t> ply_g_n = {1, 2};", "ply_g_n = std::vector<std::int32_t>{};")]
+  [TestCase("let N = [1, 2]; export function f() { const A = N; A[0] = 9; N = [7]; return A[0] + N[0]; }",
+    "std::shared_ptr<std::vector<std::int32_t>> ply_g_n = std::make_shared<std::vector<std::int32_t>>(std::vector<std::int32_t>{1, 2});",
+    "ply_g_n = std::make_shared<std::vector<std::int32_t>>(std::vector<std::int32_t>{7});")]
+  public void Cpp_AReplacedArrayGlobal_IsNoTable_AndIsSharedWhereAnAliasWrites(string source, string declared, string replaced) {
+    var (exitCode, error, text) = this.Translate(source, "cpp");
+    Assert.That(exitCode, Is.EqualTo(0), error);
+    Assert.That(text, Does.Contain(declared).And.Contain(replaced).And.Not.Contain("constexpr std::array"), text);
+  }
+
   /// <summary>Exception: a backend without the form refuses the module by name, exit code 3, PLY0174.</summary>
   [Test]
   public void ABackendWithoutTheForm_RefusesByName() {
@@ -220,7 +237,6 @@ public sealed class JavaScriptReplacedArrayGlobalTests {
   }
 
   /// <summary>Exception: so is a replacement that stands inside an expression.</summary>
-  [TestCase("cpp")]
   [TestCase("jvm")]
   public void ABackendWithoutTheForm_RefusesAReplacementInsideAnExpression(string target) {
     var (exitCode, error, _) = this.Translate("let N = [1, 2, 3]; export function f() { return N[0] + (N = [5, 6])[1]; }", target);

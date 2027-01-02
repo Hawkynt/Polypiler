@@ -62,11 +62,11 @@ public sealed class CppComputedTableTests {
   public void ATableComputedFromConstants_IsAConstant([Values] CppStandard standard) {
     var source = Check(Computed, standard);
     Assert.Multiple(() => {
-      foreach (var table in new[] { "std::uint32_t, 8> ply_g_words", "std::uint8_t, 7> ply_g_bytes", "std::uint8_t, 4> ply_g_box", "std::int32_t, 4> ply_g_inverse", "std::uint64_t, 5> ply_g_wide", "std::int64_t, 5> ply_g_longs", "double, 6> ply_g_reals", "float, 4> ply_g_singles", "bool, 7> ply_g_truths" })
+      foreach (var table in new[] { "std::uint32_t, 8> ply_g_words", "std::uint8_t, 7> ply_g_bytes", "std::uint8_t, 4> ply_g_box", "std::uint8_t, 4> ply_g_inverse", "std::uint64_t, 5> ply_g_wide", "std::int64_t, 5> ply_g_longs", "double, 6> ply_g_reals", "float, 4> ply_g_singles", "bool, 7> ply_g_truths" })
         Assert.That(source, Does.Contain($"constexpr std::array<{table} = {{"));
-      Assert.That(source, Does.Contain("ply_g_inverse = {1, 3, 2, 0};"));
-      // It might be the array it is given, which has the same type.
-      Assert.That(source, Does.Contain("ply_g_twice = doubled(ply_g_once, 1u);"));
+      Assert.That(source, Does.Contain("ply_g_inverse = {1u, 3u, 2u, 0u};"));
+      // It is given an array of its own type, and is another one (#4790).
+      Assert.That(source, Does.Contain("constexpr std::array<std::uint8_t, 6> ply_g_twice = {0u, 2u, 8u, 18u, 32u, 50u};"));
       Assert.That(source, Does.Contain("+= ply_g_words[k]").Or.Contain("ply_g_words[k];"));
     });
   }
@@ -90,6 +90,67 @@ public sealed class CppComputedTableTests {
       Assert.That(source, Does.Match(@"[Ss]pan<const std::int32_t> part = "));
       Assert.That(source, Does.Contain("std::vector<std::int32_t> copy = "));
     });
+  }
+
+  private const string Rows = """
+    private static int[] Row(int n, int k) { var t = new int[n]; for (var i = 0; i < n; ++i) t[i] = i * 3 + k; return t; }
+    private static int[][] Square(int n, int k) { var t = new int[n][]; for (var i = 0; i < n; ++i) t[i] = Row(k, i * 100); return t; }
+    """;
+
+  /// <summary>#4790, test design 1 and 6: rows of words and bytes, rows of rows, a table of another one's rows, each index around the bounds.</summary>
+  [Test, Category("Slow")]
+  public void ATableOfRows_IsAConstant([Values] CppStandard standard) {
+    var source = Check($$"""
+      using System;
+      public static class Rows {
+        {{Rows}}
+        private static byte[][] Bytes(int n) { var t = new byte[n][]; for (var i = 0; i < n; ++i) t[i] = new byte[] { (byte)(i * 77), (byte)(255 - i) }; return t; }
+        private static ulong[][][] Deep() { var t = new ulong[2][][]; for (var i = 0; i < 2; ++i) t[i] = new ulong[][] { new ulong[] { ulong.MaxValue - (ulong)i }, new ulong[] { (ulong)i } }; return t; }
+        private static int[][] Turned(int[][] a) { var t = new int[a[0].Length][]; for (var i = 0; i < t.Length; ++i) { t[i] = new int[a.Length]; for (var k = 0; k < a.Length; ++k) t[i][k] = a[k][i]; } return t; }
+        private static int[][] _words = Square(3, 4), _turned = Turned(_words);
+        private static byte[][] _bytes = Bytes(4);
+        private static ulong[][][] _deep = Deep();
+        private static int Sum(int[] row) { var s = 0; for (var i = 0; i < row.Length; ++i) s += row[i]; return s; }
+        public static int Word(int i) => _words[i][i + 1] - Square(3, 4)[i][i + 1];
+        public static int Outside(int i) => _words[1][i] - Square(3, 4)[1][i];
+        public static int Across(int i) => _turned[i][1] - Turned(Square(3, 4))[i][1];
+        public static int Byte(int i) => _bytes[i][i & 1] - Bytes(4)[i][i & 1];
+        public static ulong DeepAt(int i) => _deep[i][0][0] - _deep[1][i][0] + (ulong)_deep.Length;
+        public static int Given(int i) => Sum(_words[i]);
+      }
+      """, standard);
+    Assert.Multiple(() => {
+      Assert.That(source, Does.Contain("constexpr std::array<std::array<std::int32_t, 4>, 3> ply_g_words = {{{0, 3, 6, 9}, {100, 103, 106, 109}, {200, 203, 206, 209}}};"));
+      Assert.That(source, Does.Contain("constexpr std::array<std::array<std::uint8_t, 3>, 4> ply_g_turned = {{{0u, 100u, 200u}, "));
+      Assert.That(source, Does.Contain("constexpr std::array<std::array<std::uint8_t, 2>, 4> ply_g_bytes = "));
+      Assert.That(source, Does.Contain("constexpr std::array<std::array<std::array<std::uint64_t, 1>, 2>, 2> ply_g_deep = "));
+    });
+  }
+
+  /// <summary>#4790, test design 3 to 5: rows a table has none for, and arrays another variable holds as well, where what is written to one is read from the other.</summary>
+  [TestCase("private static int[][] _t = { Row(2, 0), Row(3, 0) }; public static int F(int n) => _t[n][1];", TestName = "RowsOfTwoLengths")]
+  [TestCase("private static int[][] _t = Square(2, 0); public static int F(int n) => _t[n].Length;", TestName = "EmptyRows")]
+  [TestCase("private static int[][] _t = Square(2, 2); public static int F(int n) { _t[n][1] = 9; return _t[1][1]; }", TestName = "AWrittenRow")]
+  [TestCase("private static int[][] _t = Square(2, 2); public static int[] F(int n) => _t[n];", TestName = "AReturnedRow")]
+  [TestCase("private static int[][] _t = Square(2, 2); private static void Set(int[] a) { a[0]++; } public static int F(int n) { Set(_t[n]); return _t[n][0]; }", TestName = "ARowGivenToAWriter")]
+  [TestCase("private static int[] _a = { 1, 2 }; private static int[] _t = Same(_a); private static int[] Same(int[] a) => a; public static int F(int n) { _a[0] = n; return _t[0]; }", TestName = "TheArrayOfAnother")]
+  [TestCase("private static int[] _a = { 1, 2 }; private static int[][] _t = Pair(_a); private static int[][] Pair(int[] a) => new[] { a, Row(2, 0) }; public static int F(int n) { _a[0] = n; return _t[0][0]; }", TestName = "ARowOfAnother")]
+  [TestCase("public sealed class Box { public int[] Items = { 1, 2 }; } private static Box _b = new Box(); private static int[] _t = Of(_b); private static int[] Of(Box b) => b.Items; public static int F(int n) { _b.Items[0] = n; return _t[0]; }", TestName = "TheArrayOfAnObject")]
+  public void RowsAndSharedArrays_AreMadeWhenTheProgramStarts(string members) {
+    var module = ImportCSharp($"using System; public static class C {{ {Rows}{members} }}");
+    Assert.That(CppComputedTables.Run(module), Is.SameAs(module));
+  }
+
+  /// <summary>#4790, test design 3: a row that is null, which no source language writes into such a table yet.</summary>
+  [TestCase(false)]
+  [TestCase(true)]
+  public void ATableWithoutOneOfItsRows_KeepsItsFunction(bool isWhole) {
+    var (row, rows) = (IrType.Array(IrType.I32), IrType.Array(IrType.Array(IrType.I32)));
+    var full = new IrIntrinsic(IrIntrinsicOp.ArrayOf, row, [I(4), I(5)]);
+    var made = Function("made", rows, [], new IrReturn(new IrIntrinsic(IrIntrinsicOp.ArrayOf, rows, [full, isWhole ? full : new IrNull(row)])));
+    var table = new IrGlobal("table", rows, new IrCall("made", rows, []));
+    var module = new IrModule("m", [made, Function("f", IrType.I32, [], new IrReturn(new IrArrayLoad(new IrArrayLoad(new IrGlobalRef(table), I(0)), I(1))))]) { Globals = [table] };
+    Assert.That(CppTables.Lengths(CppComputedTables.Run(module).Globals.Single().Initializer), isWhole ? Is.EqualTo(new[] { 2, 2 }) : Is.Null);
   }
 
   /// <summary>Test design 4 and 5: what may write the array or keep it, and what is no value of its own.</summary>
@@ -145,6 +206,9 @@ public sealed class CppComputedTableTests {
   [TestCase("Made(1024)", true)]
   [TestCase("Made(1025)", false)]
   [TestCase("OfText(\"TEXT\"); private static int[] OfText(string s) => Made(s.Length)", true)]
+  [TestCase("OfText(); private static int[] OfText() => Made(\"TEXT\".Length)", true)]
+  [TestCase("OfText(Text); private const string Text = \"TEXT\"; private static int[] OfText(string s) => Made(s.Length)", true)]
+  [TestCase("OfText(\"TEXT\"); private static int[] OfText(string s) => Made(s.Length + 1)", false)]
   public void ALongTable_IsWrittenDownWhereItsTextIsAsLong(string first, bool isWritten) {
     var module = ImportCSharp($"public static class C {{ {Filler}private static int[] _t = {first.Replace("TEXT", new string('x', CppComputedTables.Limit + 1))}; public static int F(int n) => _t[n]; }}");
     var computed = CppComputedTables.Run(module);
@@ -152,6 +216,32 @@ public sealed class CppComputedTableTests {
       Assert.That(CppTables.Elements(computed.Globals.Single().Initializer), isWritten ? Has.Count.GreaterThanOrEqualTo(CppComputedTables.Limit) : Is.Null);
       Assert.That(computed.Functions.Select(function => function.Name), isWritten ? Is.EqualTo(new[] { "F" }) : Has.Some.EqualTo("Made"));
       Assert.That(IrVerifier.Verify(computed), Is.Empty);
+    });
+  }
+
+  /// <summary>#4790, test design 2: the elements of all rows count.</summary>
+  [TestCase(256, true)]
+  [TestCase(257, false)]
+  public void ALongTableOfRows_KeepsItsFunction(int rows, bool isWritten) {
+    var computed = CppComputedTables.Run(ImportCSharp($"public static class C {{ {Rows}private static int[][] _t = Square({rows}, 4); public static int F(int n) => _t[n][1]; }}"));
+    Assert.That(CppTables.Lengths(computed.Globals.Single().Initializer), isWritten ? Is.EqualTo(new[] { rows, 4 }) : Is.Null);
+  }
+
+  /// <summary>#4790: a list of lists whose text is a named constant, as Khazad has it, with a table that is made from it.</summary>
+  [Test]
+  public void AListOfListsOfJavaScript_IsATable() {
+    var module = JavaScriptFrontend.Import("m.js", $$"""
+      const TEXT = Object.freeze(["{{string.Concat(Enumerable.Range(0, 600).Select(i => (i & 255).ToString("x2")))}}", "{{string.Concat(Enumerable.Range(0, 600).Select(i => (i * 7 & 255).ToString("x2")))}}"]);
+      function rows(add) { const t = []; for (let r = 0; r < 2; r++) { const row = []; for (let i = 0; i < TEXT[r].length; i += 2) row.push((parseInt(TEXT[r].substring(i, i + 2), 16) + add) >>> 0); t.push(row); } return t; }
+      const T = rows(1);
+      export function f(r, i) { return T[r & 1][i & 511]; }
+      """).Module!;
+    var computed = CppComputedTables.Run(module);
+    Assert.Multiple(() => {
+      Assert.That(IrVerifier.Verify(computed), Is.Empty);
+      Assert.That(computed.Globals.Select(global => CppTables.Lengths(global.Initializer)).Last(), Is.EqualTo(new[] { 2, 600 }));
+      foreach (var (row, index) in new[] { (0, 0), (0, 511), (1, 1), (1, 300) })
+        Assert.That(Eval(computed, "f", row, index), Is.EqualTo(Eval(module, "f", row, index)));
     });
   }
 

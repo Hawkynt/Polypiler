@@ -9,6 +9,9 @@ internal static partial class GoHelpers {
   /// <summary>The name of the helper of the arguments after the program, a new list.</summary>
   public const string HostArguments = "plyArguments";
 
+  /// <summary>The name of the helper that writes a string to a standard stream as a byte per character (#3977), which panics above 255.</summary>
+  public const string HostWriteBytes = "plyWriteBytes";
+
   /// <summary>The name of the helper of a variable of the environment, <c>nil</c> where it is not set.</summary>
   public const string HostEnvironment = "plyEnvironment";
 
@@ -48,6 +51,18 @@ internal static partial class GoHelpers {
       		a = append(a, strings.ToValidUTF8(s, "\uFFFD"))
       	}
       	return &a
+      }
+      """,
+    HostWriteBytes => """
+      func plyWriteBytes(f *os.File, s string) {
+      	b := make([]byte, 0, len(s))
+      	for _, r := range s {
+      		if r > 255 {
+      			panic("codec can't encode a character above 255")
+      		}
+      		b = append(b, byte(r))
+      	}
+      	f.Write(b)
       }
       """,
     HostEnvironment => """
