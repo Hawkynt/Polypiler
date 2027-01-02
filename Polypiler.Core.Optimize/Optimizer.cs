@@ -125,7 +125,13 @@ public static class Optimizer {
       Saturate(module, functions, costs, rules, options, applications, notes, remarks, stops);
 
     module = TableValues(module, functions, options, applications, remarks);
-    ReserveSizes(module, functions, options, applications, remarks);
+    // One loop instead of a nest first: its list then has one number of elements, and its sums one loop to be reduced behind.
+    if (options.Target.FlatLoopNests)
+      RunOnce(LoopNests, LoopNests.Run, module, functions, options, applications, remarks);
+    if (options.Target.ListCapacities)
+      RunOnce(KnownSizes, KnownSizes.Run, module, functions, options, applications, remarks);
+    if (options.Target.DelayedReductions)
+      RunOnce(ModularSums, ModularSums.Run, module, functions, options, applications, remarks);
     if (!options.KeepAlternatives)
       functions = [.. functions.Select(IrAlternatives.Chosen)];
 
@@ -165,18 +171,27 @@ public static class Optimizer {
   /// <summary>O0648, which runs once after the rules: a new list a counted loop fills is made with the room it needs.</summary>
   internal static ReserveKnownSize KnownSizes { get; } = new();
 
-  private static void ReserveSizes(IrModule module, List<IrFunction> functions, OptimizerOptions options, List<RuleApplication> applications, Remarks remarks) {
-    if (!options.Target.ListCapacities || options.Disabled.Contains(KnownSizes.Id))
+  /// <summary>O0623, which runs once after the rules: a nest over consecutive elements is one loop.</summary>
+  internal static LoopNestFlattening LoopNests { get; } = new();
+
+  /// <summary>O0624, which runs once after the rules: sums modulo a constant are reduced once in many passes of a loop.</summary>
+  internal static DelayedModularReduction ModularSums { get; } = new();
+
+  /// <summary>Runs a pass that looks at every function once, in place of the functions it changed.</summary>
+  /// <param name="pass">The pass, for its number and its name.</param>
+  /// <param name="run">Its run with remarks.</param>
+  private static void RunOnce(IIrPass pass, Func<IrModule, Func<IrFunction, bool>, Action<RewriteRemark>, IrModule> run, IrModule module, List<IrFunction> functions, OptimizerOptions options, List<RuleApplication> applications, Remarks remarks) {
+    if (options.Disabled.Contains(pass.Id))
       return;
 
     var changed = new HashSet<string>(StringComparer.Ordinal);
-    var result = KnownSizes.Run(module with { Functions = [.. functions] }, function => !IrBlockValues.Holds(function), remark => {
+    var result = run(module with { Functions = [.. functions] }, function => !IrBlockValues.Holds(function), remark => {
       remarks.Add(remark);
       if (remark is not AppliedRemark)
         return;
 
       changed.Add(remark.Site.Function);
-      applications.Add(new(KnownSizes.Id, KnownSizes.Name, remark.Site.Function, remark.Site.Position));
+      applications.Add(new(pass.Id, pass.Name, remark.Site.Function, remark.Site.Position));
     });
     if (changed.Count == 0)
       return;
@@ -185,7 +200,7 @@ public static class Optimizer {
       functions[index] = result.Functions[index];
 
     if (options.Verify && IrVerifier.Verify(result, changed) is { Count: > 0 } problems)
-      throw new PassVerificationException(KnownSizes.Id, changed.First(), [.. problems.Select(problem => problem.Message)]);
+      throw new PassVerificationException(pass.Id, changed.First(), [.. problems.Select(problem => problem.Message)]);
   }
 
   /// <summary>

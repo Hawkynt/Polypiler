@@ -529,6 +529,16 @@ public sealed partial class TranslateCommand : ICliCommand {
   private static readonly HashSet<string> _valueTables = ["csharp", "javascript", "python"];
 
   /// <summary>
+  /// The targets a nest over consecutive elements was measured to be slower on than one loop (O0623).
+  /// </summary>
+  private static readonly HashSet<string> _flatLoopNests = ["cpp", "csharp", "go", "javascript", "python", "rust"];
+
+  /// <summary>
+  /// The targets a remainder in every pass was measured to be slower on than one behind a block of passes (O0624).
+  /// </summary>
+  private static readonly HashSet<string> _delayedReductions = ["csharp", "go", "javascript", "rust"];
+
+  /// <summary>
   /// The targets whose lists are made with the room a loop fills (O0648). C++ and Go make the room themselves, in front of
   /// the loop and from their own trees; the lists of the others take none, or have not been looked at.
   /// </summary>
@@ -553,7 +563,7 @@ public sealed partial class TranslateCommand : ICliCommand {
       Level = LevelOf(options)!.Value,
       Disabled = disabled,
       // Without a backend the rules see the neutral target, which no target's capabilities narrow.
-      Target = backend is null ? RuleTarget.Neutral : backend.Target with { Native = CapabilityQuery(backend, options).Native, ValueTables = _valueTables.Contains(backend.Name), ListCapacities = _listCapacities.Contains(backend.Name) },
+      Target = backend is null ? RuleTarget.Neutral : backend.Target with { Native = CapabilityQuery(backend, options).Native, ValueTables = _valueTables.Contains(backend.Name), ListCapacities = _listCapacities.Contains(backend.Name), DelayedReductions = _delayedReductions.Contains(backend.Name), FlatLoopNests = _flatLoopNests.Contains(backend.Name) },
       Contract = ContractOf(options),
       Prover = new Polypiler.Core.Verification.Proofs.SmtRecognitionProver(),
       // A function a rule changed is checked again (#157); a module the frontend left invalid is the backend's to refuse, not a rule's fault.

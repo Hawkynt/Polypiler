@@ -66,11 +66,17 @@ public sealed record RuleTarget(bool RemainderFromQuotient) {
   /// </summary>
   public bool ValueTables { get; init; }
 
+  /// <summary>Whether one loop over the elements of a nest is cheaper than the nest, which the optimization O0623 asks.</summary>
+  public bool FlatLoopNests { get; init; }
+
   /// <summary>
   /// Whether a list is made with the room its elements will need where <see cref="IrCollectionOp.ListNew"/> has an operand, which the
   /// optimization O0648 asks; not where the backend makes the room itself or its lists have none to give.
   /// </summary>
   public bool ListCapacities { get; init; }
+
+  /// <summary>Whether a loop over blocks of passes with one remainder behind each is cheaper than a remainder in every pass, which the optimization O0624 asks.</summary>
+  public bool DelayedReductions { get; init; }
 
   /// <summary>
   /// The target whose capability set is what the backend's legalization leaves as it is and its check
