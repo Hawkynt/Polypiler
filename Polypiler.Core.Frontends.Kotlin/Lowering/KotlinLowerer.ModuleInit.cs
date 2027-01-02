@@ -36,10 +36,11 @@ internal sealed partial class KotlinLowerer {
   /// Whether the value of a property of an object reads what may be another value at the first use of the object than where the
   /// module is loaded (#4732): a <c>var</c> outside of the object, or the elements of an array or a collection there. Its own
   /// statics nothing has written yet, unless statements of the object run before the property.
+  /// A property of the file reads a <c>var</c> as the properties above it left it, which the module's initializer may assign (#4979).
   /// </summary>
   private bool ReadsWhatMayChange(IrExpr value) {
     if (this._initOwner is not { } owner)
-      return false;
+      return this._initialization.Count > 0 && IrTree.Nodes(value).OfType<IrGlobalRef>().Any(read => read.Global.Mutability == IrGlobalMutability.Mutable);
 
     return IrTree.Nodes(value).OfType<IrGlobalRef>().Any(read => (this.FollowsStatements || !owner.StaticFields.Contains(read.Global))
       // The array itself as the value is the one array of its global, whatever it holds.

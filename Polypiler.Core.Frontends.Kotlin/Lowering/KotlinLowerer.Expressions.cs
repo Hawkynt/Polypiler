@@ -243,7 +243,7 @@ internal sealed partial class KotlinLowerer {
       case KIf conditional:
         return this.Conditional(conditional, expected);
       case KWhen choice:
-        return this.WhenValue(choice, expected);
+        return this.InPlace(choice, () => this.WhenValue(choice, expected));
       case KTry attempt:
         return this.TryValue(attempt, expected);
       case KObjectExpression value:

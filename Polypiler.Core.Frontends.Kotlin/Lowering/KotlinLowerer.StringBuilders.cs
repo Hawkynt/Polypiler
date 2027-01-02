@@ -340,12 +340,12 @@ internal sealed partial class KotlinLowerer {
   }
 
   /// <summary>
-  /// A call whose lowering needs statements, with them kept where it stands as a block value (#4303) wherever Kotlin
-  /// evaluates something earlier in the statement that they could change or that has an effect; a body that leaves by
-  /// a jump goes in front of the statement, as a block value may not hold one, after what is evaluated before it
-  /// (<see cref="Ordered{T}"/>).
+  /// A call, or a <c>when</c> with its subject (#4733), whose lowering needs statements, with them kept where it stands
+  /// as a block value (#4303) wherever Kotlin evaluates something earlier in the statement that they could change or
+  /// that has an effect; a body that leaves by a jump goes in front of the statement, as a block value may not hold one,
+  /// after what is evaluated before it (<see cref="Ordered{T}"/>).
   /// </summary>
-  private IrExpr InPlace(KCall call, Func<IrExpr> lower) {
+  private IrExpr InPlace(KExpression call, Func<IrExpr> lower) {
     if (!this._earlierOperands.TryGetValue(call, out var earlier) || earlier.All(this.IsSettled))
       return lower();
 
@@ -373,7 +373,7 @@ internal sealed partial class KotlinLowerer {
 
   }
 
-  /// <summary>The calls, each with what Kotlin evaluates before it in the statement it stands in.</summary>
+  /// <summary>The calls and every <c>when</c>, each with what Kotlin evaluates before it in the statement it stands in.</summary>
   private readonly Dictionary<KNode, IReadOnlyList<EarlierOperand>> _earlierOperands = new(ReferenceEqualityComparer.Instance);
 
   /// <summary>The calls of <c>buildString</c> being lowered as the body of a lambda called where they stand.</summary>
@@ -425,6 +425,9 @@ internal sealed partial class KotlinLowerer {
         this.FindInOrder([.. KotlinAstWalker.Children(node)], earlier);
         break;
       case KWhen or KWhenEntry:
+        if (node is KWhen)
+          this._earlierOperands[node] = earlier;
+
         foreach (var child in KotlinAstWalker.Children(node))
           this.FindEarlierOperands(child, earlier);
 
