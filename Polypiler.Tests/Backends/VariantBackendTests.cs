@@ -223,7 +223,7 @@ public sealed class VariantBackendTests {
   }
 
   private static IEnumerable<TestCaseData> OthersWithoutTheType()
-    => Others().Where(data => (string)data.Arguments[0]! is not ("cpp" or "jvm"));
+    => Others().Where(data => (string)data.Arguments[0]! is not ("cpp" or "rust" or "jvm"));
 
   /// <summary>The JVM writes the type as an <c>Object</c> (#4881), whatever the kind.</summary>
   [Test]

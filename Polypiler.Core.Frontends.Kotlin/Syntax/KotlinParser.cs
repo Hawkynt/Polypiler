@@ -93,7 +93,8 @@ public sealed partial class KotlinParser {
 
     // The text of a string holds its templates, which name one too.
     return new KotlinParser(InSource(tokens, source)) { _aliases = aliases }.ParseFile() with {
-      NamesLinkedHashSet = tokens.Any(token => token.Text.Contains("LinkedHashSet", StringComparison.Ordinal) || token.Text.Contains("linkedSetOf", StringComparison.Ordinal))
+      NamesLinkedHashSet = tokens.Any(token => token.Text.Contains("LinkedHashSet", StringComparison.Ordinal) || token.Text.Contains("linkedSetOf", StringComparison.Ordinal)),
+      NamesUShort = tokens.Any(token => token.Text.Contains("UShort", StringComparison.Ordinal))
     };
   }
 

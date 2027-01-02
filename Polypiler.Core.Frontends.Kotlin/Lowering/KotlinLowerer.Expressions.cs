@@ -19,11 +19,31 @@ internal sealed partial class KotlinLowerer {
     return expression;
   }
 
-  private bool IsChar(IrExpr expression) => this._chars.Contains(expression) || expression is IrLocalRef reference && this._charLocals.Contains(reference.Local)
+  /// <summary>
+  /// Whether a value is a <c>Char</c> or a <c>Char?</c>: any <c>u16</c> of files that name no <c>UShort</c>, the one other type the
+  /// IR holds in 16 unsigned bits (#4828); beside one only a value the lowering knows as a character.
+  /// </summary>
+  private bool IsChar(IrExpr expression) => !this.NamesUShort && Plain(expression.Type) == IrType.U16
+    || this._chars.Contains(expression) || expression is IrLocalRef reference && this._charLocals.Contains(reference.Local)
     || expression is IrFieldLoad load && this._charFields.Contains(load.Field)
     || expression is IrGlobalRef global && this._charStatics.Contains(global.Global)
     || expression is IrConstRef constant && this._charStatics.Contains(constant.Constant)
     || expression is IrBlockValue block && this.IsChar(block.Value);
+
+  /// <summary>Whether a file names <c>UShort</c>, whose values the IR's <c>u16</c> does not tell from a <c>Char</c>'s (#4828).</summary>
+  public bool NamesUShort { get; init; }
+
+  /// <summary>A type without its <c>null</c>.</summary>
+  private static IrType Plain(IrType type) => type.IsOptional ? type.Underlying! : type;
+
+  /// <summary>
+  /// Refuses a <c>Char</c> in a collection, a pair, a <c>Result</c> or a sequence of files that name <c>UShort</c> (#4828): read
+  /// back it is a <c>u16</c>, and nothing tells which of the two it was.
+  /// </summary>
+  private void RequireChars(KNode at, string holder = "a collection") {
+    if (this.NamesUShort)
+      throw Refuse(KotlinFrontend.Type, at, $"{holder} of Char beside a UShort is outside the imported subset: both are 16 bits here, and its elements would be numbers");
+  }
 
   /// <summary>The fields of properties declared <c>Char</c> or <c>Char?</c>, whose values are characters, not numbers.</summary>
   private readonly HashSet<IrField> _charFields = new(ReferenceEqualityComparer.Instance);
@@ -99,7 +119,7 @@ internal sealed partial class KotlinLowerer {
   private static readonly HashSet<string> _freshCollections = new(StringComparer.Ordinal) {
     "listOf", "setOf", "mapOf", "mutableListOf", "mutableSetOf", "mutableMapOf", "arrayListOf", "linkedSetOf", "linkedMapOf", "listOfNotNull",
     "buildList", "buildSet", "buildMap", "map", "mapNotNull", "mapIndexed", "filter", "filterNot", "filterIsInstance", "sorted", "sortedBy",
-    "sortedByDescending", "sortedDescending", "sortedWith", "reversed", "distinct", "toList", "toMutableList", "toSet", "toMutableSet",
+    "sortedByDescending", "sortedDescending", "sortedWith", "reversed", "distinct", "distinctBy", "toList", "toMutableList", "toSet", "toMutableSet",
     "take", "drop", "takeLast", "dropLast", "flatMap", "plus", "minus", "associate", "associateBy", "associateWith", "filterKeys", "filterValues", "mapValues", "toMap"
   };
 
@@ -552,10 +572,10 @@ internal sealed partial class KotlinLowerer {
     if (!place.Type.IsNumeric)
       throw Refuse(KotlinFrontend.Scalar, target, $"the step of {this.An(place)}");
 
-    // A Char of the file is a u16 the global does not mark as a character, so u16 globals keep their refusal.
+    // A Char of the file is a u16 the global does not mark as a character, so u16 globals keep their refusal beside a UShort.
     // The read of an object's property comes after the object's initializer (#3879).
     var stored = place is IrBlockValue { Value: IrGlobalRef global } ? global : place;
-    if (stored is IrGlobalRef && place.Type != IrType.U16)
+    if (stored is IrGlobalRef && (place.Type != IrType.U16 || !this.NamesUShort))
       return this.PropertyStep(target, increment, postfix);
 
     if (stored is IrConstRef or IrGlobalRef)
@@ -608,9 +628,20 @@ internal sealed partial class KotlinLowerer {
     return this.Name(name);
   }
 
+  /// <summary>The type of the elements of a list or a set, or of the keys of a map, an expression is; <see langword="null"/> for anything else.</summary>
+  private IrType? KeyOf(KExpression container) {
+    try {
+      var type = this.Probe(() => this.Value(this.Expression(container, null))).Type;
+      return type.IsCollection ? type.Key ?? type.Element : null;
+    } catch (KotlinRefusal) {
+      return null;
+    }
+  }
+
   /// <summary><c>value in container</c> and <c>value !in container</c>.</summary>
   private IrExpr Membership(KBinary binary) {
-    var value = this.Once(this.Expression(binary.Left, null), "value");
+    // null in s: the null of the elements or the keys of the collection (#4345).
+    var value = this.Once(this.Expression(binary.Left, binary.Left is KNull ? this.KeyOf(binary.Right) : null), "value");
     var inside = this.OperatorContains(binary.Right, value, binary) ?? this.Contains(binary.Right, value, binary);
     return binary.Operator == "in" ? inside : new IrUnary(IrUnaryOp.LogicalNot, inside);
   }
@@ -701,6 +732,9 @@ internal sealed partial class KotlinLowerer {
 
     if (op == "+" && (left.Type.IsList || left.Type.Kind == IrTypeKind.Set))
       return this.CollectionPlus(left, right, at);
+
+    if (op == "-" && (left.Type.IsList || left.Type.Kind == IrTypeKind.Set))
+      return this.CollectionMinus(left, right, at);
 
     if (op == "+" && left.Type.Kind == IrTypeKind.Array && IsPrimitiveElement(left.Type.Element!))
       return this.ArrayPlus(left, right, at);

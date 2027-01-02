@@ -10,6 +10,9 @@ public static partial class VbNetHelpers {
   /// <summary><c>PlyWrite(stream, text)</c>: the text in UTF-8 without a mark, nothing for <c>Nothing</c>.</summary>
   public const string Write = "PlyWrite";
 
+  /// <summary><c>PlyWriteBytes(stream, text)</c>: the text as a byte per character (#3977), an <c>EncoderFallbackException</c> above 255, nothing for <c>Nothing</c>.</summary>
+  public const string WriteBytes = "PlyWriteBytes";
+
   /// <summary><c>PlyRandom(source)</c>: the next number of [0, 1), one thread at a time.</summary>
   public const string RandomNumber = "PlyRandom";
 
@@ -22,9 +25,14 @@ public static partial class VbNetHelpers {
   /// <summary>The key of <c>PlyFromCodeUnits(units, start, count)</c>: the string of a range, an <c>IndexOutOfRangeException</c> outside the array.</summary>
   public const string FromCodeUnitRange = "PlyFromCodeUnits:Range";
 
-  private static VnMethod WriteDeclaration() => new("Private", Write, [new("stream", "System.IO.Stream"), new("text", "String")], null, [
+  private static VnMethod WriteDeclaration() => WriteDeclaration(Write, Call("System.Text.Encoding.UTF8.GetBytes", N("text")));
+
+  private static VnMethod WriteBytesDeclaration() => WriteDeclaration(WriteBytes,
+    Of(Call("System.Text.Encoding.GetEncoding", L("28591"), N("System.Text.EncoderFallback.ExceptionFallback"), N("System.Text.DecoderFallback.ExceptionFallback")), "GetBytes", N("text")));
+
+  private static VnMethod WriteDeclaration(string name, VnExpression encoded) => new("Private", name, [new("stream", "System.IO.Stream"), new("text", "String")], null, [
     When(B(N("text"), "Is", N("Nothing")), new VnReturn(null)),
-    new VnDim("bytes", "Byte()", Call("System.Text.Encoding.UTF8.GetBytes", N("text"))),
+    new VnDim("bytes", "Byte()", encoded),
     new VnCallStatement(Of(N("stream"), "Write", N("bytes"), L("0"), Length("bytes")))
   ]);
 

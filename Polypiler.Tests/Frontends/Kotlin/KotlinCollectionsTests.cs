@@ -130,9 +130,9 @@ public sealed class KotlinCollectionsTests {
   public void ListsOfOptionalNumbers_AreLists(string source, int a, string expected)
     => Assert.That(Run(source, a), Is.EqualTo(expected));
 
-  [TestCase("fun f(): Int { val l = listOf<Char>(); return 0 }", "PLY1640")]
-  [TestCase("fun f(a: List<Char>): Int = 0", "PLY1640")]
-  [TestCase("fun f(): Int = listOf('a').size", "PLY1640")]
+  [TestCase("typealias W = UShort\nfun f(): Int { val l = listOf<Char>(); return 0 }", "PLY1640")]
+  [TestCase("typealias W = UShort\nfun f(a: List<Char>): Int = 0", "PLY1640")]
+  [TestCase("typealias W = UShort\nfun f(): Int = listOf('a').size", "PLY1640")]
   [TestCase("fun f(a: List<Boolean?>): Int = 0", "PLY1640")]
   [TestCase("fun f(a: Set<Double>): Int = 0", "PLY1640")]
   [TestCase("class Q(val x: Int) {\n  override fun equals(other: Any?): Boolean = other is Q\n  override fun hashCode(): Int = 1\n}\nfun f(a: Int): Int = setOf(Q(a)).size", "PLY1640")]
@@ -150,7 +150,7 @@ public sealed class KotlinCollectionsTests {
   [TestCase("fun f(): Int { val l = mapOf(1); return 0 }", "PLY1630")]
   [TestCase("fun f(): Int { val l = listOf(a = 1); return 0 }", "PLY1630")]
   [TestCase("fun f(): Int { val p = Pair(first = 1, second = 2); return 0 }", "PLY1630")]
-  [TestCase("fun f(): Int = 'a' to 1 == 'a' to 1", "PLY1640")]
+  [TestCase("typealias W = UShort\nfun f(): Int = 'a' to 1 == 'a' to 1", "PLY1640")]
   [TestCase("fun f(): Int { val (a, b, c) = 1 to 2; return a }", "PLY1630")]
   [TestCase("fun f(): Int { var l = listOf(1); l += 2; return l.size }", "PLY1620")]
   [TestCase("fun f(): Int { val s = setOf(1); s[0] = 1; return 0 }", "PLY1620")]

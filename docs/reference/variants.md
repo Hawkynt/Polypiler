@@ -87,6 +87,7 @@ Related: [repository README](../../README.md) · [ADR 0300, static types first](
 | C++ | `PlyVariant`, a struct over a `std::variant` of the kinds the module uses, `Empty` when new, a missing kind a `std::monostate`; `PlyVariant::of<PlyVariant::I16>(x)` makes one; an object reference a `std::shared_ptr<void>`, a sequence, a map, a decimal and a function shared by a `std::shared_ptr` (#4378) | `v.tag()`, compared with the constant `PlyVariant::I16` | `v.as<PlyVariant::I16>()`, which throws `std::bad_cast` |
 | Perl | an array reference `[tag, payload]` (`[0]`, `[1]` without one) | `$v->[0]` | a test of the tag that dies as an `InvalidCast`, then `$v->[1]` |
 | VBScript | its own `Variant`: `Empty`, `Null`, the payload through the conversion function of the tag (`CInt`, `CLng`, `CSng`, `CDbl`, `CBool`, `CByte`, `CStr`, `CDate`, `CCur` of the ten thousandths / 10000); untyped `Dim`s, arrays of them `Empty` when made | `VarType(v)` | a test that raises the `InvalidCastException`, then the conversion function (`Round(CDbl(v) * 10000)` of a currency, `CDbl` of a date) |
+| Rust | `PlyVariant`, an enum of the kinds the module uses, `Empty` and `Null` always two of them (#4757); a parameter that is only read a `&PlyVariant` | `matches!(v, PlyVariant::I16(_))` against a kind, `v.tag()` elsewhere | `v.as_i16()` gives an `Option`, whose `None` is the trap: `.expect("InvalidCast")`, or the `Error` of the trap policy `result` |
 | Go | `any`: `nil` for `Empty`, the payload as Go writes its type, exported types of the package for the kinds Go has none for (`Null`, `Undefined`, `Currency`, `Date`, `Decimal`), the pointer to its own class for an object (#4392) | `plyVariantTag(v)`, a type switch | a type assertion, `v.(float64)`, which panics |
 | JVM | `Object`: `null` for `Empty`, a scalar in its box (`Short`, `Integer`, `Long`, `Float`, `Double`, `Boolean`, `Byte`), a text, a `BigInteger`, an `Object[]`, a map, a function and an object as the reference itself; an object of the class `<Module>$Variant` with the fields `tag` and `value` for `Null`, `Undefined`, a `U64`, a currency, a date, a decimal and a reference that is `null` (#4881) | `<Module>$Variant.tagOf(v)`, `instanceof` of one class after the other | `<Module>$Variant.payloadOf(v, tag)`, which throws `ClassCastException`, then the cast and the unboxing; the cast alone where the tag was tested |
 
@@ -102,7 +103,8 @@ where the profile has `LongLong` (vba7-64), and refuses a `U64`, which it has no
 tag. VBScript, whose every value is a `Variant`, writes the subtypes it has and refuses with `PLY2650`
 the tags it has none of: `I64` (no `LongLong`), `U64`, `Decimal`, an object and every tag of #1583. Perl writes every tag in the pair as it writes the payload's
 type. Go refuses the identity of two functions where the module makes one a value, and an exception of
-the library as an object. Rust, MSIL and Batch have no form of the type yet and refuse it with their
+the library as an object. Rust refuses an object, a decimal, a sequence, a map and a function by the tag's
+name where the module makes one or reads one it never asked for, and a global of the type. MSIL and Batch have no form of the type yet and refuse it with their
 type diagnostic.
 
 ## Semantics tables

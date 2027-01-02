@@ -63,7 +63,9 @@ public sealed class IrGlobalTests {
     yield return Case("initializer calling a function that calls one that reads a global", Module([counter, new IrGlobal("g", IrType.I32, new IrCall("indirect", IrType.I32, []))], reader, indirect),
       "the initializer calls 'indirect', which reads or writes a global");
     yield return Case("global of another module", Module([], Function("F", IrType.I32, new IrReturn(Ref(counter)))), "the global 'counter' is not among the globals it may read");
-    yield return Case("assignment to an array global", Module([table], Function("F", IrType.Void, new IrGlobalAssign(table, new IrNewArray(table.Type, I(1))))), "the array global 'table' is assigned");
+    // An array global may be replaced (#3938); a read-only one may not, as no read-only global may.
+    yield return Case("assignment to a read-only array global", Module([table with { Mutability = IrGlobalMutability.ReadOnly }], Function("F", IrType.Void, new IrGlobalAssign(table with { Mutability = IrGlobalMutability.ReadOnly }, new IrNewArray(table.Type, I(1))))),
+      "a readonly global without an initializer of its kind, or one that a function writes");
     yield return Case("assignment of another type", Module([counter], Function("F", IrType.Void, new IrGlobalAssign(counter, new IrConst(IrType.U8, 1)))),
       "the value assigned to 'counter' has the type u8, expected i32");
     yield return Case("assignment to a global of another module", Module([], Function("F", IrType.Void, new IrGlobalAssign(counter, I(1)))), "the global 'counter' is not among the globals it may read");
