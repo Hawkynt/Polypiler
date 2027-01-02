@@ -736,6 +736,12 @@ a `LibraryImport` below net8.0 as the equivalent `DllImport`.
 The arbitrary-precision integer is `System.Numerics.BigInteger` from `net4.6` on (its conversion to `double` the helper `BigToDouble`,
 which rounds where .NET's cast cuts);
 `net2.0` and `net3.5` refuse it with `PLY1053`.
+A frozen Array the module lets out - a public field or static field,
+an exported table or variable,
+the result of a public function or non-virtual method - is a property or a method of a read-only type in front of the writable member the class itself uses (`IReadOnlyList<T>` at every level from `net4.6` on,
+`ReadOnlyCollection<T>` around one level before it),
+so a caller's write does not compile (CS0200) and the writes made on that promise give no `PLY1109`;
+nested rows on `net2.0` and `net3.5` keep their type and the warning (#3754).
 The backend writes the IR's dynamic type `variant` (from Visual Basic's `Variant`) as an `object` that boxes the payload in its own type.
 An `f64` expression of integers converted to an integer or compared is computed in `int` or `long`,
 as are the `f64` variables only such expressions write and,

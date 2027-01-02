@@ -127,7 +127,8 @@ the host reach each language's own exceptions?
      They need no host: the interpreter hashes with .NET's `IncrementalHash`, and so does C# from
      .NET Framework 4.8 and .NET Standard 2.0 on (the row `IncrementalHash`); net2.0, net3.5 and net4.6
      refuse each: "host operation '<name>' cannot be expressed in profile '<profile>': it has no
-     digest". Every other backend refuses a module that hashes, naming each function that does.
+     digest". Go writes them as the `hash.Hash` of its library on every profile (#4865). Every other
+     backend refuses a module that hashes, naming each function that does.
 
    The verifier checks their operand types. The interpreter runs them against an `IIrHost` the caller
    supplies. The tests give it a fixed host: fixed arguments, environment, platform and clock, and an
@@ -232,6 +233,11 @@ others refuse it as before. A C++ string holds a byte for each character already
 written as they were; where the strings of the module are UTF-16 (#4078), a helper writes their
 bytes and throws `std::runtime_error` above 255. The backends that write no standard stream
 (PowerBASIC, Kotlin, VBScript, Batch, MSIL and ELF) refuse them.
+
+The interpreter honours the encoding too (#3997): it hands the host the text with its bytes in the
+module's encoding (`IIrHost.Write(stream, text, bytes)`, `FixedHost.OutputBytes`), raises the same
+`IoError` on a character the encoding cannot hold, and reads standard input in it, so that it stays the
+oracle of the compiled program byte for byte.
 
 ## Evidence
 

@@ -21,6 +21,14 @@ through the guards of the functions they call.
 A copy of a function by the kinds its calls pass, `f<1>`, has an int32 copy and a guard of its own,
 `fGuarded<1>`; copies that come out as one function share one of each.
 
+The copy also reads the int32 fields of an object parameter as integers of [0, 2^15 - 1] where the
+function only reads them, the parameter is never assigned, nothing in the file stores, steps or deletes
+them but a constructor of their class in the object it makes (a store at the key of a key loop writes
+every field), no constructor of the class hands its object on (`this` passed to a call or a method of it
+called, where JavaScript would read the field undefined, #3432), and the function calls no function value
+(#3405). A copy that takes no parameter as int32 has the signature of `f` and is named `fBounded`. The guard tests that the parameter holds an object and each such field such an integer. `p.n - p.k` of cross.js's
+`FpVecByMatrix` is then an int32, the counters it bounds are int32, and no index converts a double.
+
 ```js
 /** @param {int32} at @param {int32} bits */
 function pick(t, at, bits) { return t[at & 3] + t[bits & 3] * ((at * bits) % 8) + 1 / at; }

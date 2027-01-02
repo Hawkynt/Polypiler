@@ -316,11 +316,6 @@ public static partial class GoEmitter {
     if (optional.Count > 0)
       return [.. optional.Select(name => InexpressibleDescriptor.At($"'a map or a set with an optional key' cannot be expressed in Go profile '{profile.Name}'") with { Cause = $"in {name}" })];
 
-    // A digest (#2993) has no form here; the C# backend keeps it.
-    var digests = IrHostDigests.Of(module);
-    if (digests.Count > 0)
-      return [.. digests.Select(name => InexpressibleDescriptor.At($"'a digest' cannot be expressed in Go profile '{profile.Name}'") with { Cause = $"in {name}" })];
-
     var settings = Settings(module, options).ToList();
     if (settings.Count > 0)
       return settings;

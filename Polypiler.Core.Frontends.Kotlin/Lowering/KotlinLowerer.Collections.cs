@@ -964,7 +964,27 @@ internal sealed partial class KotlinLowerer {
       throw this.Unknown(call, "map");
 
     var type = this.Checked(IrType.Map(keyType, valueType, order(keyType)), call);
-    return keys.Count == 0 ? new IrCollection(IrCollectionOp.MapNew, type, type.Order == MapOrder.JavaHash ? [Integer(16)] : []) : this.MapOf(type, keys, values);
+    if (keys.Count == 0)
+      return new IrCollection(IrCollectionOp.MapNew, type, type.Order == MapOrder.JavaHash ? [Integer(16)] : []);
+
+    return this.EntriesInterleave(entries) ? this.MapInOrder(type, keys, values) : this.MapOf(type, keys, values);
+  }
+
+  /// <summary>Whether the value of an entry and the key of a later one could tell which of them runs first.</summary>
+  private bool EntriesInterleave(List<(KExpression Key, KExpression Value)> entries) {
+    var keys = entries.Select((entry, index) => (entry.Key, Index: index)).Where(entry => !this.IsSettled(entry.Key)).ToList();
+    return keys.Count > 0 && entries.Select((entry, index) => (entry.Value, Index: index)).Where(entry => !this.IsSettled(entry.Value))
+      .Any(value => keys.Any(key => key.Index > value.Index && this.OrderMatters(value.Value, key.Key)));
+  }
+
+  /// <summary>A new map each entry of which is put as it is evaluated, the key and then the value (#4545), as <c>mapOf</c> evaluates its pairs.</summary>
+  private IrExpr MapInOrder(IrType type, IReadOnlyList<IrExpr> keys, IReadOnlyList<IrExpr> values) {
+    var map = this.NewLocal("map", type);
+    this._pending.Add(new IrDeclare(map, new IrCollection(IrCollectionOp.MapNew, type, type.Order == MapOrder.JavaHash ? [Integer(JavaCapacity(keys.Count))] : [])));
+    foreach (var (key, value) in keys.Zip(values))
+      this._pending.Add(new IrExprStmt(new IrCollection(IrCollectionOp.MapPut, IrType.Void, [Local(map), key, value])));
+
+    return Local(map);
   }
 
   /// <summary>
@@ -1546,7 +1566,7 @@ internal sealed partial class KotlinLowerer {
       case ("toMap", 0):
         return this.ToMap(receiver, call);
       case ("toSortedMap", 0 or 1) when type.IsMap():
-        return this.SortedMap(receiver, arguments, call);
+        return this.SortedMap(receiver, call);
       case ("singleOrNull", 0) when type.Kind == IrTypeKind.Set && call.Trailing is null:
         return this.SingleOrNull(receiver, call);
       case ("chunked", 1) when !type.IsMap():
@@ -1561,8 +1581,16 @@ internal sealed partial class KotlinLowerer {
           return this.ListElement(receiver, Argument(0, IrType.I32));
         case ("set", 2):
           return this.ListStore(receiver, Argument(0, IrType.I32), Argument(1, element));
-        case ("add", 1):
+        case ("add", 1) when ReferenceEquals(call, this._discarded):
           return Op(IrCollectionOp.ListAdd, IrType.Void, Argument(0, element));
+        // Where its value is read it is true: the collection changed (#4851).
+        case ("add", 1): {
+          var helper = this.Helper($"add {type}", IrType.Bool, [new IrLocal("list", type), new IrLocal("value", element)], parameters => [
+            new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [Local(parameters[0]), Local(parameters[1])])),
+            new IrReturn(new IrConst(IrType.Bool, 1))
+          ]);
+          return new IrCall(helper, IrType.Bool, [receiver, Argument(0, element)]);
+        }
         case ("indexOf", 1):
           return this.IndexOf(receiver, Argument(0, element));
         case ("count", 0) when call.Trailing is null:

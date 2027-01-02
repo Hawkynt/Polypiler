@@ -573,7 +573,7 @@ internal sealed partial class KotlinLowerer {
   private IrExpr Default(Signature signature, int index, IrExpr?[] values, IrExpr? receiver, IrLocal? dispatch = null) {
     var (container, self, scope, extending, extended, around) = (this._container, this._this, this._scope, this._extending, this._extended, this._dispatch);
     var before = this._pending.Count;
-    this._dispatch = signature.Dispatch is null ? null : dispatch ?? this.Bound(this.ThisOf(signature.Dispatch)!, "dispatch");
+    this._dispatch = signature.Dispatch is null ? null : dispatch ?? this.Bound(this.Dispatching(signature.Dispatch)!, "dispatch");
     this._container = signature.Owner;
     // A constant is the receiver as it is: 5.f(), whose default reads it (#4301).
     this._this = receiver is IrLocalRef or IrConst or IrConstRef or IrStrConst ? this.Bound(receiver, "receiver") : null;
@@ -670,19 +670,21 @@ internal sealed partial class KotlinLowerer {
     if (this.IsStringFormat(member))
       return this.StringFormat(call);
 
-    if (this.GeneratedSequence(member, call) is { } sequence)
+    // A method of the receiver's class or an extension of the program comes before the library's function of its name (#4493).
+    var declared = this.CallsDeclared(member, call);
+    if (!declared && this.GeneratedSequence(member, call) is { } sequence)
       return sequence;
 
-    if (this.ResultLambdaCall(member, call, expected) is { } folded)
+    if (!declared && this.ResultLambdaCall(member, call, expected) is { } folded)
       return folded;
 
-    if (this.HigherOrder(member, call, expected) is { } inlined)
+    if (!declared && this.HigherOrder(member, call, expected) is { } inlined)
       return inlined;
 
     if (member.Safe)
-      return this.Safe(member.Receiver, receiver => call with { Callee = member with { Receiver = receiver, Safe = false } }, expected);
+      return this.Safe(member.Receiver, receiver => this.Moved(call, call with { Callee = member with { Receiver = receiver, Safe = false } }), expected);
 
-    if (this.ComparedElements(member, call) is { } compared)
+    if (!declared && this.ComparedElements(member, call) is { } compared)
       return compared;
 
     var arguments = call.Arguments;
@@ -720,7 +722,7 @@ internal sealed partial class KotlinLowerer {
 
     // toString() of a character, a number, a boolean or a string is its text in a template; of a nullable one, null where it holds none.
     if (member.Name == "toString" && arguments.Count == 0 && call.Trailing is null && (raw.Type.IsOptional ? raw.Type.Underlying! : raw.Type) is { } primitive
-        && (primitive.IsNumeric || primitive.IsString || primitive == IrType.Bool))
+        && (primitive.IsNumeric || primitive.IsString || primitive == IrType.Bool || raw.Type.IsOptional && !this.SurelyHolds(member.Receiver, raw)))
       return this.Text(raw, member);
 
     // hashCode() and contentHashCode() are functions of Any? and of DoubleArray?: 0 for null (#3514).
@@ -740,6 +742,11 @@ internal sealed partial class KotlinLowerer {
     if (this.JavaXmlCall(receiver, member, call) is { } xml)
       return xml;
 
+    // compareTo of an enum's entries is the library's, final in every enum class.
+    var comparesPrimitives = member.Name == "compareTo" && arguments.Count == 1 && call.Trailing is null;
+    if (comparesPrimitives && receiver.Type.IsEnum)
+      return this.PrimitiveCompared(receiver, arguments[0], member, call);
+
     if (this.InstanceMemberCall(receiver, member, call) is { } methodCall)
       return methodCall;
 
@@ -747,6 +754,9 @@ internal sealed partial class KotlinLowerer {
       return extensionCall;
 
     var type = receiver.Type;
+    if (comparesPrimitives && (type.IsNumeric || type == IrType.Bool))
+      return this.PrimitiveCompared(receiver, arguments[0], member, call);
+
     if (type.IsString && this.StringNumber(member.Name, receiver, arguments) is { } number)
       return number;
 
@@ -951,6 +961,40 @@ internal sealed partial class KotlinLowerer {
   }
 
   /// <summary>
+  /// <c>a.compareTo(b)</c> of numbers, characters, truth values and entries of one enum (#4839): -1, 0 or 1 in the type Kotlin's
+  /// operators compare the two in, a NaN above every number and -0.0 below 0.0; of entries the difference of their ordinals. The receiver is read before the argument.
+  /// </summary>
+  private IrExpr PrimitiveCompared(IrExpr receiver, KExpression argument, KMember member, KCall call) {
+    var before = this._pending.Count;
+    var isChar = this.IsChar(receiver);
+    var other = this.Value(this.Expression(argument, receiver.Type.IsEnum ? receiver.Type : null));
+    // A variable the argument may change, or a value whose argument needed statements before it, is held first.
+    var changes = KotlinAstWalker.Descendants(argument).Select(pair => pair.Node).Prepend(argument).Any(node => node is KCall or KIf or KWhen or KTry or KPrefix { Operator: "++" or "--" } or KPostfix { Operator: "++" or "--" });
+    if (receiver is not IrConst && (this._pending.Count > before || receiver is IrLocalRef && !this.IsSettled(member.Receiver) && changes)) {
+      var held = this.NewLocal("compared", receiver.Type);
+      this._pending.Insert(before, new IrDeclare(held, receiver));
+      receiver = Local(held);
+    }
+
+    if (!receiver.Type.IsNumeric || receiver.Type.IsEnum || isChar) {
+      if (other.Type != receiver.Type || this.IsChar(other) != isChar)
+        throw Refuse(KotlinFrontend.Scalar, argument, $"compareTo of {this.An(receiver)} with {this.An(other)}, which Kotlin does not have");
+
+      return isChar ? new IrCall(this.ValuesCompared(IrType.I32, call), IrType.I32, [Widen(receiver, IrType.I32), Widen(other, IrType.I32)])
+        : new IrCall(this.ValuesCompared(receiver.Type, call), IrType.I32, [receiver, other]);
+    }
+
+    if (!other.Type.IsNumeric || other.Type.IsEnum || this.IsChar(other))
+      throw Refuse(KotlinFrontend.Scalar, argument, $"compareTo of {this.An(receiver)} with {this.An(other)}, which Kotlin does not have");
+
+    var type = receiver.Type.IsFloat || other.Type.IsFloat ? receiver.Type == IrType.F64 || other.Type == IrType.F64 ? IrType.F64 : IrType.F32
+      : receiver.Type.IsSigned != other.Type.IsSigned ? throw Refuse(KotlinFrontend.Scalar, argument, $"compareTo of {this.An(receiver)} with {this.An(other)}, which Kotlin does not have")
+      : receiver.Type.Bits == 64 || other.Type.Bits == 64 ? receiver.Type.IsSigned ? IrType.I64 : IrType.U64
+      : receiver.Type.IsSigned ? IrType.I32 : IrType.U32;
+    return new IrCall(this.ValuesCompared(type, call), IrType.I32, [Widen(receiver, type), Widen(other, type)]);
+  }
+
+  /// <summary>
   /// The functions of a <c>Float</c> and a <c>Double</c> besides the tests and the bits: <c>pow</c> computed in
   /// <c>Double</c>, the rounding to <c>Int</c> and <c>Long</c> and the coercion into bounds, with the exceptions
   /// Kotlin throws.
@@ -994,16 +1038,15 @@ internal sealed partial class KotlinLowerer {
   /// <summary>
   /// <c>x.coerceIn(range)</c> of an <c>Int</c> with an <c>IntRange</c> or a <c>Long</c> with a <c>LongRange</c> (#4381):
   /// the range's first where x is below it, its last where x is above it, else x; an empty range throws Kotlin's
-  /// <c>IllegalArgumentException</c> naming it. The receiver is evaluated before the range, each once: a variable is
-  /// copied where the range may change it, as <c>x.coerceIn(x++..9)</c> does.
+  /// <c>IllegalArgumentException</c> naming it. The receiver is evaluated before the range, each once: a variable the
+  /// range changes, as <c>x.coerceIn(x++..9)</c> does, was read before (<see cref="ReadBefore"/>).
   /// </summary>
   private IrExpr CoerceInRange(IrExpr receiver, KExpression at, KCall call) {
     var range = this.Value(this.Expression(at, null));
     if (this.ProgressionElement(range.Type) != receiver.Type)
       throw Refuse(KotlinFrontend.Scalar, at, $"coerceIn of {this.An(receiver)} with {this.An(range)} is outside the imported subset: an Int takes an IntRange, a Long a LongRange");
 
-    var changed = receiver is IrLocalRef && call.Callee is KMember member && !this.IsSettled(member.Receiver) && !OnlyReads(at);
-    var value = changed ? new IrLocalRef(this.Frozen(receiver, "value")) : this.Once(receiver, "value");
+    var value = this.Once(receiver, "value");
     var bounds = this.Once(range, "range");
     var container = this.ProgressionOf(range.Type, at);
     var (low, high) = (new IrFieldLoad(bounds, container.Fields[0]), new IrFieldLoad(bounds, container.Fields[1]));
@@ -1013,15 +1056,6 @@ internal sealed partial class KotlinLowerer {
     return new IrConditional(new IrBinary(IrBinaryOp.Greater, low, high),
       new IrThrowExpression(receiver.Type, this.NewException(IrExceptionClass.ArgumentException, message)), coerced);
   }
-
-  /// <summary>Whether an expression is made of numbers, names, members and operators alone, which change no variable of the function.</summary>
-  private static bool OnlyReads(KExpression expression) => expression switch {
-    KInteger or KName => true,
-    KMember member => OnlyReads(member.Receiver),
-    KPrefix { Operator: "-" or "+" } prefix => OnlyReads(prefix.Operand),
-    KBinary binary => OnlyReads(binary.Left) && OnlyReads(binary.Right),
-    _ => false
-  };
 
   /// <summary>
   /// The coercion of a value into bounds as Kotlin's <c>coerceIn</c> has it: a lower bound above the upper one throws

@@ -194,6 +194,9 @@ internal sealed partial class KotlinLowerer {
     }
 
     var value = this.Expression(variable.Initializer, declared);
+    if (this.IsUnit(value))
+      throw Refuse(KotlinFrontend.Function, variable, "Unit as a value is outside the imported subset");
+
     var local = this.NewLocal(variable.Name, declared ?? value.Type);
     this.RememberRegexLocal(local, value, variable.Mutable);
     value = this.Coerce(value, local.Type, variable.Initializer);
@@ -254,7 +257,7 @@ internal sealed partial class KotlinLowerer {
               this.Declare(variable, []);
 
         // A branch that ends in branches has the type of theirs, which see the variables it declares (#4787).
-        return this.Branching(last) ? this.BranchType(last) : this.Expression(last, null).Type;
+        return this.Branching(last) ? this.BranchType(last) : this.GivenType(last);
       }));
       if (type is null)
         continue;
@@ -265,8 +268,11 @@ internal sealed partial class KotlinLowerer {
 
 
       // Branches of objects have the nearest supertype they share (#2921); other branches the first one's type.
-      if (!type.IsObject && !(type.IsOptional && type.Underlying!.IsObject))
+      if (!type.IsObject && !(type.IsOptional && type.Underlying!.IsObject)) {
+        // A later branch may still be null where the first is not (#4639).
+        nullable |= !type.IsOptional && branches.SkipWhile(other => !ReferenceEquals(other, branch)).Skip(1).Any(other => this.BranchMayGiveNull(value, other));
         break;
+      }
     }
 
     if (found.Count == 0)
@@ -280,6 +286,21 @@ internal sealed partial class KotlinLowerer {
     var optional = found.FirstOrDefault(type => type.IsOptional);
     var result = optional is null ? common : optional.Underlying == common ? optional : IrType.Optional(common, optional.Missing);
     return nullable && !result.IsOptional ? Nullable(result, value) : result;
+  }
+
+  /// <summary>Whether a branch of a branching value, taken alone, may give <c>null</c>; one whose type waits for that of another tells nothing.</summary>
+  private bool BranchMayGiveNull(KExpression value, KNode branch) {
+    var nothing = new KBlock([new KBreak(null) { At = value.At }]) { At = value.At };
+    KExpression alone = value switch {
+      KIf conditional => conditional with { Then = branch, Else = nothing },
+      KWhen choice => choice with { Entries = [.. choice.Entries.Where(entry => ReferenceEquals(entry.Body, branch))] },
+      _ => (KTry)value with { Body = nothing, Catches = [(KCatch)branch] }
+    };
+    try {
+      return this.BranchType(alone) is { IsOptional: true };
+    } catch (KotlinRefusal) {
+      return false;
+    }
   }
 
   /// <summary>Whether an expression always throws: <c>throw e</c>, <c>error(message)</c>.</summary>
@@ -406,6 +427,12 @@ internal sealed partial class KotlinLowerer {
         return;
       case KPrefix { Operator: "++" or "--", Operand: KMember property }:
         this.Assignment(new KAssignment(property, ((KPrefix)expression).Operator[0] + "=", new KInteger(1, false, false) { At = expression.At }) { At = expression.At }, into);
+        return;
+      case KPostfix { Operator: "++" or "--", Operand: KIndex element } postfix when this.IsListElement(element):
+        this.ElementStep(element, postfix.Operator == "++", true, false, into);
+        return;
+      case KPrefix { Operator: "++" or "--", Operand: KIndex element } prefix when this.IsListElement(element):
+        this.ElementStep(element, prefix.Operator == "++", false, false, into);
         return;
       case KPostfix { Operator: "++" or "--" } or KPrefix { Operator: "++" or "--" }:
         var step = this.Expression(expression, null);
