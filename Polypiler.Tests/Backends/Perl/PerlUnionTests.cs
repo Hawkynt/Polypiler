@@ -151,9 +151,9 @@ public sealed class PerlUnionTests {
   /// <summary>A counter used behind its loop, as by the second loop over it, stays a variable of the block; one the loop alone uses is the range's.</summary>
   [Test]
   public void ACounterUsedBehindItsLoop_IsDeclaredBeforeIt() {
-    var (n, i, j) = (L("n", IrType.I32), L("i", IrType.I32), L("j", IrType.I32));
-    IrFor Counted(IrLocal counter) => new(Bin(IrBinaryOp.Less, R(counter), R(n)), Block(new IrAssign(n, R(n))), Block(new IrAssign(counter, Bin(IrBinaryOp.Add, R(counter), I(1)))));
-    var text = Emit(new IrModule("M", [Function("f", IrType.I32, [n], new IrDeclare(i, I(0)), Counted(i), new IrDeclare(j, I(0)), Counted(j), new IrReturn(R(i)))]));
+    var (n, i, j, k) = (L("n", IrType.I32), L("i", IrType.I32), L("j", IrType.I32), L("k", IrType.I32));
+    IrFor Counted(IrLocal counter) => new(Bin(IrBinaryOp.Less, R(counter), R(n)), Block(new IrAssign(k, R(counter))), Block(new IrAssign(counter, Bin(IrBinaryOp.Add, R(counter), I(1)))));
+    var text = Emit(new IrModule("M", [Function("f", IrType.I32, [n], new IrDeclare(k, I(0)), new IrDeclare(i, I(0)), Counted(i), new IrDeclare(j, I(0)), Counted(j), new IrReturn(R(i)))]));
 
     Assert.That(text, Does.Contain("my $i = 0;").And.Contain("for my $j (0 .. $n - 1)").And.Not.Contain("for my $i"));
   }

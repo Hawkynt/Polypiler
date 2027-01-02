@@ -70,6 +70,8 @@ public sealed class PerlErrorClassTests {
       public static int Inner(int k) { var e = new Wrapped("outer", new ArgumentException("in" + k)); var none = new Plain(); return e.InnerException!.Message.Length * 10 + (none.InnerException == null ? 1 : 0) + (new Exception("a", e).InnerException == e ? 2 : 0) + (new Exception("b").InnerException == null ? 4 : 0); }
       public static int Messages(int k) { return new Divided().Message.Length * 100 + new Wrapped("four", new Plain()).Message.Length + k; }
       public static int ThrownAgain(int k) { try { try { return Throw(1); } catch (Low e) { e.Message2 = k; throw; } } catch (High e) { return e.Message2 * 100 + e.Code(); } }
+      private static int Step(ref int place) { place = place + 1; return place * 2; }
+      public static int Referenced(int k) { try { return Throw(1); } catch (Low e) { int r = Step(ref e._code) * 100 + Step(ref e.Message2); return r * 100 + e._code + e.Message2 + k; } }
       public static int OfAList(int k) { var l = new System.Collections.Generic.List<int>(); try { return l[k]; } catch (ArgumentOutOfRangeException) { return 1; } catch (ArgumentException) { return 2; } }
       public static int OfAKey(int k) { var d = new System.Collections.Generic.Dictionary<int, int>(); d.Add(k, 1); try { d.Add(k, 2); return 0; } catch (ArgumentOutOfRangeException) { return 1; } catch (ArgumentException) { return 2; } }
       public static int OfASpan(int k) { var a = new int[2]; try { return a.AsSpan().Slice(k).Length; } catch (ArgumentOutOfRangeException) { return 1; } catch (ArgumentException) { return 2; } }
