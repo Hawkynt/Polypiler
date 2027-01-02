@@ -532,13 +532,13 @@ public static partial class PerlEmitter {
         return Wrap(type, this.InInteger($"({cur} {delta} 1)"));
       }
 
-      if (step.Target is IrLocalRef localRef) {
-        var name = this.LocalName(localRef.Local);
+      // A variable of the function or of the module (#3022) is stepped by its name.
+      if (step.Target is not IrArrayLoad load) {
+        var name = this.EmitExpr(step.Target);
         return step.Postfix
           ? $"do {{ my $_old = {name}; {name} = {nextExpr("$_old")}; $_old }}"
           : $"do {{ {name} = {nextExpr(name)}; {name} }}";
       }
-      var load = (IrArrayLoad)step.Target;
       var arr = this.EmitExpr(load.Array);
       var idx = this.EmitExpr(load.Index);
       // A view is stepped in its buffer, at its offset (#4275).
