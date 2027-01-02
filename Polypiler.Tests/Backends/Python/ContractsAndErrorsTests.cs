@@ -3,6 +3,7 @@ using System.Linq;
 using NUnit.Framework;
 using Polypiler.Backends.Testing;
 using Polypiler.Core.Backends.Python;
+using Polypiler.Core.Frontends.Kotlin;
 using Polypiler.Core.IR;
 using static Polypiler.Tests.Backends.Python.PythonIr;
 
@@ -57,6 +58,22 @@ public sealed class ContractsAndErrorsTests {
       public static class S { public static int F() { I a = new A(); J b = new B(); return a.Get() + b.Get(2); } }
       """);
     Assert.That(text, Does.Not.Contain("get_2"));
+  }
+
+  [Test]
+  public void AMethodAnInterfaceDeclaresAgain_IsTheOneItExtends() {
+    var module = KotlinFrontend.Import("again.kt", """
+      interface Root { fun f(x: Int): Int }
+      interface Sub : Root { fun f(): Int
+        override fun f(x: Int): Int }
+      class C : Sub { override fun f() = 7
+        override fun f(x: Int) = x * 2 }
+      fun g(a: Int): Int { val x: Sub = C()
+        val y: Root = x
+        return x.f() * 100 + x.f(a) * 10 + y.f(a) }
+      """).Module!;
+    var text = PythonFixtures.Translate(module).Source!;
+    Assert.That((Count(text, "def f(self, x: int)"), Count(text, "def f_2(self)")), Is.EqualTo((3, 2)), text);
   }
 
   [Test]

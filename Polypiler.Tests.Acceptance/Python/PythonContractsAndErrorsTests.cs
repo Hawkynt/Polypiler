@@ -141,7 +141,9 @@ public sealed class PythonContractsAndErrorsTests {
     yield return new TestCaseData("""
       interface Na { val n: Int }
       data class PV(override val n: Int, val b: Int) : Na
-      fun f(a: Int): String { val x: Na = PV(a, 2); return "${x.n} $x ${x == PV(a, 2)} ${x == PV(a, 3)}" }
+      fun f(a: Int): String { val x = PV(a, 2)
+        val y: Na = x
+        return "${y.n} $x ${x == PV(a, 2)} ${x == PV(a, 3)}" }
       """, 1, "1 PV(n=1, b=2) true false").SetArgDisplayNames("a data class with a property of an interface");
     yield return new TestCaseData("""
       interface Sized { val size: Int; fun size(): Int; fun size(by: Int): Int }
@@ -149,6 +151,16 @@ public sealed class PythonContractsAndErrorsTests {
         override fun size(by: Int) = size * by }
       fun f(a: Int): String { val x: Sized = Held(a); return "${x.size} ${x.size()} ${x.size(10)}" }
       """, 4, "4 5 40").SetArgDisplayNames("a property and methods of one name");
+    yield return new TestCaseData("""
+      interface Root { fun f(x: Int): Int }
+      interface Sub : Root { fun f(): Int
+        override fun f(x: Int): Int }
+      class C : Sub { override fun f() = 7
+        override fun f(x: Int) = x * 2 }
+      fun f(a: Int): String { val x: Sub = C()
+        val y: Root = x
+        return "${x.f()} ${x.f(a)} ${y.f(a)}" }
+      """, 4, "7 8 8").SetArgDisplayNames("a method an interface declares again");
   }
 
   [TestCaseSource(nameof(Modules)), RequiresToolchain("python")]
