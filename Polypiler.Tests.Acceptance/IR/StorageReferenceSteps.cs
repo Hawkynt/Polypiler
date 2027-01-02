@@ -1,9 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using Polypiler.Backends.Testing;
+using Polypiler.Core.Backends.Perl;
 using Polypiler.Core.Frontends.Perl;
 using Polypiler.Core.IR;
 using Polypiler.Prototype.Testing;
@@ -14,8 +17,8 @@ using Reqnroll;
 
 namespace Polypiler.Tests.Acceptance.IR;
 
-/// <summary>The steps of <c>tests/features/ir/ir-storage-references.feature</c> and <c>ir-storage-references-python.feature</c>.</summary>
-[Binding, Scope(Feature = "Storage references"), Scope(Feature = "Storage references in Python")]
+/// <summary>The steps of <c>tests/features/ir/ir-storage-references.feature</c> and its <c>-python</c> and <c>-perl</c> siblings.</summary>
+[Binding, Scope(Feature = "Storage references"), Scope(Feature = "Storage references in Python"), Scope(Feature = "Storage references in Perl")]
 public sealed class StorageReferenceSteps {
 
   /// <summary>Every call of the fixture: each place, the aliasing, out and in, and the bounds trap where a reference is bound.</summary>
@@ -54,12 +57,13 @@ public sealed class StorageReferenceSteps {
   }
 
   /// <summary>The outcome of every call in the target, its own compiler or runtime running the translation.</summary>
-  [When("^it is translated to (csharp|javascript|python)$")]
+  [When("^it is translated to (csharp|javascript|python|perl)$")]
   public void TranslatedTo(string target) {
     Assert.That(IrVerifier.Verify(this.Module), Is.Empty);
     this._outcomes = target switch {
       "csharp" => this.InCSharp(),
       "javascript" => this.InNode(),
+      "perl" => this.InPerl(),
       _ => this.InPython()
     };
   }
@@ -86,6 +90,69 @@ public sealed class StorageReferenceSteps {
     Assert.That(translated.Problems, Is.Empty);
     return PythonDriver.OutcomesAsync(translated.Source!, [.. this._calls.Select(call => call with { Method = translated.Names![call.Method] })]).GetAwaiter().GetResult();
   }
+
+  /// <summary>Perl writes an outcome as the others do: the value, the elements of an array between brackets, a trap by its name.</summary>
+  private IReadOnlyList<string> InPerl() {
+    Require("perl");
+    var module = PerlEmitter.Legalize(this.Module, () => Polypiler.Cli.PrecomputedImplementations.Module);
+    Assert.That(PerlEmitter.Check(module), Is.Empty);
+    var file = PerlEmitter.Emit(module)[0];
+    var names = PerlEmitter.FunctionNames(module);
+    var calls = this._calls.Select(call => $"sub {{ {PerlNaming.Package(module.Name)}::{names[call.Method]}({string.Join(", ", call.Arguments.Select(Argument))}) }}");
+    var directory = Directory.CreateTempSubdirectory("polypiler-references-").FullName;
+    try {
+      var path = Path.Combine(directory, file.Path);
+      Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+      File.WriteAllText(path, file.Content);
+      File.WriteAllText(Path.Combine(directory, "run.pl"), $$"""
+        use strict; use warnings; require './{{file.Path}}';
+        for my $f ({{string.Join(", ", calls)}}) {
+          my $r = eval { $f->() };
+          print $@ =~ /^IndexOutOfRange/ ? 'trap: index out of range' : $@ || (ref $r ? '[' . join(',', @$r) . ']' : $r), "\n";
+        }
+        """);
+      using var process = Process.Start(new ProcessStartInfo("perl", "run.pl") { WorkingDirectory = directory, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false })!;
+      var error = process.StandardError.ReadToEndAsync();
+      var run = process.StandardOutput.ReadToEnd();
+      process.WaitForExit();
+      Assert.That((process.ExitCode, error.Result), Is.EqualTo((0, "")), file.Content);
+      return [.. run.Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd('\n').Split('\n')];
+    } finally {
+      Directory.Delete(directory, true);
+    }
+  }
+
+  private static string Argument(object argument) => argument is byte[] bytes ? $"[{string.Join(", ", bytes)}]" : Convert.ToString(argument, CultureInfo.InvariantCulture)!;
+
+  /// <summary>The functions of a C# source, each taking bytes.</summary>
+  [Given("^the C# source \"(.*)\"$")]
+  public void Source(string source) => this._module = PrototypeFixture.Import("S.cs", source);
+
+  [When("^it is translated to perl and F is called with the bytes 1 and 2$")]
+  public void CalledInPerl() {
+    this._calls = [new("F", [new byte[] { 1, 2 }])];
+    this._outcomes = this.InPerl();
+  }
+
+  [Then("^the call gives (.*)$")]
+  public void CallGives(string value) => Assert.That(this._outcomes, Is.EqualTo(new[] { value }));
+
+  [Given("^a module that passes an element of a list by reference$")]
+  public void AListElement() {
+    var list = new IrLocal("l", IrType.List(IrType.I32));
+    var reference = new IrLocal("x", IrType.I32) { Mode = IrLocalMode.Ref };
+    var element = new IrRef(new IrCollection(IrCollectionOp.ListGet, IrType.I32, [new IrLocalRef(list), new IrConst(IrType.I32, 0)]));
+    this._module = new("M", [
+      new("Set", false, IrType.Void, [reference], [], new([new IrRefStore(reference, new IrConst(IrType.I32, 1))])),
+      new("F", true, IrType.Void, [list], [], new([new IrExprStmt(new IrCall("Set", IrType.Void, [element]))]))
+    ]);
+  }
+
+  [When("^it is checked for perl$")]
+  public void CheckedForPerl() => this._outcomes = [.. PerlEmitter.Check(this.Module).Select(problem => $"{problem.Code}: {problem.Message}")];
+
+  [Then("^it is refused with \"(.*)\"$")]
+  public void RefusedWith(string problem) => Assert.That(this._outcomes, Is.EqualTo(new[] { problem }));
 
   /// <summary>Ends the scenario as the attribute ends a test where the toolchain is missing.</summary>
   private static void Require(string toolchain) => new RequiresToolchainAttribute(toolchain).Check(Environment.GetEnvironmentVariable("POLYPILER_REQUIRE_TOOLCHAINS"));

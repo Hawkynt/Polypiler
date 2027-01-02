@@ -94,6 +94,7 @@ public static partial class PerlEmitter {
       this.AssignConstantsAndGlobals(module);
       this.FindCopiedReads(module);
       this.FindKeyedUses(module);
+      this.FindHeldOperands(module);
 
       var testFunctions = module.Functions.Where(f => this._options.TestFunctions.Contains(f.Name)).ToList();
       var codeFunctions = module.Functions.Where(f =>
@@ -358,7 +359,7 @@ public static partial class PerlEmitter {
 
       // Integer-only sub optimization (#433): use integer; at top when no float, u64, pointer or string-byte storage appears.
       this._integerFunction = IsIntegerOnlyFunction(function);
-      this._ranges = new RangeAnalysis(function);
+      this._ranges = RangesOf(function);
 
       var subName = this._functionNames.TryGetValue(function.Name, out var mapped) ? mapped : "_" + PerlNaming.Local(function.Name);
       var text = new StringBuilder();
@@ -380,7 +381,7 @@ public static partial class PerlEmitter {
       // String-or-array byte API shaping (#431) for exported read-only u8[] parameters in array storage mode.
       if (function.IsPublic && this._options.ShapeByteApi && this._profile.ByteStorage == PerlByteStorage.Array) {
         foreach (var parameter in function.Parameters) {
-          if (parameter.Type.IsArray && parameter.Type.Element?.Representation == IrType.U8 && !IsArrayWritten(function.Body, parameter)) {
+          if (!parameter.IsReference && parameter.Type.IsArray && parameter.Type.Element?.Representation == IrType.U8 && !IsArrayWritten(function.Body, parameter)) {
             this._usesCarp = true;
             var pvar = this._locals[parameter];
             text.Append("    if (defined(").Append(pvar).Append(") && ref(").Append(pvar).Append(") ne 'ARRAY') {\n");
@@ -474,6 +475,9 @@ public static partial class PerlEmitter {
         || ((type.IsAsync || type.IsLazySequence) && NeedsMixed(type.Element!));
 
     private static bool IsArrayWritten(IrBlock body, IrLocal parameter) {
+      if (IsPassed(body, parameter) || PassesElement(body, parameter))
+        return true;
+
       foreach (var stmt in AllStatements(body)) {
         if (stmt is IrStore { Array: IrLocalRef r } && r.Local == parameter)
           return true;
@@ -500,6 +504,9 @@ public static partial class PerlEmitter {
         var sub = this._functionNames[function.Name];
         var args = string.Join(", ", function.Parameters.Select(p => "$" + PerlNaming.Local(p.Name)));
         text.Append("=head2 ").Append(sub).Append('(').Append(args).Append(")\n\n");
+        var references = function.Parameters.Where(p => p.IsReference).Select(p => "$" + PerlNaming.Local(p.Name)).ToList();
+        if (references.Count > 0)
+          text.Append(references.Count == 1 ? "Takes a reference to " : "Takes references to ").AppendJoin(", ", references).Append(". ");
         text.Append("Returns ").Append(function.ReturnType).Append(".\n\n");
       }
       foreach (var st in module.Types.OfType<IrStructType>()) {
@@ -612,7 +619,7 @@ public static partial class PerlEmitter {
 
     private static string Indent(int level) => new(' ', level * 4);
 
-    private sealed record LoopFrame(string Label, string? ContinueLabel, int TryDepth, bool IsSequence = false);
+    private sealed record LoopFrame(string Label, string? ContinueLabel, int TryDepth, bool IsSequence = false, bool IsSwitch = false);
 
     private sealed record TryFrame(string? ReturnFlag, string? ReturnValue, string? BreakFlag, string? ContinueFlag);
 
