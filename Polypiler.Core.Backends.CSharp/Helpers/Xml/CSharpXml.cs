@@ -109,9 +109,97 @@ public static class CSharpXml {
         } catch (global::System.Xml.XmlException) {
           tree.Failed = true;
           return tree;
+        } catch (global::System.ArgumentException) {
+          // XmlDocument's refusal of a version such as "1.0?"
+          tree.Failed = true;
+          return tree;
+        }
+        global::System.Xml.XmlDeclaration declaration = document.FirstChild as global::System.Xml.XmlDeclaration;
+        if (declaration != null && declaration.Version != "1.0") {
+          tree.Failed = true;
+          return tree;
         }
         Copy(document, tree.Root);
+        if ((options & 1) != 0 && !AreBound(tree.Root, new global::System.Collections.Generic.List<string>())) {
+          tree.Failed = true;
+          tree.Root = new Node(tree, null, 9, "#document", "");
+        }
         return tree;
+      }
+
+      private const string XmlSpace = "http://www.w3.org/XML/1998/namespace";
+
+      private const string XmlnsSpace = "http://www.w3.org/2000/xmlns/";
+
+      // The scope holds each prefix with its namespace behind it.
+      private static bool AreBound(Node parent, global::System.Collections.Generic.List<string> scope) {
+        foreach (Node node in parent.Children) {
+          int outer = scope.Count;
+          if (node.Kind == 1 && !(IsBound(node, scope) && AreBound(node, scope))) {
+            return false;
+          }
+          scope.RemoveRange(outer, scope.Count - outer);
+        }
+        return true;
+      }
+
+      private static bool IsBound(Node node, global::System.Collections.Generic.List<string> scope) {
+        for (int i = 0; i < node.AttributeNames.Count; i++) {
+          string name = node.AttributeNames[i];
+          string value = node.AttributeValues[i];
+          if (name == "xmlns" && (value == XmlSpace || value == XmlnsSpace)) {
+            return false;
+          }
+          if (!name.StartsWith("xmlns:", global::System.StringComparison.Ordinal)) {
+            continue;
+          }
+          string prefix = name.Substring(6);
+          if (!IsLocal(prefix) || prefix == "xmlns" || value.Length == 0 || value == XmlnsSpace || (prefix == "xml") != (value == XmlSpace)) {
+            return false;
+          }
+          scope.Add(prefix);
+          scope.Add(value);
+        }
+        if (SpaceOf(node.Name, scope) == null) {
+          return false;
+        }
+        global::System.Collections.Generic.HashSet<string> seen = new global::System.Collections.Generic.HashSet<string>();
+        foreach (string name in node.AttributeNames) {
+          int colon = name.IndexOf(':');
+          if (colon < 0 || name.StartsWith("xmlns:", global::System.StringComparison.Ordinal)) {
+            continue;
+          }
+          string space = SpaceOf(name, scope);
+          if (space == null || !seen.Add(name.Substring(colon + 1) + ":" + space)) {
+            return false;
+          }
+        }
+        return true;
+      }
+
+      private static string SpaceOf(string name, global::System.Collections.Generic.List<string> scope) {
+        int colon = name.IndexOf(':');
+        // A name that starts with its only colon has no prefix for the JDK's parser.
+        if (colon < 0 || colon == 0 && name.LastIndexOf(':') == 0) {
+          return "";
+        }
+        if (!IsLocal(name.Substring(colon + 1))) {
+          return null;
+        }
+        string prefix = name.Substring(0, colon);
+        if (prefix == "xml") {
+          return XmlSpace;
+        }
+        for (int i = scope.Count - 2; i >= 0; i -= 2) {
+          if (scope[i] == prefix) {
+            return scope[i + 1];
+          }
+        }
+        return null;
+      }
+
+      private static bool IsLocal(string name) {
+        return name.Length > 0 && global::System.Xml.XmlConvert.IsStartNCNameChar(name[0]) && name.IndexOf(':') < 0;
       }
 
       public static XmlTree ParseEncoded(string text, int charset, int options) {
@@ -131,6 +219,11 @@ public static class CSharpXml {
         return global::System.Text.Encoding.GetEncoding(page, new global::System.Text.EncoderReplacementFallback(replacement), global::System.Text.DecoderFallback.ExceptionFallback).GetBytes(text);
       }
 
+      // A surrogate pair is one character, for which the fallback would write its replacement twice.
+      private static string Single(string text) {
+        return global::System.Text.RegularExpressions.Regex.Replace(text, "[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]", "?");
+      }
+
       private static byte[] Encoded(string text, int charset) {
         switch (charset) {
           case 1:
@@ -147,9 +240,9 @@ public static class CSharpXml {
           case 4:
             return In(1200, "\uFFFD", text);
           case 5:
-            return In(28591, "?", text);
+            return In(28591, "?", Single(text));
           case 6:
-            return In(20127, "?", text);
+            return In(20127, "?", Single(text));
           default:
             throw new global::System.ArgumentException("The charset is none of the six.");
         }
@@ -236,7 +329,7 @@ public static class CSharpXml {
         global::System.Xml.DtdProcessing dtd = (options & 4) != 0 ? global::System.Xml.DtdProcessing.Prohibit : global::System.Xml.DtdProcessing.Parse;
         global::System.Xml.XmlTextReader source = new global::System.Xml.XmlTextReader(new global::System.IO.StringReader(text));
         try {
-          source.Namespaces = (options & 1) != 0;
+          source.Namespaces = false;
           source.DtdProcessing = dtd;
           source.XmlResolver = resolver;
           source.WhitespaceHandling = global::System.Xml.WhitespaceHandling.All;
@@ -265,7 +358,7 @@ public static class CSharpXml {
       private static void Copy(global::System.Xml.XmlNode from, Node into) {
         foreach (global::System.Xml.XmlNode child in from.ChildNodes) {
           int kind = KindOf(child);
-          if (kind == 0) {
+          if (kind == 0 || kind == 3 && into.Kind == 9) {
             continue;
           }
           if (kind == 3 && into.Children.Count > 0 && into.Children[into.Children.Count - 1].Kind == 3) {
