@@ -63,6 +63,25 @@ public sealed class JavaScriptMethodNameTests {
       "open class B { open fun T(): Int = 1 }\nopen class D : B() { fun T(x: Int): Int = 100 + x }\nclass E : D() { override fun T(): Int = super.T() + 5 }\nfun F(n: Int): Int { return E().T() * 1000 + E().T(n) }"),
     ["protected overloads, the second overridden"] = ("public class B { protected virtual int T(int x) => 100 + x; protected virtual int T() => 1; public int R() => this.T(); public int S(int x) => this.T(x); } public class D : B { protected override int T() => 2; }",
       "return new D().R() * 1000 + new D().S(n);", null),
+    ["a caller replaced below that still runs by super"] = ("public class B { public virtual int T() => 1; public virtual int R() => this.T(); } public class D : B { public int T(int x) => 100 + x; public override int R() => base.R() + 5; }",
+      "return new D().R() * 1000 + new D().T(n);",
+      "open class B { open fun T(): Int = 1\n open fun R(): Int = this.T() }\nclass D : B() { fun T(x: Int): Int = 100 + x\n override fun R(): Int = super.R() + 5 }\nfun F(n: Int): Int { return D().R() * 1000 + D().T(n) }"),
+    ["a caller replaced below"] = ("public class B { public virtual int T() => 1; public virtual int R() => this.T(); } public class D : B { public int T(int x) => 100 + x; public override int R() => 7; }",
+      "return new B().R() * 100000 + new D().R() * 1000 + new D().T(n);",
+      "open class B { open fun T(): Int = 1\n open fun R(): Int = this.T() }\nclass D : B() { fun T(x: Int): Int = 100 + x\n override fun R(): Int = 7 }\nfun F(n: Int): Int { return B().R() * 100000 + D().R() * 1000 + D().T(n) }"),
+    ["overloads bound to their object"] = ("public class B { public virtual int T(int x) => 10 + x; public virtual int T() => 1; } public class D : B { public override int T() => 2; }",
+      "B b = new D(); System.Func<int> f = b.T; System.Func<int, int> g = b.T; return f() * 1000 + g(n);", null),
+    ["an interface declared before the one it extends"] = ("public interface J : I { int T(int x); } public interface I { int T(); } public class D : J { public int T(int x) => 100 + x; public int T() => 2; }",
+      "J j = new D(); return j.T() * 1000 + j.T(n);", null),
+    ["siblings and a class of its own"] = ("public class B { public virtual int T() => 1; } public class C : B { public int T(int x) => 100 + x; } public class D : B { public int T(string x) => x.Length; } public class U { public int T() => 4; }",
+      "B c = new C(); B d = new D(); var u = new U(); return c.T() * 1000 + new C().T(n) * 100 + d.T() * 10 + new D().T(\"abc\") + u.T();",
+      "open class B { open fun T(): Int = 1 }\nclass C : B() { fun T(x: Int): Int = 100 + x }\nclass D : B() { fun T(x: String): Int = x.length }\nclass U { fun T(): Int = 4 }\nfun F(n: Int): Int { val c: B = C(); val d: B = D(); val u = U(); return c.T() * 1000 + C().T(n) * 100 + d.T() * 10 + D().T(\"abc\") + u.T() }"),
+    ["a caller replaced below and called by super further below"] = ("public class B { public virtual int T() => 1; public virtual int R() => this.T(); } public class D : B { public int T(int x) => 100 + x; public override int R() => 7; } public class E : D { public override int R() => base.R() + 1; }",
+      "return new E().R() * 1000 + new E().T(n);",
+      "open class B { open fun T(): Int = 1\n open fun R(): Int = this.T() }\nopen class D : B() { fun T(x: Int): Int = 100 + x\n override fun R(): Int = 7 }\nclass E : D() { override fun R(): Int = super.R() + 1 }\nfun F(n: Int): Int { return E().R() * 1000 + E().T(n) }"),
+    ["three levels, the lowest called"] = ("public class B { public virtual int T() => 1; } public class D : B { public int T(int x) => 100 + x; } public class E : D { public override int T() => 3; }",
+      "return new E().T() * 1000 + new D().T(n);",
+      "open class B { open fun T(): Int = 1 }\nopen class D : B() { fun T(x: Int): Int = 100 + x }\nclass E : D() { override fun T(): Int = 3 }\nfun F(n: Int): Int { val e: E = E(); return e.T() * 1000 + D().T(n) }"),
     ["a method bound to its object"] = (Base + "public class D : B { public int T(int x) => 100 + x; public override int T() => 2; }",
       "B b = new D(); System.Func<int> f = b.T; System.Func<int, int> g = new D().T; return f() * 1000 + g(n);",
       "open class B { open fun T(): Int = 1 }\nclass D : B() { fun T(x: Int): Int = 100 + x\n override fun T(): Int = 2 }\nfun F(n: Int): Int { val b: B = D(); val f: () -> Int = b::T; val g: (Int) -> Int = D()::T; return f() * 1000 + g(n) }"),
@@ -110,9 +129,26 @@ public sealed class JavaScriptMethodNameTests {
   [TestCase("an overload before the implementation", new[] { "T$(x)", "T()" })]
   [TestCase("the second overload overridden", new[] { "T(x)", "T$()", "T$()", "T(x)" })]
   [TestCase("an overload below the inherited method", new[] { "T()", "T$(x)" })]
+  [TestCase("a caller replaced below that still runs by super", new[] { "T()", "T$(x)" })]
+  [TestCase("a caller replaced below", new[] { "T()", "T(x)" })]
   public void AnOverride_HasTheNameOfWhatItOverrides(string program, string[] expected) {
     var text = Emit(Program(program));
     Assert.That(Methods(text, "T"), Is.EqualTo(expected), text);
+  }
+
+  /// <summary>A method bound to an object is called as well: the overload below it moves only where a function of the module binds the upper one.</summary>
+  [TestCase(false, "T(x)")]
+  [TestCase(true, "T$(x)")]
+  public void ABoundMethod_CountsAsACall(bool bound, string expected) {
+    var module = KotlinModule("open class B { open fun T(): Int = 1 }\nclass D : B() { fun T(x: Int): Int = 100 + x }\nfun make(): B = D()\nfun F(n: Int): Int = D().T(n)");
+    if (bound) {
+      var type = module.Types.OfType<IrClassType>().Single(type => type.Name == "B");
+      var value = new IrBoundMethod(IrType.Function(IrType.I32), new IrCall("make", IrType.Object(type), []), type.Methods.Single(method => method.Name == "T")) { Kind = IrMethodCallKind.Virtual };
+      module = module with { Functions = [.. module.Functions, new IrFunction("G", true, value.Type, [], [], new IrBlock([new IrReturn(value)]))] };
+    }
+
+    var text = Emit(module);
+    Assert.That(Methods(text, "T"), Is.EqualTo(new[] { "T()", expected }), text);
   }
 
   /// <summary>A JavaScript method with other parameters hides the inherited one (#2371): no call asks its objects for that one, and both keep their name.</summary>
