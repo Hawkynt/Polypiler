@@ -128,7 +128,7 @@ internal sealed partial class KotlinLowerer {
     "isNullOrEmpty:0 iterator:0 map:1 mapKeys:1 mapKeysTo:2 mapNotNull:1 mapNotNullTo:2 mapTo:2 mapValues:1 mapValuesTo:2 maxBy:1 maxByOrNull:1 " +
     "maxOf:1 maxOfOrNull:1 maxOfWith:2 maxOfWithOrNull:2 maxWith:1 maxWithOrNull:1 minBy:1 minByOrNull:1 minOf:1 minOfOrNull:1 minOfWith:2 " +
     "minOfWithOrNull:2 minWith:1 minWithOrNull:1 minus:1 minusAssign:1 none:0-1 onEach:1 onEachIndexed:1 orEmpty:0 plus:1 plusAssign:1 put:2 " +
-    "putAll:1 remove:1-2 set:2 setValue:3 toList:0 toMap:0-1 toMutableMap:0 toProperties:0 toSortedMap:0-1 withDefault:1"
+    "putAll:1 putIfAbsent:2 remove:1-2 set:2 setValue:3 toList:0 toMap:0-1 toMutableMap:0 toProperties:0 toSortedMap:0-1 withDefault:1"
   );
 
   /// <summary>The functions and the properties the library gives a value of a type beside those of every value; <see langword="null"/> for a type of the module.</summary>

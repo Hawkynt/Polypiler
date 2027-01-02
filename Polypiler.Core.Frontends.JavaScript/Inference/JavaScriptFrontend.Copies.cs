@@ -263,7 +263,11 @@ public static partial class JavaScriptFrontend {
     => IrModuleFormat.Write(IrGenerics.Rename(module with { Functions = [function with { IsPublic = false }] }, new Dictionary<string, string> { [function.Name] = "twin" }));
 
   /// <summary>The module with each copy named as an instantiation, after the types of its parameters: <c>middle&lt;i32[]&gt;</c>.</summary>
-  internal static IrModule Named(IrModule module, IEnumerable<string> copies) {
+  /// <param name="module">The module.</param>
+  /// <param name="copies">The names of the copies.</param>
+  /// <param name="guards">The int32 copy and the guard of each function that has them, by its name (#3410).</param>
+  /// <returns>The module renamed.</returns>
+  internal static IrModule Named(IrModule module, IEnumerable<string> copies, IReadOnlyDictionary<string, (string Copy, string Guard)> guards) {
     var names = new Dictionary<string, string>();
     var copied = copies.Distinct().ToList();
     // A copy that came out as the function it copies, or as another copy, of one signature and one body, is that function: its
@@ -278,6 +282,13 @@ public static partial class JavaScriptFrontend {
         names[copy] = twin.Name;
       }
     }
+
+    // The int32 copy and the guard of a copy that goes are those of the function it is: each would be a second one of its signature (#3410).
+    foreach (var twin in twins.ToList())
+      if (guards.TryGetValue(twin, out var own) && guards.TryGetValue(names[twin], out var kept)) {
+        twins.UnionWith([own.Copy, own.Guard]);
+        (names[own.Copy], names[own.Guard]) = kept;
+      }
 
     foreach (var twin in twins)
       while (twins.Contains(names[twin]))

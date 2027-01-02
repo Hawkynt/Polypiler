@@ -289,6 +289,16 @@ JDK started with the options a `java` of their own had, `-XX:-UsePerfData -Xss64
 compiling: the worker loads the driver from the shared jar in a class loader of its own (#3692). A
 worker of other options is never taken for them, nor theirs for a harness.
 
+`KotlinDriver` compiles with a warm `kotlinc` (#3799): `WarmKotlinc` keeps one worker per set of compiler
+options, in which the compilations run one after the other, each with a new `K2JVMCompiler`, in a folder
+that is emptied between them. `KotlinDifferentialTests`, `KotlinFrontendDifferentialTests`,
+`KotlinOptionalReferenceTests`, `KotlinCorpusTests`, `KotlinSharedBuildTests` and `KotlinDriverTests` use it.
+Where the worker does not start or ends while it compiles, the command-line compiler compiles and the
+progress output of the test names the reason. `WarmKotlincTests` holds its jars, messages and exit codes to
+those of the command line. The tests of the Kotlin runner and its toolchain (`KotlinRunnerTests`,
+`infra-runner-kotlin.feature`) and the scenarios of `infra-ci-jvm.feature` start a `kotlinc` of their own, as the
+process is what they test.
+
 VBScript runs under `cscript.exe` on Windows and Wine's cscript elsewhere, always through
 `CScriptHost`. Wine keeps the user locale in its prefix and takes it from the process that starts it,
 so each run names its locale (en-US unless the test asks for another) and every locale has a prefix
@@ -604,6 +614,9 @@ A language or profile `polypiler` registers and no file names, and a name it doe
 - K&R braces (opening brace on the same line, `} else` and `} catch` on the closing brace's
   line), 2-space indent (C#), file-scoped namespaces, `_camelCase` private fields, `this.`
   qualification, XML docs on public members, LF endings.
+- A raw string keeps the line ends of its source file, so `.gitattributes` checks every `*.cs` out with LF,
+  on Windows too, and `HelperLineEndTests` fails when a text of a backend has CRLF line ends. A clone
+  from before that rule keeps its CRLF until its files are checked out anew; a fresh clone is the simplest way.
 - `Nullable` and `ImplicitUsings` are enabled centrally in `Directory.Build.props`.
 
 ## Diagnostic codes
