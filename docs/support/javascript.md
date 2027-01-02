@@ -158,6 +158,9 @@ the read throws the TypeError where node goes on to fail on `undefined` at once,
 a test of its truth counts the object as false,
 and any other is refused by name (#4165),
 an element stored into an Array a field holds widens the field (#2438),
+and `null` or `undefined` stored into an Array of strings, objects or Arrays
+is an element of it under every name the Array has,
+as where a helper clears the field it is passed (#4964),
 and `**` of two `BigInt`s is exact,
 a negative exponent the `RangeError` (#2443).
 A top-level `require('./x.js');` loads a file for its effects (#2439),
