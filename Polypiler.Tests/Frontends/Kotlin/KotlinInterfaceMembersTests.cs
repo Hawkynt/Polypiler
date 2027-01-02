@@ -48,7 +48,11 @@ public sealed class KotlinInterfaceMembersTests {
     ("again: an inferred narrower result", "interface R { fun g(): Int? }\ninterface W : R { override fun g() = 2 }\nclass C : W\nfun f(a: Int): String { val r: R = C(); return \"${r.g()} $a\" }", [(1, "2 1"), (2, "2 2")]),
     ("again: unit functions", "var s = \"\"\ninterface R { fun g(n: Int) { s += \"r$n\" } }\ninterface W : R { override fun g(n: Int) { super.g(n); s += \"w$n\" } }\nclass C : W\nfun f(a: Int): String { s = \"\"; val r: R = C(); r.g(a); return s }", [(1, "r1w1"), (2, "r2w2")]),
     ("again: overloads", "interface R { fun g(n: Int) = \"i$n\"; fun g(t: String) = \"s$t\" }\ninterface W : R { override fun g(t: String) = \"w$t\" }\nclass C : W\nfun f(a: Int): String { val w: W = C(); return w.g(a) + w.g(\"q\") }", [(1, "i1wq"), (2, "i2wq")]),
-    ("left out: results of most kinds", "interface I { fun a(): String?; fun b(n: Long): Double; fun c(l: List<Int>): IntArray; fun d(); fun e(): Char }\nvar z = 0\nabstract class B : I { fun t(): String { d(); return \"${a()} ${b(2L)} ${c(listOf(1, 2)).size} ${e()}$z\" } }\nclass C : B() { override fun a(): String? = null; override fun b(n: Long) = n * 1.5; override fun c(l: List<Int>) = l.toIntArray(); override fun d() { z = 5 }; override fun e() = 'e' }\nfun f(a: Int): String { val b: B = C(); return b.t() + a }", [(1, "null 3.0 2 e51"), (2, "null 3.0 2 e52")])
+    ("left out: results of most kinds", "interface I { fun a(): String?; fun b(n: Long): Double; fun c(l: List<Int>): IntArray; fun d(); fun e(): Char }\nvar z = 0\nabstract class B : I { fun t(): String { d(); return \"${a()} ${b(2L)} ${c(listOf(1, 2)).size} ${e()}$z\" } }\nclass C : B() { override fun a(): String? = null; override fun b(n: Long) = n * 1.5; override fun c(l: List<Int>) = l.toIntArray(); override fun d() { z = 5 }; override fun e() = 'e' }\nfun f(a: Int): String { val b: B = C(); return b.t() + a }", [(1, "null 3.0 2 e51"), (2, "null 3.0 2 e52")]),
+    ("again: an inferred Char", "interface R { fun c() = 'r' }\ninterface W : R { override fun c() = 'w' }\nclass C : W\nclass D : R\nopen class E : R\nclass G : E() { override fun c() = super.c() + 1 }\nfun f(a: Int): String { val l = listOf<R>(C(), D(), G()); return l.joinToString(\"\") { \"\" + it.c() } + C().c() + D().c() + (E().c() + a) }", [(1, "wrswrs"), (2, "wrswrt")]),
+    ("again: an explicit result over an inferred one", "interface R { fun c() = 1 }\ninterface W : R { override fun c(): Int = 2 }\nclass C : W\nfun f(a: Int): String { val r: R = C(); return \"${r.c() + a}\" }", [(1, "3"), (2, "4")]),
+    ("left out: an overload of the base class", "interface I { fun g(n: Int): Int }\nopen class A { open fun g(s: String) = s.length }\nabstract class B : A(), I { fun t() = g(2) + g(\"abc\") }\nclass C : B() { override fun g(n: Int) = n * 10 }\nfun f(a: Int): String { val b: B = C(); return \"${b.t() + a}\" }", [(1, "24"), (2, "25")]),
+    ("left out: an open var of the base class", "interface I { var x: Int }\nopen class A { open var x = 4 }\nclass B : A(), I\nfun f(a: Int): String { val i: I = B(); i.x += a; return \"${i.x}\" }", [(1, "5"), (2, "6")])
   ];
 
   private static IEnumerable<TestCaseData> Snippets() => KotlinOutcomes.Cases(_snippets);
@@ -58,7 +62,7 @@ public sealed class KotlinInterfaceMembersTests {
 
   [TestCase("interface I { fun g(): Int }\nabstract class B : I\nclass C : B()", "the class 'C' does not implement 'g' of 'I'")]
   [TestCase("interface I { val x: Int }\nabstract class B : I\nclass C : B()", "the class 'C' does not implement 'x' of 'I'")]
-  [TestCase("interface R { fun g() = 1 }\ninterface W : R { override fun g(): Int }\nclass C : W", "the class 'C' does not implement 'g' of 'R'")]
+  [TestCase("interface R { fun g() = 1 }\ninterface W : R { override fun g(): Int }\nclass C : W", "the class 'C' does not implement 'g' of 'W'")]
   [TestCase("interface I { fun g(): Int }\nopen class A { fun g() = 4 }\nabstract class B : A(), I", "the class 'B' implements 'g' of 'I' by a member of a base class that is not open")]
   [TestCase("interface P { val x: Int }\ninterface Q { val x: Int }\ninterface W : P, Q { override val x get() = 1 }", "the property 'x' of an interface that overrides those of several")]
   [TestCase("interface R { val x get() = 1 }", "the property 'x' of an interface declares its type")]
