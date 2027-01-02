@@ -102,6 +102,7 @@ internal sealed partial class PbLowerer {
     PbParenthesized parenthesized => this.IsConstant(parenthesized.Inner),
     PbUnary unary => this.IsConstant(unary.Operand),
     PbBinary binary => this.IsConstant(binary.Left) && this.IsConstant(binary.Right),
+    PbTernary ternary => this.Constant(ternary) is not null,
     _ => false
   };
 
@@ -247,7 +248,7 @@ internal sealed partial class PbLowerer {
       var (low, high) = RangeOf(operand);
       if (unary.Operand is PbInteger { Suffix: not "" } && FullRange(operand.Type.Kind) is var full && -high >= full.Low && -high <= full.High)
         return new(new IrConst(operand.Type.Ir, (long)-high), operand.Type);
-      return Exactly((-high, -low), wide => new IrUnary(IrUnaryOp.Negate, Widen(operand, wide)));
+      return Exactly((-high, -low), wide => new IrUnary(IrUnaryOp.Negate, Widen(operand, wide)), operand.Expr is IrConst known ? -(Int128)known.Value : null);
     }
 
     if (operand.Expr is IrConst constant)
@@ -271,9 +272,9 @@ internal sealed partial class PbLowerer {
   /// <summary>Whether pb36 computes with a value exactly: an integer of at most four bytes, not a sum PowerBASIC 3.5 keeps as a real.</summary>
   private static bool IsExactValue(PbValue value) => IsExact(value.Type.Kind) && value.Type.Shown is null;
 
-  /// <summary>The values a value can take: a constant's own, an exact operation's, else those of its type.</summary>
+  /// <summary>The values a value can take: an exact operation's or those of a named constant's type, a literal's own, else those of its type.</summary>
   private static (Int128 Low, Int128 High) RangeOf(PbValue value)
-    => value.Expr is IrConst constant ? (constant.Value, constant.Value) : value.Range ?? FullRange(value.Type.Kind);
+    => value.Range ?? (value.Expr is IrConst constant ? (constant.Value, constant.Value) : FullRange(value.Type.Kind));
 
   /// <summary>
   /// pb36's integer <c>+ - *</c> (#4166): computed exactly, of the narrowest of <c>INTEGER</c>, <c>LONG</c> and
@@ -287,17 +288,18 @@ internal sealed partial class PbLowerer {
       "-" => (a.Low - b.High, a.High - b.Low),
       _ => (corners.Min(), corners.Max())
     };
-    return Exactly(range, wide => new IrBinary(arithmetic, Widen(left, wide), Widen(right, wide)));
+    Int128? known = left.Expr is IrConst x && right.Expr is IrConst y ? op switch { "+" => (Int128)x.Value + y.Value, "-" => (Int128)x.Value - y.Value, _ => (Int128)x.Value * y.Value } : null;
+    return Exactly(range, wide => new IrBinary(arithmetic, Widen(left, wide), Widen(right, wide)), known);
   }
 
   /// <summary>
   /// An exact result in the integer type that holds its range: a constant folded, else the operation computed at
   /// 32 bits or, for a <c>QUAD</c>, 64, so that no operand wraps on the way, and narrowed to that type.
   /// </summary>
-  private static PbValue Exactly((Int128 Low, Int128 High) range, Func<IrType, IrExpr> computed) {
+  private static PbValue Exactly((Int128 Low, Int128 High) range, Func<IrType, IrExpr> computed, Int128? known) {
     var type = Holding(range.Low, range.High) switch { PbKind.Integer => PbType.Integer, PbKind.Long => PbType.Long, _ => PbType.Quad };
-    if (range.Low == range.High)
-      return new(new IrConst(type.Ir, (long)range.Low), type);
+    if (known is { } constant)
+      return new(new IrConst(type.Ir, (long)constant), type) { Range = range.Low == range.High ? null : range };
     var result = computed(type.Ir == IrType.I64 ? IrType.I64 : IrType.I32);
     return new(result.Type == type.Ir ? result : new IrConvert(type.Ir, result), type) { Range = range };
   }

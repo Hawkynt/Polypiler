@@ -49,22 +49,38 @@ internal sealed partial class PbLowerer {
     }
   }
 
-  /// <summary>The type an <c>AS</c> clause names once its aliases are resolved: an alias of a pointer is the pointer.</summary>
+  /// <summary>
+  /// The type an <c>AS</c> clause names once its aliases are resolved: an alias of a pointer is the pointer, one of a
+  /// nullable the nullable, and <c>T?</c> of an alias the nullable of what it names.
+  /// </summary>
   private PbTypeRef? Unaliased(PbTypeRef? declared) {
-    while (declared is { IsPointer: false, Length: null } && this._aliases.TryGetValue(declared.Name, out var target))
-      declared = target;
+    while (declared is { IsPointer: false, Length: null } && this._aliases.TryGetValue(declared.Name, out var target)) {
+      if (declared.IsNullable && target.IsNullable)
+        throw this.Unsupported(declared.At, $"a nullable of '{declared.Name}', which is a nullable already");
+      declared = declared.IsNullable ? target with { IsNullable = true } : target;
+    }
+
     return declared;
   }
 
-  /// <summary>An equate, whose value may name the equates and the members before it; one the lowering does not fold is of the narrowest type that holds it.</summary>
+  /// <summary>
+  /// An equate, whose value may name the equates and the members before it. pb36 types it by its value alone, the
+  /// narrowest type that holds it; pb35 only where the lowering does not fold it.
+  /// </summary>
   private void DeclareEquate(PbEquate equate) {
     var value = this.Expression(equate.Value);
-    if (this.Constant(equate.Value) is { } folded && (value.Expr is not IrConst { Value: var lowered } || lowered != folded))
+    if (this.Constant(equate.Value) is { } folded && (this.Exact || value.Expr is not IrConst { Value: var lowered } || lowered != folded))
       value = Folded(folded, PbType.Integer);
     if (value.Expr is not (IrConst or IrStrConst))
       throw this.Unresolved(equate.At, $"the equate {equate.Name} is not a constant");
-    this._equates[equate.Name] = value;
+    this._equates[equate.Name] = Named(value);
   }
+
+  /// <summary>
+  /// The constant a name stands for: pb36's exact arithmetic (#4166) types an operation on it as one on any value of
+  /// its type, <c>%B + 1</c> of an <c>INTEGER</c> a <c>LONG</c>, where a literal counts as itself.
+  /// </summary>
+  private static PbValue Named(PbValue constant) => constant.Type.IsInteger ? constant with { Range = FullRange(constant.Type.Kind) } : constant;
 
   /// <summary>The members of an <c>ENUM</c>: they count up from 0 or from the value set before, and a later one of a name replaces the earlier.</summary>
   private void DeclareMembers(PbEnum enumeration) {
@@ -77,14 +93,29 @@ internal sealed partial class PbLowerer {
       if (member.Value is { } written)
         next = this.Constant(written) ?? throw this.Unresolved(member.At, $"ENUM member {member.Name} value is not a compile-time constant");
       this._memberValues[member.Name] = next;
-      this._members[member.Name] = new(new IrConst(type.Ir, IrOperators.Wrap(type.Ir, next)), type);
+      this._members[member.Name] = Named(new(new IrConst(type.Ir, IrOperators.Wrap(type.Ir, next)), type));
       next = unchecked(next + 1);
     }
   }
 
+  /// <summary>The names in the value of the assignment being lowered that read the member, though the assignment makes the variable.</summary>
+  private HashSet<PbName> _stillMembers = [];
+
+  /// <summary>
+  /// The names a first assignment to a member's name reads as the member: those that stand by themselves or under
+  /// binary operators. pbc has made the variable before it binds the rest - an argument, the operand of <c>-</c> and
+  /// <c>NOT</c>, an <c>IF()</c> - which reads 0.
+  /// </summary>
+  private static IEnumerable<PbName> Operands(PbExpr expression) => expression switch {
+    PbName name => [name],
+    PbParenthesized parenthesized => Operands(parenthesized.Inner),
+    PbBinary binary => Operands(binary.Left).Concat(Operands(binary.Right)),
+    _ => []
+  };
+
   /// <summary>Whether a name reads as a member of an <c>ENUM</c>: no variable of its name is in scope yet.</summary>
   private bool IsMember(PbName name)
-    => name.Suffix.Length == 0 && this._members.ContainsKey(name.Name) && !this.IsVariable(name)
+    => this._stillMembers.Contains(name) || name.Suffix.Length == 0 && this._members.ContainsKey(name.Name) && !this.IsVariable(name)
       && (this._scope.IsMain || !this._main.Shared.Contains(this.KeyOf(this._main, name.Name, "")));
 
   /// <summary>
@@ -103,6 +134,8 @@ internal sealed partial class PbLowerer {
         return this.Constant(parenthesized.Inner);
       case PbUnary unary when this.Constant(unary.Operand) is { } operand:
         return unary.Operator.ToUpperInvariant() switch { "NOT" => ~operand, "-" => InRange(-(Int128)operand), _ => operand };
+      case PbTernary ternary when this.Constant(ternary.Condition) is { } condition:
+        return this.Constant(condition != 0 ? ternary.WhenTrue : ternary.WhenFalse);
       case PbBinary binary when this.Constant(binary.Left) is { } left && this.Constant(binary.Right) is { } right:
         return ConstantOf(binary.Operator.ToUpperInvariant(), left, right);
       default:
