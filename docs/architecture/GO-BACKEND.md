@@ -1117,7 +1117,7 @@ through:
 | names its algorithm | an element of a slice a package variable holds, whose field `Name` or method `Name()` is the name |
 | makes the instance | `CreateInstance`, with or without the parameter `isInverse`; of an algorithm and an instance given as the struct of a base class, the object `Object()` gives (#3025) |
 | gives an instance to a method | the instance, or the struct of the base class the parameter names |
-| sets a property | the method `Set<Name>` of one parameter, else the exported field |
+| sets a property | for a Number the method `Set<Name>Number` of a `float64`, where the setter takes a `*big.Int` ([#5003](https://github.com/Hawkynt/Polypiler/issues/5003)); else the method `Set<Name>` of one parameter, else the exported field |
 | calls a method | the exported method of the name, compared without case and underscores: `setKey` is `SetKey` |
 | gives a value | the declared type: sized integers with a range check, floats, `bool`, `string`, slices, arrays, pointers, `*big.Int`, `nil` for null and undefined |
 | expects bytes | a slice or an array whose elements are whole numbers from 0 to 255 |
