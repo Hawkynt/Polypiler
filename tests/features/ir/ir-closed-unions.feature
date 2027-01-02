@@ -35,6 +35,7 @@ Feature: Closed tagged unions
       | javascript | F(): number \| string               |
       | python     | -> int \| str:                       |
       | go         | type Int32OrString interface {       |
+      | perl       | return [1,                           |
 
   Scenario Outline: A backend refuses to compare a union with a struct member
     Given a comparison of two unions with a struct member
@@ -48,3 +49,4 @@ Feature: Closed tagged unions
       | python     |
       | go         |
       | jvm        |
+      | perl       |

@@ -78,10 +78,13 @@ public sealed class PerlSignaturesTests {
 
   [TestCase("Illegal division by zero at Div.pm line 1.\n", "divide-by-zero", "Illegal division by zero")]
   [TestCase("Illegal modulus zero at Div.pm line 1, <STDIN> line 1.\n", "divide-by-zero", "Illegal modulus zero")]
+  [TestCase("Can't use an undefined value as an ARRAY reference at T.pm line 3.\n", "null", "Can't use an undefined value as an ARRAY reference")]
+  [TestCase("I can't use an undefined value as an ARRAY reference", "other:IcantuseanundefinedvalueasanARRAYreference", "I can't use an undefined value as an ARRAY reference")]
   [TestCase("Overflow: too big\n", "overflow", "Overflow: too big")]
   [TestCase("IndexOutOfRange: 5 at T.pm line 2.\nmore", "bounds", "IndexOutOfRange: 5")]
   [TestCase("NullReference: x", "null", "NullReference: x")]
   [TestCase("ContractViolation: x", "invalid-argument", "ContractViolation: x")]
+  [TestCase("ArgumentOutOfRange: x", "invalid-argument", "ArgumentOutOfRange: x")]
   [TestCase("Unreachable: x", "unreachable", "Unreachable: x")]
   [TestCase("Unknown: x", "other:Unknownx", "Unknown: x")]
   [TestCase("custom failure at T.pm line 3.\n", "other:customfailure", "custom failure")]
@@ -102,7 +105,7 @@ public sealed class PerlSignaturesTests {
 
   [Test]
   public void TheDriver_DeclaresTheKinds()
-    => Assert.That(PerlTrapTable.Script, Is.EqualTo("my %KINDS = (Overflow => 'overflow', IndexOutOfRange => 'bounds', NullReference => 'null', ContractViolation => 'invalid-argument', Unreachable => 'unreachable');"));
+    => Assert.That(PerlTrapTable.Script, Is.EqualTo("my %KINDS = (Overflow => 'overflow', IndexOutOfRange => 'bounds', NullReference => 'null', ContractViolation => 'invalid-argument', ArgumentOutOfRange => 'invalid-argument', Unreachable => 'unreachable');"));
 
   [Test]
   public void NullArguments_AreRefused() {

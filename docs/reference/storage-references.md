@@ -120,7 +120,8 @@ Both are checked against the interpreter on the same modules, results and traps 
   `my ($data, $pos) = @_;`, read and written as `$$pos`, called as `_next($data, \$pos)`, `_inc(\$a->[$i])` or
   `_inc(\$o->{'value'})`; the array, the index and the object are checked where the reference is made. A value passed
   `in` is a reference to a copy of it, and a caller in Perl passes `\$x` to an exported function. perl puts a variable
-  on its stack as an alias, so an operand that a call behind it writes is copied first: `(do { my $_h = $x }) + _next(\$x)`.
+  on its stack as an alias, so an operand that a call behind it writes is copied first: `(do { my $_h = $x }) + _next(\$x)`
+  ([functions and closures](functions-and-closures.md)).
   An element of a byte string (`--byte-storage string`) is `\vec($$b, $i, 8)`. A reference to an element of a list,
   which a shorter list no longer has, and, with `--object-model inside-out`, one to a field of another class, whose hash
   only that class sees, are refused by name.

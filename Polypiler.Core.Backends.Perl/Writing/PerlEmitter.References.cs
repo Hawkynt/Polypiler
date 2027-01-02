@@ -11,9 +11,6 @@ public static partial class PerlEmitter {
   // `_next($data, \$pos)`. The array, the index and the object of a place are evaluated and checked where the reference is made.
   private sealed partial class Writer {
 
-    /// <summary>The operands whose value is copied before an operand behind them writes the variable they are.</summary>
-    private readonly HashSet<IrExpr> _held = new(ReferenceEqualityComparer.Instance);
-
     private Dictionary<string, IrFunction>? _calledFunctions;
 
     /// <summary>The arguments of a call: a value for a parameter passed <c>in</c> is a reference to a copy of it.</summary>
@@ -52,10 +49,11 @@ public static partial class PerlEmitter {
 
     private string EmitObjectFieldReference(IrFieldLoad load) {
       var owner = load.Target.Type.ClassType!.OwnerOf(load.Field)!;
-      if (this._profile.ObjectModel == PerlObjectModel.InsideOut && !ReferenceEquals(this._currentClass, owner))
+      var model = this.ModelOf(owner);
+      if (model == PerlObjectModel.InsideOut && !ReferenceEquals(this._currentClass, owner))
         return this.UnsupportedOp("reference to a field of another class in the inside-out object model");
 
-      string slot(string target) => this._profile.ObjectModel switch {
+      string slot(string target) => model switch {
         PerlObjectModel.InsideOut => InsideOutHashElement(load.Field, this.InsideOutKey(target)),
         PerlObjectModel.Moose => $"{target}->{{'{this.MooseAttrName(load.Field)}'}}",
         _ => $"{target}->{{{this.FieldKey(load.Field)}}}"
@@ -97,49 +95,6 @@ public static partial class PerlEmitter {
     /// </summary>
     private static RangeAnalysis? RangesOf(IrFunction function)
       => function.Body.Statements.SelectMany(IrTree.Nodes).Any(node => node is IrRef reference && IrReferences.Root(reference.Place) is { IsReference: false }) ? null : new RangeAnalysis(function);
-
-    /// <summary>
-    /// Finds the operands that have to be copied: perl puts a variable on its stack as an alias, so <c>$x + f(\$x)</c> adds
-    /// what <c>f</c> left in <c>$x</c>; the IR reads an operand before the next one runs. A module without references has none but the
-    /// globals <see cref="FindCopiedReads"/> has found already.
-    /// </summary>
-    private void FindHeldOperands(IrModule module) {
-      if (IrReferences.Of(module).Count == 0)
-        return;
-
-      var effects = IrEffectQuery.Of(module);
-      foreach (var function in module.Functions) {
-        foreach (var statement in IrClosures.Within(function.Body))
-          this.Hold(IrTree.Expressions(statement), effects);
-
-        // The condition of a choice is done before its arms run.
-        foreach (var node in IrTree.Nodes(function.Body))
-          if (node is not (IrConditional or IrCoalesce or IrBinary { Op: IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr }))
-            this.Hold(IrTree.Operands(node), effects);
-      }
-    }
-
-    private void Hold(IReadOnlyList<IrExpr> operands, IrEffectTable effects) {
-      for (var at = 0; at < operands.Count - 1; ++at)
-        foreach (var read in Aliases(operands[at]))
-          if (!(read is IrGlobalRef global && this._copiedReads.Contains(global)) && operands.Skip(at + 1).Any(later => Writes(later, read, effects)))
-            this._held.Add(read);
-    }
-
-    /// <summary>Whether an operand may write what another one read: a variable only through a reference to it.</summary>
-    private static bool Writes(IrExpr later, IrExpr read, IrEffectTable effects)
-      => (read is not IrLocalRef { Local: var local } || IrReferences.Passed(later).Contains(local)) && effects.Expression(later).WritesWhatIsRead(effects.Expression(read));
-
-    /// <summary>The places an operand may leave on the stack as themselves rather than as a new value.</summary>
-    private static IEnumerable<IrExpr> Aliases(IrExpr operand) => operand switch {
-      IrLocalRef or IrGlobalRef or IrRefLoad or IrArrayLoad or IrFieldLoad or IrCollection { Op: IrCollectionOp.ListGet } => [operand],
-      IrConditional choice => Aliases(choice.WhenTrue).Concat(Aliases(choice.WhenFalse)),
-      IrCoalesce choice => Aliases(choice.Value).Concat(Aliases(choice.Fallback)),
-      IrConvert conversion => Aliases(conversion.Operand),
-      IrSome some => Aliases(some.Value),
-      IrUnwrap unwrap => Aliases(unwrap.Value),
-      _ => []
-    };
 
   }
 

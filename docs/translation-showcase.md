@@ -55271,7 +55271,7 @@ sub next_weighted {
     @_ == 1 or Carp::croak('usage: next_weighted($index_)');
     my ($index_) = @_;
     my $slot = ($index_ & 3);
-    my $value = (((((((((($_g_counter * ($slot >= 0 && $slot <= $#{$_C_WEIGHTS} ? $_C_WEIGHTS->[$slot] : die "IndexOutOfRange: index $slot\n"))) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000) + 7)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
+    my $value = (((((((((($_g_counter * ($slot < @{$_C_WEIGHTS} && $slot >= 0 ? $_C_WEIGHTS->[$slot] : die "IndexOutOfRange: index $slot\n"))) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000) + 7)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
     $_g_counter = ((((($_g_counter + 1)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
     return $value;
 }
@@ -55325,7 +55325,7 @@ sub next_weighted {
     @_ == 1 or Carp::croak('usage: next_weighted($index_)');
     my ($index_) = @_;
     my $slot = ($index_ & 3);
-    my $value = (((((((((($_g_counter * ($slot >= 0 && $slot <= $#{$_C_WEIGHTS} ? $_C_WEIGHTS->[$slot] : die "IndexOutOfRange: index $slot\n"))) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000) + 7)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
+    my $value = (((((((((($_g_counter * ($slot < @{$_C_WEIGHTS} && $slot >= 0 ? $_C_WEIGHTS->[$slot] : die "IndexOutOfRange: index $slot\n"))) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000) + 7)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
     $_g_counter = ((((($_g_counter + 1)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
     return $value;
 }
@@ -55377,7 +55377,7 @@ sub next_weighted {
     @_ == 1 or Carp::croak('usage: next_weighted($index_)');
     my ($index_) = @_;
     my $slot = ($index_ & 3);
-    my $value = (((((((((($_g_counter * ($slot >= 0 && $slot <= $#{$_C_WEIGHTS} ? $_C_WEIGHTS->[$slot] : die "IndexOutOfRange: index $slot\n"))) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000) + 7)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
+    my $value = (((((((((($_g_counter * ($slot < @{$_C_WEIGHTS} && $slot >= 0 ? $_C_WEIGHTS->[$slot] : die "IndexOutOfRange: index $slot\n"))) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000) + 7)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
     $_g_counter = ((((($_g_counter + 1)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
     return $value;
 }
@@ -88566,7 +88566,7 @@ sub run {
     {
         my $i = 0;
         LOOP1: while ($i < scalar(@{$values_})) {
-            my $x_ = ($i >= 0 && $i <= $#{$values_} ? $values_->[$i] : die "IndexOutOfRange: index $i\n");
+            my $x_ = ($i < @{$values_} && $i >= 0 ? $values_->[$i] : die "IndexOutOfRange: index $i\n");
             $sum = ((((($sum + ((((($x_ + 1)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000))) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
             $i = ($i + 1);
         }
@@ -88626,7 +88626,7 @@ sub run {
     {
         my $i = 0;
         LOOP1: while ($i < scalar(@{$values_})) {
-            my $x_ = ($i >= 0 && $i <= $#{$values_} ? $values_->[$i] : die "IndexOutOfRange: index $i\n");
+            my $x_ = ($i < @{$values_} && $i >= 0 ? $values_->[$i] : die "IndexOutOfRange: index $i\n");
             $sum = ((((($sum + ((((($x_ + 1)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000))) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
             $i = ($i + 1);
         }
@@ -88684,7 +88684,7 @@ sub run {
     {
         my $i = 0;
         LOOP1: while ($i < scalar(@{$values_})) {
-            my $x_ = ($i >= 0 && $i <= $#{$values_} ? $values_->[$i] : die "IndexOutOfRange: index $i\n");
+            my $x_ = ($i < @{$values_} && $i >= 0 ? $values_->[$i] : die "IndexOutOfRange: index $i\n");
             $sum = ((((($sum + ((((($x_ + 1)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000))) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
             $i = ($i + 1);
         }
@@ -102534,8 +102534,8 @@ sub run {
     {
         my $t3 = 0;
         LOOP1: while ($t3 < scalar(@{$values_})) {
-            my $v = ($t3 >= 0 && $t3 <= $#{$values_} ? $values_->[$t3] : die "IndexOutOfRange: index $t3\n");
-            if (do { my ($_s, $_k) = ($seen, $v); exists $_s->{$_k} ? 0 : do { $_s->{$_k} = 1; 1 } }) {
+            my $v = ($t3 < @{$values_} && $t3 >= 0 ? $values_->[$t3] : die "IndexOutOfRange: index $t3\n");
+            if (do { my ($_m, $_k, $_v) = ($seen, $v, 1); exists $_m->{$_k} ? 0 : do { $_m->{$_k} = $_v; 1 } }) {
                 push(@{$list}, $v);
             }
             my $bucket = ((($v >= 0) ? 1 : 0) ? "pos" : "neg");
@@ -102609,8 +102609,8 @@ sub run {
     {
         my $t3 = 0;
         LOOP1: while ($t3 < scalar(@{$values_})) {
-            my $v = ($t3 >= 0 && $t3 <= $#{$values_} ? $values_->[$t3] : die "IndexOutOfRange: index $t3\n");
-            if (do { my ($_s, $_k) = ($seen, $v); exists $_s->{$_k} ? 0 : do { $_s->{$_k} = 1; 1 } }) {
+            my $v = ($t3 < @{$values_} && $t3 >= 0 ? $values_->[$t3] : die "IndexOutOfRange: index $t3\n");
+            if (do { my ($_m, $_k, $_v) = ($seen, $v, 1); exists $_m->{$_k} ? 0 : do { $_m->{$_k} = $_v; 1 } }) {
                 push(@{$list}, $v);
             }
             my $bucket = ((($v >= 0) ? 1 : 0) ? "pos" : "neg");
@@ -102682,8 +102682,8 @@ sub run {
     {
         my $t3 = 0;
         LOOP1: while ($t3 < scalar(@{$values_})) {
-            my $v = ($t3 >= 0 && $t3 <= $#{$values_} ? $values_->[$t3] : die "IndexOutOfRange: index $t3\n");
-            if (do { my ($_s, $_k) = ($seen, $v); exists $_s->{$_k} ? 0 : do { $_s->{$_k} = 1; 1 } }) {
+            my $v = ($t3 < @{$values_} && $t3 >= 0 ? $values_->[$t3] : die "IndexOutOfRange: index $t3\n");
+            if (do { my ($_m, $_k, $_v) = ($seen, $v, 1); exists $_m->{$_k} ? 0 : do { $_m->{$_k} = $_v; 1 } }) {
                 push(@{$list}, $v);
             }
             my $bucket = ((($v >= 0) ? 1 : 0) ? "pos" : "neg");
@@ -120904,7 +120904,7 @@ sub top_squared_sum {
         my $i = 0;
         my $n = 0;
         LOOP1: while ($i < scalar(@{$values_})) {
-            my $x_ = ($i >= 0 && $i <= $#{$values_} ? $values_->[$i] : die "IndexOutOfRange: index $i\n");
+            my $x_ = ($i < @{$values_} && $i >= 0 ? $values_->[$i] : die "IndexOutOfRange: index $i\n");
             $i = ($i + 1);
             if ($x_ > 0) {
                 my $y_ = ((((($x_ * $x_)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
@@ -120967,7 +120967,7 @@ sub top_squared_sum {
         my $i = 0;
         my $n = 0;
         LOOP1: while ($i < scalar(@{$values_})) {
-            my $x_ = ($i >= 0 && $i <= $#{$values_} ? $values_->[$i] : die "IndexOutOfRange: index $i\n");
+            my $x_ = ($i < @{$values_} && $i >= 0 ? $values_->[$i] : die "IndexOutOfRange: index $i\n");
             $i = ($i + 1);
             if ($x_ > 0) {
                 my $y_ = ((((($x_ * $x_)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
@@ -121028,7 +121028,7 @@ sub top_squared_sum {
         my $i = 0;
         my $n = 0;
         LOOP1: while ($i < scalar(@{$values_})) {
-            my $x_ = ($i >= 0 && $i <= $#{$values_} ? $values_->[$i] : die "IndexOutOfRange: index $i\n");
+            my $x_ = ($i < @{$values_} && $i >= 0 ? $values_->[$i] : die "IndexOutOfRange: index $i\n");
             $i = ($i + 1);
             if ($x_ > 0) {
                 my $y_ = ((((($x_ * $x_)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
@@ -131092,17 +131092,9 @@ our $VERSION = '0.001';
 our @EXPORT_OK = qw(evaluate);
 BEGIN { die "ExceptionsAndUsingShowcase requires a perl with 64-bit integers\n" unless ~0 > 4294967295; }
 
-sub _trap_kind {
-    my ($err) = @_;
-    return $err->{kind} if ref($err) eq 'HASH' && defined $err->{kind};
-    return 'DivideByZero' if $err =~ /\AIllegal (?:division|modulus) by zero\b/;
-    return $1 if $err =~ /\A([A-Za-z_][A-Za-z0-9_]*):/;
-    return 'User';
-}
-
 sub _trap_message {
     my ($err) = @_;
-    return (defined $err->{message} ? $err->{message} : '') if ref($err) eq 'HASH';
+    return (defined $err->{message} ? $err->{message} : '') if ref($err) && UNIVERSAL::isa($err, 'HASH');
     if ($err =~ /\A[A-Za-z_][A-Za-z0-9_]*:\s*(.*)\z/s) {
         my $msg = $1;
         $msg =~ s/\r?\n\z//;
@@ -131111,16 +131103,6 @@ sub _trap_message {
     my $msg = "$err";
     $msg =~ s/\r?\n\z//;
     return $msg;
-}
-
-sub _trap_matches {
-    my ($err, $target) = @_;
-    return 1 if $target eq 'Exception';
-    my $kind = _trap_kind($err);
-    return 1 if $kind eq $target;
-    return 1 if $target eq 'ArithmeticException' && ($kind eq 'DivideByZero' || $kind eq 'Overflow' || $kind eq 'ArithmeticException');
-    return 1 if $target eq 'ArgumentException' && ($kind eq 'ContractViolation' || $kind eq 'ArgumentException');
-    return 0;
 }
 
 sub evaluate {
@@ -131133,7 +131115,7 @@ sub evaluate {
         my $t2 = $tracker;
         my $_ok5 = eval {
             if ($value < 0) {
-                die { kind => 'DomainException', message => do { my $_m = "negative"; defined($_m) ? $_m : '' } };
+                die ExceptionsAndUsingShowcase::DomainException->_ctor_0("negative");
             }
             $result = ((((($value * 2)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
             1;
@@ -131150,7 +131132,7 @@ sub evaluate {
     if (!$_ok1) {
         my $_e = $_err2;
         my $_hok11 = eval {
-            if ((_trap_matches($_e, 'DomainException') && do { my $e = $_e; ((length(_trap_message($e)) > 0) ? 1 : 0) })) {
+            if (((ref($_e) && UNIVERSAL::isa($_e, 'ExceptionsAndUsingShowcase::DomainException')) && do { my $e = $_e; ((length(_trap_message($e)) > 0) ? 1 : 0) })) {
                 my $e = $_e;
                 $result = -1;
             } else {
@@ -131165,11 +131147,30 @@ sub evaluate {
     return $result;
 }
 
-sub _domain_exception_ctor {
-    use integer;
-    my ($this, $message) = @_;
-    _exception__ctor_str($this, $message);
-    return;
+{
+    package ExceptionsAndUsingShowcase::DomainException;
+    use strict;
+    use warnings;
+
+    sub _ctor_0 {
+        my $class = shift;
+        my $self = bless { kind => 'User', message => "Exception of type 'DomainException' was thrown.", inner_exception => undef }, $class;
+        ExceptionsAndUsingShowcase::DomainException::_init_ctor_0($self, @_);
+        return $self;
+    }
+
+    sub _init_ctor_0 {
+        use integer;
+        my ($this, $message) = @_;
+        $this->{message} = do { my $_m = $message; defined($_m) ? $_m : '' };
+        return;
+    }
+
+    sub new {
+        my $class = shift;
+        return $class->_ctor_0(@_);
+    }
+
 }
 
 {
@@ -131243,17 +131244,9 @@ our $VERSION = '0.001';
 our @EXPORT_OK = qw(evaluate);
 BEGIN { die "ExceptionsAndUsingShowcase requires a perl with 64-bit integers\n" unless ~0 > 4294967295; }
 
-sub _trap_kind {
-    my ($err) = @_;
-    return $err->{kind} if ref($err) eq 'HASH' && defined $err->{kind};
-    return 'DivideByZero' if $err =~ /\AIllegal (?:division|modulus) by zero\b/;
-    return $1 if $err =~ /\A([A-Za-z_][A-Za-z0-9_]*):/;
-    return 'User';
-}
-
 sub _trap_message {
     my ($err) = @_;
-    return (defined $err->{message} ? $err->{message} : '') if ref($err) eq 'HASH';
+    return (defined $err->{message} ? $err->{message} : '') if ref($err) && UNIVERSAL::isa($err, 'HASH');
     if ($err =~ /\A[A-Za-z_][A-Za-z0-9_]*:\s*(.*)\z/s) {
         my $msg = $1;
         $msg =~ s/\r?\n\z//;
@@ -131262,16 +131255,6 @@ sub _trap_message {
     my $msg = "$err";
     $msg =~ s/\r?\n\z//;
     return $msg;
-}
-
-sub _trap_matches {
-    my ($err, $target) = @_;
-    return 1 if $target eq 'Exception';
-    my $kind = _trap_kind($err);
-    return 1 if $kind eq $target;
-    return 1 if $target eq 'ArithmeticException' && ($kind eq 'DivideByZero' || $kind eq 'Overflow' || $kind eq 'ArithmeticException');
-    return 1 if $target eq 'ArgumentException' && ($kind eq 'ContractViolation' || $kind eq 'ArgumentException');
-    return 0;
 }
 
 sub evaluate {
@@ -131284,7 +131267,7 @@ sub evaluate {
         my $t2 = $tracker;
         my $_ok5 = eval {
             if ($value < 0) {
-                die { kind => 'DomainException', message => do { my $_m = "negative"; defined($_m) ? $_m : '' } };
+                die ExceptionsAndUsingShowcase::DomainException->_ctor_0("negative");
             }
             $result = ((((($value * 2)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
             1;
@@ -131301,7 +131284,7 @@ sub evaluate {
     if (!$_ok1) {
         my $_e = $_err2;
         my $_hok11 = eval {
-            if ((_trap_matches($_e, 'DomainException') && do { my $e = $_e; ((length(_trap_message($e)) > 0) ? 1 : 0) })) {
+            if (((ref($_e) && UNIVERSAL::isa($_e, 'ExceptionsAndUsingShowcase::DomainException')) && do { my $e = $_e; ((length(_trap_message($e)) > 0) ? 1 : 0) })) {
                 my $e = $_e;
                 $result = -1;
             } else {
@@ -131316,11 +131299,30 @@ sub evaluate {
     return $result;
 }
 
-sub _domain_exception_ctor {
-    use integer;
-    my ($this, $message) = @_;
-    _exception__ctor_str($this, $message);
-    return;
+{
+    package ExceptionsAndUsingShowcase::DomainException;
+    use strict;
+    use warnings;
+
+    sub _ctor_0 {
+        my $class = shift;
+        my $self = bless { kind => 'User', message => "Exception of type 'DomainException' was thrown.", inner_exception => undef }, $class;
+        ExceptionsAndUsingShowcase::DomainException::_init_ctor_0($self, @_);
+        return $self;
+    }
+
+    sub _init_ctor_0 {
+        use integer;
+        my ($this, $message) = @_;
+        $this->{message} = do { my $_m = $message; defined($_m) ? $_m : '' };
+        return;
+    }
+
+    sub new {
+        my $class = shift;
+        return $class->_ctor_0(@_);
+    }
+
 }
 
 {
@@ -131392,17 +131394,9 @@ our $VERSION = '0.001';
 our @EXPORT_OK = qw(evaluate);
 BEGIN { die "ExceptionsAndUsingShowcase requires a perl with 64-bit integers\n" unless ~0 > 4294967295; }
 
-sub _trap_kind {
-    my ($err) = @_;
-    return $err->{kind} if ref($err) eq 'HASH' && defined $err->{kind};
-    return 'DivideByZero' if $err =~ /\AIllegal (?:division|modulus) by zero\b/;
-    return $1 if $err =~ /\A([A-Za-z_][A-Za-z0-9_]*):/;
-    return 'User';
-}
-
 sub _trap_message {
     my ($err) = @_;
-    return (defined $err->{message} ? $err->{message} : '') if ref($err) eq 'HASH';
+    return (defined $err->{message} ? $err->{message} : '') if ref($err) && UNIVERSAL::isa($err, 'HASH');
     if ($err =~ /\A[A-Za-z_][A-Za-z0-9_]*:\s*(.*)\z/s) {
         my $msg = $1;
         $msg =~ s/\r?\n\z//;
@@ -131411,16 +131405,6 @@ sub _trap_message {
     my $msg = "$err";
     $msg =~ s/\r?\n\z//;
     return $msg;
-}
-
-sub _trap_matches {
-    my ($err, $target) = @_;
-    return 1 if $target eq 'Exception';
-    my $kind = _trap_kind($err);
-    return 1 if $kind eq $target;
-    return 1 if $target eq 'ArithmeticException' && ($kind eq 'DivideByZero' || $kind eq 'Overflow' || $kind eq 'ArithmeticException');
-    return 1 if $target eq 'ArgumentException' && ($kind eq 'ContractViolation' || $kind eq 'ArgumentException');
-    return 0;
 }
 
 sub evaluate {
@@ -131433,7 +131417,7 @@ sub evaluate {
         my $t2 = $tracker;
         my $_ok5 = eval {
             if ($value < 0) {
-                die { kind => 'DomainException', message => ("negative" // '') };
+                die ExceptionsAndUsingShowcase::DomainException->_ctor_0("negative");
             }
             $result = ((((($value * 2)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
             1;
@@ -131450,7 +131434,7 @@ sub evaluate {
     if (!$_ok1) {
         my $_e = $_err2;
         my $_hok11 = eval {
-            if ((_trap_matches($_e, 'DomainException') && do { my $e = $_e; ((length(_trap_message($e)) > 0) ? 1 : 0) })) {
+            if (((ref($_e) && UNIVERSAL::isa($_e, 'ExceptionsAndUsingShowcase::DomainException')) && do { my $e = $_e; ((length(_trap_message($e)) > 0) ? 1 : 0) })) {
                 my $e = $_e;
                 $result = -1;
             } else {
@@ -131465,11 +131449,30 @@ sub evaluate {
     return $result;
 }
 
-sub _domain_exception_ctor {
-    use integer;
-    my ($this, $message) = @_;
-    _exception__ctor_str($this, $message);
-    return;
+{
+    package ExceptionsAndUsingShowcase::DomainException;
+    use strict;
+    use warnings;
+
+    sub _ctor_0 {
+        my $class = shift;
+        my $self = bless { kind => 'User', message => "Exception of type 'DomainException' was thrown.", inner_exception => undef }, $class;
+        ExceptionsAndUsingShowcase::DomainException::_init_ctor_0($self, @_);
+        return $self;
+    }
+
+    sub _init_ctor_0 {
+        use integer;
+        my ($this, $message) = @_;
+        $this->{message} = ($message // '');
+        return;
+    }
+
+    sub new {
+        my $class = shift;
+        return $class->_ctor_0(@_);
+    }
+
 }
 
 {
@@ -140912,7 +140915,7 @@ sub combine_async {
     my $_aval1 = undef;
     my $_aok2 = eval {
         my $parts = _ply_await(_ply_when_all(0, _compute_async($a_), _compute_async($b_)));
-        $_aval1 = ((((((0 >= 0 && 0 <= $#{$parts} ? $parts->[0] : die "IndexOutOfRange: index 0\n") + (1 >= 0 && 1 <= $#{$parts} ? $parts->[1] : die "IndexOutOfRange: index 1\n"))) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
+        $_aval1 = ((((((0 < @{$parts} && 0 >= 0 ? $parts->[0] : die "IndexOutOfRange: index 0\n") + (1 < @{$parts} && 1 >= 0 ? $parts->[1] : die "IndexOutOfRange: index 1\n"))) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
         return 1;
         1;
     };
@@ -140999,7 +141002,7 @@ sub combine_async {
     my $_aval1 = undef;
     my $_aok2 = eval {
         my $parts = _ply_await(_ply_when_all(0, _compute_async($a_), _compute_async($b_)));
-        $_aval1 = ((((((0 >= 0 && 0 <= $#{$parts} ? $parts->[0] : die "IndexOutOfRange: index 0\n") + (1 >= 0 && 1 <= $#{$parts} ? $parts->[1] : die "IndexOutOfRange: index 1\n"))) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
+        $_aval1 = ((((((0 < @{$parts} && 0 >= 0 ? $parts->[0] : die "IndexOutOfRange: index 0\n") + (1 < @{$parts} && 1 >= 0 ? $parts->[1] : die "IndexOutOfRange: index 1\n"))) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
         return 1;
         1;
     };
@@ -141084,7 +141087,7 @@ sub combine_async {
     my $_aval1 = undef;
     my $_aok2 = eval {
         my $parts = _ply_await(_ply_when_all(0, _compute_async($a_), _compute_async($b_)));
-        $_aval1 = ((((((0 >= 0 && 0 <= $#{$parts} ? $parts->[0] : die "IndexOutOfRange: index 0\n") + (1 >= 0 && 1 <= $#{$parts} ? $parts->[1] : die "IndexOutOfRange: index 1\n"))) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
+        $_aval1 = ((((((0 < @{$parts} && 0 >= 0 ? $parts->[0] : die "IndexOutOfRange: index 0\n") + (1 < @{$parts} && 1 >= 0 ? $parts->[1] : die "IndexOutOfRange: index 1\n"))) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
         return 1;
         1;
     };
@@ -157889,7 +157892,7 @@ sub _ply_view_slice {
     my ($view, $start, $len) = @_;
     my ($buf, $off, $vlen) = @$view;
     $len = $vlen - $start unless defined $len;
-    die "ContractViolation: slice out of range\n" if $start < 0 || $len < 0 || $start + $len > $vlen;
+    die "ArgumentOutOfRange: slice out of range\n" if $start < 0 || $len < 0 || $start + $len > $vlen;
     return [$buf, $off + $start, $len];
 }
 
@@ -158010,7 +158013,7 @@ sub _ply_view_slice {
     my ($view, $start, $len) = @_;
     my ($buf, $off, $vlen) = @$view;
     $len = $vlen - $start unless defined $len;
-    die "ContractViolation: slice out of range\n" if $start < 0 || $len < 0 || $start + $len > $vlen;
+    die "ArgumentOutOfRange: slice out of range\n" if $start < 0 || $len < 0 || $start + $len > $vlen;
     return [$buf, $off + $start, $len];
 }
 
@@ -158129,7 +158132,7 @@ sub _ply_view_slice {
     my ($view, $start, $len) = @_;
     my ($buf, $off, $vlen) = @$view;
     $len = $vlen - $start unless defined $len;
-    die "ContractViolation: slice out of range\n" if $start < 0 || $len < 0 || $start + $len > $vlen;
+    die "ArgumentOutOfRange: slice out of range\n" if $start < 0 || $len < 0 || $start + $len > $vlen;
     return [$buf, $off + $start, $len];
 }
 

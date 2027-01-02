@@ -254,6 +254,7 @@ sub trap {
   $line = '' unless defined $line;
   $line =~ s/ at .+? line \d+(?:, <[^>]*> (?:line|chunk) \d+)?\.\z//;
   return "!divide-by-zero $line" if $line eq 'Illegal division by zero' || $line eq 'Illegal modulus zero';
+  return "!null $line" if $line =~ /\ACan't use an undefined value as /;
   return "!$KINDS{$1} $line" if $line =~ /\A(\w+): / && exists $KINDS{$1};
   (my $name = $line) =~ s/\W//g;
   $name = 'Died' if $name eq '';

@@ -38,6 +38,9 @@ public sealed class PerlReferenceTests {
 
   private static readonly Lazy<GeneratedCSharp> _compiled = new(() => GeneratedCSharp.CompileSource(GoReferenceCases.Source));
 
+  /// <summary>What .NET gives, computed once: the functions share static fields, which the profiles' tests, run side by side, would write at the same time.</summary>
+  private static readonly Lazy<string[]> _expected = new(() => [.. GoReferenceCases.Calls.Select(call => $"{call}: {PrototypeFixture.InvokedOutcome(_compiled.Value.Method(call.Method), call)}")]);
+
   private static readonly string[] _profiles = ["perl/5", "perl/5.8", "perl/5.6"];
 
   private static IrCall Next(IrExpr place) => new("Next", IrType.I32, [new IrRef(place)]);
@@ -54,9 +57,7 @@ public sealed class PerlReferenceTests {
   /// <summary>Test design, happy path and boundaries: every place, type and order of evaluation gives what .NET gives, in each profile, without a warning.</summary>
   [TestCaseSource(nameof(_profiles))]
   public void TheFunctions_GiveWhatDotNetGives(string profile) {
-    var calls = GoReferenceCases.Calls;
-    var expected = calls.Select(call => $"{call}: {PrototypeFixture.InvokedOutcome(_compiled.Value.Method(call.Method), call)}");
-    Assert.That(Outcomes(_source.Value, calls, profile), Is.EqualTo(expected));
+    Assert.That(Outcomes(_source.Value, GoReferenceCases.Calls, profile), Is.EqualTo(_expected.Value));
   }
 
   /// <summary>Test design, happy path: structs and strings that may be null by reference, reference locals, variables a pass knows something of.</summary>
@@ -113,15 +114,15 @@ public sealed class PerlReferenceTests {
     var texts = new[] { chosen, through, element }.Select(function => Emit(Module(function))).ToList();
     Assert.That(texts[0], Does.Contain("? (do { my $_h = $i }) : $k"));
     Assert.That(texts[1], Does.Contain("(do { my $_h = $$x_ })"));
-    Assert.That(texts[2], Does.Contain("(do { my $_h = (0 >= 0"));
+    Assert.That(texts[2], Does.Contain("(do { my $_h = (0 < @{"));
   }
 
-  /// <summary>Test design, boundary: a global a later operand writes is copied once, by the rule for globals (#3938), in a module with references too.</summary>
+  /// <summary>Test design, boundary: a global a later operand writes is copied once (#3938), in a module with references too.</summary>
   [Test]
   public void AGlobalALaterOperandWrites_IsCopiedOnce() {
     var global = new IrGlobal("g", IrType.I32, I(1));
     var text = Emit(Module(Function("F", IrType.I32, [], new IrReturn(Add(new IrGlobalRef(global), Next(new IrGlobalRef(global)))))) with { Globals = [global] });
-    Assert.That(text, Does.Contain("(do { my $_g = $_g_g })").And.Not.Contain("$_h"));
+    Assert.That(text, Does.Contain("(do { my $_h = $_g_g })").And.Not.Contain("$_g = "));
   }
 
   /// <summary>Test design, boundary: a counter passed by reference is stepped by the call; one only read is a range.</summary>
@@ -304,7 +305,7 @@ public sealed class PerlReferenceTests {
   }
 
   /// <summary>The outcome of each call in perl, written as <see cref="PrototypeFixture"/> writes it; a warning fails the test.</summary>
-  private static IReadOnlyList<string> Outcomes(IrModule module, IReadOnlyList<PrototypeCall> calls, string profile) {
+  internal static IReadOnlyList<string> Outcomes(IrModule module, IReadOnlyList<PrototypeCall> calls, string profile) {
     var names = PerlEmitter.FunctionNames(module);
     var package = PerlNaming.Package(module.Name);
     var subs = calls.Select(call => $"sub {{ {package}::{names[call.Method]}({string.Join(", ", call.Arguments)}) }}");

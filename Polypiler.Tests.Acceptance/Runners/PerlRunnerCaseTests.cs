@@ -188,6 +188,7 @@ public sealed class PerlRunnerCaseTests {
     Assert.That(this.Calls(FixtureInput("Traps.pm", "Traps::plain", "() -> i64"), ""), Is.EqualTo(new[] { "!other:customfailure custom failure" }));
     Assert.That(this.Calls(FixtureInput("Traps.pm", "Traps::object", "() -> i64"), ""), Is.EqualTo(new[] { "!other:Traps::Error Traps::Error" }));
     Assert.That(this.Calls(FixtureInput("Traps.pm", "Traps::modulus", "(a: i64 in, b: i64 in) -> i64"), "01000000000000000000000000000000"), Is.EqualTo(new[] { "!divide-by-zero Illegal modulus zero" }));
+    Assert.That(this.Calls(FixtureInput("Traps.pm", "Traps::undefined", "() -> i64"), ""), Is.EqualTo(new[] { "!null Can't use an undefined value as an ARRAY reference" }));
     Assert.That(this.Calls(FixtureInput("Traps.pm", "Traps::float", "() -> i64"), ""), Is.EqualTo(new[] { "!result-type 0.5" }));
     Assert.That(this.Calls(FixtureInput("Traps.pm", "Traps::nothing", "() -> i64"), ""), Is.EqualTo(new[] { "!result-type undef" }));
     Assert.That(this.Calls(FixtureInput("Traps.pm", "Traps::nothing", "() -> opt<i64>"), ""), Is.EqualTo(new[] { "00" }));

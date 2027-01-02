@@ -36,10 +36,10 @@ public static partial class PerlEmitter {
       if (load.Array.Type.IsView)
         return $"do {{ my ($_v, $_i) = ({arr}, {idx}); die \"IndexOutOfRange: index $_i\\n\" if $_i < 0 || $_i >= $_v->[2]; $_v->[0]->[$_v->[1] + $_i] }}";
       if (this.IsStringBytes(load.Array.Type))
-        return $"do {{ my ($_b, $_i) = ({arr}, {idx}); die \"IndexOutOfRange: index $_i\\n\" if $_i < 0 || $_i >= length($$_b); vec($$_b, $_i, 8) }}";
+        return $"do {{ my ($_b, $_i) = ({arr}, {idx}); die \"IndexOutOfRange: index $_i\\n\" if $_i >= length($$_b) || $_i < 0; vec($$_b, $_i, 8) }}";
       if (!load.Type.IsStruct && IsPlain(arr) && IsPlain(idx))
         return CheckedElement(arr, idx, "IndexOutOfRange");
-      return $"do {{ my ($_a, $_i) = ({arr}, {idx}); die \"IndexOutOfRange: index $_i\\n\" if $_i < 0 || $_i > $#$_a; {this.CopyInBlock(load.Type, "$_a->[$_i]")} }}";
+      return $"do {{ my ($_a, $_i) = ({arr}, {idx}); die \"IndexOutOfRange: index $_i\\n\" if $_i >= @$_a || $_i < 0; {this.CopyInBlock(load.Type, "$_a->[$_i]")} }}";
     }
 
     /// <summary>
@@ -52,9 +52,13 @@ public static partial class PerlEmitter {
     [System.Text.RegularExpressions.GeneratedRegex(@"^(\$\$?\w+(->\{'?\w+'?\})?|\d+)$")]
     private static partial System.Text.RegularExpressions.Regex PlainOperand();
 
-    /// <summary>The element of a plain array at a plain index, or the trap of the kind given where the index lies outside it.</summary>
+    /// <summary>
+    /// The element of a plain array at a plain index, or the trap of the kind given where the index lies outside it. The number of
+    /// elements is asked first: perl dies of it where the array is <c>undef</c>, while <c>$#{$a}</c> would make an empty one of it
+    /// (#4339), and it is the faster of the two.
+    /// </summary>
     private static string CheckedElement(string array, string index, string trap)
-      => $"({index} >= 0 && {index} <= $#{{{array}}} ? {array}->[{index}] : die \"{trap}: index {index}\\n\")";
+      => $"({index} < @{{{array}}} && {index} >= 0 ? {array}->[{index}] : die \"{trap}: index {index}\\n\")";
 
     private void EmitStoreStatement(IrStore store, StringBuilder text, int indent) {
       var pad = Indent(indent);
@@ -68,11 +72,11 @@ public static partial class PerlEmitter {
       }
       if (this.IsStringBytes(store.Array.Type)) {
         text.Append(pad).Append("do { my ($_b, $_i, $_x) = (").Append(arr).Append(", ").Append(idx).Append(", ").Append(val)
-          .Append("); die \"IndexOutOfRange: index $_i\\n\" if $_i < 0 || $_i >= length($$_b); vec($$_b, $_i, 8) = $_x; };\n");
+          .Append("); die \"IndexOutOfRange: index $_i\\n\" if $_i >= length($$_b) || $_i < 0; vec($$_b, $_i, 8) = $_x; };\n");
         return;
       }
       text.Append(pad).Append("do { my ($_a, $_i, $_x) = (").Append(arr).Append(", ").Append(idx).Append(", ").Append(val)
-        .Append("); die \"IndexOutOfRange: index $_i\\n\" if $_i < 0 || $_i > $#$_a; $_a->[$_i] = $_x; };\n");
+        .Append("); die \"IndexOutOfRange: index $_i\\n\" if $_i >= @$_a || $_i < 0; $_a->[$_i] = $_x; };\n");
     }
 
     private string EmitIntrinsic(IrIntrinsic intrinsic) {
@@ -217,7 +221,7 @@ public static partial class PerlEmitter {
     private static string EndianBound(IrType bufferType, string buf, string offset, int width, string value) {
       var (name, given) = value.Length == 0 ? ("", "") : (", $_v", ", " + value);
       return bufferType.IsView
-        ? $"my ($_s, $_o{name}) = ({buf}, {offset}{given}); die \"ContractViolation: offset $_o\\n\" if $_o < 0 || $_o + {width} > $_s->[2]; my $_b = $_s->[0]; $_o += $_s->[1];"
+        ? $"my ($_s, $_o{name}) = ({buf}, {offset}{given}); die \"ArgumentOutOfRange: offset $_o\\n\" if $_o < 0 || $_o + {width} > $_s->[2]; my $_b = $_s->[0]; $_o += $_s->[1];"
         : $"my ($_b, $_o{name}) = ({buf}, {offset}{given}); die \"IndexOutOfRange: offset $_o\\n\" if $_o < 0 || $_o + {width} > scalar(@$_b);";
     }
 
@@ -305,6 +309,11 @@ public static partial class PerlEmitter {
     };
 
     private string EmitStringIntrinsic(IrIntrinsic intrinsic, string[] args) {
+      if (intrinsic.Op == IrIntrinsicOp.StrEquals)
+        return this.EmitStringEquals(intrinsic.Arguments[0], intrinsic.Arguments[1], args[0], args[1]);
+
+      // Every other operation of a null string is a null reference (#4339).
+      args = [.. intrinsic.Arguments.Select((argument, at) => argument.Type.IsString ? this.NotNull(argument, args[at], "string") : args[at])];
       switch (intrinsic.Op) {
         case IrIntrinsicOp.StrLength:
           return $"length({args[0]})";
@@ -328,8 +337,6 @@ public static partial class PerlEmitter {
           return args.Length == 2
             ? $"do {{ my ($_s, $_i) = ({args[0]}, {args[1]}); die \"IndexOutOfRange: index $_i\\n\" if $_i < 0 || $_i > length($_s); substr($_s, $_i) }}"
             : $"do {{ my ($_s, $_i, $_n) = ({args[0]}, {args[1]}, {args[2]}); die \"IndexOutOfRange: invalid range\\n\" if $_i < 0 || $_n < 0 || $_i + $_n > length($_s); substr($_s, $_i, $_n) }}";
-        case IrIntrinsicOp.StrEquals:
-          return $"(({args[0]} eq {args[1]}) ? 1 : 0)";
         case IrIntrinsicOp.StrCompareOrdinal:
           return $"({args[0]} cmp {args[1]})";
         case IrIntrinsicOp.StrIndexOf: {

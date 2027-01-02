@@ -11,6 +11,7 @@ internal static class PerlHelpers {
 
   public const string OriginFolder = "Polypiler.Core.Backends.Perl/Helpers";
 
+  public const string FloatZeroOfProduct = "_ply_zero_f64";
   public const string FloatDivide = "_ply_fdiv_f64";
   public const string FloatDivide56 = "_ply_fdiv_f64_56";
   public const string FloatRemainder = "_ply_frem_f64";
@@ -69,6 +70,8 @@ internal static class PerlHelpers {
   public const string BigWrapMultiply = "_ply_bi_wrap_mul";
   public const string BigShiftLow = "_ply_big_shift_low";
   public const string BigCompare = "_ply_bi_cmp";
+  public const string Union = "_ply_union";
+  public const string UnionEquals = "_ply_union_eq";
   public const string RoundHalfUp = "_ply_round_half_up";
   public const string FixedEcma = "_ply_fixed_ecma";
   public const string HostWrite = "_ply_host_write";
@@ -78,23 +81,39 @@ internal static class PerlHelpers {
   public const string HostMonotonicClock = "_ply_host_monotonic_clock";
   public const string HostWallClock = "_ply_host_wall_clock";
 
+  public const string FloatKey = "_ply_float_key";
+  public const string ObjectKey = "_ply_object_key";
+  public const string KeyedOrder = "_ply_keyed_order";
+  public const string Keyed = "_ply_keyed";
+  public const string KeyedAdd = "_ply_keyed_add";
+  public const string KeyedRemove = "_ply_keyed_remove";
+  public const string KeyedClear = "_ply_keyed_clear";
+
   public static IReadOnlyList<string> Order { get; } = [
-    FloatSignBit, FloatDivide, FloatDivide56, FloatRemainder, FloatRemainder56,
+    FloatSignBit, FloatZeroOfProduct, FloatDivide, FloatDivide56, FloatRemainder, FloatRemainder56,
     FloatTrunc, FloatRoundAway, FloatRoundEven, FloatCopySign, FloatIsNormal,
     SwapEndian, RoundF32, IntToF32, ArrayCopy, ArrayEq,
     ViewSlice, ViewCopy, ViewEqual, TrapKind, TrapMessage, TrapMatches,
     StrTrim, StrPad, TaskFromResult, TaskAwait, TaskWhenAll, FormatFloat, ParseNumberEcma, FormatVisualBasic,
-    ToUint32, ToInt32, ParseIntEcma, ParseFloatEcma, FormatRadix,
+    ToUint32, ToInt32, ParseIntEcma, ParseFloatEcma, FormatRadix, Union, UnionEquals,
     BigNormal, BigOfMagnitude, BigParts, BigSum, BigCompare, BigAdd, BigSubtract, BigSubtractTwoTo64, BigMultiply, BigAnd, BigOr, BigXor, BigNegate, BigNot, BigText, BigToFloat,
     BigWrapAdd, BigWrapSubtract, BigWrapMultiply,
     BigDivide, BigShift, BigShiftLow, BigToInteger, FloatToBig, RoundHalfUp, FixedEcma, HostWrite, HostWriteBytes, HostPlatform, HostSecure,
-    HostMonotonicClock, HostWallClock
+    HostMonotonicClock, HostWallClock,
+    FloatKey, ObjectKey, KeyedOrder, Keyed, KeyedAdd, KeyedRemove, KeyedClear
   ];
 
   public static IReadOnlyDictionary<string, string> Bodies { get; } = new Dictionary<string, string> {
     [FloatSignBit] = """
       sub _ply_signbit {
           return (unpack('Q', pack('d', $_[0])) >> 63) & 1;
+      }
+      """,
+    // The zero of a product: negative where one factor is (#4284).
+    [FloatZeroOfProduct] = """
+      sub _ply_zero_f64 {
+          my ($left, $right) = @_;
+          return _ply_signbit($left) != _ply_signbit($right) ? -0.0 : 0.0;
       }
       """,
     [FloatDivide] = """
@@ -273,7 +292,7 @@ internal static class PerlHelpers {
           my ($view, $start, $len) = @_;
           my ($buf, $off, $vlen) = @$view;
           $len = $vlen - $start unless defined $len;
-          die "ContractViolation: slice out of range\n" if $start < 0 || $len < 0 || $start + $len > $vlen;
+          die "ArgumentOutOfRange: slice out of range\n" if $start < 0 || $len < 0 || $start + $len > $vlen;
           return [$buf, $off + $start, $len];
       }
       """,
@@ -309,7 +328,8 @@ internal static class PerlHelpers {
     [TrapKind] = """
       sub _trap_kind {
           my ($err) = @_;
-          return $err->{kind} if ref($err) eq 'HASH' && defined $err->{kind};
+          return $err->{kind} if ref($err) && UNIVERSAL::isa($err, 'HASH') && defined $err->{kind};
+          return 'NullReference' if $err =~ /\ACan't use an undefined value as /;
           return 'DivideByZero' if $err =~ /\AIllegal (?:division|modulus) by zero\b/;
           return $1 if $err =~ /\A([A-Za-z_][A-Za-z0-9_]*):/;
           return 'User';
@@ -318,7 +338,7 @@ internal static class PerlHelpers {
     [TrapMessage] = """
       sub _trap_message {
           my ($err) = @_;
-          return (defined $err->{message} ? $err->{message} : '') if ref($err) eq 'HASH';
+          return (defined $err->{message} ? $err->{message} : '') if ref($err) && UNIVERSAL::isa($err, 'HASH');
           if ($err =~ /\A[A-Za-z_][A-Za-z0-9_]*:\s*(.*)\z/s) {
               my $msg = $1;
               $msg =~ s/\r?\n\z//;
@@ -335,8 +355,8 @@ internal static class PerlHelpers {
           return 1 if $target eq 'Exception';
           my $kind = _trap_kind($err);
           return 1 if $kind eq $target;
-          return 1 if $target eq 'ArithmeticException' && ($kind eq 'DivideByZero' || $kind eq 'Overflow' || $kind eq 'ArithmeticException');
-          return 1 if $target eq 'ArgumentException' && ($kind eq 'ContractViolation' || $kind eq 'ArgumentException');
+          return 1 if $target eq 'ArithmeticException' && ($kind eq 'DivideByZero' || $kind eq 'Overflow');
+          return 1 if $target eq 'ContractViolation' && $kind eq 'ArgumentOutOfRange';
           return 0;
       }
       """,
@@ -416,6 +436,87 @@ internal static class PerlHelpers {
           my $text = $n->bstr();
           $text = ('0' x ($digits + 1 - length($text))) . $text if length($text) <= $digits;
           return $sign . ($digits == 0 ? $text : substr($text, 0, length($text) - $digits) . '.' . substr($text, -$digits));
+      }
+      """,
+    [FloatKey] = """
+      sub _ply_float_key {
+          my ($key) = @_;
+          return 'NaN' if $key != $key;
+          return '0' if $key == 0;
+          return "$key" == $key ? "$key" : sprintf('%.17g', $key);
+      }
+      """,
+    [ObjectKey] = """
+      sub _ply_object_key {
+          return defined $_[0] ? 0 + $_[0] : 0;
+      }
+      """,
+    [KeyedOrder] = """
+      # The order of a hash, kept until the hash is freed: the keys by slot, the slot of each key's text, the freed
+      # slots and the number of insertions. A hash that comes from elsewhere starts in the order of its sorted keys.
+      BEGIN {
+          *Ply::Keyed::DESTROY = sub { delete $Ply::Keyed::order{0 + $_[0]}; } unless defined &Ply::Keyed::DESTROY;
+      }
+      sub _ply_keyed_order {
+          my ($map) = @_;
+          my $order = $Ply::Keyed::order{0 + $map};
+          return $order if $order && keys(%{$order->[1]}) == keys(%$map);
+          if (!$order) {
+              bless $map, 'Ply::Keyed';
+              $order = $Ply::Keyed::order{0 + $map} = [[], {}, [], 0];
+          }
+          my ($keys, $slots) = @$order;
+          for my $text (grep { !exists $map->{$_} } keys %$slots) {
+              $keys->[delete $slots->{$text}] = \0;
+          }
+          for my $text (sort grep { !exists $slots->{$_} } keys %$map) {
+              $slots->{$text} = @$keys;
+              push @$keys, $text;
+          }
+          return $order;
+      }
+      """,
+    [Keyed] = """
+      sub _ply_keyed {
+          my ($map) = @_;
+          _ply_keyed_order($map);
+          return $map;
+      }
+      """,
+    [KeyedAdd] = """
+      sub _ply_keyed_add {
+          my ($map, $key, $value, $text) = @_;
+          my $order = _ply_keyed_order($map);
+          my ($keys, $slots, $free) = @$order;
+          my $slot = @$free ? pop @$free : @$keys;
+          $keys->[$slot] = $key;
+          $slots->{$text} = $slot;
+          ++$order->[3];
+          $map->{$text} = $value;
+          return 1;
+      }
+      """,
+    [KeyedRemove] = """
+      sub _ply_keyed_remove {
+          my ($map, $text, $reuse) = @_;
+          return 0 unless exists $map->{$text};
+          my ($keys, $slots, $free) = @{_ply_keyed_order($map)};
+          my $slot = delete $slots->{$text};
+          $keys->[$slot] = \0;
+          push @$free, $slot if $reuse;
+          delete $map->{$text};
+          return 1;
+      }
+      """,
+    [KeyedClear] = """
+      sub _ply_keyed_clear {
+          my ($map, $live) = @_;
+          my ($keys, $slots, $free) = @{_ply_keyed_order($map)};
+          @$keys = $live ? (\0) x @$keys : ();
+          %$slots = ();
+          @$free = ();
+          %$map = ();
+          return;
       }
       """,
     [HostWrite] = """
@@ -613,6 +714,22 @@ internal static class PerlHelpers {
               return $value;
           }
           return 0 + $text;
+      }
+      """,
+    [Union] = """
+      sub _ply_union {
+          my ($value, $tag) = @_;
+          die "InvalidCast: invalid cast\n" if $value->[0] != $tag;
+          return $value->[1];
+      }
+      """,
+    [UnionEquals] = """
+      sub _ply_union_eq {
+          my ($left, $right, @texts) = @_;
+          my ($tag, $x, $y) = ($left->[0], $left->[1], $right->[1]);
+          return 0 if $tag != $right->[0];
+          return defined($x) || defined($y) ? 0 : 1 unless defined($x) && defined($y);
+          return ((grep { $_ == $tag } @texts) ? $x eq $y : $x == $y) ? 1 : 0;
       }
       """,
     [BigCompare] = """

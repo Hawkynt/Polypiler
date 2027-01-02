@@ -92,8 +92,9 @@ public static partial class PerlEmitter {
       this.AssignFunctionNames(module);
       this.AssignEnums(module);
       this.AssignConstantsAndGlobals(module);
-      this.FindCopiedReads(module);
+      this.FindKeyedUses(module);
       this.FindHeldOperands(module);
+      this.FindUnseenZeros(module);
 
       var testFunctions = module.Functions.Where(f => this._options.TestFunctions.Contains(f.Name)).ToList();
       var codeFunctions = module.Functions.Where(f =>
@@ -540,7 +541,7 @@ public static partial class PerlEmitter {
         this._usesPosix = true;
       if (name == PerlHelpers.FixedEcma)
         this._usedHelpers.Add(PerlHelpers.FormatFloat);
-      if (name is PerlHelpers.FloatDivide56 or PerlHelpers.FormatFloat or PerlHelpers.FixedEcma)
+      if (name is PerlHelpers.FloatDivide56 or PerlHelpers.FloatZeroOfProduct or PerlHelpers.FormatFloat or PerlHelpers.FixedEcma)
         this._usedHelpers.Add(PerlHelpers.FloatSignBit);
       if (name is PerlHelpers.BigDivide or PerlHelpers.BigShift or PerlHelpers.BigToInteger or PerlHelpers.FloatToBig or PerlHelpers.FixedEcma
           or PerlHelpers.BigNormal or PerlHelpers.BigOfMagnitude or PerlHelpers.BigParts or PerlHelpers.BigSum or PerlHelpers.BigAdd or PerlHelpers.BigSubtract or PerlHelpers.BigMultiply or PerlHelpers.BigAnd or PerlHelpers.BigOr
@@ -571,6 +572,8 @@ public static partial class PerlEmitter {
       }
       if (name == PerlHelpers.TrapMatches)
         this._usedHelpers.Add(PerlHelpers.TrapKind);
+      if (name is PerlHelpers.Keyed or PerlHelpers.KeyedAdd or PerlHelpers.KeyedRemove or PerlHelpers.KeyedClear)
+        this._usedHelpers.Add(PerlHelpers.KeyedOrder);
     }
 
     /// <summary>An expression inside <c>@{...}</c> or <c>${...}</c>: a <c>do</c> block in parentheses, which perl would read as a slice of <c>%do</c>.</summary>

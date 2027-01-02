@@ -16,7 +16,7 @@ public static partial class PerlEmitter {
         return "0";
 
       var text = this.EmitValue(expression);
-      return this._held.Contains(expression) ? $"(do {{ my $_h = {this.CopyIfStruct(expression.Type, text)} }})" : text;
+      return this._held.Contains(expression) ? this.EmitHeld(expression, text) : text;
     }
 
     private string EmitValue(IrExpr expression)
@@ -26,8 +26,9 @@ public static partial class PerlEmitter {
         IrStrConst str => PerlNaming.StringLiteral(str.Value),
         IrConstRef constRef => "$" + this._constNames[constRef.Constant],
         IrLocalRef localRef => this.LocalName(localRef.Local),
-        IrGlobalRef globalRef => this.ReadGlobal(globalRef),
+        IrGlobalRef globalRef => "$" + this._globalNames[globalRef.Global],
         IrUnary unary => this.EmitUnary(unary),
+        IrBinary { Left.Type.UnionType: { } union } compared => this.UnionEquals(compared, union),
         IrBinary binary => this.EmitBinary(binary),
         IrConvert convert => this.EmitConvert(convert),
         IrConditional cond => $"({this.EmitExpr(cond.Condition)} ? {this.EmitExpr(cond.WhenTrue)} : {this.EmitExpr(cond.WhenFalse)})",
@@ -57,7 +58,7 @@ public static partial class PerlEmitter {
         IrFunctionRef funcRef => "\\&" + this.EmitQualifyCall(funcRef.Function),
         IrBoundMethod bound => this.EmitBoundMethod(bound),
         IrInvoke invoke => this.EmitInvoke(invoke),
-        IrThrowExpression throwExpr => $"do {{ die {this.EmitExceptionValue(throwExpr.Exception)}; }}",
+        IrThrowExpression throwExpr => $"do {{ die {this.EmitExpr(throwExpr.Exception)}; }}",
         IrTypeTest typeTest => this.EmitTypeTest(typeTest),
         IrCast cast => this.EmitCast(cast),
         IrAsCast asCast => this.EmitAsCast(asCast),
@@ -73,7 +74,7 @@ public static partial class PerlEmitter {
         IrHost host => this.EmitHost(host),
         IrRef reference => this.EmitReference(reference.Place),
         IrRefLoad load => "$" + this.LocalName(load.Reference),
-        _ => this.UnsupportedOp(expression.GetType().Name)
+        _ => this.UnionExpression(expression) ?? this.UnsupportedOp(expression.GetType().Name)
       };
 
     /// <summary>
@@ -82,7 +83,7 @@ public static partial class PerlEmitter {
     /// </summary>
     private string EmitUntestedPayload(IrVariantValue payload) {
       var invalid = new IrNew(IrType.Object(IrExceptionClass.InvalidCastException), IrExceptionClass.Constructor(IrExceptionClass.InvalidCastException, 1), [new IrStrConst("invalid cast")]);
-      return $"do {{ my $_v = {this.EmitExpr(payload.Value)}; $_v->[0] == {(int)payload.Tag} ? $_v->[1] : die {this.EmitExceptionValue(invalid)} }}";
+      return $"do {{ my $_v = {this.EmitExpr(payload.Value)}; $_v->[0] == {(int)payload.Tag} ? $_v->[1] : die {this.EmitExpr(invalid)} }}";
     }
 
     private string EmitAsyncExpr(IrAsync asyncExpr) => asyncExpr.Op switch {
@@ -126,6 +127,9 @@ public static partial class PerlEmitter {
     }
 
     private string EmitCall(IrCall call) {
+      if (IrExceptionClass.ConstructorOf(call.Function) is { } constructor)
+        return this.EmitLibraryConstructorCall(constructor, call.Arguments);
+
       var target = this.EmitQualifyCall(call.Function);
       var args = string.Join(", ", this.EmitArguments(call));
       return $"{target}({args})";
@@ -140,7 +144,7 @@ public static partial class PerlEmitter {
         IrUnaryOp.LogicalNot => $"(({operand}) ? 0 : 1)",
         IrUnaryOp.BitNot when type.IsSigned => $"(-1 - ({operand}))",
         IrUnaryOp.BitNot => $"(({operand}) ^ {Mask(type)})",
-        IrUnaryOp.Negate when type.IsFloat => this.RoundFloat(type, $"-({operand})"),
+        IrUnaryOp.Negate when type.IsFloat => this.RoundFloat(type, this.EmitFloatNegation(unary, operand)),
         IrUnaryOp.Negate => Wrap(type, this.InInteger($"-({operand})")),
         _ => $"do {{ my $_v = {operand}; $_v == {Minimum(type)} ? die(\"Overflow: negation outside {type}\\n\") : -$_v }}"
       };
@@ -166,14 +170,9 @@ public static partial class PerlEmitter {
 
       var type = binary.Type.Integral;
       if (type.IsFloat) {
-        var value = this.EmitFloatBinary(binary.Op, type, left, right);
-        if (type.Representation != IrType.F64 || binary.Op is not (IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply) || this.FloatBound(binary) <= ExactIntegers)
-          return value;
-
-        // Of plain operands the sum is computed again rather than held in a lexical of a do block, which costs more.
-        return IsPlainNumber(left) && IsPlainNumber(right)
-          ? $"({value} > 9007199254740992 || {value} < -9007199254740992 ? {ToDouble(value)} : {value})"
-          : $"do {{ my $_f = {value}; $_f > 9007199254740992 || $_f < -9007199254740992 ? {ToDouble("$_f")} : $_f }}";
+        var isExact = type.Representation != IrType.F64 || binary.Op is not (IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply) || this.FloatBound(binary) <= ExactIntegers;
+        string compute(string one, string other) => this.EmitFloatBinary(binary.Op, type, one, other) is var value && isExact ? value : RoundedOnce(value, one, other);
+        return binary.Op == IrBinaryOp.Multiply ? this.EmitFloatProduct(binary, left, right, compute) : compute(left, right);
       }
 
       if (type.IsBigInt)
@@ -187,6 +186,13 @@ public static partial class PerlEmitter {
         return BindBinary(left, right, this.EmitIntegerBinary(binary, type, "$_l", "$_r"));
       return this.EmitIntegerBinary(binary, type, left, right);
     }
+
+    /// <summary>A sum, a difference or a product that perl may compute exactly as an integer beyond 2^53, rounded to a double there.</summary>
+    private static string RoundedOnce(string value, string left, string right)
+      // Of plain operands the sum is computed again rather than held in a lexical of a do block, which costs more.
+      => IsPlainNumber(left) && IsPlainNumber(right)
+        ? $"({value} > 9007199254740992 || {value} < -9007199254740992 ? {ToDouble(value)} : {value})"
+        : $"do {{ my $_f = {value}; $_f > 9007199254740992 || $_f < -9007199254740992 ? {ToDouble("$_f")} : $_f }}";
 
     /// <summary>
     /// Whether an equality compares an integer with itself (#3526): the NaN test of a computed index, <c>(int)(t + 1) == t + 1</c>, whose
@@ -444,8 +450,11 @@ public static partial class PerlEmitter {
 
       if (target == IrType.F32 && source.IsLong)
         return $"{this.HelperCall(PerlHelpers.IntToF32)}({operand})";
+      // perl holds a binary32 as a double, and a sum with 0.0 would take the sign of a -0 (#4284).
       if (target == IrType.F32)
-        return this.RoundFloat(IrType.F32, $"({operand} + 0.0)");
+        return this.RoundFloat(IrType.F32, source.IsFloat ? operand : $"({operand} + 0.0)");
+      if (target == IrType.F64 && source.IsFloat)
+        return operand;
       if (target == IrType.F64)
         return source.IsLong && this.FloatBound(convert) > ExactIntegers ? ToDouble(operand) : $"({operand} + 0.0)";
 
@@ -528,19 +537,19 @@ public static partial class PerlEmitter {
         return Wrap(type, this.InInteger($"({cur} {delta} 1)"));
       }
 
-      if (step.Target is IrLocalRef localRef) {
-        var name = this.LocalName(localRef.Local);
+      // A variable of the function or of the module (#3022) is stepped by its name.
+      if (step.Target is not IrArrayLoad load) {
+        var name = this.EmitExpr(step.Target);
         return step.Postfix
           ? $"do {{ my $_old = {name}; {name} = {nextExpr("$_old")}; $_old }}"
           : $"do {{ {name} = {nextExpr(name)}; {name} }}";
       }
-      var load = (IrArrayLoad)step.Target;
       var arr = this.EmitExpr(load.Array);
       var idx = this.EmitExpr(load.Index);
       // A view is stepped in its buffer, at its offset (#4275).
       var bound = load.Array.Type.IsView
         ? $"my ($_s, $_i) = ({arr}, {idx}); die \"IndexOutOfRange: index $_i\\n\" if $_i < 0 || $_i >= $_s->[2]; my $_a = $_s->[0]; $_i += $_s->[1];"
-        : $"my $_a = {arr}; my $_i = {idx}; die \"IndexOutOfRange: index $_i\\n\" if $_i < 0 || $_i > $#$_a;";
+        : $"my $_a = {arr}; my $_i = {idx}; die \"IndexOutOfRange: index $_i\\n\" if $_i >= @$_a || $_i < 0;";
       return step.Postfix
         ? $"do {{ {bound} my $_old = $_a->[$_i]; $_a->[$_i] = {nextExpr("$_old")}; $_old }}"
         : $"do {{ {bound} $_a->[$_i] = {nextExpr("$_a->[$_i]")}; $_a->[$_i] }}";
