@@ -55,7 +55,9 @@ NOT EDIT.` Names are MixedCaps (`GoNaming`): a public function is exported, ever
 the initialisms of the Go conventions stay in one case (`GetID`, `CRC32Update`), a keyword or
 predeclared name gets a trailing `_`. Go has no overloading and exports by the case of the first letter,
 so of `fFunc` and `FFunc` the one the source calls so is `FFunc`, the other `FFunc2` (#3096); where none of
-the functions with one Go name is called so (`get_id`, `getId`), they are `PLY2172`. A module called `main` is the package
+the functions with one Go name is called so (`get_id`, `getId`), they are `PLY2172`, unless the names differ in the
+underscores at their end alone, which a frontend adds to a name that is taken: of `Box.Int.g` and `Box.Int.g_` the
+shortest is `BoxIntG`, the other `BoxIntG2` (#4923). A module called `main` is the package
 `main_`: a package `main` is a program, which needs a function `main` and which nothing imports (#4514). An invalid `--go-module` is `PLY2173`.
 
 ## Lowering
@@ -246,7 +248,7 @@ temporary. Nothing is declared that nothing reads, also beside a variable of its
 is read (#3200), nor what only a statement without a form in Go read, or one behind a panic (#4513,
 `Passes/GoUnreadVariables.cs`, over the finished tree), `_ = d[i]` for the element of such a loop: a choice evaluated for its effect is an `if` with what
 its alternatives do, or nothing (#3068); a function whose end Go cannot see ends in `panic("unreachable")`. What `go vet`
-rejects as idle is not written either (#3493), nor what stands behind a throw or a jump (#4562): a variable assigned to itself once the value is written, with `_ = x`
+rejects as idle is not written either (#3493), nor what stands behind a throw or a jump (#4562), the test of a `do` whose body always leaves among it (#4925): a variable assigned to itself once the value is written, with `_ = x`
 in its place where nothing else uses the local, and a `return` of nothing or of a constant behind a loop without a
 `break` or another terminating statement.
 A function whose result has an element assigned, stepped or named by its address where it is called, `fresh()[0] = 9`,
@@ -296,7 +298,7 @@ UTF-8 becomes U+FFFD (#3059). Before `go1.22` a random number is no function of 
 source starts every run of a program with the same seed.
 
 Refused: a reference to an element of a list or to a field of one, which a longer list leaves behind, or to a string Go makes itself for a function that writes `null`; a loop over a map or a set that needs the slots or the count of changes of .NET; a stream of other values than bytes or over a view (#378); the identity of two arrays of a struct without fields, whose elements have no address of their own; two methods of one hierarchy for one method of an interface, the identity of an interface and a class that does not implement it, a test or cast of an interface for an exception of the library,
-an exception class of the module that hands a kind to `IoError`, a string that may be `null` as an element of a list or of an array whose type cannot follow (#3123), a member of a union or for a function value, the equality of a record in a hierarchy or with a field that is an exception or an interface some record implements, [cursors](../reference/sequences.md#cursors), and `==` of a union with a struct member or an optional slice or function
+an exception class of the module that hands a kind to `IoError`, a string that may be `null` as an element of a list or of an array whose type cannot follow (#3123), a member of a union, the equality of a record in a hierarchy or with a field that is an exception or an interface some record implements, [cursors](../reference/sequences.md#cursors), and `==` of a union with a struct member or an optional slice or function
 value (`PLY2150`, `PLY2151`, `PLY2160`, `PLY2170`).
 
 ## Interfaces
@@ -421,14 +423,17 @@ are the same.
 `null` (#2965): those the module gives `null` or a value that may be, tests for `null`, or leaves unset in
 a constructor. The methods of a virtual slot share their parameters and result. An array a call of a function
 value passes may reach every closure, function and method used as a value of that type, and what one of them
-gives, every such call may give (#3717). An exported parameter
+gives, every such call may give (#3717). Go has one type for all function values of a type, so a string one of them may be
+given `null` for, or may give as `null`, is a `*string` in that type, `func(int32) *string`, and in every function, method and
+closure used as a value of it (#4921). One of these that never holds `null` itself is read without a check, and what it is given to
+stays a `string`. An exported parameter
 the module does not test is taken to be given a value; a caller passes an empty array as an empty slice,
 since `nil` is `null`. `GoProvenNull` walks each function once for what a test or an earlier read has
 shown: behind `x != nil &&`, in the arm of an `if`, after an `if x == nil` that leaves; until the variable, or
 the field of any object, may be written, which for fields and globals is every call. An optional value of any kind
 is known the same way (#4229): `if p != nil { return *p }` reads without a second test that would panic with
 `missing value`, and a test for `undefined` alone shows nothing where the value may be `null`. What is shown holds
-for one place of the module, so `GoSingleNodes` first copies every node of the IR that stands in two: a pass
+for one place of the module, so `GoSingleNodes` first copies every node of the IR that stands in two, in the check of a module as in its translation (#4922): a pass
 that uses a tree twice does not leave the check of its first read on the second.
 
 | IR | Go |
@@ -783,6 +788,10 @@ func flush(run, o *[]uint8) {
 	*run = (*run)[:0]
 }
 ```
+
+Nothing a loop calls changes a collection only its own function has, a function value from outside or an override
+included (#4924): the variable only ever gets collections made on the spot, no closure captures it, and the function uses it for
+operations and loops alone. So `foreach (var f in handlers) s += f(s);` over `var handlers = new List<Func<int, int>> { … }` is a `range`.
 
 One call `flush(&l, &l)` anywhere in the module, or a public `Flush`, and the loop is `PLY2160`.
 A loop that counts up to a length, a key that is looked up and an operand that is read first may be of that very

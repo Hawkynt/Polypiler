@@ -43,6 +43,12 @@ public static partial class GoEmitter {
     /// <summary>The type of the result of a function.</summary>
     private IrType ResultType(IrFunction function) => PlaceType(function.ReturnType, this._nulls.GivesNull(function.Name), this._nulls.GivesNulls(function));
 
+    /// <summary>The type of a parameter of the function values of a type: an optional string where one of them may be given <c>null</c>.</summary>
+    private IrType ParameterType(IrType function, int parameter) => PlaceType(function.Signature!.Parameters[parameter], this._nulls.TakesNull(function, parameter), false);
+
+    /// <summary>The type of the result of the function values of a type: an optional string where one of them may give <c>null</c>.</summary>
+    private IrType ResultType(IrType function) => PlaceType(function.Signature!.Result, this._nulls.GivesNull(function), false);
+
     /// <summary>Whether a string is held through a pointer where it is read from.</summary>
     private bool IsPointer(IrExpr value) => value.Type.IsString && this._nulls.IsNullable(this._function, value);
 
@@ -58,7 +64,7 @@ public static partial class GoEmitter {
       _ => new IrSome(value)
     };
 
-    /// <summary>A string where Go has no <c>null</c> for one - an element, a member of a union, what a function value takes: refused where it may be <c>null</c>.</summary>
+    /// <summary>A string where Go has no <c>null</c> for one - an element, a member of a union: refused where it may be <c>null</c>.</summary>
     private IrExpr NeverNull(IrExpr value) {
       if (this.MayBeNull(value))
         this.Inexpressible("a string that may be null where Go holds a string");
@@ -200,17 +206,6 @@ public static partial class GoEmitter {
 
     /// <summary>The text of the panic of the IR's <c>NullReference</c> trap where Go has none of its own.</summary>
     private const string NullReference = "null reference";
-
-    /// <summary>Refuses a function as a value whose type would say <c>*string</c> where the type of the function value says <c>string</c>.</summary>
-    private GoExpr FunctionValue(string function) => this.AsFunctionValue(function, Name(this._functions[function]));
-
-    /// <summary>What names a function or a method of an object as a value; refused like <see cref="FunctionValue"/>.</summary>
-    private GoExpr AsFunctionValue(string function, GoExpr value) {
-      if (this._byName.TryGetValue(function, out var named) && (this.ResultType(named) != named.ReturnType || named.Parameters.Any(parameter => this.PlaceType(function, parameter) != parameter.Type)))
-        return this.Inexpressible($"the function value '{function}' of a string that may be null");
-
-      return value;
-    }
 
   }
 

@@ -210,6 +210,16 @@ Feature: Go backend: strings and arrays that may be null
     Then the package does not contain "[2]uint32"
     And f of "ab" gives 10
 
+  Scenario Outline: Strings that may be null are joined
+    Given the C# functions that join strings that may be null
+    When they are translated to Go for "<profile>"
+    Then every call gives what .NET gives
+
+    Examples:
+      | profile |
+      | go1.18  |
+      | go1.27  |
+
   Scenario: A string that may be null as an element of a list is refused
     Given a function that puts a string it has tested for null into a list
     When it is checked for Go

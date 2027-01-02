@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Polypiler.Core.Backends.Go.Passes;
 using Polypiler.Core.Backends.Go.Syntax;
 using Polypiler.Core.IR;
 
@@ -739,7 +740,7 @@ public static partial class GoEmitter {
       var always = conditionIr is IrConst { Value: not 0 };
       List<GoStmt> body = [.. copies ?? [], .. this.Statements(bodyIr.Statements)];
       var step = stepIr is null ? [] : this.Statements(stepIr.Statements);
-      var continues = Continues(bodyIr);
+      var continues = GoDecidedConditions.Continues(bodyIr);
       if (prelude.Count == 0) {
         GoExpr? test = always ? null : condition;
         if (step.Count == 0)
@@ -774,24 +775,12 @@ public static partial class GoEmitter {
       var body = this.Statements(loop.Body.Statements);
       var (condition, prelude) = this.Capture(loop.Condition);
       var always = loop.Condition is IrConst { Value: not 0 };
-      if (!Continues(loop.Body))
+      if (!GoDecidedConditions.Continues(loop.Body))
         return [new GoFor(null, null, null, new GoBlock([.. body, .. prelude, .. this.Exit(condition, always)]))];
 
       var first = Name(this.Temporary());
       var test = new GoIf(null, new GoUnary("!", first), new GoBlock([.. prelude, .. this.Exit(condition, always)]), null);
       return [new GoFor(new GoAssign([first], ":=", [Name("true")]), null, new GoAssign([first], "=", [Name("false")]), new GoBlock([test, .. body]))];
-    }
-
-    /// <summary>Whether a <c>continue</c> of the body, outside its inner loops, continues the loop.</summary>
-    private static bool Continues(IrBlock body) {
-      bool Walk(IrStmt statement) => statement switch {
-        IrContinue => true,
-        IrWhile or IrDoWhile or IrFor or IrForEachCollection or IrForEachSequence => false,
-        IrBlock block => block.Statements.Any(Walk),
-        _ => IrTree.Blocks(statement).Any(Walk)
-      };
-
-      return body.Statements.Any(Walk);
     }
 
     /// <summary>
@@ -821,7 +810,7 @@ public static partial class GoEmitter {
         case IrFor { Step.Statements: [var only] } loop:
           (condition, body, step) = (loop.Condition, loop.Body.Statements, only);
           break;
-        case IrWhile { Body.Statements: [.., var trailing] } loop when Steps(trailing, local) && !Continues(loop.Body):
+        case IrWhile { Body.Statements: [.., var trailing] } loop when Steps(trailing, local) && !GoDecidedConditions.Continues(loop.Body):
           (condition, body, step) = (loop.Condition, loop.Body.Statements.Take(loop.Body.Statements.Count - 1).ToList(), trailing);
           break;
         default:

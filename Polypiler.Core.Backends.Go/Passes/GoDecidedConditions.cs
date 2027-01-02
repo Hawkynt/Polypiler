@@ -57,6 +57,18 @@ public static partial class GoDecidedConditions {
   private static bool Yields(IrStmt statement)
     => statement is IrYield or IrYieldBreak or IrYieldFrom || (statement is IrBlock block ? block.Statements : IrTree.Blocks(statement).SelectMany(inner => inner.Statements)).Any(Yields);
 
+  /// <summary>Whether a <c>continue</c> of the body, outside its inner loops, continues the loop.</summary>
+  internal static bool Continues(IrBlock body) {
+    bool Walk(IrStmt statement) => statement switch {
+      IrContinue => true,
+      IrWhile or IrDoWhile or IrFor or IrForEachCollection or IrForEachSequence => false,
+      IrBlock block => block.Statements.Any(Walk),
+      _ => IrTree.Blocks(statement).Any(Walk)
+    };
+
+    return body.Statements.Any(Walk);
+  }
+
   /// <summary>One function, or the initializer of a global.</summary>
   /// <param name="parameters">The parameters of the function.</param>
   /// <param name="nodes">Every expression, those in the bodies of closures and block values included.</param>
@@ -113,6 +125,10 @@ public static partial class GoDecidedConditions {
           return (condition.Value != 0 ? conditional.Then : conditional.Else) is { } taken ? this.Spliced(this.Block(taken)) : [];
         case IrWhile or IrFor when written[0] is IrConst { Value: 0 }:
           return [];
+        // do { ...; break; } while (c): nothing reaches the test (#4925).
+        case IrDoWhile { Body: var body } when written[0] is not IrConst { Value: not 0 } && Leaves(body.Statements) && !Continues(body):
+          written = [_true];
+          break;
       }
 
       var blocks = IrTree.Blocks(statement);

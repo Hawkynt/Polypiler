@@ -20,10 +20,33 @@ Feature: Go backend: methods as function values
     Then the package contains "aTwice(a.add, n)"
     And the package does not contain "func(v int32)"
 
-  Scenario: A method whose string may be null is refused as a value
+  Scenario: A method whose string may be null is a value that takes a pointer
     Given a class whose method tests its string for null and is used as a function value
-    When it is checked for Go
-    Then it is refused with "PLY2151"
+    When it is translated to Go for "go1.27"
+    Then the package contains "func (a *A) Has(s2 *string) bool {"
+    And the package contains ") func(*string) bool {"
+
+  Scenario Outline: Function values of strings that may be null give what .NET gives
+    Given the C# functions that take and give strings that may be null as values
+    When they are translated to Go for "<profile>"
+    Then every call gives what .NET gives
+
+    Examples:
+      | profile |
+      | go1.18  |
+      | go1.27  |
+
+  Scenario: A function that never gives null is a string to its callers
+    Given the C# source "public static class S { private static string Maybe(int n) => n > 0 ? "m" : null; private static string Name(int n) => "a" + n; public static int F(int n) { System.Func<int, string> f = Maybe; if (n > 2) f = Name; return f(n).Length; } public static string G(int n) { if (n > 3) n -= 3; return Name(n); } }"
+    When it is translated to Go for "go1.27"
+    Then the package contains "func name(n int32) *string {"
+    And the package contains "func G(n int32) string {"
+    And the package contains "return *name(n)"
+
+  Scenario: A function value no null reaches holds strings
+    Given the C# source "public static class S { private static string Name(int n) => "a" + n; public static int F(int n) { System.Func<int, string> f = Name; if (n > 2) f = k => "b"; return f(n).Length; } }"
+    When it is translated to Go for "go1.27"
+    Then the package does not contain "*string"
 
   Scenario: An array that is never null is not checked
     Given the C# source "public static class S { private static int Len(int[] a) => a.Length; public static int F(int n) { System.Func<int[], int> f = Len; return f(new int[n]); } }"
