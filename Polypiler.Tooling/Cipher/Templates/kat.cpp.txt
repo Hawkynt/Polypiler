@@ -481,13 +481,15 @@ struct NoMember {
   static constexpr auto of() { return nullptr; }
 };
 
-/// What a name of the recording may be in the translation; second is the method where the setter of a property has its name.
-template <class Method, class Setter, class Getter, class Field, class Second>
+/// What a name of the recording may be in the translation; number is the method beside the setter of a BigInt that takes a Number too, second
+/// the method where the setter of a property has its name.
+template <class Method, class Setter, class Getter, class Field, class Number, class Second>
 struct Named {
   using method = Method;
   using setter = Setter;
   using getter = Getter;
   using field = Field;
+  using number = Number;
   using second = Second;
 };
 
@@ -551,6 +553,7 @@ constexpr bool takes_nothing(R (O::*)(P...) const) { return sizeof...(P) == 0; }
 
 /// Sets a property: through its setter where the class has a getter too or no such field, else through the field, as a method setX may stand
 /// beside a field x. Where the field cannot take the value, it is what a setter without a getter keeps, and the setter gets the value.
+/// A Number goes to the method the class has for one (#4913).
 void set(const Object& object, std::string_view name, const Value& value) {
   visit(object, [&]<class C>(const std::shared_ptr<C>& target) {
     with_members(name, [&]<class Members>(Members) {
@@ -559,6 +562,13 @@ void set(const Object& object, std::string_view name, const Value& value) {
       constexpr auto field = Members::field::template of<C>();
       constexpr bool has_setter = std::is_member_function_pointer_v<decltype(setter)>;
       constexpr bool has_field = std::is_member_object_pointer_v<decltype(field)>;
+      constexpr auto number = Members::number::template of<C>();
+      if constexpr (std::is_member_function_pointer_v<decltype(number)>) {
+        if (value.kind == "number") {
+          call(*target, number, name, {value}, [](const auto&) {});
+          return;
+        }
+      }
       if constexpr (has_field && !(has_setter && std::is_member_function_pointer_v<decltype(getter)>)) {
         try {
           (*target).*field = given<std::remove_cvref_t<decltype((*target).*field)>>(value);

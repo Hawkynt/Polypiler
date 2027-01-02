@@ -106,8 +106,8 @@ public sealed class CipherKatCppTests {
     var text = Driver("rounds", "key", "key", "setKey", "default", "a\"b\\c");
     Assert.That(text, Does.Contain("KAT_MEMBER(Member0, create_instance)\nKAT_MEMBER(Member1, feed)\nKAT_MEMBER(Member2, rounds_)\n"));
     Assert.That(text, Does.Contain(", set_key)\n").And.Contain(", get_key)\n").And.Not.Contain("set__key"));
-    Assert.That(text, Does.Contain("  if (name == \"Result\")\n    return function(Named<NoMember, NoMember, NoMember, NoMember, NoMember>{});\n"));
-    Assert.That(text, Does.Contain("  if (name == \"default\")\n    return function(Named<NoMember, NoMember, NoMember, NoMember, NoMember>{});\n"));
+    Assert.That(text, Does.Contain("  if (name == \"Result\")\n    return function(Named<NoMember, NoMember, NoMember, NoMember, NoMember, NoMember>{});\n"));
+    Assert.That(text, Does.Contain("  if (name == \"default\")\n    return function(Named<NoMember, NoMember, NoMember, NoMember, NoMember, NoMember>{});\n"));
     Assert.That(text, Does.Contain("  if (name == \"a\\\"b\\\\c\")\n"));
     Assert.That(text.Split("if (name == \"key\")"), Has.Length.EqualTo(2));
   }
@@ -127,6 +127,21 @@ public sealed class CipherKatCppTests {
       Assert.That(last, Is.EqualTo("NoMember"));
     else
       Assert.That(text, Does.Contain($"KAT_MEMBER({last}, {second})\n"));
+  }
+
+  /// <summary>A setter of a BigInt that takes a Number too has a method for it beside it (#4913).</summary>
+  [TestCase("key", "void set_key(const PlyBigInt& v);\n  void set_key_number(double v);", "set_key_number")]
+  [TestCase("keySize", "void set_key_size(const PlyBigInt& v);\n  void set_key_size_number(double v);", "set_key_size_number")]
+  [TestCase("key", "void set_key(const PlyBigInt& v);", null)]
+  [TestCase("key", "void set_key(const PlyBigInt& v);\n  void set_keys_number(double v);", null)]
+  [TestCase("key", "void set_key(const PlyBigInt& v);\n  void set_key_numbers(double v);", null)]
+  public void Driver_NamesTheNumberMethodOfASetter(string name, string members, string? number) {
+    var text = KatCpp.DriverSource(new Dictionary<string, string> { ["a.hpp"] = $"class A {{\npublic:\n  {members}\n}};\n" }, [name]);
+    var member = text.Split($"if (name == \"{name}\")")[1].Split(">{}")[0].Split(", ")[^2];
+    if (number is null)
+      Assert.That(member, Is.EqualTo("NoMember"));
+    else
+      Assert.That(text, Does.Contain($"KAT_MEMBER({member}, {number})\n"));
   }
 
   /// <summary>The members of a translation are in lower case: a type parameter of a helper is no member of its classes.</summary>
