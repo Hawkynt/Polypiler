@@ -46,6 +46,7 @@ COMPOUND - Compound PbToken
 UNIMPORTED - Unimported PbToken
 DEFTYPE - DefType PbToken
 LINEEND - LineEnd PbToken
+PROPERTYBLOCK - PropertyBlockAhead PbToken
 ANY - Any PbToken
 HERE ~ Here PbToken
 """
@@ -148,7 +149,7 @@ Statement[PbStatement]:
     | k='LINE' 'INPUT' '#' n=&&(Expression) &&',' t=&&(Target) { new PbInputFile(n, true, [t], At(k)) }
     | k='INPUT' p=InputPrompt? f=&&(Target) r=(',' t=&&(Target) { t })* { new PbInputFile(null, false, Gathered(f, r), At(k)) { Prompt = p?.Text, Question = p?.Question ?? false } }
     | k='LINE' 'INPUT' p=InputPrompt? t=&&(Target) { new PbInputFile(null, true, [t], At(k)) { Prompt = p?.Text, Question = p?.Question ?? false } }
-    | k='FIELD' n=&&(FileNumber) r=(',' w=&&(Expression) &&'AS' t=&&(Target) { new PbFieldItem(w, t) })+ { new PbField(n, r, At(k)) }
+    | k='FIELD' !'=' n=&&(FileNumber) r=(',' w=&&(Expression) &&'AS' t=&&(Target) { new PbFieldItem(w, t) })+ { new PbField(n, r, At(k)) }
     | k=('GET' | 'PUT') !'(' !'=' n=&&(FileNumber) a=(',' x=RecordNumber? { x })? b=(',' t=&&(Target) { t })? { new PbRecordIo(k.Is("PUT"), n, a, b, At(k)) }
     | ?bytes_get k=ANY n=&&(FileNumber) &&',' c=&&(Expression) &&',' t=&&(Target) { new PbGetBytes(n, c, t, At(k)) }
     | ?bytes_put k=ANY n=&&(FileNumber) &&',' v=&&(Expression) { new PbPutBytes(n, v, At(k)) }
@@ -265,8 +266,15 @@ Parameters[List<PbParameter>]:
 
 Parameter[PbParameter]: h=&&(HERE) v=('BYVAL' | 'BYREF')? n=&&(IDENT) a=('(' INTEGER? &&')')? t=('AS' r=&&(TypeRef) { r })? { new PbParameter(n.Text, n.Suffix, v is not null && v.Is("BYVAL"), a is not null, t, At(h)) }
 
-# a field of a TYPE, or under pb36 a SUB or FUNCTION member, which the parser lifts to a procedure (#4177)
+# a field of a TYPE, or under pb36 a SUB, FUNCTION or PROPERTY member, which the parser lifts to a procedure (#4177, #4178).
+# An accessor is a block when END PROPERTY comes before the next member, a one-liner with '= expression', else bodiless.
 TypeMember[PbNode]:
+    | Blanks? 'PROPERTY' a=('GET' | 'SET') n=&&(IDENT) '(' { this.PropertyParentheses(a, n) }
+    | Blanks? 'PROPERTY' a=('GET' | 'SET') n=&&(IDENT) ('AS' &&(TypeRef))? '>=' { PropertyArrow(a, n) }
+    | Blanks? k='PROPERTY' a=('GET' | 'SET') n=&&(IDENT) t=('AS' r=&&(TypeRef) { r })? '=' v=&&(Expression) &&(EndStatement) { this.Accessor(k, a, n, t, v, null) }
+    | Blanks? k='PROPERTY' a=('GET' | 'SET') n=&&(IDENT) t=('AS' r=&&(TypeRef) { r })? &&(EndStatement) &PROPERTYBLOCK b=&&(PropertyBlock) { this.Accessor(k, a, n, t, null, b) }
+    | Blanks? k='PROPERTY' a=('GET' | 'SET') n=&&(IDENT) t=('AS' r=&&(TypeRef) { r })? &&(EndStatement) { this.Accessor(k, a, n, t, null, null) }
+    | Blanks? k='PROPERTY' n=&&(IDENT) &&'AS' t=&&(TypeRef) &&(EndStatement) { this.AutoProperty(k, n, t) }
     | Blanks? k='SUB' n=&&(IDENT) p=Parameters? &&(EndStatement) b=&&(SubBlock) { this.Procedure(k, false, false, n, p, null, b) }
     | Blanks? k='FUNCTION' n=&&(IDENT) p=Parameters? r=('AS' t=&&(TypeRef) { t })? q='=' v=&&(Expression) &&(EndStatement) { this.Procedure(k, true, false, n, p, r, [new PbAssign(new PbName(n.Text, n.Suffix, At(q)), v, At(q))]) }
     | Blanks? k='FUNCTION' n=&&(IDENT) p=Parameters? r=('AS' t=&&(TypeRef) { t })? &&(EndStatement) b=&&(FunctionBlock) { this.Procedure(k, true, false, n, p, r, b) }
@@ -286,6 +294,9 @@ DefBody[PbDefBody]:
 # ---------------------------------------------------------------- Blocks: the statements up to their closing words
 
 SubBlock[List<PbStatement>]: h=&&(HERE) s=SubLine* e=&&(SubEnd) { Block(h, s, e, "END SUB") }
+PropertyBlock[List<PbStatement>]: h=&&(HERE) s=PropertyLine* e=&&(PropertyEnd) { Block(h, s, e, "END PROPERTY") }
+PropertyLine[List<PbStatement>]: Blanks? !EOF !('END' 'PROPERTY') s=&&(Statements) { s }
+PropertyEnd[PbToken]: Blanks? k='END' &&'PROPERTY' { k } | Blanks? t=&&(HERE) { t }
 SubLine[List<PbStatement>]: Blanks? !EOF !('END' 'SUB') s=&&(Statements) { s }
 SubEnd[PbToken]: Blanks? k='END' &&'SUB' { k } | Blanks? t=&&(HERE) { t }
 

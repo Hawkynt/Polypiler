@@ -153,8 +153,18 @@ record, so `a(F()).M` calls `F` once; a member call on a value that is no record
 `TYPE` lacks, is refused. A procedure that calls a member on a parameter, or gives a member one, takes that
 parameter by reference, as the member may write it. pbc refuses a member call on an array element, which
 this frontend makes as on any other record, and its x64 target does not hand a `REDIM` in a member back to
-the caller's array, which this frontend does as for any `SUB`. `PROPERTY` members, constructors and `USING`
-are not read yet.
+the caller's array, which this frontend does as for any `SUB`. Constructors and `USING` are not read yet.
+
+A pb36 `PROPERTY GET P [AS T]` member (#4178, "TYPE properties") is lifted to a `FUNCTION Type.get_P`, a
+`PROPERTY SET P [AS T]` to a `SUB Type.set_P` whose second parameter is `BYVAL VALUE`; a `SET` without `AS`
+takes its `GET`'s type. Each accessor is a block up to `END PROPERTY`, a one-liner `= expression` (what a
+`GET` gives, what a `SET` stores) or bodiless (the hidden field read, `VALUE` written); `PROPERTY P AS T` is
+both bodiless accessors. As in pbc an accessor is a block when `END PROPERTY` starts a line before the next
+member or `END TYPE`. Inside an accessor `FIELD` names the hidden field of `THIS`, which the record carries
+only where some accessor names it. `o.P` reads through the `GET` and `o.P = v` calls the `SET` where the
+`TYPE` has no field `P`; assigning a property without `SET` is refused, and so is a property as the target of
+`INCR` or `SWAP`, as in pbc. Parentheses after an accessor's
+name, the explicit setter parameter and `=>` one-liners are refused with pbc's messages.
 
 pb36 also computes integer `+`, `-`, `*` and negation exactly (#4166, `ExactIntegerArithmetic`): over
 operands of at most four bytes the result is the narrowest of `INTEGER`, `LONG` and `QUAD` that holds
@@ -215,7 +225,7 @@ a copy of a whole `TYPE` raises it too, where pbc's x64 target reads the empty o
 record, `x.Value` and `x.HasValue` written out are plain fields. `x ?? d` is `IF(x.HasValue, x.Value, d)` at the
 loosest precedence, `x?.m` is `IF(x.HasValue, x.Value.m, d)` with the default of a `??` after it, else 0 or
 `""`; a subscript of `x` is evaluated once. Where the `TYPE` has no field `m`, `x?.m` calls its
-`FUNCTION` member `m` (#4177) on the value `x` holds, which the member may change, and not at all when `x` is
+`FUNCTION` member `m` (#4177) or its `PROPERTY GET m` (#4178) on the value `x` holds, which the member may change, and not at all when `x` is
 empty; as in pbc it takes no arguments there, and `x.m` of the nullable itself is refused.
 `NOTHING` is reserved and stands nowhere else. As in pbc's lexer a `??` with a blank before it coalesces
 and one glued to a name is the `WORD` suffix, refused where a digit, a string

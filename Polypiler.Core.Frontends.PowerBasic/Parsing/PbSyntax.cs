@@ -317,7 +317,16 @@ internal sealed record PbProcedure(bool IsFunction, bool IsDefFn, string Name, s
   /// </summary>
   public string? Member { get; init; }
 
+  /// <summary><c>GET</c> or <c>SET</c> for an accessor of a pb36 <c>PROPERTY</c> (#4178), <see langword="null"/> for any other procedure.</summary>
+  public string? Accessor { get; init; }
+
+  /// <summary>The hidden field of the record an accessor's <c>FIELD</c> names, <see langword="null"/> for any other procedure.</summary>
+  public string? Backing { get; init; }
+
 }
+
+/// <summary>pb36's <c>PROPERTY P AS T</c> in a <c>TYPE</c>: both automatic accessors over one hidden field.</summary>
+internal sealed record PbAutoProperty(PbProcedure Get, PbProcedure Set, PbAt At) : PbNode(At);
 
 /// <summary><c>TYPE name … END TYPE</c>.</summary>
 internal sealed record PbTypeDeclaration(string Name, IReadOnlyList<PbVariable> Fields, PbAt At) : PbStatement(At) {

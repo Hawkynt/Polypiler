@@ -62,7 +62,7 @@ public static partial class IrInterpreter {
 
       var host = this.Host ?? throw new InvalidOperationException(NoHost);
       if (IrHostOperations.IsFile(operation.Op))
-        return FileOperation(operation, operands, host);
+        return FileOperation(operation, operands, host, program.Streams);
 
       switch (operation.Op) {
         case IrHostOp.Arguments:
@@ -71,7 +71,7 @@ public static partial class IrInterpreter {
           return list;
         case IrHostOp.WriteOutput or IrHostOp.WriteError:
           if (operands[0] is string text)
-            host.Write(operation.Op == IrHostOp.WriteOutput ? IrHostStream.Output : IrHostStream.Error, text);
+            Write(host, operation.Op == IrHostOp.WriteOutput ? IrHostStream.Output : IrHostStream.Error, text, program.Streams);
 
           return NullReference.Value;
         case IrHostOp.Exit:
@@ -143,12 +143,33 @@ public static partial class IrInterpreter {
     }
 
     /// <summary>
+    /// Text written to standard output or standard error: as text where the module's streams are UTF-8, and
+    /// with its bytes in the module's encoding otherwise (#3997), where a character the encoding cannot hold
+    /// writes nothing and is the <see cref="IrExceptionClass.IoError"/> of invalid data.
+    /// </summary>
+    private static void Write(IIrHost host, IrHostStream stream, string text, IrTextEncoding streams) {
+      if (streams == IrTextEncoding.Utf8) {
+        host.Write(stream, text);
+        return;
+      }
+
+      byte[] bytes;
+      try {
+        bytes = IrFileText.Encode(text, streams, false);
+      } catch (IrIoException failure) {
+        throw IoError(failure);
+      }
+
+      host.Write(stream, text, bytes);
+    }
+
+    /// <summary>
     /// An operation on a file (#1760): the host opens, reads, writes, tests and removes bytes, and the
     /// interpreter decodes, encodes and translates the text of a text file (<see cref="IrFileText"/>).
     /// A failure of the host is an <see cref="IrExceptionClass.IoError"/>; a read or write of a closed
     /// file and a read or write the mode does not allow trap.
     /// </summary>
-    private static object FileOperation(IrHost operation, object[] operands, IIrHost host) {
+    private static object FileOperation(IrHost operation, object[] operands, IIrHost host, IrTextEncoding streams) {
       try {
         switch (operation.Op) {
           case IrHostOp.Open:
@@ -159,7 +180,7 @@ public static partial class IrInterpreter {
             host.Remove((string)NotNull(operands[0]));
             return NullReference.Value;
           case IrHostOp.Input:
-            return new OpenFile(host.Input(), IrHostOperations.InputFile);
+            return new OpenFile(host.Input(), IrHostOperations.InputFile with { Encoding = streams });
           case IrHostOp.MakeDirectory:
             host.MakeDirectory((string)NotNull(operands[0]));
             return NullReference.Value;

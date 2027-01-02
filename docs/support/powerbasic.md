@@ -231,7 +231,10 @@ the ternary `IF(c, a, b)` and `ANDALSO`/`ORELSE`, which evaluate only what they 
 nullables `AS T?` with `NOTHING`, `??` and `?.`, error 5 for an empty one read as a value (#4208),
 compound assignment `n% += 1`,
 the shift and rotate operators `<<` `>>` `>>>` `<<>` `<>>` and `x IN {a, lo TO hi}` (#4233),
-and `TYPE` members `SUB` and `FUNCTION` called as `o.M` with the record as `THIS` (#4177).
+`TYPE` members `SUB` and `FUNCTION` called as `o.M` with the record as `THIS` (#4177),
+`TYPE` members `PROPERTY GET`/`SET` as blocks,
+one-liners or bodiless over `FIELD`,
+and `PROPERTY P AS T` (#4178).
 Not yet:
 devices,
 `ON KEY`,

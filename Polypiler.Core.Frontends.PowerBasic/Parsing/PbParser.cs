@@ -450,14 +450,99 @@ internal sealed partial class PbParser {
     if (end.Kind == PbTokenKind.Eof)
       throw new PbSyntaxException(start.File, start.Line, "TYPE has no END TYPE");
     var methods = new List<PbProcedure>();
-    foreach (var member in members.OfType<PbProcedure>()) {
+    List<PbProcedure> procedures = [.. members.SelectMany(member => member switch { PbAutoProperty auto => [auto.Get, auto.Set], PbProcedure procedure => [procedure], _ => Array.Empty<PbProcedure>() })];
+    foreach (var member in procedures) {
       if (!this._pb36)
-        throw new PbSyntaxException(member.At.File, member.At.Line, "TYPE methods (SUB and FUNCTION members) need the pb36 dialect");
+        throw new PbSyntaxException(member.At.File, member.At.Line, "TYPE methods (SUB, FUNCTION and PROPERTY members) need the pb36 dialect");
       var receiver = new PbParameter(Receiver, "", false, false, new PbTypeRef(name.Text.ToUpperInvariant(), null, member.At), member.At);
-      methods.Add(member with { Name = name.Text + "." + member.Name, Parameters = [receiver, .. member.Parameters], Member = member.Name });
+      if (member.Accessor is null) {
+        methods.Add(member with { Name = name.Text + "." + member.Name, Parameters = [receiver, .. member.Parameters], Member = member.Name });
+        continue;
+      }
+
+      // A SET takes its type from its own AS, else from its GET.
+      var parameters = member.Parameters;
+      if (member.Accessor == "SET" && parameters[0].Type is null) {
+        var type = procedures.FirstOrDefault(other => other.Accessor == "GET" && other.Name.Equals(member.Name, StringComparison.OrdinalIgnoreCase))?.Returns
+          ?? throw new PbSyntaxException(member.At.File, member.At.Line, $"PROPERTY SET {member.Name} has no type: write PROPERTY SET {member.Name} AS <type> (or give its PROPERTY GET an AS type)");
+        parameters = [parameters[0] with { Type = type }];
+      }
+
+      methods.Add(member with {
+        Name = name.Text + "." + member.Accessor.ToLowerInvariant() + "_" + member.Name,
+        Parameters = [receiver, .. parameters],
+        Member = member.Name,
+        Backing = BackingField + member.Name
+      });
     }
 
     return new(name.Text, [.. members.OfType<PbVariable>()], At(start)) { Methods = methods };
+  }
+
+  /// <summary>The stem of the hidden field a pb36 property keeps its value in, which its accessors name <c>FIELD</c>.</summary>
+  internal const string BackingField = "PLYFIELD";
+
+  /// <summary>The name a property's accessors give its hidden field.</summary>
+  internal const string FieldWord = "FIELD";
+
+  /// <summary>The parameter of a property's <c>SET</c> that holds the value it is given.</summary>
+  internal const string ValueWord = "VALUE";
+
+  /// <summary>
+  /// pb36's <c>PROPERTY GET P [AS T]</c> or <c>PROPERTY SET P [AS T]</c> (#4178): a <c>FUNCTION</c> or a <c>SUB</c>
+  /// taking <c>BYVAL VALUE</c>, its body the block, the one-liner's expression (a GET's result, what a SET stores in
+  /// the hidden field) or, bodiless, the hidden field read or written.
+  /// </summary>
+  private PbProcedure Accessor(PbToken keyword, PbToken accessor, PbToken name, PbTypeRef? type, PbExpr? value, List<PbStatement>? block) {
+    var at = At(keyword);
+    var isGet = accessor.Is("GET");
+    PbExpr Field() => new PbName(FieldWord, "", at);
+    List<PbStatement> body = block ?? (isGet
+      ? [new PbAssign(new PbName(name.Text, name.Suffix, at), value ?? Field(), at)]
+      : [new PbAssign(Field(), value ?? new PbName(ValueWord, "", at), at)]);
+    List<PbParameter> parameters = isGet ? [] : [new PbParameter(ValueWord, "", true, false, type, at)];
+    return new(isGet, false, name.Text, name.Suffix, parameters, isGet ? type : null, false, body, at) { Accessor = isGet ? "GET" : "SET" };
+  }
+
+  /// <summary>pb36's <c>PROPERTY P AS T</c>: an automatic <c>GET</c> and <c>SET</c> over one hidden field.</summary>
+  private PbAutoProperty AutoProperty(PbToken keyword, PbToken name, PbTypeRef type)
+    => new(this.Accessor(keyword, Word(keyword, "GET"), name, type, null, null), this.Accessor(keyword, Word(keyword, "SET"), name, type, null, null), At(keyword));
+
+  private static PbToken Word(PbToken at, string text) => new(PbTokenKind.Name, text, at.File, at.Line, at.Start.Column, at.Start.Offset);
+
+  /// <summary>A property accessor with parentheses, which pb36 reserves for indexed properties.</summary>
+  private PbNode PropertyParentheses(PbToken accessor, PbToken name) {
+    var word = accessor.Text.ToUpperInvariant();
+    throw new PbSyntaxException(name.File, name.Line, this.Peek().Is(")")
+      ? $"a parameterless PROPERTY {word} takes no parentheses: write PROPERTY {word} {name.Text} AS <type> (parentheses are reserved for indexed properties)"
+      : word == "SET"
+        ? $"the explicit setter parameter was removed in pb36: write PROPERTY SET {name.Text} AS <type> and read the incoming value as VALUE"
+        : $"indexed properties are not supported: write PROPERTY GET {name.Text} AS <type>");
+  }
+
+  /// <summary>A property one-liner written with <c>=&gt;</c>, which pb36 removed.</summary>
+  private static PbNode PropertyArrow(PbToken accessor, PbToken name)
+    => throw new PbSyntaxException(name.File, name.Line, accessor.Is("GET")
+      ? $"'=>' was removed from PROPERTY one-liners in pb36: write PROPERTY GET {name.Text} AS <type> = <expression>"
+      : $"'=>' was removed from PROPERTY one-liners in pb36: write PROPERTY SET {name.Text} AS <type> = <expression> (the expression, in terms of VALUE, is what gets stored)");
+
+  /// <summary>
+  /// Whether the accessor header just read opens a block: an <c>END PROPERTY</c> starts a line before the next
+  /// member (<c>PROPERTY</c>, <c>SUB</c>, <c>FUNCTION name</c>) or <c>END TYPE</c>, none of which stands inside an
+  /// accessor's body (PB-Compiler's HasEndPropertyAhead). A lookahead, so what it takes is given back.
+  /// </summary>
+  private PbToken? PropertyBlockAhead() {
+    for (var index = this.Mark; ; ++index) {
+      var token = this.TokenAt(index);
+      if (token.Kind == PbTokenKind.Eof)
+        return null;
+      if (!token.LineStart)
+        continue;
+      if (token.Is("END") && this.TokenAt(index + 1) is var next && (next.Is("PROPERTY") || next.Is("TYPE")))
+        return next.Is("PROPERTY") ? this.Take(true) : null;
+      if (token.Is("PROPERTY") || token.Is("SUB") || token.Is("FUNCTION") && this.TokenAt(index + 1).Kind == PbTokenKind.Name)
+        return null;
+    }
   }
 
   /// <summary>The parameter of a <c>TYPE</c> member that names the record it is called on.</summary>

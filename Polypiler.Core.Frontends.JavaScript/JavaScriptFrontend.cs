@@ -364,7 +364,7 @@ public static partial class JavaScriptFrontend {
     // The values of the variables of the module a call computes when it loads, which an import folds, are constants of the next (#2754).
     var folded = new Dictionary<string, object>();
     // The functions whose JSDoc int32 parameters the calls widen are imported once more with an int32 copy each (#3410).
-    var guarded = new HashSet<IFunction>();
+    var guarded = new Dictionary<IFunction, IReadOnlySet<(int Parameter, string Key)>>();
     ImportResult Run(Dictionary<CallSite, (IFunction Function, int Copy)> given, bool regroup, out Dictionary<CallSite, (IFunction Function, int Copy)> wanted) {
       var run = Imported(path, source, program, comments, exports, entryLine, contracts, exported ?? [], handedOut ?? [], given, regroup, folded, guarded, out wanted, out var computed, out var guards);
       if (guards.Count > 0) {
@@ -396,8 +396,8 @@ public static partial class JavaScriptFrontend {
   /// and the file has to be imported again.
   /// </summary>
   private static ImportResult Imported(string path, string source, Program program, List<Comment> comments, IReadOnlyCollection<string>? exports, int entryLine, bool contracts,
-      IReadOnlyCollection<string> exported, IReadOnlyCollection<string> handedOut, Dictionary<CallSite, (IFunction Function, int Copy)> copies, bool regroup, Dictionary<string, object> folded, IReadOnlySet<IFunction> guarded,
-      out Dictionary<CallSite, (IFunction Function, int Copy)> wanted, out Dictionary<string, object> computed, out HashSet<IFunction> guards) {
+      IReadOnlyCollection<string> exported, IReadOnlyCollection<string> handedOut, Dictionary<CallSite, (IFunction Function, int Copy)> copies, bool regroup, Dictionary<string, object> folded, IReadOnlyDictionary<IFunction, IReadOnlySet<(int Parameter, string Key)>> guarded,
+      out Dictionary<CallSite, (IFunction Function, int Copy)> wanted, out Dictionary<string, object> computed, out Dictionary<IFunction, IReadOnlySet<(int Parameter, string Key)>> guards) {
     wanted = [];
     computed = [];
     guards = [];
@@ -517,7 +517,7 @@ public static partial class JavaScriptFrontend {
     var guardNames = new Dictionary<string, (string Copy, string Guard)>();
     foreach (var (copy, original) in guardedCopies)
       if (functions.TryGetValue(copy, out var copied) && functions.TryGetValue(original, out var function))
-        if (Alike(inference.ModelOf(original), inference.ModelOf(copy)) && Guarded(function, copied, GuardName(original.Name, source)) is var (kept, guard)) {
+        if (Alike(inference.ModelOf(original), inference.ModelOf(copy)) && Guarded(function, copied, GuardName(original.Name, "Guarded", source), GuardName(original.Name, "Bounded", source)) is var (kept, guard)) {
           functions[copy] = kept;
           guardFunctions[original] = guard;
           guardNames[function.Name] = (kept.Name, guard.Name);

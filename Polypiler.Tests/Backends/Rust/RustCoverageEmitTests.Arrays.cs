@@ -56,9 +56,15 @@ public sealed partial class RustCoverageEmitTests {
 
   [TestCase("var t = new byte[8]; Set(s, 4, Get(t, 4) ^ x);", "set(&mut s, 4, get(&t, 4) ^ x);", TestName = "Call_WhoseLaterArgumentReadsAnotherArray_StaysAsItIs")]
   [TestCase("Put(Get(s, 1), s, 3);", "put(get(&s, 1), &mut s, 3);", TestName = "Call_WhoseReadsComeBeforeTheWrittenArray_StaysAsItIs")]
-  [TestCase("Put(x + 1, s, Get(s, 4));", "put(x.wrapping_add(1), &mut s, get(&s, 4));", TestName = "Call_WithAComputedArgumentBeforeTheWrittenArray_StaysAsItIs")]
   public void Call_ThatNeedsNoBinding_StaysAsItIs(string statement, string expected)
     => Assert.That(Emitted(SetAndGet + "static void Put(int n, byte[] a, int v) { a[0] = (byte)(n + v); } public static int F(int x) { var s = new byte[8]; " + statement + " return s[4]; }", OptimizationLevel.None),
+      Does.Contain(expected));
+
+  /// <summary>A computed argument before the array that neither traps nor changes anything stays; one that may is bound as well, before the other (#4873).</summary>
+  [TestCase("x + 1", "    let value = get(&s, 4);\n    put(x.wrapping_add(1), &mut s, value);\n")]
+  [TestCase("Get(s, x)", "    let value = get(&s, x);\n    let value_2 = get(&s, 4);\n    put(value, &mut s, value_2);\n")]
+  public void Call_WithAComputedArgumentBeforeTheWrittenArray_BindsTheOneThatReadsIt(string before, string expected)
+    => Assert.That(Emitted(SetAndGet + "static void Put(int n, byte[] a, int v) { a[0] = (byte)(n + v); } public static int F(int x) { var s = new byte[8]; Put(" + before + ", s, Get(s, 4)); return s[4]; }", OptimizationLevel.None),
       Does.Contain(expected));
 
   [Test]
