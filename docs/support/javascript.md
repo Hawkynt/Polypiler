@@ -952,7 +952,7 @@ An array variable of the module that a statement gives another Array,
 `N = [7]`,
 is replaced,
 and a reader that took the old Array keeps it,
-on the C#, JavaScript, Python, Perl and, by an Array nothing else holds, Rust targets;
+on the C#, JavaScript, Python, Perl, C++ (#4017) and, by an Array nothing else holds, Rust targets;
 any other target refuses it with `PLY0174` (#3938).
 `concat` joins an argument JSDoc states as `T[]` that no call decides as an Array (#2665).
 A computed `const` that only the initializers of variables of the module read,

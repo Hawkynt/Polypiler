@@ -1392,7 +1392,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     (module, options, _, _) => CppEmitter.EmitTarget(module, CppProfileOf(options).Profile!, new CppEmitOptions {
       Namespace = options.GetValueOrDefault(Namespace)
     }),
-    CppProfile.Names) { WritesMissingSets = true, StandardStreams = ByteStreams };
+    CppProfile.Names) { WritesMissingSets = true, ReplacesArrayGlobals = true, StandardStreams = ByteStreams };
 
   private static (CppProfile? Profile, string? Error) CppProfileOf(IReadOnlyDictionary<string, string> options) {
     CppProfile.TryParse(options.GetValueOrDefault(Profile), out var profile, out var error);
