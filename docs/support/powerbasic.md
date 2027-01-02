@@ -228,7 +228,8 @@ typing an array without suffix or type from its widest element (#4127),
 `FOR EACH v IN` an array (#4134),
 `DIM x [AS type] = value` with the type inferred as PB-Compiler infers it and `FUNCTION f(...) = expression` (#4143),
 the ternary `IF(c, a, b)` and `ANDALSO`/`ORELSE`, which evaluate only what they need (#4198),
-and nullables `AS T?` with `NOTHING`, `??` and `?.`, error 5 for an empty one read as a value (#4208).
+nullables `AS T?` with `NOTHING`, `??` and `?.`, error 5 for an empty one read as a value (#4208),
+and `TYPE` members `SUB` and `FUNCTION` called as `o.M` with the record as `THIS` (#4177).
 Not yet:
 devices,
 `ON KEY`,
