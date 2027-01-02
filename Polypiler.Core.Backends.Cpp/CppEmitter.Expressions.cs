@@ -319,6 +319,9 @@ public static partial class CppEmitter {
     private string EmitConvert(IrConvert convert) {
       if (convert.Type.IsBigInt || convert.Operand.Type.IsBigInt)
         return this.EmitBigConvert(convert);
+      // The table has the type already (#4832).
+      if (this._elements.OfElement(this.FunctionName, convert.Operand) == convert.Type)
+        return this.EmitExpr(convert.Operand);
       // An integer of 32 bits is a double without a change: the literal says it.
       if (convert is { Type: var real, Operand: IrConst { Type: { IsInteger: true, IsEnum: false, Bits: <= 32 }, Value: var given } } && real == IrType.F64)
         return this.EmitExpr(new IrConst(real, IrOperators.Bits(real, given)));

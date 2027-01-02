@@ -44,8 +44,8 @@ internal sealed partial class KotlinLowerer {
   /// <summary>The type <c>Result&lt;T&gt;</c> names.</summary>
   private IrType ResultTypeOf(KTypeRef type) {
     var argument = type.Arguments[0];
-    if (Unqualified(argument.Name) == "Char" && !argument.Nullable)
-      throw Refuse(KotlinFrontend.Type, argument, "a Result of Char is outside the imported subset: its value would be a number");
+    if (Unqualified(argument.Name) == "Char")
+      this.RequireChars(argument, "a Result");
 
     return IrType.Object(this.ResultClass(this.TypeOf(argument), type).Type!);
   }
@@ -72,7 +72,7 @@ internal sealed partial class KotlinLowerer {
     if (member.Name == "success") {
       var held = this.Expression(argument, value);
       if (value is null && this.IsChar(held))
-        throw Refuse(KotlinFrontend.Type, argument, "a Result of Char is outside the imported subset: its value would be a number");
+        this.RequireChars(argument, "a Result");
 
       value ??= held.Type;
       var container = this.ResultClass(value, call);

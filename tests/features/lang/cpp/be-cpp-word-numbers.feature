@@ -65,7 +65,7 @@ Feature: C++ holds numbers only words are read of in words
   Scenario: The numbers of an array in a field only its class names are words
     Given the whole-number module "class Gen { constructor(seed) { this._r = [seed | 0, seed >>> 0, 3000000000, -7]; } next(k) { const r = this._r; r[0] = (r[0] ^ (r[1] << 13) ^ k) >>> 0; r[1] = (r[2] ^ (r[0] >>> 17)) | 0; r[3] = (r[3] ^ r[1]) | 0; return (r[0] ^ r[3]) | 0; } } export function f(n) { const g = new Gen(n | 0); let t = 0; for (let i = 0; i < 5; i++) t = (t ^ g.next(i)) | 0; return t; }"
     When the whole-number module is translated to C++ with "--profile cpp/cpp20"
-    Then the whole-number C++ contains "std::shared_ptr<std::vector<std::uint32_t>> r = this->r;"
+    Then the whole-number C++ contains "auto& r = this->r;"
     And "f" of the whole-number C++ gives 1294229924 for 5 and 1294261854 for -1
     And "f" of the whole-number C++ gives 1862942262 for -70000 and -852746722 for 2147483647
 

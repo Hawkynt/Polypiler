@@ -42,3 +42,23 @@ Feature: C++ reads what a function computes of a byte from a constant table
     When it is translated to C++ for "cpp/cpp20" and compiled with g++
     Then the C++ does not contain "ply_c_mix_2"
     And the program prints "174176" for 87
+
+  Scenario Outline: A product by an element of a constant table is an element of a table of products
+    Given the C# class body "static readonly int[] T = { 2, 3, 19, 1 }; static byte Mul(uint a, uint b) { uint r = 0; for (var i = 0; i < 8; ++i) { if ((b & 1) != 0) r ^= a; var high = a & 128; a = (a << 1) & 255; if (high != 0) a ^= 27; b >>= 1; } return (byte)r; } public static int F(int n) { var r = 0; for (var k = 0; k < 4; ++k) r = r * 256 + Mul((uint)T[k], (byte)n); return r; }"
+    When it is translated to C++ for "<profile>" and compiled with g++
+    Then the C++ contains "constexpr std::array<std::uint8_t, 1024> ply_c_mul_t = {0u, 2u, 4u, 6u, 8u, "
+    And the C++ does not contain "mul(std::uint32_t"
+    And the program prints "-1359348137" for 87
+    And the program prints "33755905" for 1
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: An element that may be outside its table is looked up as before
+    Given the C# class body "static readonly int[] T = { 2, 3, 19, 1 }; static byte Mul(uint a, uint b) { uint r = 0; for (var i = 0; i < 8; ++i) { if ((b & 1) != 0) r ^= a; var high = a & 128; a = (a << 1) & 255; if (high != 0) a ^= 27; b >>= 1; } return (byte)r; } public static int F(int n) => Mul((uint)T[n >> 8 & 7], (byte)n);"
+    When it is translated to C++ for "cpp/cpp20" and compiled with g++
+    Then the C++ does not contain "ply_c_mul_t ="
+    And the program prints "174" for 87

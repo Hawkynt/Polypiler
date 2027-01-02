@@ -1,0 +1,1 @@
+- tests/fixtures/perl/golden/translations/bounds.pl.golden: re-recorded: the helper that joins a list makes its list of parts with the room of the items, `new List<string>(items.Count)` (O0648, #4648); nothing else changes (source: polypiler translate of 8e4f7594)

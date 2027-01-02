@@ -46,6 +46,8 @@ public static partial class RustEmitter {
     public RustCrate Crate(IrModule module) {
       this._source = module;
       module = LowerUsing(module);
+      // What a module asks a dynamic value for and never makes is not there to be written (#4757).
+      module = Polypiler.Core.Backends.Rust.Emit.UnmadeKinds.Run(module);
       // A private function that only makes an exception, thrown where it is called, is the throw of its construction (#3798).
       module = Polypiler.Core.Backends.Rust.Emit.ErrorMakers.Run(module);
       module = this.GeneralizedClasses(this.Generalized(module));
@@ -100,6 +102,7 @@ public static partial class RustEmitter {
         this._arrayNulls = Polypiler.Core.Backends.Rust.Emit.ArrayNullness.Of(module);
         this._stringNulls = Polypiler.Core.Backends.Rust.Emit.StringNullness.Of(module);
       }
+      this._variants = new(module);
       this.ConfirmGenericClasses();
       // An array two fields keep has a vector in each: a write through one is refused, not lost (#4716).
       this.RefuseWrittenArraysOfTwoFields(module);
@@ -155,6 +158,7 @@ public static partial class RustEmitter {
       items.AddRange(this._whitespace.Values);
       items.AddRange(this._regexTables);
       items.AddRange(this._hostStatics.Values);
+      items.AddRange(this.VariantItems());
       items.AddRange(this.BigItems());
       items.AddRange(this._spellings.Values);
       items.AddRange(this._iteratorItems);
@@ -329,6 +333,7 @@ public static partial class RustEmitter {
         // An optional arbitrary-precision integer (#2850): an Option of the crate's BigInt, which a read clones as it does the BigInt.
         : type.IsOptional && type.Underlying is { IsBigInt: true } ? $"Option<{this.BigType()}>"
         : type.IsBigInt ? this.BigType()
+        : type.IsVariant ? this.Dynamic()
         : ((RsPath)this.Refuse($"the type {type}")).Name);
 
     /// <summary>A spelling function the crate carries once: an operation of the IR Rust has no method for.</summary>

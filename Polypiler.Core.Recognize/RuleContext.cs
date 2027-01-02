@@ -49,6 +49,12 @@ public sealed record RuleTarget(bool RemainderFromQuotient) {
   public int FloatThresholdBits { get; init; }
 
   /// <summary>
+  /// Whether the target has the exact math functions in single precision, as cheap as those in double precision without the two
+  /// conversions around them, which the optimization O0615 asks.
+  /// </summary>
+  public bool NarrowMathCalls { get; init; }
+
+  /// <summary>
   /// Whether the target has a native form of an operation, asked with the operation whose operands are
   /// parameters or constants; <see langword="null"/> means every operation is native.
   /// </summary>
@@ -59,6 +65,12 @@ public sealed record RuleTarget(bool RemainderFromQuotient) {
   /// optimization O0630 asks; not where the compiler of the target makes that table itself.
   /// </summary>
   public bool ValueTables { get; init; }
+
+  /// <summary>
+  /// Whether a list is made with the room its elements will need where <see cref="IrCollectionOp.ListNew"/> has an operand, which the
+  /// optimization O0648 asks; not where the backend makes the room itself or its lists have none to give.
+  /// </summary>
+  public bool ListCapacities { get; init; }
 
   /// <summary>
   /// The target whose capability set is what the backend's legalization leaves as it is and its check

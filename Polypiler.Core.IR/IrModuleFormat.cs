@@ -88,6 +88,13 @@ public static partial class IrModuleFormat {
   /// <summary>The byte at the end of a module whose functions make the instances of its classes (<see cref="IrModule.InstancesByFunctions"/>).</summary>
   private const byte InstancesMark = 0xF4;
 
+  /// <summary>
+  /// The byte before the encoding of the standard streams of a module other than <see cref="IrTextEncoding.Utf8"/>
+  /// (<see cref="IrModule.StandardStreams"/>, #3977), after the mark of the instances; a module of UTF-8 streams
+  /// has none, so its bytes are those it always had.
+  /// </summary>
+  private const byte StreamsTable = 0xF3;
+
   /// <summary>The kinds of origin, as the byte before each origin says.</summary>
   private enum OriginKind : byte {
     Span, Address, Synthetic
@@ -365,6 +372,7 @@ public static partial class IrModuleFormat {
       this.FrozenBoundary(module);
       if (module.InstancesByFunctions)
         writer.Write(InstancesMark);
+      this.Streams(module);
     }
 
     /// <summary>The origins of a node, after <see cref="Located"/>.</summary>
@@ -1439,7 +1447,7 @@ public static partial class IrModuleFormat {
         Aliasing = this.Overlays()
       };
       this.PackedRecords();
-      return module with { FrozenBoundary = this.FrozenBoundary(), InstancesByFunctions = this.InstancesByFunctions() };
+      return module with { FrozenBoundary = this.FrozenBoundary(), InstancesByFunctions = this.InstancesByFunctions(), StandardStreams = this.Streams() };
     }
 
     /// <summary>Whether the bytes go on with the mark of a module whose functions make its instances; any other byte is left for the check of the end.</summary>

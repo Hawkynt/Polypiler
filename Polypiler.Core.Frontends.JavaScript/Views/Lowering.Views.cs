@@ -39,7 +39,10 @@ internal sealed partial class Lowering {
     if (method == "fill" && call != this._statement)
       return this.FillValue(call, types.Of(call).Ir);
 
-    var source = this.Expression(member.Object);
+    // A typed array that may be null is the view of the memory it holds, which traps where it holds none, as a method of null throws a
+    // TypeError (#3842, #4792).
+    var held = this.Expression(member.Object);
+    var source = Spanned(held);
     var element = source.Type.Element!;
     // No view is made of arbitrary-precision integers: slice() copies the whole array (#2383), slice with positions copies the
     // part as a list does (#2453), fill of the whole array stores element by element as fill as a value does (#2428, #2485), and the
@@ -65,16 +68,23 @@ internal sealed partial class Lowering {
         if (arguments.Count is not (1 or 2))
           throw this.Unsupported(call, $"set with {arguments.Count} arguments");
 
+        // A method of null throws before its arguments run, so a view that may be null is unwrapped in front of them (#4792).
+        var steps = new List<IrStmt>();
+        view = AsView(this.HeldBefore(source, arguments, steps));
+        if (held.Type.IsOptional)
+          view = this.Once(view, steps);
+
         // An Array whose elements are of the typed array's element type gives them as they are (ECMA-262 §23.2.3.26.1), a list
         // through a copy of them (#2653).
-        var copied = this.Expression(arguments[0]);
+        var copied = Spanned(this.Expression(arguments[0]));
         if (copied.Type is { IsList: true } listed && listed.Element == element)
           copied = ListOp(IrCollectionOp.ListCopyToArray, listed, copied);
         if (copied.Type.Element != element || !(copied.Type.IsSequence || copied.Type.IsMemory))
           throw this.Unsupported(arguments[0], $"set of {types.Of(arguments[0]).Describe()} into {receiver.Describe()}");
 
         IrExpr target = arguments.Count == 1 ? view : new IrIntrinsic(IrIntrinsicOp.Slice, view.Type, [view, Word(this.Position(arguments[1]))]);
-        return new IrIntrinsic(IrIntrinsicOp.ViewCopy, IrType.Void, [AsView(copied), target]);
+        var written = new IrIntrinsic(IrIntrinsicOp.ViewCopy, IrType.Void, [AsView(copied), target]);
+        return steps.Count == 0 ? written : new IrBlockValue(new IrBlock(steps), written);
       case "fill":
         if (arguments.Count is < 1 or > 3)
           throw this.Unsupported(call, $"fill with {arguments.Count} arguments");
@@ -367,6 +377,8 @@ internal sealed partial class Lowering {
     IrLocalRef or IrConst or IrConstRef or IrGlobalRef { Type.IsArray: true } => true,
     // A field of an object in a variable, which nothing between the reads writes.
     IrFieldLoad { Target: IrLocalRef } => true,
+    // The value of one that may be null, which traps at its first read or never (#3842).
+    IrUnwrap { Value: var held } => Repeatable(held),
     // An element of such an array or list at such a position, which nothing between the reads stores (#2829): a read again reads the same one.
     IrArrayLoad { Array: var array, Index: var index } => Repeatable(array) && Repeatable(index),
     IrCollection { Op: IrCollectionOp.ListGet or IrCollectionOp.ListCount } element => element.Arguments.All(Repeatable),

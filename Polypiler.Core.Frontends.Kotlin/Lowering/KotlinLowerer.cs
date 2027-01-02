@@ -131,6 +131,7 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
           this._packages.TryAdd(name, file.Package);
     var kotlin = parsed.Count == 1 ? parsed[0]
       : new KFile(parsed[0].Package, [.. parsed.SelectMany(file => file.Imports).Distinct(StringComparer.Ordinal)], [.. parsed.SelectMany(file => file.Declarations)]);
+    this._program = kotlin;
     this._container = this._file;
     this._imports = kotlin.Imports;
     this._declaresRandom = kotlin.Declarations.Any(declaration => declaration is KClass { Name: "Random" } or KObject { Name: "Random" } or KFunction { Name: "Random", Receiver: null });
@@ -144,6 +145,8 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
 
     this.DeclareTypes(kotlin.Declarations, this._file);
     this._importScopes = [.. parsed.Select(this.ImportScope)];
+    this._extensionImports = [.. parsed.Select(this.ImportedMembers)];
+    this._declaredMembers = MemberNames(kotlin.Declarations).ToHashSet(StringComparer.Ordinal);
     this.DeclareLocalClasses(kotlin.Declarations, this._file);
     this.DeclareInstances(instances ?? []);
     this.Inherit(this._file);
@@ -475,6 +478,10 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
       this.Aside(() => {
         this.BindFunction(signature);
         type = this.Probe(() => {
+          // Of a value and Unit the result is an Any, which is no value of the subset: the function is a statement alone.
+          if (function.Expression is KIf { Else: { } otherwise } conditional && new[] { conditional.Then, otherwise }.Any(branch => Last(branch) is { } last && this.GivesUnit(last)))
+            return IrType.Void;
+
           // The body that is the name Unit is lowered where its value is dropped, so a declaration of
           // that name answers first; what no declaration answers stands for Unit.
           var unit = function.Expression is KName { Name: "Unit" };
@@ -485,7 +492,7 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
             if (this.IsChar(value))
               this._charResults.Add(signature);
 
-            return unit && ReferenceEquals(value, Unit) ? IrType.Void : value.Type;
+            return ReferenceEquals(value, Unit) ? IrType.Void : value.Type;
           } finally {
             this._dropping = dropping;
           }
@@ -577,6 +584,13 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
     IrWhile { Condition: IrConst { Value: 1 } } loop => !Breaks(loop.Body),
     IrDoWhile { Condition: IrConst { Value: 1 } } loop => !Breaks(loop.Body),
     IrSwitch choice => choice.Sections.Any(section => section.IsDefault) && choice.Sections.All(section => Terminates(section.Body.Statements)),
+    _ => false
+  };
+
+  /// <summary>Whether statements never reach what follows them: they never complete (<see cref="Terminates"/>), or end with a jump of a loop or an <c>if</c> whose both branches leave.</summary>
+  private static bool Leaves(IReadOnlyList<IrStmt> statements) => Terminates(statements) || statements.Count > 0 && statements[^1] switch {
+    IrBreak or IrContinue => true,
+    IrIf { Else: { } otherwise } conditional => Leaves(conditional.Then.Statements) && Leaves(otherwise.Statements),
     _ => false
   };
 
