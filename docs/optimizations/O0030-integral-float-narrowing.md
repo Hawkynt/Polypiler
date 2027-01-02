@@ -814,6 +814,33 @@ static void g_words(std::array<std::uint32_t, 16>& state, …) {
   ply_at(state, d) = std::rotr(ply_at(state, d) ^ ply_at(state, a), 16);
 ```
 
+The array or the list of a variable of the module is followed as that of a field is ([#4840](https://github.com/Hawkynt/Polypiler/issues/4840)):
+it is not exported, no static field of a class, and no closure reads or writes it. The first values are walked as the
+statements of a function, so that a function only they call returns integers as well. A table that is read as a fraction, or
+one with a fraction in it that is compared, stays one of `double`.
+
+```cpp
+// mantis.js, the S-box of a round, before
+constexpr std::array<double, 16> ply_g_sbox = {12.0, 10.0, 13.0, 3.0, 14.0, 11.0, 15.0, 7.0, …};
+result[i] = ply_at(sbox, ply_float_to_int<std::int32_t, true>(nibbles[i]));
+// after
+constexpr std::array<std::int32_t, 16> ply_g_sbox = {12, 10, 13, 3, 14, 11, 15, 7, …};
+result[i] = ply_at(sbox, nibbles[i]);
+```
+
+The numbers of all rows of a list of lists are one ([#4842](https://github.com/Hawkynt/Polypiler/issues/4842)): a row that is put
+into the list, or read from it, has its type. Round keys are written so, `keys.push(next(keys[r], r))`. A row in a map or in
+a field of another object, one a closure reads and one a loop over the rows names keep `double` in all of them.
+
+```cpp
+// before
+std::vector<std::shared_ptr<std::vector<double>>> keys = …;
+t ^ ply_to_int32(ply_at(*keys[r], i))
+// after
+std::vector<std::shared_ptr<std::vector<std::uint32_t>>> keys = …;
+t ^ ply_at(*keys[r], i)
+```
+
 The elements of a copy are numbers of their own ([#4351](https://github.com/Hawkynt/Polypiler/issues/4351)): `[...s]`, a list made of
 an array and an array made of a list write each element of the one to the other, so that `s` may hold words where the copy is
 kept as numbers, and a copy may hold words of an array a caller gives. Where the two types differ a private function
@@ -840,6 +867,22 @@ A counter below a bound of type `double` is bounded by the time as in Go ([#4315
 most 2^48 times, three days at one a nanosecond. Go takes twice as many; with 2^48 a step of 16, the block of most
 ciphers, stays below 2^53, one of 32 does not. All loops around a statement share that time. The variable has 64 bits, and
 is an integer only where something reads it as one.
+
+In C++ two variables of one name are two ([#4846](https://github.com/Hawkynt/Polypiler/issues/4846)). The IR knows a
+variable by its name and its type, so a `for (let i = …)` from an unknown number would keep every other `i` of the function
+a `double`. `CppScopedVariables` gives each declaration a name of its own in front of the passes of O0030 and takes it back
+behind them, unless two of one type are in scope together by then. A variable a closure or a reference names is left alone.
+
+```cpp
+// rijndael.js, the key schedule: a loop from nk follows, before
+for (double i_3 = 0.0; i_3 < nk; ++i_3) {
+  double offset_2 = i_3 * 4.0;
+  std::uint32_t t6 = pack32_be(static_cast<std::uint32_t>(ply_at(key_copy, ply_float_to_int<std::int32_t, true>(offset_2))), …);
+// after
+for (std::int64_t i = 0LL; static_cast<double>(i) < nk; ply_pre_inc(i)) {
+  std::int64_t offset = static_cast<std::int64_t>(static_cast<std::uint64_t>(i) * 4ULL);
+  std::uint32_t t6 = ply_load_endian<std::uint32_t, false>(key_copy, offset);
+```
 
 A remainder of whole numbers is one of integers where it is converted to an integer or compared
 ([#4316](https://github.com/Hawkynt/Polypiler/issues/4316), by the rules of `GoIntegerRemainders`), as neither sees the

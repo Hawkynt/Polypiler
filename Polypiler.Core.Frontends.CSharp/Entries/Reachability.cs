@@ -30,8 +30,7 @@ internal sealed class Reachability {
     ["op_CheckedIncrement"] = "op_Increment", ["op_CheckedDecrement"] = "op_Decrement", ["op_CheckedUnaryNegation"] = "op_UnaryNegation"
   };
 
-  private readonly CSharpCompilation _compilation;
-  private readonly Dictionary<SyntaxTree, SemanticModel> _models = [];
+  private readonly SourceModels _models;
   private readonly HashSet<ISymbol> _reached = new(SymbolEqualityComparer.Default);
   private readonly List<INamedTypeSymbol> _types = [];
   private readonly Queue<ISymbol> _pending = new();
@@ -39,13 +38,13 @@ internal sealed class Reachability {
   /// <summary>Static fields whose initializers were found to change nothing but themselves.</summary>
   private readonly HashSet<ISymbol> _quiet = new(SymbolEqualityComparer.Default);
 
-  private Reachability(CSharpCompilation compilation) => this._compilation = compilation;
+  private Reachability(SourceModels models) => this._models = models;
 
   /// <summary>Follows the entries.</summary>
-  /// <param name="compilation">The files; they may have errors.</param>
+  /// <param name="models">The files; they may have errors.</param>
   /// <param name="entries">The symbols to start from; a type stands for its public and protected members.</param>
-  public static Reachability Of(CSharpCompilation compilation, IEnumerable<ISymbol> entries) {
-    var reachability = new Reachability(compilation);
+  public static Reachability Of(SourceModels models, IEnumerable<ISymbol> entries) {
+    var reachability = new Reachability(models);
     foreach (var entry in entries) {
       reachability.Reach(entry);
       if (entry is INamedTypeSymbol type)
@@ -59,9 +58,6 @@ internal sealed class Reachability {
 
   /// <summary>Whether a declared type or member is needed.</summary>
   public bool Needs(ISymbol symbol) => this._reached.Contains(symbol);
-
-  /// <summary>The model of a tree, made once.</summary>
-  public SemanticModel Model(SyntaxTree tree) => this._models.TryGetValue(tree, out var model) ? model : this._models[tree] = this._compilation.GetSemanticModel(tree);
 
   private void Follow() {
     do {
@@ -167,7 +163,7 @@ internal sealed class Reachability {
 
   /// <summary>Gives every symbol a piece of source names, or has the compiler call, to an action.</summary>
   private void Names(SyntaxNode root, Action<ISymbol?> found) {
-    var model = this.Model(root.SyntaxTree);
+    var model = this._models.Of(root.SyntaxTree);
     foreach (var node in root.DescendantNodesAndSelf()) {
       if (node is not (ExpressionSyntax or AttributeSyntax or ConstructorInitializerSyntax or PrimaryConstructorBaseTypeSyntax or SelectOrGroupClauseSyntax or OrderingSyntax or QueryClauseSyntax or StatementSyntax or PositionalPatternClauseSyntax))
         continue;
@@ -284,7 +280,7 @@ internal sealed class Reachability {
 
   /// <summary>Whether a piece of source writes to a static field, or calls a method on one that may.</summary>
   private bool ChangesStatics(SyntaxNode root) {
-    var model = this.Model(root.SyntaxTree);
+    var model = this._models.Of(root.SyntaxTree);
     return root.DescendantNodes().Any(node => node switch {
       AssignmentExpressionSyntax assignment => IsStatic(assignment.Left),
       PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.PreIncrementExpression or (int)SyntaxKind.PreDecrementExpression } step => IsStatic(step.Operand),

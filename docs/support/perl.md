@@ -179,6 +179,8 @@ and the remainder of two finite doubles straight to `fmod` (#4058) - statements 
 and full classes,
 single inheritance,
 interfaces,
+parameters passed `ref`, `out` or `in` as references to scalars, `_next($data, \$pos)` and `$$pos`
+([storage references](../reference/storage-references.md), #3042), one to an element of a list refused,
 virtual/override/base dispatch,
 `is`/`as`/casts and record equality under `--object-model blessed` (blessed hashes),
 `--object-model moose` (`use Moose;` / `use Moose::Role;`,

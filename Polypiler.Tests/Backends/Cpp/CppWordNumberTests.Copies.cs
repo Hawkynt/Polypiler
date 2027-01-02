@@ -10,13 +10,14 @@ namespace Polypiler.Tests.Backends.Cpp;
 /// <summary>Copies of arrays, whose elements are numbers of their own (#4351).</summary>
 public sealed partial class CppWordNumberTests {
 
-  private static readonly IrLocal _k = L("k", IrType.List(IrType.Array(IrType.F64)));
+  /// <summary>A map, which keeps the arrays it is given as they are.</summary>
+  private static readonly IrLocal _k = L("k", IrType.Map(IrType.I32, IrType.Array(IrType.F64), MapOrder.Insertion));
 
   private static IrIntrinsic View(IrExpr viewed, params IrExpr[] range) => new(IrIntrinsicOp.ViewOf, IrType.Span(IrType.F64), [viewed, .. range]);
 
   private static IrIntrinsic Copy(IrExpr view) => new(IrIntrinsicOp.ViewToArray, _array, [view]);
 
-  private static IrExprStmt Kept(IrExpr array) => new(List(IrCollectionOp.ListAdd, IrType.Void, R(_k), array));
+  private static IrExprStmt Kept(IrExpr array) => new(List(IrCollectionOp.MapPut, IrType.Void, R(_k), List(IrCollectionOp.MapCount, IrType.I32, R(_k)), array));
 
   private static IrStmt Loop(int count, params IrStmt[] body) => Block(new IrDeclare(_i, I(0)), new IrFor(Bin(IrBinaryOp.Less, R(_i), I(count)), Block(body), Block(new IrAssign(_i, Bin(IrBinaryOp.Add, R(_i), I(1))))));
 
@@ -37,7 +38,7 @@ public sealed partial class CppWordNumberTests {
   [TestCase("u32")]
   public void WhatACopyIsKeptAs_LeavesTheSourceItsWords(string word) => Assert.Multiple(() => {
     var isUnsigned = word == "u32";
-    IrStmt[] Of(IrExpr copy) => [new IrDeclare(_k, List(IrCollectionOp.ListNew, _k.Type)), new IrDeclare(_a, ArrayOf(isUnsigned ? Float(Unsigned(R(_n))) : Float(R(_n)), F64(7))), Mixed(_a, isUnsigned ? IrType.U32 : null), Kept(copy), new IrReturn(Word(Half(new IrArrayLoad(List(IrCollectionOp.ListGet, _array, R(_k), I(0)), I(1)))))];
+    IrStmt[] Of(IrExpr copy) => [new IrDeclare(_k, List(IrCollectionOp.MapNew, _k.Type)), new IrDeclare(_a, ArrayOf(isUnsigned ? Float(Unsigned(R(_n))) : Float(R(_n)), F64(7))), Mixed(_a, isUnsigned ? IrType.U32 : null), Kept(copy), new IrReturn(Word(Half(new IrArrayLoad(List(IrCollectionOp.MapGet, _array, R(_k), I(0)), I(1)))))];
     Assert.That(Copied(Of(Copy(View(R(_a))))), Is.EqualTo($"a:{word}[]; {word}[]->f64[]"));
     // The array itself is one with what is kept, and so is a slice, whose elements nobody converts.
     Assert.That(Copied(Of(R(_a))), Is.EqualTo("a:f64[]"));
@@ -86,7 +87,7 @@ public sealed partial class CppWordNumberTests {
     var widen = Own("$widen0", _array, [bytes], new IrDeclare(_b, new IrNewArray(_array, new IrArrayLength(R(bytes)))), new IrDeclare(_i, I(0)), isWhile ? new IrWhile(condition, Block(store, step)) : new IrFor(condition, Block(store), Block(step)), new IrReturn(R(_b)));
     var given = L("q", bytes.Type);
     IrCall Widened() => Call("$widen0", _array, R(given));
-    IrStmt[] Of(params IrStmt[] more) => [new IrDeclare(given, new IrIntrinsic(IrIntrinsicOp.ArrayOf, given.Type, [new IrConvert(IrType.U8, R(_n)), C(IrType.U8, 200)])), new IrDeclare(_k, List(IrCollectionOp.ListNew, _k.Type)), .. more, new IrDeclare(_a, Widened()), Mixed(_a), new IrReturn(Word(At(_a, I(1))))];
+    IrStmt[] Of(params IrStmt[] more) => [new IrDeclare(given, new IrIntrinsic(IrIntrinsicOp.ArrayOf, given.Type, [new IrConvert(IrType.U8, R(_n)), C(IrType.U8, 200)])), new IrDeclare(_k, List(IrCollectionOp.MapNew, _k.Type)), .. more, new IrDeclare(_a, Widened()), Mixed(_a), new IrReturn(Word(At(_a, I(1))))];
     var alone = Lowered(Module(Of(), widen));
     var both = Lowered(Module(Of([.. Enumerable.Range(0, kept).Select(_ => Kept(Widened()))]), widen));
     Assert.Multiple(() => {
@@ -142,7 +143,7 @@ public sealed partial class CppWordNumberTests {
       new IrReturn(what == "another result" ? ArrayOf(F64(1), F64(2)) : R(_b))) with { IsPublic = what == "public" };
     var bits = new IrIntrinsic(IrIntrinsicOp.ArrayOf, bytes.Type, [new IrConvert(IrType.U8, R(_n)), C(IrType.U8, 200)]);
     var call = Call("g", _array, what == "two parameters" ? [bits, I(3)] : [bits]);
-    var module = Module([new IrDeclare(_k, List(IrCollectionOp.ListNew, _k.Type)), Kept(call), new IrDeclare(_a, call), Mixed(_a), new IrReturn(Word(At(_a, I(1))))], copy);
+    var module = Module([new IrDeclare(_k, List(IrCollectionOp.MapNew, _k.Type)), Kept(call), new IrDeclare(_a, call), Mixed(_a), new IrReturn(Word(At(_a, I(1))))], copy);
     var lowered = Lowered(module);
     Assert.That(lowered.Functions.Select(function => function.Name), Has.None.StartsWith("$converted"));
   }
@@ -177,7 +178,7 @@ public sealed partial class CppWordNumberTests {
   [Test]
   public void TheFunctionOfACopy_TakesAFreeName() {
     var again = Copy(View(R(_a)));
-    var module = Module([new IrDeclare(_k, List(IrCollectionOp.ListNew, _k.Type)), new IrDeclare(_a, ArrayOf(Float(R(_n)), F64(7))), Mixed(_a), Kept(again), Mixed(_a), Kept(again), new IrReturn(Word(At(_a, I(1))))], Own("$converted0", IrType.Void, []));
+    var module = Module([new IrDeclare(_k, List(IrCollectionOp.MapNew, _k.Type)), new IrDeclare(_a, ArrayOf(Float(R(_n)), F64(7))), Mixed(_a), Kept(again), Mixed(_a), Kept(again), new IrReturn(Word(At(_a, I(1))))], Own("$converted0", IrType.Void, []));
     Assert.That(Lowered(module).Functions.Select(function => $"{function.Name}:{function.ReturnType}"), Is.EqualTo(new[] { "f:i32", "$converted0:void", "$converted1:f64[]" }));
   }
 

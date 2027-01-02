@@ -8,52 +8,21 @@ public static partial class JvmEmitter {
 
   private sealed partial class ModuleEmitter {
 
-    /// <summary>Validates all types, constructs, and intrinsics in the module without emitting bytecode.</summary>
+    /// <summary>Validates all declarations, constructs, and intrinsics in the module without emitting bytecode.</summary>
     public IReadOnlyList<Diagnostic> CheckOnly() {
       var problems = new List<Diagnostic>();
-      foreach (var typeDecl in this._module.Types) {
-        if (typeDecl is IrStructType st) {
-          foreach (var field in st.Fields)
-            CheckType(field.Type, $"field '{field.Name}' of struct '{st.Name}'", problems);
-        } else if (typeDecl is IrClassType cls) {
-          foreach (var field in cls.Fields)
-            CheckType(field.Type, $"field '{field.Name}' of class '{cls.Name}'", problems);
-        } else if (typeDecl is not (IrEnumType or IrInterfaceType)) {
+      foreach (var typeDecl in this._module.Types)
+        if (typeDecl is not (IrStructType or IrClassType or IrEnumType or IrInterfaceType))
           problems.Add(UnsupportedType.At($"declared type '{typeDecl.Name}' ({typeDecl.GetType().Name}) is not supported by the JVM backend"));
-        }
-      }
 
-      foreach (var foreign in this._module.ForeignFunctions) {
-        CheckType(foreign.ReturnType, $"return type of foreign function '{foreign.Name}'", problems);
-        foreach (var param in foreign.Parameters)
-          CheckType(param.Type, $"parameter '{param.Name}' of foreign function '{foreign.Name}'", problems);
-      }
-
-      foreach (var constant in this._module.Constants)
-        CheckType(constant.Type, $"constant '{constant.Name}'", problems);
-
-      foreach (var global in this._module.Globals) {
-        CheckType(global.Type, $"global '{global.Name}'", problems);
+      foreach (var global in this._module.Globals)
         if (global.Initializer is { } init)
           CheckExpr(init, problems);
-      }
 
-      foreach (var function in this._module.Functions) {
-        CheckType(function.ReturnType, $"return type of '{function.Name}'", problems);
-        foreach (var param in function.Parameters)
-          CheckType(param.Type, $"parameter '{param.Name}' of '{function.Name}'", problems);
-        foreach (var local in function.Locals)
-          CheckType(local.Type, $"local '{local.Name}' of '{function.Name}'", problems);
-
+      foreach (var function in this._module.Functions)
         CheckStmt(function.Body, problems);
-      }
 
       return problems;
-    }
-
-    private static void CheckType(IrType type, string context, List<Diagnostic> problems) {
-      if (!JvmTypeMapper.IsSupportedType(type))
-        problems.Add(UnsupportedType.At($"type '{type}' in {context} is not supported by the JVM backend"));
     }
 
     private static void CheckStmt(IrStmt stmt, List<Diagnostic> problems) {
@@ -63,7 +32,6 @@ public static partial class JvmEmitter {
             CheckStmt(child, problems);
           break;
         case IrDeclare decl:
-          CheckType(decl.Local.Type, $"local '{decl.Local.Name}'", problems);
           if (decl.Initializer is { } init)
             CheckExpr(init, problems);
           break;
@@ -133,7 +101,6 @@ public static partial class JvmEmitter {
             CheckStmt(cleanup, problems);
           break;
         case IrUsing scope:
-          CheckType(scope.Resource.Type, $"using resource '{scope.Resource.Name}'", problems);
           CheckExpr(scope.Initializer, problems);
           CheckStmt(scope.Body, problems);
           break;
@@ -148,7 +115,6 @@ public static partial class JvmEmitter {
           CheckExpr(delegated.Sequence, problems);
           break;
         case IrForEachSequence loop:
-          CheckType(loop.Element.Type, $"sequence loop variable '{loop.Element.Name}'", problems);
           CheckExpr(loop.Sequence, problems);
           CheckStmt(loop.Body, problems);
           break;
@@ -160,11 +126,7 @@ public static partial class JvmEmitter {
 
     private static void CheckExpr(IrExpr expr, List<Diagnostic> problems) {
       switch (expr) {
-        case IrConst or IrBigConst or IrStrConst or IrConstRef or IrLocalRef or IrGlobalRef:
-          CheckType(expr.Type, "expression", problems);
-          break;
-        case IrNull:
-          CheckType(expr.Type, "null literal", problems);
+        case IrConst or IrBigConst or IrStrConst or IrConstRef or IrLocalRef or IrGlobalRef or IrNull or IrNone or IrStructDefault or IrFunctionRef:
           break;
         case IrUnary unary:
           CheckExpr(unary.Operand, problems);
@@ -176,8 +138,17 @@ public static partial class JvmEmitter {
           if (binary.Left.Type.UnionType is { } union && !union.Members.All(IsComparableMember))
             problems.Add(UnsupportedConstruct.At($"== of {binary.Left.Type} is not supported by the JVM backend"));
           break;
+        case IrVariantOf made:
+          if (made.Value is { } payload)
+            CheckExpr(payload, problems);
+          break;
+        case IrVariantTagOf tag:
+          CheckExpr(tag.Value, problems);
+          break;
+        case IrVariantValue read:
+          CheckExpr(read.Value, problems);
+          break;
         case IrUnionOf made:
-          CheckType(made.Type, "union value", problems);
           CheckExpr(made.Value, problems);
           break;
         case IrUnionTagOf tag:
@@ -187,7 +158,6 @@ public static partial class JvmEmitter {
           CheckExpr(read.Value, problems);
           break;
         case IrConvert conv:
-          CheckType(conv.Type, "conversion target", problems);
           CheckExpr(conv.Operand, problems);
           break;
         case IrConditional choice:
@@ -203,7 +173,6 @@ public static partial class JvmEmitter {
           CheckExpr(length.Array, problems);
           break;
         case IrNewArray create:
-          CheckType(create.Type, "array allocation", problems);
           CheckExpr(create.Length, problems);
           break;
         case IrCall call:
@@ -211,7 +180,6 @@ public static partial class JvmEmitter {
             CheckExpr(arg, problems);
           break;
         case IrForeignCall foreignCall:
-          CheckType(foreignCall.Type, $"foreign call '{foreignCall.Function}'", problems);
           foreach (var arg in foreignCall.Arguments)
             CheckExpr(arg, problems);
           break;
@@ -224,11 +192,7 @@ public static partial class JvmEmitter {
         case IrIsNull isNull:
           CheckExpr(isNull.Value, problems);
           break;
-        case IrNone none:
-          CheckType(none.Type, "none literal", problems);
-          break;
         case IrSome some:
-          CheckType(some.Type, "optional value", problems);
           CheckExpr(some.Value, problems);
           break;
         case IrIsNone isNone:
@@ -238,29 +202,22 @@ public static partial class JvmEmitter {
           CheckExpr(unwrap.Value, problems);
           break;
         case IrCoalesce coalesce:
-          CheckType(coalesce.Value.Type, "coalesce operand", problems);
           CheckExpr(coalesce.Value, problems);
           CheckExpr(coalesce.Fallback, problems);
           break;
         case IrStructNew create:
-          CheckType(create.Type, "struct construction", problems);
           foreach (var arg in create.Arguments)
             CheckExpr(arg, problems);
-          break;
-        case IrStructDefault def:
-          CheckType(def.Type, "struct default", problems);
           break;
         case IrStructEquals eq:
           CheckExpr(eq.Left, problems);
           CheckExpr(eq.Right, problems);
           break;
         case IrNew created:
-          CheckType(created.Type, "object allocation", problems);
           foreach (var arg in created.Arguments)
             CheckExpr(arg, problems);
           break;
         case IrMethodCall call:
-          CheckType(call.Type, $"method call '{call.Method.Name}'", problems);
           if (call.Target is { } target)
             CheckExpr(target, problems);
           foreach (var arg in call.Arguments)
@@ -274,15 +231,12 @@ public static partial class JvmEmitter {
           CheckExpr(eq.Right, problems);
           break;
         case IrTypeTest test:
-          CheckType(test.Target, "type test target", problems);
           CheckExpr(test.Value, problems);
           break;
         case IrCast cast:
-          CheckType(cast.Type, "cast target", problems);
           CheckExpr(cast.Value, problems);
           break;
         case IrAsCast cast:
-          CheckType(cast.Type, "as-cast target", problems);
           CheckExpr(cast.Value, problems);
           break;
         case IrGenericEquals eq:
@@ -294,18 +248,9 @@ public static partial class JvmEmitter {
           CheckExpr(cmp.Right, problems);
           break;
         case IrLambda lambda:
-          CheckType(lambda.Type, "lambda", problems);
-          foreach (var param in lambda.Parameters)
-            CheckType(param.Type, $"lambda parameter '{param.Name}'", problems);
-          foreach (var local in lambda.Locals)
-            CheckType(local.Type, $"lambda local '{local.Name}'", problems);
           CheckStmt(lambda.Body, problems);
           break;
-        case IrFunctionRef funcRef:
-          CheckType(funcRef.Type, $"function reference '{funcRef.Function}'", problems);
-          break;
         case IrBoundMethod bound:
-          CheckType(bound.Type, $"bound method '{bound.Method.Name}'", problems);
           if (bound.Receiver is { } recv)
             CheckExpr(recv, problems);
           break;
@@ -315,16 +260,13 @@ public static partial class JvmEmitter {
             CheckExpr(arg, problems);
           break;
         case IrCollection col:
-          CheckType(col.Type, $"collection operation '{col.Op}'", problems);
           foreach (var arg in col.Arguments)
             CheckExpr(arg, problems);
           break;
         case IrArraySequence seq:
-          CheckType(seq.Type, "array sequence", problems);
           CheckExpr(seq.Array, problems);
           break;
         case IrAsync asyncOp:
-          CheckType(asyncOp.Type, $"async operation '{asyncOp.Op}'", problems);
           foreach (var arg in asyncOp.Arguments)
             CheckExpr(arg, problems);
           break;

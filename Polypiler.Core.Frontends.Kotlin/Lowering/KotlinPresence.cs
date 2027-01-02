@@ -36,7 +36,7 @@ internal sealed class KotlinPresence(KNode root, Func<string, bool> declares, Fu
     "forEach", "forEachIndexed", "map", "mapIndexed", "mapNotNull", "mapValues", "mapKeys", "filter", "filterNot", "filterIndexed", "filterKeys", "filterValues", "any", "all", "none",
     "count", "sumOf", "first", "last", "firstOrNull", "lastOrNull", "find", "indexOfFirst", "indexOfLast", "maxOf", "minOf", "maxOfOrNull", "minOfOrNull", "maxByOrNull", "minByOrNull",
     "maxBy", "minBy", "fold", "flatMap", "associate", "associateWith", "associateBy", "groupBy", "joinToString", "sortedBy", "sortedByDescending", "firstNotNullOfOrNull", "getOrElse",
-    "getOrPut", "ifEmpty"
+    "getOrPut", "ifEmpty", "zipWithNext"
   };
 
   /// <summary>Those of them whose lambda may have a receiver, whose members come before a property around the lambda.</summary>

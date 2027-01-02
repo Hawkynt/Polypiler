@@ -158,10 +158,8 @@ public static partial class PerlEmitter {
     if (volatiles.Count > 0)
       return [.. volatiles.Select(use => Diagnostic.Create(TypeUnsupported, null, use.Type.ToString(), (profile ?? PerlProfile.Default).Name) with { Cause = $"function {use.Function}" })];
 
-    // This target has no form of a reference to storage yet: C#, JavaScript and Python write them (#1997, ADR 0013).
-    var references = IrReferences.Of(module);
-    if (references.Count > 0)
-      return [.. references.Select(function => Diagnostic.Create(OperationUnsupported, null, "reference to storage") with { Cause = $"function {function}" })];
+    // A reference local is its place; a parameter passed by reference is a reference to a scalar (#3042, ADR 0013).
+    module = ReferenceLegalization.PlaceForm(module);
 
     // The bit casts, checked reinterpretations and overlay unions of #375 have no target form yet (docs/reference/overlays.md).
     var overlays = IrOverlays.Of(module);
@@ -215,7 +213,7 @@ public static partial class PerlEmitter {
       throw new ArgumentException($"The module '{module.Name}' cannot be emitted: {problems[0].Message}.", nameof(module));
 
     var writer = new Writer(profile, effective);
-    var files = writer.EmitModule(module);
+    var files = writer.EmitModule(ReferenceLegalization.PlaceForm(module));
     if (writer.Problems.Count > 0)
       throw new ArgumentException($"The module '{module.Name}' cannot be emitted: {writer.Problems[0].Message}.", nameof(module));
 

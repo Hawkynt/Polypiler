@@ -44,9 +44,10 @@ internal static partial class CppWordNumbers {
     }
 
     /// <summary>The functions without those that copy and that no call is left of.</summary>
+    /// <param name="globals">The variables of the module as they are now.</param>
     /// <param name="functions">The functions of the module as they are now.</param>
-    public IReadOnlyList<IrFunction> Called(IReadOnlyList<IrFunction> functions) {
-      var called = functions.Concat(this.Made).SelectMany(function => IrTree.Nodes(function.Body)).Concat(module.Globals.Select(global => global.Initializer).OfType<IrExpr>().SelectMany(IrTree.Nodes))
+    public IReadOnlyList<IrFunction> Called(IReadOnlyList<IrGlobal> globals, IReadOnlyList<IrFunction> functions) {
+      var called = functions.Concat(this.Made).SelectMany(function => IrTree.Nodes(function.Body)).Concat(globals.Select(global => global.Initializer).OfType<IrExpr>().SelectMany(IrTree.Nodes))
         .Select(Calls.Name).OfType<string>().ToHashSet(StringComparer.Ordinal);
       return [.. functions.Where(function => !this._widened.ContainsKey(function.Name) || called.Contains(function.Name)), .. this.Made];
     }

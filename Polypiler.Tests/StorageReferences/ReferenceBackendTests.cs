@@ -26,7 +26,7 @@ namespace Polypiler.Tests.StorageReferences;
 /// <summary>
 /// What the backends without a form of references to storage do with them (#1997, ADR 0013): each refuses
 /// every function that takes, binds, reads or writes one, by name, rather than write a reference parameter
-/// as a value or drop a write through one. C# and C++ write them natively, Go as pointers, JavaScript and Python as the
+/// as a value or drop a write through one. C# and C++ write them natively, Go as pointers, Perl as references to scalars, JavaScript and Python as the
 /// accessor box: they take every one of these functions.
 /// </summary>
 [TestFixture]
@@ -51,7 +51,6 @@ public sealed class ReferenceBackendTests {
       $"{PowerBasicEmitter.Inexpressible}: 'reference to storage' cannot be expressed in PowerBASIC profile '{PowerBasicProfile.Default.Name}' (function Inc)");
     yield return Case("Rust", module => RustEmitter.Check(module, RustProfile.Default),
       $"{RustEmitter.Inexpressible}: 'reference to storage' cannot be expressed in Rust profile '{RustProfile.Default.Name}' (in function Inc)");
-    yield return Case("Perl", module => PerlEmitter.Check(module), $"{PerlEmitter.OperationUnsupportedCode}: operation 'reference to storage' cannot be emitted as Perl (function Inc)");
     yield return Case("Batch", BatchEmitter.Check, "PLY2850: 'reference to storage in Inc' cannot be emitted for the cmd Batch profile");
     yield return Case("DosBatch", DosBatchEmitter.Check, "PLY2851: 'reference to storage in Inc' cannot be emitted for the dos622 Batch profile");
     yield return Case("Msil", module => MsilEmitter.Check(module), $"{MsilEmitter.UnsupportedConstructCode}: construct 'reference to storage' is not supported by the MSIL backend (function Inc)");
@@ -59,12 +58,13 @@ public sealed class ReferenceBackendTests {
     yield return Case("VBScript", module => VBScriptEmitter.Check(module), $"{VBScriptEmitter.UnsupportedConstructCode}: construct 'reference to storage' cannot be emitted as VBScript (function Inc)");
   }
 
-  /// <summary>Test design, native targets and boxing targets: C#, C++, Go, JavaScript and Python take every function that uses a reference.</summary>
+  /// <summary>Test design, native targets and boxing targets: C#, C++, Go, Perl, JavaScript and Python take every function that uses a reference.</summary>
   [Test]
-  public void CSharpCppGoJavaScriptAndPython_TakeEveryFunctionThatUsesAReference() {
+  public void CSharpCppGoPerlJavaScriptAndPython_TakeEveryFunctionThatUsesAReference() {
     Assert.That(CSharpEmitter.Check(Referencing(), CSharpProfile.Default), Is.Empty);
     Assert.That(CppEmitter.Check(Referencing()), Is.Empty);
     Assert.That(GoEmitter.Check(Referencing(), GoProfile.Default), Is.Empty);
+    Assert.That(PerlEmitter.Check(Referencing()), Is.Empty);
     Assert.That(LegalizedJavaScript.Check(Referencing(), JavaScriptProfile.Default), Is.Empty);
     Assert.That(PythonEmitter.Check(Referencing(), PythonProfile.Default), Is.Empty);
   }
