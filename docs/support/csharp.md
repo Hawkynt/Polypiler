@@ -539,6 +539,8 @@ a string key without `StringComparer.Ordinal`,
 `Join`,
 `Distinct`,
 PLINQ and `IQueryable` are refused by name.
+So is every type of the compression, cryptography, regular expression, JSON, XML, big number, drawing, process and HTTP parts of .NET,
+where it is used: the functions beside it translate with `--entry`.
 It refuses `decimal`,
 events,
 indexers,

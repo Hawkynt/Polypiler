@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection.Metadata;
 using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -139,31 +138,6 @@ public static class CSharpFrontend {
   /// </summary>
   public const string MethodByReference = "cs-method-by-reference";
 
-  private static readonly Lazy<MetadataReference> _coreLibrary = new(() => Loaded(typeof(object).Assembly));
-  private static readonly Lazy<MetadataReference> _runtime = new(() => Loaded(System.Reflection.Assembly.Load("System.Runtime")));
-  private static readonly Lazy<MetadataReference> _console = new(() => Loaded(typeof(Console).Assembly));
-
-  /// <summary>
-  /// The collections of .NET outside the core library - <c>SortedDictionary</c>, <c>SortedSet</c>,
-  /// <c>LinkedList</c> - which a source may name and the import refuses by name.
-  /// </summary>
-  private static readonly Lazy<MetadataReference> _collections = new(() => Loaded(typeof(System.Collections.Generic.SortedSet<>).Assembly));
-
-  /// <summary>
-  /// LINQ to Objects, and the parallel and queryable LINQ a source may name and the import refuses by
-  /// name, with the facade of the runtime their signatures name the core types through.
-  /// </summary>
-  private static readonly Lazy<MetadataReference[]> _linq = new(() => [
-    Loaded(typeof(System.Linq.Enumerable).Assembly),
-    Loaded(typeof(System.Linq.ParallelEnumerable).Assembly),
-    Loaded(typeof(System.Linq.Queryable).Assembly),
-    Loaded(typeof(System.Linq.Expressions.Expression).Assembly),
-    Loaded(typeof(System.Collections.Concurrent.Partitioner).Assembly)
-  ]);
-
-  /// <summary>HTTP, whose namespace the implicit usings name and whose types the import refuses by name.</summary>
-  private static readonly Lazy<MetadataReference> _http = new(() => Loaded(typeof(System.Net.Http.HttpClient).Assembly));
-
   /// <summary>Imports one C# source file.</summary>
   /// <param name="path">The name of the file, used in diagnostics.</param>
   /// <param name="source">The text of the file.</param>
@@ -280,37 +254,17 @@ public static class CSharpFrontend {
     var trees = new SyntaxTree[parsed.Count];
     // A loop its caller works in too: a parallel query would only wait, and many imports at once then hold every thread of the pool.
     Parallel.For(0, trees.Length, index => trees[index] = CSharpSyntaxTree.ParseText(parsed[index].Text, new CSharpParseOptions(language, preprocessorSymbols: parsed[index].Symbols), parsed[index].Path));
-    var needsHttp = usings.Any(used => used.Contains("System.Net.Http", StringComparison.Ordinal));
-    var needsLinq = needsHttp || usings.Concat(files.Select(file => file.Text)).Any(text => text.Contains("Linq", StringComparison.Ordinal));
-    var needsConsole = files.Any(file => file.Text.Contains("Console", StringComparison.Ordinal));
-    var references = new List<MetadataReference> { _coreLibrary.Value, _collections.Value };
-    if (needsLinq)
-      references.AddRange(_linq.Value);
-    if (needsHttp)
-      references.Add(_http.Value);
-    if (needsConsole)
-      references.Add(_console.Value);
-    if (needsLinq || needsConsole)
-      references.Add(_runtime.Value);
+    var references = PlatformReferences.Of(files.Select(file => file.Text), usings);
     return CSharpCompilation.Create("Imported", trees, references, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, checkOverflow: options.CheckedByDefault, allowUnsafe: options.AllowUnsafe));
   }
 
   /// <summary>
   /// Whether an error is CS8795 - a partial method without its implementing part - on a <c>[LibraryImport]</c>
-  /// declaration, whose part the interop source generator writes, which the import does not run (#1332).
+  /// (#1332) or <c>[GeneratedRegex]</c> (#5031) declaration, whose part a source generator writes, which the import does not run.
   /// </summary>
   internal static bool IsGeneratedPart(Microsoft.CodeAnalysis.Diagnostic diagnostic)
     => diagnostic.Id == "CS8795" && diagnostic.Location.SourceTree?.GetRoot().FindNode(diagnostic.Location.SourceSpan) is { } node
       && node.AncestorsAndSelf().OfType<Microsoft.CodeAnalysis.CSharp.Syntax.MethodDeclarationSyntax>().FirstOrDefault() is { } method
-      && method.AttributeLists.SelectMany(list => list.Attributes).Any(attribute => attribute.Name.ToString().Split('.')[^1] is "LibraryImport" or "LibraryImportAttribute");
-
-  /// <summary>
-  /// An assembly of the running process as a compiler reference. It is read from memory rather than
-  /// from a file, so it is also there in a single-file executable.
-  /// </summary>
-  private static unsafe MetadataReference Loaded(System.Reflection.Assembly assembly) {
-    assembly.TryGetRawMetadata(out var blob, out var length);
-    return AssemblyMetadata.Create(ModuleMetadata.CreateFromMetadata((nint)blob, length)).GetReference();
-  }
+      && method.AttributeLists.SelectMany(list => list.Attributes).Any(attribute => attribute.Name.ToString().Split('.')[^1] is "LibraryImport" or "LibraryImportAttribute" or "GeneratedRegex" or "GeneratedRegexAttribute");
 
 }

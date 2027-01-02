@@ -32,3 +32,10 @@ Feature: Check a project
     Then the exit code is 4
     And stdout contains "2 functions: 0 translate, 1 refused, 1 not checked"
     And stderr contains "error PLY1000"
+
+  Scenario: A type of .NET outside the core library blocks the functions that use it alone
+    Given the file "p/A.cs" with content "using System.Numerics; public static class A { public static int F(int x) => (int)(new BigInteger(x) * 2); public static int G(int x) => x + 1; }"
+    When I run "polypiler check p --from csharp --to javascript"
+    Then the exit code is 3
+    And stdout contains "2 functions: 1 translate, 1 refused, 0 not checked"
+    And stderr contains "error PLY1002: 'System.Numerics.BigInteger'"
