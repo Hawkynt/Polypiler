@@ -153,10 +153,11 @@ internal sealed partial class PbLowerer {
       : (nullable, new PbMember(held, member.Name, member.At, member.Suffix));
   }
 
-  /// <summary>The kind of what the left operand of <c>??</c> holds.</summary>
+  /// <summary>The kind of what the left operand of <c>??</c> holds; what was pending before it stays.</summary>
   private PbKind HeldKind(PbExpr operand) {
+    var pending = this.TakePending();
     var kind = this.Expression(this.Held(operand).Held).Type.Kind;
-    this.TakePending();
+    this._pending = pending;
     return kind;
   }
 }

@@ -129,6 +129,7 @@ internal sealed partial class PbLowerer {
     PbMember member => this.ValueAt(this.PlaceOf(member), member.At),
     PbUnary unary => this.Unary(unary),
     PbBinary binary => this.Binary(binary),
+    PbResult => this.Read(this.PlaceOf(expression)!),
     PbTernary ternary => this.Ternary(ternary),
     PbCoalesce coalesce => this.Coalesce(coalesce),
     PbNullMember member => this.NullMember(member),
@@ -323,6 +324,8 @@ internal sealed partial class PbLowerer {
     // as PB-Compiler's binder counts it (Semantics/Binder.cs, EffectiveDivideWidth).
     if (binary.Operator is "+" or "-" or "*" or "/")
       (a, b) = (Small(binary.Left, a), Small(binary.Right, b));
+    if (IsShift(binary.Operator) && !a.Type.IsString && !b.Type.IsString)
+      return this.ShiftValue(binary.Operator, a, OfKind(this.ShiftedKind(binary.Left, a)), b);
     // The result of arithmetic is a value of the x87, which compares with a DWORD as a real does, signed
     if (Relation(binary.Operator) is not null) {
       if (b.Type.Kind == PbKind.Dword && Computed(binary.Left) && a.Type.IsInteger)
@@ -419,6 +422,88 @@ internal sealed partial class PbLowerer {
     var common = WideOf(left, right);
     return Comparison(new IrBinary(compared, Widen(left, common.Ir), Widen(right, common.Ir)));
   }
+
+  private static bool IsShift(string operation) => operation is "<<" or ">>" or ">>>" or "<<>" or "<>>";
+
+  /// <summary>
+  /// pb36's <c>&lt;&lt;</c>, <c>&gt;&gt;</c>, <c>&gt;&gt;&gt;</c>, <c>&lt;&lt;&gt;</c> and <c>&lt;&gt;&gt;</c> (#4233) in the
+  /// type of the left operand, every count defined (docs/PB36-LANGUAGE.md, "Shift and rotate operators"): a
+  /// rotate turns by the count modulo the width, <c>&lt;&lt;</c> and <c>&gt;&gt;&gt;</c> by a count at or past it give
+  /// 0, <c>&gt;&gt;</c> 0 or -1 by the sign, a negative count reading as a large unsigned one. <c>&gt;&gt;</c> is
+  /// logical for a <c>BYTE</c>, <c>WORD</c> and <c>DWORD</c>. An operand the result needs more than once stands
+  /// in it more than once where it is plain; any other goes to a helper, so that both are evaluated once, in
+  /// their place among the operands around them.
+  /// </summary>
+  private PbValue ShiftValue(string op, PbValue left, PbType type, PbValue right) {
+    var bits = type.Ir.Bits;
+    var unsigned = bits switch { 8 => IrType.U8, 16 => IrType.U16, 32 => IrType.U32, _ => IrType.I64 };
+    var arithmetic = op == ">>" && type.Ir.IsSigned;
+    // the operand in its own type; a logical shift and a rotate move its bits as an unsigned number
+    var value = Narrowed(AsInteger(left), arithmetic || op == "<<" ? type.Ir : unsigned);
+    var count = Widen(AsInteger(right), IrType.I64);
+    PbValue Result(IrExpr shifted) => new(new IrConvert(type.Ir, shifted), type);
+
+    if (count is IrConst { Value: var by }) {
+      var within = (ulong)by < (ulong)bits;
+      var turn = (int)(by & (bits - 1));
+      if (value is IrConst { Value: var constant })
+        return new(new IrConst(type.Ir, IrOperators.Wrap(type.Ir, Shifted(op, constant, turn, within, bits, arithmetic))), type);
+      if (arithmetic)
+        return Result(new IrBinary(IrBinaryOp.ShiftRight, value, Int32(within ? turn : bits - 1)));
+      if (within && op is "<<" or ">>" or ">>>")
+        return Result(new IrBinary(op == "<<" ? IrBinaryOp.ShiftLeft : IrBinaryOp.ShiftRightLogical, value, Int32(turn)));
+    }
+
+    if (!IsPlain(value) || !IsPlain(count)) {
+      // a turn to the right is one to the left by the count negated, whatever the width
+      var turned = op == "<>>" ? new IrBinary(IrBinaryOp.Subtract, new IrConst(IrType.I64, 0), count) : count;
+      var helper = op switch { "<<" => "PlyShl", "<<>" or "<>>" => "PlyRol", _ => arithmetic ? "PlySar" : "PlyShr" };
+      return Result(this.CallHelper(helper, new(value, PbType.Quad), new(turned, PbType.Quad), new(Int32(bits), PbType.Long)).Expr);
+    }
+
+    var amount = count is IrConst { Value: var known } ? Int32(known & (bits - 1)) : (IrExpr)new IrConvert(IrType.I32, new IrBinary(IrBinaryOp.And, count, new IrConst(IrType.I64, bits - 1)));
+    if (op is "<<>" or "<>>") {
+      var back = amount is IrConst { Value: var forward } ? Int32((bits - forward) & (bits - 1)) : (IrExpr)new IrBinary(IrBinaryOp.Subtract, Int32(bits), amount);
+      var (up, down) = op == "<<>" ? (amount, back) : (back, amount);
+      return Result(new IrBinary(IrBinaryOp.Or, new IrBinary(IrBinaryOp.ShiftLeft, value, up), new IrBinary(IrBinaryOp.ShiftRightLogical, value, down)));
+    }
+
+    var inside = new IrBinary(IrBinaryOp.Less, new IrConvert(IrType.U64, count), new IrConst(IrType.U64, bits));
+    return Result(arithmetic
+      ? new IrBinary(IrBinaryOp.ShiftRight, value, new IrConditional(inside, amount, Int32(bits - 1)))
+      : new IrConditional(inside, new IrBinary(op == "<<" ? IrBinaryOp.ShiftLeft : IrBinaryOp.ShiftRightLogical, value, amount), new IrConst(IrType.I64, 0)));
+  }
+
+  /// <summary>An integer as an <c>i64</c> that holds its low bits read as a type.</summary>
+  private static IrExpr Narrowed(PbValue value, IrType type) {
+    if (value.Expr is IrConst constant)
+      return new IrConst(IrType.I64, IrOperators.Wrap(type, constant.Value));
+    var narrow = value.Expr.Type == type ? value.Expr : new IrConvert(type, value.Expr);
+    return type == IrType.I64 ? narrow : new IrConvert(IrType.I64, narrow);
+  }
+
+  /// <summary>A shift or a rotate of a constant by a constant, before it is wrapped to its type.</summary>
+  private static long Shifted(string op, long value, int turn, bool within, int bits, bool arithmetic) => op switch {
+    "<<>" => (value << turn) | (long)((ulong)value >> ((bits - turn) & (bits - 1))),
+    "<>>" => (value << ((bits - turn) & (bits - 1))) | (long)((ulong)value >> turn),
+    ">>" when arithmetic => value >> (within ? turn : bits - 1),
+    _ when !within => 0,
+    "<<" => value << turn,
+    _ => (long)((ulong)value >> turn)
+  };
+
+  /// <summary>Whether an operand may stand in a result twice: a constant or a variable, or a few operations on them without an effect.</summary>
+  private static bool IsPlain(IrExpr value) => IrPurity.IsPure(value) && Nodes(value) <= 8;
+
+  /// <summary>A result that reads a value more than once: one with an effect is evaluated once, in its place.</summary>
+  private IrExpr ReadOnce(IrExpr value, Func<IrExpr, IrExpr> result) {
+    if (IrPurity.IsPure(value))
+      return result(value);
+    var temporary = this._scope.Temporary(value.Type);
+    return After([new IrAssign(temporary, value)], result(new IrLocalRef(temporary)));
+  }
+
+  private static int Nodes(IrExpr value) => 1 + IrPurity.Operands(value).Sum(Nodes);
 
   /// <summary>An integer of 32 bits or fewer as the <c>u32</c> of its low 32 bits.</summary>
   private static IrExpr Unsigned(PbValue value) => value.Expr switch {
