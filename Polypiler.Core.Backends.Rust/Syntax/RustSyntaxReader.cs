@@ -332,7 +332,13 @@ public static class RustSyntaxReader {
             this.Next();
 
           var variant = this.Identifier();
-          variants.Add(new RsVariant(variant, this.Accept("=") ? (this.Accept("-") ? "-" : "") + this.Next().Text : null) { IsDefault = isDefault });
+          string? held = null;
+          if (this.Accept("(")) {
+            held = this.TypeText();
+            this.Expect(")");
+          }
+
+          variants.Add(new RsVariant(variant, this.Accept("=") ? (this.Accept("-") ? "-" : "") + this.Next().Text : null) { IsDefault = isDefault, Payload = held });
           this.Accept(",");
         }
 

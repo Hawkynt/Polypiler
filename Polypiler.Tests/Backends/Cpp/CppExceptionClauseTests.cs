@@ -94,6 +94,7 @@ public sealed class CppExceptionClauseTests {
   [TestCase(CppHelpers.ListItem, "out_of_range", "index out of range", "ArgumentOutOfRangeException")]
   [TestCase(CppHelpers.ArrayAt, "out_of_range", "index out of range", "IndexOutOfRangeException")]
   [TestCase(CppHelpers.FloatSign, "runtime_error", "NaN has no sign", "ArithmeticException")]
+  [TestCase(CppHelpers.ToBytes, "runtime_error", "codec can't encode a character above 255", "IoError")]
   public void AThrowOfAHelper_IsTheOneOfDotNet(string helper, string type, string message, string expected) => Assert.That(CppHelpers.Thrown(helper, type, message).Name, Is.EqualTo(expected));
 
   private const string Library = """

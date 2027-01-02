@@ -126,7 +126,14 @@ the keyboard read from standard input (#2353):
 one line for all its variables as in PowerBASIC 3.50 (#4107),
 `LINE INPUT`,
 `INPUT$`,
-`INKEY$` and `INSTAT`;
+`INKEY$` and `INSTAT`,
+standard output and input a byte per character as on DOS (#3977) - `PRINT CHR$(201)` writes the byte `C9` - in every target that writes the standard streams,
+and refused with `PLY0104` by the others (PowerBASIC,
+Kotlin,
+VBScript,
+Batch,
+MSIL,
+ELF);
 the run-time library (#2357):
 `RND` as PowerBASIC's own generator,
 `RANDOMIZE`,

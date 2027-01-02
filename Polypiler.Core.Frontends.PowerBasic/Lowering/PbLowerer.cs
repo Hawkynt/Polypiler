@@ -181,9 +181,11 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
       functions.Insert(0, this.Passes(main, pass));
     var types = this.HoldArrays(functions);
     List<IrModuleConst> constants = this._dataTable is { } table ? [table] : [];
+    // A PowerBASIC string is bytes, and so are the screen and the redirected streams (#3977).
     return new IrModule(name, functions, constants) {
       Globals = [.. this._globals],
-      Types = types
+      Types = types,
+      StandardStreams = IrTextEncoding.Latin1
     };
   }
 

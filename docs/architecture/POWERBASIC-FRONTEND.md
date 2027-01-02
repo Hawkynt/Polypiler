@@ -235,6 +235,12 @@ exponent form below 1E-7 and from 1E7 (`SINGLE`) or 1E15 (`DOUBLE`) on. The help
 `Lowering/PbHelpers.cs`, after PB-Compiler's portable runtime (LGPL-3.0), and lowered with the program
 where it calls them.
 
+The module's standard streams are a byte per character (`IrModule.StandardStreams` is `Latin1`, the
+amendment of [ADR 0010](../adr/0010-ir-host-layer.md) for #3977): `PRINT CHR$(201)` writes the byte
+`C9`, as the DOS program does, and `LINE INPUT` of the bytes `C9 CD` reads `CHR$(201) + CHR$(205)`.
+C#, JavaScript, Python, Perl, C++, Go, Rust, the JVM and Visual Basic .NET write them so; a backend
+that writes no standard stream refuses a program that prints or reads the keyboard with `PLY0104`.
+
 ## Files
 
 `OPEN` in every mode (`INPUT`, `OUTPUT`, `APPEND`, `RANDOM` with its `LEN`, `BINARY`, and the older

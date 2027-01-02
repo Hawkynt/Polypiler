@@ -51,7 +51,7 @@ public static partial class RustEmitter {
     /// <param name="inRoot">Whether what stays is written in the crate root rather than a module of its own.</param>
     public static RustCrate Split(RustCrate crate, IReadOnlyDictionary<string, string> placement, bool inRoot) {
       var main = inRoot ? "" : crate.ModuleName;
-      var types = crate.Module.Items.Where(item => item is RsStruct or RsTrait).Select(Declared).OfType<string>().ToHashSet(StringComparer.Ordinal);
+      var types = crate.Module.Items.Where(item => item is RsStruct or RsEnum or RsTrait).Select(Declared).OfType<string>().ToHashSet(StringComparer.Ordinal);
       var placed = new SortedDictionary<string, List<RsItem>>(StringComparer.Ordinal);
       var kept = new List<RsItem>();
       foreach (var item in crate.Module.Items)
@@ -95,7 +95,7 @@ public static partial class RustEmitter {
       };
 
       bool Public(string path) => written.Any(file => (file.Path == path || file.Path.StartsWith(path + "::", StringComparison.Ordinal))
-        && file.Items.Any(item => item is RsFunction { Visibility: "pub" } or RsConst { Visibility: "pub" } or RsStruct { Visibility: "pub" } or RsTrait { Visibility: "pub" }));
+        && file.Items.Any(item => item is RsFunction { Visibility: "pub" } or RsConst { Visibility: "pub" } or RsStruct { Visibility: "pub" } or RsEnum { Visibility: "pub" } or RsTrait { Visibility: "pub" }));
 
       // The declarations each file makes of the modules right below it, sorted by name.
       IEnumerable<RsItem> Declarations(string parent) => written
@@ -152,6 +152,7 @@ public static partial class RustEmitter {
       RsFunction function => function.Name,
       RsConst constant => constant.Name,
       RsStruct type => type.Name,
+      RsEnum type => type.Name,
       RsTrait trait => trait.Name,
       _ => null
     };

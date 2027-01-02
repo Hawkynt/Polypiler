@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Polypiler.Core.Backends.Go.Syntax;
 using Polypiler.Core.IR;
 
@@ -13,11 +14,12 @@ public static partial class GoEmitter {
     /// <summary>
     /// Whether a type is an optional Go writes as a value that may be <c>nil</c>: an optional reference
     /// (#1756) - a slice, a function value and an object are <c>nil</c> for none and themselves for
-    /// some, and so is a number of any size (#4228), a <c>*big.Int</c> as it is - or an optional string, number,
+    /// some, and so are a number of any size (#4228), a <c>*big.Int</c> as it is, and a memory (#4821), the slice
+    /// of its elements - or an optional string, number,
     /// truth value or struct (#4209), which have no <c>nil</c>, so that their optional is a pointer,
     /// <c>*string</c>, <c>*int32</c> or <c>*P</c>.
     /// </summary>
-    private static bool IsOptionalReference(IrType type) => type.Underlying is { } held && (held.IsOptionalReference || held.IsBigInt || IsHeldByPointer(held));
+    private static bool IsOptionalReference(IrType type) => type.Underlying is { } held && (held.IsOptionalReference || held.IsBigInt || held.IsMemory || IsHeldByPointer(held));
 
     /// <summary>Whether an optional of a type holds it through a pointer: a string, a number, a truth value or a struct. Nothing writes through it, so copies of the optional share it.</summary>
     private static bool IsHeldByPointer(IrType held) => held.IsString || held.IsStruct || IsScalar(held);
@@ -38,6 +40,9 @@ public static partial class GoEmitter {
     /// <summary>Some of a reference is the reference; of a string, number, truth value or struct a pointer to a copy of it, <c>&amp;[]string{x}[0]</c>, which cannot be told apart (<see cref="Passes.GoNewValues"/> makes it <c>new(x)</c>), or <c>&amp;P{X: 1}</c> of a struct made there.</summary>
     private GoExpr Some(IrSome some) {
       var value = this.Expression(this.As(some.Value, some.Type.Underlying!));
+      if (some.Value.Type.IsMemory && !IsMadeSlice(some.Value))
+        return new GoCall(Name(this.SomeMemory(some.Value.Type.Element!)), [value]) { Type = some.Type };
+
       if (!IsHeldByPointer(some.Value.Type))
         return value with { Type = some.Type };
 
@@ -46,6 +51,29 @@ public static partial class GoEmitter {
 
       var array = new GoComposite(new GoArrayType(null, this.TypeOf(some.Value.Type)), [value]);
       return new GoUnary("&", new GoIndex(array, new GoInt(0))) { Type = some.Type };
+    }
+
+    /// <summary>Whether a memory is a slice of an array, which is never <c>nil</c>: one nothing was stored into is.</summary>
+    private static bool IsMadeSlice(IrExpr memory) => memory switch {
+      IrUnwrap => true,
+      IrIntrinsic { Op: IrIntrinsicOp.ViewOf or IrIntrinsicOp.Slice, Arguments: [var source, ..] } => source.Type.IsArray || IsMadeSlice(source),
+      _ => false
+    };
+
+    /// <summary>The function that gives a memory as one that is there (#4821), by the type of its elements: the <c>nil</c> slice, which is an empty memory, as an empty slice.</summary>
+    private readonly Dictionary<IrType, string> _someMemories = [];
+
+    private string SomeMemory(IrType element) {
+      if (this._someMemories.TryGetValue(element, out var known))
+        return known;
+
+      var type = this.TypeOf(IrType.Array(element));
+      var name = this._someMemories[element] = this.TakeHelper($"plySome{ReadableName(element)}");
+      this._generated.Add(new GoFuncDecl(name, new GoFuncType([new GoField(["v"], type)], [new GoField([], type)]), new GoBlock([
+        new GoIf(null, new GoBinary(Name("v"), "==", Name("nil")), new GoBlock([new GoReturn([new GoComposite(type, [])])]), null),
+        new GoReturn([Name("v")])
+      ])) { IsHelper = true });
+      return name;
     }
 
     /// <summary>The reference an optional holds; an unwrap neither the frontend nor what runs before it (<see cref="GoProvenNull"/>) has tested panics with "missing value" for none.</summary>
