@@ -318,9 +318,10 @@ entry of that branch. Points compare by the identity of the block node, not by r
 - A fact type names its domain (`IFact<TSelf>.Domain`); a domain (`IFactDomain<TFact>`) is a lattice with
   `Unknown` on top, `Unreachable` at the bottom, join, meet, widening and `Contains` for an observed value.
 - `TreeDataflow<TFact>` walks the tree forward: joins after branches, iterates loops to a fixpoint and
-  widens after three passes, records the state at every point. A variable a lambda captures or whose
-  address is taken is always `Unknown`; a write inside an expression forgets the variable; catch and
-  finally blocks start from the state before the `try` with what it may write forgotten.
+  widens after three passes, records the state at every point. A variable a lambda captures, whose
+  address is taken or to which a reference is bound (`IrReferences.Bound`) is always `Unknown`; a write
+  inside an expression forgets the variable; catch and finally blocks start from the state before the
+  `try` with what it may write forgotten.
 - `ConstantAnalysis` is the first provider: integer and truth constants, folded by the interpreter
   itself, refined on the edges of `==`, `!=`, truth variables, `!`, `&&` and `||`.
 - `RangeAnalysis` is a minimal interval provider (`ValueRange`, mathematical integers, so a `u64` fits):
