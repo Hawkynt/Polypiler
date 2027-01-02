@@ -143,6 +143,80 @@ public sealed class SupportTests {
     Assert.That(Directory.Exists(first.Path), Is.False);
   }
 
+  /// <summary>#4565, test design 2: a workspace that is free again within the time allowed is deleted, however often it was held before.</summary>
+  [TestCase(0)]
+  [TestCase(1)]
+  [TestCase(3)]
+  public void Workspace_HeldForAMoment_IsDeleted(int refusals) {
+    var workspace = ScenarioWorkspace.Create();
+    workspace.Write("a/b.txt", "x");
+    var attempts = 0;
+    var deleted = workspace.Delete(TimeSpan.FromSeconds(30), path => {
+      if (++attempts <= refusals)
+        throw new IOException("held");
+      Directory.Delete(path, true);
+    });
+    Assert.That((deleted, attempts), Is.EqualTo((true, refusals + 1)));
+    Assert.That(Directory.Exists(workspace.Path), Is.False);
+    Assert.That(ScenarioWorkspace.Held, Has.No.Member(workspace.Path));
+  }
+
+  /// <summary>#4565, test design 3: a workspace held past the time allowed throws nothing, is reported by its path, and is forgotten once it can be deleted.</summary>
+  [Test]
+  public void Workspace_HeldForGood_IsReportedAndNotThrown() {
+    var workspace = ScenarioWorkspace.Create();
+    var attempts = 0;
+    var deleted = workspace.Delete(TimeSpan.Zero, _ => {
+      ++attempts;
+      throw new IOException("held");
+    });
+    Assert.That((deleted, attempts), Is.EqualTo((false, 1)));
+    Assert.That(ScenarioWorkspace.Held, Has.Member(workspace.Path));
+    Assert.That(ScenarioWorkspace.Created, Has.No.Member(workspace.Path), "the check at the end of the run leaves it alone");
+    workspace.Delete();
+    Assert.That(Directory.Exists(workspace.Path), Is.False);
+    Assert.That(ScenarioWorkspace.Held, Has.No.Member(workspace.Path));
+  }
+
+  /// <summary>#4565: an error that does not say the workspace is held is not swallowed.</summary>
+  [Test]
+  public void Workspace_AnotherErrorOfTheDeletion_IsThrown() {
+    var workspace = ScenarioWorkspace.Create();
+    Assert.That(() => workspace.Delete(TimeSpan.FromSeconds(30), _ => throw new InvalidOperationException("other")), Throws.InvalidOperationException);
+    workspace.Delete();
+    Assert.That(Directory.Exists(workspace.Path), Is.False);
+  }
+
+  /// <summary>#4565, test design 2 on Windows: an open file stops the deletion until its handle is closed.</summary>
+  [Test]
+  [Platform("Win")]
+  public void Workspace_WithAnOpenFile_IsDeletedOnceItIsClosed() {
+    var workspace = ScenarioWorkspace.Create();
+    var handle = File.Open(workspace.Write("a/b.txt", "x"), FileMode.Open, FileAccess.Read, FileShare.None);
+    var attempts = 0;
+    var deleted = workspace.Delete(TimeSpan.FromSeconds(30), path => {
+      if (++attempts == 2)
+        handle.Dispose();
+      Directory.Delete(path, true);
+    });
+    Assert.That((deleted, attempts), Is.EqualTo((true, 2)));
+    Assert.That(Directory.Exists(workspace.Path), Is.False);
+  }
+
+  /// <summary>#4565, test design 3 on Windows: a scenario whose workspace a handle keeps open ends without an error.</summary>
+  [Test]
+  [Platform("Win")]
+  public void Workspace_WithAFileThatStaysOpen_IsReported() {
+    var workspace = ScenarioWorkspace.Create();
+    using (File.Open(workspace.Write("a/b.txt", "x"), FileMode.Open, FileAccess.Read, FileShare.None)) {
+      Assert.That(workspace.Delete(TimeSpan.FromMilliseconds(200)), Is.False);
+      Assert.That(ScenarioWorkspace.Held, Has.Member(workspace.Path));
+    }
+
+    workspace.Delete();
+    Assert.That(Directory.Exists(workspace.Path), Is.False);
+  }
+
   /// <summary>Test design 18: an observer is told of a failed scenario before the workspace goes.</summary>
   [Test]
   public void Observer_SeesAFailedScenarioAndItsWorkspace() {

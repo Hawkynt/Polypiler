@@ -18,7 +18,6 @@ public sealed class GoHostSteps {
 
   private IrModule? _module;
   private (int ExitCode, string Output, string Errors) _run;
-  private IReadOnlyList<string> _problems = [];
 
   private static IrModule Program(params IrStmt[] body) => new("HostProgram", [new IrFunction("main", true, IrType.Void, [], [], new IrBlock([.. body, new IrReturn(null)]))]);
 
@@ -39,12 +38,6 @@ public sealed class GoHostSteps {
     this._module = imported.Module;
   }
 
-  [Given("^a module that tests whether a file exists$")]
-  public void TestsAFile() => this._module = Program(Asked(IrHostOp.Exists, new IrStrConst("file")));
-
-  [When("^it is checked for Go$")]
-  public void Checked() => this._problems = GoFixtures.Translate(this._module!).Problems;
-
   [When("^it is translated to Go for \"(.*)\" and run$")]
   public void Run(string profile) {
     new RequiresToolchainAttribute("go").Check(Environment.GetEnvironmentVariable(ToolchainLocator.RequireVariable));
@@ -59,8 +52,5 @@ public sealed class GoHostSteps {
 
   [Then(@"^its exit status is (\d+)$")]
   public void Exited(int status) => Assert.That(this._run.ExitCode, Is.EqualTo(status));
-
-  [Then("^it is refused with (PLY\\d+) and \"(.*)\"$")]
-  public void Refused(string code, string message) => Assert.That(this._problems, Has.Exactly(1).Contains($"{code}: {message}"));
 
 }

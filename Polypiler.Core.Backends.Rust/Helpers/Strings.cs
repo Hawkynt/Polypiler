@@ -993,6 +993,39 @@ internal static partial class Strings {
           if negative { -number } else { number }
       }
       """, ["ply_ecma_space", "ply_ecma_digit"]),
+    // StringToNumber of ECMA-262 (§7.1.4.1.1). Rust's parse takes every decimal literal of it, correctly rounded, and the
+    // words inf, infinity and nan besides, which no text of digits, signs, points and exponents spells.
+    ["ply_parse_number_ecma"] = ("""
+      fn ply_parse_number_ecma(text: &[u16]) -> f64 {
+          let blank = |unit: &&u16| ply_ecma_space(**unit);
+          let start = text.iter().take_while(blank).count();
+          let end = text.len() - text[start..].iter().rev().take_while(blank).count();
+          let text = &text[start..end];
+          if text.is_empty() {
+              return 0.0;
+          }
+          if text.len() > 2 && text[0] == 48 {
+              let radix = match text[1] {
+                  66 | 98 => 2,
+                  79 | 111 => 8,
+                  88 | 120 => 16,
+                  _ => 0,
+              };
+              if radix != 0 {
+                  let digits = &text[2..];
+                  let all = digits.iter().all(|unit| ply_ecma_digit(*unit) < radix as u32);
+                  return if all { ply_parse_int_ecma(digits, radix) } else { f64::NAN };
+              }
+          }
+          let text = String::from_utf16_lossy(text);
+          let decimal = text.bytes().all(|unit| unit.is_ascii_digit() || "+-.eE".as_bytes().contains(&unit));
+          if decimal || ["Infinity", "+Infinity", "-Infinity"].contains(&text.as_str()) {
+              text.parse().unwrap_or(f64::NAN)
+          } else {
+              f64::NAN
+          }
+      }
+      """, ["ply_ecma_space", "ply_ecma_digit", "ply_parse_int_ecma"]),
     ["ply_upper"] = ("""
       fn ply_upper(unit: u16) -> u16 {
           if (97..=122).contains(&unit) {

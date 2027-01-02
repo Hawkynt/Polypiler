@@ -32,6 +32,7 @@ public sealed record VerificationOutcome(ManifestState Reached, int Passed, int 
 /// <list type="number">
 /// <item>reads <c>polypiler.manifest.json</c> (<c>PLY0016</c> when there is none, <c>PLY0053</c> or <c>PLY0054</c> when it is invalid);</item>
 /// <item>recomputes the SHA-256 of every output it lists: a missing or edited file is <c>PLY0054</c>, and files it does not list are ignored;</item>
+/// <item>recomputes the SHA-256 of every input that is there: one that changed since the translation is <c>PLY0054</c>;</item>
 /// <item>reads the vectors of <c>--against</c>, or of the vector file the manifest's <c>verification.oracle</c> records,
 /// relative to the directory (<c>PLY0004</c> when the file is missing, <c>PLY0017</c> when it is not a vector file,
 /// <c>PLY0063</c> when there is none, it holds no vector, or Polypiler produced its values);</item>
@@ -114,7 +115,7 @@ public sealed class ArtefactVerifier {
       return new(ManifestState.Generated, 0, 0);
 
     var claimed = new VerificationOutcome(manifest.State, 0, 0);
-    if (!CheckOutputs(manifest, directory, manifestDisplay, sink))
+    if (!CheckOutputs(manifest, directory, manifestDisplay, sink) || !CheckInputs(manifest, directory, manifestDisplay, sink))
       return claimed;
 
     if (this.ResolveVectors(request, manifest, directory, display, sink) is not { } vectors)
@@ -187,6 +188,30 @@ public sealed class ArtefactVerifier {
         sink.Report(ManifestDiagnostics.StateUnsupported.At(Message(ManifestDiagnostics.StateUnsupported, manifestDisplay, state, "none", problem), manifestDisplay));
         intact = false;
       }
+    }
+
+    return intact;
+  }
+
+  /// <summary>
+  /// Checks that no source file changed since the translation. A generated directory travels without its
+  /// sources, so one that is not there says nothing; nor does a path that is an output, which was written over it.
+  /// </summary>
+  private static bool CheckInputs(Manifest manifest, string directory, string manifestDisplay, IDiagnosticSink sink) {
+    var state = ManifestStateRule.Name(manifest.State);
+    var intact = true;
+    foreach (var input in manifest.Inputs) {
+      var file = Path.Combine(directory, input.Path);
+      if (manifest.Outputs.Any(output => output.Path == input.Path) || !File.Exists(file))
+        continue;
+
+      var actual = ManifestWriter.Sha256(File.ReadAllBytes(file));
+      if (actual == input.Sha256)
+        continue;
+
+      sink.Report(ManifestDiagnostics.StateUnsupported.At(Message(ManifestDiagnostics.StateUnsupported, manifestDisplay, state, "none",
+        $"the input '{input.Path}' has the SHA-256 {actual}, the manifest records {input.Sha256}"), manifestDisplay));
+      intact = false;
     }
 
     return intact;

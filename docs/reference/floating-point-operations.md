@@ -163,7 +163,8 @@ C#: `Math.FusedMultiplyAdd`, `CopySign`, `MinMagnitude`, `MaxMagnitude`, `ScaleB
 (`MathF.IEEERemainder` from `netstandard2.1`), `double.MinNumber`, `MaxNumber`, `IsInteger` from
 `net8.0`, `double.IsNaN`, `IsInfinity` from `net2.0`, `IsFinite`, `IsNegative`, `IsNormal`,
 `IsSubnormal` from `netstandard2.1`, `Math.Clamp` from `netstandard2.1` (a helper that throws as it
-does before); `RoundDigits` is a helper in every profile. JavaScript has none of these: each is the
+does before); `RoundDigits` is a helper in every profile. Go: `RoundDigits` is `plyRoundDigits(x, 2, math.RoundToEven)`,
+the mode as the function of `math` that rounds to an integer (#4561). JavaScript has none of these: each is the
 portable implementation, `Clamp` and `RoundDigits` helpers that throw a `RangeError` - the generated `ArithmeticError` and `ArgumentOutOfRangeError` of [exceptions](exceptions.md), both in its chain.
 
 ## Portable implementations in generated code

@@ -73,17 +73,29 @@ public static class PowerBasicViews {
 
       var operands = IrTree.Operands(expression);
       var rebuilt = operands.Count == 0 ? expression : IrTree.With(expression, [.. operands.Select(this.Expression)]);
-      return rebuilt is IrIntrinsic { Op: IrIntrinsicOp.ViewToArray, Arguments: [var view] } made && Of(view) is { } part ? this.ToArray(part, made.Type) : rebuilt;
+      // An array made of a part may also be of an element of an array of arrays, read again as a name is: state[i].slice() (#3781).
+      return rebuilt is IrIntrinsic { Op: IrIntrinsicOp.ViewToArray, Arguments: [var view] } made && Of(view, true) is { } part ? this.ToArray(part, made.Type) : rebuilt;
     }
 
-    /// <summary>The view an operation takes, when it is one of an array with a name or a slice of one, with bounds that are 32-bit integers.</summary>
-    private static Taken? Of(IrExpr view) {
+    /// <summary>
+    /// The view an operation takes, when it is one of an array with a name or a slice of one, with bounds that are 32-bit
+    /// integers - or, with <paramref name="elements"/>, one of an element of an array or a list such a name holds.
+    /// </summary>
+    private static Taken? Of(IrExpr view, bool elements = false) {
       if (view is not IrIntrinsic { Op: IrIntrinsicOp.ViewOf or IrIntrinsicOp.Slice, Arguments: { Count: > 0 } arguments } made || arguments.Skip(1).Any(bound => bound.Type != IrType.I32))
         return null;
 
-      var whole = made.Op == IrIntrinsicOp.Slice ? Of(arguments[0]) : arguments[0].Type.IsArray && IsName(arguments[0]) ? new Taken(arguments[0], []) : null;
+      var whole = made.Op == IrIntrinsicOp.Slice ? Of(arguments[0], elements)
+        : arguments[0].Type.IsArray && (IsName(arguments[0]) || elements && IsElement(arguments[0])) ? new Taken(arguments[0], []) : null;
       return whole is null || arguments.Count == 1 ? whole : whole with { Cuts = [.. whole.Cuts, (arguments[1], arguments.Count > 2 ? arguments[2] : null)] };
     }
+
+    /// <summary>Whether an array is an element of an array or a list a name holds: <c>rows[i]</c>.</summary>
+    private static bool IsElement(IrExpr array) => array switch {
+      IrArrayLoad load => IsName(load.Array),
+      IrCollection { Op: IrCollectionOp.ListGet, Arguments: [var list, _] } => IsName(list),
+      _ => false
+    };
 
     private static bool IsName(IrExpr array) => array switch {
       IrLocalRef or IrGlobalRef => true,
@@ -113,11 +125,12 @@ public static class PowerBasicViews {
 
     /// <summary>
     /// The statements that hold the start and the length of a view's part and test each cut against what it is
-    /// cut from; the array itself is held first where what the operation evaluates after it may replace it.
+    /// cut from; the array itself is held first where what the operation evaluates after it may replace it, and an element
+    /// always, so that its index is computed once.
     /// </summary>
     private Part Bound(Taken view, List<IrStmt> statements, params IEnumerable<IrExpr> later) {
       var array = view.Array;
-      if (view.Bounds.Concat(later).Any(expression => MayReplace(array, expression))) {
+      if (IsElement(array) || view.Bounds.Concat(later).Any(expression => MayReplace(array, expression))) {
         var held = this.Temporary(array.Type, "held");
         statements.Add(new IrDeclare(held, array));
         array = new IrLocalRef(held);

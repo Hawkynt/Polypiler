@@ -29,7 +29,7 @@ internal sealed partial class KotlinLowerer {
       return made;
 
     if (value == IrType.Void || !value.IsOptional && !value.IsOptionalUnderlying)
-      throw Refuse(KotlinFrontend.Type, at, $"a Result of {Spelled(value)} is outside the imported subset");
+      throw Refuse(KotlinFrontend.Type, at, $"a Result of {this.Spelled(value)} is outside the imported subset");
 
     var unknown = new KTypeRef("?", [], false) { At = at.At };
     var container = this.LibraryClass("Result_" + TypeKey(value), [("value", unknown, value.IsOptional ? value : IrType.Optional(value)), ("failure", unknown, Failure)], at);
@@ -85,7 +85,7 @@ internal sealed partial class KotlinLowerer {
 
     var exception = this.Value(this.Expression(argument, IrExceptionClass.Reference));
     if (exception.Type.ClassType is not { } thrown || !IrExceptionClass.IsException(thrown))
-      throw Refuse(KotlinFrontend.Type, argument, $"Result.failure of a {exception.Type}, which is no exception");
+      throw Refuse(KotlinFrontend.Type, argument, $"Result.failure of {this.An(exception)}, which is no exception");
 
     var failed = this.ResultClass(value, call);
     return new IrNew(IrType.Object(failed.Type!), failed.Type!.Constructors[0], [new IrNone(failed.Fields[0].Type), this.Coerce(exception, Failure, argument)]);
@@ -177,7 +177,7 @@ internal sealed partial class KotlinLowerer {
       type = expected;
     } else {
       var (left, right) = (this.InferResult(success, [value], "fold"), this.InferResult(failure, [IrExceptionClass.Reference], "fold"));
-      type = left == right ? left : expected ?? throw Refuse(KotlinFrontend.Type, member, $"fold whose lambdas give a {Spelled(left)} and a {Spelled(right)} is outside the imported subset");
+      type = left == right ? left : expected ?? throw Refuse(KotlinFrontend.Type, member, $"fold whose lambdas give {this.An(left)} and {this.An(right)} is outside the imported subset");
     }
 
     var statements = new List<IrStmt>();

@@ -116,13 +116,16 @@ internal sealed partial class PbLowerer {
     PbString literal => new(new IrStrConst(literal.Value), PbType.String),
     PbAsmCondition condition => this.AsmCondition(condition),
     PbParenthesized parenthesized => this.Expression(parenthesized.Inner),
+    PbName name when this.IsNothing(name) => throw this.Unresolved(name.At, NothingIsNoValue),
     PbName name => this.NameValue(name),
-    PbCall { Target: PbMember } call => this.PlaceOf(call) is { Fields: null } element ? this.Read(element) : throw this.Unresolved(call.At, "a record is no value here"),
+    PbCall { Target: PbMember } call => this.ValueAt(this.PlaceOf(call), call.At),
     PbCall call => this.CallValue(call),
-    PbMember member => this.PlaceOf(member) is { Fields: null } place ? this.Read(place) : throw this.Unresolved(member.At, "a record is no value here"),
+    PbMember member => this.ValueAt(this.PlaceOf(member), member.At),
     PbUnary unary => this.Unary(unary),
     PbBinary binary => this.Binary(binary),
     PbTernary ternary => this.Ternary(ternary),
+    PbCoalesce coalesce => this.Coalesce(coalesce),
+    PbNullMember member => this.NullMember(member),
     PbAny => throw this.Unresolved(expression.At, "ANY stands only in INSTR, TALLY, EXTRACT$ and REMOVE$"),
     PbDeref deref => this.Deref(deref) is { Fields: null } target ? this.Read(target) : throw this.Unresolved(deref.At, "a record is no value here"),
     _ => throw this.Unsupported(expression.At, expression.GetType().Name)
@@ -306,7 +309,7 @@ internal sealed partial class PbLowerer {
   private PbRefusal Mismatch(PbAt at, string operation, PbType type) => this.Unresolved(at, $"type mismatch: '{operation}' does not take a {type}");
 
   private PbValue Binary(PbBinary binary) {
-    if (binary.Operator is "=" or "<>" && this.RecordPlace(binary.Left) is { } left)
+    if (binary.Operator is "=" or "<>" && this.WholeRecord(binary.Left) is { } left)
       return this.RecordComparison(binary, left);
     var (a, b) = (this.Expression(binary.Left), this.Expression(binary.Right));
     // An integer literal that an INTEGER holds counts as one of two bytes in arithmetic, whatever its suffix,
@@ -460,15 +463,22 @@ internal sealed partial class PbLowerer {
     var before = this.TakePending();
     var condition = this.Condition(ternary.Condition);
     condition = After(this.TakePending(), condition);
-    var (whenTrue, truePending) = (this.Expression(ternary.WhenTrue), this.TakePending());
-    var (whenFalse, falsePending) = (this.Expression(ternary.WhenFalse), this.TakePending());
+    this._pending = before;
+    return this.Choice(condition, () => this.Expression(ternary.WhenTrue), _ => this.Expression(ternary.WhenFalse), ternary.At);
+  }
+
+  /// <summary>A choice between two values, each with the statements it needs; the second may depend on the type of the first.</summary>
+  private PbValue Choice(IrExpr condition, Func<PbValue> first, Func<PbType, PbValue> second, PbAt at) {
+    var before = this.TakePending();
+    var (whenTrue, truePending) = (first(), this.TakePending());
+    var (whenFalse, falsePending) = (second(whenTrue.Type), this.TakePending());
     if (whenTrue.Type.IsString != whenFalse.Type.IsString)
-      throw this.Unresolved(ternary.At, "ternary IF() branches must be both numeric or both string");
+      throw this.Unresolved(at, "ternary IF() branches must be both numeric or both string");
     var type = whenTrue.Type.IsString ? PbType.String
-      : this.TypeOf("", "", new PbTypeRef(Widest(whenTrue.Type.Kind, whenFalse.Type.Kind).ToString().ToUpperInvariant(), null, ternary.At), ternary.At);
-    var a = this.Converted(whenTrue, type, ternary.At);
+      : this.TypeOf("", "", new PbTypeRef(Widest(whenTrue.Type.Kind, whenFalse.Type.Kind).ToString().ToUpperInvariant(), null, at), at);
+    var a = this.Converted(whenTrue, type, at);
     truePending.AddRange(this.TakePending());
-    var b = this.Converted(whenFalse, type, ternary.At);
+    var b = this.Converted(whenFalse, type, at);
     falsePending.AddRange(this.TakePending());
     this._pending = before;
     (a, b) = (After(truePending, a), After(falsePending, b));
@@ -501,6 +511,8 @@ internal sealed partial class PbLowerer {
     PbUnary unary => Calls(unary.Operand),
     PbBinary binary => Calls(binary.Left) || Calls(binary.Right),
     PbTernary ternary => Calls(ternary.Condition) || Calls(ternary.WhenTrue) || Calls(ternary.WhenFalse),
+    PbCoalesce coalesce => Calls(coalesce.Nullable) || Calls(coalesce.Default),
+    PbNullMember member => Calls(member.Nullable),
     PbMember member => Calls(member.Target),
     _ => false
   };
@@ -669,7 +681,7 @@ internal sealed partial class PbLowerer {
       return this.Builtin(name.Name, name.Suffix, [], name.At)!.Value;
 
     var variable = this.Variable(name.Name, name.Suffix, name.At);
-    return variable.Fields is null ? this.Read(variable) : throw this.Unresolved(name.At, $"the record '{name.Name}' is no value here");
+    return variable.Fields is null ? this.Read(variable) : this.ValueAt(SlotPlace(variable), name.At, $"the record '{name.Name}'");
   }
 
   private bool SuffixMatches(PbSignature function, string suffix) => suffix.Length == 0 || PbType.OfSuffix(suffix) is { } type && type.Stored == function.Returns;
@@ -683,7 +695,7 @@ internal sealed partial class PbLowerer {
 
     if (this.ArrayOf(name.Name, name.Suffix) is { } array) {
       var place = this.Element(array, call.Arguments, call.At);
-      return place.Fields is null ? this.Read(place) : throw this.Unresolved(call.At, $"the record '{name.Name}(…)' is no value here");
+      return this.ValueAt(place, call.At, $"the record '{name.Name}(…)'");
     }
 
     if (this.ProcedureOf(name.Name) is { } procedure) {
@@ -808,6 +820,8 @@ internal sealed partial class PbLowerer {
     switch (expression) {
       case PbName { Name: var name } when name.StartsWith('%'):
         return null;
+      case PbName name when this.IsNothing(name):
+        throw this.Unresolved(name.At, NothingIsNoValue);
       case PbResult statement:
         // PowerBASIC 3.50 takes FUNCTION = only in a FUNCTION; elsewhere, in DEF FN too, it is error 446
         return this._scope.Signature is { IsFunction: true, IsDefFn: false }
@@ -826,16 +840,8 @@ internal sealed partial class PbLowerer {
         return this.Element(array, call.Arguments, call.At);
       case PbMember member when this.Dotted(member) is { } dotted:
         return this.PlaceOf(dotted);
-      case PbMember member: {
-        var parent = this.PlaceOf(member.Target);
-        if (parent is { Type.Overlaid: { } union })
-          return this.UnionField(parent, union, member);
-        if (parent?.Fields is not { } fields)
-          return null;
-        if (parent.Type.Record!.Arrays.ContainsKey(member.Name))
-          throw this.Unresolved(member.At, $"the array field '{member.Name}' takes subscripts");
-        return fields.TryGetValue(member.Name, out var field) ? field : throw this.Unresolved(member.At, $"the TYPE {parent.Type.Record!.Name} has no field '{member.Name}'");
-      }
+      case PbMember member:
+        return this.FieldOf(this.PlaceOf(member.Target), member);
 
       case PbCall { Target: PbMember member } call: {
         var parent = this.PlaceOf(member.Target);
@@ -853,6 +859,17 @@ internal sealed partial class PbLowerer {
       default:
         return null;
     }
+  }
+
+  /// <summary>A field of a record or a union, <see langword="null"/> where the place is neither.</summary>
+  private PbPlace? FieldOf(PbPlace? parent, PbMember member) {
+    if (parent is { Type.Overlaid: { } union })
+      return this.UnionField(parent, union, member);
+    if (parent?.Fields is not { } fields)
+      return null;
+    if (parent.Type.Record!.Arrays.ContainsKey(member.Name))
+      throw this.Unresolved(member.At, $"the array field '{member.Name}' takes subscripts");
+    return fields.TryGetValue(member.Name, out var field) ? field : throw this.Unresolved(member.At, $"the TYPE {parent.Type.Record!.Name} has no field '{member.Name}'");
   }
 
   /// <summary>The place a statement writes, which must be one.</summary>

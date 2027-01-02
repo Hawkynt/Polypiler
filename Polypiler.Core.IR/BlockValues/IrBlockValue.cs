@@ -1,3 +1,5 @@
+using System.Linq;
+
 namespace Polypiler.Core.IR;
 
 /// <summary>
@@ -11,4 +13,22 @@ namespace Polypiler.Core.IR;
 /// </summary>
 /// <param name="Body">The statements, run first.</param>
 /// <param name="Value">The value, evaluated after them.</param>
-public sealed record IrBlockValue(IrBlock Body, IrExpr Value) : IrExpr(Value.Type);
+public sealed record IrBlockValue(IrBlock Body, IrExpr Value) : IrExpr(Value.Type) {
+
+  /// <summary>
+  /// Whether a statement leaves a block value's body other than by its end: a return, a yield, or a
+  /// break or continue of no loop or switch inside the statement. A lambda in it is no part of it.
+  /// </summary>
+  /// <param name="statement">A statement of the body.</param>
+  /// <returns><see langword="true"/> when the body may not hold it.</returns>
+  public static bool Leaves(IrStmt statement) => Leaves(statement, false, false);
+
+  private static bool Leaves(IrStmt statement, bool inLoop, bool inBreakable) => statement switch {
+    IrReturn or IrYield or IrYieldBreak or IrYieldFrom => true,
+    IrBreak => !inBreakable,
+    IrContinue => !inLoop,
+    IrWhile or IrDoWhile or IrFor or IrForEachCollection or IrForEachSequence => IrTree.Blocks(statement).Any(block => block.Statements.Any(inner => Leaves(inner, true, true))),
+    IrSwitch => IrTree.Blocks(statement).Any(block => block.Statements.Any(inner => Leaves(inner, inLoop, true))),
+    _ => IrTree.Blocks(statement).Any(block => block.Statements.Any(inner => Leaves(inner, inLoop, inBreakable)))
+  };
+}

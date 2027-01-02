@@ -27,7 +27,7 @@ public sealed record FocusResult(string Filter, IReadOnlyList<string> Terms, IRe
 /// imports its namespace, <c>using</c> it or one below it: the JavaScript frontend's class tests live in <c>Objects</c>, its collection tests in
 /// <c>Collections</c> (#3641).</item>
 /// <item>A frontend or the IR (<c>Polypiler.Core.IR</c>) also selects every backend folder of the unit tests, <c>Backends</c>: what they lower
-/// decides what every backend emits (#3641).</item>
+/// decides what every backend emits (#3641). For the same reason it selects the features of every language, <c>tests/features/lang</c> (#4303).</item>
 /// <item>A feature file of <c>tests/features</c> selects the class Reqnroll generates for it.</item>
 /// <item>A file of <c>tests/fixtures/&lt;name&gt;</c> selects every test folder named <c>&lt;name&gt;</c>, case ignored.</item>
 /// </list>
@@ -218,9 +218,12 @@ public static partial class FocusSelection {
       foreach (var (project, list) in imports.Value)
         found.AddRange(list.Where(entry => entry.Namespaces.Any(name => name == first || name.StartsWith(first + ".", StringComparison.Ordinal)))
           .Select(entry => $"{project}.{entry.Folder.Replace('/', '.')}."));
-    if ((segments.Length > 1 && segments[0] == "Frontends") || area == "IR")
+    if ((segments.Length > 1 && segments[0] == "Frontends") || area == "IR") {
       if (folders[UnitProject].Contains("Backends", StringComparer.Ordinal))
         found.Add($"{UnitProject}.Backends.");
+      if (Directory.Exists(Path.Combine(root, FeaturesFolder, "lang")))
+        found.Add($"{FeatureNamespace}.Lang.");
+    }
 
     if (found.Count == 0)
       notices.Add($"no test folder belongs to the project '{first}'; the push tier and the train run its tests");

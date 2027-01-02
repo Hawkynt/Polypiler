@@ -93,8 +93,8 @@ public static partial class JavaScriptEmitter {
       var value = loop.Value;
       var body = new List<JsStatement>();
       if (!this.Slotted(type)) {
-        var iterator = this.Declare(new IrLocal("iterator", IrType.I32));
-        var step = this.Declare(new IrLocal("step", IrType.I32));
+        var iterator = this.DeclareOwn("iterator", IrType.I32);
+        var step = this.DeclareOwn("step", IrType.I32);
         var entries = type.Kind == IrTypeKind.Set ? "values" : key is null ? "values" : value is null ? "keys" : "entries";
         var current = new JsMember(Id(step), "value");
         var paired = entries == "entries";
@@ -111,11 +111,11 @@ public static partial class JavaScriptEmitter {
         return;
       }
 
-      var slot = this.Declare(new IrLocal("slot", IrType.I32));
+      var slot = this.DeclareOwn("slot", IrType.I32);
       var declarators = new List<JsDeclarator> { new(slot, Number("0")) };
       JsExpression? test = Infix(Id(slot), "<", new JsMember(new JsMember(map, "$u"), "length"));
       if (loop.Mode == EnumerationMode.Checked) {
-        var version = this.Declare(new IrLocal("version", IrType.I32));
+        var version = this.DeclareOwn("version", IrType.I32);
         declarators.Add(new JsDeclarator(version, new JsMember(map, "$v")));
         body.Add(new JsExpressionStatement(this.Helper("$mvcheck", [map, Id(version)])));
         body.Add(new JsIf(Infix(Id(slot), ">=", new JsMember(new JsMember(map, "$u"), "length")), new JsBreak(), null));

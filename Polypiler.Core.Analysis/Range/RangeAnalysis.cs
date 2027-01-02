@@ -52,7 +52,10 @@ public sealed class RangeAnalysis : TreeDataflow<ValueRange>, IFactProvider<Valu
         return this.Arithmetic(binary, this.Evaluate(binary.Left, state), this.Evaluate(binary.Right, state));
       case IrConvert conversion when conversion.Type.IsInteger:
         var operand = this.Evaluate(conversion.Operand, state);
-        return ValueRange.Of(conversion.Type).Covers(operand) && conversion.Operand.Type.IsInteger ? operand : ValueRange.Of(conversion.Type);
+        return ValueRange.Of(conversion.Type).Covers(operand) && (conversion.Operand.Type.IsInteger || conversion.Operand.Type.Representation == IrType.Bool) ? operand : ValueRange.Of(conversion.Type);
+      case IrArrayLength:
+        // No array holds more elements than an i32 counts.
+        return new ValueRange(0, int.MaxValue);
       case IrConditional choice:
         return RangeDomain.Instance.Join(this.Evaluate(choice.WhenTrue, state), this.Evaluate(choice.WhenFalse, state));
       default:
@@ -104,6 +107,9 @@ public sealed class RangeAnalysis : TreeDataflow<ValueRange>, IFactProvider<Valu
 
   /// <summary>The state where <c>variable op value</c> holds: the variable's range narrowed by the value's.</summary>
   private FactState<ValueRange> Bound(IrExpr variable, IrBinaryOp op, IrExpr value, FactState<ValueRange> state, IrStmt branch) {
+    if (variable is IrConvert test)
+      return this.BoundUnsigned(test, op, value, state, branch);
+
     if (variable is not IrLocalRef reference)
       return state;
 
@@ -114,6 +120,9 @@ public sealed class RangeAnalysis : TreeDataflow<ValueRange>, IFactProvider<Valu
       IrBinaryOp.Greater => new ValueRange(bound.Min + 1, Int128.MaxValue),
       IrBinaryOp.GreaterOrEqual => new ValueRange(bound.Min, Int128.MaxValue),
       IrBinaryOp.Equal => bound,
+      // A value that is not the least or the greatest one leaves the rest.
+      IrBinaryOp.NotEqual when bound.Min == bound.Max && this.Evaluate(variable, state) is var known =>
+        known.Min == bound.Min ? new ValueRange(bound.Min + 1, Int128.MaxValue) : known.Max == bound.Max ? new ValueRange(Int128.MinValue, bound.Max - 1) : ValueRange.Unknown,
       _ => ValueRange.Unknown
     };
     if (bound.IsEmpty || allowed.IsUnknown)
@@ -121,6 +130,31 @@ public sealed class RangeAnalysis : TreeDataflow<ValueRange>, IFactProvider<Valu
 
     var because = state.Because(reference.Local).Concat(IrTree.Nodes(value).OfType<IrLocalRef>().SelectMany(other => state.Because(other.Local))).Append(branch);
     return state.With(reference.Local, RangeDomain.Instance.Meet(this.Evaluate(variable, state), allowed), because);
+  }
+
+  /// <summary>
+  /// The bound of a signed variable whose distance from a constant, read as an unsigned number, is at most another: the test
+  /// of two bounds with one comparison, <c>(uint)(x - 5) &lt;= 4</c> for <c>x &gt;= 5 &amp;&amp; x &lt;= 9</c>.
+  /// </summary>
+  private FactState<ValueRange> BoundUnsigned(IrConvert test, IrBinaryOp op, IrExpr value, FactState<ValueRange> state, IrStmt branch) {
+    var (type, inner) = (test.Type, test.Operand);
+    if (op is not (IrBinaryOp.Less or IrBinaryOp.LessOrEqual) || !type.IsInteger || type.IsSigned || !inner.Type.IsInteger || !inner.Type.IsSigned || inner.Type.Bits != type.Bits)
+      return state;
+
+    var (local, least) = inner switch {
+      IrLocalRef reference => (reference.Local, (Int128)0),
+      IrBinary { Op: IrBinaryOp.Subtract, Left: IrLocalRef reference, Right: IrConst offset } => (reference.Local, offset.Value),
+      IrBinary { Op: IrBinaryOp.Add, Left: IrLocalRef reference, Right: IrConst offset } => (reference.Local, -(Int128)offset.Value),
+      _ => (null, (Int128)0)
+    };
+    var bound = this.Evaluate(value, state);
+    if (local is null || bound.IsEmpty)
+      return state;
+
+    var allowed = new ValueRange(least, least + (op == IrBinaryOp.Less ? bound.Max - 1 : bound.Max));
+    return !ValueRange.Of(inner.Type).Covers(allowed) ? state
+      : state.With(local, RangeDomain.Instance.Meet(this.Evaluate(new IrLocalRef(local), state), allowed),
+        state.Because(local).Concat(IrTree.Nodes(value).OfType<IrLocalRef>().SelectMany(other => state.Because(other.Local))).Append(branch));
   }
 
   private ValueRange Arithmetic(IrBinary binary, ValueRange left, ValueRange right) {
@@ -137,6 +171,8 @@ public sealed class RangeAnalysis : TreeDataflow<ValueRange>, IFactProvider<Valu
         return exact is { } result && type.Covers(result) ? result : type;
       case IrBinaryOp.And when left.Min >= 0 || right.Min >= 0:
         return new ValueRange(0, left.Min >= 0 && right.Min >= 0 ? Int128.Min(left.Max, right.Max) : left.Min >= 0 ? left.Max : right.Max);
+      case IrBinaryOp.And or IrBinaryOp.Or or IrBinaryOp.Xor when Bitwise(left, right) is { } bounded:
+        return RangeDomain.Instance.Meet(bounded, type);
       case IrBinaryOp.Remainder when left.Min >= 0 && right.Min > 0:
         return new ValueRange(0, Int128.Min(left.Max, right.Max - 1));
       case IrBinaryOp.Divide when left.Min >= 0 && right.Min > 0:
@@ -144,6 +180,24 @@ public sealed class RangeAnalysis : TreeDataflow<ValueRange>, IFactProvider<Valu
       default:
         return type;
     }
+  }
+
+  /// <summary>
+  /// The range <c>&amp;</c>, <c>|</c> and <c>^</c> keep (#3526): of operands in [-2^k, 2^k) - whose bits from k up are all the sign - the
+  /// result is too, as each of those bits is the operation of the signs; of non-negative operands below 2^k it is non-negative and below
+  /// 2^k. <see langword="null"/> where an operand exceeds 2^62 in magnitude.
+  /// </summary>
+  private static ValueRange? Bitwise(ValueRange left, ValueRange right) {
+    for (var bits = 0; bits <= 62; ++bits) {
+      var limit = (Int128)1 << bits;
+      bool Within(ValueRange range) => range.Min >= -limit && range.Max < limit;
+      if (!Within(left) || !Within(right))
+        continue;
+
+      return left.Min >= 0 && right.Min >= 0 ? new ValueRange(0, limit - 1) : new ValueRange(-limit, limit - 1);
+    }
+
+    return null;
   }
 
   /// <summary>The exact range of a sum, difference or product; <see langword="null"/> when a bound leaves <see cref="Int128"/>.</summary>

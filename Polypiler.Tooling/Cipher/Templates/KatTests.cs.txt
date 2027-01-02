@@ -91,6 +91,12 @@ public sealed class KatTests {
 
   private static void Set(object target, string name, JsonElement value) {
     var type = target.GetType();
+    // A setter of a BigInt that takes a Number too is a property and a method of a double (#4775).
+    if (value.GetProperty("t").GetString() == "number" && type.GetMethod($"set_{name}_number", Members) is { } number) {
+      number.Invoke(target, [Value(value, typeof(double))]);
+      return;
+    }
+
     if (type.GetProperty(name, Members) is { SetMethod: not null } property && property.GetIndexParameters().Length == 0) {
       property.SetValue(target, Value(value, property.PropertyType));
       return;

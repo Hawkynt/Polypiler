@@ -24,6 +24,9 @@ public static class CSharpHostRows {
   /// <summary><c>TimeZoneInfo</c>, which gives the zone's DST flag and names on Windows (#2077) from .NET Framework 3.5 on.</summary>
   public const string TimeZoneInfo = "TimeZoneInfo";
 
+  /// <summary><c>IncrementalHash</c>, which hashes the digests (#2993) from .NET Framework 4.8, .NET Standard 2.0 and .NET Core on.</summary>
+  public const string Digests = "IncrementalHash";
+
 }
 
 public static partial class CSharpEmitter {
@@ -67,7 +70,8 @@ public static partial class CSharpEmitter {
       .Select(operation => InexpressibleDescriptor.At(IrHostOperations.Refusal(operation.Op, profile.Name))).Distinct();
 
   /// <summary>The row of the capability table an operation needs.</summary>
-  private static string Row(IrHostOp op) => IrHostOperations.IsFile(op) ? CSharpHostRows.Files : IrHostOperations.IsClock(op) ? CSharpHostRows.Clock : CSharpHostRows.Process;
+  private static string Row(IrHostOp op) => IrHostOperations.IsFile(op) ? CSharpHostRows.Files : IrHostOperations.IsClock(op) ? CSharpHostRows.Clock
+    : IrHostDigests.IsDigest(op) ? CSharpHostRows.Digests : CSharpHostRows.Process;
 
   private sealed partial class Writer {
 
@@ -93,6 +97,10 @@ public static partial class CSharpEmitter {
         IrHostOp.Program => CSharpFragments.Expression($"global::System.IO.Path.GetFullPath({Environment}GetCommandLineArgs()[0])"),
         IrHostOp.Random => new CsInvocation(new CsMemberAccess(CSharpFragments.Expression(this.Nested(CSharpHostFiles.HostRandomName)), "Next"), []),
         IrHostOp.SecureRandomBytes => new CsInvocation(new CsMemberAccess(CSharpFragments.Expression(this.Nested(CSharpHostFiles.HostSecureRandomName)), "Bytes"), [this.Stored(operation.Arguments[0])]),
+        // The digests (#2993): IncrementalHash of the algorithm, appended through HostDigest, which checks the range as the IR does.
+        IrHostOp.DigestNew => CSharpFragments.Expression($"global::System.Security.Cryptography.IncrementalHash.CreateHash(global::System.Security.Cryptography.HashAlgorithmName.{((IrStrConst)operation.Arguments[0]).Value.Replace("-", "", System.StringComparison.Ordinal)})"),
+        IrHostOp.DigestUpdate => new CsInvocation(new CsMemberAccess(CSharpFragments.Expression(this.Nested(CSharpHostFiles.HostDigestName)), "Update"), [.. operation.Arguments.Select(this.Stored)]),
+        IrHostOp.DigestFinish => new CsInvocation(new CsMemberAccess(this.Operand(operation.Arguments[0], Primary), "GetHashAndReset"), []),
         _ when IrHostOperations.IsClock(operation.Op) => this.ClockNode(operation),
         _ when IrHostOperations.IsFile(operation.Op) => this.FileNode(operation),
         // An operation without an arm is a defect of this switch, never an operation of the files (#2978).

@@ -69,15 +69,21 @@ public sealed class KotlinZipWithNextTests {
     Assert.That(string.Join("\n", result.Diagnostics.Select(diagnostic => diagnostic.Message)), Does.Contain(message));
   }
 
-  // An extension that takes a trailing lambda hides the library's too: refused, never taken for the library's.
-  [Test]
-  public void ATrailingLambdaOfADeclaredExtension_IsNotTheLibrarys() {
-    var result = KotlinFrontend.Import("Snippet.kt", "fun List<Int>.zipWithNext(g: (Int, Int) -> Int): Int = g(3, size)\nfun f(): String = listOf(1, 2).zipWithNext { a, b -> a * b }.toString()");
-    if (result.Module is { } module)
-      Assert.That(PrototypeFixture.InterpretedOutcome(module, new PrototypeCall("f", [])), Is.EqualTo("6"));
-    else
-      Assert.That(result.Diagnostics[0].Message, Does.Contain("no function 'zipWithNext' takes"));
-  }
+  // An extension or a member that takes a trailing lambda hides the library's too, and leaves the form without one.
+  [TestCase("fun List<Int>.zipWithNext(g: (Int, Int) -> Int): Int = g(3, size)\nfun f(): String = \"${listOf(1, 2).zipWithNext { a, b -> a * b }} ${listOf(1, 2).zipWithNext()}\"", "6 [(1, 2)]")]
+  [TestCase("fun List<Int>.zipWithNext(k: Int = 5, g: (Int) -> Int): Int = g(k)\nfun f(): String = \"${listOf(1, 2).zipWithNext { it + 1 }} ${listOf(1, 2).zipWithNext(8) { it + 1 }}\"", "6 9")]
+  [TestCase("class P(val n: Int) { fun zipWithNext(g: (Int, Int) -> Int): Int = g(n, 2) }\nfun f(): String = P(4).zipWithNext { a, b -> a * b }.toString()", "8")]
+  [TestCase("class C(val k: Int) { fun List<Int>.zipWithNext(): Int = size * k; fun g(): Int = listOf(1, 2, 3).zipWithNext() }\nfun f(): String = \"${C(7).g()} ${listOf(1, 2).zipWithNext()}\"", "21 [(1, 2)]")]
+  public void ADeclaredZipWithNextWithALambdaOrTwoReceivers_IsTheOneCalled(string source, string expected)
+    => Assert.That(Run(source), Is.EqualTo(expected));
+
+  // The list is the receiver of run, with and apply or of an extension around the call; a jump out of the lambda.
+  [TestCase("fun f(): String { val xs = listOf(1, 4, 9); return \"${xs.run { zipWithNext { a, b -> b - a } }} ${with(xs) { zipWithNext() }}\" }", "[3, 5] [(1, 4), (4, 9)]")]
+  [TestCase("fun zipWithNext(): Int = -1\nfun f(): String { val xs = listOf(1, 4, 9); return \"${xs.run { zipWithNext() }} ${zipWithNext()}\" }", "[(1, 4), (4, 9)] -1")]
+  [TestCase("fun List<Int>.gaps(): List<Int> = zipWithNext { a, b -> b - a }\nfun f(): String = listOf(1, 4, 9).gaps().toString()", "[3, 5]")]
+  [TestCase("fun g(xs: List<Int>): String { xs.zipWithNext { a, b -> if (b < a) return \"down\"; a }; return \"up\" }\nfun f(): String = g(listOf(1, 2, 1)) + g(listOf(1, 2, 3))", "downup")]
+  public void ZipWithNext_OfAReceiverInScope_HasKotlinsMeaning(string source, string expected)
+    => Assert.That(Run(source), Is.EqualTo(expected));
 
   [Test]
   public void InCSharp_TheNeighboursAreKotlins() {

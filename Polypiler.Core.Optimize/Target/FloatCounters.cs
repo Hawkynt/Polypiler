@@ -33,14 +33,15 @@ public static partial class FloatCounters {
   /// <param name="passes">Which passes run; <see cref="TargetPassOptions.Default"/> when <see langword="null"/>.</param>
   /// <param name="calls">Whether the parameters and results of the functions only the module calls become integers too (#3957).</param>
   /// <param name="fields">With <paramref name="calls"/>, the names of the fields of numbers nobody but the module writes, whose values are found as well (#3987).</param>
+  /// <param name="objects">With <paramref name="fields"/>, the objects only the module makes for itself (#4244); none when <see langword="null"/>.</param>
   /// <returns>The module rebuilt, or itself where no function has one.</returns>
-  public static IrModule Run(IrModule module, TargetPassOptions? passes = null, bool calls = false, IReadOnlySet<string>? fields = null) {
+  public static IrModule Run(IrModule module, TargetPassOptions? passes = null, bool calls = false, IReadOnlySet<string>? fields = null, OwnObjects? objects = null) {
     ArgumentNullException.ThrowIfNull(module);
     passes ??= TargetPassOptions.Default;
     if (passes.Level == OptimizationLevel.None || passes.Disabled.Contains(IntegralFloatNarrowing.Entry.Id))
       return module;
 
-    var functions = (calls ? Calls.Of(module, fields)?.Lowered() : null) ?? [.. module.Functions.Select(Lowered)];
+    var functions = (calls ? Calls.Of(module, fields, objects ?? OwnObjects.None)?.Lowered() : null) ?? [.. module.Functions.Select(Lowered)];
     return functions.Zip(module.Functions).All(pair => ReferenceEquals(pair.First, pair.Second)) ? module : module with { Functions = functions };
   }
 
@@ -954,6 +955,8 @@ public static partial class FloatCounters {
           return this.Nearer(nearer, first, second);
         case IrCall call when calls?.IsOwn(call.Function) == true:
           return this.Call(call);
+        case IrNew made when calls?.Objects.Constructors.ContainsKey(made.Constructor.Function) == true:
+          return this.Made(made);
         case IrFieldLoad load when calls?.IsFollowed(load.Field) == true:
           return this.Loaded(load);
         case IrBlockValue value: {

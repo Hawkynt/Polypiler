@@ -80,10 +80,8 @@ public sealed class KotlinJavaBuffersTests {
   public void ABuffer_DoesWhatTheJdkDoes(string name, string source, string expected)
     => Assert.That(Run(source), Is.EqualTo(expected), name);
 
-  // A view, a mark, a comparison of buffers, an absolute bulk get, a member of an order and a charset are not in the subset.
-  [TestCase("fun f(): String = \"\" + ByteBuffer.allocate(4).asFloatBuffer()", "the member 'asFloatBuffer' of java.nio.ByteBuffer is outside the imported subset")]
+  // A mark, an absolute bulk get, a member of an order and a charset are not in the subset.
   [TestCase("fun f(): String {\n  val b = ByteBuffer.allocate(4)\n  b.mark()\n  return \"\"\n}", "the member 'mark' of java.nio.ByteBuffer is outside the imported subset")]
-  [TestCase("fun f(): Boolean = ByteBuffer.allocate(1) == ByteBuffer.allocate(1)", "== of two ByteBuffers compares what remains of them, which the imported subset does not")]
   [TestCase("fun f(): String = \"\" + ByteBuffer.allocate(4).get(ByteArray(2), 0)", "the member 'get' of java.nio.ByteBuffer is outside the imported subset")]
   [TestCase("fun f(): String = \"\" + ByteBuffer.allocate(4).getInt(0, 1)", "the member 'getInt' of java.nio.ByteBuffer is outside the imported subset")]
   [TestCase("fun f(): String = \"\" + ByteBuffer.allocate(4).isReadOnly", "the member 'isReadOnly' of java.nio.ByteBuffer is outside the imported subset")]
@@ -92,7 +90,7 @@ public sealed class KotlinJavaBuffersTests {
   [TestCase("fun f(): String = \"\" + ByteBuffer.allocate()", "ByteBuffer.allocate of 0 arguments is outside the imported subset")]
   [TestCase("fun f(): String = \"\" + ByteOrder.nativeOrder(1)", "ByteOrder.nativeOrder of 1 arguments is outside the imported subset")]
   [TestCase("fun f(): String = \"\" + ByteBuffer.MAX", "the member 'MAX' of java.nio.ByteBuffer is outside the imported subset")]
-  [TestCase("fun f(): String = \"\" + ByteBuffer.wrap(IntArray(2))", "wrap of a i32[], which is no ByteArray, is outside the imported subset")]
+  [TestCase("fun f(): String = \"\" + ByteBuffer.wrap(IntArray(2))", "wrap of an IntArray, which is no ByteArray, is outside the imported subset")]
   [TestCase("fun f(): String = \"\" + ByteBuffer.allocate(2).order(1)", "order of a")]
   [TestCase("fun f(): String = \"\" + setOf(ByteBuffer.allocate(1))", "a Set<ByteBuffer> of keys of the type ByteBuffer, which Kotlin compares by equals and hashCode")]
   public void WhatTheSubsetDoesNotHave_IsRefused(string source, string message)

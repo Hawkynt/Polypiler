@@ -25,7 +25,7 @@ namespace Polypiler.Core.IR;
 public static partial class IrModuleFormat {
 
   /// <summary>The classes of the library a module names by their names: the exceptions and the root object type of the variants.</summary>
-  private static readonly IReadOnlyList<IrClassType> LibraryClasses = [.. IrExceptionClass.All, IrVariants.RootObject, IrHostFiles.TextFile, IrHostFiles.BinaryFile];
+  private static readonly IReadOnlyList<IrClassType> LibraryClasses = [.. IrExceptionClass.All, IrVariants.RootObject, IrHostFiles.TextFile, IrHostFiles.BinaryFile, IrXml.Document, IrXml.Node, IrHostDigests.Digest];
 
   /// <summary>The version of the layout; bytes of another version are refused.</summary>
   public const int Version = 16;
@@ -76,8 +76,17 @@ public static partial class IrModuleFormat {
   /// </summary>
   private const byte PackedTable = 0xF6;
 
+  /// <summary>
+  /// The flag added to the visibility of a global of the module that the module exports (<see cref="IrGlobal.IsPublic"/>, #3783): no
+  /// visibility reaches it, so a global that is not exported keeps the bytes it always had.
+  /// </summary>
+  private const int ExportedGlobal = 16;
+
   /// <summary>The byte that opens the table of the frozen boundary (<see cref="IrModule.FrozenBoundary"/>, #3753), last, of a module that marks anything.</summary>
   private const byte FrozenTable = 0xF5;
+
+  /// <summary>The byte at the end of a module whose functions make the instances of its classes (<see cref="IrModule.InstancesByFunctions"/>).</summary>
+  private const byte InstancesMark = 0xF4;
 
   /// <summary>The kinds of origin, as the byte before each origin says.</summary>
   private enum OriginKind : byte {
@@ -279,7 +288,7 @@ public static partial class IrModuleFormat {
         this.Type(global.Type);
         this.Node(global.Initializer);
         this.Count((int)global.Mutability);
-        this.Count((int)global.Visibility);
+        this.Count((int)global.Visibility + (global.IsPublic ? ExportedGlobal : 0));
       }
 
       foreach (var type in classes) {
@@ -354,6 +363,8 @@ public static partial class IrModuleFormat {
       this.Overlays(module);
       this.PackedRecords(module);
       this.FrozenBoundary(module);
+      if (module.InstancesByFunctions)
+        writer.Write(InstancesMark);
     }
 
     /// <summary>The origins of a node, after <see cref="Located"/>.</summary>
@@ -1428,7 +1439,20 @@ public static partial class IrModuleFormat {
         Aliasing = this.Overlays()
       };
       this.PackedRecords();
-      return module with { FrozenBoundary = this.FrozenBoundary() };
+      return module with { FrozenBoundary = this.FrozenBoundary(), InstancesByFunctions = this.InstancesByFunctions() };
+    }
+
+    /// <summary>Whether the bytes go on with the mark of a module whose functions make its instances; any other byte is left for the check of the end.</summary>
+    private bool InstancesByFunctions() {
+      var stream = reader.BaseStream;
+      if (stream.Position == stream.Length)
+        return false;
+
+      if (reader.ReadByte() == InstancesMark)
+        return true;
+
+      --stream.Position;
+      return false;
     }
 
     /// <summary>The language of the semantics table, when the bytes go on with one; any other byte is left for the check of the end.</summary>
@@ -1626,9 +1650,11 @@ public static partial class IrModuleFormat {
 
     private TEnum Enum<TEnum>() where TEnum : struct, Enum {
       var number = this.Count();
-      var value = (TEnum)(object)number;
-      return System.Enum.IsDefined(value) ? value : throw new InvalidDataException($"{number} is no {typeof(TEnum).Name}.");
+      return Defined((TEnum)(object)number, number);
     }
+
+    private static TEnum Defined<TEnum>(TEnum value, int number) where TEnum : struct, Enum
+      => System.Enum.IsDefined(value) ? value : throw new InvalidDataException($"{number} is no {typeof(TEnum).Name}.");
 
     private IReadOnlyList<IrType> Types() => this.List(this.Type);
 
@@ -1653,12 +1679,14 @@ public static partial class IrModuleFormat {
         : throw new InvalidDataException($"{flags & ~VolatileField} is no {nameof(IrVisibility)}.");
     }
 
-    /// <summary>A global: its name, the byte of a volatile global where it is one, its type and its initializer.</summary>
+    /// <summary>A global: its name, the byte of a volatile global where it is one, its type, its initializer, and its visibility with the flag of an exported one.</summary>
     private IrGlobal Global() {
       var name = reader.ReadString();
       var marker = reader.ReadByte();
       var isVolatile = marker == VolatileGlobal;
-      return new IrGlobal(name, this.Type(isVolatile ? reader.ReadByte() : marker), this.OptionalNode<IrExpr>()) { IsVolatile = isVolatile, Mutability = this.Enum<IrGlobalMutability>(), Visibility = this.Enum<IrVisibility>() };
+      var global = new IrGlobal(name, this.Type(isVolatile ? reader.ReadByte() : marker), this.OptionalNode<IrExpr>()) { IsVolatile = isVolatile, Mutability = this.Enum<IrGlobalMutability>() };
+      var flags = this.Count();
+      return global with { Visibility = Defined((IrVisibility)(flags & ~ExportedGlobal), flags), IsPublic = (flags & ExportedGlobal) != 0 };
     }
 
     private IrType Type() => this.Type(reader.ReadByte());

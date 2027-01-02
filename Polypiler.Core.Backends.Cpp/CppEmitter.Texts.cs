@@ -39,6 +39,17 @@ public static partial class CppEmitter {
     /// <summary>A <c>std::string</c> of ASCII characters, the text of a number, as a string of the module.</summary>
     private string Ascii(string code) => this._isWide ? $"{this.Helper(CppHelpers.Widen)}({code})" : code;
 
+    /// <summary>A part of a text as a view of it (#4675): with <c>substr</c>, which clamps the length itself, where that is a constant or what is left (#4676).</summary>
+    private string EmitTextView(IrIntrinsic part) {
+      var text = CppText.Alone(this.EmitHeld(part.Arguments[0]));
+      if (CppTextParts.MostOf(part) is not { } most)
+        return $"{this.Helper(CppHelpers.StrView)}({text}, {this.EmitAlone(part.Arguments[1])}, {this.EmitAlone(part.Arguments[2])})";
+
+      // A start below zero is one far behind the end, which substr refuses as the helper does.
+      this._sourceIncludes.Add("<string_view>");
+      return $"{this.TextType}_view({text}).substr(static_cast<std::size_t>({this.EmitAlone(this._parts.StartOf(part, this._proven) ?? part.Arguments[1])}), {most})";
+    }
+
     /// <summary>A string of the module as a parser of numbers takes it, with a unit in each byte.</summary>
     private string NumberText(string code, WhitespaceSet set) => this._isWide
       ? $"{this.Helper(CppHelpers.NumberText)}({code}, {this.Whitespace(set, aboveBytes: true)})"
