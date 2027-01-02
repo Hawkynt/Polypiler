@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Polypiler.Core.Backends.Go.Syntax;
 using Polypiler.Core.IR;
 
@@ -35,6 +36,10 @@ public static partial class GoEmitter {
           return [new GoExprStmt(Call(Member("os", "Exit"), this.Converted("int", operation.Arguments[0])))];
         case IrHostOp.Sleep:
           return [new GoExprStmt(Call(Member("time", "Sleep"), this.Converted(Member("time", "Duration"), operation.Arguments[0])))];
+        case IrHostOp.DigestUpdate:
+          return [new GoExprStmt(this.CallHelper(GoHelpers.HostDigestUpdate, operation.Type, this.Operands(operation.Arguments)))];
+        case IrHostOp.DigestFinish:
+          return [new GoExprStmt(Call(new GoSelector(this.Expression(operation.Arguments[0]), "Reset")))];
         default:
           return this.FileOperation(operation) is { } call ? [new GoExprStmt(call)] : null;
       }
@@ -86,10 +91,35 @@ public static partial class GoEmitter {
           return Helped(GoHelpers.HostAbbreviation);
         case IrHostOp.LocalIsDst:
           return Call(new GoSelector(Instant(), "IsDST"));
+        case IrHostOp.DigestNew:
+          return Call(NewDigest(((IrStrConst)operation.Arguments[0]).Value));
+        case IrHostOp.DigestFinish:
+          return Helped(GoHelpers.HostDigestFinish);
         default:
           return this.FileOperation(operation)!;
       }
     }
+
+    /// <summary>The packages a module with digests (#4865) imports: their names are taken in such a module alone.</summary>
+    private static readonly string[] _packagesOfDigests = ["hash", "crypto/md5", "crypto/sha1", "crypto/sha256", "crypto/sha512"];
+
+    /// <summary>Whether the module hashes, or has a place for a digest.</summary>
+    private bool _hasDigests;
+
+    /// <summary>Whether a function of the module hashes or has a digest in its signature or a variable, or a class of it a field of one.</summary>
+    private static bool HasDigests(IrModule module)
+      => IrHostDigests.Of(module).Count > 0
+        || module.Functions.Any(function => function.Parameters.Concat(function.Locals).Any(local => local.Type == IrHostDigests.DigestType))
+        || module.Types.OfType<IrClassType>().Any(type => type.Fields.Any(field => field.Type == IrHostDigests.DigestType));
+
+    /// <summary>The function of Go's library that makes a digest of an algorithm of <see cref="IrHostDigests.Algorithms"/>.</summary>
+    private static GoSelector NewDigest(string algorithm) => algorithm switch {
+      "MD5" => Member("md5", "New"),
+      "SHA-1" => Member("sha1", "New"),
+      "SHA-256" => Member("sha256", "New"),
+      "SHA-384" => Member("sha512", "New384"),
+      _ => Member("sha512", "New")
+    };
 
     /// <summary>The variable <see cref="_start"/>, where the package reads the monotonic clock.</summary>
     private IEnumerable<GoDecl> StartDeclaration()

@@ -36,6 +36,12 @@ internal static partial class GoHelpers {
   /// <summary>The name of the helper of the abbreviation of the zone at an instant.</summary>
   public const string HostAbbreviation = "plyLocalAbbreviation";
 
+  /// <summary>The name of the helper that hashes a range of bytes, which panics for one outside the array.</summary>
+  public const string HostDigestUpdate = "plyDigestUpdate";
+
+  /// <summary>The name of the helper of the hash of a digest, which it resets.</summary>
+  public const string HostDigestFinish = "plyDigestFinish";
+
   /// <summary>The text of a helper of the host, or <see langword="null"/> for another name.</summary>
   private static string? HostText(string name) => name switch {
     HostArguments => """
@@ -107,6 +113,20 @@ internal static partial class GoHelpers {
       		panic(err)
       	}
       	return b
+      }
+      """,
+    // A slice may have more capacity than length, so the range is cut with the length as its end.
+    HostDigestUpdate => """
+      func plyDigestUpdate(h hash.Hash, b []uint8, offset, length int32) {
+      	b = b[offset:]
+      	h.Write(b[:length:len(b)])
+      }
+      """,
+    HostDigestFinish => """
+      func plyDigestFinish(h hash.Hash) []uint8 {
+      	sum := h.Sum(nil)
+      	h.Reset()
+      	return sum
       }
       """,
     HostOffset => """

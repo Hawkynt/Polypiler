@@ -1883,7 +1883,9 @@ internal sealed partial class KotlinLowerer {
     if (container.Nested.TryGetValue(member.Name, out var inner) && this.IsInner(inner) && this.MethodsOf(container, member.Name) is null)
       return this.Construct(inner, call, receiver);
 
-    if (this.MethodsOf(container, member.Name) is { } methods)
+    // A method that does not take the arguments leaves the call to an extension that does (#4493).
+    if (this.MethodsOf(container, member.Name) is { } methods && (this.ExtensionsOf(this._extensions, receiver.Type, member.Name) is not { } extensions
+        || methods.Any(method => this.Takes(method, call)) || !extensions.Any(extension => this.Takes(extension, call))))
       return this.UserCall(member.Name, methods, call, receiver);
 
     // A generic method of the class or of a class it extends, specialized on its owner (#2565).
@@ -2038,7 +2040,7 @@ internal sealed partial class KotlinLowerer {
       Callable.DefaultMethod => new IrCall(signature.IrName, signature.Result, [receiver!, .. arguments]),
       Callable.EnumMethod => new IrCall(signature.IrName, signature.Result, [receiver!, .. arguments]),
       Callable.Extension => new IrCall(signature.IrName, signature.Result,
-        [.. signature.Dispatch is null ? (IrExpr[])[] : [dispatch ?? this.ThisOf(signature.Dispatch)!], this.Coerce(receiver!, signature.Receiver!, at), .. arguments]),
+        [.. signature.Dispatch is null ? (IrExpr[])[] : [dispatch ?? this.Dispatching(signature.Dispatch)!], this.Coerce(receiver!, signature.Receiver!, at), .. arguments]),
       _ => new IrCall(signature.IrName, signature.Result, arguments)
     };
     // The result of a function declared Char, or whose expression body is one, is a character (#2703).
