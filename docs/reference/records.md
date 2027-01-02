@@ -155,7 +155,7 @@ private static int BitReader_Bit(ReadOnlySpan<byte> data, ref int position)   //
   variable or handed on by reference. One that is copied, assigned, returned, kept in a field or an array, captured by a lambda
   or a local function, or used in an `async` method or an iterator is a struct of the IR, whose methods may not write it; so
   is one that is public, a record, generic, `partial` or implements an interface.
-- A target without references to storage (Rust, C++, Perl, Visual Basic) refuses the functions that take one.
+- A target without references to storage (Rust, Visual Basic) refuses the functions that take one.
 
 ### Value tuples of C#
 

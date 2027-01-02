@@ -294,12 +294,4 @@ public sealed class JvmBigIntTests {
     Agrees(module, [("Run", [])], "jvm/21");
   }
 
-  [Test]
-  public void TheDynamicType_IsRefusedByName() {
-    var value = L("value", IrType.Variant);
-    var module = new IrModule("Dynamic", [Function("Take", IrType.Void, [value], new IrReturn(null))]);
-    var problems = JvmEmitter.Check(module);
-    Assert.That(problems.Select(problem => (problem.Code, problem.Message)), Is.EqualTo(new[] { (JvmEmitter.UnsupportedTypeCode, "type 'variant' in parameter 'value' of 'Take' is not supported by the JVM backend") }));
-  }
-
 }

@@ -762,6 +762,38 @@ public sealed class CipherKatRustTests {
     Assert.That(text, Does.Contain("instance.field_rounds().set(3);"));
   }
 
+  /// <summary>A recorded Number of a setter of a BigInt goes to the method that converts it (#4777), a recorded BigInt to the setter; without the method the value is named as one that cannot be given.</summary>
+  [TestCase("""{"t":"number","v":59}""", true, "instance.set_polynomial_number(59.0);")]
+  [TestCase("""{"t":"bigint","v":"59"}""", true, "instance.set_polynomial(")]
+  [TestCase("""{"t":"number","v":59}""", false, "a recorded value of the kind 'number' cannot be given as PlyBigInt")]
+  public void Test_SetsABigIntFromARecordedNumber_ThroughTheMethodThatTakesOne(string value, bool method, string expected)
+    => Assert.That(Body(Instance("    fn set_polynomial(&self, v: PlyBigInt);\n\n" + (method ? "    fn set_polynomial_number(&self, v: f64);\n\n" : "") + Plain),
+      Vector(steps: "[{\"set\":\"polynomial\",\"value\":" + value + "}]")), Does.Contain(expected));
+
+  [Test]
+  public void Test_SetsABigIntFromARecordedNumber_ThroughTheFunctionOfTheClass() {
+    var api = Api(Framework + """
+      pub trait PlyObject {
+          fn into_concrete(self: Rc<Self>) -> Option<Rc<Concrete>>;
+      }
+
+      pub trait Instance: PlyObject {
+          fn feed(&self, data: &[u8]);
+
+          fn result(&self) -> Vec<u8>;
+      }
+
+      pub struct Concrete;
+
+      impl Instance for Concrete {}
+
+      pub fn concrete_set_polynomial(this: &Concrete, v: PlyBigInt) {}
+
+      pub fn concrete_set_polynomial_number(this: &Concrete, v: f64) {}
+      """);
+    Assert.That(Body(api, Vector(steps: """[{"set":"polynomial","value":{"t":"number","v":59}}]""")), Does.Contain("concrete_set_polynomial_number(&*concrete, 59.0)"));
+  }
+
   /// <summary>Test design 4: a result that is no sequence of numbers fails its test, which says what it is.</summary>
   [TestCase("fn result(&self) -> i32;", "\"Result gives i32, not a sequence of bytes\"")]
   [TestCase("fn result(&self) -> Vec<Vec<u8>>;", "\"Result gives Vec<Vec<u8>>, not a sequence of bytes\"")]

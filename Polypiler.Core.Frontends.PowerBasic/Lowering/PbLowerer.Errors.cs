@@ -96,7 +96,7 @@ internal sealed partial class PbLowerer {
 
   /// <summary>A statement of a body that handles errors: it starts a section, which it records with the section after it, unless it is no code.</summary>
   private bool TrapStatement(PbStatement statement) {
-    if (this._trap is not { } trap || statement is PbLabel or PbData or PbMeta or PbOptionBase or PbProcedure or PbTypeDeclaration or PbDeclare or PbDefType or PbEquate)
+    if (this._trap is not { } trap || statement is PbLabel or PbData or PbMeta or PbOptionBase or PbProcedure or PbTypeDeclaration or PbDeclare or PbDefType or PbEquate or PbTypeAlias or PbEnum)
       return false;
     var machine = this._machine!;
     // a section placed and still empty - a label's, or the one after the statement before - is where this one starts

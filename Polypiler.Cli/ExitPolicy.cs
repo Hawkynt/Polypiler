@@ -72,23 +72,22 @@ public static class ExitPolicy {
     if (exception is OperationCanceledException)
       return Cancelled;
 
-    // A proof that ran out of time stops the compilation rather than letting the machine choose the rewrite: its own diagnostic, no internal error.
-    if (exception is Polypiler.Core.Verification.Proofs.ProofTimeLimitException limit) {
-      context.Report(limit.Diagnostic);
-      return Finish(context);
-    }
-
-    var stackTrace = exception.StackTrace ?? "";
-    context.Report(Diagnostic.Create(DiagnosticDescriptor.InternalError, null, $"{exception.GetType().Name}: {exception.Message}") with {
-      Cause = stackTrace.Length == 0 ? null : stackTrace,
-      Workaround = Workaround
-    });
-    if (debug && context.Format == DiagnosticsFormat.Text)
-      foreach (var line in stackTrace.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+    context.Report(DiagnosticOf(exception));
+    if (debug && context.Format == DiagnosticsFormat.Text && exception is not Polypiler.Core.Verification.Proofs.ProofTimeLimitException)
+      foreach (var line in (exception.StackTrace ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries))
         context.Error.WriteLine(line.TrimEnd('\r'));
 
     return Finish(context);
   }
+
+  /// <summary>
+  /// What an exception of a stage is reported as: an internal compiler error, except for a proof that ran out of
+  /// time, which stops the compilation rather than letting the machine choose the rewrite and has a diagnostic of its own.
+  /// </summary>
+  /// <param name="exception">The exception.</param>
+  /// <returns>The diagnostic.</returns>
+  internal static Diagnostic DiagnosticOf(Exception exception) => exception is Polypiler.Core.Verification.Proofs.ProofTimeLimitException limit ? limit.Diagnostic
+    : Diagnostic.Create(DiagnosticDescriptor.InternalError, null, $"{exception.GetType().Name}: {exception.Message}") with { Cause = string.IsNullOrEmpty(exception.StackTrace) ? null : exception.StackTrace, Workaround = Workaround };
 
   /// <summary>The tally line: <c>polypiler: &lt;e&gt; error(s), &lt;w&gt; warning(s)</c>.</summary>
   /// <param name="diagnostics">The diagnostics of the run.</param>

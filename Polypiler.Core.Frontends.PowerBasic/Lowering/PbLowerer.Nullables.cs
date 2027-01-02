@@ -22,11 +22,14 @@ internal sealed partial class PbLowerer {
 
   /// <summary>
   /// The record of pb36's nullable of a type: an <c>INTEGER</c> <c>HasValue</c> and a <c>Value</c> of the type, one
-  /// record per type, made when a declaration first names it.
+  /// record per type, made when a declaration first names it. A sized name (#4262) is its classic type, so
+  /// <c>INT16?</c> is <c>INTEGER?</c>; as in PB-Compiler that holds where a <c>TYPE</c> has the name too.
   /// </summary>
   private PbRecord NullableRecord(PbTypeRef inner, PbAt at) {
     if (inner.Length is not null || inner.IsPointer)
       throw this.Unsupported(inner.At, $"a nullable {inner.Name} {(inner.IsPointer ? "PTR" : "* n")} (PB-Compiler's nullables hold a number, a STRING or a TYPE)");
+    if (_sized.TryGetValue(inner.Name, out var classic))
+      inner = inner with { Name = classic };
     var value = this.TypeOf("", "", inner, at);
     var name = NullableStem + inner.Name;
     if (this._records.TryGetValue(name, out var known))
@@ -90,7 +93,7 @@ internal sealed partial class PbLowerer {
     return value with { Expr = After([this.RequireValue(place)], value.Expr) };
   }
 
-  /// <summary><c>x = NOTHING</c> clears the flag, another nullable of the type is copied whole, a value sets both fields.</summary>
+  /// <summary><c>x = NOTHING</c> clears the flag, another nullable of the type is copied whole, a value sets both fields, a constructor (#4180) runs on the one held.</summary>
   private void AssignNullable(PbPlace place, PbAssign assign, List<IrStmt> into) {
     var (has, held) = (place.Fields![HasValue], place.Fields[NullableField]);
     if (this.IsNothing(assign.Value)) {
@@ -99,7 +102,9 @@ internal sealed partial class PbLowerer {
       return;
     }
 
-    if (this.RecordNamed(assign.Value) is { } source) {
+    if (this.ConstructedBy(assign.Value) is { } constructed && constructed == held.Type.Record) {
+      this.CallStatement(this.Construction(constructed, new PbPlaced(held, assign.At), assign), into);
+    } else if (this.RecordNamed(assign.Value) is { } source) {
       var target = source.Type.Record == place.Type.Record ? place
         : source.Type.Record == held.Type.Record ? held
         : throw this.Unresolved(assign.At, $"type mismatch: a {source.Type} is assigned to a {place.Type}");
@@ -151,10 +156,11 @@ internal sealed partial class PbLowerer {
       : (nullable, new PbMember(held, member.Name, member.At, member.Suffix));
   }
 
-  /// <summary>The kind of what the left operand of <c>??</c> holds.</summary>
+  /// <summary>The kind of what the left operand of <c>??</c> holds; what was pending before it stays.</summary>
   private PbKind HeldKind(PbExpr operand) {
+    var pending = this.TakePending();
     var kind = this.Expression(this.Held(operand).Held).Type.Kind;
-    this.TakePending();
+    this._pending = pending;
     return kind;
   }
 }
