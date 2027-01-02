@@ -272,8 +272,8 @@ public sealed class ListTests {
     }
 
     Assert.Multiple(() => {
-      Assert.That(Checked(Do(IrCollectionOp.ListAdd, R(List), I(1))), Has.One.Contains("PLY2160"));
-      Assert.That(Checked(Do(IrCollectionOp.ListSet, R(List), I(0), I(1))), Has.One.Contains("PLY2160"), ".NET counts a written element as a change");
+      Assert.That(Checked(Do(IrCollectionOp.ListAdd, R(List), I(1))), Is.Empty, "the loop is told (#4956)");
+      Assert.That(Checked(Do(IrCollectionOp.ListSet, R(List), I(0), Call("deep"))), Has.One.Contains("PLY2160"));
       Assert.That(Checked(new IrExprStmt(Call("deep"))), Has.One.Contains("PLY2160"));
       Assert.That(Checked(new IrExprStmt(Call("first"))), Is.Empty);
       Assert.That(Search(IrType.BigInt), Has.One.Contains("PLY2151"));

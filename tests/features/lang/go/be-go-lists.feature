@@ -26,7 +26,7 @@ Feature: Go backend: lists
       | go1.21  |
       | go1.27  |
 
-  Scenario: A checked loop that changes its list is refused
-    Given the C# source "public static class S { public static int F() { var l = new System.Collections.Generic.List<int> { 1 }; foreach (var x in l) l.Add(x); return l.Count; } }"
+  Scenario: A checked loop that calls what changes its list is refused
+    Given the C# source "public static class S { static void Grow(System.Collections.Generic.List<int> l) { l.Add(1); } public static int F() { var l = new System.Collections.Generic.List<int> { 1 }; foreach (var x in l) Grow(l); return l.Count; } }"
     When it is checked for Go
     Then it is refused with "PLY2160"

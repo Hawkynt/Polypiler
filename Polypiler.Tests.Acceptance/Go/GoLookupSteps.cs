@@ -49,6 +49,9 @@ public sealed class GoLookupSteps {
   [Given("^the C# methods that loop over a list of their own$")]
   public void TheirOwn() => this.Take(GoLoopCases.Own, GoLoopCases.OwnCalls);
 
+  [Given("^the C# methods that change the list they loop over$")]
+  public void TheTold() => this.Take(GoToldLoopCases.Source, GoToldLoopCases.Calls);
+
   [Given("^the C# methods that remove from dictionaries and sets$")]
   public void TheSlots() => this.Take(GoLoopCases.Slots, GoLoopCases.SlotCalls);
 

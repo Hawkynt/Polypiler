@@ -115,6 +115,7 @@ public static partial class GoEmitter {
       this.FindKinds(module);
       this.FindLibraryClasses(module);
       this.FindListIndexes(module);
+      this.FindWatchedLoops(module);
       this.FindInnerExceptions(module);
       this.NameTypes(module);
       this.NameFunctions(module);

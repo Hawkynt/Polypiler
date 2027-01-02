@@ -75,7 +75,7 @@ internal sealed class GoProvenNull {
   private static bool Calls(IrExpr node) => node is IrCall or IrMethodCall or IrInvoke or IrNew or IrSequence or IrCursor or IrAwait or IrAsync or IrHost or IrForeignCall or IrBlockValue or IrGenericEquals or IrGenericCompare;
 
   /// <summary>Whether evaluating an expression writes no place.</summary>
-  private static bool IsQuiet(IrExpr expression) => !IrTree.Nodes(expression).Any(node => Calls(node) || node is IrBind);
+  public static bool IsQuiet(IrExpr expression) => !IrTree.Nodes(expression).Any(node => Calls(node) || node is IrBind);
 
   /// <summary>The places an expression reads its value from: one, two for an assignment that is a value, none for any other.</summary>
   private IEnumerable<Place> PlacesOf(IrExpr value) => value switch {

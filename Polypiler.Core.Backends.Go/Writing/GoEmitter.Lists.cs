@@ -155,7 +155,7 @@ public static partial class GoEmitter {
     /// <summary>The statements of an operation that changes a list; <see langword="null"/> for one that is a value or no list's.</summary>
     private IEnumerable<GoStmt>? ListChange(IrCollection operation) {
       if (operation.Op == IrCollectionOp.ListSet)
-        return [this.Set(operation)];
+        return [this.Set(operation), .. this.Told(operation)];
 
       if (operation.Op is not (IrCollectionOp.ListAdd or IrCollectionOp.ListInsert or IrCollectionOp.ListRemoveAt or IrCollectionOp.ListRemoveLast or IrCollectionOp.ListClear))
         return null;
@@ -165,30 +165,30 @@ public static partial class GoEmitter {
       var list = this.Named(operands[0], type);
       switch (operation.Op) {
         case IrCollectionOp.ListAdd:
-          return [Become(list, Append(Items(list), operands[1]))];
+          return [Become(list, Append(Items(list), operands[1])), .. this.Told(operation)];
         case IrCollectionOp.ListClear:
-          return [Become(list, new GoSliceExpr(Items(list), null, new GoInt(0)))];
+          return [Become(list, new GoSliceExpr(Items(list), null, new GoInt(0))), .. this.Told(operation)];
         case IrCollectionOp.ListRemoveLast: {
           var count = Name(this.Fresh("n"));
-          return [Counted(list, count, [Shortened(list, count)])];
+          return [Counted(list, count, [Shortened(list, count), .. this.Told(operation)])];
         }
         case IrCollectionOp.ListInsert when this.Has(GoCapabilities.Slices): {
           this.TestInsertion(operation, list, operands);
           var position = IsUntyped(operands[1]) ? operands[1] : Call(Name("int"), operands[1]);
-          return [Become(list, Call(Member("slices", "Insert"), Items(list), position, this.AsElement(operands[2], operation.Arguments[2], type.Element!)))];
+          return [Become(list, Call(Member("slices", "Insert"), Items(list), position, this.AsElement(operands[2], operation.Arguments[2], type.Element!))), .. this.Told(operation)];
         }
         case IrCollectionOp.ListInsert: {
           this.TestInsertion(operation, list, operands);
           var position = this.Settled(operands[1], IrType.I32);
           var tail = Append(new GoComposite(new GoArrayType(null, this.TypeOf(type.Element!)), [operands[2]]), new GoSliceExpr(Items(list), position, null), true);
-          return [Become(list, Append(new GoSliceExpr(Items(list), null, position), tail, true))];
+          return [Become(list, Append(new GoSliceExpr(Items(list), null, position), tail, true)), .. this.Told(operation)];
         }
         case var _ when operation.Arguments[1] is IrConst { Value: 0 }:
-          return [.. this.TestRemoval(operation, list, operands[1]), Become(list, new GoSliceExpr(Items(list), new GoInt(1), null))];
+          return [.. this.TestRemoval(operation, list, operands[1]), Become(list, new GoSliceExpr(Items(list), new GoInt(1), null)), .. this.Told(operation)];
         default: {
           var position = this.Settled(operands[1], IrType.I32);
           var next = operation.Arguments[1] is IrConst { Value: >= 0 } constant ? new GoInt(constant.Value + 1) : (GoExpr)new GoBinary(position, "+", new GoInt(1));
-          return [.. this.TestRemoval(operation, list, position), Become(list, Append(new GoSliceExpr(Items(list), null, position), new GoSliceExpr(Items(list), next, null), true))];
+          return [.. this.TestRemoval(operation, list, position), Become(list, Append(new GoSliceExpr(Items(list), null, position), new GoSliceExpr(Items(list), next, null), true)), .. this.Told(operation)];
         }
       }
     }
@@ -224,7 +224,7 @@ public static partial class GoEmitter {
         last = new GoUnary("&", new GoIndex(new GoComposite(new GoArrayType(null, this.TypeOf(type.Element!)), [last]), new GoInt(0)));
 
       this._prelude.Add(new GoVarStmt(new GoValueSpec([result.Name], this.TypeOf(operation.Type), [])));
-      this._prelude.Add(Counted(list, count, [new GoAssign([result], "=", [last]), Shortened(list, count)]));
+      this._prelude.Add(Counted(list, count, [new GoAssign([result], "=", [last]), Shortened(list, count), .. this.Told(operation)]));
       return result;
     }
 
@@ -304,13 +304,15 @@ public static partial class GoEmitter {
     /// <summary>
     /// A loop over a list. <c>range</c> reads the length once, so it is the loop where nothing the body
     /// does may change it; otherwise a live loop goes by index up to the length at every step. A checked
-    /// loop that takes a step behind a change traps in the IR by a count of the changes, which a slice has not.
+    /// loop that takes a step behind a change traps in the IR by a count of the changes, which a slice has not:
+    /// the changes its own statements make tell it (#4956).
     /// </summary>
     private IReadOnlyList<GoStmt> ForEachList(IrForEachCollection loop) {
       var type = loop.Collection.Type;
       var isChecked = loop.Mode == EnumerationMode.Checked;
       var changes = isChecked ? this.MayChangeBeforeAStep(loop, true) : this.MayChange(loop, false);
-      if (changes && isChecked)
+      var watched = changes && isChecked ? this.WatchedChanges(loop) : null;
+      if (changes && isChecked && watched is null)
         this.Refuse(ControlUnsupportedDescriptor, $"control-flow construct 'a checked loop over a {type} whose body may change such a list' cannot be emitted as Go in profile '{profile.Name}'");
 
       var element = loop.Element!;
@@ -321,8 +323,14 @@ public static partial class GoEmitter {
         return [isRead ? new GoRange(Name("_"), Name(this.LocalName(element)), true, Items(list), new GoBlock(ranged)) : new GoRange(null, null, false, Items(list), new GoBlock(ranged))];
       }
 
-      if (loop.Collection is not IrLocalRef { Local: var local } || MayAssign(loop.Body, local))
+      var named = (loop.Collection as IrLocalRef)?.Local;
+      if (named is null || MayAssign(loop.Body, named)) {
         list = this.Hoist(list, type);
+        named = null;
+      }
+
+      if (watched is not null)
+        return [this.WatchedLoop(loop, watched, list, named)];
 
       var index = Name(this.Temporary());
       var body = this.Pass(loop);
@@ -343,7 +351,7 @@ public static partial class GoEmitter {
     /// <summary>Whether a block may give a local another value: an assignment of its own, or a function value it calls, which may have captured it.</summary>
     private static bool MayAssign(IrBlock body, IrLocal local)
       => IrTreeStatements(body).Any(statement => statement is IrAssign assignment && assignment.Local == local)
-        || IrSequences.Suspends(body) || IrTree.Nodes(body).Any(node => node is IrInvoke || node.Type.IsLazySequence || (node is IrBind bind && bind.Local == local));
+        || IrSequences.Suspends(body) || IrTree.Nodes(body).Any(node => node is IrInvoke || node.Type.IsLazySequence || (node is IrBind bind && bind.Local == local) || (node is IrRef { Place: IrLocalRef { Local: var bound } } && bound == local));
 
     /// <summary>
     /// Whether expressions may change a list of a type, themselves or through a function they call: its
