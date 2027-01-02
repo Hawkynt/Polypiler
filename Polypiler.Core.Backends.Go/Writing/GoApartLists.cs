@@ -169,4 +169,15 @@ internal sealed class GoApartLists {
   /// <summary>Whether a method is called by its name alone, and by nobody who holds the object: Go exports a public one.</summary>
   private static bool IsOwn(IrMethod method) => method is { IsVirtual: false, Kind: IrMethodKind.Method, Implements.Count: 0 } && !GoEmitter.IsExported(method.Name, method.Visibility);
 
+  /// <summary>
+  /// Whether a loop goes over a collection nothing but a variable of its own function reaches, and no step of it changes
+  /// that one (#4924): the variable only ever gets collections made on the spot, no closure captures it, and every use of it
+  /// is an operation on the collection or a loop over it. So no function value, no override and no other function has it.
+  /// </summary>
+  /// <param name="loop">A loop of the module.</param>
+  public bool IsOutOfReach(IrForEachCollection loop)
+    => loop.Collection is IrLocalRef { Local: var walked } && this._loops[loop] is var function && this._variables[function.Name].Made.Contains(walked)
+      && GoPrivateLists.Uses(function.Body, walked) == GoProvenNull.Statements(function.Body).OfType<IrForEachCollection>().Count(other => other.Collection is IrLocalRef { Local: var held } && held == walked)
+      && !Operations(loop.Body, local => local == walked).Any(operation => IrCollections.Mutates(((IrCollection)operation).Op));
+
 }

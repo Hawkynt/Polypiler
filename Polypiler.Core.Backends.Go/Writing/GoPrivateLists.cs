@@ -180,7 +180,7 @@ internal static class GoPrivateLists {
   }
 
   /// <summary>How often a body uses a variable for anything but an operation on the collection it holds.</summary>
-  private static int Uses(IrBlock body, IrLocal local)
+  public static int Uses(IrBlock body, IrLocal local)
     => IrTree.Nodes(body).Count(node => node is IrLocalRef { Local: var used } && used == local) - Operations(body, held => held == local).Count();
 
   /// <summary>The operations of a block on the collections of variables.</summary>

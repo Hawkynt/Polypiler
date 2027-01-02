@@ -49,7 +49,7 @@ public sealed class MethodValueTests {
   [TestCase("", "I")]
   [TestCase("static", "A")]
   public void AMethodOfAStringThatMayBeNull_TakesAPointer(string modifier, string owner)
-    => Assert.That(GoIr.Emit(GoMethodValueCases.OfANullString(modifier, owner)), Does.Contain(") func(*string) bool {").And.Contain("s *string) bool {"));
+    => Assert.That(GoIr.Emit(GoMethodValueCases.OfANullString(modifier, owner)), Does.Contain(") func(*string) bool {").And.Contain("(s2 *string) bool {"));
 
   /// <summary>Go calls a closure in front of the reads beside it, so what it may write is read before (#3718).</summary>
   [TestCase("public static int F(int n) { int x = n; Func<int> g = () => { x = 9; return 1; }; return H(x + 1, g()); }", ":= x + 1\n")]

@@ -248,7 +248,7 @@ temporary. Nothing is declared that nothing reads, also beside a variable of its
 is read (#3200), nor what only a statement without a form in Go read, or one behind a panic (#4513,
 `Passes/GoUnreadVariables.cs`, over the finished tree), `_ = d[i]` for the element of such a loop: a choice evaluated for its effect is an `if` with what
 its alternatives do, or nothing (#3068); a function whose end Go cannot see ends in `panic("unreachable")`. What `go vet`
-rejects as idle is not written either (#3493), nor what stands behind a throw or a jump (#4562): a variable assigned to itself once the value is written, with `_ = x`
+rejects as idle is not written either (#3493), nor what stands behind a throw or a jump (#4562), the test of a `do` whose body always leaves among it (#4925): a variable assigned to itself once the value is written, with `_ = x`
 in its place where nothing else uses the local, and a `return` of nothing or of a constant behind a loop without a
 `break` or another terminating statement.
 A function whose result has an element assigned, stepped or named by its address where it is called, `fresh()[0] = 9`,
@@ -788,6 +788,10 @@ func flush(run, o *[]uint8) {
 	*run = (*run)[:0]
 }
 ```
+
+Nothing a loop calls changes a collection only its own function has, a function value from outside or an override
+included (#4924): the variable only ever gets collections made on the spot, no closure captures it, and the function uses it for
+operations and loops alone. So `foreach (var f in handlers) s += f(s);` over `var handlers = new List<Func<int, int>> { … }` is a `range`.
 
 One call `flush(&l, &l)` anywhere in the module, or a public `Flush`, and the loop is `PLY2160`.
 A loop that counts up to a length, a key that is looked up and an operand that is read first may be of that very
