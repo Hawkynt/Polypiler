@@ -390,7 +390,8 @@ internal sealed class CppOperandOrder {
     => [.. places.Where(place => place.Kind != IrPlaceKind.Local || this._shared.Contains(place.Name))];
 
   /// <summary>The variables the statements of a function and of its closures assign after their declaration.</summary>
-  private static IEnumerable<IrLocal> Assigned(IrBlock block) {
+  /// <param name="block">The statements.</param>
+  public static IEnumerable<IrLocal> Assigned(IrBlock block) {
     var inner = IrTree.Nodes(block).OfType<IrLambda>().SelectMany(lambda => Assigned(lambda.Body));
     return CppInPlace.Statements(block).OfType<IrAssign>().Select(assign => assign.Local).Concat(IrTree.Nodes(block).Select(Written).OfType<IrLocal>()).Concat(IrTree.Nodes(block).SelectMany(CppReferences.PassedBy)).Concat(inner);
   }

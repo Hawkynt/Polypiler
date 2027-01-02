@@ -59,7 +59,7 @@ public static partial class CppEmitter {
       var name = this.LocalAccess(bind.Local);
       if (!CppOperandOrder.Assigns(bind.Value, bind.Local)) {
         var assignment = this.EmitAssignment(name, new IrLocalRef(bind.Local), bind.Value);
-        return this._capturedLocals.Contains(bind.Local) ? $"[&]() {{ {assignment}; return {name}; }}()" : $"({assignment})";
+        return this._cells.Contains(bind.Local) ? $"[&]() {{ {assignment}; return {name}; }}()" : $"({assignment})";
       }
 
       var value = this.EmitAlone(bind.Value);

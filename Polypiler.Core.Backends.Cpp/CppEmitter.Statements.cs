@@ -110,9 +110,9 @@ public static partial class CppEmitter {
 
           var init = declare.Initializer is { } expr ? this.HeldValue(declare.Local, expr) : this.DefaultValue(declare.Local.Type, this._forms.Of(this.FunctionName, declare.Local));
           // std::make_shared names the type already.
-          if (declare.Initializer is { } made && (IsNew(made) || this.IsJoin(made) || this._forms.IsGiven(this.FunctionName, made)) && this.FormOf(made) is { IsShared: true } && !this._capturedLocals.Contains(declare.Local))
+          if (declare.Initializer is { } made && (IsNew(made) || this.IsJoin(made) || this._forms.IsGiven(this.FunctionName, made)) && this.FormOf(made) is { IsShared: true } && !this._cells.Contains(declare.Local))
             type = "auto";
-          if (this._capturedLocals.Contains(declare.Local)) {
+          if (this._cells.Contains(declare.Local)) {
             this._sourceIncludes.Add("<memory>");
             text.Append(pad).Append("auto ").Append(name).Append(" = std::make_shared<").Append(type).Append(">(").Append(CppText.Alone(init)).Append(");\n");
           } else if (declare.Initializer is { } zeros && CppFrameArrays.Zeros(zeros) is not null && this.FormOf(zeros) is { Length: not null }) {
@@ -314,7 +314,7 @@ public static partial class CppEmitter {
 
       var pad = Indent(indent);
       var cond = this.EmitCondition(@for.Condition);
-      var capturedPerIter = @for.PerIteration.Where(this._capturedLocals.Contains).ToList();
+      var capturedPerIter = @for.PerIteration.Where(this._cells.Contains).ToList();
       if (capturedPerIter.Count == 0 && @for.Step.Statements.Count == 0) {
         text.Append(pad).Append("while (").Append(cond).Append(") {\n");
       } else {
@@ -421,7 +421,7 @@ public static partial class CppEmitter {
         var elem = each.Element!;
         var elemType = this.TypeOf(elem);
         var attr = used.Contains(elem) ? "" : "[[maybe_unused]] ";
-        if (this._capturedLocals.Contains(elem)) {
+        if (this._cells.Contains(elem)) {
           this._sourceIncludes.Add("<memory>");
           var raw = this.Temp("ply_el");
           text.Append(pad).Append("for (const auto& ").Append(raw).Append(" : ").Append(CppText.Alone(collection)).Append(") {\n");
@@ -440,7 +440,7 @@ public static partial class CppEmitter {
       if (each.Element is { } keyLocal) {
         var keyType = this.TypeOf(keyLocal);
         var attr = used.Contains(keyLocal) ? "" : "[[maybe_unused]] ";
-        if (this._capturedLocals.Contains(keyLocal)) {
+        if (this._cells.Contains(keyLocal)) {
           this._sourceIncludes.Add("<memory>");
           text.Append(innerPad).Append(attr).Append("auto ").Append(this.LocalName(keyLocal)).Append(" = std::make_shared<").Append(keyType).Append(">(").Append(entryVar).Append(".key);\n");
         } else {
@@ -450,7 +450,7 @@ public static partial class CppEmitter {
       if (each.Value is { } valLocal) {
         var valType = this.TypeOf(valLocal);
         var attr = used.Contains(valLocal) ? "" : "[[maybe_unused]] ";
-        if (this._capturedLocals.Contains(valLocal)) {
+        if (this._cells.Contains(valLocal)) {
           this._sourceIncludes.Add("<memory>");
           text.Append(innerPad).Append(attr).Append("auto ").Append(this.LocalName(valLocal)).Append(" = std::make_shared<").Append(valType).Append(">(").Append(entryVar).Append(".value);\n");
         } else {
@@ -467,7 +467,7 @@ public static partial class CppEmitter {
       var elem = each.Element;
       var elemType = this.TypeOf(elem);
       var attr = used.Contains(elem) ? "" : "[[maybe_unused]] ";
-      if (this._capturedLocals.Contains(elem)) {
+      if (this._cells.Contains(elem)) {
         this._sourceIncludes.Add("<memory>");
         var raw = this.Temp("ply_el");
         text.Append(pad).Append("for (const auto& ").Append(raw).Append(" : ").Append(CppText.Operand(this.EmitExpr(each.Sequence))).Append("()) {\n");

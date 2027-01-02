@@ -151,7 +151,7 @@ public sealed class CppCompoundTests {
   [TestCase("static uint _g = 3; public static uint F(uint y) { _g = _g + y; return _g; }", "  ply_g_g += y;\n", TestName = "a global")]
   [TestCase("static uint[] _t = new uint[4]; public static uint F(int i, uint y) { _t[i] ^= y; return _t[0]; }", "  ply_at(ply_g_t, i) ^= y;\n", TestName = "an element of a global")]
   [TestCase("public static uint F(uint y) { uint x = 1; Add(ref x, y); return x; } static void Add(ref uint x, uint y) { x += y; if (y > 9) Add(ref x, y - 9); }", "  x += y;\n", TestName = "a reference")]
-  [TestCase("public static uint F(uint y) { uint x = 1; System.Action g = () => { x += y; }; g(); return x; }", "  (*x) += *ply_cell_y;\n", TestName = "a variable a closure shares")]
+  [TestCase("public static uint F(uint y) { uint x = 1; System.Action g = () => { x += y; }; g(); return x; }", "  (*x) += y;\n", TestName = "a variable a closure shares")]
   [TestCase("static int _g = 1; public static uint F(uint[] a, uint y) { a[_g] = a[_g] ^ y; return a[0]; }", "  ply_at(a, ply_g_g) ^= y;\n", TestName = "an element at a global")]
   [TestCase("public static uint F(uint[] a, int i, uint y) { a[~i] = a[~i] ^ y; return a[0]; }", "  ply_at(a, ~i) ^= y;\n", TestName = "an element at a complement")]
   [TestCase("public static uint F(uint[] a, int[] i, uint y) { a[i[0]] = a[i[0]] ^ y; return a[0]; }", "  ply_at(a, ply_at(i, 0)) ^= y;\n", TestName = "an element at an element")]

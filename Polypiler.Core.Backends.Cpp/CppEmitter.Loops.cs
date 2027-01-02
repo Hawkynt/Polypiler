@@ -50,7 +50,7 @@ public static partial class CppEmitter {
     /// <param name="indent">The depth of the loop.</param>
     /// <returns>Whether the loop is written.</returns>
     private bool TryEmitElements(CppElementLoop each, StringBuilder text, int indent) {
-      if (this._capturedLocals.Contains(each.Element)
+      if (this._cells.Contains(each.Element)
         || (each.Sequence is IrLocalRef { Local: var held } ? this._capturedLocals.Contains(held) : !this._tables.Holds(this.FunctionName, each.Sequence)))
         return false;
 

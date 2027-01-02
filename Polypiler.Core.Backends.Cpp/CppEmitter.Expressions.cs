@@ -1166,7 +1166,7 @@ public static partial class CppEmitter {
         var ptype = this.TypeOf(p);
         var attr = usedLocals.Contains(p) ? "" : "[[maybe_unused]] ";
         paramDecls.Add($"{attr}{ptype} {pname}");
-        if (this._capturedLocals.Contains(p)) {
+        if (this._cells.Contains(p)) {
           this._sourceIncludes.Add("<memory>");
           var cell = CppNaming.Free("ply_cell_" + pname, taken.Contains);
           taken.Add(cell);

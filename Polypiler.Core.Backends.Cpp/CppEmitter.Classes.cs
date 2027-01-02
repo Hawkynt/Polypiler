@@ -265,8 +265,7 @@ public static partial class CppEmitter {
       this._currentFunction = fn;
       this._currentThis = fn.Parameters[0];
       this._locals.Clear();
-      this._recursive = CppRecursiveFunctions.Of(fn);
-      this._capturedLocals = [.. CppInPlace.Captured(fn.Body).Where(local => this._recursive.Of(local) is null)];
+      this.EnterClosures(fn);
       this._unread = CppUnread.Of(fn.Body, local => this._forms.Of(fn.Name, local) is { Length: not null });
       this._asyncElementType = null;
       this._seqVecName = null;
@@ -323,7 +322,7 @@ public static partial class CppEmitter {
       }
       text.Append(')').Append(initList).Append(" {\n");
       foreach (var p in fn.Parameters.Skip(1)) {
-        if (!this._capturedLocals.Contains(p))
+        if (!this._cells.Contains(p))
           continue;
         this._sourceIncludes.Add("<memory>");
         var orig = this._locals[p];
@@ -338,15 +337,14 @@ public static partial class CppEmitter {
       this._variableNames = [];
       this._currentThis = null;
       this._currentFunction = null;
-      this._capturedLocals = [];
+      (this._capturedLocals, this._cells) = ([], []);
     }
 
     private void EmitMethodDefinition(string clsName, IrMethod method, IrFunction fn, StringBuilder text) {
       this._currentFunction = fn;
       this._currentThis = method.IsStatic ? null : fn.Parameters[0];
       this._locals.Clear();
-      this._recursive = CppRecursiveFunctions.Of(fn);
-      this._capturedLocals = [.. CppInPlace.Captured(fn.Body).Where(local => this._recursive.Of(local) is null)];
+      this.EnterClosures(fn);
       this._unread = CppUnread.Of(fn.Body, local => this._forms.Of(fn.Name, local) is { Length: not null });
       this._asyncElementType = null;
       this._seqVecName = null;
@@ -386,7 +384,7 @@ public static partial class CppEmitter {
       this._variableNames = [];
       this._currentThis = null;
       this._currentFunction = null;
-      this._capturedLocals = [];
+      (this._capturedLocals, this._cells) = ([], []);
       this._asyncElementType = null;
       this._seqVecName = null;
     }
