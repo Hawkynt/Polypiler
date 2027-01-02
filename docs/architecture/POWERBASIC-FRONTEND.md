@@ -228,7 +228,8 @@ access alone (`q(Blue).a`, `r.F(Blue)`); the right operand, a call, `-`, `NOT`, 
 variable. Values and equates see the equates and members before them, and fold
 with the bounds and lengths as pbc's constant folder folds them (64 bits, `+ - * \ MOD`, comparisons,
 `NOT AND OR XOR EQV IMP`, the arm a constant `IF()` takes); in all four a member is its value even beside a
-variable of its name. Exact arithmetic on a member or an equate is typed as on any value of its type, `%B + 1`
+variable of its name. A member named `FIELD` or `VALUE` gives way inside a `PROPERTY` accessor (#4178) to the
+accessor's own, but for those four. Exact arithmetic on a member or an equate is typed as on any value of its type, `%B + 1`
 of an `INTEGER` a `LONG`, where a literal counts as itself. `T?` of an alias is the nullable of what it names,
 and an alias may name a nullable, but not both at once. `ENUM` is no reserved word: without a name after it, it is a
 variable, an array or a procedure. pbc lets a type name used again pass in some orders, and an `ENUM` of
