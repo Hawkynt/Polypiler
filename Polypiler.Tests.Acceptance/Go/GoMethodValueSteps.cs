@@ -4,6 +4,7 @@ using System.Linq;
 using NUnit.Framework;
 using Polypiler.Backends.Testing;
 using Polypiler.Core.Backends.Go;
+using Polypiler.Core.Frontends.JavaScript;
 using Polypiler.Core.IR;
 using Polypiler.Prototype.Testing;
 using Polypiler.Tests.Acceptance.Infra;
@@ -42,6 +43,20 @@ public sealed class GoMethodValueSteps {
 
   [Given("^a class whose method tests its string for null and is used as a function value$")]
   public void OfANullString() => this._module = GoMethodValueCases.OfANullString();
+
+  [Given("^a JavaScript class that asks whether it was given a function$")]
+  public void TheAsked() {
+    var imported = JavaScriptFrontend.Import("asked.mjs", GoMethodValueCases.Asked);
+    Assert.That(imported.Module, Is.Not.Null, string.Join("; ", imported.Diagnostics));
+    this._module = imported.Module;
+  }
+
+  [Then("^every call gives what node gives$")]
+  public void GivesNodes() {
+    new RequiresToolchainAttribute("go").Check(Environment.GetEnvironmentVariable(ToolchainLocator.RequireVariable));
+    var outcomes = GoDriver.Outcomes(this._translation!.Files!, this._translation.Names!, [.. GoMethodValueCases.AskedCalls.Select(entry => entry.Call)]);
+    Assert.That(outcomes, Is.EqualTo(GoMethodValueCases.AskedCalls.Select(entry => entry.Value)), this.Text);
+  }
 
   [When("^(?:they are|it is) translated to Go for \"(.*)\"$")]
   public void Translate(string profile) {

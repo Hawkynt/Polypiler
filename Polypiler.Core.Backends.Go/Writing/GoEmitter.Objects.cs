@@ -25,6 +25,9 @@ public static partial class GoEmitter {
       IrNew { Type.IsObject: true } created when !this._makers.ContainsKey(created.Constructor.Function) => this.Inexpressible($"New of {created.Type}"),
       IrNull { Type.IsObject: true } => Name("nil") with { Type = expression.Type },
       IrIsNull { Value.Type.IsObject: true } test => new GoBinary(this.Compared([this.Expression(test.Value)], test.Value)[0], "==", Name("nil")) { Type = IrType.Bool },
+      // #4958: a function of the module or a closure is there; only a variable, a field or a result may hold none.
+      IrIsNull { Value: IrFunctionRef or IrLambda } => Name("false") with { Type = IrType.Bool },
+      IrIsNull { Value.Type.IsFunction: true } test => new GoBinary(this.Expression(test.Value), "==", Name("nil")) { Type = IrType.Bool },
       IrReferenceEquals { Left.Type.IsArray: true } identity => this.ArrayIdentity(identity),
       IrReferenceEquals { Left: { Type.IsFunction: true } and not IrNull, Right: not IrNull } identity => this.FunctionIdentity(identity),
       IrReferenceEquals identity => this.Identity(identity.Left, identity.Right, "=="),
