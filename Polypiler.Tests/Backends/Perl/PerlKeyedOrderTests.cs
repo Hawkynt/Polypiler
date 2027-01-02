@@ -71,17 +71,20 @@ public sealed class PerlKeyedOrderTests {
 
   private static readonly string[] _functions = [.. Regex.Matches(Source, @"public static int (\w+)\(int k\)").Select(match => match.Groups[1].Value)];
 
+  private static readonly PrototypeCall[] _calls = [.. _functions.Select(name => new PrototypeCall(name, [6]))];
+
+  /// <summary>What .NET gives, computed once: the functions share a static field, which the profiles' tests, run side by side, would write at the same time.</summary>
+  private static readonly Lazy<string[]> _expected = new(() => [.. _calls.Select(call => $"{call.Method}: {PrototypeFixture.InvokedOutcome(_compiled.Value.Method(call.Method), call)}")]);
+
   /// <summary>Test design, happy path, equivalence, boundary and error path: every walk and every kind of key, in each profile, as .NET has them.</summary>
   [TestCase("perl/5"), TestCase("perl/5.8"), TestCase("perl/5.6")]
   public void CSharpCollections_AreWalkedAsDotNetWalksThem(string profile) {
-    PrototypeCall[] calls = [.. _functions.Select(name => new PrototypeCall(name, [6]))];
-    var expected = calls.Select(call => $"{call.Method}: {PrototypeFixture.InvokedOutcome(_compiled.Value.Method(call.Method), call)}");
     var names = PerlEmitter.FunctionNames(_module.Value);
-    var output = Run(_module.Value, string.Concat(calls.Select(call => $$"""
+    var output = Run(_module.Value, string.Concat(_calls.Select(call => $$"""
       { my $r = eval { Order::{{names[call.Method]}}(6) }; my $e = $@ =~ /^(\w+): / ? "trap $1" : $@; print "{{call.Method}}: ", $e || $r, "\n"; }
 
       """)), Parsed(profile));
-    Assert.That(output.TrimEnd('\n').Split('\n').Select(Trapped), Is.EqualTo(expected));
+    Assert.That(output.TrimEnd('\n').Split('\n').Select(Trapped), Is.EqualTo(_expected.Value));
   }
 
   private static string Trapped(string line) => line
