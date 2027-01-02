@@ -100,6 +100,9 @@ an element read and the function or method that returns it (#2511);
 `Uint8Array.from(a)` and the `from` of every typed array make what `new Uint8Array(a)` makes (#2515);
 an array of narrower numbers a function only reads is copied into the wider array it expects (#2519),
 `slice` of it counting as a read (#3542);
+none of these copies is taken where a closure the function keeps reads the array past the call (#3787),
+or where the call may write the array meanwhile (#4845),
+which are refused;
 a function of the file that only reads an Array is copied once per element type its calls pass when one is a typed array or stated,
 named after it (`sha512Hash<u8[]>`, #2849);
 a constructor function that gives its instances methods with `this.m = function (…) { … }`,
@@ -775,12 +778,13 @@ truth values and BigInts writes each element as ToString does (#2739).
 gives JavaScript's pieces (#2743).
 `Object.freeze(a)` of an Array is `a`,
 and a write to it once frozen throws node's `TypeError` where the freeze is known and is refused by name where it is only possible (#3477),
-while one that only an Array outside code passes in could make throw is made as written with the warning PLY1109 on a target that does not type the frozen boundary read-only (#3753);
+while one that only an Array outside code passes in could make throw is made as written with the warning PLY1109 on a target that does not type the frozen boundary read-only (#3753; C# does, #3754);
 `Array.from(a)` of an array,
 a list or a typed array the copy `[...a]` makes (#2343),
 which of a typed array that may be `null` is a copy of what it holds and traps where it holds none (#3842),
 as do its `slice`,
 `subarray` and `fill`,
+its `set` and a `set` from it (#4792),
 and `Array.from({ length: n }, (_, i) => …)` the array of what the callback returns at every index (#2392);
 an Array and a typed array of one element type share a place (#2344),
 and `slice` of it is such a place too;
@@ -793,12 +797,17 @@ checked (#2394);
 a function of the module whose stated int32 parameters the calls widen to doubles gets an int32 copy where that copy lowers to less,
 and the calls of the file call a guard that runs the copy for arguments that are int32 and not -0 and the function for any other,
 which keeps its body for a caller from outside (#3410, #3881);
+the copy reads the int32 fields of an object parameter that only the constructors of its class store as integers of [0, 2^15 - 1],
+which the guard tests (#3405);
 the counter of a `for` loop whose test bounds it by an int32 and that only the update writes is an `int32` (#2398),
 stepped by `++`,
 `--` or by `+=` and `-=` of a positive integer literal (#3196),
 and so is one stepped by one up to the length of an array wherever the array lives,
 an array variable of the module as much as a constant table,
-whatever the body does to the array (#3844);
+whatever the body does to the array (#3844),
+or up to a parameter its calls type (#3248);
+the arithmetic of whole doubles reads such a counter as the range of the values it takes,
+so a table JSDoc states of integers holds `2 * x` of it (#3356);
 test vectors written as object literals of different keys are objects of the classes made for their own keys (#2406);
 an array that grows after it passed through a setter,
 a field,
@@ -943,7 +952,7 @@ An array variable of the module that a statement gives another Array,
 `N = [7]`,
 is replaced,
 and a reader that took the old Array keeps it,
-on the C#, JavaScript, Python, Perl and, by an Array nothing else holds, Rust targets;
+on the C#, JavaScript, Python, Perl, C++ (#4017) and, by an Array nothing else holds, Rust targets;
 any other target refuses it with `PLY0174` (#3938).
 `concat` joins an argument JSDoc states as `T[]` that no call decides as an Array (#2665).
 A computed `const` that only the initializers of variables of the module read,

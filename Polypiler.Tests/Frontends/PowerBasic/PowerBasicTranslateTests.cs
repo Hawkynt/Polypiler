@@ -160,6 +160,19 @@ public sealed class PowerBasicTranslateTests {
   }
 
   /// <summary>
+  /// The interpreter, the oracle of the compiled C#, writes and reads the same bytes (#3997): <c>LINE INPUT</c>
+  /// of <c>C9 CD</c> reads 201 and 205, and <c>PRINT CHR$(201); CHR$(205)</c> writes <c>C9 CD</c>.
+  /// </summary>
+  [Test]
+  public void Interpreter_StandardStreamBytesAboveAscii_RoundTrip() {
+    var module = PowerBasicRun.Module("T.BAS", "LINE INPUT a$\nPRINT ASC(a$); ASC(MID$(a$, 2)); LEN(a$)\nPRINT CHR$(201); CHR$(205)\n");
+    var host = new FixedHost([], new Dictionary<string, string>()) { StandardInputBytes = [0xC9, 0xCD, 0x0A] };
+    IrInterpreter.InstantiateHosted(module, host).Call("Main", []);
+    Assert.That(PowerBasicRun.Normalized(System.Text.Encoding.Latin1.GetString(host.OutputBytes)), Is.EqualTo(" 201  205  2\n\u00C9\u00CD"));
+    Assert.That(host.OutputBytes.Where(value => value >= 0x80), Is.EqualTo(new byte[] { 0xC9, 0xCD }));
+  }
+
+  /// <summary>
   /// <c>PRINT CHR$(201)</c> writes the byte <c>C9</c>, and <c>LINE INPUT</c> of the bytes <c>C9 CD</c> reads
   /// the characters 201 and 205, as the DOS program does (#3977).
   /// </summary>

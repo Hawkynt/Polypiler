@@ -62037,7 +62037,7 @@ namespace statics_showcase {
 
 namespace {
 
-constexpr std::array<std::int32_t, 4> ply_c_weights = {3, 5, 11, 17};
+constexpr std::array<std::uint8_t, 4> ply_c_weights = {3u, 5u, 11u, 17u};
 std::int32_t ply_g_counter = 1;
 
 } // namespace
@@ -157903,10 +157903,10 @@ sub extract_bits {
 sub sum_slice {
     @_ == 3 or Carp::croak('usage: sum_slice($data, $offset, $length_)');
     my ($data, $offset, $length_) = @_;
-    my $view = do { my $_s = do { my $_s = $data; _ply_view_slice([$_s, 0, scalar(@$_s)], $offset, $length_) }; [$_s, 0, scalar(@$_s)] };
+    my $view = do { my $_s = $data; _ply_view_slice([$_s, 0, scalar(@$_s)], $offset, $length_) };
     my $total = 0;
     {
-        my $ptr = do { my $_s = $view; defined($_s) && @$_s ? [$_s, 0] : undef };
+        my $ptr = do { my $_s = $view; $_s->[2] > 0 ? [$_s->[0], $_s->[1]] : undef };
         {
             my $i = 0;
             LOOP1: while ($i < ($view)->[2]) {
@@ -158024,10 +158024,10 @@ sub extract_bits {
 sub sum_slice {
     @_ == 3 or Carp::croak('usage: sum_slice($data, $offset, $length_)');
     my ($data, $offset, $length_) = @_;
-    my $view = do { my $_s = do { my $_s = $data; _ply_view_slice([$_s, 0, scalar(@$_s)], $offset, $length_) }; [$_s, 0, scalar(@$_s)] };
+    my $view = do { my $_s = $data; _ply_view_slice([$_s, 0, scalar(@$_s)], $offset, $length_) };
     my $total = 0;
     {
-        my $ptr = do { my $_s = $view; defined($_s) && @$_s ? [$_s, 0] : undef };
+        my $ptr = do { my $_s = $view; $_s->[2] > 0 ? [$_s->[0], $_s->[1]] : undef };
         {
             my $i = 0;
             LOOP1: while ($i < ($view)->[2]) {
@@ -158143,10 +158143,10 @@ sub extract_bits {
 sub sum_slice {
     @_ == 3 or Carp::croak('usage: sum_slice($data, $offset, $length_)');
     my ($data, $offset, $length_) = @_;
-    my $view = do { my $_s = do { my $_s = $data; _ply_view_slice([$_s, 0, scalar(@$_s)], $offset, $length_) }; [$_s, 0, scalar(@$_s)] };
+    my $view = do { my $_s = $data; _ply_view_slice([$_s, 0, scalar(@$_s)], $offset, $length_) };
     my $total = 0;
     {
-        my $ptr = do { my $_s = $view; defined($_s) && @$_s ? [$_s, 0] : undef };
+        my $ptr = do { my $_s = $view; $_s->[2] > 0 ? [$_s->[0], $_s->[1]] : undef };
         {
             my $i = 0;
             LOOP1: while ($i < ($view)->[2]) {

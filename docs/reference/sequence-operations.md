@@ -201,7 +201,11 @@ caller only gets a frozen Array through what the module exports (#3753). So the 
 global, constant and function result a frozen Array may leave by (`IrModule.FrozenBoundary`, the note
 `js-frozen-boundary`), and analyses once more without those routes. A write that may meet a frozen Array
 only through them is lowered as written, as main lowered it, and listed. A backend that gives every
-marked value a read-only type at the boundary (`HonoursFrozenBoundary`) makes the write; every other
+marked value a read-only type at the boundary (`HonoursFrozenBoundary`) makes the write; C# does on
+every profile that has the form of each marked place (#3754): a public property or method of
+`IReadOnlyList<T>`, at every level from .NET Framework 4.5 on, or of `ReadOnlyCollection<T>` around one
+level before it, in front of the writable member named `<name>Mutable` that the class's own code uses.
+Nested rows before 4.5 have no read-only form without a copy, so there the boundary stays untyped. Every other
 backend makes it too and warns, `PLY1109` "a store into an element of 's', into which outside code may
 pass a frozen Array: the frozen case is not enforced on this target", naming the Array written. A frozen
 Array the translation itself passes there - `t(Object.freeze([0, 0]))` in the same files - is no

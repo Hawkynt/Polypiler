@@ -352,7 +352,9 @@ one written and given back where every caller takes the result back into the var
 a collection parameter a function changes and gives back as a `Vec<T>` moved in and out;
 a copy of a global array (`slice()`) taken under its lock,
 a list that names a global array and whose rows are only read,
-a field given a choice of one;
+a field given a choice of one,
+a table a function returns whose callers only read it,
+also where the tables are filled by a function only the module's start calls, or one that gives the same when it runs again (#4830);
 variables that hand an array parameter, other array parameters of its type and new arrays back and forth (a merge sort's source and target) as positions in a local list;
 the array a getter gives back from a field or a list element as a copy that nothing writes;
 a field's array taken out (`std::mem::take`) where the field is replaced,
@@ -417,6 +419,9 @@ and a row of one is filled in place (#3160);
 a list copied once at the top of a function counts only what follows,
 its rows of values too (#3166);
 a view of a field whose positions read the field has them bound first (#3170);
+what an operand of a call reads of an array, a list, a map or a view another operand lends to be written is bound first,
+`let length = l.len() as i32; push(&mut l, length)`, in the order the source evaluates it (#3599, #4272);
+a call given a view and the array it is of, one of which it writes, is refused with `PLY1550` (#4844);
 a variable that only names a module-level array the function writes is that global (#3182);
 a map holds objects of the module's classes (#3188).
 An `f64` expression of integers converted to an integer or compared is computed in `i32` or `i64`,

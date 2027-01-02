@@ -62,7 +62,7 @@ public sealed class CppIndexFillTests {
     /** @param {number} n */ export function renewed(n) { let renewed = []; for (let i = 0; i < 3; i++) { renewed[i] = (n + i) & 255; if (i === n) renewed = []; } return sum(renewed); }
     """;
 
-  private static string Append(string list) => $@"if \([^\n]* == static_cast<std::int32_t>\((\(\*)?{list}\)?(\.|->)size\(\)\)\) \{{";
+  private static string Append(string list) => $@"ply_put\((ply_deref\(|[*(])*{list}[,)]";
 
   [Test, Category("Slow")]
   public void AListFilledByItsIndex_IsAppendedTo([Values] CppStandard standard) {
@@ -172,7 +172,7 @@ public sealed class CppIndexFillTests {
     if (isFilled)
       Assert.That(text, Does.Contain("    list.push_back(n ^ 3);\n  }\n").And.Not.Contain(" at = "));
     else
-      Assert.That(text, Does.Contain("list.size())) {"));
+      Assert.That(text, Does.Contain("ply_put(list, "));
   }
 
   [Test]
@@ -180,7 +180,7 @@ public sealed class CppIndexFillTests {
     var (counter, index, value, sum) = (L("k", IrType.I64), L("at", IrType.I32), L("made", IrType.I32), L("sum", IrType.I32));
     var text = Text(counter, new IrDeclare(index, new IrConvert(IrType.I32, R(counter), IrConversion.Wrap)), new IrDeclare(value, Bin(IrBinaryOp.Xor, R(_n), I(3))), Write(R(index), R(value)),
       new IrDeclare(sum, Bin(IrBinaryOp.Xor, R(index), R(value))), Do(IrCollectionOp.ListSet, R(_list), I(0), R(sum)));
-    Assert.That(text, Does.Contain("push_back(made)").And.Contain(" at = ").And.Not.Contain("list.size()"));
+    Assert.That(text, Does.Contain("push_back(made)").And.Contain(" at = ").And.Not.Contain("ply_put("));
   }
 
   /// <summary>A counter that is only looked at in front of the loop still starts with 0; one that is moved there does not.</summary>
@@ -189,7 +189,7 @@ public sealed class CppIndexFillTests {
     var (counter, seen) = (L("k", IrType.I32), L("seen", IrType.I32));
     IrStmt between = isMoved ? new IrIf(Bin(IrBinaryOp.Equal, R(_n), I(3)), Block(new IrAssign(counter, I(2))), null) : new IrDeclare(seen, Bin(IrBinaryOp.Add, R(counter), I(2)));
     var function = Function("f", _numbers, [_n], new IrDeclare(_list, new IrCollection(IrCollectionOp.ListNew, _numbers, [])), new IrDeclare(counter, I(0)), between, To(counter, I(9), Write(R(counter), R(_n))), new IrReturn(R(_list)));
-    Assert.That(Text(Legalize(new("Lists", [function]), CppProfile.Cpp20), CppProfile.Cpp20), isMoved ? Does.Contain("list.size())) {") : Does.Contain("push_back(n)").And.Not.Contain("list.size()"));
+    Assert.That(Text(Legalize(new("Lists", [function]), CppProfile.Cpp20), CppProfile.Cpp20), isMoved ? Does.Contain("ply_put(list, ") : Does.Contain("push_back(n)").And.Not.Contain("ply_put("));
   }
 
   /// <summary>An index that is no counter, and one the pass makes of something else.</summary>
@@ -197,7 +197,7 @@ public sealed class CppIndexFillTests {
   public void AnotherIndex_KeepsTheTest([Values] bool isMade) {
     var (counter, index) = (L("k", IrType.I32), L("at", IrType.I32));
     var text = isMade ? Text(counter, new IrDeclare(index, Bin(IrBinaryOp.Xor, R(counter), R(_n))), Write(R(index), R(_n))) : Text(counter, Write(R(_n), I(4)));
-    Assert.That(text, Does.Contain("list.size())) {"));
+    Assert.That(text, Does.Contain("ply_put(list, "));
   }
 
   /// <summary>A write that appends to another list than the one it measures is none.</summary>

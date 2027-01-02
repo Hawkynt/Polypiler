@@ -270,4 +270,93 @@ public sealed class LintShapeEmitTests {
     var text = Translated("/** @param {int32} n @returns {int32} */\nexport function f(n) {\n  let x = n + 1;\n  " + statement + "\n  return x;\n}");
     Assert.That(text, Does.Contain("let mut x"), text);
   }
+
+  private static RsExpression CopyOf(RsExpression source) => new RsReference(false, new RsMethodCall(source, "to_vec", []));
+
+  private static RsExpression Part(string name) => new RsIndex(new RsPath(name), new RsCall(new RsPath("ply_range"), [new RsPath("i"), new RsLiteral("1"), new RsMethodCall(new RsPath(name), "len", [])]));
+
+  /// <summary>A part of a string appended to another one is the slice (base64, #4814); appended to itself, or the whole, it is as it was.</summary>
+  [Test]
+  public void CopyAppended_IsTheSliceUnlessItIsAppendedToItself() {
+    RsStatement Append(RsExpression target, RsExpression source) => new RsExpressionStatement(new RsMethodCall(target, "extend_from_slice", [CopyOf(source)]));
+    var view = new RsCall(new RsPath("ply_view"), [new RsReference(false, new RsPath("s")), new RsLiteral("0"), new RsLiteral("4")]);
+    var text = Shaped(new RsBlock([
+      Append(new RsPath("o"), Part("s")),
+      Append(new RsPath("o"), view),
+      Append(new RsPath("s"), Part("s")),
+      Append(new RsField(new RsPath("s"), "text"), Part("s")),
+      Append(new RsPath("o"), new RsPath("s"))], null));
+    Assert.That(text, Does.Contain("    o.extend_from_slice(&s[ply_range(i, 1, s.len())]);\n    o.extend_from_slice(ply_view(&s, 0, 4));\n"), text);
+    Assert.That(text, Does.Contain("    s.extend_from_slice(&s[ply_range(i, 1, s.len())].to_vec());\n"), text);
+    Assert.That(text, Does.Contain("    s.text\n        .extend_from_slice(&s[ply_range(i, 1, s.len())].to_vec());\n"), text);
+    Assert.That(text, Does.Contain("    o.extend_from_slice(&s.to_vec());\n"), text);
+  }
+
+  /// <summary>An array is joined where it is (base64, #4814), unless the separator may write it.</summary>
+  [TestCase("sep", false, "    parts.join(sep)\n")]
+  [TestCase("parts", false, "    parts.join(&parts)\n")]
+  [TestCase("parts", true, "    (&parts.to_vec()).join(&mut parts)\n")]
+  public void CopyJoined_IsTheArrayUnlessTheSeparatorMayWriteIt(string separator, bool mutable, string expected) {
+    RsExpression given = separator == "parts" ? new RsReference(mutable, new RsPath(separator)) : new RsPath(separator);
+    Assert.That(Shaped(Tail(new RsMethodCall(new RsParenthesized(CopyOf(new RsPath("parts"))), "join", [given]))), Does.Contain(expected));
+  }
+
+  [Test]
+  public void CopyJoinedWithoutABorrow_IsTheArray()
+    => Assert.That(Shaped(Tail(new RsMethodCall(new RsMethodCall(new RsPath("parts"), "to_vec", []), "join", [new RsPath("sep")]))), Does.Contain("    parts.join(sep)\n"));
+
+  /// <summary>A list of elements borrowed for a call needs no vector (kalynawrap, #4814), whatever else the call takes.</summary>
+  [Test]
+  public void ElementsCopiedForACall_AreTheBorrowedList() {
+    var elements = new RsArray([new RsIndex(new RsPath("rw"), new RsLiteral("0")), new RsIndex(new RsPath("rw"), new RsLiteral("1"))]);
+    var text = Shaped(Tail(new RsCall(new RsPath("add_key"), [CopyOf(elements), new RsReference(true, new RsPath("rw"))])));
+    Assert.That(text, Does.Contain("    add_key(&[rw[0], rw[1]], &mut rw)\n"), text);
+    var repeated = new RsArray([new RsPath("x")]) { Count = new RsPath("N") };
+    Assert.That(Shaped(Tail(new RsCall(new RsPath("add_key"), [CopyOf(repeated)]))), Does.Contain("    add_key(&[x; N].to_vec())\n"));
+  }
+
+  /// <summary>A choice by two integer literals, the default start of a slice, is the branch it takes (<c>eq_op</c>, pem, #4814).</summary>
+  [TestCase("0i32", "<", "0", "b")]
+  [TestCase("-2i32", "<", "0", "a")]
+  [TestCase("1i32", "<", "0", "b")]
+  [TestCase("0", "<=", "0i32", "a")]
+  [TestCase("1", ">", "0", "a")]
+  [TestCase("0", ">=", "1", "b")]
+  [TestCase("7u8", "==", "7u8", "a")]
+  [TestCase("7u8", "!=", "7u8", "b")]
+  public void ChoiceByTwoLiterals_IsItsBranch(string left, string comparison, string right, string expected)
+    => Assert.That(Shaped(Tail(Choice(left, comparison, right, new RsPath("a"), new RsPath("b")))), Does.Contain("    " + expected + "\n").And.Not.Contain("if "));
+
+  /// <summary>Literals of two types or of no integer type, another operator, a branch that calls a function or has no type of its own: the choice stays.</summary>
+  [TestCase("0i32", "<", "0u8", "a", "b")]
+  [TestCase("0.0", "<", "0.0", "a", "b")]
+  [TestCase("-x", "<", "0", "a", "b")]
+  [TestCase("0", "&", "0", "a", "b")]
+  [TestCase("0", "<", "0", "a", "1")]
+  [TestCase("0", "<", "0", "g()", "b")]
+  public void ChoiceByAnythingElse_IsKept(string left, string comparison, string right, string first, string second) {
+    static RsExpression Branch(string text) => text == "g()" ? new RsCall(new RsPath("g"), []) : char.IsAsciiDigit(text[0]) ? new RsLiteral(text) : new RsPath(text);
+    Assert.That(Shaped(Tail(Choice(left, comparison, right, Branch(first), Branch(second)))), Does.Contain("if "));
+  }
+
+  [Test]
+  public void ChoiceWithStatementsOrWithoutAnElse_IsKept() {
+    var condition = new RsBinary(new RsLiteral("0i32"), "<", new RsLiteral("0"));
+    var block = new RsBlock([new RsLet("t", false, null, new RsPath("a"))], new RsPath("t"));
+    Assert.That(Shaped(Tail(new RsIf(condition, block, new RsBlockExpression(Tail(new RsPath("b")))))), Does.Contain("if 0i32 < 0 {"));
+    Assert.That(Shaped(Tail(new RsIf(condition, Tail(new RsPath("a")), new RsBlockExpression(block)))), Does.Contain("if 0i32 < 0 {"));
+    Assert.That(Shaped(new RsBlock([new RsExpressionStatement(new RsIf(condition, Tail(new RsPath("a")), null))], null)), Does.Contain("if 0i32 < 0 {"));
+  }
+
+  /// <summary>The branch keeps its place in the expression around it: in parentheses where it binds looser.</summary>
+  [Test]
+  public void BranchTaken_KeepsItsPlaceInTheExpressionAround() {
+    var choice = Choice("0i32", "<", "0", new RsPath("a"), new RsBinary(new RsPath("b"), "|", new RsPath("c")));
+    var text = Shaped(new RsBlock([new RsLet("masked", false, null, new RsBinary(choice, "&", new RsLiteral("6"))), new RsLet("alone", false, null, choice)], null));
+    Assert.That(text, Does.Contain("    let masked = (b | c) & 6;\n    let alone = b | c;\n"), text);
+  }
+
+  private static RsIf Choice(string left, string comparison, string right, RsExpression then, RsExpression otherwise)
+    => new(new RsBinary(new RsLiteral(left), comparison, new RsLiteral(right)), Tail(then), new RsBlockExpression(Tail(otherwise)));
+
 }
