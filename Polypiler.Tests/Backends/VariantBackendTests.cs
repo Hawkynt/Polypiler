@@ -25,7 +25,7 @@ namespace Polypiler.Tests.Backends;
 
 /// <summary>
 /// The IR's dynamic type through the backends: Visual Basic writes a <c>Variant</c>, C# an
-/// <c>object</c>, JavaScript and Perl a pair, Python a tuple and C++ a <c>std::variant</c>, each computing what the interpreter computes;
+/// <c>object</c>, JavaScript and Perl a pair, Python a tuple, C++ a <c>std::variant</c> and the JVM an <c>Object</c>, each computing what the interpreter computes;
 /// every other backend refuses it with its diagnostic instead of writing it wrongly.
 /// </summary>
 [TestFixture]
@@ -223,7 +223,12 @@ public sealed class VariantBackendTests {
   }
 
   private static IEnumerable<TestCaseData> OthersWithoutTheType()
-    => Others().Where(data => (string)data.Arguments[0]! is not ("cpp" or "rust"));
+    => Others().Where(data => (string)data.Arguments[0]! is not ("cpp" or "rust" or "jvm"));
+
+  /// <summary>The JVM writes the type as an <c>Object</c> (#4881), whatever the kind.</summary>
+  [Test]
+  public void Jvm_WritesTheType()
+    => Assert.That(IrVariants.Tags.Where(tag => IrVariants.PayloadType(tag) is not null && JvmEmitter.Check(Nodes(tag), JvmProfile.Default).Count > 0), Is.Empty);
 
   [TestCaseSource(nameof(OthersWithoutTheType))]
   public void BackendWithoutTheType_RefusesIt(string backend, System.Func<IrModule, IReadOnlyList<Diagnostic>> check)
@@ -252,7 +257,7 @@ public sealed class VariantBackendTests {
   }
 
   private static IEnumerable<TestCaseData> OthersWithoutVisualBasicText()
-    => Others().Where(data => !string.Equals((string)data.Arguments[0]!, "batch", System.StringComparison.Ordinal));
+    => Others().Where(data => (string)data.Arguments[0]! is not ("batch" or "jvm"));
 
   /// <summary>A module that writes a Double as Visual Basic's CStr writes it.</summary>
   private static IrModule Formatted() {
@@ -267,6 +272,10 @@ public sealed class VariantBackendTests {
   [Test]
   public void Batch_TakesVisualBasicText()
     => Assert.That(BatchEmitter.Check(Formatted()), Is.Empty);
+
+  [Test]
+  public void Jvm_TakesVisualBasicText()
+    => Assert.That(JvmEmitter.Check(Formatted()), Is.Empty);
 
   /// <summary>VBScript's Variant carries the tags it has a subtype of, and its own conversions write Visual Basic's text.</summary>
   [Test]

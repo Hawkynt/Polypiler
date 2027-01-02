@@ -44,3 +44,25 @@ Feature: Patterns on scalar values in C# sources
     When I run "polypiler translate Snippet.cs --from csharp --to python --output out"
     Then the exit code is 3
     And stderr contains "a pattern on Tuple_i32_i32"
+
+  @EndToEnd
+  Scenario Outline: A list of classes holds for each of them
+    Given the C# method "private static System.Exception Made(int k) => k switch { 0 => new System.FormatException(\"x\"), 1 => new System.InvalidOperationException(\"y\"), _ => null }; public static int F(int k) => (Made(k) is System.FormatException or System.OverflowException ? 1 : 2) * 10 + (Made(k) is not (System.FormatException or System.OverflowException) ? 1 : 2);"
+    When it is translated and node calls F(<k>)
+    Then the result is <result>
+
+    Examples:
+      | k | result |
+      | 0 | 12     |
+      | 1 | 21     |
+      | 2 | 21     |
+
+  Scenario: A filter that lists classes is imported for Go
+    Given the file "Snippet.cs" with content "public static class Snippet { public static int F(int k) { try { if (k == 0) throw new System.FormatException(\"x\"); return 0; } catch (System.Exception e) when (e is System.FormatException or System.OverflowException) { return 1; } } }"
+    When I run "polypiler translate Snippet.cs --from csharp --to go --output out"
+    Then the exit code is 0
+
+  Scenario: A name in front of or is the error of the compiler
+    Given the file "Snippet.cs" with content "public static class Snippet { public static bool F(object o) => o is string s or int; }"
+    When I run "polypiler translate Snippet.cs --from csharp --to go --output out"
+    Then the exit code is 4

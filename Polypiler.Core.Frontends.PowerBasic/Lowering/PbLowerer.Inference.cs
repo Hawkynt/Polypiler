@@ -21,10 +21,14 @@ internal sealed partial class PbLowerer {
   /// <summary>
   /// The type of pb36's <c>DIM x = value</c> (#4143), which names none: the one PB-Compiler's binder gives the
   /// value, <c>42</c> an <c>INTEGER</c>, <c>100000</c> a <c>LONG</c>, <c>K% + 1</c> a <c>LONG</c>, <c>1 / 3</c> a
-  /// <c>SINGLE</c>, a fixed-length string one of its length.
+  /// <c>SINGLE</c>, a fixed-length string one of its length, a constructor call <c>Type(args)</c> (#4180) its <c>TYPE</c>.
   /// </summary>
   private PbTypeRef InferredType(Parsing.PbVariable variable) {
     var value = variable.Initializer!;
+    if (this.ConstructedBy(value) is { } constructed)
+      return this.HasConstructor(constructed)
+        ? new PbTypeRef(constructed.Name.ToUpperInvariant(), null, variable.At)
+        : throw this.Unresolved(variable.At, $"TYPE {constructed.Name} has no constructor (a member SUB {constructed.Name}): write DIM {variable.Name} AS {constructed.Name}");
     var kind = this.InferredKind(value);
     if (kind is PbKind.Record or PbKind.Asciiz)
       throw this.Unsupported(variable.At, "DIM x = value of a record or an ASCIIZ string");
@@ -123,6 +127,11 @@ internal sealed partial class PbLowerer {
         return IntegralOf(this.Typed(inversion.Operand));
       case PbBinary binary:
         return this.TypedBinary(binary);
+      // ABS keeps the type of its operand; CBYT's result is a WORD to the binder
+      case PbCall { Target: PbName { Name: var name, Suffix: "" }, Arguments: [var operand] } when name.Equals("ABS", StringComparison.OrdinalIgnoreCase):
+        return this.Typed(operand);
+      case PbCall { Target: PbName { Name: var name, Suffix: "" }, Arguments: [_] } when name.Equals("CBYT", StringComparison.OrdinalIgnoreCase):
+        return PbKind.Word;
       case PbTernary ternary:
         var (whenTrue, whenFalse) = (this.Typed(ternary.WhenTrue), this.Typed(ternary.WhenFalse));
         return this.Lowered(value) == PbKind.String ? PbKind.String : Widest(whenTrue, whenFalse);
@@ -145,16 +154,39 @@ internal sealed partial class PbLowerer {
       "+" or "-" or "*" when IsExact(left) && IsExact(right) => this.Lowered(binary),
       "/" => DivideKind(binary, left, right),
       "^" => PbKind.Ext,
-      "\\" or "MOD" => left == PbKind.Dword || right == PbKind.Dword ? PbKind.Dword : PromoteUnsigned(IntegralOf(Widest(left, right))),
-      "AND" or "OR" or "XOR" or "EQV" or "IMP" => IntegralOf(Widest(left, right)),
+      "\\" or "MOD" => left == PbKind.Dword || right == PbKind.Dword ? PbKind.Dword : PromoteUnsigned(Widest(IntegralOf(left), IntegralOf(right))),
+      "AND" or "OR" or "XOR" or "EQV" or "IMP" => Widest(IntegralOf(left), IntegralOf(right)),
+      "<<" or ">>" or ">>>" or "<<>" or "<>>" => IntegralOf(left),
       _ => PromoteUnsigned(Widest(left, right))
     };
   }
 
-  /// <summary>The kind the lowering gives a value, which the pending statements of its lowering are not kept for.</summary>
+  /// <summary>
+  /// The type a shift or a rotate works in, that of its left operand: the binder's where the lowering computes
+  /// wider than the binder types - <c>(h??? XOR i%) &lt;&lt;&gt; 7</c> turns a <c>DWORD</c> - else the value's own,
+  /// and a <c>LONG</c> for a real.
+  /// </summary>
+  private PbKind ShiftedKind(PbExpr operand, PbValue value) => operand switch {
+    PbParenthesized parenthesized => this.ShiftedKind(parenthesized.Inner, value),
+    PbUnary { Operator: "NOT" } or PbCall { Target: PbName } => IntegralOf(this.Typed(operand)),
+    PbBinary { Operator: var op } when op.ToUpperInvariant() is "\\" or "MOD" or "AND" or "OR" or "XOR" or "EQV" or "IMP" => this.Typed(operand),
+    _ => value.Type.IsInteger ? value.Type.Kind : PbKind.Long
+  };
+
+  private static PbType OfKind(PbKind kind) => kind switch {
+    PbKind.Byte => PbType.Byte,
+    PbKind.Word => PbType.Word,
+    PbKind.Dword => PbType.Dword,
+    PbKind.Integer => PbType.Integer,
+    PbKind.Quad => PbType.Quad,
+    _ => PbType.Long
+  };
+
+  /// <summary>The kind the lowering gives a value; what its lowering leaves pending is dropped, what was pending before it stays.</summary>
   private PbKind Lowered(PbExpr value) {
+    var pending = this.TakePending();
     var kind = this.Expression(value).Type.Kind;
-    this.TakePending();
+    this._pending = pending;
     return kind;
   }
 

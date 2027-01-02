@@ -110,8 +110,8 @@ internal sealed partial class PbLowerer {
 
   /// <summary>Notes what a variable declared <c>AS type PTR</c> points at.</summary>
   private void NotePointer(PbSlot slot, string name, PbTypeRef? declared, PbAt at) {
-    if (declared is { IsPointer: true })
-      this._pointees[slot] = this.TypeOf(name, "", declared with { IsPointer = false }, at).Stored;
+    if (this.Unaliased(declared) is { IsPointer: true } pointer)
+      this._pointees[slot] = this.TypeOf(name, "", pointer with { IsPointer = false }, at).Stored;
   }
 
   /// <summary><c>VARPTR</c>, <c>VARSEG</c> or <c>VARPTR32</c> of a place, or <see langword="null"/> for another name.</summary>

@@ -1062,9 +1062,8 @@ def _py_slice_u8(
     at: int = start
     result: list[int] = [0] * _ply_length(((count & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)
     while k < count:
-        _t1 = result
-        _t2 = ((k & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
-        _t1[_ply_index(_t2)] = sequence[_ply_index(((at & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)]
+        _t1 = ((k & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
+        result[_ply_index(_t1)] = sequence[_ply_index(((at & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)]
         k = (((k + 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000
         at = (((at + 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000
     return result
@@ -1116,9 +1115,8 @@ def _py_bytes_concat(a: list[int], b: list[int]) -> list[int]:
         i = (((i + 1) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
     i = 0
     while i < len(b):
-        _t1 = result
-        _t2 = (((i + len(a)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
-        _t1[_ply_index(_t2)] = b[_ply_index(i)]
+        _t1 = (((i + len(a)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
+        result[_ply_index(_t1)] = b[_ply_index(i)]
         i = (((i + 1) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
     return result
 
@@ -1157,9 +1155,8 @@ def _py_repeat_u8(sequence: list[int], times: int) -> list[int]:
     while k < times:
         i = 0
         while i < ((length & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000:
-            _t1 = result
-            _t2 = (((k * length + i) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
-            _t1[_ply_index(_t2)] = sequence[_ply_index(i)]
+            _t1 = (((k * length + i) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
+            result[_ply_index(_t1)] = sequence[_ply_index(i)]
             i = (((i + 1) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
         k = (((k + 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000
     return result
@@ -1804,7 +1801,7 @@ def _generator_any_all_bound(source: Iterable[int]) -> bool:
   "outputs": [
     {
       "path": "memory.py",
-      "sha256": "95634b4fc5ddf0b8bbfd8f23e6e99653fe0b2b10e1f53cdaaaf8a98c91953d20",
+      "sha256": "4cffb2c058205f05fc71c81f821dfc7d606d53d41715b361ec49058d65d01776",
       "role": "source"
     }
   ],

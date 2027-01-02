@@ -218,7 +218,7 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
 
   /// <summary>The statements of the main program: all but the procedures and the declarations.</summary>
   private static List<PbStatement> MainBody(IReadOnlyList<PbStatement> statements)
-    => [.. statements.Where(statement => statement is not (PbProcedure or PbTypeDeclaration or PbDefType or PbEquate or PbDeclare))];
+    => [.. statements.Where(statement => statement is not (PbProcedure or PbTypeDeclaration or PbDefType or PbEquate or PbDeclare or PbTypeAlias or PbEnum))];
 
   /// <summary>The declarations of the program before any statement is lowered: <c>DEFtype</c>s, <c>TYPE</c>s, equates, procedures, the main program's variables and the <c>DATA</c> of the whole program.</summary>
   private void Collect(IReadOnlyList<PbStatement> statements) {
@@ -229,12 +229,12 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
 
     this.CollectFields(statements);
     this._scope = this._main;
-    foreach (var equate in statements.OfType<PbEquate>()) {
-      var value = this.Expression(equate.Value);
-      if (value.Expr is not (IrConst or IrStrConst))
-        throw this.Unresolved(equate.At, $"the equate {equate.Name} is not a constant");
-      this._equates[equate.Name] = value;
-    }
+    this.DeclareAliases(statements);
+    foreach (var statement in statements)
+      if (statement is PbEquate equate)
+        this.DeclareEquate(equate);
+      else if (statement is PbEnum enumeration)
+        this.DeclareMembers(enumeration);
 
     // OPTION BASE holds from where it stands in the source to the next one, as the compiler reads it
     var current = 0;
@@ -393,6 +393,7 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
 
   /// <summary>The type of a name: its <c>AS</c> clause, else its suffix, else the default of its first letter.</summary>
   private PbType TypeOf(string name, string suffix, PbTypeRef? declared, PbAt at) {
+    declared = this.Unaliased(declared);
     if (declared is { IsNullable: true })
       return PbType.Of(this.NullableRecord(declared with { IsNullable = false }, at));
 
@@ -418,7 +419,7 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
         return keyword;
       if (this._records.TryGetValue(declared.Name, out var record))
         return record.Union ?? PbType.Of(record);
-      throw this.Unresolved(declared.At, $"the type '{declared.Name}' is not declared");
+      return this.SizedType(declared);
     }
 
     if (suffix.Length > 0)
@@ -426,9 +427,37 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
     return this.Default(name);
   }
 
+  /// <summary>pb36's explicit-width names of the classic scalars (#4262, docs/PB36-LANGUAGE.md "Sized type names").</summary>
+  private static readonly Dictionary<string, string> _sized = new(StringComparer.OrdinalIgnoreCase) {
+    ["UINT8"] = "BYTE", ["INT16"] = "INTEGER", ["UINT16"] = "WORD",
+    ["INT32"] = "LONG", ["UINT32"] = "DWORD", ["INT64"] = "QUAD"
+  };
+
+  /// <summary>The names pb36 once accepted and removed, each with the name it says to write instead.</summary>
+  private static readonly Dictionary<string, string> _removed = new(StringComparer.OrdinalIgnoreCase) {
+    ["SBYTE"] = "INT8", ["SHORT"] = "INT16 (or INTEGER)", ["DQUAD"] = "INT128", ["QQUAD"] = "INT256",
+    ["OQUAD"] = "INT512", ["DQWORD"] = "UINT128", ["QQWORD"] = "UINT256", ["OWORD"] = "UINT512"
+  };
+
+  /// <summary>A type name that is no keyword and no TYPE: a sized name under pb36, else refused, a removed name with what replaces it.</summary>
+  private PbType SizedType(PbTypeRef declared) {
+    if (_sized.TryGetValue(declared.Name, out var sized))
+      return this.Pb36 ? PbType.OfKeyword(sized)! : throw this.Unresolved(declared.At, $"the sized type name '{declared.Name}' needs the pb36 dialect");
+    this.RefuseRemoved(declared.Name, declared.At);
+    throw this.Unresolved(declared.At, $"the type '{declared.Name}' is not declared");
+  }
+
+  /// <summary>Refuses, under pb36, a type name it removed, with the name to write instead.</summary>
+  private void RefuseRemoved(string name, PbAt at) {
+    if (this.Pb36 && _removed.TryGetValue(name, out var replacement))
+      throw this.Unresolved(at, $"{name.ToUpperInvariant()} was removed in pb36: write {replacement}");
+  }
+
   private PbType Default(string name) => char.IsAsciiLetter(name[0]) ? this._defaults[char.ToUpperInvariant(name[0]) - 'A'] : PbType.Single;
 
   private long ConstantInteger(PbExpr expression, PbAt at) {
+    if (this.Constant(expression) is { } folded)
+      return folded;
     var saved = this._scope;
     this._scope ??= this._main;
     try {

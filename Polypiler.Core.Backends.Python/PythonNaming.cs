@@ -31,7 +31,7 @@ public static class PythonNaming {
     "match", "case", "type", "_",
     "abs", "all", "any", "bin", "bool", "bytearray", "bytes", "callable", "chr", "divmod", "enumerate", "filter", "float", "format",
     "hash", "hex", "id", "input", "int", "isinstance", "iter", "len", "list", "map", "max", "min", "next", "object", "oct", "open",
-    "ord", "pow", "print", "range", "repr", "reversed", "round", "set", "slice", "sorted", "str", "sum", "super", "tuple", "zip",
+    "ord", "pow", "print", "range", "repr", "reversed", "round", "set", "setattr", "slice", "sorted", "str", "sum", "super", "tuple", "zip",
     "ArithmeticError", "IndexError", "OverflowError", "ZeroDivisionError", "AssertionError", "ValueError", "TypeError",
     "asyncio", "math", "random", "re", "struct", "sys", "time", "typing", "List", "self", "cls",
     "copy", "dataclasses", "dataclass", "field", "enum", "annotations", "Callable", "Iterable", "Iterator", "collections"

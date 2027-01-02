@@ -156,7 +156,7 @@ public static partial class PerlEmitter {
         operand = unsigned;
       if (ConstantValue(operand) is { } direct)
         return IsLowBits(direct) ? new IrBigConst(direct) : null;
-      if (operand is not IrLocalRef { Local: var local } || this._currentFunction is not { } function)
+      if (operand is not IrLocalRef { Local: var local } || this._currentFunction is not { } function || IsPassed(function.Body, local))
         return null;
 
       System.Numerics.BigInteger? found = null;

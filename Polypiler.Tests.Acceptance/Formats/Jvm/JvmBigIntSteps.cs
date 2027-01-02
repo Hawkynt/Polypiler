@@ -21,7 +21,6 @@ public sealed class JvmBigIntSteps {
   private IrModule? _module;
   private string _output = "";
   private string _classes = "";
-  private IReadOnlyList<Diagnostic> _diagnostics = [];
 
   private static IrModule Module(IReadOnlyList<IrLocal> parameters, IrExpr result)
     => new("BigInts", [new IrFunction("Of", true, result.Type, parameters, [], new IrBlock([new IrReturn(result)]))]);
@@ -37,12 +36,6 @@ public sealed class JvmBigIntSteps {
     var word = new IrLocal("word", IrType.U64);
     this._module = Module([word], new IrConvert(IrType.BigInt, new IrLocalRef(word)));
   }
-
-  [Given("^a module with a parameter of the dynamic type$")]
-  public void Dynamic() => this._module = Module([new IrLocal("value", IrType.Variant)], new IrConst(IrType.I32, 0));
-
-  [When("^it is checked for the JVM$")]
-  public void Checked() => this._diagnostics = JvmEmitter.Check(this._module!);
 
   [When("^it is translated to JVM bytecode and run by java on \"(-?\\d+)\" and \"(-?\\d+)\"$")]
   public void Run(string a, string b) => this.RunWith($"new BigInteger(\"{a}\"), new BigInteger(\"{b}\")");
@@ -85,8 +78,5 @@ public sealed class JvmBigIntSteps {
 
   [Then("^java printed \"(.*)\"$")]
   public void Printed(string text) => Assert.That(this._output, Is.EqualTo(text));
-
-  [Then("^it is refused with (PLY\\d+)$")]
-  public void Refused(string code) => Assert.That(this._diagnostics.Select(diagnostic => diagnostic.Code), Is.EqualTo(new[] { code }));
 
 }

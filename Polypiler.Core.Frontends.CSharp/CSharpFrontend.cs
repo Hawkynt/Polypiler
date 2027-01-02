@@ -233,14 +233,23 @@ public static class CSharpFrontend {
 
   private static ImportResult Import(IReadOnlyList<CSharpSource> files, CSharpImportOptions options, IReadOnlyDictionary<string, IrIntrinsicOp> intrinsics) {
     ArgumentNullException.ThrowIfNull(options.Instantiations);
-    var language = LanguageVersion.Latest;
-    if (options.LanguageVersion is { } version && !LanguageVersionFacts.TryParse(version, out language))
-      throw new ArgumentException($"'{version}' is no version of C#");
-
+    var language = Language(options);
     var needed = options.Entries.Count == 0
       ? new EntrySources.Needed(files, SourceFiles.Usings(options), "", Array.Empty<string>().ToLookup(_ => ""))
       : EntrySources.Of(files, options, (sources, usings) => Compilation(sources, usings, options, language));
-    files = needed.Files;
+    return Lowered(needed, options, language, intrinsics);
+  }
+
+  /// <summary>The version of C# the options name.</summary>
+  /// <exception cref="ArgumentException">They name none.</exception>
+  internal static LanguageVersion Language(CSharpImportOptions options) {
+    var language = LanguageVersion.Latest;
+    return options.LanguageVersion is not { } version || LanguageVersionFacts.TryParse(version, out language) ? language : throw new ArgumentException($"'{version}' is no version of C#");
+  }
+
+  /// <summary>Imports the files as they are after what is not needed was left out.</summary>
+  internal static ImportResult Lowered(EntrySources.Needed needed, CSharpImportOptions options, LanguageVersion language, IReadOnlyDictionary<string, IrIntrinsicOp> intrinsics) {
+    var files = needed.Files;
     var compilation = Compilation(SortingSource.Beside(files), needed.Usings, options, language);
     var packages = new PackageTypes(options.Packages, needed.Dropped);
     var errors = compilation.GetDiagnostics()

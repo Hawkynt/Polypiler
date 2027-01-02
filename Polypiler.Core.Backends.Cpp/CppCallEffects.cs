@@ -130,6 +130,10 @@ internal sealed class CppCallEffects(IrModule module, IrEffectTable effects, IRe
         // Nobody writes through a view that only reads.
         case IrIntrinsic operation when CppReadViews.OnlyReads(operation):
           break;
+        // A fill writes the elements a loop over them would.
+        case IrIntrinsic { Op: IrIntrinsicOp.ArrayFill or IrIntrinsicOp.ArrayClear, Arguments: [var filled, ..] }:
+          writes.Add(Elements(filled));
+          break;
         // A place counts as written where a reference to it is made, whoever writes through it.
         case IrRef reference:
           if (Written(reference.Place) is { } bound)

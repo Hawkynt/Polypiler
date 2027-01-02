@@ -22,7 +22,6 @@ public sealed class JvmNumberTextSteps {
 
   private IrModule? _module;
   private IReadOnlyList<GeneratedFile> _files = [];
-  private IReadOnlyList<Diagnostic> _diagnostics = [];
   private IReadOnlyList<(PrototypeCall Call, string Value)> _cases = [];
   private Func<string, Type> _results = _ => typeof(double);
 
@@ -42,10 +41,11 @@ public sealed class JvmNumberTextSteps {
     this._cases = GoNumberTextCases.ScriptCalls;
   }
 
-  [Given("^a function that writes a double as Visual Basic does$")]
+  [Given("^the numbers whose text Visual Basic lays out$")]
   public void TheVisualBasicText() {
-    var number = new IrLocal("x", IrType.F64);
-    this._module = new("M", [new("F", true, IrType.String, [number], [], new([new IrReturn(NumberTextOperations.VisualBasic(new IrLocalRef(number), '.'))]))]);
+    this._module = GoVisualBasicTextCases.Module;
+    this._results = _ => typeof(string);
+    this._cases = [.. GoVisualBasicTextCases.Calls.Select(call => (call, PrototypeFixture.InterpretedOutcome(this._module, call)))];
   }
 
   [When("^(?:they are|it is) translated to JVM bytecode for \"(.*)\"$")]
@@ -56,10 +56,7 @@ public sealed class JvmNumberTextSteps {
     this._files = JvmEmitter.Emit(this._module, parsed, new JvmEmitOptions { PackageFormat = JvmPackageFormat.Class });
   }
 
-  [When("^it is checked for the JVM$")]
-  public void Check() => this._diagnostics = JvmEmitter.Check(this._module!);
-
-  [Then("^every call gives what (?:.NET|node) gives$")]
+  [Then("^every call gives what (?:.NET|node|the interpreter) gives$")]
   public void GivesAll() {
     new RequiresToolchainAttribute("jdk").Check(Environment.GetEnvironmentVariable(ToolchainLocator.RequireVariable));
     var calls = this._cases.Select(entry => entry.Call).ToList();
@@ -77,8 +74,5 @@ public sealed class JvmNumberTextSteps {
       Directory.Delete(work, true);
     }
   }
-
-  [Then("^it is refused with (PLY\\d+)$")]
-  public void Refused(string code) => Assert.That(this._diagnostics.Select(problem => problem.Code), Is.EqualTo(new[] { code }));
 
 }

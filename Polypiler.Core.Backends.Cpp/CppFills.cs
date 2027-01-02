@@ -9,7 +9,8 @@ namespace Polypiler.Core.Backends.Cpp;
 /// New arrays that are filled as they are made (#4443), a part of O0011. The frontends write <c>new Array(n).fill(v)</c> as a call
 /// of a function that fills its parameter and gives it back. The zeros the array is made with are never read there: it is made
 /// with the value, for which C++ has a constructor, and where that is zero it is the new array itself. A statement that makes an
-/// array and the next one, which fills all of it, are the same in two steps (#4710): <c>a = new int[n]; Array.Fill(a, -1)</c>.
+/// array and the next one, which fills all of it, are the same in two steps (#4710): <c>a = new int[n]; Array.Fill(a, -1)</c>,
+/// and so is a loop that writes a value to each element (#4847, <see cref="CppFilledLoops"/>).
 /// </summary>
 internal sealed class CppFills : CppMapper {
 
@@ -21,10 +22,28 @@ internal sealed class CppFills : CppMapper {
   /// <summary>The functions of the filled arrays: one for each, as C++ writes none of them, so that each has a result of its own form.</summary>
   private readonly List<IrFunction> _made = [];
 
+  /// <summary>The functions that test whether a float is a whole number.</summary>
+  private readonly HashSet<string> _tests;
+
+  /// <summary>The calls of the private functions nothing but a call names.</summary>
+  private readonly Dictionary<string, List<IrCall>> _calls;
+
+  /// <summary>The loops of the function that is rebuilt.</summary>
+  private CppFilledLoops? _loops;
+
+  /// <summary>The counters of its loops that are fills now.</summary>
+  private readonly HashSet<IrLocal> _counters = [];
+
   private bool _isChanged;
 
-  private CppFills(IrModule module, Dictionary<string, IrExpr> filling)
-    => (this._filling, this._names) = (filling, module.Functions.Select(function => function.Name).ToHashSet(StringComparer.Ordinal));
+  private CppFills(IrModule module, Dictionary<string, IrExpr> filling) {
+    (this._filling, this._names, this._tests) = (filling, module.Functions.Select(function => function.Name).ToHashSet(StringComparer.Ordinal), module.Functions.Where(CppFilledLoops.IsTestOfWhole).Select(function => function.Name).ToHashSet(StringComparer.Ordinal));
+    var called = CppJoins.OnlyCalled(module, static function => !function.IsPublic);
+    this._calls = CallsOf(module).Where(call => called.Contains(call.Function)).GroupBy(call => call.Function, StringComparer.Ordinal).ToDictionary(calls => calls.Key, calls => calls.ToList(), StringComparer.Ordinal);
+  }
+
+  private static IEnumerable<IrCall> CallsOf(IrModule module)
+    => module.Functions.Select(function => function.Body).SelectMany(IrTree.Nodes).Concat(module.Globals.Select(global => global.Initializer).OfType<IrExpr>().SelectMany(IrTree.Nodes)).OfType<IrCall>();
 
   /// <summary>The module with its new arrays made with the value they are filled with.</summary>
   /// <param name="module">The legalized module.</param>
@@ -33,7 +52,7 @@ internal sealed class CppFills : CppMapper {
     var filling = module.Functions.Select(function => (function.Name, Value: ValueOf(function))).Where(fill => fill.Value is not null).ToDictionary(fill => fill.Name, fill => fill.Value!, StringComparer.Ordinal);
     var fills = new CppFills(module, filling);
     // A function that is such a constructor itself stays one.
-    var functions = module.Functions.Select(function => PartsOf(function) is null ? function with { Body = fills.Block(function.Body) } : function).ToList();
+    var functions = module.Functions.Select(function => PartsOf(function) is null ? fills.Function(function) : function).ToList();
     return fills._isChanged ? CppOperatorCalls.WithoutEmptied(module, module with { Functions = [.. functions, .. fills._made] }) : module;
   }
 
@@ -46,7 +65,7 @@ internal sealed class CppFills : CppMapper {
 
     // The passes in between write a constant every call gives into the function: only then is an argument not read.
     var functions = module.Functions.Where(function => found.Contains(function.Name)).ToDictionary(function => function.Name, StringComparer.Ordinal);
-    foreach (var call in module.Functions.Select(function => function.Body).SelectMany(IrTree.Nodes).Concat(module.Globals.Select(global => global.Initializer).OfType<IrExpr>().SelectMany(IrTree.Nodes)).OfType<IrCall>())
+    foreach (var call in CallsOf(module))
       if (functions.TryGetValue(call.Function, out var called) && PartsOf(called) is var (length, value) && (IsLost(length, call.Arguments[0]) || IsLost(value, call.Arguments[1])))
         found.Remove(call.Function);
     return found;
@@ -62,36 +81,70 @@ internal sealed class CppFills : CppMapper {
     return (length is IrConst ? length : call.Arguments[0], value is IrConst ? value : call.Arguments[1]);
   }
 
+  private IrFunction Function(IrFunction function) {
+    this._loops = CppFilledLoops.Of(function, this._tests, this._calls.GetValueOrDefault(function.Name));
+    this._counters.Clear();
+    var body = this.Block(function.Body);
+    // Another loop may have a counter of the same name.
+    if (this._counters.Count > 0)
+      this._counters.ExceptWith(CppFilledLoops.Named([body]).Keys);
+    return function with { Body = body, Locals = this._counters.Count == 0 ? function.Locals : [.. function.Locals.Where(local => !this._counters.Contains(local))] };
+  }
+
   protected override IrBlock Block(IrBlock block) {
     var statements = new List<IrStmt>();
-    foreach (var statement in base.Block(block).Statements)
-      if (statements.Count == 0 || this.Joined(statements[^1], statement) is not { } made)
-        statements.Add(statement);
+    foreach (var statement in base.Block(block).Statements) {
+      var next = this.Looped(statements, statement) ?? statement;
+      if (statements.Count == 0 || this.Joined(statements[^1], next) is not { } made)
+        statements.Add(next);
       else
         (statements[^1], this._isChanged) = (made, true);
+    }
+
     return new(statements) { Origins = block.Origins };
   }
+
+  /// <summary>
+  /// Takes a loop that writes each element of the array or the list made in front of it, and its counter: the fill of an array stands for it,
+  /// and a list, which the IR has no fill of and which is never in the frame, is made with the value; <see langword="null"/> for any other statement.
+  /// </summary>
+  private IrStmt? Looped(List<IrStmt> statements, IrStmt statement) {
+    // The counter is declared in front of the loop, or the two are a block.
+    var start = statements.Count - (statement is IrBlock ? 0 : 1);
+    if (start < 1 || MadeOf(statements[start - 1]) is not var (place, zeros) || this._loops!.FillOf([.. statements.Skip(start), statement], place, zeros) is not var (value, counter))
+      return null;
+
+    var made = statements[start - 1];
+    statements.RemoveRange(place.Type.IsArray ? start : start - 1, statements.Count - (place.Type.IsArray ? start : start - 1));
+    this._counters.Add(counter);
+    this._isChanged = true;
+    return place.Type.IsArray ? new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ArrayFill, IrType.Void, [place, value])) { Origins = statement.Origins }
+      : value is IrConst { Value: 0 } ? made
+      : IrTree.With(made, [.. IrTree.Expressions(made).Select(part => part is IrCollection list && ReferenceEquals(list.Arguments[0], zeros) ? list with { Arguments = [this.Filled(zeros, value)] } : part)], []);
+  }
+
+  /// <summary>The variable or the field a statement gives a new array, itself or as the elements of a list, and the array.</summary>
+  private static (IrExpr Place, IrNewArray Zeros)? MadeOf(IrStmt statement) => statement switch {
+    IrDeclare { Local: var local, Initializer: { } value } when ZerosOf(value) is { } zeros => (new IrLocalRef(local), zeros),
+    IrAssign { Local: var local, Value: var value } when ZerosOf(value) is { } zeros => (new IrLocalRef(local), zeros),
+    IrFieldStore { Target: IrLocalRef target, Field: var field, Value: var value } when ZerosOf(value) is { } zeros => (new IrFieldLoad(target, field), zeros),
+    _ => null
+  };
+
+  private static IrNewArray? ZerosOf(IrExpr made) => made is IrCollection { Op: IrCollectionOp.ListFromArray, Arguments: [IrNewArray elements] } ? elements : made as IrNewArray;
 
   /// <summary>
   /// The statement that makes an array with the value the next one fills all of it with; <see langword="null"/> for any other two, and
   /// for another value than zero in a variable whose array is small enough for the frame of its function, where a <c>std::array</c> asks for no memory at all.
   /// </summary>
   private IrStmt? Joined(IrStmt statement, IrStmt next) {
-    if (Made(statement) is not var (place, zeros) || !zeros.Type.Element!.IsNumeric && zeros.Type.Element != IrType.Bool || next is not IrExprStmt { Expression: IrIntrinsic { Op: IrIntrinsicOp.ArrayFill or IrIntrinsicOp.ViewFill, Arguments: [var range, var value] } }
+    if (MadeOf(statement) is not var (place, zeros) || !place.Type.IsArray || !zeros.Type.Element!.IsNumeric && zeros.Type.Element != IrType.Bool || next is not IrExprStmt { Expression: IrIntrinsic { Op: IrIntrinsicOp.ArrayFill or IrIntrinsicOp.ViewFill, Arguments: [var range, var value] } }
         || (value is not IrConst { Value: 0 } && place is IrLocalRef && CppFrameArrays.IsSmall(zeros)) || !IsWhole(range, place, zeros.Length) || !IrPurity.IsPure(value) || IrTree.Nodes(value).OfType<IrExpr>().Any(node => CppCompound.IsSame(node, place)))
       return null;
 
     var filled = value is IrConst { Value: 0 } ? (IrExpr)zeros : this.Filled(zeros, value);
     return IrTree.With(statement, [.. IrTree.Expressions(statement).Select(part => ReferenceEquals(part, zeros) ? filled : part)], []);
   }
-
-  /// <summary>The variable or the field a statement gives a new array, and the array.</summary>
-  private static (IrExpr Place, IrNewArray Zeros)? Made(IrStmt statement) => statement switch {
-    IrDeclare { Local: var local, Initializer: IrNewArray zeros } => (new IrLocalRef(local), zeros),
-    IrAssign { Local: var local, Value: IrNewArray zeros } => (new IrLocalRef(local), zeros),
-    IrFieldStore { Target: IrLocalRef target, Field: var field, Value: IrNewArray zeros } => (new IrFieldLoad(target, field), zeros),
-    _ => null
-  };
 
   /// <summary>Whether a range is all of a new array: the array, a view of it, or one from 0 on with the length the array was made with.</summary>
   private static bool IsWhole(IrExpr range, IrExpr place, IrExpr length) => range switch {

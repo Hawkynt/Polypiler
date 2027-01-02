@@ -40,7 +40,7 @@ public static partial class JvmEmitter {
         or IrIntrinsicOp.StrTrim or IrIntrinsicOp.StrTrimStart or IrIntrinsicOp.StrTrimEnd or IrIntrinsicOp.StrSplit
         or IrIntrinsicOp.FormatDotNet or IrIntrinsicOp.FormatEcma or IrIntrinsicOp.FixedEcma or IrIntrinsicOp.FormatBoolDotNet or IrIntrinsicOp.FormatBoolEcma
         or IrIntrinsicOp.ParseIntEcma or IrIntrinsicOp.RegexTest
-        or IrIntrinsicOp.FixedDotNet or IrIntrinsicOp.ParseDotNet or IrIntrinsicOp.ParseNumberEcma or IrIntrinsicOp.ParseFloatEcma
+        or IrIntrinsicOp.FixedDotNet or IrIntrinsicOp.ParseDotNet or IrIntrinsicOp.ParseNumberEcma or IrIntrinsicOp.ParseFloatEcma or IrIntrinsicOp.FormatVisualBasic
         or IrIntrinsicOp.RoundDigits
         or IrIntrinsicOp.ViewOf or IrIntrinsicOp.Slice or IrIntrinsicOp.ViewLength or IrIntrinsicOp.StackAlloc
         or IrIntrinsicOp.ViewCopy or IrIntrinsicOp.ViewTryCopy or IrIntrinsicOp.ViewFill
@@ -304,6 +304,9 @@ public static partial class JvmEmitter {
             break;
           case IrIntrinsicOp.FormatDotNet when args[0].Type.IsFloat:
             this.EmitFormatDotNet(args[0]);
+            break;
+          case IrIntrinsicOp.FormatVisualBasic:
+            this.EmitFormatVisualBasic(args[0], args[1]);
             break;
           case IrIntrinsicOp.FixedDotNet:
             this.EmitExpr(args[0]);
