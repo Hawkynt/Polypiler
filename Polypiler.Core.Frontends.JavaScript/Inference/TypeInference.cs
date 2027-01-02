@@ -699,6 +699,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       | this.Hint(called, this.Of(argument))
       | (called is { Declared: { Kind: JsKind.Array, IsStated: false } } && this.Listed(called, this.Of(argument)))
       | (called is { Declared: { Kind: JsKind.Array, IsStated: false } } && this.NullArray(called, this.Of(argument)))
+      | (called is { Declared: { Kind: JsKind.Array, IsStated: false } } && this.Emptied(called, this.Of(argument)))
       | (called is { Declared.Kind: JsKind.Object or JsKind.Array } && this.Generalized(called, this.Of(argument)))
       // A view passed for an array of its own is copied where the callee only reads it, or calls a copy for views: no alias (#2839).
       | (!this.IsCopiedPerArray(reached, called) && !(this.Of(argument).IsView && !called.Type.IsView) && this.Alias(model, argument, called.Type))
@@ -747,6 +748,20 @@ internal sealed partial class TypeInference(string path, string source, List<Can
 
     parameter.Entry = holed ? entry.WithHoles : entry.Grown;
     parameter.Type = holed ? type.WithHoles : type.Grown;
+    this._known.Clear();
+    return true;
+  }
+
+  /// <summary>
+  /// An Array with null or undefined among its strings, objects or arrays that a call of the file passes where JSDoc states an Array of
+  /// them (#4964): the stated elements are a hint, and the tests of the function for an absent element see it. Says whether a type changed.
+  /// </summary>
+  private bool Emptied(Variable parameter, JsType argument) {
+    if (WithAbsences(parameter.Entry, argument) is not { } entry)
+      return false;
+
+    parameter.Entry = entry;
+    parameter.Type = WithAbsences(parameter.Type, argument) ?? parameter.Type;
     this._known.Clear();
     return true;
   }

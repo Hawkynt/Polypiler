@@ -135,6 +135,24 @@ internal sealed partial class TypeInference {
   }
 
   /// <summary>
+  /// An Array with the null and the undefined the elements of another may be, at any depth of Arrays of Arrays (#4964): where both are
+  /// one array, a helper that stores null into its parameter stores it into the array of its caller. Only strings, objects and arrays
+  /// take them, whose type in the IR holds them already; <see langword="null"/> where the elements are such values already or none.
+  /// </summary>
+  private static JsType? WithAbsences(JsType array, JsType other) {
+    if (array is not { Kind: JsKind.Array, IsPlain: true, IsView: false, Element: { Kind: JsKind.String or JsKind.Object or JsKind.Array } held }
+        || other is not { Kind: JsKind.Array, IsPlain: true, IsView: false, Element: { } reached } || held.Kind != reached.Kind)
+      return null;
+
+    var element = WithAbsences(held, reached) ?? held;
+    if (reached.MayBeNull)
+      element = JsType.Join(element, JsType.Null);
+    if (reached.MayBeUndefined && !reached.IsHole)
+      element = JsType.Join(element, JsType.UndefinedValue);
+    return element == held ? null : array.Holding(element);
+  }
+
+  /// <summary>
   /// Makes the variable a value is read from, or the result of the function of the file it is the
   /// result of, a list where the place it goes to is one: the array is the one that changes its length
   /// there. Says whether a type changed.
@@ -166,6 +184,10 @@ internal sealed partial class TypeInference {
     if (place is { Kind: JsKind.Array, IsPlain: true, IsView: false, Element: { IsDynamic: true } variant } && this.Of(source) is { Kind: JsKind.Array, IsPlain: true, IsView: false, Wrapped: null, Element: { } single } singles
         && single != variant && (single.Kind == JsKind.Unknown || single.IsHeld) && JsType.Join(single, variant) == variant)
       return this.Widen(model, source, place.IsGrowable || singles.IsGrowable ? JsType.ListOf(variant) : JsType.ArrayOf(variant, true));
+
+    // So does one whose elements a place holds null or undefined of, which its tests for them see wherever they stand (#4964).
+    if (WithAbsences(this.Of(source), place) is { } absences && this.Widen(model, source, absences))
+      return true;
 
     // So do rows of narrower numbers that reach rows of wider ones, which a write into a row widens (#2513).
     if (place is { Kind: JsKind.Array, IsPlain: true, Element: { Kind: JsKind.Array, IsPlain: true, Element: { Kind: JsKind.Number } widerRow } placeRow }
