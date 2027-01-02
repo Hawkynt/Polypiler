@@ -141,11 +141,31 @@ public sealed class KotlinNullableKeysTests {
     + "{null=1}~"
     + "true~";
 
+  // A Char is a key like any other since collections hold it as a character (#4828).
+  private const string Chars = "fun f0(a: Int) { val s = mutableSetOf<Char?>(null, 'a'); s.add('a' + a); s.add(null); println(\"$s ${s.size} ${null in s} ${'b' in s}\") }\n"
+    + "fun f1(a: Int) { val s: Set<Char?> = setOf('x', if (a > 0) 'y' else null); println(\"\" + s + s.contains(null) + s.map { it ?: '-' }) }\n"
+    + "fun f2(a: Int) { val m = mutableMapOf<Char?, Int>(); m[null] = a; m['k'] = 2; m['k' + a] = 3; println(\"$m ${m[null]} ${m['k']} ${m['z']}\") }\n"
+    + "fun f3(a: Int) { val m = HashMap<Char?, Int>(); m['k'] = a; m[null] = 4; println(\"${m['k']} ${m[null]} ${m.size} ${m.containsKey('q')}\") }\n"
+    + "fun f6(a: Int) { val s = mutableSetOf<Char?>('a'); for (c in \"ab$a\") s += c; var t = \"\"; for (c in s) t += c; println(t + s.remove('b') + s) }\n"
+    + "fun f() { for (a in 0..1) { f0(a); f1(a); f2(a); f3(a); f6(a) } }";
+
+  private const string CharsPrint = "[null, a] 2 true false~"
+    + "[x, null]true[x, -]~"
+    + "{null=0, k=3} 0 3 null~"
+    + "0 4 2 false~"
+    + "ab0true[a, 0]~"
+    + "[null, a, b] 3 true true~"
+    + "[x, y]false[x, y]~"
+    + "{null=1, k=2, l=3} 1 2 null~"
+    + "1 4 2 false~"
+    + "ab1true[a, 1]~";
+
   [TestCase(Inserts, "{null=4, a=3, b=1}~4~true~")]
   [TestCase(Elements, "5~null,-1,16,17,3~")]
   [TestCase("fun f() {\n  val m = LinkedHashMap<String?, Int>()\n  m[\"b\"] = 1\n  m[null] = 2\n  m[\"a\"] = 3\n  m[null] = 4\n  println(m)\n}", "{b=1, null=4, a=3}~")]
   [TestCase(OnlyNull, "1~true~0~false~")]
   [TestCase(Members, MembersPrint)]
+  [TestCase(Chars, CharsPrint)]
   public void ANullKey_IsOneKeyAmongTheOthers(string source, string expected) => Assert.Multiple(() => {
     Assert.That(Interpreted(source), Is.EqualTo(expected), "the interpreter");
     foreach (var profile in (string[])["net2.0", "net4.8", "net10.0"])
@@ -187,8 +207,8 @@ public sealed class KotlinNullableKeysTests {
     }
   }
 
-  [TestCase("fun f(): Int { val s = mutableSetOf<Char?>(null); return s.size }", "a collection of Char")]
-  [TestCase("fun f(s: Set<Char?>): Int = s.size", "a collection of Char")]
+  [TestCase("typealias W = UShort\nfun f(s: Set<Char?>): Int = s.size", "a collection of Char beside a UShort")]
+  [TestCase("fun f(a: Int): String { val s = HashSet<Char?>(); s.add('b'); s.add(null); s.add('a' + a); return \"\" + s }", "a HashSet of keys of the type Char? enumerates in the order of their hashCode")]
   [TestCase("fun f(s: Set<Double?>): Int = s.size", "a Set<Double?>")]
   [TestCase("enum class E { X }\nfun f(): String { val s = HashSet<E?>(); s.add(null); return \"$s\" }", "enumerates in the order of their hashCode")]
   public void AKeyOfAnotherKind_IsRefused(string source, string message)
