@@ -20,6 +20,7 @@ named arguments and trailing commas, #2346),
 properties of an object declared further down read by an initializer (#3862),
 objects and companions initialized on their first use, with `init` blocks (#3879),
 their properties reading the variables and elements outside of them at that moment (#4732),
+a property of the file that reads a `var` seeing what the properties above it changed (#4979),
 an exception that leaves such an initializer as the `cause` of an `ExceptionInInitializerError` and every later use as a
 `NoClassDefFoundError`, in a program that catches exceptions (#3968), `e.cause` and `e::class.simpleName` of an exception,
 one whose initializers are all pure eager: the module's initializer gives its values and it keeps
@@ -194,6 +195,7 @@ inlined calls evaluated after the operands before them in their statement (#4303
 the container of `in` evaluated before the value (#4544),
 the entries of `mapOf` one after the other (#4545),
 a variable read before a later operand of a member's call assigns it (#4590),
+the subject of a `when` used as a value evaluated after the operands before it (#4733),
 `in` and `!in` on strings and on progressions held in properties or stepped in place,
 and `contains` of a `Char` or with `ignoreCase` (#2922),
 `System`'s clocks,
