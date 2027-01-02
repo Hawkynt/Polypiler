@@ -100,6 +100,9 @@ an element read and the function or method that returns it (#2511);
 `Uint8Array.from(a)` and the `from` of every typed array make what `new Uint8Array(a)` makes (#2515);
 an array of narrower numbers a function only reads is copied into the wider array it expects (#2519),
 `slice` of it counting as a read (#3542);
+none of these copies is taken where a closure the function keeps reads the array past the call (#3787),
+or where the call may write the array meanwhile (#4845),
+which are refused;
 a function of the file that only reads an Array is copied once per element type its calls pass when one is a typed array or stated,
 named after it (`sha512Hash<u8[]>`, #2849);
 a constructor function that gives its instances methods with `this.m = function (…) { … }`,

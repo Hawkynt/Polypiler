@@ -1039,7 +1039,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       .Select(local => local.Name).Append(parameter.Name).ToHashSet();
     bool Named(Node node) => node is Identifier { Name: var name } && names.Contains(name);
     foreach (var node in parents.Keys.Append((Node)owner.Candidate.Function.Body)) {
-      if (node is IFunction && node.DescendantNodes().Any(Named) && !RunsWithin(node, parents, []))
+      if (node is IFunction && node.DescendantNodes().OfType<Identifier>().Any(name => Named(name) && !Declares(name, parents) && !this.IsOwn(name, node, parents)) && !RunsWithin(node, parents, []))
         return false;
       if (node is CallExpression call && call.Arguments.Where(argument => Named(argument) || Holds(argument))
           .Any(argument => this.HandedTo(owner, call, argument) is { } handed && !this.Uncaptured(handed, seen)))
@@ -1048,6 +1048,24 @@ internal sealed partial class TypeInference(string path, string source, List<Can
 
     var index = owner.Parameters.IndexOf(parameter);
     return this.OverridesOf(owner).TrueForAll(below => below.Parameters.ElementAtOrDefault(index) is { } overriding && this.Uncaptured(overriding, seen));
+  }
+
+  /// <summary>
+  /// Whether a name inside a nested function stands for a variable that function, or one inside it, declares (#3787): a parameter or a
+  /// local of its own, which captures nothing. Each copy of a function has variables of its own, so the place of the declaration
+  /// decides, not the variable.
+  /// </summary>
+  private bool IsOwn(Identifier name, Node nested, Dictionary<Node, Node> parents)
+    => this._binders.Keys.Any(inner => inner.Candidate.Function is Node function && Within(function, nested, parents)
+      && inner.Bindings.GetValueOrDefault(name) is Variable own && Within(own.Declaration, nested, parents));
+
+  /// <summary>Whether a node is another or lies in it.</summary>
+  private static bool Within(Node node, Node outer, Dictionary<Node, Node> parents) {
+    for (var at = node; at is not null; at = parents.GetValueOrDefault(at))
+      if (at == outer)
+        return true;
+
+    return false;
   }
 
   /// <summary>
