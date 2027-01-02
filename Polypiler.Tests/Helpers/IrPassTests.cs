@@ -599,6 +599,18 @@ public sealed class IrPassTests {
     Assert.That(Run(new O0005DeadCode(), called).Module, Is.SameAs(called));
   }
 
+  /// <summary>A library function the first value of a global calls, directly or through another one, stays (#4910); beside a global without one it goes.</summary>
+  [Test]
+  public void DeadCode_KeepsALibraryFunctionAFirstValueCalls() {
+    var plain = Module(Block(new IrReturn(X)), Block(new IrReturn(P)));
+    var inner = new IrFunction("I", false, IrType.I32, [_p], [], Block(new IrReturn(CallH(P))));
+    var module = plain with { Functions = [.. plain.Functions, inner], Implementations = [("H", "Library"), ("I", "Inner")], Globals = [new IrGlobal("g", IrType.I32, new IrCall("I", IrType.I32, [Int(3)]))] };
+    Assert.That(Run(new O0005DeadCode(), module).Module, Is.SameAs(module));
+    var (result, applied) = Run(new O0005DeadCode(), module with { Globals = [new IrGlobal("g", IrType.I32, null), new IrGlobal("h", IrType.I32, CallH(Int(3)))] });
+    Assert.That(result.Functions.Select(function => function.Name), Is.EqualTo(new[] { "F", "H" }));
+    Assert.That(applied, Is.EqualTo(new[] { "I@0" }));
+  }
+
   /// <summary>
   /// The counter an unrolled loop leaves: its last value is stored where nothing reads it before its
   /// block ends, although a variable of the same name in another block is read.

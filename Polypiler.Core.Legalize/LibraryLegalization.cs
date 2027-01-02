@@ -118,12 +118,12 @@ public static class LibraryLegalization {
       return module;
 
     var helpers = run.Helpers();
-    return module with {
+    return IrStaticFields.Rebound(module with {
       Globals = globals,
       Functions = [.. functions, .. helpers.Functions],
       Constants = [.. module.Constants, .. helpers.Constants],
       Implementations = [.. module.Implementations, .. run.Names.Select(pair => (pair.Value, pair.Key))]
-    };
+    });
   }
 
   /// <summary>Thrown inside a function of the libraries for a rewrite that would make it call itself; the expression is then kept.</summary>
@@ -160,7 +160,8 @@ public static class LibraryLegalization {
     /// <summary>
     /// The globals with their initializers legalized, in their order, which is the order they are
     /// initialised in: a global whose initializer changes is a new one, and every reference to it - in
-    /// a later initializer, in a function - is made to name the new one.
+    /// a later initializer, in a function - is made to name the new one. A class whose static field it is
+    /// names it once the module is complete (<see cref="IrStaticFields.Rebound"/>).
     /// </summary>
     public IReadOnlyList<IrGlobal> Globals() {
       var globals = new List<IrGlobal>();

@@ -47,9 +47,11 @@ public sealed class O0005DeadCode : IIrPass {
       return function with { Body = body };
     }).ToList();
 
-    // A function of the libraries or of specialisation nothing calls any more: what is left of it was inlined.
+    // A function of the libraries or of specialisation nothing calls any more: what is left of it was inlined. The
+    // first value of a global calls as a function does (#4910).
     var copied = module.Implementations.Select(pair => pair.Function).Concat(O0006Inlining.Made(module)).ToHashSet(StringComparer.Ordinal);
-    var called = functions.Where(function => !copied.Contains(function.Name)).SelectMany(function => Called(function)).ToHashSet(StringComparer.Ordinal);
+    var called = functions.Where(function => !copied.Contains(function.Name)).SelectMany(Called)
+      .Concat(module.Globals.Where(global => global.Initializer is not null).SelectMany(global => Called(IrTree.Nodes(global.Initializer!)))).ToHashSet(StringComparer.Ordinal);
     var pending = new Queue<string>(called);
     while (pending.Count > 0) {
       var caller = pending.Dequeue();
@@ -74,7 +76,9 @@ public sealed class O0005DeadCode : IIrPass {
   }
 
   /// <summary>The names of the functions a function names: by a call, or as a value.</summary>
-  private static IEnumerable<string> Called(IrFunction function) => IrPassSupport.Nodes(function.Body).Select(node => node switch {
+  private static IEnumerable<string> Called(IrFunction function) => Called(IrPassSupport.Nodes(function.Body));
+
+  private static IEnumerable<string> Called(IEnumerable<IrExpr> nodes) => nodes.Select(node => node switch {
     IrCall call => call.Function,
     IrFunctionRef reference => reference.Function,
     _ => null

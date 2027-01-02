@@ -21,6 +21,7 @@
   declaration, read or not.
 - A function legalization copied in from the libraries that nothing calls any more - everything it did
   was inlined - goes, and with it its entry in `IrModule.Implementations`; its licence notice stays.
+  One the first value of a global calls is called ([#4910](https://github.com/Hawkynt/Polypiler/issues/4910)).
 - The Go backend decides choices, `&&`, `||`, `!` and comparisons on constants, and loops that are false from the start, in
   every function of the program, not only where a helper was inlined
   ([#3113](https://github.com/Hawkynt/Polypiler/issues/3113)). A global whose first value it decides is a new one,
