@@ -145,7 +145,7 @@ public sealed class PerlOperandOrderTests {
   public void ACallOfAFunctionValue_WritesWhatAClosureMay() {
     Assert.Multiple(() => {
       Assert.That(Emitted("static int Two(int x, int y) { return x - y; } static int G(Func<int> f, int k) { return Two(k, f()); } public static int F(int k) { return G(() => 1, k); }"), Does.Not.Contain("$_h"));
-      Assert.That(Emitted("static int Two(int x, int y) { return x - y; } static int G(Func<int> f, int[] a, int k) { return Two(a[k], f()); } public static int F(int[] a, int k) { return G(() => 1, a, k); }"), Does.Contain("(do { my $_h = ($k >= 0"));
+      Assert.That(Emitted("static int Two(int x, int y) { return x - y; } static int G(Func<int> f, int[] a, int k) { return Two(a[k], f()); } public static int F(int[] a, int k) { return G(() => 1, a, k); }"), Does.Contain("(do { my $_h = ($k < @{$a_}"));
     });
   }
 
@@ -189,7 +189,7 @@ public sealed class PerlOperandOrderTests {
     var (element, sequence, numbers) = (L("e", IrType.I32), L("s", IrType.Sequence(IrType.I32, true)), L("a", IrType.Array(IrType.I32)));
     var walk = Function("Walk", false, IrType.I32, [sequence], new IrForEachSequence(element, R(sequence), Block()), new IrReturn(I(1)));
     var read = Function("F", IrType.I32, [numbers, sequence], new IrReturn(Bin(IrBinaryOp.Add, new IrArrayLoad(R(numbers), I(0)), new IrCall("Walk", IrType.I32, [R(sequence)]))));
-    Assert.That(Emit(new IrModule("M", [walk, read])), Does.Contain("(do { my $_h = (0 >= 0"));
+    Assert.That(Emit(new IrModule("M", [walk, read])), Does.Contain("(do { my $_h = (0 < @{"));
   }
 
   private static string Emitted(string members)

@@ -114,7 +114,7 @@ public sealed class PerlReferenceTests {
     var texts = new[] { chosen, through, element }.Select(function => Emit(Module(function))).ToList();
     Assert.That(texts[0], Does.Contain("? (do { my $_h = $i }) : $k"));
     Assert.That(texts[1], Does.Contain("(do { my $_h = $$x_ })"));
-    Assert.That(texts[2], Does.Contain("(do { my $_h = (0 >= 0"));
+    Assert.That(texts[2], Does.Contain("(do { my $_h = (0 < @{"));
   }
 
   /// <summary>Test design, boundary: a global a later operand writes is copied once (#3938), in a module with references too.</summary>
