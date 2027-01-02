@@ -14,7 +14,7 @@ namespace Polypiler.Core.Backends.Cpp;
 /// more elements than the index can get to: <c>new Array(4)</c> in a loop to 4 (#4211), and <c>new Array(n)</c> in one
 /// to <c>n</c> (#4212); a function of the module that makes the list, and appends to it, tell as much (#4218). What is known
 /// goes where a variable, field or global it names is written, or a list of the type may get shorter, here or in a function that
-/// is called. A loop starts without what it changes itself, so one walk is enough. A variable a closure captures
+/// is called. A loop starts without what it changes itself, but for a variable that only gets smaller, so one walk is enough. A variable a closure captures
 /// or a reference is bound to is never known.
 /// </summary>
 internal sealed partial class CppListStores {
@@ -22,7 +22,7 @@ internal sealed partial class CppListStores {
   /// <summary>The largest index, in nodes, that is remembered.</summary>
   private const int LargestIndex = 12;
 
-  /// <summary>Where a list is held: a variable, a field of the object a variable holds, a global, or an array the module never gives another one. A field counts by its name, so that a hidden one is written with the one that hides it.</summary>
+  /// <summary>Where a list, an array, a view or a text is held: a variable, a field of the object a variable holds, a global, or an array the module never gives another one. A field counts by its name, so that a hidden one is written with the one that hides it.</summary>
   private sealed record Place(IrType List, IrLocal? Local, string? Field, string? Global, string? Constant = null);
 
   /// <summary>What code may change of what is known.</summary>
@@ -106,9 +106,11 @@ internal sealed partial class CppListStores {
         Tested = [.. this.Tested.Intersect(other.Tested)], Pending = [.. this.Pending.Intersect(other.Pending)], NotAbove = [.. this.NotAbove.Intersect(other.NotAbove)]
       };
 
+    /// <summary>Whether the length of a list may be another one behind a change: an array, a view and a text keep theirs, and nobody else writes the variable one is in; a table is never another one.</summary>
+    public static bool IsGone(Place list, Changes changes) => (changes.Everything && list is not ({ Constant: not null } or { List: { IsArray: true } or { IsView: true } or { IsString: true }, Local.IsReference: false })) || changes.Shortened.Contains(list.List) || changes.Writes(list);
+
     public void Forget(Changes changes) {
-      // An array and a view keep their length, and nobody else writes the variable one is in; a table is never another one.
-      bool IsGone(Place list) => (changes.Everything && list is not ({ Constant: not null } or { List: { IsArray: true } or { IsView: true }, Local.IsReference: false })) || changes.Shortened.Contains(list.List) || changes.Writes(list);
+      bool IsGone(Place list) => State.IsGone(list, changes);
 
       foreach (var known in new[] { this.Inside, this.Tested, this.Pending })
         known.RemoveWhere(index => IsGone(index.List) || changes.Writes(index.Index));
@@ -156,6 +158,7 @@ internal sealed partial class CppListStores {
   }
 
   private readonly Lazy<Largest> _largest;
+  private readonly Lazy<Steps> _steps;
   private readonly HashSet<string> _hidden;
   private readonly Dictionary<string, IrFunction> _functions;
   private readonly List<IrMethod> _methods;
@@ -190,6 +193,7 @@ internal sealed partial class CppListStores {
 
   private CppListStores(IrModule module) {
     this._largest = new(() => new(module));
+    this._steps = new(() => new(module));
     this._hidden = CppLengthTerm.Hidden(module);
     this._functions = module.Functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
     this._methods = [.. module.Types.OfType<IrClassType>().SelectMany(type => type.Methods)];
@@ -197,7 +201,7 @@ internal sealed partial class CppListStores {
 
   /// <summary>A walk through another function of the module, which shares what is known of all of them.</summary>
   private CppListStores(CppListStores other)
-    => (this._largest, this._hidden, this._functions, this._methods, this._changes, this._results, this._numbers) = (other._largest, other._hidden, other._functions, other._methods, other._changes, other._results, other._numbers);
+    => (this._largest, this._steps, this._hidden, this._functions, this._methods, this._changes, this._results, this._numbers) = (other._largest, other._steps, other._hidden, other._functions, other._methods, other._changes, other._results, other._numbers);
 
   /// <summary>The module with the writes that are known to be inside as plain writes.</summary>
   /// <param name="module">The module.</param>
@@ -366,8 +370,8 @@ internal sealed partial class CppListStores {
     }
   }
 
-  /// <summary>The place an expression reads a list, an array or a view from, whose length is that of the variable until it is given another one (#4589); <see langword="null"/> for any other expression.</summary>
-  private Place? PlaceOf(IrExpr list, State state) => list.Type is { IsList: false, IsArray: false, IsView: false } ? null : list switch {
+  /// <summary>The place an expression reads a list, an array, a view (#4589) or a text (#4863) from; <see langword="null"/> for any other expression.</summary>
+  private Place? PlaceOf(IrExpr list, State state) => list.Type is { IsList: false, IsArray: false, IsView: false, IsString: false } ? null : list switch {
     IrLocalRef { Local: var local } when !this._captured.Contains(local) => state.Lists.GetValueOrDefault(local) ?? new(list.Type, local, null, null),
     IrFieldLoad { Target: IrLocalRef { Local: var holder }, Field.Name: var field } when !this._captured.Contains(holder) => new(list.Type, holder, field, null),
     // An array the source never writes again keeps its length, whatever runs.
@@ -538,6 +542,8 @@ internal sealed partial class CppListStores {
         this.NoteTest(index, length, state);
       else if (expression is IrCollection { Op: IrCollectionOp.ListGet or IrCollectionOp.ListSet, Arguments: var element })
         this.Note(element[0], element[1], element.Skip(2).All(value => this.ChangesOf(value).IsNone), state);
+      else if (expression is IrIntrinsic { Op: IrIntrinsicOp.StrCodeUnitAt, Arguments: [var text, var at] })
+        this.Note(text, at, true, state);
       else if (expression is IrIntrinsic { Op: IrIntrinsicOp.LoadLittle or IrIntrinsicOp.LoadBig } word)
         this.NoteWord(word, state);
     } else if (expression is IrCollection { Op: IrCollectionOp.ListGet } || (expression is IrCollection { Op: IrCollectionOp.ListSet } && this.ChangesOf(operands[2]).IsNone))
@@ -559,13 +565,12 @@ internal sealed partial class CppListStores {
     var changes = new Changes { Locals = { local } };
     // A value made from the one before is as long as that says, state = Mix(state).
     var least = (local.Type.IsList || local.Type.IsArray) && value is not (null or IrLocalRef) && !this._captured.Contains(local) ? this.LeastOf(value, state) : 0;
+    var bounds = value is null || this._captured.Contains(local) ? [] : this.BoundsOf(local, value, state);
     state.Forget(changes);
     if (value is null || this._captured.Contains(local))
       return;
 
-    if (this._elements is not null)
-      foreach (var measured in this.NotAbove(value, state).Where(measured => !changes.Writes(measured)).ToList())
-        state.NotAbove.Add((local, measured));
+    Keep(local, bounds, changes, state);
 
     if (this.PlaceOf(value, state) is { } place && !changes.Writes(place))
       state.Lists[local] = place;
@@ -666,12 +671,19 @@ internal sealed partial class CppListStores {
       state = state.Copy(true);
   }
 
-  /// <summary>A loop: every pass starts without what one of them changes, and so does what follows; a variable given arrays as long as its first one keeps the length (#4927).</summary>
+  /// <summary>
+  /// A loop: every pass starts without what one of them changes, and so does what follows; a variable given arrays as
+  /// long as its first one keeps the length (#4927), and one that only gets smaller stays below what it was below (#4878).
+  /// </summary>
   private IrStmt Loop(IrStmt loop, State state) {
     var changes = this.ChangesOf([loop]);
     var lengths = this.LengthsIn(changes, state);
+    var falling = this.Falling(loop).Select(local => (Local: local, Bounds: this.BoundsOf(local, state))).ToList();
     state.Forget(changes);
     this.KeepLengths(loop, lengths, state);
+    foreach (var (local, bounds) in falling)
+      Keep(local, bounds, changes, state);
+
     var blocks = IrTree.Blocks(loop);
     var pass = state.Copy();
     if (loop is IrDoWhile) {

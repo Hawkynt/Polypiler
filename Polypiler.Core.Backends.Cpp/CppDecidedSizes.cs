@@ -6,10 +6,10 @@ using Polypiler.Core.IR;
 namespace Polypiler.Core.Backends.Cpp;
 
 /// <summary>
-/// The tests of an index against the length of an array or a list that something ahead of them answers, a part of O0015:
+/// The tests of an index against the length of an array, a list or a text that something ahead of them answers, a part of O0015:
 /// JavaScript ignores a write behind the end of a typed array and reads <c>undefined</c> there, so a frontend gives
 /// <c>if (i &lt; a.Length) a[i] = v</c> and <c>i &lt; a.Length ? a[i] : 0</c>, also where <c>a</c> was just made with more elements
-/// than <c>i</c> can get to. What the walk of <see cref="CppListStores"/> knows of an element answers the test as well.
+/// than <c>i</c> can get to. What the walk of <see cref="CppListStores"/> knows of an element answers the test as well. <c>i &gt;= 0</c>, which it gives for a text besides, is answered by the range of <c>i</c> (#4863).
 /// </summary>
 internal sealed class CppDecidedSizes : CppMapper {
 
@@ -29,7 +29,7 @@ internal sealed class CppDecidedSizes : CppMapper {
   /// <param name="module">The module.</param>
   /// <returns>The module rebuilt, or itself where nothing is answered.</returns>
   public static IrModule Run(IrModule module)
-    => module.Functions.Any(function => IrTree.Nodes(function.Body).Any(node => TestOf(node) is not null)) ? new CppDecidedSizes(module).Rewritten(module) : module;
+    => module.Functions.Any(function => IrTree.Nodes(function.Body).Any(node => TestOf(node) is not null || SignOf(node) is not null)) ? new CppDecidedSizes(module).Rewritten(module) : module;
 
   private IrModule Rewritten(IrModule module) {
     var functions = module.Functions.Select(function => IrTree.Nodes(function.Body).Any(node => this.AnswerOf(node) is not null) ? this.Rewritten(function) : function).ToList();
@@ -93,15 +93,21 @@ internal sealed class CppDecidedSizes : CppMapper {
     _ => null
   };
 
+  /// <summary>The index a comparison compares with zero, and its answer where that is from 0 on; <see langword="null"/> for any other expression.</summary>
+  /// <param name="node">The expression.</param>
+  public static (IrExpr Index, bool Answer)? SignOf(IrExpr node) => node is IrBinary { Op: IrBinaryOp.GreaterOrEqual or IrBinaryOp.Less, Left: { Type.IsInteger: true } index, Right: IrConst { Value: 0 } } test
+    ? (index, test.Op == IrBinaryOp.GreaterOrEqual) : null;
+
   private static bool IsLength(IrExpr value) => value switch {
     IrConvert { Operand: var operand } => IsLength(operand),
-    IrArrayLength or IrCollection { Op: IrCollectionOp.ListCount } => true,
+    IrArrayLength or IrCollection { Op: IrCollectionOp.ListCount } or IrIntrinsic { Op: IrIntrinsicOp.StrLength } => true,
     _ => false
   };
 
   /// <summary>The answer of a test, or <see langword="null"/> where it depends on the values or the expression is none.</summary>
   private bool? AnswerOf(IrExpr expression)
     => TestOf(expression) is var (index, length, answer) ? IrPurity.IsPure(index) && this._known.IsInside(length, index, this._ranges) ? answer : null
+      : SignOf(expression) is var (signed, isFrom0) ? IrPurity.IsPure(signed) && this._ranges.IsInside(signed, 1L << 31) ? isFrom0 : null
       : expression is IrBinary { Op: IrBinaryOp.Equal } equal && (this.IsSame(equal.Left, equal.Right) || this.IsSame(equal.Right, equal.Left)) ? true : null;
 
   /// <summary>Whether a number is one of 64 bits that was cut to 32 and loses nothing by it: <c>(int)(i - 1L) == i - 1L</c>, the test of an index that is computed.</summary>

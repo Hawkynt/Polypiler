@@ -85,6 +85,17 @@ public static partial class CppEmitter {
       return value.Type.Integral.Bits < 32 && !value.Type.IsEnum && IsExact(value) ? value : null;
     }
 
+    /// <summary>An operand of an operator of <c>int</c>, without the conversion C++ makes itself.</summary>
+    private string EmitPromoted(IrExpr value) {
+      if (Promoted(value) is { } narrow)
+        return this.EmitExpr(narrow);
+
+      var unit = value;
+      while (unit is IrConvert { Type.Kind: IrTypeKind.I32 or IrTypeKind.I64, Operand: var converted } && IsWrapping(unit))
+        unit = converted;
+      return value.Type.Kind == IrTypeKind.I32 && this.EmitUnit(unit) is { } text ? text : this.EmitExpr(value);
+    }
+
     /// <summary>Whether the bits a conversion takes from a signed operation on bits need fewer casts in the unsigned type.</summary>
     private bool TakesUnsignedBits(IrType type, IrExpr source) {
       if (source.Type.IsEnum || source is not (IrBinary or IrUnary { Op: IrUnaryOp.BitNot }) || source is IrBinary binary && !IsBitwise(binary.Op))
@@ -199,7 +210,7 @@ public static partial class CppEmitter {
 
     /// <summary>A division by what C++ takes no other type from, in the type of the IR.</summary>
     private string InTypeOfDividend(IrBinary binary, string divisor, bool isShort = true) {
-      var text = $"({this.EmitExpr(Promoted(binary.Left) ?? binary.Left)} {IntegerOperator(binary.Op)} {divisor})";
+      var text = $"({this.EmitPromoted(binary.Left)} {IntegerOperator(binary.Op)} {divisor})";
       return isShort && IsExact(binary.Left) ? text : this.Cast(binary.Type, text);
     }
 
@@ -232,7 +243,7 @@ public static partial class CppEmitter {
       }
 
       // The bits of signed values are combined without a detour: the result is of their type.
-      var text = $"({this.EmitExpr(Promoted(binary.Left) ?? binary.Left)} {IntegerOperator(binary.Op)} {this.EmitExpr(Promoted(binary.Right) ?? binary.Right)})";
+      var text = $"({this.EmitPromoted(binary.Left)} {IntegerOperator(binary.Op)} {this.EmitPromoted(binary.Right)})";
       return isCompared || (IsExact(binary.Left) && IsExact(binary.Right)) ? text : this.Cast(type, text);
     }
 
@@ -256,7 +267,7 @@ public static partial class CppEmitter {
     /// <summary>An operand of an operation that C++ computes in an <c>int</c> (#3612): one of 64 bits by what it is made of, one of fewer than 32 without its conversion.</summary>
     private string EmitInt(IrExpr value) {
       if (value.Type.Bits < 64)
-        return this.EmitExpr(Promoted(value) ?? value);
+        return this.EmitPromoted(value);
       if (value is IrConst constant)
         return FormatIntLiteral(IrType.I32, constant.Value);
       if (CppWideRanges.Leaf(value) is { } leaf)
@@ -304,7 +315,7 @@ public static partial class CppEmitter {
       => value is IrConvert { Operand: var length } && IsWrapping(value) && this.EmitMeasured(length) is { } container ? CppText.Member(container, "size()") : this.EmitCompared(value);
 
     /// <summary>What a conversion converts: the type of a literal in it does not matter.</summary>
-    private string EmitConverted(IrExpr value) => value is IrBinary binary && CppWideRanges.Fits(binary) ? this.EmitFitting(binary).Text : this.EmitExpr(value);
+    private string EmitConverted(IrExpr value) => value is IrBinary binary && CppWideRanges.Fits(binary) ? this.EmitFitting(binary).Text : this.EmitUnit(value) ?? this.EmitExpr(value);
 
     /// <summary>An operand of a comparison.</summary>
     private string EmitCompared(IrExpr value) => value is IrBinary binary && WrapsAround(binary) ? this.EmitIntegerBinary(binary, isCompared: true) : this.EmitExpr(value);
@@ -373,7 +384,7 @@ public static partial class CppEmitter {
     private string InType(IrType type, (string Text, bool IsExact) value, int bits = 0)
       => value.IsExact && !type.IsSigned && (bits == 0 || bits == type.Bits) ? value.Text : this.Cast(type, value.Text);
 
-    private string EmitCast(IrType type, IrExpr value) => this.Cast(type, this.EmitConverted(value));
+    private string EmitCast(IrType type, IrExpr value) => this.Cast(type, (type.Bits == 8 ? this.EmitCharacter(value) : null) ?? this.EmitConverted(value));
 
     private string Cast(IrType type, string text) => $"static_cast<{this.CppType(type, inHeader: false)}>({CppText.Alone(text)})";
 

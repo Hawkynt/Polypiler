@@ -318,4 +318,12 @@ public sealed class CppCallerLengthTests {
     Assert.That(IrInterpreter.Run(changed, "f", [IrValue.Of(IrType.I32, 1)]).Value, Is.EqualTo(IrInterpreter.Run(module, "f", [IrValue.Of(IrType.I32, 1)]).Value));
   }
 
+  /// <summary>An index that counts down from the last element of an array every call passes (#4878): a loop that replaces the array by a shorter one keeps the test, though the shorter one is as long as every caller's.</summary>
+  [TestCase("", false)]
+  [TestCase(" s = new int[6];", true)]
+  [TestCase(" s = new int[4];", true)]
+  public void AnIndexThatCountsDown_IsTestedWhereTheArrayIsReplaced(string replaced, bool isTested) {
+    var source = CppFrameArrayTests.Source(ImportCSharp($"public static class C {{ static int Sum(int[] s) {{ var t = 1; for (var i = s.Length - 1; i >= 0; --i) {{ t = t * 3 + s[i];{replaced} }} return t; }} public static int F(int n) => Sum(new int[4]) + Sum(new int[6]) + n; }}"), CppProfile.Cpp20);
+    Assert.That(source, isTested ? Does.Contain("ply_at(s, i)") : Does.Contain("s[static_cast<std::size_t>(i)]").Or.Contain("s[i]"));
+  }
 }

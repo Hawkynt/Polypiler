@@ -513,6 +513,12 @@ public static partial class CppEmitter {
         return this.EmitEndianLoad(intrinsic);
       if (this.EmitParsedWord(intrinsic) is { } word)
         return word;
+      if (this.EmitUnit(intrinsic) is { } unit)
+        return unit;
+      if (intrinsic.Op == IrIntrinsicOp.StrFromCodeUnit && this.EmitCharacter(intrinsic.Arguments[0]) is { } character) {
+        this._sourceIncludes.Add("<string>");
+        return $"{this.TextType}(1, {character})";
+      }
 
       var args = this.EmitArguments(intrinsic, intrinsic.Op is IrIntrinsicOp.ViewFill or IrIntrinsicOp.ViewToArray ? intrinsic.Arguments.Select(Whole) : intrinsic.Arguments);
       switch (intrinsic.Op) {

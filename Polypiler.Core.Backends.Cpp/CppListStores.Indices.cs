@@ -46,11 +46,11 @@ internal sealed partial class CppListStores {
     return number;
   }
 
-  /// <summary>The array, list or view whose length an expression is, <see langword="null"/> for any other one.</summary>
+  /// <summary>The array, list, view or text whose length an expression is, <see langword="null"/> for any other one.</summary>
   private Place? MeasuredBy(IrExpr length, State state) => Bare(length) switch {
     IrArrayLength { Array: var array } => this.PlaceOf(array, state),
     IrCollection { Op: IrCollectionOp.ListCount, Arguments: [var list] } => this.PlaceOf(list, state),
-    IrIntrinsic { Op: IrIntrinsicOp.ViewLength, Arguments: [var view] } => this.PlaceOf(view, state),
+    IrIntrinsic { Op: IrIntrinsicOp.ViewLength or IrIntrinsicOp.StrLength, Arguments: [var view] } => this.PlaceOf(view, state),
     _ => null
   };
 
@@ -93,12 +93,12 @@ internal sealed partial class CppListStores {
   private (bool IsInside, bool IsBelow, int Least) KnownOf(Place place, IrExpr index, State state) {
     var number = this.NumberOf(index, state);
     return (number is not null && (state.Tested.Contains((place, number)) || (number is IrConst { Value: >= 0 } && state.IsInside(place, number))),
-      number is not null && (state.IsInside(place, number) || (state.Made.TryGetValue(place, out var made) && this.TermOf(index, state) is { } term && state.Below.Contains((term, made)))),
+      number is not null && (state.IsInside(place, number) || this.IsLess(place, index, state) || (state.Made.TryGetValue(place, out var made) && this.TermOf(index, state) is { } term && state.Below.Contains((term, made)))),
       state.Least.GetValueOrDefault(place));
   }
 
   /// <summary>Notes what is known of an element where it is read or written, and what the access itself tells.</summary>
-  /// <param name="container">The array or the list.</param>
+  /// <param name="container">The array, the list or the text.</param>
   /// <param name="index">The index.</param>
   /// <param name="isLasting">Whether nothing in the access changes either.</param>
   /// <param name="state">What is known there.</param>

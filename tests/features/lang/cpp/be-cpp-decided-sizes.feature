@@ -22,6 +22,48 @@ Feature: C++ tests no index against a length that is known
     And the program prints "2" for 1
     And the program prints "23" for 2
 
+  Scenario Outline: A unit of a text at an index inside of it is read without a test
+    Given the C# class body "static int Sum(string s) { var sum = 0; for (var i = 0; i < s.Length; ++i) sum += i >= 0 && i < s.Length ? s[i] & 127 : 1000; return sum; } public static int F(int n) => Sum(n == 0 ? "" : "a\u00e9" + n);"
+    When it is translated to C++ for "<profile>" and compiled with g++
+    Then the C++ contains "static_cast<std::uint8_t>(s[i])"
+    And the C++ does not contain "1000"
+    And the program prints "0" for 0
+    And the program prints "253" for 3
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: A test of a text that gets shorter in the loop stays
+    Given the C# class body "static int Sum(string s) { var sum = 0; for (var i = 0; i < s.Length; ++i) { s = s.Substring(1); sum += i < s.Length ? s[i] : 1000; } return sum; } public static int F(int n) => Sum("ab" + n);"
+    When it is translated to C++ for "cpp/cpp20" and compiled with g++
+    Then the C++ contains ": 1000"
+    And the program prints "1098" for 3
+
+  Scenario Outline: A loop that counts down from the last element tests no index
+    Given the C# class body "static int Mix(byte[] a) { var sum = 1; for (var i = a.Length - 1; i >= 0; --i) sum = sum * 3 + (i < a.Length ? a[i] : 1000); return sum; } public static int F(int n) { var a = new byte[n]; for (var i = 0; i < a.Length; ++i) a[i] = (byte)(i + 1); return Mix(a); }"
+    When it is translated to C++ for "<profile>" and compiled with g++
+    Then the C++ contains "a[i]"
+    And the C++ does not contain "1000"
+    And the program prints "1" for 0
+    And the program prints "4" for 1
+    And the program prints "61" for 3
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: A loop that counts down from behind the last element keeps its test
+    Given the C# class body "static int Mix(byte[] a) { var sum = 1; for (var i = a.Length; i >= 0; --i) sum = sum * 3 + (i < a.Length ? a[i] : 1000); return sum; } public static int F(int n) { var a = new byte[n]; for (var i = 0; i < a.Length; ++i) a[i] = (byte)(i + 1); return Mix(a); }"
+    When it is translated to C++ for "cpp/cpp20" and compiled with g++
+    Then the C++ contains ": 1000"
+    And the program prints "1003" for 0
+    And the program prints "3010" for 1
+
   Scenario Outline: An element of an array every caller makes long enough is not tested in the function it is given to
     Given the C# class body "static void Turn(int[] s, int k) { var t = s[0]; for (var i = 0; i < 3; ++i) s[i] = s[i + 1] ^ k; s[3] = t; } public static int F(int n) { var a = new int[4]; a[0] = n; var b = new int[6]; b[1] = n; for (var r = 0; r < 5; ++r) { Turn(a, r); Turn(b, n); } return a[0] * 1000 + a[3] * 100 + b[0] * 10 + b[3]; }"
     When it is translated to C++ for "<profile>" and compiled with g++
