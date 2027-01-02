@@ -47,6 +47,7 @@ public sealed class PlatformReferenceTests {
   [TestCase("System.Net.Http", "using var v = new HttpClient(); return 1;")]
   [TestCase("System.Buffers", "var v = new ArrayBufferWriter<byte>(); return v.WrittenCount;")]
   [TestCase("System.Formats.Asn1", "return (int)new AsnReader(new byte[2], AsnEncodingRules.DER).RuleSet;")]
+  [TestCase("System.Runtime.InteropServices.JavaScript", "return new JSException(\"a\").Message.Length;")]
   [TestCase("Microsoft.Win32", "return Registry.CurrentUser.SubKeyCount;")]
   [TestCase("System.Security.Principal", "return WindowsIdentity.GetCurrent().Name.Length;")]
   [TestCase("System.Security.AccessControl", "return new FileSecurity().AreAccessRulesProtected ? 1 : 0;")]

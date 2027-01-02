@@ -35,6 +35,7 @@ internal static class PlatformReferences {
     ("Drawing", ["System.Drawing.Primitives"]),
     ("DriveInfo", ["System.IO.FileSystem.DriveInfo"]),
     ("Immutable", ["System.Collections.Immutable"]),
+    ("InteropServices.JavaScript", ["System.Runtime.InteropServices.JavaScript"]),
     ("Json", ["System.Text.Json"]),
     ("Linq", ["System.Linq", "System.Linq.Parallel", "System.Linq.Queryable"]),
     ("Numerics", ["System.Runtime.Numerics"]),
