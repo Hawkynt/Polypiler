@@ -36,6 +36,7 @@ public sealed class ConstantTableEmitTests {
   [TestCase("static SQUARES: [i32; 2] = [1, 4];")]
   [TestCase("sum(&MAGIC)")]
   [TestCase("STEPS[i as usize]")]
+  [TestCase("STEPS[k as usize].wrapping_mul(STEPS[k.wrapping_add(1) as usize])")]
   [TestCase("ply_copy(&KEYS, 0, &mut k, 1, 3);")]
   [TestCase("mix(if first { &A } else { &B }, n)")]
   [TestCase("A.to_vec()")]
@@ -64,6 +65,11 @@ public sealed class ConstantTableEmitTests {
   [TestCase("const K = [5, 6]; class C { constructor() { /** @type {number[]} */ this.k = K; } at(i) { return this.k[i & 1]; } } /** @param {int32} i @returns {number} */ export function f(i) { return new C().at(i); }", TestName = "a field")]
   [TestCase("export const K = [5, 6]; /** @param {int32} i @returns {number} */ export function f(i) { return K[i & 1]; }", TestName = "an export")]
   public void ATableKeptOrExported_KeepsItsLock(string source) => Assert.That(Emitted(JavaScript(source)), Does.Contain("static K: Mutex<["));
+
+  /// <summary>A closure the backend makes a function of takes the table as an argument, which only reads it.</summary>
+  [Test]
+  public void ATableAClosureReadsThroughAVariable_IsAPlainStatic()
+    => Assert.That(Emitted(CSharp(RustConstantTableCases.Captured)), Does.Contain("static STEPS: [i32; 3] = [7, 16, 23];"));
 
   [Test]
   public void AFunctionThatReadsOnlyConstantTables_DoesNotRunTheStart() {

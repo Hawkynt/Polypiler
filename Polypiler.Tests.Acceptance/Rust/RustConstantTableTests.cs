@@ -44,6 +44,11 @@ public sealed class RustConstantTableTests {
 
   [Test]
   [RequiresToolchain(RustRunner.Toolchain)]
+  public Task ATableAClosureReads_GivesWhatTheInterpreterGives()
+    => Runs(CSharp(RustConstantTableCases.Captured), Each(["Sum"], 0, 4), RustProfile.Default);
+
+  [Test]
+  [RequiresToolchain(RustRunner.Toolchain)]
   public Task ChoicesWhoseValueIsDropped_CallWhatTheyChoose()
     => Runs(CSharp(RustConstantTableCases.Dropped), Each(["First", "Second", "Both", "Neither"], 2, 3), RustProfile.Default);
 
