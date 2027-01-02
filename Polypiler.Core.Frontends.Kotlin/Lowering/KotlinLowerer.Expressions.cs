@@ -922,6 +922,9 @@ internal sealed partial class KotlinLowerer {
   /// string of its code unit, a floating-point number as the JVM writes it (<see cref="FloatText"/>, #3304).
   /// </summary>
   private IrExpr Text(IrExpr value, KNode at) {
+    if (this.IsUnit(value))
+      return this.UnitText(value, at);
+
     if (value.Type.IsOptional)
       return this.NullableText(value, at);
 

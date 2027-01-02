@@ -130,6 +130,23 @@ internal sealed class CppTables {
     _ => HolderOf(expression) is { } holder && this.LengthsOf(function, holder) is { } lengths ? [.. lengths.Skip(1)] : null
   };
 
+  /// <summary>Whether a variable is a reference to a table or to a row of one.</summary>
+  /// <param name="function">The function it stands in.</param>
+  /// <param name="local">The variable.</param>
+  public bool IsReference(string function, IrLocal local) => this._rows.ContainsKey((function, local));
+
+  /// <summary>Where the table is declared an expression names, or names a row of; nothing where it names none.</summary>
+  /// <param name="function">The function the expression stands in.</param>
+  /// <param name="expression">The expression.</param>
+  /// <returns>The constant, the global, or the function with its variable.</returns>
+  public object? PlaceOf(string function, IrExpr? expression) => expression switch {
+    IrConstRef { Constant: var constant } when this.Holds(constant) => constant,
+    IrGlobalRef { Global: var global } when this.Holds(global) => global,
+    IrLocalRef { Local: var local } when this.Holds(function, local) => (function, local),
+    IrLocalRef { Local: var local } when this.IsReference(function, local) => this.PlaceOf(function, this.Rows.Of(function, local)),
+    _ => HolderOf(expression) is { } holder ? this.PlaceOf(function, holder) : null
+  };
+
   /// <summary>The elements of an array or a list the source writes down with a constant for each; <see langword="null"/> for any other value.</summary>
   /// <param name="value">The value.</param>
   public static IReadOnlyList<long>? Elements(IrExpr? value)

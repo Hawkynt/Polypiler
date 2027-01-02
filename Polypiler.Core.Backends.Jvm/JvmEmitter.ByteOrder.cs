@@ -173,10 +173,22 @@ public static partial class JvmEmitter {
       return (name, descriptor);
     }
 
+    /// <summary>
+    /// The view and the index a word at the start of a slice made for it lies at (#4831): the checks of the slice and of the
+    /// word, <c>0 &lt;= start &lt;= length</c> and <c>0 &lt;= length - start - size</c>, are the one of a word at the start, and
+    /// both throw the same exception. A length the slice is given has to be the size of the word, whose end it would check.
+    /// </summary>
+    private static (IrExpr View, IrExpr Index) WordPlace(IrExpr source, IrExpr index, int size)
+      => index is IrConst { Value: 0 } && source is IrIntrinsic { Op: IrIntrinsicOp.Slice } slice
+        && (slice.Arguments.Count == 2 || slice.Arguments[2] is IrConst length && length.Value == size)
+        ? (slice.Arguments[0], slice.Arguments[1])
+        : (source, index);
+
     private sealed partial class MethodContext {
 
       private void EmitEndianLoad(IrExpr source, IrExpr index, IrType type, bool littleEndian) {
         var word = WordTypeOf(type);
+        (source, index) = WordPlace(source, index, word.Size);
         var hasHandle = !source.Type.IsView && this._owner.HasWordHandle(word, littleEndian);
         if (hasHandle)
           this._owner.EmitWordHandle(this.Code, word, littleEndian);
@@ -196,6 +208,9 @@ public static partial class JvmEmitter {
 
       private void EmitEndianStore(IrExpr source, IrExpr index, IrExpr value, bool littleEndian) {
         var word = WordTypeOf(value.Type.Integral);
+        // The slice fails before a value that throws or has an effect is computed.
+        if (IrPurity.IsPure(value))
+          (source, index) = WordPlace(source, index, word.Size);
         var hasHandle = !source.Type.IsView && this._owner.HasWordHandle(word, littleEndian);
         if (hasHandle)
           this._owner.EmitWordHandle(this.Code, word, littleEndian);

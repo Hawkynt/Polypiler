@@ -38,10 +38,6 @@ public sealed class ExitCodeSteps(CommandLog log, TestCommandSet commands) {
     }
   }
 
-  /// <summary>Checks that standard error does not contain a text.</summary>
-  [Then("^stderr does not contain " + StepText.Quoted + "$")]
-  public void StderrDoesNotContain(string text) => Assert.That(log.Last.Stderr, Does.Not.Contain(StepText.Unescape(text)));
-
   /// <summary>Checks standard error exactly, after one trailing line break is taken off.</summary>
   [Then("^stderr is " + StepText.Quoted + "$")]
   public void StderrIs(string text) => Assert.That(CommandSteps.WithoutTrailingNewline(log.Last.Stderr), Is.EqualTo(StepText.Unescape(text)));

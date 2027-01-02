@@ -100,6 +100,9 @@ an element read and the function or method that returns it (#2511);
 `Uint8Array.from(a)` and the `from` of every typed array make what `new Uint8Array(a)` makes (#2515);
 an array of narrower numbers a function only reads is copied into the wider array it expects (#2519),
 `slice` of it counting as a read (#3542);
+none of these copies is taken where a closure the function keeps reads the array past the call (#3787),
+or where the call may write the array meanwhile (#4845),
+which are refused;
 a function of the file that only reads an Array is copied once per element type its calls pass when one is a typed array or stated,
 named after it (`sha512Hash<u8[]>`, #2849);
 a constructor function that gives its instances methods with `this.m = function (…) { … }`,
@@ -775,7 +778,7 @@ truth values and BigInts writes each element as ToString does (#2739).
 gives JavaScript's pieces (#2743).
 `Object.freeze(a)` of an Array is `a`,
 and a write to it once frozen throws node's `TypeError` where the freeze is known and is refused by name where it is only possible (#3477),
-while one that only an Array outside code passes in could make throw is made as written with the warning PLY1109 on a target that does not type the frozen boundary read-only (#3753);
+while one that only an Array outside code passes in could make throw is made as written with the warning PLY1109 on a target that does not type the frozen boundary read-only (#3753; C# does, #3754);
 `Array.from(a)` of an array,
 a list or a typed array the copy `[...a]` makes (#2343),
 which of a typed array that may be `null` is a copy of what it holds and traps where it holds none (#3842),
@@ -794,6 +797,8 @@ checked (#2394);
 a function of the module whose stated int32 parameters the calls widen to doubles gets an int32 copy where that copy lowers to less,
 and the calls of the file call a guard that runs the copy for arguments that are int32 and not -0 and the function for any other,
 which keeps its body for a caller from outside (#3410, #3881);
+the copy reads the int32 fields of an object parameter that only the constructors of its class store as integers of [0, 2^15 - 1],
+which the guard tests (#3405);
 the counter of a `for` loop whose test bounds it by an int32 and that only the update writes is an `int32` (#2398),
 stepped by `++`,
 `--` or by `+=` and `-=` of a positive integer literal (#3196),
