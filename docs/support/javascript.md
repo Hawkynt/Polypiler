@@ -312,6 +312,8 @@ and the `get…`/`set…` methods of a `const` [`DataView`](../reference/integer
 with the clamping and negative positions of ECMA-262 written out so that nothing traps where JavaScript does not;
 `slice` copies,
 `set` and `fill` copy and fill through views,
+where the value of `fill` is converted once as a store of an element converts it and is evaluated before the positions (#4965),
+and a method of a whole array that is `null` throws before its arguments run, also where it would copy or fill nothing (#4897),
 `set` of an Array or a list of the element type as well (#2653),
 and a `DataView` takes a view with its offset and length;
 `for…of` goes over a typed array or a view,
