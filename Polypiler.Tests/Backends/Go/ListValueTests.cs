@@ -46,6 +46,8 @@ public sealed class ListValueTests {
   [TestCase("a := pair(n)\n(*a)[0] ^= 5\n(*a)[1]++\nreturn (*a)[0]", "a := pair(n)\na[0] ^= 5\na[1]++\nreturn a[0]", TestName = "Result: elements that are written")]
   [TestCase("a := pair(n)\n*a = append(*a, 7)\nreturn (*a)[2]", "a := pair(n)\na = append(a, 7)\nreturn a[2]", TestName = "Result: a list only the variable has grows")]
   [TestCase("a := pair(n)\nb := a\n(*b)[0] = 1\nreturn (*a)[0]", "a := pair(n)\nb := a\nb[0] = 1\nreturn a[0]", TestName = "Result: a second name, an element is written")]
+  [TestCase("a := pair(n)\npair(n + 1)\nreturn (*a)[0]", "a := pair(n)\npair(n + 1)\nreturn a[0]", TestName = "Result: nobody takes it")]
+  [TestCase("a := pair(n)\ndefer pair(n + 1)\nreturn (*a)[0]", "a := pair(n)\ndefer pair(n + 1)\nreturn a[0]", TestName = "Result: nobody takes it, at the end")]
   [TestCase("a := pair(n)\na = &[]uint32{4}\nreturn (*a)[0]", "a := pair(n)\na = []uint32{4}\nreturn a[0]", TestName = "Result: given a literal")]
   [TestCase("var a *[]uint32 = pair(n)\nreturn (*a)[0]", "var a []uint32 = pair(n)\nreturn a[0]", TestName = "Result: a variable of a stated type")]
   [TestCase("a := pair(n)\nfor _, x := range *a {\n\tn += x\n}\nreturn n", "a := pair(n)\nfor _, x := range a {\n\tn += x\n}\nreturn n", TestName = "Result: a walk")]

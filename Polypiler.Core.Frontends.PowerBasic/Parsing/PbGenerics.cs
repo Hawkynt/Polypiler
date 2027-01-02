@@ -4,6 +4,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using Polypiler.Core.Frontends.PowerBasic.Lowering;
 
 namespace Polypiler.Core.Frontends.PowerBasic.Parsing;
 
@@ -167,7 +168,7 @@ internal sealed class PbGenerics {
     if (arguments.Count != parameters.Count)
       throw Error(at, $"generic {kind} takes {parameters.Count} type argument(s), got {arguments.Count}");
     for (var index = 0; index < parameters.Count; ++index)
-      if (parameters[index].Constraint == "NUMERIC" && !arguments[index].IsPointer && !Numeric.Contains(arguments[index].Name))
+      if (parameters[index].Constraint == "NUMERIC" && (arguments[index].IsNullable || !arguments[index].IsPointer && !Numeric.Contains(arguments[index].Name)))
         throw Error(at, $"generic {template}: type argument for '{parameters[index].Name}' violates constraint NUMERIC");
     return template + string.Concat(arguments.Select(argument => "@" + this.Spelled(argument)));
   }
@@ -205,10 +206,10 @@ internal sealed class PbGenerics {
   /// <summary>How a type argument is spelled in an instance name: <c>Long</c>, <c>String*5</c>, a record by its name.</summary>
   private string Spelled(PbTypeRef type) {
     var name = this._records.TryGetValue(type.Name, out var record) ? record.Name : type.Name[..1] + type.Name[1..].ToLowerInvariant();
-    return name + (type.Length is null ? "" : "*" + LengthKey(type.Length)) + (type.IsPointer ? "Ptr" : "");
+    return name + (type.Length is null ? "" : "*" + LengthKey(type.Length)) + (type.IsPointer ? "Ptr" : "") + (type.IsNullable ? "?" : "");
   }
 
-  private static string Key(PbTypeRef type) => type.Name.ToUpperInvariant() + (type.Length is null ? "" : "*" + LengthKey(type.Length)) + (type.IsPointer ? " PTR" : "");
+  private static string Key(PbTypeRef type) => type.Name.ToUpperInvariant() + (type.Length is null ? "" : "*" + LengthKey(type.Length)) + (type.IsPointer ? " PTR" : "") + (type.IsNullable ? "?" : "");
 
   private static string LengthKey(PbExpr length) => length is PbInteger integer ? integer.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "?";
 
@@ -225,7 +226,11 @@ internal sealed class PbGenerics {
     PbFloat number => Keyword(number.Digits <= 7 && Math.Abs(number.Value) <= float.MaxValue ? "SINGLE" : "DOUBLE", number.At),
     PbString text => Keyword("STRING", text.At),
     PbParenthesized parenthesized => this.TypeOf(parenthesized.Inner),
-    PbUnary unary => this.TypeOf(unary.Operand),
+    PbUnary unary => this.Held(unary.Operand),
+    PbBinary { Operator: "=" or "<>" or "<" or ">" or "<=" or ">=" } comparison => Keyword("INTEGER", comparison.At),
+    PbTernary ternary => this.Widest(this.Held(ternary.WhenTrue), this.Held(ternary.WhenFalse)),
+    PbCoalesce coalesce => this.Widest(this.Held(coalesce.Nullable), this.Held(coalesce.Default)),
+    PbNullMember member => this.FieldOf(new PbMember(member.Nullable, member.Name, member.At, member.Suffix)),
     PbBinary { Operator: "+" or "-" or "*" } binary => this.Arithmetic(binary),
     PbName name when Suffixes.TryGetValue(name.Suffix, out var keyword) => Keyword(keyword, name.At),
     PbName name when this._equates.TryGetValue(name.Name, out var value) => this.TypeOf(value),
@@ -239,6 +244,20 @@ internal sealed class PbGenerics {
     _ => null
   };
 
+  /// <summary>The type of an operand, of a nullable (#4208) that of the value it holds.</summary>
+  private PbTypeRef? Held(PbExpr operand) => this.TypeOf(operand) is { } type ? type with { IsNullable = false } : null;
+
+  /// <summary>The type of a ternary or of <c>??</c> over two values, as the lowering gives it: <c>STRING</c> of two strings, of two numbers the wider.</summary>
+  private PbTypeRef? Widest(PbTypeRef? left, PbTypeRef? right) {
+    if (left is { Name: "STRING" } && right is { Name: "STRING" })
+      return Keyword("STRING", left.At);
+    return left is not null && right is not null && Numeric.Contains(left.Name) && Numeric.Contains(right.Name)
+      ? Keyword(PbLowerer.Widest(Kind(left), Kind(right)).ToString().ToUpperInvariant(), left.At)
+      : null;
+
+    static PbKind Kind(PbTypeRef type) => Enum.Parse<PbKind>(type.Name, true);
+  }
+
   /// <summary>The order the numeric types widen in, for the type of <c>+</c>, <c>-</c> and <c>*</c> over two of them.</summary>
   private static readonly string[] Widening = ["BYTE", "INTEGER", "WORD", "LONG", "DWORD", "QUAD", "FIX", "SINGLE", "DOUBLE", "BCD", "EXT"];
 
@@ -247,7 +266,7 @@ internal sealed class PbGenerics {
   /// operands of one type keep it, two numeric ones give the wider (a hypothesis where pbc's docs say nothing).
   /// </summary>
   private PbTypeRef? Arithmetic(PbBinary binary) {
-    if (this.TypeOf(binary.Left) is not { } left || this.TypeOf(binary.Right) is not { } right)
+    if (this.Held(binary.Left) is not { } left || this.Held(binary.Right) is not { } right)
       return null;
     if (binary.Right is PbInteger { Suffix.Length: 0 } or PbFloat { Suffix.Length: 0 } && binary.Left is not (PbInteger or PbFloat))
       return left;
@@ -290,7 +309,13 @@ internal sealed class PbGenerics {
 
   /// <summary>The type of a field of a record, or of what its <c>FUNCTION</c> member returns.</summary>
   private PbTypeRef? FieldOf(PbMember member) {
-    if (this.TypeOf(member.Target) is not { } type || !this._records.TryGetValue(type.Name, out var record))
+    if (this.TypeOf(member.Target) is not { } type)
+      return null;
+    if (type.IsNullable && Names.Equals(member.Name, PbLowerer.HasValue))
+      return Keyword("INTEGER", member.At);
+    if (type.IsNullable && Names.Equals(member.Name, PbLowerer.NullableField))
+      return type with { IsNullable = false };
+    if (!this._records.TryGetValue(type.Name, out var record))
       return null;
     if (record.Fields.FirstOrDefault(field => Names.Equals(field.Name, member.Name)) is { } found)
       return found.Type ?? (Suffixes.TryGetValue(found.Suffix, out var keyword) ? Keyword(keyword, found.At) : null);
@@ -337,10 +362,17 @@ internal sealed class PbGenerics {
 
   /// <summary>A type with the type parameters in scope substituted and a generic one instantiated.</summary>
   private PbTypeRef Concrete(PbTypeRef type) {
-    if (type.Arguments is null)
-      return this._substitution.TryGetValue(type.Name, out var substituted) ? substituted with { At = type.At, IsPointer = type.IsPointer || substituted.IsPointer } : (PbTypeRef)this.Rebuilt(type);
+    if (type.Arguments is null) {
+      if (!this._substitution.TryGetValue(type.Name, out var substituted))
+        return (PbTypeRef)this.Rebuilt(type);
+      // pbc drops the mark of T? when it substitutes T, and then refuses what the program does with the nullable
+      return type.IsNullable
+        ? throw Error(type.At, $"a nullable of the type parameter {type.Name} is not supported (give the nullable as the type argument, OF LONG?)")
+        : substituted with { At = type.At, IsPointer = type.IsPointer || substituted.IsPointer };
+    }
+
     var name = this.TypeInstance(type, [.. type.Arguments.Select(this.Concrete)]);
-    return new(name.ToUpperInvariant(), null, type.At) { IsPointer = type.IsPointer };
+    return new(name.ToUpperInvariant(), null, type.At) { IsPointer = type.IsPointer, IsNullable = type.IsNullable };
   }
 
   private object Rewrite(object node) {

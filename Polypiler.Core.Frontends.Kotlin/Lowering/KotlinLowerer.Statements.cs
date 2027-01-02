@@ -31,6 +31,16 @@ internal sealed partial class KotlinLowerer {
   }
 
   private void Statement(KStatement statement, List<IrStmt> into) {
+    var outer = this.EnterSource(statement);
+    try {
+      this.LowerStatement(statement, into);
+    } finally {
+      this._source = outer;
+    }
+  }
+
+  /// <summary>A statement lowered in the source it stands in.</summary>
+  private void LowerStatement(KStatement statement, List<IrStmt> into) {
     switch (statement) {
       case KBlock block:
         this.Block(block, into);
@@ -92,7 +102,7 @@ internal sealed partial class KotlinLowerer {
     }
 
     if (this.ContainerOf(value.Type) is not { } container)
-      throw Refuse(KotlinFrontend.Type, destructuring, $"the destructuring of a {value.Type} is outside the imported subset");
+      throw Refuse(KotlinFrontend.Type, destructuring, $"the destructuring of {this.An(value)} is outside the imported subset");
 
     var whole = this.Once(value, "destructured");
     for (var index = 0; index < destructuring.Names.Count; ++index) {
@@ -176,6 +186,7 @@ internal sealed partial class KotlinLowerer {
 
     var value = this.Expression(variable.Initializer, declared);
     var local = this.NewLocal(variable.Name, declared ?? value.Type);
+    this.RememberRegexLocal(local, value, variable.Mutable);
     value = this.Coerce(value, local.Type, variable.Initializer);
     this.Flush(into);
     into.Add(new IrDeclare(local, value));
@@ -218,13 +229,6 @@ internal sealed partial class KotlinLowerer {
         continue;
       }
 
-      if (this.Branching(last)) {
-        if (this.BranchType(last) is { } inner)
-          found.Add(inner);
-
-        continue;
-      }
-
       // Typing the last expression must leave nothing behind: no local, no statement.
       var type = this.Probe(() => this.Scoped(() => {
         // The branches of a when that declares its subject read it.
@@ -240,9 +244,16 @@ internal sealed partial class KotlinLowerer {
             if (statement is KVariable variable)
               this.Declare(variable, []);
 
-        return this.Expression(last, null).Type;
+        // A branch that ends in branches has the type of theirs, which see the variables it declares (#4787).
+        return this.Branching(last) ? this.BranchType(last) : this.Expression(last, null).Type;
       }));
+      if (type is null)
+        continue;
+
       found.Add(type);
+      if (this.Branching(last))
+        continue;
+
 
       // Branches of objects have the nearest supertype they share (#2921); other branches the first one's type.
       if (!type.IsObject && !(type.IsOptional && type.Underlying!.IsObject))
@@ -331,6 +342,9 @@ internal sealed partial class KotlinLowerer {
   /// <summary>The call of the statement being lowered, whose value nothing reads; <see langword="null"/> elsewhere.</summary>
   private KCall? _discarded;
 
+  /// <summary>Whether an expression is lowered where its value is dropped, so the name <c>Unit</c> may stand there.</summary>
+  private bool _dropping;
+
   /// <summary>An expression evaluated for its effect: a call, an increment, a branching statement, a <c>println</c>.</summary>
   private void ExpressionStatement(KExpression expression, List<IrStmt> into) {
     switch (expression) {
@@ -388,6 +402,10 @@ internal sealed partial class KotlinLowerer {
       case KCall { Callee: KName { Name: ("require" or "check") and var named } } call when call.Arguments.Count == 1 && !this.DeclaresFunction(named):
         this.Requirement(call, into);
         return;
+      case KCall { Callee: KName { Name: ("requireNotNull" or "checkNotNull") and var named } } call
+        when call.Arguments.Count == 1 && call.Arguments[0] is not (KNamedArgument or KSpread) && !this.DeclaresFunction(named):
+        this.RequiredStatement(call, into);
+        return;
       case KCall { Callee: KName { Name: "repeat" }, Trailing: { } body } call when call.Arguments.Count == 1:
         this.Repeat(call, body, into);
         return;
@@ -396,11 +414,14 @@ internal sealed partial class KotlinLowerer {
     // A call whose value nothing reads may lower to a plainer form (#2775).
     var discarded = this._discarded;
     this._discarded = expression as KCall;
+    var dropping = this._dropping;
+    this._dropping = expression is KName; // not what stands inside it: the argument of a dropped call is kept
     IrExpr lowered;
     try {
       lowered = this.Expression(expression, null);
     } finally {
       this._discarded = discarded;
+      this._dropping = dropping;
     }
 
     this.Flush(into);
@@ -491,7 +512,7 @@ internal sealed partial class KotlinLowerer {
   /// <summary>A condition, which must be a truth value.</summary>
   private IrExpr Condition(KExpression condition) {
     var lowered = this.Value(this.Expression(condition, IrType.Bool));
-    return lowered.Type == IrType.Bool ? lowered : throw Refuse(KotlinFrontend.Control, condition, $"a condition of the type {lowered.Type}, where Kotlin takes a Boolean");
+    return lowered.Type == IrType.Bool ? lowered : throw Refuse(KotlinFrontend.Control, condition, $"a condition of the type {this.Spelled(lowered)}, where Kotlin takes a Boolean");
   }
 
   #region Assignments
@@ -504,6 +525,9 @@ internal sealed partial class KotlinLowerer {
   private void AssignmentInOrder(KAssignment assignment, List<IrStmt> into) {
     var op = assignment.Operator == "=" ? null : assignment.Operator[..^1];
     if (op is not null && (this.CollectionAdd(assignment, into) || this.OperatorAssign(assignment, op, into)))
+      return;
+
+    if (op is null && this.FactoryPropertyStore(assignment, into))
       return;
 
     switch (assignment.Target) {
@@ -528,7 +552,7 @@ internal sealed partial class KotlinLowerer {
           return;
 
         if (index.Rest.Count > 0)
-          throw Refuse(KotlinFrontend.Memory, index, $"{index.Rest.Count + 1} indices of a {array.Type}, which takes one");
+          throw Refuse(KotlinFrontend.Memory, index, $"{index.Rest.Count + 1} indices of {this.An(array)}, which takes one");
 
         if (array.Type.IsCollection) {
           this.CollectionStore(assignment, index, array, op, into);
@@ -539,7 +563,7 @@ internal sealed partial class KotlinLowerer {
           throw Refuse(KotlinFrontend.Memory, index, "a string cannot be changed: Kotlin's String has no set operator");
 
         if (!array.Type.IsArray)
-          throw Refuse(KotlinFrontend.Memory, index, $"the indexed assignment of a {array.Type}");
+          throw Refuse(KotlinFrontend.Memory, index, $"the indexed assignment of {this.An(array)}");
 
         var element = array.Type.Element!;
         var position = this.Coerce(this.Expression(index.Index, IrType.I32), IrType.I32, index.Index);
@@ -579,6 +603,15 @@ internal sealed partial class KotlinLowerer {
       return (variable.Local.Type, value => new IrAssign(variable.Local, value));
     }
 
+    // A property of a receiver of any type comes before those of the class around and the file (#3145).
+    if (this.PropertyOfReceiver(name, name.Name) is { } through)
+      return this.MemberPlace(through, once: false) is var (type, store, _)
+        ? (type, store)
+        : throw Refuse(KotlinFrontend.Function, name, $"the assignment to '{name.Name}' of the receiver of the lambda is outside the imported subset");
+
+    if (this.ReceiverHas(name) is not null)
+      throw Refuse(KotlinFrontend.Function, name, $"the assignment to '{name.Name}' of the receiver of an extension is outside the imported subset");
+
     if (this.PropertyPlace(name) is { } place)
       return place;
 
@@ -588,12 +621,12 @@ internal sealed partial class KotlinLowerer {
   /// <summary><c>x op= value</c>: <c>x = x op value</c>, whose type must be the variable's - Kotlin has no narrowing compound assignment.</summary>
   private IrExpr Compound(string op, IrExpr current, KExpression value, IrType type, KNode at) {
     // The value read before a jump of the operand's is the one Kotlin combines, whatever runs up to there (#3567).
-    if (this.HoldsJump(value))
+    if (this.JumpsOut(value))
       current = new IrLocalRef(this.Frozen(current, "current"));
 
     var combined = (current.Type.IsObject ? this.OperatorBinary(current, op, value, at) : null) ?? this.Operator(current, op, this.Expression(value, type), at);
     if (combined.Type != type)
-      throw Refuse(KotlinFrontend.Scalar, at, $"'{op}=' gives a {combined.Type}, which the {type} it assigns cannot hold without a conversion");
+      throw Refuse(KotlinFrontend.Scalar, at, $"'{op}=' gives {this.An(combined)}, which the {this.Spelled(type)} it assigns cannot hold without a conversion");
 
     return combined;
   }

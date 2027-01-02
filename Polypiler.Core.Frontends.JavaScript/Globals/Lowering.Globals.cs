@@ -40,6 +40,9 @@ internal sealed partial class Lowering {
       if ((type.Element ?? type).IsStruct)
         throw this.Unsupported(global.Declaration, $"an object in the variable {global.Name} of the module");
 
+      if (this.IsInternal(type))
+        global.IsExported = false;
+
       // A string declared without a value would start as undefined, which no string of the IR is.
       if (type.IsString && global.Initializer is null)
         throw this.Unsupported(global.Declaration, $"a string in the variable {global.Name} of the module without an initializer");
@@ -51,7 +54,7 @@ internal sealed partial class Lowering {
 
       // A value an earlier import folded is the constant it computes, which is static (#2754).
       if (this.Folded.TryGetValue(global.Name, out var computed) && ModuleState.Constant(type, computed) is { } folded) {
-        global.Global = new IrGlobal(global.Name, type, folded);
+        global.Global = new IrGlobal(global.Name, type, folded) { IsPublic = global.IsExported, Mutability = Handed(global) };
         if (global.IsConstant)
           this._constantGlobals.Add(global.Global);
 
@@ -84,18 +87,53 @@ internal sealed partial class Lowering {
           IrTypeKind.Object => new IrNull(type),
           _ => null
         };
-        global.Global = new IrGlobal(global.Name, type, placeholder);
+        global.Global = new IrGlobal(global.Name, type, placeholder) { IsPublic = global.IsExported };
         this.Deferred.Add(new(global, initializer, [.. this._locals]));
         return;
       }
 
-      global.Global = new IrGlobal(global.Name, type, initializer);
+      global.Global = new IrGlobal(global.Name, type, initializer) { IsPublic = global.IsExported, Mutability = Handed(global) };
       if (global.IsConstant)
         this._constantGlobals.Add(global.Global);
     } catch (Refusal refusal) {
       diagnostics.Add(refusal.Diagnostic);
+    } finally {
+      if (global.Global is { Type.IsArray: true } made && types.IsReassigned(global))
+        this._replacedArrays.Add(made);
     }
   }
+
+  /// <summary>The array variables of the module a statement gives another Array (#3938).</summary>
+  private readonly HashSet<IrGlobal> _replacedArrays = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>Whether a statement gives an array variable of the module another Array (#3938).</summary>
+  public bool IsReplaced(IrGlobal global) => this._replacedArrays.Contains(global);
+
+  /// <summary>
+  /// Whether an expression is an array of the module that holds one array for good: no statement replaces it (#3938), so it is read
+  /// again rather than held.
+  /// </summary>
+  private bool IsOneArray(IrExpr expression) => expression is IrGlobalRef { Type.IsArray: true, Global: var global } && !this._replacedArrays.Contains(global);
+
+  /// <summary>
+  /// The array a method reads after its arguments, which JavaScript evaluates before them: a replaced array of the module (#3938) held
+  /// in a local where an argument runs code that may replace it, any other as it is.
+  /// </summary>
+  private IrExpr HeldBefore(IrExpr receiver, IReadOnlyList<Node> arguments, List<IrStmt> into)
+    => receiver is IrGlobalRef { Global: var global } && this._replacedArrays.Contains(global) && Changeable(receiver, arguments) ? this.Once(receiver, into) : receiver;
+
+  /// <summary>
+  /// Whether an importer would read a value of a type as the translation holds it, not as the source gives it (#3783): a tagged value of several
+  /// types, and a row of a table of tuples, an object of a class the source has not (#2843). Such a variable is not exported.
+  /// </summary>
+  private bool IsInternal(IrType type)
+    => type.IsVariant || type.ClassType is { } row && types.Classes.Values.Any(owner => owner.IsMade && owner.Ir == row) || type.Element is { } element && this.IsInternal(element);
+
+  /// <summary>
+  /// How an exported variable is handed out (#3783): a const, which nothing assigns again, read-only, so that a target names and writes it as
+  /// the constant it is, a list of rows as much as an array; any other variable as the module's own, which it may write.
+  /// </summary>
+  private static IrGlobalMutability Handed(Variable global) => global is { IsExported: true, IsConstant: true } ? IrGlobalMutability.ReadOnly : IrGlobalMutability.Mutable;
 
   /// <summary>The values of the variables of the module an earlier import of the file folded, by name (#2754).</summary>
   public IReadOnlyDictionary<string, object> Folded { get; init; } = new Dictionary<string, object>();
@@ -170,6 +208,10 @@ internal sealed partial class Lowering {
   /// <summary>Refuses an initializer that calls a function that reads or writes a variable of the module.</summary>
   public Diagnostic Impure(Node initializer, string function)
     => this.Unsupported(initializer, $"an initializer that calls {function}, which reads or writes a variable of the module").Diagnostic;
+
+  /// <summary>Refuses an initializer that runs a function that uses a class the module declares after the variable (#3839).</summary>
+  public Diagnostic UsedEarly(Node initializer, string owner, string name)
+    => this.Unsupported(initializer, $"a use of {owner}, a class the module declares after {name}").Diagnostic;
 
 }
 

@@ -299,6 +299,8 @@ public sealed class JavaScriptSiblingPropertyTests {
   [TestCase("return b.s == null;", "false", "true")]
   [TestCase("return b?.k === undefined;", "false", "true")]
   [TestCase("return undefined !== b.s;", "true", "false")]
+  [TestCase("return typeof b.k.length;", "number", "TypeError")]
+  [TestCase("return typeof b.k[0];", "number", "TypeError")]
   public void ATestTheKindDecides_GivesNodesValue(string body, string first, string second) {
     var module = Compiled(Classes, body, """
       /** @param {Base} b @returns {string} */
@@ -313,13 +315,13 @@ public sealed class JavaScriptSiblingPropertyTests {
   }
 
   /// <summary>
-  /// Error path: typeof of a read through the property, <c>typeof b.k.length</c>, throws in node where the object reads undefined, and
-  /// is refused by name rather than told without the read.
+  /// Error path: typeof of a read through the property that does not throw, <c>typeof b.k?.length</c>, is refused by name rather than
+  /// told without the read; one that may throw is evaluated (#4205).
   /// </summary>
   [Test]
   public void ATypeofReadingThroughTheProperty_IsRefused() {
-    var result = Written(Classes, "return typeof b.k.length;", "export function first() { return g(new A()); } export function second() { return g(new Base()); }");
-    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("typeof of b.k.length, which only some of the classes below declare"));
+    var result = Written(Classes, "return typeof b.k?.length;", "export function first() { return g(new A()); } export function second() { return g(new Base()); }");
+    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("typeof of b.k?.length, which only some of the classes below declare"));
   }
 
   /// <summary>

@@ -5,6 +5,8 @@
 >
 > One part runs in the Go backend ([#3335](https://github.com/Hawkynt/Polypiler/issues/3335)): the length of a string the condition of a `for` or `while` asks for is counted once in front of the loop where nothing in the loop writes the string. `--opt none` switches it off; `--disable-opt` does not know the number yet ([#3348](https://github.com/Hawkynt/Polypiler/issues/3348)).
 >
+> Another part there ([#4245](https://github.com/Hawkynt/Polypiler/issues/4245)): a loop up to the length of a string that reads its code units reads them from `units := utf16.Encode([]rune(s))`, taken once in front of it, where each `s.charCodeAt(i)` walked the string from its start; every loop up to the next statement that writes the string shares them. It stays as it is where the loop writes the string, where its condition reads a unit and so may end at the first, and where the string may be `null`, is captured or is known to be ASCII.
+>
 > The effect summaries of the functions (`IrEffects`, [#1361](https://github.com/Hawkynt/Polypiler/issues/1361)) are ready for it: a call of a pure function that cannot trap and ends may be hoisted like arithmetic, and one of a read-only function where nothing in the loop writes what it reads (`WritesWhatIsRead`). [O0464](O0464-call-merging.md) already merges such calls within one expression.
 
 ## What it does

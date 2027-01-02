@@ -73,7 +73,7 @@ public static class GoStoredValues {
   };
 
   /// <summary>Whether a place is the same one whatever a call writes, and nothing but the store itself traps.</summary>
-  private static bool IsSettledPlace(GoExpr place, IReadOnlySet<string> own) => place switch {
+  internal static bool IsSettledPlace(GoExpr place, IReadOnlySet<string> own) => place switch {
     GoSelector { Target: GoIdent target } => own.Contains(target.Name),
     GoIndex { Target: GoIdent target, Index: var index } => own.Contains(target.Name) && IsSettled(index, own),
     _ => IsSettled(place, own)
@@ -82,16 +82,18 @@ public static class GoStoredValues {
   private static bool IsSettled(GoExpr value, IReadOnlySet<string> own) => !MayTrap(value) && GoSyntaxRewriter.DescendantsAndSelf(value).All(node => node is not GoIdent { Name: var name } || own.Contains(name) || _pure.Contains(name));
 
   /// <summary>Whether a value writes nothing and calls nothing that might.</summary>
-  private static bool IsPure(GoExpr value) => GoSyntaxRewriter.DescendantsAndSelf(value).All(node => node switch {
+  /// <param name="value">The value.</param>
+  /// <param name="operators">The functions of the package known to write nothing.</param>
+  internal static bool IsPure(GoExpr value, IReadOnlySet<string>? operators = null) => GoSyntaxRewriter.DescendantsAndSelf(value).All(node => node switch {
     GoFuncLit => false,
-    GoCall { Callee: GoIdent { Name: var name } } => _pure.Contains(name) || _helpers.Any(helper => name.StartsWith(helper, StringComparison.Ordinal)),
+    GoCall { Callee: GoIdent { Name: var name } } => _pure.Contains(name) || _helpers.Any(helper => name.StartsWith(helper, StringComparison.Ordinal)) || operators?.Contains(name) == true,
     GoCall { Callee: GoSelector { Target: GoIdent { Name: "bits" or "math" } } } => true,
     GoCall { Callee: GoSelector { Target: GoSelector { Target: GoIdent { Name: "binary" } }, Name: "Uint16" or "Uint32" or "Uint64" } } => true,
     GoCall => false,
     _ => true
   });
 
-  private static bool MayTrap(GoExpr value) => GoSyntaxRewriter.DescendantsAndSelf(value).Any(node => node switch {
+  internal static bool MayTrap(GoExpr value) => GoSyntaxRewriter.DescendantsAndSelf(value).Any(node => node switch {
     GoCall { Callee: GoIdent { Name: var name } } => !_pure.Contains(name),
     GoCall or GoIndex or GoSliceExpr or GoTypeAssert or GoStar or GoSelector => true,
     GoBinary { Op: "/" or "%" or "<<" or ">>" } => true,
@@ -99,7 +101,7 @@ public static class GoStoredValues {
   });
 
   /// <summary>Whether a value has a shift of a constant, which takes its type from where it stands.</summary>
-  private static bool HasOpenShift(GoExpr value) => GoSyntaxRewriter.DescendantsAndSelf(value).Any(node => node is GoBinary { Op: "<<" or ">>", Left: var left } && IsConstant(left));
+  internal static bool HasOpenShift(GoExpr value) => GoSyntaxRewriter.DescendantsAndSelf(value).Any(node => node is GoBinary { Op: "<<" or ">>", Left: var left } && IsConstant(left));
 
   private static bool IsConstant(GoExpr value) => GoSyntaxRewriter.DescendantsAndSelf(value).All(node => node is GoInt or GoFloat or GoString or GoBinary or GoUnary);
 

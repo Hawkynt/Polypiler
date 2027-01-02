@@ -132,12 +132,21 @@ public static partial class GoListValues {
           this.Statement(labeled.Statement);
           break;
         case GoExprStmt { Expression: var expression }:
-          this.Expression(expression);
+          this.Dropped(expression);
           break;
         case GoDefer { Call: var call }:
-          this.Later(() => this.Expression(call));
+          this.Later(() => this.Dropped(call));
           break;
       }
+    }
+
+    /// <summary>Reads an expression whose value nobody takes: a list a call gives may be a slice as well.</summary>
+    private void Dropped(GoExpr expression) {
+      if (this.Called(expression) is { Declaration.Signature.Results: [{ FieldType: var type }] } made && IsList(type)) {
+        made.Takers.Add(new(IsRead: true));
+        this.Call((GoCall)expression, made);
+      } else
+        this.Expression(expression);
     }
 
     private void Later(Action body) {
@@ -548,6 +557,8 @@ public static partial class GoListValues {
       GoAssign { Left: [GoUnary { Op: "&", Operand: GoIdent { Name: var name } variable }], Right: [var value] } assignment when this.IsSlice(name) => assignment with { Left = [variable], Right = [Value(value)] },
       GoVarStmt { Spec: { Names: [var name], Values: [var value] } spec } declaration when this.IsSlice(name) => declaration with { Spec = spec with { SpecType = spec.SpecType is { } type ? GoListValues.Slice(type) : null, Values = [Value(value)] } },
       GoReturn { Results: [var result] } returned when function.IsSlice => returned with { Results = [Value(result)] },
+      GoExprStmt { Expression: GoCall { Callee: GoIdent { Name: "new" } } call } dropped => dropped with { Expression = Value(call) },
+      GoDefer { Call: GoCall { Callee: GoIdent { Name: "new" } } call } dropped => dropped with { Call = (GoCall)Value(call) },
       _ => statement
     };
 

@@ -139,6 +139,8 @@ public static partial class PowerBasicEmitter {
         return objectValue;
       if (this.ListExpression(expression) is { } listValue)
         return listValue;
+      if (this.FunctionExpression(expression) is { } functionValue)
+        return functionValue;
 
       switch (expression) {
         case IrConst constant:
@@ -633,6 +635,9 @@ public static partial class PowerBasicEmitter {
       return new PbName(held);
     }
 
+    /// <summary>A string read twice: a name or a literal as it is, anything else held in a temporary first.</summary>
+    private PbExpression Once(PbExpression text) => text is PbName or PbString ? text : this.Kept(IrType.String, text);
+
     /// <summary><c>c ? a : b</c>: an <c>IF</c> that assigns a temporary.</summary>
     private PbExpression Conditional(IrConditional conditional) {
       var type = conditional.Type;
@@ -791,6 +796,12 @@ public static partial class PowerBasicEmitter {
           return Call("LEN", arguments[0]);
         case IrIntrinsicOp.StrEquals:
           return new PbBinary(arguments[0], "=", arguments[1]);
+        case IrIntrinsicOp.StrCompareOrdinal:
+          // PowerBASIC orders strings by their bytes, a proper prefix first: -1 below, 1 above (#3743).
+          // Where the second is held, its store would run before a variable that is the first is read.
+          var low = arguments[1] is PbName or PbString || this.IsHeld(arguments[0]) ? this.Once(arguments[0]) : this.Kept(IrType.String, arguments[0]);
+          var high = this.Once(arguments[1]);
+          return new PbBinary(new PbBinary(low, "<", high), "-", new PbBinary(low, ">", high));
         case IrIntrinsicOp.StrCodeUnitAt:
           return this.CallHelper(PowerBasicHelpers.CodeUnitAt, arguments[0], arguments[1]);
         case IrIntrinsicOp.StrFromCodeUnit:
@@ -805,6 +816,12 @@ public static partial class PowerBasicEmitter {
         case IrIntrinsicOp.StrIndexOf:
           var needle = intrinsic.Arguments[1].Type.IsString ? arguments[1] : Call("CHR$", arguments[1]);
           return this.CallHelper(PowerBasicHelpers.IndexOf, arguments[0], needle, arguments.Count == 3 ? arguments[2] : new PbInteger(0));
+        case IrIntrinsicOp.RegexTest:
+          return this.RegexTest(intrinsic, arguments[0]);
+        case IrIntrinsicOp.ParseIntEcma:
+          // Only a radix that ParseInt does not read needs the double arithmetic of ParseRadix.
+          return intrinsic.Arguments.Count == 1 ? this.CallHelper(PowerBasicHelpers.ParseInt, arguments[0], new PbInteger(0))
+            : this.CallHelper(intrinsic.Arguments[1] is IrConst { Value: 2L or 4L or 8L or 10L or 16L or 32L } ? PowerBasicHelpers.ParseInt : PowerBasicHelpers.ParseRadix, arguments[0], arguments[1]);
         default:
           return this.Inexpressible(op.ToString());
       }

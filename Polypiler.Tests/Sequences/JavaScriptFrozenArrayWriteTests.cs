@@ -248,6 +248,7 @@ public sealed class JavaScriptFrozenArrayWriteTests {
   [TestCase("\"use strict\"; const T = Object.freeze([1, 2]); /** @param {number[]} a */ function bump(a) { a[0] = 5; return a[0]; } module.exports.T = T; module.exports.bump = bump;")]
   [TestCase("\"use strict\"; const T = [1, 2]; Object.freeze(T); /** @param {number[]} a */ function bump(a) { a[0] = 5; return a[0]; } exports.T = T; exports.bump = bump;")]
   [TestCase("\"use strict\"; /** @param {number[]} a */ function bump(a) { a[0] = 5; return a[0]; } exports.T = Object.freeze([1, 2]); exports.bump = bump;")]
+  [TestCase("\"use strict\"; /** @param {number[]} a */ function bump(a) { a[0] = 5; return a[0]; } module.exports = { T: Object.freeze([1, 2]), bump };")]
   [TestCase("\"use strict\"; const T = Object.freeze([1, 2]); /** @param {number[]} a */ function bump(a) { a[0] = 5; return a[0]; } globalThis.T = T;")]
   [TestCase("\"use strict\"; const T = [1, 2]; Object.freeze(T); /** @param {number[]} a */ function bump(a) { a[0] = 5; return a[0]; } globalThis.L = [0, ...[T]];")]
   [TestCase("\"use strict\"; const T = [1, 2]; /** @param {number[]} a */ function bump(a) { a[0] = 5; return a[0]; } globalThis.T = Object.freeze(T);")]
@@ -257,10 +258,11 @@ public sealed class JavaScriptFrozenArrayWriteTests {
     Assert.That(Refusals(result).Select(diagnostic => diagnostic.Message), Has.Some.Contains("'a store into an element of an Array that may be frozen' is not supported yet"), string.Join("; ", result.Diagnostics));
   }
 
-  /// <summary>Error path: an export the script computes with Object.freeze, which the link blanks with the rest, is refused by name.</summary>
-  [Test]
-  public void AnExportComputedWithAFreeze_IsRefused() {
-    var result = Linked("\"use strict\"; /** @param {number[]} a */ function bump(a) { a[0] = 5; return a[0]; } module.exports = { T: Object.freeze([1, 2]), bump };");
+  /// <summary>Error path: an export the script computes with Object.freeze of what no declaration can hold (#3783), which the link blanks with the rest, is refused by name.</summary>
+  [TestCase("module.exports = { T: Object.freeze(make()), bump };")]
+  [TestCase("module.exports.T = Object.freeze(make()); module.exports.bump = bump;")]
+  public void AnExportComputedWithAFreeze_IsRefused(string exports) {
+    var result = Linked("\"use strict\"; function make() { return [1, 2]; } /** @param {number[]} a */ function bump(a) { a[0] = 5; return a[0]; } " + exports);
     Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("'an export computed with Object.freeze' is not supported yet"), string.Join("; ", result.Diagnostics));
   }
 

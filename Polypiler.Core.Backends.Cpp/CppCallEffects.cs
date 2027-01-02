@@ -28,6 +28,27 @@ internal sealed class CppCallEffects(IrModule module, IrEffectTable effects, IRe
     return writes;
   }
 
+  /// <summary>
+  /// The places a statement may write, itself and in what it calls, variables aside (#4497); <see langword="null"/> where
+  /// it may write every place.
+  /// </summary>
+  /// <param name="statement">The statement.</param>
+  public IReadOnlySet<IrPlace>? Writes(IrStmt statement) {
+    var body = new IrBlock([statement]);
+    if (this._calls.Reached(body.Statements) is not { } reached || this.Own(body) is not { } writes)
+      return null;
+
+    foreach (var name in reached)
+      if (functions.TryGetValue(name, out var function)) {
+        if (this.Own(function) is not { } own)
+          return null;
+
+        writes.UnionWith(own);
+      }
+
+    return writes;
+  }
+
   private HashSet<IrPlace>? Find(string called) {
     var run = this.Slot(called);
     // The parameters of another method of the slot have other names, by which the caller cannot tell what they are bound to.
@@ -106,6 +127,9 @@ internal sealed class CppCallEffects(IrModule module, IrEffectTable effects, IRe
           break;
         case IrNew or IrMethodCall or IrInvoke:
           break;
+        // Nobody writes through a view that only reads.
+        case IrIntrinsic operation when CppReadViews.OnlyReads(operation):
+          break;
         // A place counts as written where a reference to it is made, whoever writes through it.
         case IrRef reference:
           if (Written(reference.Place) is { } bound)
@@ -140,7 +164,8 @@ internal sealed class CppCallEffects(IrModule module, IrEffectTable effects, IRe
   private static IrPlace Elements(IrExpr container) => new(IrPlaceKind.Elements, container.Type.Element!.ToString());
 
   /// <summary>Whether an operation leaves the elements of the containers there are where they stand.</summary>
-  private static bool IsRead(IrCollectionOp operation) => operation is IrCollectionOp.ListNew or IrCollectionOp.ListCount or IrCollectionOp.ListGet
+  /// <param name="operation">The operation.</param>
+  public static bool IsRead(IrCollectionOp operation) => operation is IrCollectionOp.ListNew or IrCollectionOp.ListCount or IrCollectionOp.ListGet
     or IrCollectionOp.ListContains or IrCollectionOp.ListIndexOfEquals or IrCollectionOp.ListIndexOfStrict or IrCollectionOp.ListIncludesSameValueZero
     or IrCollectionOp.ListCopyToArray or IrCollectionOp.ListFromArray or IrCollectionOp.ListOf
     or IrCollectionOp.MapNew or IrCollectionOp.MapCount or IrCollectionOp.MapGet or IrCollectionOp.MapTryGet or IrCollectionOp.MapContainsKey

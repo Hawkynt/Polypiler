@@ -130,7 +130,9 @@ public static class ReferenceLegalization {
   private sealed record Access(IrExpr Load, Func<IrExpr, IrStmt> Store, bool Direct);
 
   /// <summary>The variables a binding evaluates the parts of a place into, with their values, and the checks of the place.</summary>
-  private sealed class Binding(Func<string, IrType, IrLocal> fresh) {
+  /// <param name="fresh">Makes a variable.</param>
+  /// <param name="keepsViews">Whether a view stays the variable it is, for a binding that is a function, whose parameters are no views.</param>
+  private sealed class Binding(Func<string, IrType, IrLocal> fresh, bool keepsViews = false) {
 
     public List<(IrLocal Variable, IrExpr Value)> Parts { get; } = [];
 
@@ -138,9 +140,9 @@ public static class ReferenceLegalization {
 
     public IrLocal Fresh(string name, IrType type) => fresh(name, type);
 
-    /// <summary>An operand of the place, evaluated once: a constant stays, anything else goes into a variable.</summary>
+    /// <summary>An operand of the place, evaluated once: a constant and a view that is kept stay, anything else goes into a variable.</summary>
     public IrExpr Part(IrExpr value, string name) {
-      if (value is IrConst)
+      if (value is IrConst || (keepsViews && value.Type.IsView))
         return value;
 
       var variable = fresh(name, value.Type);
@@ -382,11 +384,15 @@ public static class ReferenceLegalization {
     private readonly Dictionary<IrLocal, IrLocal> _parameters = [];
     private readonly HashSet<string> _taking;
 
+    /// <summary>The variables an expression gives another value, so that a binding beside it may not read them later.</summary>
+    private readonly HashSet<IrLocal> _changing;
+
     public Accessed(IrFunction function, Dictionary<string, IrFunction> functions, Boxes boxes) : base(function) {
       this._function = function;
       this._functions = functions;
       this._boxes = boxes;
       this._taking = new(functions.Values.Where(callee => callee.Parameters.Any(parameter => parameter.IsReference)).Select(callee => callee.Name), StringComparer.Ordinal);
+      this._changing = [.. IrReferences.Bound(function), .. IrTree.Nodes(function.Body).OfType<IrBind>().Select(bind => bind.Local)];
       foreach (var parameter in function.Parameters.Where(parameter => parameter.IsReference))
         this._parameters[parameter] = new IrLocal(parameter.Name, boxes.Of(parameter));
     }
@@ -446,22 +452,25 @@ public static class ReferenceLegalization {
       }
 
       // The function of the binding: its parameters are the parts of the place, its body checks the place and makes the closures.
+      // No function takes a view (#3873): it captures the variable the view is in, and has the parts in its body where that is none that stays.
+      var isWithin = argument is IrRef { Place: IrArrayLoad { Array: { Type.IsView: true } view } } && !(view is IrLocalRef { Local: var held } && !this._changing.Contains(held));
       var outer = this.Declared;
       this.Declared = [];
-      var binding = new Binding(this.Fresh);
+      var binding = new Binding(this.Fresh, !isWithin);
       var access = argument is IrRef reference
         ? Bind(reference.Place, binding, this.Expression, this.Through)
         : Value(this.Expression(argument), binding);
       var made = this.Closures(access, parameter);
       var inner = this.Declared;
       this.Declared = outer;
-      if (binding.Parts.Count == 0)
+      if (binding.Checks.Count == 0 && binding.Parts.Count == 0)
         return made;
 
-      var parts = binding.Parts.Select(part => part.Variable).ToList();
-      var body = new IrBlock([.. binding.Checks, new IrReturn(made)]);
-      var bind = new IrLambda(IrType.Function(made.Type, [.. parts.Select(part => part.Type)]), Captures(body, [.. parts, .. inner]), parts, inner, body);
-      return new IrInvoke(made.Type, bind, [.. binding.Parts.Select(part => part.Value)]);
+      var variables = binding.Parts.Select(part => part.Variable).ToList();
+      List<IrLocal> parameters = isWithin ? [] : variables;
+      var body = new IrBlock([.. isWithin ? binding.Parts.Select(part => new IrDeclare(part.Variable, part.Value)) : [], .. binding.Checks, new IrReturn(made)]);
+      var bind = new IrLambda(IrType.Function(made.Type, [.. parameters.Select(parameter => parameter.Type)]), Captures(body, [.. variables, .. inner]), parameters, inner, body);
+      return new IrInvoke(made.Type, bind, [.. isWithin ? [] : binding.Parts.Select(part => part.Value)]);
     }
 
     /// <summary>A value passed <c>in</c>: a variable of the call's own, which the closure reads.</summary>
@@ -505,6 +514,7 @@ public static class ReferenceLegalization {
     private static IEnumerable<IrLocal> Named(IrExpr expression) => expression switch {
       IrLocalRef reference => [reference.Local],
       IrLambda lambda => lambda.Captures,
+      IrBind bind => Named(bind.Value).Prepend(bind.Local),
       _ => IrTree.Operands(expression).SelectMany(Named)
     };
 

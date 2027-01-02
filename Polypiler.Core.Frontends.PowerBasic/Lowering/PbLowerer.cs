@@ -328,10 +328,15 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
   /// <summary>The most elements an array field of a <c>TYPE</c> has: each is a field of its own, which a subscript that is no constant selects among.</summary>
   private const int MaxArrayField = 1024;
 
+  /// <summary>The TYPE whose fields are being declared, which a pointer field may name before it is complete.</summary>
+  private string? _declaring;
+
   private void DeclareRecord(PbTypeDeclaration declaration) {
     if (this._records.ContainsKey(declaration.Name))
       throw this.Unresolved(declaration.At, $"the TYPE '{declaration.Name}' is declared twice");
     var record = new PbRecord(declaration.Name);
+    // its own fields may point at it before it is complete, a list's or a tree's node (#4252)
+    this._declaring = declaration.Name;
     foreach (var variable in declaration.Fields) {
       var type = this.TypeOf(variable.Name, variable.Suffix, variable.Type, variable.At).Stored;
       if (record.Fields.ContainsKey(variable.Name) || record.Arrays.ContainsKey(variable.Name))
@@ -371,14 +376,19 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
 
     if (declaration.IsUnion)
       this.Overlay(record);
+    this._declaring = null;
     this._records[declaration.Name] = record;
   }
 
   /// <summary>The type of a name: its <c>AS</c> clause, else its suffix, else the default of its first letter.</summary>
   private PbType TypeOf(string name, string suffix, PbTypeRef? declared, PbAt at) {
+    if (declared is { IsNullable: true })
+      return PbType.Of(this.NullableRecord(declared with { IsNullable = false }, at));
+
     // a pointer is the DWORD of a segment and an offset; what it points at must be a type
     if (declared is { IsPointer: true }) {
-      _ = this.TypeOf(name, "", declared with { IsPointer = false }, at);
+      if (!string.Equals(declared.Name, this._declaring, StringComparison.OrdinalIgnoreCase))
+        _ = this.TypeOf(name, "", declared with { IsPointer = false }, at);
       return PbType.Dword;
     }
 
@@ -425,6 +435,8 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
   /// </summary>
   private PbSignature Signature(PbProcedure procedure) {
     PbType? returns = procedure.IsFunction ? this.TypeOf(procedure.Name, procedure.Suffix, procedure.Returns, procedure.At).Stored : null;
+    if (returns?.Record is not null)
+      throw this.Unsupported(procedure.At, $"the FUNCTION '{procedure.Name}' that returns a {returns}");
     var written = this.Written(procedure.Body);
     var parameters = new List<(PbParameter, PbType, bool)>();
     foreach (var parameter in procedure.Parameters) {
@@ -526,6 +538,9 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
           case PbMember member when this._memberFunctions.Contains(member.Name):
             Mark(member.Target);
             break;
+          case PbNullMember member when this._memberFunctions.Contains(member.Name):
+            Mark(member.Nullable);
+            break;
         }
     }
 
@@ -571,6 +586,9 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
     PbMember member => [member.Target],
     PbUnary unary => [unary.Operand],
     PbBinary binary => [binary.Left, binary.Right],
+    PbTernary ternary => [ternary.Condition, ternary.WhenTrue, ternary.WhenFalse],
+    PbCoalesce coalesce => [coalesce.Nullable, coalesce.Default],
+    PbNullMember member => [member.Nullable],
     PbParenthesized parenthesized => [parenthesized.Inner],
     PbAny any => [any.Value],
     PbDeref deref => deref.Index is { } index ? [deref.Pointer, index] : [deref.Pointer],

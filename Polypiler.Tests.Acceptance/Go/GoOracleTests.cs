@@ -156,19 +156,23 @@ public sealed class GoOracleTests {
     Assert.That(compared, Is.GreaterThan(5000), "the distribution has its sources");
   }
 
-  /// <summary>The type checker's own test data and the test programs of the distribution: where the frontend decides, it decides as go/types, with go/types' constants.</summary>
+  /// <summary>
+  /// The type checker's own test data and the test programs of the distribution: where the frontend decides, it decides as
+  /// go/types, with go/types' constants. A distribution that came as a module of the Go toolchain has no <c>test/</c>.
+  /// </summary>
   [Test]
   [RequiresToolchain("go")]
   public void TheGoDistribution_TypeChecksAsGoTypesChecksIt() {
     var root = Root() ?? throw new InconclusiveException("go env GOROOT names no folder");
     var testdata = Path.Combine(root, "src", "internal", "types", "testdata");
+    var programs = Path.Combine(root, "test");
     var files = Directory.EnumerateDirectories(testdata).SelectMany(folder => Directory.EnumerateFiles(folder, "*.go"))
-      .Concat(new[] { Path.Combine(root, "test"), Path.Combine(root, "test", "ken") }.Where(Directory.Exists).SelectMany(folder => Directory.EnumerateFiles(folder, "*.go")))
+      .Concat(new[] { programs, Path.Combine(programs, "ken") }.Where(Directory.Exists).SelectMany(folder => Directory.EnumerateFiles(folder, "*.go")))
       .Order(StringComparer.Ordinal).ToList();
     var (compared, unsupported, disagreements) = Compare(files, false);
     TestContext.Out.WriteLine($"{compared} files decided by the frontend and go/types, {unsupported} outside the checker, {disagreements.Count} disagreements");
     Assert.That(disagreements.Take(20), Is.Empty);
-    Assert.That(compared, Is.GreaterThan(100), "the checker decides a fair part of the distribution's test programs");
+    Assert.That(compared, Is.GreaterThan(Directory.Exists(programs) ? 100 : 50), "the checker decides a fair part of the distribution's test programs");
   }
 
 }

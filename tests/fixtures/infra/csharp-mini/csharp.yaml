@@ -102,3 +102,17 @@ entries:
         vectors:
           - { arguments: ['05020215'], expected: '050709', source: 'the steps 5, 2 and 2 and the sum 21' }
           - { arguments: ['04'], expected: 'throws', source: 'the sum of nothing is 0' }
+folders:
+  - id: mini.folder
+    fixture: mini.folder
+    type: MiniFolder
+    adapter: |
+      public static byte[] Encode(ReadOnlySpan<byte> data) => new RunCodec().Encode(data);
+
+      public static byte[] Decode(ReadOnlySpan<byte> data) => new RunCodec().Decode(data);
+    methods:
+      - name: Encode
+        vectors:
+          - { arguments: ['070707'], expected: '0307', source: 'three times 7' }
+      - { name: Decode, throws: true, decodes: MiniFolder.Encode, vectors: [] }
+    states: { csharp: passes, rust: refused }

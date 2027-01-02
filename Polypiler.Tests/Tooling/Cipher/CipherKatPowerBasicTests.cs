@@ -127,7 +127,8 @@ public sealed class CipherKatPowerBasicTests {
         return katSame(actual, v3);
       }
       """.ReplaceLineEndings("\n")));
-    Assert.That(text, Does.Contain("    console.log(\"KAT 2 \" + (katVector2() ? \"pass\" : \"fail\"));\n  } catch (e) {\n    console.log(\"KAT 2 error \" + e.message);\n"));
+    Assert.That(text, Does.Contain("function katCheck2() {\n  try {\n    console.log(\"KAT 2 \" + (katVector2() ? \"pass\" : \"fail\"));\n  } catch (e) {\n    console.log(\"KAT 2 error \" + e.message);\n  }\n}\n"));
+    Assert.That(text, Does.Contain("function katRun() {\n  katCheck0();\n  katCheck1();\n  katCheck2();\n}\n"));
     Assert.That(text, Does.EndWith("module.exports = { katRun };\n").And.Not.Contain("katVector3"));
   }
 
@@ -138,9 +139,9 @@ public sealed class CipherKatPowerBasicTests {
   // --- the program and its lines ---------------------------------------------------------------
 
   [Test]
-  public void Source_CallsTheRunByItsDeclaredName_WithCrLf() {
+  public void Source_IsAnExe_CallingTheRunByItsDeclaredName_WithCrLf() {
     var source = KatPowerBasic.Source(["DECLARE SUB katRun(BYVAL a AS LONG)\r\n", "DECLARE SUB other()\n  declare sub KATRUN ()\nSUB KATRUN()\nEND SUB\n\n"]);
-    Assert.That(source, Is.EqualTo("DECLARE SUB katRun(BYVAL a AS LONG)\r\n\r\nDECLARE SUB other()\r\n  declare sub KATRUN ()\r\nSUB KATRUN()\r\nEND SUB\r\n\r\nCALL KATRUN\r\nEND\r\n"));
+    Assert.That(source, Is.EqualTo("$COMPILE EXE\r\nDECLARE SUB katRun(BYVAL a AS LONG)\r\n\r\nDECLARE SUB other()\r\n  declare sub KATRUN ()\r\nSUB KATRUN()\r\nEND SUB\r\n\r\nCALL KATRUN\r\nEND\r\n"));
   }
 
   [TestCase("DECLARE SUB katRun(BYVAL a AS LONG)\n")]

@@ -1,8 +1,8 @@
 @EndToEnd @Layer.native
 Feature: C++ reserves the elements a counted loop appends to a new list
   A new list that a counted loop fills is given its capacity in front of the loop, where the number of elements
-  is the length of something that exists or a small constant, or where every pass is certain to append. Any
-  other loop stays as it is.
+  is the length of something that exists or a small constant, or where every pass is certain to append. What a loop
+  between constants in a pass appends counts as often as it runs. Any other loop stays as it is.
 
   Scenario Outline: The length of an array is reserved
     Given the reserving class with "static List<int> F(int[] data, int n) { var list = new List<int>(); for (int i = 0; i < data.Length; ++i) list.Add(data[i] + n); return list; }"
@@ -39,3 +39,21 @@ Feature: C++ reserves the elements a counted loop appends to a new list
     When the reserving class is translated to C++ for "cpp/cpp20" and compiled with g++
     Then the reserving C++ does not contain "reserve("
     And the reserving program prints "2 3 4 9" for 2147483647
+
+  Scenario Outline: The appends of a loop within the loop are reserved
+    Given the reserving class with "static List<int> F(int[] data, int n) { var list = new List<int>(); for (int i = 0; i < data.Length; ++i) for (int j = 1; j >= 0; --j) list.Add(data[i] * n + j); return list; }"
+    When the reserving class is translated to C++ for "<profile>" and compiled with g++
+    Then the reserving C++ contains "list.reserve(data.size() * 2);"
+    And the reserving program prints "3 2 5 4 7 6" for 2
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: The appends of an inner loop to a number the caller gives are not reserved
+    Given the reserving class with "static List<int> F(int[] data, int n) { var list = new List<int>(); for (int i = 0; i < data.Length; ++i) for (int j = 0; j < n; ++j) list.Add(data[i] + j); return list; }"
+    When the reserving class is translated to C++ for "cpp/cpp20" and compiled with g++
+    Then the reserving C++ does not contain "reserve("
+    And the reserving program prints "1 2 2 3 3 4" for 2

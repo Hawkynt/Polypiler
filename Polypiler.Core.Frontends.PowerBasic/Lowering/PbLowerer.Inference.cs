@@ -123,6 +123,12 @@ internal sealed partial class PbLowerer {
         return IntegralOf(this.Typed(inversion.Operand));
       case PbBinary binary:
         return this.TypedBinary(binary);
+      case PbTernary ternary:
+        var (whenTrue, whenFalse) = (this.Typed(ternary.WhenTrue), this.Typed(ternary.WhenFalse));
+        return this.Lowered(value) == PbKind.String ? PbKind.String : Widest(whenTrue, whenFalse);
+      case PbCoalesce coalesce:
+        var (held, otherwise) = (this.HeldKind(coalesce.Nullable), this.Typed(coalesce.Default));
+        return held == PbKind.String ? held : Widest(held, otherwise);
       default:
         return this.Lowered(value);
     }
@@ -197,7 +203,7 @@ internal sealed partial class PbLowerer {
   /// counting as eight bytes; two integers of one signedness the wider; a <c>DWORD</c> or wider unsigned integer
   /// over a signed one no wider, else <c>LONG</c> or the signed one.
   /// </summary>
-  private static PbKind Widest(PbKind a, PbKind b) {
+  internal static PbKind Widest(PbKind a, PbKind b) {
     if (IsReal(a) || IsReal(b)) {
       var size = Math.Max(IsReal(a) ? Size(a) : 8, IsReal(b) ? Size(b) : 8);
       return size <= 4 ? PbKind.Single : size <= 8 ? PbKind.Double : PbKind.Ext;

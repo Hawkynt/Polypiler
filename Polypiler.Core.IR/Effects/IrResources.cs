@@ -35,7 +35,10 @@ public enum IrResourceKind {
   Memory,
 
   /// <summary>Registers of a device, named by device and range; every access is volatile.</summary>
-  Device
+  Device,
+
+  /// <summary>The state of the digests a program holds (#2993): what each has hashed since it was made or finished.</summary>
+  Digest
 
 }
 

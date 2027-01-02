@@ -69,6 +69,48 @@ public sealed class PowerBasicGenericTests {
   public void AGeneric_RunsPerTypeArgument(string program, string expected)
     => Assert.That(Run(program), Is.EqualTo(expected));
 
+  /// <summary>
+  /// The type pbc infers from a ternary (#4198) and from a nullable (#4208) is the binder's widest of the two values;
+  /// the size of the parameter tells which. Where pbc's x64 target does not link a procedure of <c>LEN</c> of a
+  /// number, its message names the instance, <c>Zed@Long</c>.
+  /// </summary>
+  [TestCase("Zed IF(i = 0, i, l)", " 4")]
+  [TestCase("Zed IF(i = 0, i, i)", " 2")]
+  [TestCase("Zed IF(i = 0, l, 2)", " 4")]
+  [TestCase("Zed IF(i = 0, 1, 100000)", " 4")]
+  [TestCase("Zed IF(i = 0, i, f)", " 8")]
+  [TestCase("Zed IF(i = 0, f, 2.5)", " 4")]
+  [TestCase("Zed IF(i = 0, i, w)", " 4")]
+  [TestCase("Zed IF(i = 0, by, i)", " 2")]
+  [TestCase("Zed IF(i = 0, q, dw)", " 8")]
+  [TestCase("Zed IF(i = 0, by, w)", " 2")]
+  [TestCase("Zed IF(i = 0, \"abc\", \"d\")", " 3")]
+  [TestCase("Zed (k ?? 1)", " 2")]
+  [TestCase("Zed (k ?? l)", " 4")]
+  [TestCase("Zed (kl ?? i)", " 4")]
+  [TestCase("Zed (kl ?? 2.5)", " 8")]
+  [TestCase("Zed kl.Value", " 4")]
+  [TestCase("Zed k.HasValue", " 2")]
+  [TestCase("Zed (i = 1 ANDALSO l = 0)", " 2")]
+  [TestCase("Zed kl", " 6")]
+  [TestCase("Zed OF LONG? (kl)", " 6")]
+  [TestCase("Zed (l = 1)", " 2")]
+  public void AnArgument_GivesItsTypeFromTernariesAndNullables(string call, string expected)
+    => Assert.That(Run("SUB Zed OF T (BYVAL v AS T)\n  PRINT LEN(v);\nEND SUB\nDIM i AS INTEGER, l AS LONG, f AS SINGLE, w AS WORD, dw AS DWORD, by AS BYTE, q AS QUAD, d AS DOUBLE, k AS INTEGER?, kl AS LONG?\n" + call + "\n"), Is.EqualTo(expected));
+
+  [TestCase("SUB Zed OF T (BYVAL v AS T)\n  PRINT LEN(v);\nEND SUB\nTYPE C\n  V AS DOUBLE\nEND TYPE\nDIM m AS C?\nZed m?.V\n", " 8")]
+  [TestCase("SUB Zed OF T (BYVAL v AS T)\n  PRINT LEN(v);\nEND SUB\nTYPE C\n  V AS DOUBLE\nEND TYPE\nDIM m AS C?\nZed (m?.V ?? 1)\n", " 8")]
+  [TestCase("SUB S OF T (v AS T)\n  PRINT v ?? 8\n  v = 4\nEND SUB\nDIM k AS LONG?, i AS INTEGER?\nS k\nPRINT k ?? 1\n", " 8\n 4")]
+  [TestCase("SUB S OF T (v AS T)\n  PRINT v ?? 8\n  v = 4\nEND SUB\nDIM k AS LONG?, i AS INTEGER?\nk = 70000\ni = 3\nS k\nS i\nS OF LONG? (k)\n", " 70000\n 3\n 4")]
+  [TestCase("TYPE Box OF T\n  V AS T\nEND TYPE\nDIM b AS Box OF INTEGER, m AS Box OF (INTEGER)?\nb.V = 4\nPRINT m?.V ?? 2\nm = b\nPRINT m?.V ?? 2\n", " 2\n 4")]
+  [TestCase("TYPE Box OF T\n  V AS T\n  FUNCTION G() AS T = THIS.V + 1\nEND TYPE\nDIM b AS Box OF (LONG)\nDIM m AS Box OF (LONG)?\nPRINT m?.G ?? 2\nb.V = 70000\nm = b\nPRINT m?.G ?? 2; m.Value.V\n", " 2\n 70001  70000")]
+  [TestCase("FUNCTION Pick OF T (a AS T, b AS T) AS T = IF(a > b, a, b)\nPRINT Pick(3, 7); Pick OF DOUBLE (2.5, 1.5)\n", " 7  2.5")]
+  [TestCase("FUNCTION Twice OF T (BYVAL a AS T) AS T = a * 2\nDIM k AS LONG?\nPRINT k ?? Twice(4); IF(k.HasValue, Twice(1), Twice(70000&)); Twice(k ?? 7)\n", " 8  140000  14")]
+  [TestCase("FUNCTION G OF T (a AS T) AS T\n  G = a + 1\nEND FUNCTION\nDIM n AS INTEGER\nn = 2\nPRINT IF(G(n) = 3, G(n), 0)\nIF n = 1 ORELSE G(n) = 3 THEN PRINT \"y\"\n", " 3\ny")]
+  [TestCase("SUB S OF T (v AS T)\n  v = v + 4\nEND SUB\nDIM k AS INTEGER\nS OF INTEGER (k)\nPRINT k\nS OF INTEGER ((k))\nPRINT k\nS OF INTEGER k\nPRINT k\n", " 4\n 4\n 8")]
+  public void AGeneric_StandsBesideTernariesAndNullables(string program, string expected)
+    => Assert.That(Run(program), Is.EqualTo(expected));
+
   [TestCase("FUNCTION Twice OF T AS NUMERIC (BYVAL a AS T) AS T\n  Twice = a * 2\nEND FUNCTION\nPRINT Twice(21); Twice(1.25)\nPRINT Twice(\"x\")\n", "generic Twice: type argument for 'T' violates constraint NUMERIC")]
   [TestCase(Max + "PRINT Max(3, 4.5)\n", "conflicting inference for generic FUNCTION Max")]
   [TestCase("FUNCTION Zero OF T () AS T\n  Zero = 0\nEND FUNCTION\nPRINT Zero()\n", "cannot infer type parameter 'T' of generic FUNCTION Zero from the arguments (give explicit type arguments: Zero OF <type>)")]
@@ -83,6 +125,9 @@ public sealed class PowerBasicGenericTests {
   [TestCase("FUNCTION Max OF T (BYVAL a AS T, BYVAL b AS T) AS T\n  Max = a\n  IF b > a THEN Max = b\nEND FUNCTION\nPRINT Max OF LONG (1)\n", "'Max@Long' takes 2 argument(s), not 1")]
   [TestCase("FUNCTION Max OF T (BYVAL a AS T, BYVAL b AS T) AS T\n  Max = a\n  IF b > a THEN Max = b\nEND FUNCTION\nDIM v = v\nPRINT Max(v, 3)\n", "conflicting inference for generic FUNCTION Max")]
   [TestCase(Max + "DIM a%\nDIM v = a% + 1\nPRINT Max(v, 3)\n", "cannot infer type parameter 'T' of generic FUNCTION Max")]
+  [TestCase("SUB Zed OF T AS NUMERIC (v AS T)\n  PRINT 1\nEND SUB\nDIM k AS LONG?\nZed k\n", "generic Zed: type argument for 'T' violates constraint NUMERIC")]
+  [TestCase("FUNCTION F OF T (a AS T, b AS T) AS INTEGER = 1\nDIM k AS INTEGER?, n AS INTEGER\nPRINT F(k, n)\n", "conflicting inference for generic FUNCTION F")]
+  [TestCase("SUB S OF T (v AS T)\n  DIM h AS T?\n  h = v\nEND SUB\nDIM n AS LONG\nS n\n", "a nullable of the type parameter T")]
   public void AWrongGeneric_IsRefused(string program, string message) {
     var result = Import(program, "pb36");
     Assert.That((result.Module, result.Diagnostics.Count > 0 && result.Diagnostics[0].Message.Contains(message)), Is.EqualTo(((IrModule?)null, true)), () => string.Join("\n", result.Diagnostics));
@@ -95,13 +140,8 @@ public sealed class PowerBasicGenericTests {
     Assert.That((result.Module, result.Diagnostics.Count > 0 && result.Diagnostics[0].Message.Contains("pb36")), Is.EqualTo(((IrModule?)null, true)), () => string.Join("\n", result.Diagnostics));
   }
 
-  /// <summary>
-  /// A generic <c>TYPE</c> may point at its own instance (pbc prints " 5  8" for this program); the instance is made
-  /// once, but the lowering does not yet declare a <c>TYPE</c> that points at itself.
-  /// </summary>
+  /// <summary>A generic <c>TYPE</c> may point at its own instance, which is made once.</summary>
   [Test]
-  public void ASelfPointer_IsInstantiatedOnce() {
-    var result = Import("TYPE Node OF T\n  v AS T\n  n AS Node OF T PTR\nEND TYPE\nDIM x AS Node OF LONG\nx.v = 5\nPRINT x.v; LEN(x)\n", "pb36");
-    Assert.That(result.Diagnostics[0].Message, Does.Contain("the type 'NODE@LONG' is not declared"));
-  }
+  public void ASelfPointer_IsInstantiatedOnce()
+    => Assert.That(Run("TYPE Node OF T\n  v AS T\n  n AS Node OF T PTR\nEND TYPE\nDIM x AS Node OF LONG\nx.v = 5\nPRINT x.v; LEN(x)\n"), Is.EqualTo(" 5  8"));
 }
