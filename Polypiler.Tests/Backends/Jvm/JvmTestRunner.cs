@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Text;
 using NUnit.Framework;
 using Polypiler.Backends.Testing;
 using Polypiler.Core;
@@ -159,6 +160,9 @@ internal static class JvmTestRunner {
       WorkingDirectory = workingDir,
       RedirectStandardOutput = true,
       RedirectStandardError = true,
+      // Without them Windows reads the bytes in the code page of the console (#3977).
+      StandardOutputEncoding = Encoding.UTF8,
+      StandardErrorEncoding = Encoding.UTF8,
       UseShellExecute = false
     };
     // No performance data in /tmp/hsperfdata_*: where that file cannot be used the JVM warns on the

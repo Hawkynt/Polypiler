@@ -35,19 +35,24 @@ internal sealed partial class PbLowerer {
 
   /// <summary>Whether a body passes the array of a name to a procedure that resizes it, which makes the array a dynamic one.</summary>
   private bool PassesToResizer(IReadOnlyList<PbStatement> body, string name) {
-    var calls = Walk(body).OfType<PbCallStatement>().Select(call => (call.Name, call.Arguments))
-      .Concat(Walk(body).SelectMany(Expressions).SelectMany(Descendants).OfType<PbCall>()
-        .Where(call => call.Target is PbName).Select(call => (((PbName)call.Target).Name, call.Arguments)));
-    foreach (var (called, arguments) in calls) {
-      if (!this._procedures.TryGetValue(called, out var callee))
-        continue;
-      for (var argument = 0; argument < Math.Min(arguments.Count, callee.Parameters.Count); ++argument)
-        if (callee.Parameters[argument].Source.IsArray && ArrayNamed(arguments[argument]) is { } passed
-          && passed.Equals(name, StringComparison.OrdinalIgnoreCase) && this.Resizes(callee, argument))
-          return true;
+    IEnumerable<PbSignature> Named(string called) => this._procedures.TryGetValue(called, out var callee) ? [callee] : [];
+    // the TYPE of the record a member is called on is not known here: a member of that name of any TYPE counts
+    IEnumerable<PbSignature> Members(string called) => this._procedures.Values.Where(procedure => called.Equals(procedure.Source.Member, StringComparison.OrdinalIgnoreCase));
+    bool Passes(PbSignature callee, IReadOnlyList<PbExpr> arguments) {
+      var hidden = callee.Source.Member is null ? 0 : 1;
+      return Enumerable.Range(0, Math.Min(arguments.Count, callee.Parameters.Count - hidden)).Any(argument => callee.Parameters[argument + hidden].Source.IsArray
+        && ArrayNamed(arguments[argument]) is { } passed && passed.Equals(name, StringComparison.OrdinalIgnoreCase) && this.Resizes(callee, argument + hidden));
     }
 
-    return false;
+    return Walk(body).Any(statement => statement switch {
+      PbCallStatement call => Named(call.Name).Any(callee => Passes(callee, call.Arguments)),
+      PbMemberCall call => Members(call.Name).Any(callee => Passes(callee, call.Arguments)),
+      _ => false
+    }) || Walk(body).SelectMany(Expressions).SelectMany(Descendants).OfType<PbCall>().Any(call => call.Target switch {
+      PbName target => Named(target.Name).Any(callee => Passes(callee, call.Arguments)),
+      PbMember target => Members(target.Name).Any(callee => Passes(callee, call.Arguments)),
+      _ => false
+    });
   }
 
   /// <summary>Whether the procedure resizes the array of its parameter: a <c>REDIM</c> or an <c>ERASE</c> of it, or a procedure it passes it to that resizes it.</summary>

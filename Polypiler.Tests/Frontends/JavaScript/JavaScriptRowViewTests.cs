@@ -148,6 +148,10 @@ public sealed class JavaScriptRowViewTests {
   [TestCase("class K { constructor() { this.b = new Uint8Array(4); this.b[1] = 7; }\n/** @param {uint8[][]} p @returns {int32} */ t(p) { this.b[1] = 99; return p[0][0]; } }", "const k = new K(); let h = d; if (n > 0) h = k.b; return k.t([h.subarray(1)]);", TestName = "ARowWrittenElsewhere_IsRefused(field of the receiver)")]
   [TestCase("class K {\n/** @param {uint8[][]} p @param {uint8[]} o */ constructor(p, o) { o[1] = 99; this.r = p[0][0]; } }", "const k = new K([d.subarray(1)], d); return k.r;", TestName = "ARowWrittenElsewhere_IsRefused(constructor)")]
   [TestCase("/** @param {uint8[][]} p */ function t(p) { return () => p[0][0]; }", "const g = t([d.subarray(1)]); d[1] = 91; return g();", TestName = "ARowWrittenElsewhere_IsRefused(closure)")]
+  [TestCase("class K { constructor() { this.b = new Uint8Array(4); }\n/** @param {uint8[]} s */ keep(s) { this.b = s.subarray(0, 3); } }\n/** @param {uint8[][]} p @param {K} k @returns {int32} */ function t(p, k) { k.b[1] = 99; return p[0][0]; }", "const k = new K(); k.keep(d); return t([d.subarray(1)], k);", TestName = "ARowWrittenElsewhere_IsRefused(kept by a method)")]
+  [TestCase("/** @param {uint8[][]} p @param {Uint8Array[]} r @returns {int32} */ function t(p, r) { r[0][1] = 99; return p[0][0]; }", "const r = [d, new Uint8Array(4)]; return t([d.subarray(1)], r);", TestName = "ARowWrittenElsewhere_IsRefused(held by a list)")]
+  [TestCase("/** @param {uint8[][]} p */ function* t(p) { for (let i = 0; i < 2; ++i) yield p[0][i]; }", "let s = 0; for (const x of t([d.subarray(1)])) { s = s * 10 + x; d[2] = 9; } return s;", TestName = "ARowWrittenElsewhere_IsRefused(generator)")]
+  [TestCase("/** @param {uint8[][]} p @param {uint8[]} o @returns {int32} */ function t(p, o) { o[1] = 99; return p[0][0]; }\nconst A = new Uint8Array([1, 2, 3, 4]);\nconst T = t([A.subarray(1)], A);", "return T + d[0];", TestName = "ARowWrittenElsewhere_IsRefused(initializer of the module)")]
   public void ARowWrittenElsewhere_IsRefused(string callee, string body) {
     if (!callee.Contains("@param {uint8[][]}"))
       callee = callee.Replace("function t(p, o)", "/** @param {uint8[][]} p @param {uint8[]} o @returns {int32} */ function t(p, o)");
@@ -171,6 +175,20 @@ public sealed class JavaScriptRowViewTests {
   public void AnotherArrayBesideTheRows(string callee, string body, int node) {
     var imported = Rows("/** @param {uint8[][]} p @param {uint8[]} o @returns {int32} */ function t(p, o) { " + callee + " }\n"
       + "/** @param {int32} n @returns {int32} */ export function f(n) { const d = made(n); " + body + " }");
+    Assert.That(imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", imported.Diagnostics));
+    Assert.That(Convert.ToDouble(IrInterpreter.Call(imported.Module!, "f", [4])), Is.EqualTo(node));
+  }
+
+  private const string Holder = "class K { constructor() { this.b = new Uint8Array([4, 5, 6]); this.c = new Uint8Array(3); }\n/** @param {uint8[][]} p @returns {int32} */ t(p) { this.c[1] = 99; return p[0][0] * 10 + p[0].length; }\n"
+    + "/** @returns {int32} */ go() { return this.t([this.b.subarray(1)]); } }\n";
+
+  /// <summary>
+  /// Equivalence: an array a field or a variable of the module holds, which nothing the call runs writes: the rows are copies under the rule of a view passed alone (#2675), node's values.
+  /// </summary>
+  [TestCase(Holder, "const k = new K(); return k.go() + d[0];", 53)]
+  [TestCase("const G = new Uint8Array([4, 5, 6]);\n/** @param {uint8[][]} p @returns {int32} */ function t(p) { return p[0][0] * 10 + p[0].length; }", "return t([G.subarray(1)]) + d[0];", 53)]
+  public void AnArrayNothingTheCallRunsWrites(string declared, string body, int node) {
+    var imported = Rows(declared + "\n/** @param {int32} n @returns {int32} */ export function f(n) { const d = made(n); " + body + " }");
     Assert.That(imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", imported.Diagnostics));
     Assert.That(Convert.ToDouble(IrInterpreter.Call(imported.Module!, "f", [4])), Is.EqualTo(node));
   }

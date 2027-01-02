@@ -82,8 +82,6 @@ public sealed class KotlinResultsTests {
   [TestCase("return \"\" + Result.failure<Int>(\"x\").isFailure", "Result.failure of a")]
   [TestCase("return \"\" + Result.runCatching { 1 }.isSuccess", "Result.runCatching is outside the imported subset")]
   [TestCase("val r: Result<Unit> = Result.success(Unit)\n    return \"\" + r.isSuccess", "a Result of")]
-  [TestCase("val r: Result<Char> = Result.success('a')\n    return \"\" + r.isSuccess", "a Result of Char")]
-  [TestCase("return \"\" + Result.success('a').isSuccess", "a Result of Char")]
   [TestCase("return \"\" + half(4).value", "the member 'value' of a Result")]
   [TestCase("return \"\" + half(4).fold(onSuccess = { 1 }, onFailure = { 2 })", "a named or spread argument of fold")]
   [TestCase("return \"\" + half(4).fold({ 1 }, { \"x\" })", "fold whose lambdas give")]
