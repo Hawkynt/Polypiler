@@ -8,7 +8,7 @@ namespace Polypiler.Backends.Testing;
 /// <summary>
 /// Loops over collections for the Go backend, in C# the C# compiler builds as well, whose results are the expected ones:
 /// lists and maps changed behind the last step of a checked loop, and functions of the module called in one (#4439), lists cut into parts (#4465), variables that get a new collection (#4479),
-/// lists a function called in the loop fills (#4482);
+/// lists a function called in the loop fills (#4482), copies made for the loop (#4899);
 /// dictionaries and sets that lose keys, in the order of .NET's slots (#4441); tuples compared with literals (#4440).
 /// </summary>
 internal static class GoLoopCases {
@@ -85,12 +85,46 @@ internal static class GoLoopCases {
     }
     """;
 
+  /// <summary>Loops over a copy made in their head (#4899), whose bodies change what was copied.</summary>
+  public const string Copies = """
+    using System;
+    using System.Collections.Generic;
+    using System.Linq;
+    public class Node { public int V; public List<Node> Below = new List<Node>(); public Node(int v) { this.V = v; } }
+    public static class Copies {
+      private static List<int> _all = new List<int>();
+      private static List<int> Doubled(List<int> l) { var r = new List<int>(); foreach (var x in l) r.Add(x * 2); return r; }
+      private static void Drop(List<int> l, int x) { var i = l.IndexOf(x); if (i >= 0) l.RemoveAt(i); }
+      private static int Text(List<int> l, int s) { foreach (var x in l) s = unchecked(s * 31 + x); return s; }
+      public static int Add(int[] a, int n) { var l = new List<int>(a); var s = 0; foreach (var x in new List<int>(l)) { l.Add(x + n); s = s * 3 + x; } return Text(l, s); }
+      public static int Remove(int[] a, int n) { var l = new List<int>(a); var s = 0; foreach (var x in l.ToList()) { if (x > n) Drop(l, x); s = s * 3 + x; } return Text(l, s); }
+      public static int Everything(int[] a, int n) { var l = new List<int>(a); foreach (var x in new List<int>(l)) Drop(l, x); return Text(l, n); }
+      public static int Clear(int[] a, int n) { var l = new List<int>(a); var s = 0; foreach (var x in l.ToList()) { s = s * 3 + x; if (x == n) l.Clear(); l.Insert(0, x); } return Text(l, s); }
+      public static int Overwrite(int[] a, int n) { var l = new List<int>(a); var s = 0; foreach (var x in new List<int>(l)) { for (var i = 0; i < l.Count; ++i) l[i] = n; s = s * 3 + x; } return Text(l, s); }
+      public static int Shift(int[] a, int n) { var l = new List<int>(a); var s = 0; foreach (var x in l.ToList()) { l.RemoveAt(0); l.Add(n); l.Reverse(); s = s * 3 + x; } return Text(l, s); }
+      public static int Array(int[] a, int n) { var l = new List<int>(a); var s = 0; foreach (var x in l.ToArray()) { l[0] = n; l.Add(x); s = s * 3 + x; } return Text(l, s); }
+      public static int Called(int[] a, int n) { var l = new List<int>(a); var s = 0; foreach (var x in new List<int>(l)) { Drop(l, n); s = s * 3 + x; } return Text(l, s); }
+      public static int Made(int[] a, int n) { var l = new List<int>(a); var s = 0; foreach (var x in Doubled(l)) { l.Add(x); if (x == n) break; s = s * 3 + x; } return Text(l, s); }
+      public static int Nested(int[] a, int n) { var l = new List<int>(a); var s = 0; foreach (var x in l.ToList()) foreach (var y in l.ToList()) { if (x + y == n) Drop(l, y); s = unchecked(s * 3 + x - y); } return Text(l, s); }
+      public static int Keys(int[] a, int n) { var d = new Dictionary<int, int>(); foreach (var x in a) d[x] = x * n; foreach (var k in new List<int>(d.Keys)) if (k % 2 == 0) d.Remove(k); else d[k + 10] = k; var s = d.Count; foreach (var x in a) s = s * 3 + (d.ContainsKey(x) ? d[x] : -1); return s; }
+      public static int Members(int[] a, int n) { var h = new HashSet<int>(a); var s = 0; foreach (var x in new List<int>(h)) { h.Add(x + n); h.Remove(x - 1); s = s * 3 + x; } return s * 10 + h.Count; }
+      public static int Filtered(int[] a, int n) { var l = new List<int>(a); var s = 0; foreach (var x in l.Where(v => v != n).ToList()) { l.Add(x); s = s * 3 + x; } return Text(l, s); }
+      public static int Shared(int[] a, int n) { _all = new List<int>(a); var s = 0; foreach (var x in new List<int>(_all)) { _all.Add(x - n); s = s * 3 + x; } return Text(_all, s); }
+      public static int Tree(int[] a, int n) { var top = new Node(n); foreach (var x in a) top.Below.Add(new Node(x)); foreach (var below in top.Below.ToList()) { if (below.V > n) { top.Below.RemoveAt(top.Below.IndexOf(below)); below.Below.Add(top); } else top.Below.Add(new Node(below.V + 1)); } var s = 0; foreach (var below in top.Below) s = s * 3 + below.V; return s; }
+    }
+    """;
+
   private static readonly int[][] _arrays = [[], [4], [1, 2, 3, 4, 5], [8, 6, 9, 6, 2]];
 
   /// <summary>The calls of <see cref="Changes"/>: the change at the first step, at the last, at one between and at none.</summary>
   public static IReadOnlyList<PrototypeCall> ChangeCalls { get; } = [
     .. new[] { "Steps", "Named", "Counted", "Map", "Set", "Inverse", "Counter", "Looked", "Operands", "MapParts", "RenewedMap" }.SelectMany(method => new[] { -2, 0, 4, 5, 6, 9 }.Select(number => new PrototypeCall(method, [number]))),
     .. new[] { "Break", "At", "Return", "Throw", "Deep", "Own", "Called", "Parts", "Renewed", "Helped", "Runs", "Shared" }.SelectMany(method => _arrays.SelectMany(array => new[] { 0, 1, 4, 5, 6, 8 }.Select(number => new PrototypeCall(method, [array, number]))))
+  ];
+
+  /// <summary>The calls of <see cref="Copies"/>: an empty source, one of one element and longer ones, each with a number in it and with none.</summary>
+  public static IReadOnlyList<PrototypeCall> CopyCalls { get; } = [
+    .. new[] { "Add", "Remove", "Everything", "Clear", "Overwrite", "Shift", "Array", "Called", "Made", "Nested", "Keys", "Members", "Filtered", "Shared", "Tree" }.SelectMany(method => _arrays.SelectMany(array => new[] { 0, 1, 4, 6 }.Select(number => new PrototypeCall(method, [array, number]))))
   ];
 
   /// <summary>The calls of <see cref="Slots"/>: no key taken, one and all of them; keys that are absent; one added twice.</summary>

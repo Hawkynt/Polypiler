@@ -225,10 +225,12 @@ public sealed class ListTests {
       new IrFunction("f", true, IrType.Void, [List], [element, made], Block(new IrDeclare(made, R(List)),
         new IrForEachCollection(walked, EnumerationMode.Live, element, null, Block([Do(IrCollectionOp.ListAdd, R(List), R(element)), .. body])),
         Do(IrCollectionOp.ListClear, R(made)))),
-      Function("give", Ints, [], new IrReturn(Op(IrCollectionOp.ListNew, Ints))) with { IsPublic = false }
+      Function("give", Ints, [], new IrReturn(Op(IrCollectionOp.ListNew, Ints))) with { IsPublic = false },
+      Function("same", Ints, [List], new IrReturn(R(List))) with { IsPublic = false }
     ]);
     Assert.Multiple(() => {
-      Assert.That(BodyOf(Module(new IrCall("give", Ints, []))), Does.Contain("t := give()\nfor t2 := 0; t2 < len(t); t2++ {"));
+      Assert.That(BodyOf(Module(new IrCall("same", Ints, [R(List)]))), Does.Contain("t := same(l)\nfor t2 := 0; t2 < len(*t); t2++ {"));
+      Assert.That(BodyOf(Module(new IrCall("give", Ints, []))), Does.Contain("for _, x := range give() {"), "a list nothing but the loop holds (#4899)");
       Assert.That(BodyOf(Module(R(made), new IrAssign(made, R(List)))), Does.Contain("t := made\nfor t2 := 0; t2 < len(*t); t2++ {"), "a variable the body gives another list");
       Assert.That(BodyOf(Module(R(made), Do(IrCollectionOp.ListAdd, R(List), I(0)))), Does.Contain("for t := 0; t < len(*made); t++ {"));
     });

@@ -163,6 +163,7 @@ the functions with one Go name is called so (`get_id`, `getId`), they are `PLY21
 | kind of a text that may be missing, a test asked twice (#4034) | `if t0 == nil \|\| *t0 == ""` for `!name \|\| typeof name !== "string"`: a choice between constant texts compared with one is the condition of the choice, and a test for `nil` or of equality is not asked on the right of `&&` or `\|\|` where the left has answered it. Only between sides that call and store nothing; `GoDecidedConditions.Answers.cs`, switched with #3113 |
 | function of the program that is one operator, `Add32(a, b)` (#3282) | the operator where it is called: `bits.RotateLeft32(e, -6) ^ bits.RotateLeft32(e, -11)` for `Xor32(RotR32(e, 6), RotR32(e, 11))`. `GoOperatorCalls` runs last in the legalization, over functions of integers whose body comes to one operator; conversions and what reduces the count of a shift are not counted. A call stays where its arguments would run in another order or another number of times. Part of [O0006](../optimizations/O0006-inlining.md): off by `--opt none` and `--disable-opt O0006` |
 | the initializer of the module (#2888) | `func init()`, which Go runs once when the package is loaded, after the variables have their values; a trap in it is a panic while loading. Nothing else of the package is named `init`: a function, a global or a constant of that name takes the next free one, `init2` |
+| an array global a statement replaces (#4016) | an assignment of the slice, `n = []int32{7}`: every array global is a slice variable of the package, whether it is replaced or not. A reader that took the old slice keeps it, a store through it reaches the global until the replacement. |
 | optional of a slice, a map, a function value or an exception (#1756) | the type itself; none `nil`, some the value, `x == nil`; an untested unwrap panics with `missing value` for `nil` |
 | optional of a memory, a view that may be missing (#4821) | the slice; none `nil`, `v == nil`. The slice of an array never is `nil`, even an empty one; a memory nothing was stored into may be, and becomes some by `plySomeUint8(m)`, which gives `[]uint8{}` for it |
 | optional of an integer of any size (#4228) | the `*big.Int` it is; none `nil`, `x == nil`: nothing changes one once it is a value, so there is no `**big.Int` |
@@ -805,6 +806,9 @@ for _, x := range *l {
 }
 ```
 
+Nothing but the loop holds a collection its own head makes (#4899), `new List<int>(l)`, `l.ToList()` or a call that
+returns a new one. What the body does to the source is no change of it, and the loop is `range` over the copy.
+
 A search compares two elements as the [equality by value](#equality-by-value) does two fields (#3646): records
 by `plyEqualStep(x, v)`, arrays by their identity, optional numbers by what they point to, and a NaN is found:
 
@@ -1007,6 +1011,20 @@ of both keys. A key that is changed after its insertion is not found, as on the 
 be seen the map is a `*plyValueHashMap[K, V]`: `plyHashMap` with `plySame…` for `==` and `plyHash…`, which is
 `31*hash + hash(field)`. `PLY2151`: such a map in .NET's order that keys are removed from, and a class with a value
 equality another derives from below the type of the key.
+
+An optional string, number, truth value or enum is a pointer in Go, whose `map` would compare it by identity. As a key
+of a map or an element of a set it is a `plyOptionalKey[T]` (#4894), a struct of the value and whether it is present, so
+that two absent keys are equal and no absent key equals a zero. The map is one of the above, as with a plain key:
+
+| Key | Go |
+| --- | --- |
+| `null` | `m[plyOptionalKey[string]{}]` |
+| known to be present | `m[plyOptionalKey[string]{held: "x", present: true}]` |
+| any other | `m[plyOptionalKeyOf(k)]` |
+| read by a loop | `k := t.key.pointer()` |
+
+In the order of the JVM its hash is `plyHashOptional(plyHashString)`, 0 for an absent key. An optional object is a pointer
+or an interface that is `nil` where it is absent, and is its own key.
 
 A test for a key and the reads of its value behind it are one lookup of Go's own `map` (#3854, `Writing/GoEmitter.Lookups.cs`):
 

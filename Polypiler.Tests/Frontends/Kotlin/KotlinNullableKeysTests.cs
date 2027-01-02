@@ -15,7 +15,7 @@ namespace Polypiler.Tests.Frontends.Kotlin;
 
 /// <summary>
 /// Maps with nullable keys and sets of nullable elements (#4345): <c>null</c> is one key among the others, in the order of insertion
-/// and, hashed as 0, in the JVM's order. The interpreter and the C# backend keep them, every other backend refuses them by name. The
+/// and, hashed as 0, in the JVM's order. The interpreter, the C# and the Go backend (#4894) keep them, every other backend refuses them by name. The
 /// expected texts are those of <c>kotlinc</c> 2.4.21 on JDK 27.
 /// </summary>
 [TestFixture, NonParallelizable]
@@ -181,7 +181,6 @@ public sealed class KotlinNullableKeysTests {
   [TestCase("javascript")]
   [TestCase("python")]
   [TestCase("rust")]
-  [TestCase("go")]
   [TestCase("perl")]
   [TestCase("cpp")]
   [TestCase("jvm")]
