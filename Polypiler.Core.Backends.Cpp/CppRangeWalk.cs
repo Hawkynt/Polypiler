@@ -28,8 +28,16 @@ internal abstract class CppRangeWalk {
   /// <param name="budget">The most statements the analysis of one function may visit.</param>
   protected void Walk(IrModule module, long budget) {
     foreach (var function in module.Functions)
-      if (!this.TryBlock(function, budget))
-        this.Refute(IrTree.Nodes(function.Body));
+      this.Walk(function, [], budget);
+  }
+
+  /// <summary>Shows every expression of a function.</summary>
+  /// <param name="function">The function.</param>
+  /// <param name="given">The ranges of those of its parameters something is known of where it starts.</param>
+  /// <param name="budget">The most statements the analysis may visit.</param>
+  protected void Walk(IrFunction function, IReadOnlyList<(IrLocal Parameter, ValueRange Range)> given, long budget) {
+    if (!this.TryBlock(function, given, budget))
+      this.Refute(IrTree.Nodes(function.Body));
   }
 
   /// <summary>Whether a variable that holds an integer is written where the analysis does not look: through a reference to it, or by a statement inside an expression.</summary>
@@ -39,14 +47,20 @@ internal abstract class CppRangeWalk {
     _ => false
   });
 
-  private bool TryBlock(IrFunction function, long budget) {
+  /// <summary>Leaves the function where a number of a parameter is on the wrong side of an end of its range, which no call makes true.</summary>
+  private static IrIf Guard(IrLocal parameter, IrBinaryOp outside, Int128 end)
+    => new(new IrBinary(outside, new IrLocalRef(parameter), new IrConst(parameter.Type, unchecked((long)end))), new([new IrReturn(null)]), null);
+
+  private bool TryBlock(IrFunction function, IReadOnlyList<(IrLocal Parameter, ValueRange Range)> given, long budget) {
     if (ChangesUnseen(function))
       return false;
 
     try {
       // The analysis knows numbers, not the constants that stand for them.
       var written = CppNamedNumbers.Written(function);
-      this.Block(function.Body, written.Body, new RangeAnalysis(written, budget));
+      var guards = given.SelectMany(known => new IrStmt[] { Guard(known.Parameter, IrBinaryOp.Less, known.Range.Min), Guard(known.Parameter, IrBinaryOp.Greater, known.Range.Max) }).ToList();
+      var guarded = guards.Count == 0 ? written : written with { Body = new([.. guards, written.Body]) };
+      this.Block(function.Body, written.Body, new RangeAnalysis(guarded, budget));
       return true;
     } catch (FactBudgetException) {
       return false;

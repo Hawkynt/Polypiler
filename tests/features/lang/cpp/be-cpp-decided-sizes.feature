@@ -82,3 +82,23 @@ Feature: C++ tests no index against a length that is known
     Then the C++ contains "ply_at("
     And the program prints "-1" for 2
     And the program prints "2" for 3
+
+  Scenario Outline: An index every caller passes inside of the array is not tested in the function it is given to
+    Given the C# class body "static void Quarter(System.Span<uint> x, int a, int b, int c) { x[a] += x[b]; x[c] = System.Numerics.BitOperations.RotateLeft(x[c] ^ x[a], 7); } public static uint F(int i) { System.Span<uint> x = stackalloc uint[6]; x[0] = (uint)i; x[5] = 9u; for (var r = 0; r < 4; ++r) { Quarter(x, 0, 4, 2); Quarter(x, 1, 5, 3); Quarter(x, r, r + 1, 5); } return x[2] ^ x[3] ^ x[5]; }"
+    When it is translated to C++ for "<profile>" and compiled with g++
+    Then the C++ contains "x[a] += x[b];"
+    And the C++ does not contain "ply_at("
+    And the program prints "1394897387" for 2
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: An index one caller passes outside of the array keeps its test
+    Given the C# class body "static int At(System.Span<int> x, int a) => x[a] * 2; public static int F(int i) { System.Span<int> x = stackalloc int[4]; x[3] = i; return At(x, 3) + At(x, i); }"
+    When it is translated to C++ for "cpp/cpp20" and compiled with g++
+    Then the C++ contains "ply_at(x, a)"
+    And the program prints "4" for 2
+    And the program prints "out of range" for 4

@@ -24,7 +24,8 @@ internal sealed partial class CppListStores {
   /// <summary>The least number of elements each parameter of the function that is walked is given, the largest number where nothing calls it.</summary>
   private List<int> _given = [];
 
-  private static Dictionary<string, List<(string Caller, IrExpr Call)>> CallsOf(IrModule module, bool isComplete) {
+  /// <summary>The calls of each function nothing but calls of the module reaches, with the function each stands in.</summary>
+  internal static Dictionary<string, List<(string Caller, IrExpr Call)>> CallsOf(IrModule module, bool isComplete) {
     var nodes = module.Functions.SelectMany(function => IrTree.Nodes(function.Body).Select(node => (Caller: function.Name, Call: node))).ToList();
     var known = CppWordFacts.Internal(module, withLibrary: isComplete).Keys.Except(nodes.Select(node => node.Call).OfType<IrBoundMethod>().Select(bound => bound.Method.Function)).ToHashSet(StringComparer.Ordinal);
     return nodes.Where(node => CppWordFacts.Callee(node.Call) is { } called && known.Contains(called)).GroupBy(node => CppWordFacts.Callee(node.Call)!, StringComparer.Ordinal).ToDictionary(calls => calls.Key, calls => calls.ToList(), StringComparer.Ordinal);

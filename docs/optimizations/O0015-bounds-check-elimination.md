@@ -11,7 +11,8 @@ The C++ backend has a part of it of its own ([#4128](https://github.com/Hawkynt/
 [#4863](https://github.com/Hawkynt/Polypiler/issues/4863),
 [#4878](https://github.com/Hawkynt/Polypiler/issues/4878),
 [#4927](https://github.com/Hawkynt/Polypiler/issues/4927),
-[#5029](https://github.com/Hawkynt/Polypiler/issues/5029)), described in [C++](#c).
+[#5029](https://github.com/Hawkynt/Polypiler/issues/5029),
+[#5032](https://github.com/Hawkynt/Polypiler/issues/5032)), described in [C++](#c).
 
 ## What it does
 
@@ -104,6 +105,20 @@ core(state);
 
 So is a `Span<T>` of a new array. The memory has a known length and room in the frame, its elements are numbers, and the variable is never
 given another view; one a reference to an element is taken of, `ref state[1]`, stays a `std::span`.
+
+The integers every call passes go into the function as well ([#5032](https://github.com/Hawkynt/Polypiler/issues/5032)): it starts with the smallest
+and the largest number of all calls.
+
+```cpp
+// every call is one like quarter_round(x, 0, 4, 8, 12), x of 16 elements: before
+static void quarter_round(std::span<std::uint32_t> x, std::int32_t a, …) { ply_at(x, a) += ply_at(x, b); … }
+// after
+static void quarter_round(std::span<std::uint32_t> x, std::int32_t a, …) { x[a] += x[b]; … }
+```
+
+A sum that cannot overflow with these numbers and a shift by one of them lose their conversions, `8 * column` for
+`static_cast<std::int32_t>(8u * static_cast<std::uint32_t>(column)) & 31`. The functions named above keep their tests here too, and so does
+one that calls itself: one call with any number, or one in a closure, is enough.
 
 A number read or written at the start of a part of a buffer is read at the offset of the part, so that one check is left of two:
 

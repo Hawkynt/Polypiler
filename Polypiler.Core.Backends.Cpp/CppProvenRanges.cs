@@ -14,7 +14,7 @@ namespace Polypiler.Core.Backends.Cpp;
 /// they are proven to fit. A node counts by its identity: one that stands in several places is proven where it
 /// is in all of them, and one the analysis does not reach is not.
 /// </summary>
-internal sealed class CppProvenRanges : CppRangeWalk {
+internal sealed partial class CppProvenRanges : CppRangeWalk {
 
   private static readonly ValueRange _int = ValueRange.Of(IrType.I32);
 
@@ -26,12 +26,13 @@ internal sealed class CppProvenRanges : CppRangeWalk {
   /// <summary>Analyses the functions of a module.</summary>
   /// <param name="module">The module as it is written: the nodes asked about are the ones in it.</param>
   /// <param name="budget">The most statements the analysis of one function may visit; one that needs more proves nothing.</param>
-  public CppProvenRanges(IrModule module, long budget = DefaultBudget) {
+  /// <param name="isComplete">Whether no call is added any more; before that, a library function may still get one.</param>
+  public CppProvenRanges(IrModule module, long budget = DefaultBudget, bool isComplete = false) {
     var filled = CppFills.Written(module);
     foreach (var function in module.Functions)
       foreach (var index in Indices(function, filled))
         this._indices[index] = null;
-    this.Walk(module, budget);
+    this.WalkCallersFirst(module, budget, isComplete);
   }
 
   /// <summary>Whether a sum, a difference or a product of <c>i32</c> cannot overflow, or a conversion to <c>i32</c> loses nothing.</summary>
@@ -76,6 +77,7 @@ internal sealed class CppProvenRanges : CppRangeWalk {
       this._indices[node] = known is { } before ? RangeDomain.Instance.Join(before, index) : index;
     }
 
+    this.NoteCall(node, state);
     switch (node) {
       case IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply } sum when sum.Type == IrType.I32:
         Mark(this._fits, sum, state is not null && IsInt(Exact(sum, state)));
