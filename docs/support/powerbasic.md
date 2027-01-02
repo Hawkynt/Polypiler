@@ -230,7 +230,10 @@ typing an array without suffix or type from its widest element (#4127),
 the ternary `IF(c, a, b)` and `ANDALSO`/`ORELSE`, which evaluate only what they need (#4198),
 nullables `AS T?` with `NOTHING`, `??` and `?.`, error 5 for an empty one read as a value (#4208),
 `ENUM` blocks of integer constants and type aliases `TYPE Handle AS DWORD`, of pointers too (#4242),
-and `TYPE` members `SUB` and `FUNCTION` called as `o.M` with the record as `THIS` (#4177).
+`TYPE` members `SUB` and `FUNCTION` called as `o.M` with the record as `THIS` (#4177),
+`TYPE` members `PROPERTY GET`/`SET` as blocks,
+one-liners or bodiless over `FIELD`,
+and `PROPERTY P AS T` (#4178).
 Not yet:
 devices,
 `ON KEY`,

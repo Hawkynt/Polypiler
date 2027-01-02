@@ -120,6 +120,7 @@ internal sealed partial class PbLowerer {
     PbString literal => new(new IrStrConst(literal.Value), PbType.String),
     PbAsmCondition condition => this.AsmCondition(condition),
     PbParenthesized parenthesized => this.Expression(parenthesized.Inner),
+    PbName name when this.BackingOf(name) is { } backing => this.Expression(backing),
     PbName name when this.IsNothing(name) => throw this.Unresolved(name.At, NothingIsNoValue),
     PbName name => this.NameValue(name),
     PbCall { Target: PbMember member } call when this.MethodOf(member) is { } method => this.CallValue(new PbCall(new PbName(method, member.Suffix, member.At), [member.Target, .. call.Arguments], call.At)),
@@ -679,8 +680,35 @@ internal sealed partial class PbLowerer {
     if (!this._memberFunctions.Contains(member.Name) || this.OperandType(member.Target)?.Record is not { } record || record.Fields.ContainsKey(member.Name) || record.Arrays.ContainsKey(member.Name))
       return null;
     var method = record.Name + "." + member.Name;
-    return this.ProcedureOf(method) is { IsFunction: true } ? method : null;
+    if (this.ProcedureOf(method) is { IsFunction: true })
+      return method;
+    var getter = record.Name + ".get_" + member.Name;
+    return this.ProcedureOf(getter) is { Source.Accessor: "GET" } ? getter : null;
   }
+
+  /// <summary>
+  /// The call of the <c>PROPERTY SET</c> an assignment to <c>o.P</c> runs (#4178), where the <c>TYPE</c> of <c>o</c>
+  /// has no field <c>P</c>; <see langword="null"/> for any other assignment.
+  /// </summary>
+  private PbCallStatement? SetterOf(PbAssign assign) {
+    if (assign.Target is not PbMember member || this.OperandType(member.Target)?.Record is not { } record || record.Fields.ContainsKey(member.Name) || record.Arrays.ContainsKey(member.Name))
+      return null;
+    var setter = record.Name + ".set_" + member.Name;
+    if (this.ProcedureOf(setter) is { Source.Accessor: "SET" })
+      return new(setter, member.Suffix, [member.Target, assign.Value], assign.At);
+    return this.ProcedureOf(record.Name + ".get_" + member.Name) is { Source.Accessor: "GET" }
+      ? throw this.Unresolved(assign.At, $"the property {member.Name} of the TYPE {record.Name} has no PROPERTY SET")
+      : null;
+  }
+
+  /// <summary>
+  /// What <c>FIELD</c> stands for inside a pb36 property accessor (#4178): the hidden field of <c>THIS</c> that keeps
+  /// the property's value; <see langword="null"/> for any other name and outside accessors.
+  /// </summary>
+  private PbMember? BackingOf(PbExpr expression)
+    => expression is PbName { Suffix: "" } name && this._scope.Signature?.Source.Backing is { } backing && name.Name.Equals(Parsing.PbParser.FieldWord, StringComparison.OrdinalIgnoreCase)
+      ? new(new PbName(Parsing.PbParser.Receiver, "", name.At), backing, name.At)
+      : null;
 
   /// <summary>
   /// The type of the variable, element or field an operand names, <see langword="null"/> for any other: read from
@@ -877,6 +905,8 @@ internal sealed partial class PbLowerer {
   /// member of an <c>ENUM</c> among them, unless the place is <paramref name="written"/>, which makes a variable of its name.
   /// </summary>
   private PbPlace? PlaceOf(PbExpr expression, bool written = false) {
+    if (this.BackingOf(expression) is { } backing)
+      return this.PlaceOf(backing, written);
     switch (expression) {
       case PbName { Name: var name } when name.StartsWith('%'):
         return null;

@@ -988,7 +988,7 @@ codes:
     rule: ir.replaced-array-global
     area: ir
     owner: "#3938"
-    surfaces: "standard error of polypiler translate, for a module in which a statement assigns another array to an array global, for a target other than csharp, javascript, python, perl and rust, which write such a global as they write a reassignable array local"
+    surfaces: "standard error of polypiler translate, for a module in which a statement assigns another array to an array global, for a target other than csharp, javascript, python, perl, rust and cpp, which write such a global as they write a reassignable array local"
   - code: PLY0200
     severity: error
     exit: InvalidSource
