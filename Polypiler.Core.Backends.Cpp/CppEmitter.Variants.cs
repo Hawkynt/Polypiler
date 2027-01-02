@@ -119,7 +119,7 @@ public static partial class CppEmitter {
       return value.Tag == IrVariantTag.Function ? $"(*{held})" : held;
     }
 
-    private string EmitVariantHeld(IrVariantValue value) => CppText.Member(this.EmitExpr(value.Value), $"as<{KindOf(value.Tag)}>()");
+    private string EmitVariantHeld(IrVariantValue value) => CppText.Member(this.OfItsType(value.Value, this.EmitExpr(value.Value)), $"as<{KindOf(value.Tag)}>()");
 
     /// <summary>A comparison of a tag with the name of a kind; <see langword="null"/> for any other one.</summary>
     private string? EmitKindTest(IrBinary comparison) => this._variants.Compared(comparison) is { } kind

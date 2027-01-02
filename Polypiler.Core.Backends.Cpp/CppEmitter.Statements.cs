@@ -17,6 +17,11 @@ public static partial class CppEmitter {
       var statements = block.Statements.ToArray();
       for (var i = startIndex; i < statements.Length; ++i) {
         this._before = new ArraySegment<IrStmt>(statements, 0, i);
+        foreach (var functions in this._recursive.Before(statements[i]))
+          this.EmitRecursiveFunctions(functions, text, indent);
+        if (this._recursive.Holds(statements[i]))
+          continue;
+
         if (this.TryEmitCounted(block.Statements, i, text, indent))
           ++i;
         else if (this.EmitSwap(block.Statements, i, text, indent) is > 0 and var length)

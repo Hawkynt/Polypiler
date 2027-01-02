@@ -107,7 +107,9 @@ internal sealed class CppOperandOrder {
     if (!IrTree.Nodes(function.Body).Any(this.HasEffect))
       return function;
 
-    var assigned = Assigned(function.Body).ToHashSet();
+    // A local function that calls itself is given its variable once, before anything calls it.
+    var recursive = CppRecursiveFunctions.Of(function);
+    var assigned = Assigned(function.Body).Where(local => recursive.Of(local) is null).ToHashSet();
     this._shared = [.. CppInPlace.Captured(function.Body).Where(assigned.Contains).Select(local => local.Name)];
     this._bound = IrReferences.Bound(function);
     this._held = [];

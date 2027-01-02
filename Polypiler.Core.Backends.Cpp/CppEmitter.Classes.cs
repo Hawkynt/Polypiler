@@ -265,7 +265,8 @@ public static partial class CppEmitter {
       this._currentFunction = fn;
       this._currentThis = fn.Parameters[0];
       this._locals.Clear();
-      this._capturedLocals = [.. CppInPlace.Captured(fn.Body)];
+      this._recursive = CppRecursiveFunctions.Of(fn);
+      this._capturedLocals = [.. CppInPlace.Captured(fn.Body).Where(local => this._recursive.Of(local) is null)];
       this._unread = CppUnread.Of(fn.Body, local => this._forms.Of(fn.Name, local) is { Length: not null });
       this._asyncElementType = null;
       this._seqVecName = null;
@@ -344,7 +345,8 @@ public static partial class CppEmitter {
       this._currentFunction = fn;
       this._currentThis = method.IsStatic ? null : fn.Parameters[0];
       this._locals.Clear();
-      this._capturedLocals = [.. CppInPlace.Captured(fn.Body)];
+      this._recursive = CppRecursiveFunctions.Of(fn);
+      this._capturedLocals = [.. CppInPlace.Captured(fn.Body).Where(local => this._recursive.Of(local) is null)];
       this._unread = CppUnread.Of(fn.Body, local => this._forms.Of(fn.Name, local) is { Length: not null });
       this._asyncElementType = null;
       this._seqVecName = null;

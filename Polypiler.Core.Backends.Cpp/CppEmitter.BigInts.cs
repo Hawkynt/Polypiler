@@ -112,7 +112,7 @@ public static partial class CppEmitter {
         return CppText.Member(operand, "to_double()");
 
       var target = this.CppType(convert.Type, inHeader: false);
-      return convert.Contract == IrConversion.Trap ? CppText.Member(operand, $"fit<{target}>()")
+      return convert.Contract == IrConversion.Trap ? CppText.Member(this.OfItsType(convert.Operand, operand), $"fit<{target}>()")
         : convert.Type.Representation == IrType.U64 ? CppText.Member(operand, "low()")
         : $"static_cast<{target}>({CppText.Member(operand, "low()")})";
     }

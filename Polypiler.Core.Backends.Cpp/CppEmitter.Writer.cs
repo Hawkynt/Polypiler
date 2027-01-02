@@ -33,6 +33,9 @@ public static partial class CppEmitter {
     private readonly Dictionary<IrLocal, string> _locals = new();
     private HashSet<IrLocal> _capturedLocals = [];
 
+    /// <summary>The local functions of the function being written that call themselves; none of them is among the captured ones.</summary>
+    private CppRecursiveFunctions _recursive = new();
+
     /// <summary>The variables of the function that are never read.</summary>
     private HashSet<IrLocal> _unread = [];
 
@@ -579,7 +582,8 @@ public static partial class CppEmitter {
     private string EmitFunctionDefinition(IrFunction fn, string cppName) {
       this._currentFunction = fn;
       this._locals.Clear();
-      this._capturedLocals = [.. CppInPlace.Captured(fn.Body)];
+      this._recursive = CppRecursiveFunctions.Of(fn);
+      this._capturedLocals = [.. CppInPlace.Captured(fn.Body).Where(local => this._recursive.Of(local) is null)];
       this._unread = CppUnread.Of(fn.Body, local => this._forms.Of(fn.Name, local) is { Length: not null });
       this._asyncElementType = null;
       this._seqVecName = null;

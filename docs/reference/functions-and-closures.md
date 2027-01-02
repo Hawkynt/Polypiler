@@ -63,6 +63,21 @@ Related: [repository README](../../README.md) · [classes](classes.md) · [gener
 - **Local functions.** A local function is a local of a function type that holds one lambda for good
   (`IrClosures.Held`): declared with it, or declared without a value and assigned the lambda once in
   its block. A recursive one captures its own variable, which is therefore declared first.
+- **Local functions that call themselves in C++.** C++ counts who owns an object, so a closure that captured its own
+  variable would never be freed. Functions of one block that call themselves, or each other, are given each other with
+  every call instead (#4952); as a value, `g` is a closure that holds them and gives them on:
+
+  ```cpp
+  const auto fib = [d](const auto& self, std::int32_t k) -> std::int32_t {
+    (*d) += 1u;
+    return (k < 2) ? k : self(self, k - 1);
+  };
+  return fib(fib, n);
+  ```
+
+  A variable keeps the shared cell where it is assigned twice, where it may be called before every one of the
+  functions has its value, and where another variable of the function has its name and type. Such a function that
+  calls itself is still never freed, nor is one stored in a variable, a list or an object that it captures itself.
 
 ## Nodes and verifier rules
 
