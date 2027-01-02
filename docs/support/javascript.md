@@ -799,7 +799,10 @@ stepped by `++`,
 `--` or by `+=` and `-=` of a positive integer literal (#3196),
 and so is one stepped by one up to the length of an array wherever the array lives,
 an array variable of the module as much as a constant table,
-whatever the body does to the array (#3844);
+whatever the body does to the array (#3844),
+or up to a parameter its calls type (#3248);
+the arithmetic of whole doubles reads such a counter as the range of the values it takes,
+so a table JSDoc states of integers holds `2 * x` of it (#3356);
 test vectors written as object literals of different keys are objects of the classes made for their own keys (#2406);
 an array that grows after it passed through a setter,
 a field,
