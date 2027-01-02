@@ -68,6 +68,31 @@ public sealed class PowerBasicSizedTypeTests {
   [TestCase("INT32", "LONG", "-70000", "-70000")]
   [TestCase("UINT32", "DWORD", "4000000000", " 4000000000")]
   [TestCase("INT64", "QUAD", "-5000000000", "-5000000000")]
+  public void ASizedName_StandsInTheMembersOfAType(string sized, string classic, string value, string printed) {
+    var record = $"TYPE R\n a AS {sized}\n";
+    Assert.Multiple(() => {
+      Assert.That(Run($"{record} SUB M(x AS {classic})\n  x = THIS.a\n END SUB\nEND TYPE\nDIM r AS R, q AS {sized}\nr.a = {value}\nr.M q\nPRINT q\n"), Is.EqualTo(printed), "a classic parameter takes a sized variable by reference");
+      Assert.That(Run($"{record} SUB M(x AS {sized})\n  x = THIS.a\n END SUB\nEND TYPE\nDIM r AS R, q AS {classic}\nr.a = {value}\nr.M q\nPRINT q\n"), Is.EqualTo(printed), "a sized parameter takes a classic variable by reference");
+      Assert.That(Run($"{record} FUNCTION F(y AS {classic}) AS {sized}\n  F = THIS.a + y\n END FUNCTION\nEND TYPE\nDIM r AS R, q AS {sized}\nq = 1\nr.a = 4\nPRINT r.F(q)\n"), Is.EqualTo(" 5"), "a result");
+      Assert.That(Run($"{record} SUB M(x AS {sized}?)\n  THIS.a = x ?? 3\n END SUB\nEND TYPE\nDIM r AS R, q AS {classic}?\nq = {value}\nr.M q\nPRINT r.a\nq = NOTHING\nr.M q\nPRINT r.a\n"), Is.EqualTo(printed + "\n 3"), "a nullable parameter");
+      Assert.That(Run($"TYPE R\n a AS LONG\n FUNCTION {sized} AS {sized}\n  {sized} = THIS.a\n END FUNCTION\nEND TYPE\nDIM r AS R\nr.a = 5\nPRINT r.{sized}\n"), Is.EqualTo(" 5"), "a member of the name");
+    });
+  }
+
+  [TestCase(" SUB M(x AS SHORT)\n END SUB\nEND TYPE\n")]
+  [TestCase(" FUNCTION F AS SHORT\n END FUNCTION\nEND TYPE\n")]
+  [TestCase(" SUB M\n  PRINT SIZEOF(SHORT)\n END SUB\nEND TYPE\nDIM r AS R\nr.M\n")]
+  public void ARemovedName_IsRefusedInTheMembersOfAType(string members) {
+    var result = Import("TYPE R\n a AS LONG\n" + members, "pb36");
+    Assert.That((result.Module, result.Diagnostics.Count > 0 && result.Diagnostics[0].Message.Contains("SHORT was removed in pb36: write INT16 (or INTEGER)")), Is.EqualTo(((IrModule?)null, true)), () => string.Join("\n", result.Diagnostics));
+  }
+
+  [TestCase("UINT8", "BYTE", "200", " 200")]
+  [TestCase("INT16", "INTEGER", "-1000", "-1000")]
+  [TestCase("UINT16", "WORD", "65535", " 65535")]
+  [TestCase("INT32", "LONG", "-70000", "-70000")]
+  [TestCase("UINT32", "DWORD", "4000000000", " 4000000000")]
+  [TestCase("INT64", "QUAD", "-5000000000", "-5000000000")]
   public void ANullableOfASizedName_IsTheNullableOfItsClassicType(string sized, string classic, string value, string printed) {
     var declared = $"DIM x AS {sized}?, y AS {classic}?\n";
     Assert.Multiple(() => {
