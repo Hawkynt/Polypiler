@@ -10,7 +10,8 @@ The C++ backend has a part of it of its own ([#4128](https://github.com/Hawkynt/
 [#4763](https://github.com/Hawkynt/Polypiler/issues/4763),
 [#4863](https://github.com/Hawkynt/Polypiler/issues/4863),
 [#4878](https://github.com/Hawkynt/Polypiler/issues/4878),
-[#4927](https://github.com/Hawkynt/Polypiler/issues/4927)), described in [C++](#c).
+[#4927](https://github.com/Hawkynt/Polypiler/issues/4927),
+[#5029](https://github.com/Hawkynt/Polypiler/issues/5029)), described in [C++](#c).
 
 ## What it does
 
@@ -85,6 +86,24 @@ them; so do the functions of a circle of calls through others, and the body of a
 unknown length, or `null`, is enough to keep them. A function that calls itself has what all of its calls pass.
 A variable keeps its length where it is given another array as long: `acc = Mix(acc, x)`, also in a loop, where every array the loop gives
 it has to be. A function that gives back a new array on one path and a parameter on another gives the shorter of both.
+
+A view that is all of new memory is the array itself ([#5029](https://github.com/Hawkynt/Polypiler/issues/5029)), so its length is known,
+here and in the functions it is given to:
+
+```cpp
+// Span<uint> state = stackalloc uint[16]; state[12] = counter; Core(state); - before
+std::array<std::uint32_t, 16> ply_sa1{};
+std::span<std::uint32_t> state(ply_sa1.data(), ply_sa1.size());
+ply_at(state, 12) = counter;
+core(state);
+// after
+std::array<std::uint32_t, 16> state{};
+state[12] = counter;
+core(state);
+```
+
+So is a `Span<T>` of a new array. The memory has a known length and room in the frame, its elements are numbers, and the variable is never
+given another view; one a reference to an element is taken of, `ref state[1]`, stays a `std::span`.
 
 A number read or written at the start of a part of a buffer is read at the offset of the part, so that one check is left of two:
 

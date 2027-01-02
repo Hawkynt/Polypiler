@@ -236,9 +236,13 @@ public static partial class CppEmitter {
     private IrExpr? ShownBy(IrExpr argument, string function, int parameter) => this._profile.HasSpanHeader && this._shown.Contains((function, parameter))
       && argument is IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Arguments: [var container] } && CppForm.IsContainer(container.Type) ? container : null;
 
-    /// <summary>What an argument is a view of the whole of, where a <c>std::span</c> is made of it by itself (#5029): an array in the frame, which is never <c>null</c> or <c>const</c>, or a writable view given as a read-only one; <see langword="null"/> for any other argument.</summary>
-    private IrExpr? WholeOf(IrExpr argument) => this._profile.HasSpanHeader && argument is IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Type: { IsView: true, IsVolatile: false }, Arguments: [IrLocalRef whole] }
-      && (whole.Type is { IsView: true, IsVolatile: false } || (CppForm.IsContainer(whole.Type) && this.FormOf(whole) is { Length: not null })) ? whole : null;
+    /// <summary>What an argument is a view of the whole of, where a <c>std::span</c> is made of it by itself (#5029): an array in the frame, or a writable view given as a read-only one; <see langword="null"/> for any other argument.</summary>
+    private IrExpr? WholeOf(IrExpr argument) => !this._profile.HasSpanHeader ? null
+      : argument is IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Type: { IsView: true, IsVolatile: false }, Arguments: [IrLocalRef { Type: { IsView: true, IsVolatile: false } } whole] } ? whole : this.FrameArrayOf(argument);
+
+    /// <summary>The array in the frame, which is never <c>null</c> or <c>const</c>, an argument is a view of the whole of; <see langword="null"/> for any other argument.</summary>
+    private IrExpr? FrameArrayOf(IrExpr argument) => argument is IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Type: { IsView: true, IsVolatile: false }, Arguments: [IrLocalRef whole] }
+      && CppForm.IsContainer(whole.Type) && this.FormOf(whole) is { Length: not null } ? whole : null;
 
     /// <summary>The variable, table or container an argument is written as where C++ itself makes the <c>std::span</c> of it that the function takes; <see langword="null"/> for any other argument.</summary>
     private IrExpr? ConvertedOf(IrExpr argument, string function, int parameter) => this.TableOf(argument) ?? this.ShownBy(argument, function, parameter) ?? this.WholeOf(argument);
@@ -475,7 +479,7 @@ public static partial class CppEmitter {
 
     /// <summary>A number read from bytes. A list whose copy it is read from (#4714) is read itself.</summary>
     private string EmitEndianLoad(IrIntrinsic load) {
-      var bytes = load.Arguments[0] is IrCollection { Op: IrCollectionOp.ListCopyToArray, Arguments: [var list] } ? list : load.Arguments[0];
+      var bytes = load.Arguments[0] is IrCollection { Op: IrCollectionOp.ListCopyToArray, Arguments: [var list] } ? list : this.FrameArrayOf(load.Arguments[0]) ?? load.Arguments[0];
       var little = load.Op == IrIntrinsicOp.LoadLittle ? "true" : "false";
       return $"{this.EndianAccess(load, CppHelpers.LoadEndian, CppHelpers.LoadView)}<{this.CppType(load.Type, inHeader: false)}, {little}>({CppText.Alone(this.EmitHeld(bytes))}, {this.EmitIndex(load.Arguments[1])})";
     }
@@ -541,6 +545,9 @@ public static partial class CppEmitter {
         case IrIntrinsicOp.StoreLittle or IrIntrinsicOp.StoreBig: {
           var little = intrinsic.Op == IrIntrinsicOp.StoreLittle ? "true" : "false";
           var valCpp = this.CppType(intrinsic.Arguments[2].Type, inHeader: false);
+          // The helper of a view writes through a view that is const.
+          if (!this.TellsRangesApart && this.FrameArrayOf(intrinsic.Arguments[0]) is { } bytes)
+            args[0] = this.EmitAlone(bytes);
           return $"{this.EndianAccess(intrinsic, CppHelpers.StoreEndian, CppHelpers.StoreView)}<{valCpp}, {little}>({args[0]}, {args[1]}, {args[2]})";
         }
         case >= IrIntrinsicOp.ViewOf and <= IrIntrinsicOp.Reinterpret:
@@ -1045,7 +1052,7 @@ public static partial class CppEmitter {
       switch (intrinsic.Op) {
         case IrIntrinsicOp.ViewOf: {
           var dstSpan = this.CppType(intrinsic.Type, inHeader: false);
-          if (this.TableOf(intrinsic) is not null)
+          if ((this.TableOf(intrinsic) ?? this.WholeOf(intrinsic)) is not null)
             return $"{dstSpan}({args[0]})";
 
           this.UseHelper(CppHelpers.ViewOf);

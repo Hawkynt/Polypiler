@@ -44,6 +44,14 @@ public sealed class CppWholeViewTests {
       public static int Fresh(int i) { Span<int> aa = new int[4]; aa[1] = i; Turn(aa, 2); return aa[i] + Sum(aa); }
       public static int Listed(int i) { Span<int> ab = new[] { i, 2, 3, i * 2 }; Turn(ab, i); Span<int> ac = [i, 5, ab[1]]; ac[1]++; return ab[i] + Sum(ac) + ac.Length; }
       public static int TwoKinds(int i) { var s = 0; { Span<int> ad = stackalloc int[2]; ad[1] = i; s += ad[1]; } { Span<int> ad = new int[3]; ad[2] = i; s += ad[2] * ad.Length; } return s; }
+      public static uint Kinds(int i) {
+        Span<byte> ae = stackalloc byte[6]; ae[5] = 7;
+        try { ae[i]++; } catch (IndexOutOfRangeException) { return 100; }
+        try { ae.Slice(i, 3).Fill(4); } catch (ArgumentOutOfRangeException) { return 200; }
+        try { BinaryPrimitives.WriteUInt32LittleEndian(ae.Slice(i), 0x01020304u); } catch (ArgumentOutOfRangeException) { return 300; }
+        BinaryPrimitives.WriteUInt32BigEndian(ae, 0x05060708u);
+        return BinaryPrimitives.ReadUInt32LittleEndian(ae) + ae[5];
+      }
       public static int Unread(int i) { Span<int> z = stackalloc int[3]; return i; }
     }
     """;
@@ -115,6 +123,15 @@ public sealed class CppWholeViewTests {
       Assert.That(source, Does.Contain("core(a, b)").And.Contain("core(s, s)").And.Contain("twice(a)"));
       Assert.That(source, Does.Not.Contain("ply_view_of"));
       Assert.That(Cpp(Given, CppProfile.Cpp17), Does.Contain("ply_view_of"), "C++17 has no std::span that is made of it");
+    });
+  }
+
+  [Test]
+  public void AWholeArray_IsReadAndCopiedByItsName() {
+    var source = Cpp("public static uint F(ReadOnlySpan<byte> k) { Span<byte> s = stackalloc byte[8]; k.CopyTo(s); System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(s, 7); return System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(s); }");
+    Assert.Multiple(() => {
+      Assert.That(source, Does.Contain("ply_view_copy(k, std::span<std::uint8_t>(s));").And.Contain("<std::uint32_t, true>(s, 0)"));
+      Assert.That(source, Does.Contain("ply_store_endian<std::uint16_t, true>(s, 0, "));
     });
   }
 

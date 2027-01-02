@@ -233,7 +233,7 @@ where the field is private or internal, begins with an underscore or has its nam
 also a field given a table of the module, `this.S1 = CAST_S1`, or such a field of another object, `this.SBOX = algorithm.SBOX`, which is then that one constant,
 with a reference to it as its member where others may read it (#4581),
 a small array of a known length that never leaves its function,
-a `stackalloc` among them,
+a `stackalloc` among them, `std::array<std::uint32_t, 16> state{}` for `Span<uint> state = stackalloc uint[16]`, which goes to a `std::span` parameter by its name, `core(state)` (#5029), or `::m::apply(state)` where `std` has a function template of that name (#5030),
 or that only private functions give each other,
 as a `std::array` in a frame,
 also where the function calls a function value that does not lead back to it (#4352),
