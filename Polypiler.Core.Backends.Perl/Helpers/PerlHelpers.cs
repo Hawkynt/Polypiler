@@ -72,6 +72,7 @@ internal static class PerlHelpers {
   public const string RoundHalfUp = "_ply_round_half_up";
   public const string FixedEcma = "_ply_fixed_ecma";
   public const string HostWrite = "_ply_host_write";
+  public const string HostWriteBytes = "_ply_host_write_bytes";
   public const string HostPlatform = "_ply_host_platform";
   public const string HostSecure = "_ply_host_secure";
   public const string HostMonotonicClock = "_ply_host_monotonic_clock";
@@ -86,7 +87,7 @@ internal static class PerlHelpers {
     ToUint32, ToInt32, ParseIntEcma, ParseFloatEcma, FormatRadix,
     BigNormal, BigOfMagnitude, BigParts, BigSum, BigCompare, BigAdd, BigSubtract, BigSubtractTwoTo64, BigMultiply, BigAnd, BigOr, BigXor, BigNegate, BigNot, BigText, BigToFloat,
     BigWrapAdd, BigWrapSubtract, BigWrapMultiply,
-    BigDivide, BigShift, BigShiftLow, BigToInteger, FloatToBig, RoundHalfUp, FixedEcma, HostWrite, HostPlatform, HostSecure,
+    BigDivide, BigShift, BigShiftLow, BigToInteger, FloatToBig, RoundHalfUp, FixedEcma, HostWrite, HostWriteBytes, HostPlatform, HostSecure,
     HostMonotonicClock, HostWallClock
   ];
 
@@ -440,6 +441,17 @@ internal static class PerlHelpers {
           }
           binmode $fh;
           print {$fh} $out;
+          return;
+      }
+      """,
+    // Standard streams of a byte per character (#3977).
+    [HostWriteBytes] = """
+      sub _ply_host_write_bytes {
+          my ($fh, $s) = @_;
+          return unless defined $s;
+          die "codec can't encode a character above 255\n" if $s =~ /[^\x00-\xFF]/;
+          binmode $fh;
+          print {$fh} $s;
           return;
       }
       """,

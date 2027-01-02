@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Polypiler.Core.IR;
+using Polypiler.Core.Optimize.Passes;
 
 namespace Polypiler.Core.Backends.Cpp;
 
@@ -91,11 +92,7 @@ internal static class CppAppends {
 
   /// <summary>Whether an expression is a variable, a global or a field of one: no append gives it another value.</summary>
   /// <param name="expression">The expression.</param>
-  public static bool IsPath(IrExpr expression) => expression switch {
-    IrLocalRef or IrGlobalRef => true,
-    IrFieldLoad load => IsPath(load.Target),
-    _ => false
-  };
+  public static bool IsPath(IrExpr expression) => ListReserves.IsPath(expression);
 
   /// <summary>Whether an element is a value: a copy of it is the element.</summary>
   private static bool IsValue(IrType type) => type.IsNumeric || type == IrType.Bool || type.IsBigInt || type.IsString;

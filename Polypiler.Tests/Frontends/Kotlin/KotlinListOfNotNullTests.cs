@@ -40,7 +40,7 @@ public sealed class KotlinListOfNotNullTests {
 
   // A spread argument; a list of characters; nothing to give the element type.
   [TestCase("fun f(a: Int): Int = listOfNotNull(*arrayOf(a)).size", "a named or spread argument of listOfNotNull")]
-  [TestCase("fun f(a: Int): Int = listOfNotNull('c', null).size + a", "a collection of Char")]
+  [TestCase("typealias W = UShort\nfun f(a: Int): Int = listOfNotNull('c', null).size + a", "a collection of Char")]
   [TestCase("fun f(a: Int): Int = listOfNotNull(null).size + a", "list")]
   public void OutsideTheSubset_IsRefused(string source, string message) {
     var result = KotlinFrontend.Import("Snippet.kt", source);

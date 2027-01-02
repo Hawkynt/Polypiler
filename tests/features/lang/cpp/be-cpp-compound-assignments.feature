@@ -26,3 +26,14 @@ Feature: C++ writes an operation of a place on itself as a compound assignment
     When the compounding module is translated to C++ with "--profile cpp/cpp20"
     Then the compounding C++ does not contain "k ^= next()"
     And "f" of the compounding C++ gives 1 for 0 and 21 for 5
+
+  Scenario: A mask that keeps every bit leaves no assignment
+    Given the compounding module "function mix(a, mask) { let x = a >>> 0; for (let i = 0; i < 3; i++) { x = (x + i) >>> 0; x = (x & mask) >>> 0; x = (x ^ (x >>> 9)) >>> 0; } return x; } export function f(n) { return (mix(n, 0xFFFFFFFF) ^ mix(n * 77777, 0xFFFFFFFF)) | 0; }"
+    When the compounding module is translated to C++ with "--profile cpp/cpp20"
+    Then the compounding C++ does not contain "x = x;"
+    And "f" of the compounding C++ gives 77633 for 1 and 77634507 for 1000
+
+  Scenario: A variable that is given another one keeps its assignment
+    Given the compounding module "export function f(n) { let x = n | 0; let y = 5; if (n > 2) x = y; return x; }"
+    When the compounding module is translated to C++ with "--profile cpp/cpp20"
+    Then "f" of the compounding C++ gives 1 for 1 and 5 for 3

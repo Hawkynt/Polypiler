@@ -55,7 +55,7 @@ public static partial class CppEmitter {
           var name = this.LocalName(declare.Local);
           var unread = this._unread.Contains(declare.Local) ? "[[maybe_unused]] " : "";
           if (this._tables.Holds(this.FunctionName, declare.Local)) {
-            text.Append(pad).Append("static ").Append(this.EmitTable(name, declare.Initializer!));
+            text.Append(pad).Append("static ").Append(this.EmitTable(name, declare.Local.Type, this.TableRows(declare.Initializer!, this._elements.Of(this.FunctionName, declare.Local)), CppTables.ListLengths(declare.Initializer)!, narrow: this._elements.Of(this.FunctionName, declare.Local)));
             break;
           }
 
@@ -154,6 +154,10 @@ public static partial class CppEmitter {
 
         case IrExprStmt { Expression: var value }:
           text.Append(pad).Append(this.EmitUnread(value)).Append(";\n");
+          break;
+
+        case IrIf write when this.PutOf(write) is { } put:
+          this.EmitPut(put, text, indent);
           break;
 
         case IrIf @if:
@@ -285,7 +289,7 @@ public static partial class CppEmitter {
           break;
 
         text.Append(" else ");
-        if (otherwise.Statements is [IrIf nested]) {
+        if (otherwise.Statements is [IrIf nested] && this.PutOf(nested) is null) {
           current = nested;
           continue;
         }

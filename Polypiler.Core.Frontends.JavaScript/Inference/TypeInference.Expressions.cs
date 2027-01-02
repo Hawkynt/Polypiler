@@ -234,6 +234,9 @@ internal sealed partial class TypeInference {
         return this.ModelOf(getter).Result;
       case MemberExpression held when this._scope!.FunctionValues.TryGetValue(held, out var property):
         return JsType.Function(property.Shape);
+      // A field an int32 copy reads bounded, which its guard tests (#3405).
+      case MemberExpression bounded when IsBounded(this._scope!, bounded):
+        return JsType.Integer(0, JavaScriptFrontend.Bound);
       // A field of this a test proved present reads present behind it (#2995).
       case MemberExpression { Computed: false } member when this.Of(member.Object).Class is { } holder:
         var fieldType = this.MemberType(holder, member);
@@ -619,7 +622,7 @@ internal sealed partial class TypeInference {
       case Operator.Remainder when a.Low >= 0 && b.Low >= 0 && Unify(a, b, IrType.I32, IrType.U32) is { } unsigned:
         return new(Plan.IntegerDivide, JsType.Of(unsigned), unsigned);
       case Operator.Addition or Operator.Subtraction or Operator.Multiplication or Operator.Division or Operator.Remainder:
-        return a.Kind == JsKind.Number && b.Kind == JsKind.Number ? new(Plan.Float, WholeResult(op, a, b, right) ?? JsType.F64, IrType.F64) : new(Plan.Invalid, JsType.Unknown);
+        return a.Kind == JsKind.Number && b.Kind == JsKind.Number ? new(Plan.Float, WholeResult(op, this.Counted(left, a), this.Counted(right, b), right) ?? JsType.F64, IrType.F64) : new(Plan.Invalid, JsType.Unknown);
       case Operator.Exponentiation:
         return a.Kind == JsKind.Number && b.Kind == JsKind.Number ? new(Plan.Power, JsType.F64, IrType.F64) : new(Plan.Invalid, JsType.Unknown);
       case Operator.StrictEquality or Operator.StrictInequality when a.Kind is JsKind.Object or JsKind.Null && b.Kind is JsKind.Object or JsKind.Null:

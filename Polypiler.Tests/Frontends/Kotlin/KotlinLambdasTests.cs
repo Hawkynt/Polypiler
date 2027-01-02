@@ -128,7 +128,7 @@ public sealed class KotlinLambdasTests {
   [TestCase("fun f(): Int = 1.apply { }", "")]
   [TestCase("fun f(): Int = 1.run { x -> 2 }", "PLY1630")]
   [TestCase("fun f(): Int = listOf(1).map { a, b -> a }.size", "PLY1630")]
-  [TestCase("fun f(): String = \"ab\".map { it }.toString()", "PLY1640")]
+  [TestCase("typealias W = UShort\nfun f(): String = \"ab\".map { it }.toString()", "PLY1640")]
   [TestCase("fun f(): Int = mapOf(1 to 2).count { true }", "PLY1630")]
   [TestCase("fun f(): Int = mapOf(1 to 2)?.count { true } ?: 0", "PLY1630")]
   [TestCase("fun f(): Int = \"ab\".filter { 1 }.length", "PLY1601")]

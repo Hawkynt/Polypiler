@@ -447,7 +447,7 @@ public static partial class GoEmitter {
 
     /// <summary>Whether <c>:=</c> declares a local with its type, and with a value that is no constant.</summary>
     private bool GivesType(IrLocal local, IrExpr initializer, GoExpr value)
-      => !(IsUntyped(value) || value is GoIdent { Name: "true" or "false" or "nil" } || initializer is IrConstRef or IrStrConst || (NeedsDeclaredType(local.Type) && !this.IsWrittenAs(initializer, local.Type)));
+      => !(IsUntyped(value) || value is GoIdent { Name: "true" or "false" or "nil" } || initializer is IrConstRef or IrStrConst || (NeedsDeclaredType(local.Type) && !this.IsWrittenAs(initializer, local.Type)) || this.IsPointerAsError(initializer, local.Type));
 
     /// <summary>The declaration of a local without a value: <c>var x T</c>, or its zero where Go would leave <c>nil</c>.</summary>
     private GoStmt Unset(IrLocal local) {
@@ -565,7 +565,7 @@ public static partial class GoEmitter {
         new GoBlock([.. truePrelude, Assigned(whenTrue, choice.WhenTrue)]),
         new GoBlockStmt(new GoBlock([.. falsePrelude, Assigned(whenFalse, choice.WhenFalse)])))];
 
-      GoAssign Assigned(GoExpr value, IrExpr arm) => Arm(target, value, arm, choice.Type == type ? type : null);
+      GoAssign Assigned(GoExpr value, IrExpr arm) => this.Arm(target, value, arm, choice.Type == type ? type : null);
     }
 
     /// <summary>What an arm of a choice assigns to a place, marked where a variable declared with the value would have the type of the place.</summary>
@@ -573,8 +573,8 @@ public static partial class GoEmitter {
     /// <param name="value">The value as it is written.</param>
     /// <param name="arm">The value.</param>
     /// <param name="type">The type of the place, or <see langword="null"/> where the choice has another.</param>
-    private static GoAssign Arm(GoExpr target, GoExpr value, IrExpr arm, IrType? type)
-      => new([target], "=", [value]) { GivesType = type is not null && !NeedsDeclaredType(type) && !IsConstant(value) && arm is not (IrConstRef or IrStrConst) };
+    private GoAssign Arm(GoExpr target, GoExpr value, IrExpr arm, IrType? type)
+      => new([target], "=", [value]) { GivesType = type is not null && !NeedsDeclaredType(type) && !IsConstant(value) && arm is not (IrConstRef or IrStrConst) && !this.IsPointerAsError(arm, type) };
 
     /// <summary><c>return c ? a : b</c> as <c>if c { return a }</c> and <c>return b</c>.</summary>
     private IEnumerable<GoStmt> ReturnChoice(IrConditional choice) {

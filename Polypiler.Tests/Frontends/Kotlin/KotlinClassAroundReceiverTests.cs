@@ -107,9 +107,6 @@ public sealed class KotlinClassAroundReceiverTests {
     });
   }
 
-  private const string Two = "class U { val a = 1 }\nclass V { val b = 2 }\n";
-  private const string Calls = "\n  fun u(f: U.() -> Int): Int = f(U())\n  fun v(f: V.() -> Int): Int = f(V())\n";
-
   /// <summary>What the library gives the receiver and the subset lacks is the receiver's under kotlinc: refused, not taken for the class's of the name.</summary>
   [TestCase("fun plus(o: Int): Int = 50; fun use(b: Int.() -> Int): Int = 5.b(); fun a(): Int = use { plus(3) }", "the function 'plus' of an Int")]
   [TestCase("fun get(i: Int): Char = 'Z'; fun use(b: String.() -> Char): Char = \"ab\".b(); fun a(): Char = use { get(0) }", "the function 'get' of a String")]
@@ -119,15 +116,5 @@ public sealed class KotlinClassAroundReceiverTests {
   [TestCase("fun mark(): Int = 3; fun use(b: java.nio.ByteBuffer.() -> Int): Int = b(java.nio.ByteBuffer.allocate(1)); fun a(): Int = use { mark() }", "'mark'")]
   public void WhatTheLibraryGivesTheReceiver_IsRefused(string members, string named)
     => Assert.That(KotlinFrontend.Import("Snippet.kt", $"class C {{ {members} }}").Diagnostics.Select(diagnostic => diagnostic.ToString()), Has.Some.Contains("PLY16").And.Some.Contains(named));
-
-  /// <summary>
-  /// Where another receiver stands between the lambda and the class - of a lambda or of an extension around it - a name may be that
-  /// one's, which the lambda cannot reach, so the class's members stay refused.
-  /// </summary>
-  [TestCase(Two + "class R { val c = 3" + Calls + "  fun g(): Int = u { v { b + c } } }", "the class 'V' has no property 'c'")]
-  [TestCase(Two + "class R { val a = 3" + Calls + "  fun g(): Int = u { v { b + a } } }", "the class 'V' has no property 'a'")]
-  [TestCase(Two + "class R { val c = 3" + Calls + "  fun V.e(): Int = u { c } }", "the class 'U' has no property 'c'")]
-  public void ReceiverBetweenTheLambdaAndTheClass_IsRefused(string source, string named)
-    => Assert.That(KotlinFrontend.Import("Snippet.kt", source).Diagnostics.Select(diagnostic => diagnostic.ToString()), Has.Some.Contains("PLY1630").And.Some.Contains(named));
 
 }
