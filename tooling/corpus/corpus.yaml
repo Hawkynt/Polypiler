@@ -1287,6 +1287,17 @@ fixtures:
     determinism: deterministic
     tolerance: exact
     profiles: [net10.0, rust2024, py3.14]
+  - id: cwb.transforms.sais
+    repository: Hawkynt/CompressionWorkbench
+    path: Compression.Core/Transforms/SuffixArraySais.cs
+    export: SuffixArraySais
+    dependencies: []
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
   - id: png.core.packbits
     repository: Hawkynt/PNGCrushCS
     path: FileFormat.Core/PackBits.cs

@@ -159,7 +159,7 @@ become IR operations instead of imported functions.
 | `params T[]` (#4113) | A parameter of an array type; the arguments a call lists for it are a new array of the call (`Functions/Lowering.Arguments.cs`) |
 | Value tuples with a text, an object or a collection (#4108) | An object of a sealed class per list of element types (`Records/Lowering.HeldTuples.cs`); what would tell it from a value, a comparison or a default value, is refused |
 | `static readonly` tables of tuples of constants that are only read | A constant table per element that is read, an entry with a text the object of its tuple (#4480), [module state](../reference/module-state.md) |
-| Supported classes, record classes and interfaces | IR object identity, constructors, members and dispatch, indexers as methods `GetItem` and `SetItem` (`Objects/Lowering.Indexers.cs`, #3955), records with fields the IR does not compare as classes with a function that does (`Records/Lowering.OwnEquality.cs`, #4406); [classes](../reference/classes.md) |
+| Supported classes, record classes and interfaces | IR object identity, constructors, members and dispatch, indexers as methods `GetItem` and `SetItem` (`Objects/Lowering.Indexers.cs`, #3955), those of interfaces too (#4047), records with fields the IR does not compare as classes with a function that does (`Records/Lowering.OwnEquality.cs`, #4406); [classes](../reference/classes.md) |
 | Nullable values and null-aware operators | Explicit optional operations; [optional values](../reference/optional-values.md) |
 | Enums | Named integer types and their operations; [enums](../reference/enums.md) |
 | `is`, `switch` expressions and pattern labels on scalars and on tuples written there | Comparisons in the order of the source; [patterns](#patterns) |

@@ -4,7 +4,7 @@ using static Polypiler.Tests.Frontends.CSharp.CSharpAgreement;
 
 namespace Polypiler.Tests.Frontends.CSharp;
 
-/// <summary>Indexers of classes and structs (#3955).</summary>
+/// <summary>Indexers of classes and structs (#3955) and of interfaces (#4047).</summary>
 [TestFixture]
 public sealed class CSharpIndexerTests {
 
@@ -59,6 +59,39 @@ public sealed class CSharpIndexerTests {
   [TestCase("public sealed class A { private readonly int[,] _t = new int[2, 2]; public int this[int i, int j] { get => _t[i, j]; set => _t[i, j] = value; } }", "private static void Twice(ref int x) => x *= 2; public static int F(int n) { var a = new A(); var t = new int[2, 2]; a[1, 0] = n; t[1, 1] = a[1, 0] + 1; Twice(ref t[1, 1]); a[1, 0] += t[1, 1]; return a[1, 0]; }")]
   public void Indexer_OfOtherTypes(string types, string members) => AgreesWithDotNet(types, members);
 
+  private const string Texts = """
+    public interface IText { int this[int index] { get; } }
+    public readonly struct ByteText(byte[] data) : IText { public int this[int index] => data[index]; }
+    public readonly struct IntText(int[] data) : IText { public int this[int index] => data[index] * 2; }
+    public sealed class Counter : IText { private int _reads; public int this[int index] => index * 10 + ++_reads; }
+    """;
+
+  /// <summary>Test design 1, 2 and 4 of #4047: an indexer of an interface through a type parameter, inside the array and outside, of structs and of a class, in a generic class.</summary>
+  [TestCase("private static int First<T>(T text, int i) where T : struct, IText => text[i]; public static int F(int n) => First(new ByteText([7, 8, 9]), n) * 100 + First(new IntText([1, 2, 3, 4]), n);")]
+  [TestCase("private static int Sum<T>(T text, int n) where T : struct, IText { var sum = 0; for (var i = 0; i < n; ++i) sum += text[i] * text[n - 1 - i]; return sum; } public static int F(int n) => Sum(new ByteText([7, 8, 9]), n);")]
+  [TestCase("private static int Twice<T>(T text, int i) where T : class, IText => text[i] + text[i]; public static int F(int n) => Twice(new Counter(), n);")]
+  [TestCase("private static int Sum<T>(T text, int i) where T : IText => text[i++] + text[i]; public static int F(int n) => Sum(new ByteText([7, 8, 9]), n) + Sum(new Counter(), n);")]
+  [TestCase("private sealed class Reader<T>(T text) where T : struct, IText { private readonly T _text = text; private int _at; public int Next() => _text[_at++]; } public static int F(int n) { var r = new Reader<ByteText>(new ByteText([7, 8, 9])); var x = 0; for (var i = 0; i < n; ++i) x = x * 10 + r.Next(); return x; }")]
+  [TestCase("private interface I { int V { get; } int this[int i] { get; } } private sealed class A(int v) : I { public int V => v; public int this[int i] => v * i; } private static int G<T>(T t) where T : class, I => t is { V: 2 } ? t[5] : t[1]; public static int F(int n) => G(new A(n));")]
+  public void Indexer_OfAnInterface_ThroughATypeParameter(string members) => AgreesWithDotNet(Texts, members);
+
+  /// <summary>Test design 3 and 4 of #4047: the same through a reference of the interface, with a setter, two keys, a second indexer, a base interface, a name that is taken, and null.</summary>
+  [TestCase("public interface I { int this[int i] { get; set; } } public sealed class A : I { private readonly int[] _t = new int[4]; public int this[int i] { get => _t[i]; set => _t[i] = value; } } public sealed class B : I { public int Sum; public int this[int i] { get => Sum + i; set => Sum += value; } }",
+    "private static int Use(I t, int n) { t[n] = 5; t[n] += 3; t[n]++; return t[n]; } public static int F(int n) => Use(new B(), n) * 100 + Use(new A(), n);")]
+  [TestCase("public interface I { int this[int x, int y] { get; } int this[string s] { get; } } public sealed class A : I { public int this[byte b] => 9; public int this[int x, int y] => x * 10 + y; public int this[string s] => s.Length; }",
+    "public static int F(int n) { I t = new A(); return t[n, 3] * 100 + t[\"abcd\"] * 10 + new A()[(byte)1]; }")]
+  [TestCase("public interface I { int this[int i] { get; } } public interface J : I { int this[long i] { get; set; } } public sealed class A : J { private long _v; public int this[int i] => i + (int)_v; public int this[long i] { get => (int)i * 2; set => _v = value + i; } }",
+    "private static int Use(J t, int n) { t[2L] = n; return t[n] * 100 + t[3L]; } public static int F(int n) => Use(new A(), n);")]
+  [TestCase("public interface I { int GetItem(int i); int this[int i] { get; } } public sealed class A : I { public int GetItem(int i) => i * 3; public int this[int i] => i + 1; }",
+    "public static int F(int n) { I t = new A(); return t[n] * 100 + t.GetItem(n); }")]
+  [TestCase("public interface I { int this[int i] { get; } } public interface J { int this[int i] { get; } } public class A : I, J { public int this[int i] => i + 1; } public sealed class B : A { public int this[long i] => 50 + base[(int)i]; }",
+    "public static int F(int n) { var b = new B(); I t = b; J u = b; return t[n] * 100 + u[n + 1] + b[2L]; }")]
+  [TestCase("public interface I { int this[int i] { get; } } public sealed class A : I { public int this[int i] { get => i * 2; set { } } }",
+    "public static int F(int n) { I t = n > 1 ? new A() : null; return t[n]; }")]
+  [TestCase("public interface I { int this[string s] { get; } } public sealed class A : I { public int this[string s] => s is null ? -1 : s.Length; }",
+    "public static int F(int n) { I t = new A(); return t[n > 1 ? \"abc\" : null]; }")]
+  public void Indexer_OfAnInterface_ThroughAReference(string types, string members) => AgreesWithDotNet(types, members);
+
   /// <summary>The accessors are methods of the class.</summary>
   [Test]
   public void Accessors_AreMethods() {
@@ -69,7 +102,17 @@ public sealed class CSharpIndexerTests {
 
   /// <summary>Test design 5: what stays refused, by name.</summary>
   [TestCase("public sealed class A { private int[] _t = [1]; public ref int this[int i] => ref _t[i]; }", "", "an indexer that returns by reference")]
-  [TestCase("public interface I { int this[int i] { get; } }", "", "an indexer of an interface")]
+  [TestCase("public interface I { int this[int i] => i; }", "", "a default interface method")]
+  [TestCase("public interface I { int this[int i] { get { return i; } } }", "", "a default interface method")]
+  [TestCase("public interface I { int this[int i] { get => i; } }", "", "a default interface method")]
+  [TestCase("public interface I { int this[int i] { get; } event Action E; }", "", "an event")]
+  [TestCase("public interface I { ref int this[int i] { get; } }", "", "an indexer that returns by reference")]
+  [TestCase("public interface I { int this[int i] { get; } } public interface J : I { new int this[int i] { get; } }", "", "a new interface member")]
+  [TestCase("public interface I { int this[int i] { get; } } public class A { public int this[int i] => i; } public sealed class B : A, I { }", "", "an indexer of a base class that implements one of I")]
+  [TestCase("public interface I { int this[int i] { get; } } public sealed class A : I { public int GetItem() => 1; public int this[int i] => i; }", "", "an indexer of an interface whose accessor is GetItem there and GetItem2 in the class")]
+  [TestCase("public interface I { int this[int i] { get; } } public interface J { int GetItem(); int this[int i] { get; } } public sealed class A : I, J { public int GetItem() => 1; public int this[int i] => i; }", "", "an indexer of an interface whose accessor is GetItem there and GetItem2 in the class")]
+  [TestCase("public interface I { int this[int i] { get; } } public interface J { int this[string s] { get; } int this[int i] { get; } } public sealed class A : I, J { public int this[int i] => i; public int this[string s] => 1; }", "", "an indexer of an interface whose accessor is GetItem2 there and GetItem in the class")]
+  [TestCase("public interface I { int this[int i] { get; } } public readonly struct S : I { public int this[int i] => i; }", "private static int G() { I i = new S(); return i[1]; }", "a struct converted to the interface I")]
   [TestCase("public interface I { int this[int i] { get; } } public sealed class A : I { int I.this[int i] => i; }", "", "an explicit implementation of an indexer")]
   [TestCase("public class A { public virtual int this[int i] => i; }", "", "the modifier virtual on an indexer")]
   [TestCase("public sealed class A { public int this[params int[] i] => i.Length; }", "", "an indexer parameter with a modifier or a default value")]

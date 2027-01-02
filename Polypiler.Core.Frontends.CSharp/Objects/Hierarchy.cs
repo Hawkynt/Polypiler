@@ -9,7 +9,7 @@ namespace Polypiler.Core.Frontends.CSharp;
 
 /// <summary>
 /// The hierarchies of the classes of a file: a base class of the file, interfaces of the file with
-/// methods and properties, <c>abstract</c>, <c>virtual</c>, <c>override</c> and <c>sealed
+/// methods, properties and indexers, <c>abstract</c>, <c>virtual</c>, <c>override</c> and <c>sealed
 /// override</c> methods, implicit and explicit implementations, <c>base.M(…)</c> and
 /// <c>base(…)</c>, and the type tests <c>is</c>, <c>is T t</c>, <c>as</c> and casts. Hiding a member
 /// of a base class, default interface methods, generic interfaces, overriding
@@ -73,7 +73,7 @@ internal sealed partial class Lowering {
     return [.. declarations.Select(entry => entry.Type).OrderBy(type => depths[type])];
   }
 
-  /// <summary>An interface: methods and properties without bodies, each the signature of its implementations.</summary>
+  /// <summary>An interface: methods, properties and indexers without bodies, each the signature of its implementations.</summary>
   private void Interface(TypeDeclarationSyntax type) {
     var symbol = model.GetDeclaredSymbol(type)!;
     var declared = this._interfaces[symbol];
@@ -137,8 +137,18 @@ internal sealed partial class Lowering {
           this._properties[propertySymbol] = made;
           properties.Add(made);
           break;
+        case IndexerDeclarationSyntax indexer when indexer.AccessorList?.Accessors.Any(accessor => accessor.Body is not null || accessor.ExpressionBody is not null) != false:
+          throw new UnsupportedException(indexer, "a default interface method");
+        case IndexerDeclarationSyntax indexer:
+          RefuseIndexer(indexer);
+          foreach (var (accessor, _, _) in AccessorsOf(indexer, model.GetDeclaredSymbol(indexer)!)) {
+            var item = this.KeptName(symbol, AccessorName(accessor), methods.Select(method => method.Name).Concat(this.ExtendedAccessors(symbol)));
+            signature(accessor, indexer, item, names.Next(item), indexer.ParameterList.Parameters, IrMethodKind.Method);
+          }
+
+          break;
         default:
-          throw new UnsupportedException(member, Refused(member) ?? "an interface member other than a method or a property");
+          throw new UnsupportedException(member, Refused(member) ?? "an interface member other than a method, a property or an indexer");
       }
     }
 
