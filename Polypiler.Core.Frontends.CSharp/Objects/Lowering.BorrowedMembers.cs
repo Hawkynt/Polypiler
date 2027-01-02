@@ -77,6 +77,9 @@ internal sealed partial class Lowering {
       if (first.Implementation.IsSealed)
         throw new UnsupportedException(node, $"a sealed override of a base class that implements {name}");
 
+      if (borrowed.Key is IPropertySymbol { IsIndexer: true })
+        throw new UnsupportedException(node, $"an indexer of a base class that implements one of {first.Member.ContainingType.Name}");
+
       if (borrowed.Key is IPropertySymbol { DeclaringSyntaxReferences: [var declaration] } && this.IsBoundToItsClass(declaration.GetSyntax()))
         throw new UnsupportedException(node, $"a property of a base class that implements {name} with 'base' or a private type");
 
