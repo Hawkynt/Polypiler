@@ -31,14 +31,14 @@ public static partial class PythonEmitter {
     /// </summary>
     private static (IrExpr Length, IrExpr Tested, IrExpr Index)? IndexGuard(IrExpr condition) {
       if (condition is not IrBinary {
-            Op: IrBinaryOp.LogicalAnd,
-            Left: IrBinary {
-              Op: IrBinaryOp.Greater,
-              Left: IrConvert { Contract: IrConversion.Wrap, Operand: var length } measured,
-              Right: IrConvert { Contract: IrConversion.Wrap, Operand: var bounded } compared
-            },
-            Right: IrBinary { Op: IrBinaryOp.Equal, Left: IrConvert { Contract: IrConversion.Wrap, Operand: var whole }, Right: var index }
-          } || measured.Type != IrType.U32 || compared.Type != IrType.U32 || !IsLength(length)
+        Op: IrBinaryOp.LogicalAnd,
+        Left: IrBinary {
+          Op: IrBinaryOp.Greater,
+          Left: IrConvert { Contract: IrConversion.Wrap, Operand: var length } measured,
+          Right: IrConvert { Contract: IrConversion.Wrap, Operand: var bounded } compared
+        },
+        Right: IrBinary { Op: IrBinaryOp.Equal, Left: IrConvert { Contract: IrConversion.Wrap, Operand: var whole }, Right: var index }
+      } || measured.Type != IrType.U32 || compared.Type != IrType.U32 || !IsLength(length)
           || SaturatedDouble(bounded) is not { } tested || SaturatedDouble(whole) != index || !Locals(index, []))
         return null;
 
