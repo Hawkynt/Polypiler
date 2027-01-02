@@ -60,9 +60,9 @@ public sealed class KotlinFloatTextTests {
     });
   }
 
-  // The Formatter's own conversions of a number stay outside the subset.
+  // The Formatter's other conversions of a number stay outside the subset; %f is in it (#4415).
   [Test]
-  public void AFixedFormatOfADouble_IsRefused()
-    => Assert.That(string.Join("\n", KotlinFrontend.Import("Snippet.kt", "fun f(x: Double): String = \"%f\".format(x)").Diagnostics), Does.Contain("PLY1630"));
+  public void AScientificFormatOfADouble_IsRefused()
+    => Assert.That(string.Join("\n", KotlinFrontend.Import("Snippet.kt", "fun f(x: Double): String = \"%e\".format(x)").Diagnostics), Does.Contain("PLY1630"));
 
 }

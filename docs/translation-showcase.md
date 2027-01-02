@@ -35386,10 +35386,10 @@ std::int32_t Accumulator::add_2(std::int32_t a, std::int32_t b) {
 }
 
 std::int32_t run(std::int32_t seed, std::int32_t x, std::int32_t y) {
-  std::shared_ptr<Accumulator> a = std::make_shared<Accumulator>();
-  std::shared_ptr<Accumulator> b = std::make_shared<Accumulator>(seed);
-  std::int32_t held_1 = a->add(x);
-  return static_cast<std::int32_t>(static_cast<std::uint32_t>(held_1) + static_cast<std::uint32_t>(b->add_2(x, y)));
+  Accumulator a;
+  Accumulator b(seed);
+  std::int32_t held_1 = a.add(x);
+  return static_cast<std::int32_t>(static_cast<std::uint32_t>(held_1) + static_cast<std::uint32_t>(b.add_2(x, y)));
 }
 
 } // namespace overloading_showcase
@@ -35940,6 +35940,7 @@ DECLARE FUNCTION AccumulatorAdd2&(BYVAL this_ AS LONG, BYVAL a AS LONG, BYVAL b 
 DECLARE SUB AccumulatorCtor(BYVAL this_ AS LONG)
 DECLARE SUB AccumulatorCtor2(BYVAL this_ AS LONG, BYVAL seed AS LONG)
 DECLARE FUNCTION PlyNewAccumulator&(BYVAL tag AS INTEGER)
+DECLARE SUB PlyFreeAccumulator(BYVAL m AS LONG)
 DECLARE FUNCTION PlyWrap32&(BYVAL x AS EXT)
 DECLARE FUNCTION PlyRef&(BYVAL h AS LONG)
 DIM PlyObjAccumulator() AS SHARED PlyRecAccumulator
@@ -35947,7 +35948,9 @@ DIM PlyCapAccumulator AS SHARED LONG
 DIM PlyTopAccumulator AS SHARED LONG
 
 FUNCTION Run_&(BYVAL seed AS LONG, BYVAL x AS LONG, BYVAL y AS LONG)
+  LOCAL PlyMarkTopAccumulator AS LONG
   LOCAL a AS LONG, b AS LONG, tmp AS LONG, tmp2 AS LONG, tmp3 AS LONG, tmp4 AS LONG, tmp5 AS LONG
+  PlyMarkTopAccumulator = PlyTopAccumulator
   tmp = PlyNewAccumulator&(1)
   CALL AccumulatorCtor(tmp)
   a = tmp
@@ -35958,6 +35961,7 @@ FUNCTION Run_&(BYVAL seed AS LONG, BYVAL x AS LONG, BYVAL y AS LONG)
   tmp5 = AccumulatorAdd&(tmp3, x)
   tmp4 = PlyRef&(b)
   Run_& = PlyWrap32&(tmp5 + AccumulatorAdd2&(tmp4, x, y))
+  CALL PlyFreeAccumulator(PlyMarkTopAccumulator)
 END FUNCTION
 
 FUNCTION AccumulatorAdd&(BYVAL this_ AS LONG, BYVAL value AS LONG)
@@ -36002,6 +36006,14 @@ FUNCTION PlyNewAccumulator&(BYVAL tag AS INTEGER)
   PlyObjAccumulator(PlyTopAccumulator).PlyTag = tag
   PlyNewAccumulator& = PlyTopAccumulator
 END FUNCTION
+
+SUB PlyFreeAccumulator(BYVAL m AS LONG)
+  DO WHILE PlyTopAccumulator > m
+    PlyObjAccumulator(PlyTopAccumulator).PlyTag = 0
+    PlyObjAccumulator(PlyTopAccumulator).total = 0
+    PlyTopAccumulator = PlyTopAccumulator - 1
+  LOOP
+END SUB
 
 FUNCTION PlyWrap32&(BYVAL x AS EXT)
   LOCAL d AS DWORD, r AS LONG
@@ -36041,6 +36053,7 @@ DECLARE FUNCTION AccumulatorAdd2&(BYVAL this_ AS LONG, BYVAL a AS LONG, BYVAL b 
 DECLARE SUB AccumulatorCtor(BYVAL this_ AS LONG)
 DECLARE SUB AccumulatorCtor2(BYVAL this_ AS LONG, BYVAL seed AS LONG)
 DECLARE FUNCTION PlyNewAccumulator&(BYVAL tag AS INTEGER)
+DECLARE SUB PlyFreeAccumulator(BYVAL m AS LONG)
 DECLARE FUNCTION PlyWrap32&(BYVAL x AS EXT)
 DECLARE FUNCTION PlyRef&(BYVAL h AS LONG)
 DIM PlyObjAccumulator() AS SHARED PlyRecAccumulator
@@ -36048,7 +36061,9 @@ DIM PlyCapAccumulator AS SHARED LONG
 DIM PlyTopAccumulator AS SHARED LONG
 
 FUNCTION Run_&(BYVAL seed AS LONG, BYVAL x AS LONG, BYVAL y AS LONG)
+  LOCAL PlyMarkTopAccumulator AS LONG
   LOCAL a AS LONG, b AS LONG, tmp AS LONG, tmp2 AS LONG, tmp3 AS LONG, tmp4 AS LONG, tmp5 AS LONG
+  PlyMarkTopAccumulator = PlyTopAccumulator
   tmp = PlyNewAccumulator&(1)
   CALL AccumulatorCtor(tmp)
   a = tmp
@@ -36059,6 +36074,7 @@ FUNCTION Run_&(BYVAL seed AS LONG, BYVAL x AS LONG, BYVAL y AS LONG)
   tmp5 = AccumulatorAdd&(tmp3, x)
   tmp4 = PlyRef&(b)
   Run_& = PlyWrap32&(tmp5 + AccumulatorAdd2&(tmp4, x, y))
+  CALL PlyFreeAccumulator(PlyMarkTopAccumulator)
 END FUNCTION
 
 FUNCTION AccumulatorAdd&(BYVAL this_ AS LONG, BYVAL value AS LONG)
@@ -36103,6 +36119,14 @@ FUNCTION PlyNewAccumulator&(BYVAL tag AS INTEGER)
   PlyObjAccumulator(PlyTopAccumulator).PlyTag = tag
   PlyNewAccumulator& = PlyTopAccumulator
 END FUNCTION
+
+SUB PlyFreeAccumulator(BYVAL m AS LONG)
+  DO WHILE PlyTopAccumulator > m
+    PlyObjAccumulator(PlyTopAccumulator).PlyTag = 0
+    PlyObjAccumulator(PlyTopAccumulator).total = 0
+    PlyTopAccumulator = PlyTopAccumulator - 1
+  LOOP
+END SUB
 
 FUNCTION PlyWrap32&(BYVAL x AS EXT)
   LOCAL d AS DWORD, r AS LONG
@@ -54093,13 +54117,13 @@ bool PointRecord::operator==(const PointRecord& other) const {
 }
 
 std::int32_t measure(std::int32_t scale, std::int32_t steps) {
-  std::shared_ptr<Meter> meter = std::make_shared<Meter>(scale);
-  meter->increment(steps);
-  std::int32_t held_1 = meter->count;
-  std::shared_ptr<PointRecord> p1 = std::make_shared<PointRecord>(held_1, meter->get_total());
-  std::int32_t held_2 = meter->count;
-  std::shared_ptr<PointRecord> p2 = std::make_shared<PointRecord>(held_2, meter->get_total());
-  return [&]() { auto ply_l = p1; auto ply_r = p2; return (!ply_l && !ply_r) || (ply_l && ply_r && (*ply_l == *ply_r)); }() ? meter->get_total() : -1;
+  Meter meter(scale);
+  meter.increment(steps);
+  std::int32_t held_1 = meter.count;
+  std::shared_ptr<PointRecord> p1 = std::make_shared<PointRecord>(held_1, meter.get_total());
+  std::int32_t held_2 = meter.count;
+  std::shared_ptr<PointRecord> p2 = std::make_shared<PointRecord>(held_2, meter.get_total());
+  return [&]() { auto ply_l = p1; auto ply_r = p2; return (!ply_l && !ply_r) || (ply_l && ply_r && (*ply_l == *ply_r)); }() ? meter.get_total() : -1;
 }
 
 } // namespace classes_showcase
@@ -62013,8 +62037,7 @@ namespace statics_showcase {
 
 namespace {
 
-const std::int32_t ply_c_salt = 7;
-constexpr std::array<std::int32_t, 4> ply_c_weights = {3, 5, 11, 17};
+constexpr std::array<std::uint8_t, 4> ply_c_weights = {3u, 5u, 11u, 17u};
 std::int32_t ply_g_counter = 1;
 
 } // namespace
@@ -71100,7 +71123,7 @@ std::int32_t measure(bool rect, std::int32_t a, std::int32_t b) {
   } else {
     item = std::make_shared<Square>(a);
   }
-  std::int32_t bonus = (std::dynamic_pointer_cast<Square>(item) != nullptr) ? 1 : 0;
+  std::int32_t bonus = (dynamic_cast<Square*>(item.get()) != nullptr) ? 1 : 0;
   return static_cast<std::int32_t>(static_cast<std::uint32_t>(item->area()) + static_cast<std::uint32_t>(bonus));
 }
 
@@ -72287,6 +72310,7 @@ DECLARE SUB SquareCtor(BYVAL this_ AS LONG, BYVAL side AS LONG)
 DECLARE FUNCTION PlyNewShape&(BYVAL tag AS INTEGER)
 DECLARE FUNCTION PlyTagShape%(BYVAL h AS LONG)
 DECLARE FUNCTION PlyVArea&(BYVAL self AS LONG)
+DECLARE SUB PlyFreeShape(BYVAL m AS LONG)
 DECLARE FUNCTION PlyWrap32&(BYVAL x AS EXT)
 DECLARE FUNCTION PlyMulU32???(BYVAL a AS DWORD, BYVAL b AS DWORD)
 DECLARE FUNCTION PlyMul32&(BYVAL a AS LONG, BYVAL b AS LONG)
@@ -72296,7 +72320,9 @@ DIM PlyCapShape AS SHARED LONG
 DIM PlyTopShape AS SHARED LONG
 
 FUNCTION Measure&(BYVAL rect AS INTEGER, BYVAL a AS LONG, BYVAL b AS LONG)
+  LOCAL PlyMarkTopShape AS LONG
   LOCAL item AS LONG, bonus AS LONG, tmp AS LONG, tmp2 AS LONG, choice AS LONG, tmp3 AS LONG
+  PlyMarkTopShape = PlyTopShape
   IF rect THEN
     tmp = PlyNewShape&(2)
     CALL RectCtor(tmp, a, b, 2)
@@ -72314,6 +72340,7 @@ FUNCTION Measure&(BYVAL rect AS INTEGER, BYVAL a AS LONG, BYVAL b AS LONG)
   bonus = choice
   tmp3 = PlyRef&(item)
   Measure& = PlyWrap32&(PlyVArea&(tmp3) + bonus)
+  CALL PlyFreeShape(PlyMarkTopShape)
 END FUNCTION
 
 FUNCTION Area&(BYVAL this_ AS LONG)
@@ -72382,6 +72409,17 @@ FUNCTION PlyVArea&(BYVAL self AS LONG)
       ERROR 91
   END SELECT
 END FUNCTION
+
+SUB PlyFreeShape(BYVAL m AS LONG)
+  DO WHILE PlyTopShape > m
+    PlyObjShape(PlyTopShape).PlyTag = 0
+    PlyObjShape(PlyTopShape).Factor = 0
+    PlyObjShape(PlyTopShape).w = 0
+    PlyObjShape(PlyTopShape).h = 0
+    PlyObjShape(PlyTopShape).side = 0
+    PlyTopShape = PlyTopShape - 1
+  LOOP
+END SUB
 
 FUNCTION PlyWrap32&(BYVAL x AS EXT)
   LOCAL d AS DWORD, r AS LONG
@@ -72450,6 +72488,7 @@ DECLARE SUB SquareCtor(BYVAL this_ AS LONG, BYVAL side AS LONG)
 DECLARE FUNCTION PlyNewShape&(BYVAL tag AS INTEGER)
 DECLARE FUNCTION PlyTagShape%(BYVAL h AS LONG)
 DECLARE FUNCTION PlyVArea&(BYVAL self AS LONG)
+DECLARE SUB PlyFreeShape(BYVAL m AS LONG)
 DECLARE FUNCTION PlyWrap32&(BYVAL x AS EXT)
 DECLARE FUNCTION PlyMulU32???(BYVAL a AS DWORD, BYVAL b AS DWORD)
 DECLARE FUNCTION PlyMul32&(BYVAL a AS LONG, BYVAL b AS LONG)
@@ -72459,7 +72498,9 @@ DIM PlyCapShape AS SHARED LONG
 DIM PlyTopShape AS SHARED LONG
 
 FUNCTION Measure&(BYVAL rect AS INTEGER, BYVAL a AS LONG, BYVAL b AS LONG)
+  LOCAL PlyMarkTopShape AS LONG
   LOCAL item AS LONG, bonus AS LONG, tmp AS LONG, tmp2 AS LONG, choice AS LONG, tmp3 AS LONG
+  PlyMarkTopShape = PlyTopShape
   IF rect THEN
     tmp = PlyNewShape&(2)
     CALL RectCtor(tmp, a, b, 2)
@@ -72477,6 +72518,7 @@ FUNCTION Measure&(BYVAL rect AS INTEGER, BYVAL a AS LONG, BYVAL b AS LONG)
   bonus = choice
   tmp3 = PlyRef&(item)
   Measure& = PlyWrap32&(PlyVArea&(tmp3) + bonus)
+  CALL PlyFreeShape(PlyMarkTopShape)
 END FUNCTION
 
 FUNCTION Area&(BYVAL this_ AS LONG)
@@ -72545,6 +72587,17 @@ FUNCTION PlyVArea&(BYVAL self AS LONG)
       ERROR 91
   END SELECT
 END FUNCTION
+
+SUB PlyFreeShape(BYVAL m AS LONG)
+  DO WHILE PlyTopShape > m
+    PlyObjShape(PlyTopShape).PlyTag = 0
+    PlyObjShape(PlyTopShape).Factor = 0
+    PlyObjShape(PlyTopShape).w = 0
+    PlyObjShape(PlyTopShape).h = 0
+    PlyObjShape(PlyTopShape).side = 0
+    PlyTopShape = PlyTopShape - 1
+  LOOP
+END SUB
 
 FUNCTION PlyWrap32&(BYVAL x AS EXT)
   LOCAL d AS DWORD, r AS LONG
@@ -79756,9 +79809,9 @@ static std::int64_t clamp_of_i64(std::int64_t value, std::int64_t min, std::int6
 }
 
 std::int64_t run(std::int32_t a, std::int64_t b) {
-  std::shared_ptr<BoxI32> int_box = std::make_shared<BoxI32>(clamp_of_i32(a, 0, 100));
-  std::shared_ptr<BoxI64> long_box = std::make_shared<BoxI64>(clamp_of_i64(b, -50LL, 50LL));
-  return static_cast<std::int64_t>(static_cast<std::uint64_t>(int_box->value) + static_cast<std::uint64_t>(long_box->value));
+  BoxI32 int_box(clamp_of_i32(a, 0, 100));
+  BoxI64 long_box(clamp_of_i64(b, -50LL, 50LL));
+  return static_cast<std::int64_t>(static_cast<std::uint64_t>(int_box.value) + static_cast<std::uint64_t>(long_box.value));
 }
 
 } // namespace generics_showcase
@@ -88142,7 +88195,7 @@ go 1.27
 
 </details>
 
-> **Refused by:** `kotlin` (`kotlin2.0`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.0' (function 'Run'); `kotlin2.0-jvm11`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.0-jvm11' (function 'Run'); `kotlin2.0-jvm17`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.0-jvm17' (function 'Run'); `kotlin2.0-jvm21`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.0-jvm21' (function 'Run'); `kotlin2.1`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.1' (function 'Run'); `kotlin2.1-jvm11`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.1-jvm11' (function 'Run'); `kotlin2.1-jvm17`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.1-jvm17' (function 'Run'); `kotlin2.1-jvm21`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.1-jvm21' (function 'Run'); `kotlin2.2`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.2' (function 'Run'); `kotlin2.2-jvm11`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.2-jvm11' (function 'Run'); `kotlin2.2-jvm17`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.2-jvm17' (function 'Run'); `kotlin2.2-jvm21`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.2-jvm21' (function 'Run'); `kotlin2.3`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.3' (function 'Run'); `kotlin2.3-jvm11`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.3-jvm11' (function 'Run'); `kotlin2.3-jvm17`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.3-jvm17' (function 'Run'); `kotlin2.3-jvm21`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.3-jvm21' (function 'Run'); `kotlin2.4`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.4' (function 'Run'); `kotlin2.4-jvm11`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.4-jvm11' (function 'Run'); `kotlin2.4-jvm17`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.4-jvm17' (function 'Run'); `kotlin2.4-jvm21`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.4-jvm21' (function 'Run')); `powerbasic` (`powerbasic/pb35`: `PLY1251`: 'Lambda' cannot be expressed in PowerBASIC profile 'powerbasic/pb35' (function 'Run'); `powerbasic/pb36`: `PLY1251`: 'Lambda' cannot be expressed in PowerBASIC profile 'powerbasic/pb36' (function 'Run'))
+> **Refused by:** `kotlin` (`kotlin2.0`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.0' (function 'Run'); `kotlin2.0-jvm11`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.0-jvm11' (function 'Run'); `kotlin2.0-jvm17`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.0-jvm17' (function 'Run'); `kotlin2.0-jvm21`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.0-jvm21' (function 'Run'); `kotlin2.1`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.1' (function 'Run'); `kotlin2.1-jvm11`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.1-jvm11' (function 'Run'); `kotlin2.1-jvm17`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.1-jvm17' (function 'Run'); `kotlin2.1-jvm21`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.1-jvm21' (function 'Run'); `kotlin2.2`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.2' (function 'Run'); `kotlin2.2-jvm11`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.2-jvm11' (function 'Run'); `kotlin2.2-jvm17`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.2-jvm17' (function 'Run'); `kotlin2.2-jvm21`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.2-jvm21' (function 'Run'); `kotlin2.3`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.3' (function 'Run'); `kotlin2.3-jvm11`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.3-jvm11' (function 'Run'); `kotlin2.3-jvm17`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.3-jvm17' (function 'Run'); `kotlin2.3-jvm21`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.3-jvm21' (function 'Run'); `kotlin2.4`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.4' (function 'Run'); `kotlin2.4-jvm11`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.4-jvm11' (function 'Run'); `kotlin2.4-jvm17`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.4-jvm17' (function 'Run'); `kotlin2.4-jvm21`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.4-jvm21' (function 'Run')); `powerbasic` (`powerbasic/pb35`: `PLY1251`: a lambda of 'Run' captures the variable 'acc', which is assigned: a function value of PowerBASIC profile 'powerbasic/pb35' holds a copy of what it captures; `powerbasic/pb36`: `PLY1251`: a lambda of 'Run' captures the variable 'acc', which is assigned: a function value of PowerBASIC profile 'powerbasic/pb36' holds a copy of what it captures)
 
 ## Callbacks & Delegates
 
@@ -112837,7 +112890,7 @@ std::int32_t run(const std::vector<std::int32_t>& values) {
       list.push_back(v);
     }
     std::string bucket = (v >= 0) ? std::string("pos") : std::string("neg");
-    std::int32_t current = static_cast<std::int32_t>(0);
+    std::int32_t current = 0;
     if (counts.contains_key(bucket)) {
       current = counts.get(bucket);
       counts.put(bucket, static_cast<std::int32_t>(static_cast<std::uint32_t>(current) + 1u));
@@ -112848,7 +112901,7 @@ std::int32_t run(const std::vector<std::int32_t>& values) {
   }
   std::int32_t pos = 0;
   std::string t8 = "pos";
-  std::int32_t p = static_cast<std::int32_t>(0);
+  std::int32_t p = 0;
   if (counts.contains_key(t8)) {
     p = counts.get(t8);
     pos = p;
@@ -119372,49 +119425,140 @@ IF EXIST _PLY.BAT DEL _PLY.BAT
 
 ```text
 // classfile version 65.0
-public final class IteratorsShowcase$Iter_EvensUpTo_1 implements IteratorsShowcase$Seq {
-  public final I p0;
+public class IteratorsShowcase$Cursor_I implements java/util/Iterator {
+  public I current;
+  private I ahead;
+  public advance()Z;
+  public close()V;
+  public <init>()V;
+    Code: stack=1, locals=1
+      0: aload_0
+      1: invokespecial // Method java/lang/Object.<init>:()V
+      4: return
+  public hasNext()Z;
+    Code: stack=2, locals=1
+      0: aload_0
+      1: getfield // Field IteratorsShowcase$Cursor_I.ahead:I
+      4: ifne 23
+      7: aload_0
+      8: aload_0
+      9: invokevirtual // Method IteratorsShowcase$Cursor_I.advance:()Z
+      12: ifeq 19
+      15: iconst_1
+      16: goto 20
+      19: iconst_2
+      20: putfield // Field IteratorsShowcase$Cursor_I.ahead:I
+      23: aload_0
+      24: getfield // Field IteratorsShowcase$Cursor_I.ahead:I
+      27: iconst_1
+      28: iand
+      29: ireturn
+  public next()Ljava/lang/Object;;
+    Code: stack=2, locals=1
+      0: aload_0
+      1: invokevirtual // Method IteratorsShowcase$Cursor_I.hasNext:()Z
+      4: ifne 15
+      7: new // class java/util/NoSuchElementException
+      10: dup
+      11: invokespecial // Method java/util/NoSuchElementException.<init>:()V
+      14: athrow
+      15: aload_0
+      16: iconst_0
+      17: putfield // Field IteratorsShowcase$Cursor_I.ahead:I
+      20: aload_0
+      21: getfield // Field IteratorsShowcase$Cursor_I.current:I
+      24: invokestatic // Method java/lang/Integer.valueOf:(I)Ljava/lang/Integer;
+      27: areturn
+}
+
+// classfile version 65.0
+public final class IteratorsShowcase$Iter_EvensUpTo_1 extends IteratorsShowcase$Cursor_I implements IteratorsShowcase$Seq_I {
+  private final I p0;
+  private I state;
+  private I l1;
+  private I l2;
   public <init>(I)V;
     Code: stack=2, locals=2
       0: aload_0
-      1: invokespecial // Method java/lang/Object.<init>:()V
+      1: invokespecial // Method IteratorsShowcase$Cursor_I.<init>:()V
       4: aload_0
       5: iload_1
       6: putfield // Field IteratorsShowcase$Iter_EvensUpTo_1.p0:I
       9: return
-  public enumerate()Ljava/util/ArrayList;;
-    Code: stack=2, locals=4
-      0: new // class java/util/ArrayList
+  public cursor()LIteratorsShowcase$Cursor_I;;
+    Code: stack=3, locals=1
+      0: new // class IteratorsShowcase$Iter_EvensUpTo_1
       3: dup
-      4: invokespecial // Method java/util/ArrayList.<init>:()V
-      7: astore_1
-      8: aload_0
-      9: getfield // Field IteratorsShowcase$Iter_EvensUpTo_1.p0:I
-      12: istore_2
-      13: iconst_0
-      14: istore_3
-      15: iload_3
-      16: iload_2
-      17: if_icmpgt 43
-      20: iload_3
-      21: bipush 100
-      23: if_icmple 28
-      26: aload_1
-      27: areturn
-      28: aload_1
-      29: iload_3
-      30: invokestatic // Method java/lang/Integer.valueOf:(I)Ljava/lang/Integer;
-      33: invokevirtual // Method java/util/ArrayList.add:(Ljava/lang/Object;)Z
-      36: pop
-      37: iinc 3, 2
-      40: goto 15
-      43: aload_1
-      44: areturn
+      4: aload_0
+      5: getfield // Field IteratorsShowcase$Iter_EvensUpTo_1.p0:I
+      8: invokespecial // Method IteratorsShowcase$Iter_EvensUpTo_1.<init>:(I)V
+      11: areturn
+  public advance()Z;
+    Code: stack=3, locals=3
+      0: goto 53
+      3: aload_0
+      4: getfield // Field IteratorsShowcase$Iter_EvensUpTo_1.p0:I
+      7: istore_1
+      8: iconst_0
+      9: istore_2
+      10: iload_2
+      11: iload_1
+      12: if_icmpgt 51
+      15: iload_2
+      16: bipush 100
+      18: if_icmple 23
+      21: iconst_0
+      22: ireturn
+      23: aload_0
+      24: iload_2
+      25: putfield // Field IteratorsShowcase$Cursor_I.current:I
+      28: aload_0
+      29: iload_1
+      30: putfield // Field IteratorsShowcase$Iter_EvensUpTo_1.l1:I
+      33: aload_0
+      34: iload_2
+      35: putfield // Field IteratorsShowcase$Iter_EvensUpTo_1.l2:I
+      38: aload_0
+      39: iconst_1
+      40: putfield // Field IteratorsShowcase$Iter_EvensUpTo_1.state:I
+      43: iconst_1
+      44: ireturn
+      45: iinc 2, 2
+      48: goto 10
+      51: iconst_0
+      52: ireturn
+      53: aload_0
+      54: getfield // Field IteratorsShowcase$Iter_EvensUpTo_1.state:I
+      57: aload_0
+      58: iconst_m1
+      59: putfield // Field IteratorsShowcase$Iter_EvensUpTo_1.state:I
+      62: tableswitch { 0->86, 1->89, default->84 }
+      84: iconst_0
+      85: ireturn
+      86: goto 3
+      89: aload_0
+      90: getfield // Field IteratorsShowcase$Iter_EvensUpTo_1.l1:I
+      93: istore_1
+      94: aload_0
+      95: getfield // Field IteratorsShowcase$Iter_EvensUpTo_1.l2:I
+      98: istore_2
+      99: goto 45
+  public close()V;
+    Code: stack=2, locals=1
+      0: aload_0
+      1: iconst_m1
+      2: putfield // Field IteratorsShowcase$Iter_EvensUpTo_1.state:I
+      5: return
 }
 
 // classfile version 65.0
-public class IteratorsShowcase$Seq {
-  public enumerate()Ljava/util/ArrayList;;
+public class IteratorsShowcase$Seq_I implements java/lang/Iterable {
+  public cursor()LIteratorsShowcase$Cursor_I;;
+  public iterator()Ljava/util/Iterator;;
+    Code: stack=1, locals=1
+      0: aload_0
+      1: invokeinterface // Method IteratorsShowcase$Seq_I.cursor:()LIteratorsShowcase$Cursor_I;
+      6: areturn
 }
 
 // classfile version 65.0
@@ -119424,7 +119568,7 @@ public class IteratorsShowcase {
       0: aload_0
       1: invokespecial // Method java/lang/Object.<init>:()V
       4: return
-  static EvensUpTo(I)LIteratorsShowcase$Seq;;
+  static EvensUpTo(I)LIteratorsShowcase$Seq_I;;
     Code: stack=3, locals=1
       0: new // class IteratorsShowcase$Iter_EvensUpTo_1
       3: dup
@@ -119432,38 +119576,31 @@ public class IteratorsShowcase {
       5: invokespecial // Method IteratorsShowcase$Iter_EvensUpTo_1.<init>:(I)V
       8: areturn
   public static SumEvens(I)I;
-    Code: stack=2, locals=6
+    Code: stack=2, locals=5
       0: iconst_0
       1: istore_1
       2: iload_0
-      3: invokestatic // Method IteratorsShowcase.EvensUpTo:(I)LIteratorsShowcase$Seq;
-      6: invokeinterface // Method IteratorsShowcase$Seq.enumerate:()Ljava/util/ArrayList;
+      3: invokestatic // Method IteratorsShowcase.EvensUpTo:(I)LIteratorsShowcase$Seq_I;
+      6: invokeinterface // Method IteratorsShowcase$Seq_I.cursor:()LIteratorsShowcase$Cursor_I;
       11: astore_3
       12: aload_3
-      13: invokevirtual // Method java/util/ArrayList.size:()I
-      16: istore 5
-      18: iconst_0
-      19: istore 4
-      21: iload 4
-      23: iload 5
-      25: if_icmpge 54
-      28: aload_3
-      29: iload 4
-      31: invokevirtual // Method java/util/ArrayList.get:(I)Ljava/lang/Object;
-      34: checkcast // class java/lang/Integer
-      37: invokevirtual // Method java/lang/Integer.intValue:()I
-      40: istore_2
-      41: iload_1
-      42: iload_2
-      43: iadd
-      44: istore_1
-      45: iload 4
-      47: iconst_1
-      48: iadd
-      49: istore 4
-      51: goto 21
-      54: iload_1
-      55: ireturn
+      13: invokevirtual // Method IteratorsShowcase$Cursor_I.advance:()Z
+      16: ifeq 40
+      19: aload_3
+      20: getfield // Field IteratorsShowcase$Cursor_I.current:I
+      23: istore_2
+      24: iload_1
+      25: iload_2
+      26: iadd
+      27: istore_1
+      28: goto 12
+      31: astore 4
+      33: aload_3
+      34: invokevirtual // Method IteratorsShowcase$Cursor_I.close:()V
+      37: aload 4
+      39: athrow
+      40: iload_1
+      41: ireturn
 }
 ```
 
@@ -129385,7 +129522,6 @@ public class LinqShowcase {
 
 ```cpp
 #include "linq_showcase.hpp"
-#include <cstddef>
 #include <limits>
 #include <stdexcept>
 #include <type_traits>
@@ -129409,22 +129545,6 @@ T ply_checked_add(T a, T b) {
   }
 }
 
-[[noreturn]] void ply_throw_index() {
-  throw std::out_of_range("index out of range");
-}
-template <typename C>
-inline auto ply_at(C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
-  if (index < 0 || static_cast<std::size_t>(index) >= arr.size())
-    ply_throw_index();
-  return arr[static_cast<std::size_t>(index)];
-}
-template <typename C>
-inline auto ply_at(const C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
-  if (index < 0 || static_cast<std::size_t>(index) >= arr.size())
-    ply_throw_index();
-  return arr[static_cast<std::size_t>(index)];
-}
-
 } // namespace
 
 std::int32_t top_squared_sum(const std::vector<std::int32_t>& values, std::int32_t count) {
@@ -129434,7 +129554,7 @@ std::int32_t top_squared_sum(const std::vector<std::int32_t>& values, std::int32
     std::int32_t i = 0;
     std::int32_t n = 0;
     while (i < static_cast<std::int32_t>(values.size())) {
-      std::int32_t x = ply_at(values, i);
+      std::int32_t x = values[i];
       ++i;
       if (x > 0) {
         std::int32_t y = static_cast<std::int32_t>(static_cast<std::uint32_t>(x) * static_cast<std::uint32_t>(x));
@@ -139356,45 +139476,45 @@ public class ExceptionsAndUsingShowcase {
       66: getfield // Field ScopeTracker.Closed:I
       69: iadd
       70: istore_2
-      71: goto 139
+      71: goto 140
       74: astore 7
       76: aload 7
       78: instanceof // class DomainException
-      81: ifeq 117
+      81: ifeq 118
       84: aload 7
       86: checkcast // class DomainException
-      89: dup
-      90: astore 8
-      92: astore 4
-      94: aload 4
-      96: invokevirtual // Method java/lang/Throwable.getMessage:()Ljava/lang/String;
-      99: invokevirtual // Method java/lang/String.length:()I
-      102: ifle 117
-      105: iconst_m1
-      106: istore_2
-      107: iload_2
-      108: aload_1
-      109: getfield // Field ScopeTracker.Closed:I
-      112: iadd
-      113: istore_2
-      114: goto 139
-      117: iload_2
-      118: aload_1
-      119: getfield // Field ScopeTracker.Closed:I
-      122: iadd
-      123: istore_2
-      124: aload 7
-      126: athrow
-      127: astore 9
-      129: iload_2
-      130: aload_1
-      131: getfield // Field ScopeTracker.Closed:I
-      134: iadd
-      135: istore_2
-      136: aload 9
-      138: athrow
-      139: iload_2
-      140: ireturn
+      89: astore 8
+      91: aload 8
+      93: astore 4
+      95: aload 4
+      97: invokevirtual // Method java/lang/Throwable.getMessage:()Ljava/lang/String;
+      100: invokevirtual // Method java/lang/String.length:()I
+      103: ifle 118
+      106: iconst_m1
+      107: istore_2
+      108: iload_2
+      109: aload_1
+      110: getfield // Field ScopeTracker.Closed:I
+      113: iadd
+      114: istore_2
+      115: goto 140
+      118: iload_2
+      119: aload_1
+      120: getfield // Field ScopeTracker.Closed:I
+      123: iadd
+      124: istore_2
+      125: aload 7
+      127: athrow
+      128: astore 9
+      130: iload_2
+      131: aload_1
+      132: getfield // Field ScopeTracker.Closed:I
+      135: iadd
+      136: istore_2
+      137: aload 9
+      139: athrow
+      140: iload_2
+      141: ireturn
 }
 
 // classfile version 65.0
@@ -139474,7 +139594,7 @@ std::int32_t evaluate(std::int32_t value) {
         result = static_cast<std::int32_t>(static_cast<std::uint32_t>(value) * 2u);
       }
     } catch (const DomainException& e) {
-      if (!(static_cast<std::int32_t>(std::string(e.what()).size()) > 0)) throw;
+      if (std::string(e.what()).empty()) throw;
       result = -1;
     }
   }
@@ -157337,25 +157457,11 @@ def _ply_read_bytes(array: list, source: str, start: int, count: int) -> bytes:
     return data[start - first * width:start - first * width + count]
 
 
-def _ply_write_bytes(array: list, source: str, start: int, data: bytes) -> None:
-    width = struct.calcsize("<" + source)
-    first = start // width
-    last = (start + len(data) - 1) // width
-    buffer = bytearray(_ply_read_bytes(array, source, first * width, (last - first + 1) * width))
-    buffer[start - first * width:start - first * width + len(data)] = data
-    for index in range(first, last + 1):
-        at = (index - first) * width
-        array[index] = struct.unpack("<" + source, bytes(buffer[at:at + width]))[0]
-
-
 class _PlyView:
     def __init__(self, array: list, start: int, length: int) -> None:
         self.array = array
         self.start = start
         self.length = length
-        self.code = ""
-        self.source = ""
-        self.size = 1
 
     def __len__(self) -> int:
         return self.length
@@ -157363,24 +157469,11 @@ class _PlyView:
     def _at(self, index: int) -> int:
         if index < 0 or index >= self.length:
             raise IndexError("index out of range")
-        return self.start + index * self.size
+        return self.start + index
 
     def __getitem__(self, index: int) -> object:
         at = self._at(index)
-        if self.code == "":
-            return self.array[at]
-        return struct.unpack("<" + self.code, _ply_read_bytes(self.array, self.source, at, self.size))[0]
-
-    def __setitem__(self, index: int, value: object) -> None:
-        at = self._at(index)
-        if self.code == "":
-            self.array[at] = value
-        else:
-            _ply_write_bytes(self.array, self.source, at, struct.pack("<" + self.code, value))
-
-    def __iter__(self) -> object:
-        for index in range(self.length):
-            yield self[index]
+        return self.array[at]
 
 
 def _ply_view_of(source: object, start: int = 0, length: object = None) -> _PlyView:
@@ -157391,10 +157484,7 @@ def _ply_view_of(source: object, start: int = 0, length: object = None) -> _PlyV
         raise ArgumentOutOfRangeError("argument out of range")
     if not isinstance(source, _PlyView):
         return _PlyView(source, start, length)
-    view = _PlyView(source.array, source.start + start * source.size, length)
-    view.code = source.code
-    view.source = source.source
-    view.size = source.size
+    view = _PlyView(source.array, source.start + start, length)
     return view
 
 
@@ -157456,10 +157546,8 @@ def sum_slice(data: List[int], offset: int, length: int) -> int:
     view: _PlyView = _ply_view_of(_ply_view_of(data, offset, length))
     total: int = 0
     ptr: _PlyPointer = _ply_pin(view, "i")
-    i: int = 0
-    while i < len(view):
+    for i in range(len(view)):
         total = (((total + _ply_pointer_load(_ply_pointer_add(ptr, i, 4), "i")) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
-        i = (((i + 1) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
     return total
 
 
@@ -157529,25 +157617,11 @@ def _ply_read_bytes(array: list, source: str, start: int, count: int) -> bytes:
     return data[start - first * width:start - first * width + count]
 
 
-def _ply_write_bytes(array: list, source: str, start: int, data: bytes) -> None:
-    width = struct.calcsize("<" + source)
-    first = start // width
-    last = (start + len(data) - 1) // width
-    buffer = bytearray(_ply_read_bytes(array, source, first * width, (last - first + 1) * width))
-    buffer[start - first * width:start - first * width + len(data)] = data
-    for index in range(first, last + 1):
-        at = (index - first) * width
-        array[index] = struct.unpack("<" + source, bytes(buffer[at:at + width]))[0]
-
-
 class _PlyView:
     def __init__(self, array: list, start: int, length: int) -> None:
         self.array = array
         self.start = start
         self.length = length
-        self.code = ""
-        self.source = ""
-        self.size = 1
 
     def __len__(self) -> int:
         return self.length
@@ -157555,24 +157629,11 @@ class _PlyView:
     def _at(self, index: int) -> int:
         if index < 0 or index >= self.length:
             raise IndexError("index out of range")
-        return self.start + index * self.size
+        return self.start + index
 
     def __getitem__(self, index: int) -> object:
         at = self._at(index)
-        if self.code == "":
-            return self.array[at]
-        return struct.unpack("<" + self.code, _ply_read_bytes(self.array, self.source, at, self.size))[0]
-
-    def __setitem__(self, index: int, value: object) -> None:
-        at = self._at(index)
-        if self.code == "":
-            self.array[at] = value
-        else:
-            _ply_write_bytes(self.array, self.source, at, struct.pack("<" + self.code, value))
-
-    def __iter__(self) -> object:
-        for index in range(self.length):
-            yield self[index]
+        return self.array[at]
 
 
 def _ply_view_of(source: object, start: int = 0, length: object = None) -> _PlyView:
@@ -157583,10 +157644,7 @@ def _ply_view_of(source: object, start: int = 0, length: object = None) -> _PlyV
         raise ArgumentOutOfRangeError("argument out of range")
     if not isinstance(source, _PlyView):
         return _PlyView(source, start, length)
-    view = _PlyView(source.array, source.start + start * source.size, length)
-    view.code = source.code
-    view.source = source.source
-    view.size = source.size
+    view = _PlyView(source.array, source.start + start, length)
     return view
 
 
@@ -157648,10 +157706,8 @@ def sum_slice(data: list[int], offset: int, length: int) -> int:
     view: _PlyView = _ply_view_of(_ply_view_of(data, offset, length))
     total: int = 0
     ptr: _PlyPointer = _ply_pin(view, "i")
-    i: int = 0
-    while i < len(view):
+    for i in range(len(view)):
         total = (((total + _ply_pointer_load(_ply_pointer_add(ptr, i, 4), "i")) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
-        i = (((i + 1) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
     return total
 
 
@@ -157847,10 +157903,10 @@ sub extract_bits {
 sub sum_slice {
     @_ == 3 or Carp::croak('usage: sum_slice($data, $offset, $length_)');
     my ($data, $offset, $length_) = @_;
-    my $view = do { my $_s = do { my $_s = $data; _ply_view_slice([$_s, 0, scalar(@$_s)], $offset, $length_) }; [$_s, 0, scalar(@$_s)] };
+    my $view = do { my $_s = $data; _ply_view_slice([$_s, 0, scalar(@$_s)], $offset, $length_) };
     my $total = 0;
     {
-        my $ptr = do { my $_s = $view; defined($_s) && @$_s ? [$_s, 0] : undef };
+        my $ptr = do { my $_s = $view; $_s->[2] > 0 ? [$_s->[0], $_s->[1]] : undef };
         {
             my $i = 0;
             LOOP1: while ($i < ($view)->[2]) {
@@ -157968,10 +158024,10 @@ sub extract_bits {
 sub sum_slice {
     @_ == 3 or Carp::croak('usage: sum_slice($data, $offset, $length_)');
     my ($data, $offset, $length_) = @_;
-    my $view = do { my $_s = do { my $_s = $data; _ply_view_slice([$_s, 0, scalar(@$_s)], $offset, $length_) }; [$_s, 0, scalar(@$_s)] };
+    my $view = do { my $_s = $data; _ply_view_slice([$_s, 0, scalar(@$_s)], $offset, $length_) };
     my $total = 0;
     {
-        my $ptr = do { my $_s = $view; defined($_s) && @$_s ? [$_s, 0] : undef };
+        my $ptr = do { my $_s = $view; $_s->[2] > 0 ? [$_s->[0], $_s->[1]] : undef };
         {
             my $i = 0;
             LOOP1: while ($i < ($view)->[2]) {
@@ -158087,10 +158143,10 @@ sub extract_bits {
 sub sum_slice {
     @_ == 3 or Carp::croak('usage: sum_slice($data, $offset, $length_)');
     my ($data, $offset, $length_) = @_;
-    my $view = do { my $_s = do { my $_s = $data; _ply_view_slice([$_s, 0, scalar(@$_s)], $offset, $length_) }; [$_s, 0, scalar(@$_s)] };
+    my $view = do { my $_s = $data; _ply_view_slice([$_s, 0, scalar(@$_s)], $offset, $length_) };
     my $total = 0;
     {
-        my $ptr = do { my $_s = $view; defined($_s) && @$_s ? [$_s, 0] : undef };
+        my $ptr = do { my $_s = $view; $_s->[2] > 0 ? [$_s->[0], $_s->[1]] : undef };
         {
             my $i = 0;
             LOOP1: while ($i < ($view)->[2]) {

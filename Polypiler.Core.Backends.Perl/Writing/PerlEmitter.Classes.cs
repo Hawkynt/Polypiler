@@ -492,7 +492,8 @@ public static partial class PerlEmitter {
       this._tempCounter = 0;
       this._labelCounter = 0;
 
-      var taken = new HashSet<string>(StringComparer.Ordinal);
+      // A 'my' of the name of an exported value would hide it from the function (#3783).
+      var taken = new HashSet<string>(this._exportedNames, StringComparer.Ordinal);
       foreach (var parameter in function.Parameters) {
         var name = PerlNaming.Free(PerlNaming.Local(parameter.Name), taken.Contains);
         taken.Add(name);
@@ -592,7 +593,10 @@ public static partial class PerlEmitter {
       if (IrExceptionClass.IsException(cls))
         return this.EmitExceptionConstruction(cls, objNew.Arguments);
 
+      // perl calls a constant that has the name of the class before it reads the name as a class (#4060).
       var pkg = this.ClassPackage(cls);
+      if (this._constantSubs.Contains(pkg))
+        pkg = $"'{pkg}'";
       var ctorSub = this._ctorNames[objNew.Constructor];
       var args = string.Join(", ", objNew.Arguments.Select(this.EmitExpr));
       return $"{pkg}->{ctorSub}({args})";

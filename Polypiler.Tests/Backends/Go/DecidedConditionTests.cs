@@ -168,6 +168,29 @@ public sealed class DecidedConditionTests {
     Assert.That(Folded(new IrTry(Block(Set(1)), [new IrCatch(IrExceptionClass.Exception, null, null, Block(new IrIf(_yes, Block(new IrRethrow()), null), Set(2)))], null)).Statements.Cast<IrTry>().Single().Catches[0].Body.Statements, Has.Count.EqualTo(1));
   });
 
+  // #4562: go vet reports what stands behind a statement that leaves, whoever wrote it.
+  [Test]
+  public void WhatStandsBehindAnEnd_IsNotWritten() => Assert.Multiple(() => {
+    var thrown = new IrThrow(new IrNull(IrType.Object(IrExceptionClass.Exception)));
+    var both = new IrIf(R(_t), Block(new IrReturn(I(1))), Block(Block(thrown)));
+    foreach (IrStmt leaving in new IrStmt[] { thrown, new IrReturn(I(1)), Block(thrown), both })
+      Assert.That(Folded(leaving, Set(2), _end).Statements, Is.EqualTo(new[] { leaving }));
+    foreach (IrStmt leaving in new IrStmt[] { new IrBreak(), new IrContinue() })
+      Assert.That(((IrWhile)Folded(new IrWhile(R(_t), Block(leaving, Set(2))), _end).Statements[0]).Body.Statements, Is.EqualTo(new[] { leaving }));
+    Assert.That(Folded(new IrIf(R(_t), Block(thrown), null), Set(2), _end).Statements, Has.Count.EqualTo(3), "one way goes on");
+    var last = Module(IrType.I32, Set(1), thrown);
+    Assert.That(GoDecidedConditions.Run(last), Is.SameAs(last));
+  });
+
+  [Test]
+  public void AYieldBehindAnEnd_StillMakesAnIterator() => Assert.Multiple(() => {
+    var thrown = new IrThrow(new IrNull(IrType.Object(IrExceptionClass.Exception)));
+    foreach (IrStmt yielding in new IrStmt[] { new IrYield(R(_x)), new IrYieldBreak(), Block(new IrYield(R(_x))), new IrWhile(R(_t), Block(new IrIf(R(_t), Block(new IrYield(R(_x))), null))) }) {
+      var module = new IrModule("M", [Function("f", IrType.Sequence(IrType.I32, true), [_x, _t], thrown, yielding)]);
+      Assert.That(GoDecidedConditions.Run(module), Is.SameAs(module));
+    }
+  });
+
   [Test]
   public void ALoopThatNeverRuns_IsLeftOut_OneThatAlwaysDoesStays() => Assert.Multiple(() => {
     Assert.That(Text(new IrWhile(_no, Block(Set(1))), _end), Is.EqualTo("\treturn x"));
@@ -321,6 +344,37 @@ public sealed class DecidedConditionTests {
       Assert.That(Written(TargetPassOptions.None), Does.Contain("if true"));
       Assert.That(Written(new TargetPassOptions { Disabled = new HashSet<string> { "O0005" } }), Does.Contain("if true"));
     });
+  }
+
+  private static IrTry Guarded(IrBlock? last, IrStmt handler, params IrStmt[] body) => new(Block(body), [new IrCatch(IrExceptionClass.Exception, null, null, Block(handler))], last);
+
+  // #4819: a jump alone in a try is the jump, in a try of its own as well; what stands behind it is left out.
+  [Test]
+  public void AJumpAloneInATry_IsTheJump() {
+    var (stop, next) = (new IrBreak(), new IrContinue());
+    IReadOnlyList<IrStmt> Loop(params IrStmt[] body) => ((IrWhile)Folded(new IrWhile(R(_t), Block(body)), _end).Statements[0]).Body.Statements;
+    Assert.That(Loop(Guarded(null, Set(1), stop), Set(2)), Is.EqualTo(new IrStmt[] { stop }));
+    Assert.That(Loop(Guarded(null, Set(1), Guarded(null, Set(3), next)), Set(2)), Is.EqualTo(new IrStmt[] { next }));
+    Assert.That(Loop(Guarded(null, Set(1), Set(3), stop), Set(2)), Has.Count.EqualTo(2), "what runs in front of the jump may fail");
+    Assert.That(Loop(Guarded(null, Set(1), Set(3)), Set(2)), Has.Count.EqualTo(2));
+    Assert.That(Loop(Guarded(null, Set(1)), Set(2)), Has.Count.EqualTo(2));
+  }
+
+  // #4819: a finally runs on the way out, so its try stays; nothing behind it is reached either.
+  [Test]
+  public void AJumpAloneInATryWithAFinally_KeepsTheTry() {
+    var body = ((IrWhile)Folded(new IrWhile(R(_t), Block(Guarded(Block(Set(4)), Set(1), new IrBreak()), Set(2))), _end).Statements[0]).Body.Statements;
+    Assert.That(body, Has.Count.EqualTo(1).And.All.InstanceOf<IrTry>());
+
+    var inner = ((IrWhile)Folded(new IrWhile(R(_t), Block(Guarded(null, Set(1), Guarded(Block(Set(4)), Set(3), new IrBreak())), Set(2))), _end).Statements[0]).Body.Statements;
+    Assert.That(inner, Has.Count.EqualTo(2).And.All.Not.InstanceOf<IrBreak>(), "the finally may fail, and the handler around it runs on");
+  }
+
+  // #4819: the yield of a handler that never runs is what makes the function an iterator.
+  [Test]
+  public void AHandlerThatYields_StaysWithItsTry() {
+    var body = ((IrWhile)Folded(new IrWhile(R(_t), Block(Guarded(null, new IrYield(R(_x)), new IrBreak()))), _end).Statements[0]).Body.Statements;
+    Assert.That(body, Has.Count.EqualTo(1).And.All.InstanceOf<IrTry>());
   }
 
 }

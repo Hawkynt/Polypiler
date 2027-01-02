@@ -36,7 +36,12 @@ internal sealed record PbSelectShape(List<PbArm> Arms, PbToken? Close);
 internal sealed record PbCallTail(bool Assign, List<PbExpr> Values);
 
 /// <summary>What follows an expression: <c>.member</c> or an argument list.</summary>
-internal sealed record PbSuffix(string? Member, List<PbExpr>? Arguments, string Suffix = "");
+internal sealed record PbSuffix(string? Member, List<PbExpr>? Arguments, string Suffix = "") {
+
+  /// <summary>Whether the member is pb36's null-conditional one, <c>?.member</c> (#4208).</summary>
+  public bool IsConditional { get; init; }
+
+}
 
 /// <summary>A binary operator and its right operand.</summary>
 internal sealed record PbOperation(string Operator, PbExpr Right);
@@ -338,7 +343,9 @@ internal sealed partial class PbParser {
     return new(path, named, number, length, At(keyword));
   }
 
-  private static PbProgram Program(List<List<PbStatement>> lines) => new(Flatten(lines));
+  /// <summary>The program: its statements in order, the members of each <c>TYPE</c> after it as procedures of their own.</summary>
+  private static PbProgram Program(List<List<PbStatement>> lines)
+    => new([.. Flatten(lines).SelectMany(statement => statement is PbTypeDeclaration declaration ? [declaration, .. declaration.Methods] : new[] { statement })]);
 
   private static PbDim Dim(PbToken keyword, PbDeclareKind kind, bool shared, bool preserve, List<PbVariable> variables, bool @virtual = false, bool common = false) => new(kind, shared, preserve, variables, At(keyword)) { Virtual = @virtual, Common = common };
 
@@ -425,11 +432,65 @@ internal sealed partial class PbParser {
     return new(true, true, name.Text, name.Suffix, parameters ?? [], null, false, statements, At(keyword));
   }
 
-  private PbTypeDeclaration TypeDeclaration(PbToken start, PbToken name, List<PbVariable> fields, PbToken end)
-    => end.Kind == PbTokenKind.Eof ? throw new PbSyntaxException(start.File, start.Line, "TYPE has no END TYPE") : new(name.Text, fields, At(start));
+  /// <summary>
+  /// <c>TYPE name … END TYPE</c>. Under pb36 a <c>SUB</c> or <c>FUNCTION</c> member (#4177) is lifted to the
+  /// procedure <c>name.member</c> whose first parameter <c>THIS</c> is the record, passed by reference, as
+  /// PB-Compiler lowers it (docs/PB36-LANGUAGE.md, "TYPE methods").
+  /// </summary>
+  private PbTypeDeclaration TypeDeclaration(PbToken start, PbToken name, List<PbNode> members, PbToken end) {
+    if (end.Kind == PbTokenKind.Eof)
+      throw new PbSyntaxException(start.File, start.Line, "TYPE has no END TYPE");
+    var methods = new List<PbProcedure>();
+    foreach (var member in members.OfType<PbProcedure>()) {
+      if (!this._pb36)
+        throw new PbSyntaxException(member.At.File, member.At.Line, "TYPE methods (SUB and FUNCTION members) need the pb36 dialect");
+      var receiver = new PbParameter(Receiver, "", false, false, new PbTypeRef(name.Text.ToUpperInvariant(), null, member.At), member.At);
+      methods.Add(member with { Name = name.Text + "." + member.Name, Parameters = [receiver, .. member.Parameters], Member = member.Name });
+    }
+
+    return new(name.Text, [.. members.OfType<PbVariable>()], At(start)) { Methods = methods };
+  }
+
+  /// <summary>The parameter of a <c>TYPE</c> member that names the record it is called on.</summary>
+  internal const string Receiver = "THIS";
+
+  /// <summary>pb36's call of a <c>TYPE</c> member as a statement: <c>o.M a</c>, <c>o.M(a)</c> or <c>o.M</c>.</summary>
+  private static PbMemberCall? MemberCall(PbExpr subject, IReadOnlyList<PbExpr> tail, PbAt at) => subject switch {
+    PbMember member => new(member.Target, member.Name, member.Suffix, tail, at),
+    PbCall { Target: PbMember member } call => new(member.Target, member.Name, member.Suffix, [.. call.Arguments, .. tail], at),
+    _ => null
+  };
 
   private PbTypeDeclaration UnionDeclaration(PbToken start, PbToken name, List<PbVariable> fields, PbToken end)
     => end.Kind == PbTokenKind.Eof ? throw new PbSyntaxException(start.File, start.Line, "UNION has no END UNION") : new(name.Text, fields, At(start)) { IsUnion = true };
+
+  private const string NullableDialect = "nullable types ('AS T?', NOTHING, '??' and '?.') need the pb36 dialect";
+
+  /// <summary>pb36's <c>??</c> (#4208).</summary>
+  private string Coalescing(PbToken keyword)
+    => !this._pb36 ? throw new PbSyntaxException(keyword.File, keyword.Line, NullableDialect)
+      : keyword.GluedCoalesce ? throw new PbSyntaxException(keyword.File, keyword.Line, GluedCoalesce)
+      : "??";
+
+  private const string GluedCoalesce = "a '??' glued to a value is the WORD suffix in pb36: put a space before '??' to coalesce, e.g. a ?? 15";
+
+  /// <summary>pb36's <c>?.m</c> after an element or parentheses (#4208).</summary>
+  private PbSuffix Conditional(PbToken mark, PbToken member)
+    => this._pb36 ? new(member.Text, null, member.Suffix) { IsConditional = true } : throw new PbSyntaxException(mark.File, mark.Line, NullableDialect);
+
+  /// <summary>A name in an expression; under pb36 a <c>??</c> suffix glued to a value after it is refused, as PB-Compiler refuses it.</summary>
+  private PbName Named(PbToken name)
+    => this._pb36 && name.GluedCoalesce
+      ? throw new PbSyntaxException(name.File, name.Line, GluedCoalesce)
+      : new(name.Text, name.Suffix, At(name));
+
+  /// <summary>A type after <c>AS</c>: under pb36 a type keyword or <c>TYPE</c> with one <c>?</c>, glued or after a blank, is its nullable (#4208).</summary>
+  private PbTypeRef TypeReference(PbToken name, PbExpr? length, PbToken? pointer, PbToken? mark) {
+    var nullable = name.Suffix == "?" || mark is not null;
+    if (nullable && !this._pb36)
+      throw new PbSyntaxException(name.File, name.Line, NullableDialect);
+    return new(name.Text.ToUpperInvariant(), length, At(name)) { IsPointer = pointer is not null, IsNullable = nullable };
+  }
 
   /// <summary>pb36's ternary <c>IF(c, a, b)</c> (#4198).</summary>
   private PbTernary Ternary(PbToken keyword, PbExpr condition, PbExpr whenTrue, PbExpr whenFalse)
@@ -521,6 +582,9 @@ internal sealed partial class PbParser {
       return new PbAssign(subject, tail.Values[0], at);
     }
 
+    if (this._pb36 && MemberCall(subject, tail.Values, at) is { } member)
+      return member;
+
     return subject switch {
       PbName name => new PbCallStatement(name.Name, name.Suffix, tail.Values, at),
       // Without CALL, parentheses around the first argument make it an expression, passed by value.
@@ -542,6 +606,7 @@ internal sealed partial class PbParser {
       left = operation.Operator switch {
         "ANDALSO" => new PbTernary(left, Truth(operation.Right), new PbInteger(0, "", false, 1, at), at),
         "ORELSE" => new PbTernary(left, True(), Truth(operation.Right), at),
+        "??" => new PbCoalesce(left, operation.Right, at),
         _ => new PbBinary(left, operation.Operator, operation.Right, at)
       };
     }
@@ -549,12 +614,21 @@ internal sealed partial class PbParser {
     return left;
   }
 
-  private static PbExpr Suffixes(PbExpr primary, List<PbSuffix>? suffixes) {
+  private PbExpr Suffixes(PbExpr primary, List<PbSuffix>? suffixes) {
     if (suffixes is null)
       return primary;
 
-    foreach (var suffix in suffixes)
-      primary = suffix.Member is { } member ? new PbMember(primary, member, primary.At, suffix.Suffix) : new PbCall(primary, suffix.Arguments!, primary.At);
+    var first = true;
+    foreach (var suffix in suffixes) {
+      // pb36's x?.m (#4208): a single '?' before a member is the null-conditional access, not a BYTE suffix
+      if (first && this._pb36 && primary is PbName { Suffix: "?" } nullable && suffix.Member is { } conditional)
+        primary = new PbNullMember(nullable with { Suffix = "" }, conditional, suffix.Suffix, primary.At);
+      else if (suffix.IsConditional)
+        primary = new PbNullMember(primary, suffix.Member!, suffix.Suffix, primary.At);
+      else
+        primary = suffix.Member is { } member ? new PbMember(primary, member, primary.At, suffix.Suffix) : new PbCall(primary, suffix.Arguments!, primary.At);
+      first = false;
+    }
 
     return primary;
   }

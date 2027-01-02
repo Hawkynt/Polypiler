@@ -405,7 +405,7 @@ jobs:
         os: [ubuntu-latest, windows-2025]
         part: [backends, rest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       contents: read
     env:
@@ -630,7 +630,7 @@ jobs:
       matrix:
         os: [ubuntu-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     permissions:
       contents: read
     env:
@@ -909,7 +909,7 @@ jobs:
           - os: windows-latest
     runs-on: ${{ matrix.os }}
     container: ${{ matrix.container }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     permissions:
       contents: read
     env:

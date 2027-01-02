@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using Polypiler.Cli;
+using Polypiler.Core.IR;
 using Polypiler.Backends.Testing;
 using Polypiler.Prototype.Testing;
 using Polypiler.Tests.IR;
@@ -142,6 +143,82 @@ public sealed class PowerBasicTranslateTests {
   public void SyntaxError_IsExitCode4()
     => Assert.That(this.Translate("PRINT 1 +\n").Status, Is.EqualTo(4));
 
+  /// <summary>A PowerBASIC string is bytes, and so are its standard streams (#3977).</summary>
+  [Test]
+  public void StandardStreams_AreAByteForACharacter()
+    => Assert.That(PowerBasicRun.Module("T.BAS", "PRINT 1\n").StandardStreams, Is.EqualTo(IrTextEncoding.Latin1));
+
+  /// <summary>Error path: a target that writes no standard stream refuses a program that prints, by name (#3977).</summary>
+  [Test]
+  public void StandardStreams_OfATargetWithoutBytes_AreRefused() {
+    var source = Path.Combine(this._workspace.FullName, "PROG.BAS");
+    File.WriteAllText(source, "PRINT 1\n");
+    using var error = new StringWriter();
+    var status = Program.Run(["translate", source, "--from", "powerbasic", "--to", "vbscript", "--output", Path.Combine(this._workspace.FullName, "vbs")], TextWriter.Null, error);
+    Assert.That(status, Is.EqualTo(3));
+    Assert.That(error.ToString(), Does.StartWith("polypiler: error PLY0104: standard streams of a byte per character (latin1) cannot be written by the vbscript backend" + Environment.NewLine));
+  }
+
+  /// <summary>
+  /// <c>PRINT CHR$(201)</c> writes the byte <c>C9</c>, and <c>LINE INPUT</c> of the bytes <c>C9 CD</c> reads
+  /// the characters 201 and 205, as the DOS program does (#3977).
+  /// </summary>
+  [Test, Category("EndToEnd")]
+  public void CSharp_StandardStreamBytesAboveAscii_RoundTrip() {
+    const string program = "LINE INPUT a$\nPRINT ASC(a$); ASC(MID$(a$, 2)); LEN(a$)\nPRINT CHR$(201); CHR$(205)\n";
+    File.WriteAllBytes(Path.Combine(this._workspace.FullName, "PROG.BAS"), System.Text.Encoding.ASCII.GetBytes(program));
+    var output = Path.Combine(this._workspace.FullName, "out");
+    Assert.That(Program.Run(["translate", Path.Combine(this._workspace.FullName, "PROG.BAS"), "--from", "powerbasic", "--to", "csharp", "--output", output], TextWriter.Null, TextWriter.Null), Is.Zero);
+    var build = Directory.CreateDirectory(Path.Combine(this._workspace.FullName, "run")).FullName;
+    var built = HostFilesEndToEndTests.BuildProgram(File.ReadAllText(Directory.EnumerateFiles(output, "*.cs").Single()), build);
+    var start = new ProcessStartInfo("dotnet", [built]) { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = build };
+    using var process = Process.Start(start)!;
+    var error = process.StandardError.ReadToEndAsync();
+    process.StandardInput.BaseStream.Write([0xC9, 0xCD, 0x0A]);
+    process.StandardInput.Close();
+    using var bytes = new MemoryStream();
+    process.StandardOutput.BaseStream.CopyTo(bytes);
+    process.WaitForExit();
+    Assert.That((process.ExitCode, error.Result), Is.EqualTo((0, "")));
+    var text = System.Text.Encoding.Latin1.GetString(bytes.ToArray());
+    Assert.That(PowerBasicRun.Normalized(text), Is.EqualTo(" 201  205  2\n\u00C9\u00CD"));
+    Assert.That(bytes.ToArray().Where(value => value >= 0x80), Is.EqualTo(new byte[] { 0xC9, 0xCD }));
+  }
+
+  /// <summary>Every byte of a string reaches standard output from the scripts the program is translated to as well (#3977).</summary>
+  [TestCase("javascript", "node", "import('./PROG.mjs').then(program => program.Main())")]
+  [TestCase("python", "python3", "import prog; prog.main()")]
+  [Category("EndToEnd")]
+  public void Scripts_WriteEveryByte(string target, string tool, string start) {
+    var run = this.RunScript(target, tool, start, "FOR i% = 128 TO 255\nPRINT CHR$(i%);\nNEXT\n", []);
+    Assert.That(run, Is.EqualTo(Enumerable.Range(128, 128).Select(value => (byte)value)));
+  }
+
+  /// <summary><c>LINE INPUT</c> of the bytes <c>C9 CD</c> in JavaScript, the other target with files.</summary>
+  [Test, Category("EndToEnd")]
+  public void JavaScript_ReadsAByteForACharacter() {
+    var run = this.RunScript("javascript", "node", "import('./PROG.mjs').then(program => program.Main())", "LINE INPUT a$\nPRINT ASC(a$); LEN(a$); a$;\n", [0xC9, 0xCD, 0x0A]);
+    Assert.That(System.Text.Encoding.Latin1.GetString(run), Is.EqualTo(" 201  2 \u00C9\u00CD"));
+  }
+
+  /// <summary>The bytes a script translated from a program writes to standard output.</summary>
+  private byte[] RunScript(string target, string tool, string start, string program, byte[] input) {
+    var source = Path.Combine(this._workspace.FullName, "PROG.BAS");
+    File.WriteAllText(source, program);
+    var output = Path.Combine(this._workspace.FullName, target);
+    using var problems = new StringWriter();
+    Assert.That(Program.Run(["translate", source, "--from", "powerbasic", "--to", target, "--output", output], TextWriter.Null, problems), Is.Zero, problems.ToString());
+    using var process = Process.Start(new ProcessStartInfo(OperatingSystem.IsWindows() && tool == "python3" ? "python" : tool, [tool == "node" ? "-e" : "-c", start]) { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = output })!;
+    var error = process.StandardError.ReadToEndAsync();
+    process.StandardInput.BaseStream.Write(input);
+    process.StandardInput.Close();
+    using var bytes = new MemoryStream();
+    process.StandardOutput.BaseStream.CopyTo(bytes);
+    process.WaitForExit();
+    Assert.That((process.ExitCode, error.Result), Is.EqualTo((0, "")));
+    return bytes.ToArray();
+  }
+
   /// <summary>The C# program chains to itself by the name it runs under, <c>files.dll</c>, and keeps its <c>COMMON</c> variables.</summary>
   [Test, Category("EndToEnd")]
   public void CSharp_ChainsToItself_ByItsOwnName() {
@@ -180,7 +257,10 @@ public sealed class PowerBasicTranslateTests {
     var error = process.StandardError.ReadToEndAsync();
     var output = process.StandardOutput.ReadToEnd();
     process.WaitForExit();
-    Assert.That((process.ExitCode, error.Result), Is.EqualTo((0, "")));
+    // A program PowerBASIC ends with a run-time error it does not handle exits with the code of its .EXIT file.
+    var exit = Path.ChangeExtension(file, ".EXIT");
+    var code = File.Exists(exit) ? int.Parse(File.ReadAllText(exit).Trim(), System.Globalization.CultureInfo.InvariantCulture) : 0;
+    Assert.That((process.ExitCode, error.Result), Is.EqualTo((code, "")));
     Assert.That(PowerBasicRun.Normalized(output), Is.EqualTo(PowerBasicRun.Normalized(File.ReadAllText(Path.ChangeExtension(file, ".expected")))));
   }
 

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -39,11 +40,30 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   /// </summary>
   private readonly HashSet<Variable> _defaultedLongs = [];
 
+  /// <summary>
+  /// The steps of loop counters whose bound had no type yet when they were met (#3844): a counter up to the length of an array of the
+  /// module, which a function may meet before the module's initializer gives the array its type. Each waits until the bound has one,
+  /// or until nothing else changes, then steps as any counter does.
+  /// </summary>
+  private readonly HashSet<Expression> _waitingSteps = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>The steps that waited and no longer wait, because nothing else gave their bound a type (#3844).</summary>
+  private readonly HashSet<Expression> _releasedSteps = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>The values each loop counter that stays an <c>int32</c> takes, from its start to the value it leaves the loop with (#3356).</summary>
+  private readonly Dictionary<Variable, (Int128 Low, Int128 High)> _counted = [];
+
   /// <summary>Whether a stated type is a 64-bit integer, which the values decide to be a Number or a <c>BigInt</c> (#1401).</summary>
   private static bool IsStatedLong(JsType stated) => stated is { Kind: JsKind.BigInt, IsStated: true };
 
   /// <summary>The copy of a function each call that the import gave one calls instead of the function, by the callee of the call.</summary>
   public IReadOnlyDictionary<CallSite, Candidate> Redirects { get; init; } = new Dictionary<CallSite, Candidate>();
+
+  /// <summary>
+  /// The int32 copy of each function that has one, by the function (#3410): a call of the function passes the copy what it passes the
+  /// function, but at a parameter JSDoc states int32, which the copy takes as stated (#3881).
+  /// </summary>
+  public IReadOnlyDictionary<Candidate, Candidate> GuardedCopies { get; init; } = new Dictionary<Candidate, Candidate>();
 
   /// <summary>Whether a JSDoc integer type of a parameter is a contract rather than a hint (#2450).</summary>
   public bool Contracts { get; init; }
@@ -70,12 +90,17 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   /// <summary>Makes a function the one whose expressions are typed.</summary>
   public void Enter(FunctionModel model) => this._scope = model;
 
+  /// <summary>Whether a function is an int32 copy that reads a member as a field of one of its parameters it bounds (#3405).</summary>
+  internal static bool IsBounded(FunctionModel model, MemberExpression member)
+    => model.Candidate.Bounded.Count > 0 && member is { Computed: false, Object: Identifier held, Property: Identifier { Name: var key } }
+      && model.Bindings.GetValueOrDefault(held) is Variable { IsParameter: true } parameter && model.Candidate.Bounded.Contains((model.Parameters.IndexOf(parameter), key));
+
   /// <summary>The names of the function whose expressions are typed.</summary>
   public Binder Names => this._binders[this._scope!];
 
   /// <summary>
   /// Whether an expression calls a function of the file that reads or writes a variable of the module, directly or through the
-  /// functions it calls by name (#2652).
+  /// functions it calls by name (#2652) or the classes of the file it makes objects of (#3839).
   /// </summary>
   public bool CallsModuleReader(Node expression) {
     var seen = new HashSet<Candidate>();
@@ -87,8 +112,15 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       return model.Bindings.Values.OfType<Variable>().Any(variable => variable.IsGlobal) || Calls(model, (Node)candidate.Function);
     }
 
+    // A new of a class of the file runs its constructor and those of the classes it derives from, which store the values of their
+    // field declarations first and may call any of their methods (#3839).
+    bool Makes(ClassModel type) => type.Lineage.Any(each => each.Constructor is { } constructor
+      && (Reads(constructor) || each.Fields.Any(field => field.Start is { } start && Calls(this.ModelOf(constructor), start))) || each.Members.Any(Reads));
+
     bool Calls(FunctionModel model, Node node)
-      => node is CallExpression call && this._binders[model].Callee(call.Callee) is { } callee && Reads(callee) || node.ChildNodes.Any(child => Calls(model, child));
+      => node is CallExpression call && this._binders[model].Callee(call.Callee) is { } callee && Reads(callee)
+        || node is NewExpression creation && this._binders[model].ClassNamed(creation.Callee) is { } type && Makes(type)
+        || node.ChildNodes.Any(child => Calls(model, child));
     return Calls(this._scope!, expression);
   }
 
@@ -137,6 +169,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
     else if (model.Problem is null && candidate.Function.Body is FunctionBody block && Completes.MayComplete(block.Body))
       model.Result = JsType.UndefinedValue;
 
+    model.Returned = model.Result;
     return model;
   }
 
@@ -269,6 +302,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
     }
 
     var called = this.Flowing(models).SelectMany(model => model.Flows).Where(flow => flow.Kind == FlowKind.Argument).Select(flow => flow.Callee).ToHashSet();
+    called.UnionWith(this.GuardedCopies.Where(entry => called.Contains(entry.Key)).Select(entry => entry.Value));
     // A function no call of the file can pass anything: not called, no method, no function value, no nested function.
     var values = this.Flowing(models).SelectMany(model => model.FunctionValues.Values).ToHashSet();
     // The keys of the methods a call of the file passes an argument at a place, whatever class the types later say the object is.
@@ -299,7 +333,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
         changed |= this.Unify();
         changed |= this.RecordFields();
       }
-    } while (this.Promote([.. this.Flowing(models)]) || this.SettlePresentReads());
+    } while (this.Promote([.. this.Flowing(models)]) || this.SettlePresentReads() || this.WidenStoredInto(this.Flowing(models)));
 
     this.SettleShapes();
 
@@ -530,6 +564,12 @@ internal sealed partial class TypeInference(string path, string source, List<Can
         return this.ElementGrow(model, flow);
       case FlowKind.Entry:
         return this.Entry(flow);
+      // The counter of a for loop stepped by += or -= of a literal stays a 32-bit integer as one stepped by ++ does (#3196).
+      // It waits for a bound without a type as well (#3844).
+      case FlowKind.Compound when this.Waits(model, (AssignmentExpression)flow.Node):
+        return false;
+      case FlowKind.Compound when this.Counts(model, (AssignmentExpression)flow.Node):
+        return this.Reach(flow.Target!, JsType.I32, flow.Node);
       case FlowKind.Compound:
         return this.Reach(flow.Target!, this.Combined((AssignmentExpression)flow.Node), flow.Node);
       // ++ of a local JSDoc states an integer is the exact integer one past it, which the local takes checked, as it takes x += 1 (#2394).
@@ -537,6 +577,9 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       case FlowKind.Step when flow.Target!.Stated is { IsInteger: true, Ir: { } statedType } && flow.Target.Type is { IsExactInteger: true, Low: var low, High: var high }:
         return this.Reach(flow.Target, JsType.Whole(low - 1 < IrOperators.Minimum(statedType) ? -Safe : low - 1, high + 1 > IrOperators.Maximum(statedType) ? Safe : high + 1, false), flow.Node);
       // The counter of a for loop whose start and bound are 32-bit integers is one: the test holds before every step (#2398).
+      // A counter whose bound has no type yet waits for it rather than become a double for good: types only widen (#3844).
+      case FlowKind.Step when this.Waits(model, (UpdateExpression)flow.Node):
+        return false;
       case FlowKind.Step when this.Counts(model, (UpdateExpression)flow.Node):
         return this.Reach(flow.Target!, JsType.I32, flow.Node);
       case FlowKind.Step:
@@ -564,9 +607,15 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       case FlowKind.StepElement:
         return flow.Target!.Type is { Kind: JsKind.Array, IsPlain: true } stepped
           && this.Reach(flow.Target, JsType.ArrayOf(Stepped(stepped.Element!), true), flow.Node);
+      // An element of a field's array that is a BigInt or a Number holds what the step of either leaves (#4394).
+      case FlowKind.FieldStepElement:
+        return this.FieldsOf((MemberExpression)flow.Source!).Aggregate(false, (changed, stepping) => changed
+          | (stepping.Variable.Type is { Kind: JsKind.Array, IsPlain: true, Element: { IsBigOrNumber: true } either } && this.Reach(stepping.Variable, JsType.ArrayOf(Stepped(either), true), flow.Node)));
       case FlowKind.Return:
         var argument = Returned(flow);
-        var result = JsType.Join(model.Result, argument is null ? JsType.UndefinedValue : this.Of(argument));
+        var given = argument is null ? JsType.UndefinedValue : this.Of(argument);
+        model.Returned = JsType.Join(model.Returned, given);
+        var result = JsType.Join(model.Result, given);
         // A returned variable is the list the result is (#1328), of the integers JSDoc states where its whole doubles fit them (#1413).
         var aliased = argument is not null && (this.Alias(model, argument, result) | this.Fit(model, argument, model.StatedResult));
         if (result == model.Result)
@@ -605,24 +654,58 @@ internal sealed partial class TypeInference(string path, string source, List<Can
         }
 
         return (called is { Declared: null } parameter && this.Pass(parameter, flow.Missing ? JsType.UndefinedValue : this.Of(flow.Node), flow.Node))
-          | (called is { Declared.IsStated: true } stated && !flow.Missing && this.Shape(stated, this.Of(flow.Node), flow.Node))
-          // A view passed for a typed array JSDoc states is the view the parameter is, as for a stated T[], and a typed array passed beside
-          // it the typed array, which the copies tell apart (#2839).
-          | (called is { Declared: { IsStated: false, Kind: JsKind.Array, IsGrowable: false, IsView: false, IsPlain: false } } typed && !flow.Missing
-            && this.Of(flow.Node) is { Kind: JsKind.Array, IsGrowable: false, IsPlain: false } typedArgument && this.Shape(typed, typedArgument, flow.Node))
-          | (called is { Declared: not null } hinted && !flow.Missing && this.Hint(hinted, this.Of(flow.Node)))
-          | (called is { Declared: { Kind: JsKind.Array, IsStated: false } } listed && !flow.Missing && this.Listed(listed, this.Of(flow.Node)))
-          | (called is { Declared: { Kind: JsKind.Array, IsStated: false } } nullable && !flow.Missing && this.NullArray(nullable, this.Of(flow.Node)))
-          | (called is { Declared.Kind: JsKind.Object } general && !flow.Missing && this.Generalized(general, this.Of(flow.Node)))
+          | (called is { Declared: not null } && !flow.Missing && this.Stated(model, this.ModelOf(reached), this.ModelOf(flow.Callee!), called, flow.Node))
           // A view passed for an array of its own is copied where the callee only reads it, or calls a copy for views: no alias (#2839).
-          | (called is not null && !flow.Missing && !this.IsCopiedPerArray(this.ModelOf(reached), called) && !(this.Of(flow.Node).IsView && !called.Type.IsView)
+          | (called is { Declared: null } && !flow.Missing && !this.IsCopiedPerArray(this.ModelOf(reached), called) && !(this.Of(flow.Node).IsView && !called.Type.IsView)
             && this.Alias(model, flow.Node, called.Type))
           | (called is { Declared: not null } absent && flow.Missing && this.LeftOut(this.ModelOf(flow.Callee!), absent))
-          | (called is { Declared: not null } passed && !flow.Missing && !this.ModelOf(flow.Callee!).IsPublic && this.Absent(passed, this.Of(flow.Node)))
-          | (called is { Declared: not null } nulled && !flow.Missing && this.Nulled(nulled, this.Of(flow.Node)))
-          | (called is not null && !flow.Missing && this.Overrun(model, flow.Node, this.ModelOf(flow.Callee!), called));
+          | (called is { Declared: null } && !flow.Missing && this.Overrun(model, flow.Node, this.ModelOf(flow.Callee!), called))
+          | (called is { Type: { IsView: true, IsMemory: true } } && !flow.Missing && this.Kept(model, flow.Node))
+          | (this.GuardedCopies.TryGetValue(reached, out var guardedCopy) && this.ModelOf(guardedCopy).Parameters.ElementAtOrDefault(flow.Index) is { } taken
+            && !IsStatedInt32(taken) && this.Apply(model, flow with { Callee = guardedCopy }));
     }
   }
+
+  /// <summary>Whether JSDoc states a parameter int32, which the int32 copy of its function takes as stated (#3410, #3881).</summary>
+  internal static bool IsStatedInt32(Variable parameter)
+    => parameter.Declared is { Kind: JsKind.Number, IsInteger: true, Enum: null } declared && declared.Ir == IrType.I32;
+
+  /// <summary>Whether a function stores a parameter, or a part of it, into a field of an object.</summary>
+  private static bool KeptInField(FunctionModel model, Variable parameter)
+    => model.Flows.Exists(flow => flow is { Kind: FlowKind.FieldStore, Node: AssignmentExpression { Right: var stored } } && Origin(stored) is Identifier read
+      && model.Bindings.GetValueOrDefault(read) == parameter);
+
+  /// <summary>
+  /// A view a variable holds and passes to a parameter a field keeps is that memory where it is made as well (#2851): the span it
+  /// would be could be of the stack, and a memory made again of a span could not say what it views.
+  /// </summary>
+  private bool Kept(FunctionModel model, Node argument)
+    => argument is Expression given && Origin(given) is Identifier read && model.Bindings.GetValueOrDefault(read) is Variable { Type: { IsView: true, IsMemory: false } } source
+      && this.Reach(source, source.Type.Stored(), argument);
+
+  /// <summary>
+  /// Lets an argument a call passes reach a parameter JSDoc states, a contract or a hint: the shape of a stated type, an integer
+  /// hint widened, a list for an Array (#2637), a general object, the argument aliased to the parameter, an absence the parameter
+  /// takes. A call of a function of the file and a call of a nested function through its value take the same rules (#2916), but
+  /// for the absent values a call through a value passes, which <paramref name="direct"/> leaves to <see cref="Nulled"/>. Says
+  /// whether a type changed.
+  /// </summary>
+  private bool Stated(FunctionModel model, FunctionModel reached, FunctionModel callee, Variable called, Node argument, bool direct = true)
+    => (called is { Declared.IsStated: true } && this.Shape(called, this.Of(argument), argument))
+      // A view passed for a typed array JSDoc states is the view the parameter is, as for a stated T[], and a typed array passed beside
+      // it the typed array, which the copies tell apart (#2839).
+      | (called is { Declared: { IsStated: false, Kind: JsKind.Array, IsGrowable: false, IsView: false, IsPlain: false } }
+        && this.Of(argument) is { Kind: JsKind.Array, IsGrowable: false, IsPlain: false } typed && this.Shape(called, typed, argument))
+      | this.Hint(called, this.Of(argument))
+      | (called is { Declared: { Kind: JsKind.Array, IsStated: false } } && this.Listed(called, this.Of(argument)))
+      | (called is { Declared: { Kind: JsKind.Array, IsStated: false } } && this.NullArray(called, this.Of(argument)))
+      | (called is { Declared.Kind: JsKind.Object or JsKind.Array } && this.Generalized(called, this.Of(argument)))
+      // A view passed for an array of its own is copied where the callee only reads it, or calls a copy for views: no alias (#2839).
+      | (!this.IsCopiedPerArray(reached, called) && !(this.Of(argument).IsView && !called.Type.IsView) && this.Alias(model, argument, called.Type))
+      // A call through a function value leaves the absent values to Nulled, which tells null from undefined (#2936).
+      | (direct && !callee.IsPublic && this.Absent(called, this.Of(argument)))
+      | this.Nulled(called, this.Of(argument))
+      | this.Overrun(model, argument, callee, called);
 
   /// <summary>
   /// An Array the caller makes and passes to a function that writes the parameter past the length the caller made it with (#2576):
@@ -775,17 +858,29 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   /// <summary>
   /// A parameter JSDoc states a class of, which a call of the file passes an object of a class above (#2824): JavaScript has no
   /// casts and uses the object as it is, so the parameter holds the class above. A member only the class below has is read through
-  /// a cast at that member (#2619, #2437), which traps where JavaScript throws, and nowhere earlier.
+  /// a cast at that member (#2619, #2437), which traps where JavaScript throws, and nowhere earlier. So do the elements of an Array
+  /// JSDoc states, and those of its rows (#4156).
   /// </summary>
   private bool Generalized(Variable parameter, JsType argument) {
-    if (argument is not { Kind: JsKind.Object, Class: { } general } || parameter.Entry is not { Kind: JsKind.Object, Class: { } special }
-        || special == general || !special.Lineage.Contains(general))
+    if (Above(parameter.Entry, argument) is not { } general)
       return false;
 
-    parameter.Type = parameter.Entry = JsType.Join(parameter.Entry, argument);
+    parameter.Type = parameter.Entry = general;
     parameter.Reason = $"@param {{{JsType.Spell(parameter.Declared!.Ir!)}}} as a hint, widened to the class the calls of the file pass";
     this._known.Clear();
     return true;
+  }
+
+  /// <summary>
+  /// A type with the class of its objects - its own, or that of the elements of an Array at any depth - given way to the class above
+  /// another has in the same place (#4156); <see langword="null"/> where the other has none.
+  /// </summary>
+  private static JsType? Above(JsType stated, JsType given) {
+    if (stated is { Kind: JsKind.Object, Class: { } special } && given is { Kind: JsKind.Object, Class: { } general })
+      return special != general && special.Lineage.Contains(general) ? JsType.Join(stated, given) : null;
+
+    return stated is { Kind: JsKind.Array, IsPlain: true, IsView: false, Element: { } element } && given is { Kind: JsKind.Array, IsPlain: true, IsView: false, Element: { } held }
+      && Above(element, held) is { } above ? stated.Holding(above) : null;
   }
 
   /// <summary>
@@ -848,7 +943,9 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       return false;
 
     // A function called from outside keeps the array it states: the calls that pass a view call a copy of it for views (#2839).
-    if (shaped.IsView && this._binders.Keys.FirstOrDefault(model => model.Parameters.Contains(parameter)) is { IsPublic: true })
+    // A constructor has no copy: one that keeps the parameter in a field keeps the memory of what it is given, a typed array the
+    // memory of all of it (#2851).
+    if (shaped.IsView && this._binders.Keys.FirstOrDefault(model => model.Parameters.Contains(parameter)) is { IsPublic: true } outside && !KeptInField(outside, parameter))
       return false;
 
     // An Array or a list of wider numbers than JSDoc states is that array, which holds what it holds: the stated elements are a hint (ADR 0300, #2428).
@@ -920,6 +1017,63 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       this._readOnly[(parameter, typed)] = reads;
 
     return reads;
+  }
+
+  /// <summary>
+  /// Whether a function keeps nothing of a parameter it only reads past the call (#2675): no closure that may run later names it or
+  /// an array it holds, and the function is no generator or async function, whose body runs on after the caller has gone on. A
+  /// function it is handed on to and an override of the method keep nothing either. A parameter stored into a field, a variable, a
+  /// list or a result is not only read (<see cref="OnlyReads"/>).
+  /// </summary>
+  public bool KeepsNoReference(Variable parameter) => this.Uncaptured(parameter, []);
+
+  private bool Uncaptured(Variable parameter, HashSet<Variable> seen) {
+    if (!seen.Add(parameter))
+      return true;
+    if (this._binders.Keys.FirstOrDefault(model => model.Parameters.Contains(parameter)) is not { } owner || owner.Candidate.Function is { Generator: true } or { Async: true })
+      return false;
+
+    var parents = this.Parents(owner);
+    bool Holds(Node node) => node is MemberExpression { Computed: true, Object: Identifier { Name: var held } } && held == parameter.Name;
+    var names = parents.Keys.OfType<VariableDeclarator>().Where(local => local.Init is { } init && Holds(init)).Select(local => local.Id).OfType<Identifier>()
+      .Select(local => local.Name).Append(parameter.Name).ToHashSet();
+    bool Named(Node node) => node is Identifier { Name: var name } && names.Contains(name);
+    foreach (var node in parents.Keys.Append((Node)owner.Candidate.Function.Body)) {
+      if (node is IFunction && node.DescendantNodes().Any(Named) && !RunsWithin(node, parents, []))
+        return false;
+      if (node is CallExpression call && call.Arguments.Where(argument => Named(argument) || Holds(argument))
+          .Any(argument => this.HandedTo(owner, call, argument) is { } handed && !this.Uncaptured(handed, seen)))
+        return false;
+    }
+
+    var index = owner.Parameters.IndexOf(parameter);
+    return this.OverridesOf(owner).TrueForAll(below => below.Parameters.ElementAtOrDefault(index) is { } overriding && this.Uncaptured(overriding, seen));
+  }
+
+  /// <summary>
+  /// Whether a function inside another only runs while that one does: the callback of <c>map</c> and its like, or one whose name is
+  /// only called, by the function around it or by another such one.
+  /// </summary>
+  private static bool RunsWithin(Node function, Dictionary<Node, Node> parents, HashSet<Node> seen) {
+    if (!seen.Add(function))
+      return true;
+    if (function is IFunction { Generator: true } or IFunction { Async: true })
+      return false;
+
+    var parent = parents.GetValueOrDefault(function);
+    if (parent is CallExpression call)
+      return call.Callee == function || call.Callee is MemberExpression { Computed: false, Property: Identifier { Name: var method } } && CallingMethods.Contains(method);
+    if ((function is FunctionDeclaration { Id: { } declared } ? declared : parent is VariableDeclarator { Id: Identifier local } ? local : null) is not { } name)
+      return false;
+
+    return parents.Keys.OfType<Identifier>().Where(use => use.Name == name.Name && !Declares(use, parents) && parents.GetValueOrDefault(use) != function).All(use => {
+      if (parents.GetValueOrDefault(use) is not CallExpression called || called.Callee != use)
+        return false;
+      for (var around = parents.GetValueOrDefault(called); around is not null; around = parents.GetValueOrDefault(around))
+        if (around is IFunction && !RunsWithin(around, parents, seen))
+          return false;
+      return true;
+    });
   }
 
   /// <summary>
@@ -999,12 +1153,17 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       if (node is Identifier { Name: var name } && name == parameter.Name && scope.Bindings.GetValueOrDefault(node) is var bound && (bound is not Variable || bound == parameter))
         return parent switch {
           MemberExpression { Computed: false } named when named.Property == node => true,
+          // A function declared inside may run after the call and read what the arrays hold then (#3131).
+          _ when scope != model => false,
           MemberExpression { Computed: false, Property: Identifier { Name: "length" } } counted when counted.Object == node => true,
           // The new Array of a slice holds the rows themselves, and a write through it reaches them (#3542).
           MemberExpression { Computed: false, Property: Identifier { Name: "slice" } } sliced when sliced.Object == node => false,
           MemberExpression { Computed: true } element when element.Object == node => above is VariableDeclarator { Id: Identifier held } declared && declared.Init == parent
             && scope.Bindings.GetValueOrDefault(held) is Variable local && this.OnlyRead(scope, local)
-            || above is CallExpression handing && this.HandedTo(scope, handing, element) is { } next && this.OnlyReads(next),
+            || above is CallExpression handing && this.HandedTo(scope, handing, element) is { } next && this.OnlyReads(next)
+            // A row read in place, an element or its length, where the function writes no row (#3131).
+            || above is MemberExpression { Computed: true } or MemberExpression { Computed: false, Property: Identifier { Name: "length" } } && ((MemberExpression)above).Object == parent
+              && !WritesRows(model.Candidate.Function, parameter.Name),
           // Handed on whole, the function it is handed to has to read only the arrays as well; whatever else it does with the
           // parameter, OnlyReads tells it is a read.
           CallExpression handing => this.HandedTo(scope, handing, node) is { } next && this.OnlyReadsElements(next),
@@ -1015,6 +1174,19 @@ internal sealed partial class TypeInference(string path, string source, List<Can
     }
 
     return Reads(model.Candidate.Function.Body, null, null, model);
+  }
+
+  /// <summary>Whether a function writes an element or the length of a row of a name: <c>p[i][j] = …</c>, <c>p[i].length = …</c>, a step or a delete of one.</summary>
+  private static bool WritesRows(IFunction function, string name) {
+    static bool Row(Node target, string name) => target is MemberExpression { Object: MemberExpression { Computed: true, Object: Identifier { Name: var read } } } && read == name;
+    bool Writes(Node node) => node switch {
+      AssignmentExpression assigned when Row(assigned.Left, name) => true,
+      UpdateExpression stepped when Row(stepped.Argument, name) => true,
+      UnaryExpression { Operator: Acornima.Operator.Delete, Argument: var deleted } when Row(deleted, name) => true,
+      _ => node.ChildNodes.Any(Writes)
+    };
+
+    return Writes((Node)function.Body);
   }
 
   /// <summary>
@@ -1101,15 +1273,58 @@ internal sealed partial class TypeInference(string path, string source, List<Can
 
   /// <summary>
   /// Whether a step is the update of a loop counter that stays a 32-bit integer (#2398): its start and its
-  /// bound are integers of 32 bits, and a step from a value the test admitted cannot leave them - an
-  /// inclusive bound is no extreme of the range.
+  /// bound are integers of 32 bits, and a step from a value the test admitted cannot leave them - the last
+  /// value the test admits, the bound or one short of it, plus the step is still one (#3196 for <c>+=</c> and <c>-=</c>).
   /// </summary>
-  public bool Counts(FunctionModel model, UpdateExpression step) {
-    if (!model.Counters.TryGetValue(step, out var counter) || this.Of(counter.Start) is not { IsInteger: true } start || !start.Within(IrType.I32)
-        || this.Of(counter.Bound) is not { IsExactInteger: true } bound || !bound.Within(IrType.I32))
+  public bool Counts(FunctionModel model, Expression step) {
+    if (!model.Counters.TryGetValue(step, out var counter))
       return false;
 
-    return !counter.Inclusive || (counter.Up ? bound.High < int.MaxValue : bound.Low > int.MinValue);
+    if (this.Of(counter.Start) is not { IsInteger: true } start || !start.Within(IrType.I32)
+        || this.Of(counter.Bound) is not { IsExactInteger: true } bound || !bound.Within(IrType.I32))
+      return this.Uncounted(counter);
+
+    var (low, high) = counter.Up
+      ? (start.Low, Int128.Max(start.High, (counter.Inclusive ? bound.High : bound.High - 1) + counter.By))
+      : (Int128.Min(start.Low, (counter.Inclusive ? bound.Low : bound.Low + 1) - counter.By), start.High);
+    if (low < int.MinValue || high > int.MaxValue)
+      return this.Uncounted(counter);
+
+    // Every value the counter takes, the one it leaves the loop with included: the arithmetic of whole doubles reads it so (#3356).
+    // A range that changes forgets what was typed of the old one.
+    if (this._counted.GetValueOrDefault(counter.Variable) != (low, high)) {
+      this._counted[counter.Variable] = (low, high);
+      this._known.Clear();
+    }
+
+    return true;
+  }
+
+  /// <summary>A counter that is no longer one forgets its range, and what was typed of it (#3356); always <see langword="false"/>.</summary>
+  private bool Uncounted(LoopCounter counter) {
+    if (this._counted.Remove(counter.Variable))
+      this._known.Clear();
+    return false;
+  }
+
+  /// <summary>
+  /// A counter of a loop read in the arithmetic of whole doubles, as the range of the values it takes (#3356): the counter stays
+  /// an <c>int32</c>, but <c>2 * x</c> of <c>for (let x = 0; x &lt; 5; ++x)</c> is a whole double from 0 to 8, which the integer
+  /// elements JSDoc states hold, not one of the whole range of 32 bits times two.
+  /// </summary>
+  private JsType Counted(Node node, JsType type)
+    => node is Identifier && type is { IsInteger: true, IsAbsent: false, Enum: null } && this._scope!.Bindings.GetValueOrDefault(node) is Variable variable
+      && this._counted.TryGetValue(variable, out var range) && range.Low >= type.Low && range.High <= type.High
+      ? JsType.Integer(range.Low, range.High)
+      : type;
+
+  /// <summary>Whether the step of a loop counter waits for its bound to have a type (#3844); a step that waits is kept for <see cref="Promote"/>.</summary>
+  private bool Waits(FunctionModel model, Expression step) {
+    if (this._releasedSteps.Contains(step) || !model.Counters.TryGetValue(step, out var counter) || this.Of(counter.Bound).Kind != JsKind.Unknown)
+      return false;
+
+    this._waitingSteps.Add(step);
+    return true;
   }
 
   /// <summary>
@@ -1118,11 +1333,11 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   /// </summary>
   private System.Int128? CountedFrom(Node value)
     => value is Identifier name && this._scope is { } model && model.Bindings.GetValueOrDefault(name) is Variable counter
-      && model.Counters.FirstOrDefault(entry => entry.Value.Up && entry.Key.Argument is Identifier stepped && model.Bindings.GetValueOrDefault(stepped) == counter && this.Counts(model, entry.Key)) is { Value: { } loop }
+      && model.Counters.FirstOrDefault(entry => entry.Value.Up && entry.Value.Variable == counter && this.Counts(model, entry.Key)) is { Value: { } loop }
       && this.Of(loop.Start) is { IsInteger: true } start && start.Low >= 0 ? start.Low : null;
 
-  /// <summary>What <c>++</c> leaves in a place: the old value plus one, in double arithmetic or as a <c>BigInt</c> without a bound.</summary>
-  private static JsType Stepped(JsType type) => type.Kind == JsKind.BigInt ? JsType.UnboundedBigInt : JsType.F64;
+  /// <summary>What <c>++</c> leaves in a place: the old value plus one, in double arithmetic or as a <c>BigInt</c> without a bound; either in a place of both (#4394).</summary>
+  private static JsType Stepped(JsType type) => type.IsBigOrNumber ? JsType.Join(JsType.UnboundedBigInt, JsType.F64) : type.Kind == JsKind.BigInt ? JsType.UnboundedBigInt : JsType.F64;
 
   /// <summary>
   /// Whether the calls of a function get a copy per kind of array they pass to a parameter it writes (#2611): one the file does not
@@ -1171,6 +1386,13 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   /// itself, as the result of a recursion without an end is. Says whether there was such a place.
   /// </summary>
   private bool Promote(List<FunctionModel> models) {
+    // A counter whose bound nothing gave a type steps as any counter does (#3844).
+    if (this._waitingSteps.Except(this._releasedSteps).Any()) {
+      this._releasedSteps.UnionWith(this._waitingSteps);
+      this._known.Clear();
+      return true;
+    }
+
     // A stated 64-bit integer no Number and no BigInt reached is the BigInt it states, before anything it feeds is promoted.
     var promoted = false;
     // What enters a parameter decides it, what a field holds decides the field.
@@ -1195,6 +1417,13 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       this._known.Clear();
       return true;
     }
+
+    if (this.StringRecords())
+      return true;
+
+    // An array whose elements nothing decides holds what the JSDoc of the nested function it is passed to states (#2916).
+    if (this.FillFromHints())
+      return true;
 
     foreach (var model in models) {
       this.Enter(model);

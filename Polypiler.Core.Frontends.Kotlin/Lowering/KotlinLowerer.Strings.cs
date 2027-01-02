@@ -91,9 +91,13 @@ internal sealed partial class KotlinLowerer {
           new IrThrowExpression(IrType.U16, this.NewException(IrExceptionClass.KeyNotFoundException, "Char sequence is empty.")),
           new IrIntrinsic(IrIntrinsicOp.StrCodeUnitAt, IrType.U16, [text, at])));
       }
-      case ("getOrNull", 1): {
+      case ("getOrNull", 1) or ("firstOrNull" or "lastOrNull", 0) when call.Trailing is null: {
         var text = this.Once(receiver, "text");
-        var index = this.Once(Int(0), "index");
+        var index = name switch {
+          "firstOrNull" => Integer(0),
+          "lastOrNull" => new IrBinary(IrBinaryOp.Subtract, Length(text), Integer(1)),
+          _ => this.Once(Int(0), "index")
+        };
         var outside = new IrBinary(IrBinaryOp.LogicalOr, new IrBinary(IrBinaryOp.Less, index, Integer(0)), new IrBinary(IrBinaryOp.GreaterOrEqual, index, Length(text)));
         var type = IrType.Optional(IrType.U16);
         return this.Char(new IrConditional(outside, new IrNone(type), new IrSome(new IrIntrinsic(IrIntrinsicOp.StrCodeUnitAt, IrType.U16, [text, index]))));
@@ -138,6 +142,33 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>The decimal digits of an integer, as a message shows it.</summary>
   private static IrExpr Decimal(IrExpr integer) => new IrIntrinsic(IrIntrinsicOp.FormatDotNet, IrType.String, [integer]);
+
+  /// <summary>
+  /// <c>a.compareTo(b)</c> of two strings as the JDK's <c>String.compareTo</c> gives it (#3190): the first
+  /// code units that differ subtracted, else the lengths, where one string is a prefix of the other; by
+  /// UTF-16 code unit, without a culture. <c>compareValues</c> of two strings gives the same.
+  /// </summary>
+  private string StringCompared() => this.Helper("java string compare", IrType.I32, [new IrLocal("a", IrType.String), new IrLocal("b", IrType.String)], parameters => {
+    var (a, b) = (new IrLocalRef(parameters[0]), new IrLocalRef(parameters[1]));
+    var shorter = new IrLocal("shorter", IrType.I32);
+    var index = new IrLocal("index", IrType.I32);
+    var left = new IrLocal("left", IrType.I32);
+    var right = new IrLocal("right", IrType.I32);
+    IrExpr Length(IrExpr text) => new IrIntrinsic(IrIntrinsicOp.StrLength, IrType.I32, [text]);
+    IrExpr Unit(IrExpr text) => new IrConvert(IrType.I32, new IrIntrinsic(IrIntrinsicOp.StrCodeUnitAt, IrType.U16, [text, new IrLocalRef(index)]));
+    return [
+      new IrDeclare(shorter, new IrConditional(new IrBinary(IrBinaryOp.Less, Length(a), Length(b)), Length(a), Length(b))),
+      new IrDeclare(index, new IrConst(IrType.I32, 0)),
+      new IrWhile(new IrBinary(IrBinaryOp.Less, new IrLocalRef(index), new IrLocalRef(shorter)), new IrBlock([
+        new IrDeclare(left, Unit(a)),
+        new IrDeclare(right, Unit(b)),
+        new IrIf(new IrBinary(IrBinaryOp.NotEqual, new IrLocalRef(left), new IrLocalRef(right)),
+          new IrBlock([new IrReturn(new IrBinary(IrBinaryOp.Subtract, new IrLocalRef(left), new IrLocalRef(right)))]), null),
+        new IrAssign(index, new IrBinary(IrBinaryOp.Add, new IrLocalRef(index), new IrConst(IrType.I32, 1)))
+      ])),
+      new IrReturn(new IrBinary(IrBinaryOp.Subtract, Length(a), Length(b)))
+    ];
+  });
 
   /// <summary>An argument that has to be a string.</summary>
   private IrExpr TextArgument(KExpression argument, string name)

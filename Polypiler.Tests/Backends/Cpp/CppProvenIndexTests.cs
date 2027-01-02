@@ -92,7 +92,9 @@ public sealed class CppProvenIndexTests {
     yield return Row("a choice", new IrConditional(R(_t), R(_m), I(3)), "s[t ? m : 3]");
     yield return Row("a choice with one outside", new IrConditional(R(_t), R(_m), I(8)), "ply_at(s, t ? m : 8)");
     yield return Row("64 bits in 32", To(IrType.I32, Bin(IrBinaryOp.Add, And(To(IrType.I64, R(_m)), I64(3)), I64(4)), IrConversion.Trap), "s[");
-    yield return Row("64 bits with a sign", To(IrType.I32, R(_l), IrConversion.Trap), "ply_at(s, ply_checked_conv<std::int32_t>(l))");
+    yield return Row("64 bits with a sign", To(IrType.I32, R(_l), IrConversion.Trap), "ply_at(s, l)");
+    yield return Row("64 bits without a sign", To(IrType.I32, R(_w), IrConversion.Trap), "ply_at(s, w)");
+    yield return Row("64 bits cut to 32", To(IrType.I32, R(_l)), "ply_at(s, static_cast<std::int32_t>(l))");
     yield return Row("a cut to a byte below", To(IrType.I32, To(IrType.U8, R(_m))), "s[");
     yield return Row("a cut to a byte that loses bits", To(IrType.I32, To(IrType.U8, R(_n))), "ply_at(s, static_cast<std::int32_t>(static_cast<std::uint8_t>(n)))");
   }

@@ -91,7 +91,11 @@ public sealed partial class KotlinParser {
       throw new KotlinSyntaxException(exception.Reason, exception.At with { Source = source });
     }
 
-    return new KotlinParser(InSource(tokens, source)) { _aliases = aliases }.ParseFile();
+    // The text of a string holds its templates, which name one too.
+    return new KotlinParser(InSource(tokens, source)) { _aliases = aliases }.ParseFile() with {
+      NamesLinkedHashSet = tokens.Any(token => token.Text.Contains("LinkedHashSet", StringComparison.Ordinal) || token.Text.Contains("linkedSetOf", StringComparison.Ordinal)),
+      NamesUShort = tokens.Any(token => token.Text.Contains("UShort", StringComparison.Ordinal))
+    };
   }
 
   /// <summary>
@@ -108,7 +112,7 @@ public sealed partial class KotlinParser {
   /// </summary>
   private KName NameOf(KToken token)
     => this.Is("(") && this._aliases.TryGetValue(token.Text, out var target) && target is { Arguments.Count: 0, Nullable: false, IsFunction: false }
-      ? new KName(target.Name) { At = token.At }
+      ? new KName(target.Name) { At = token.At, NamedIn = target.NamedIn }
       : new KName(token.Text) { At = token.At };
 
   /// <summary>The tokens with the source in their positions.</summary>

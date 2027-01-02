@@ -145,6 +145,19 @@ public sealed class CSharpCursorTests {
   [TestCase("private ref struct S(ReadOnlySpan<byte> data) { private readonly ReadOnlySpan<byte> _data = data; private readonly ReadOnlySpan<byte> _rest = data[1..]; private readonly int _end = (data.Length); public int Go() => _data[0] * 100 + _rest[0] * 10 + _end; } public static int F(int n) { byte[] all = [3, 1, 4]; var s = new S(all); return s.Go() + n; }")]
   public void Constructor_GivesTheFields(string members) => AgreesWithDotNet(members);
 
+  /// <summary>A field nothing reads has no variable where it is given a constant or nothing (#4448); what else it is given still runs.</summary>
+  [TestCase("private ref struct S(int n) { public int N = n; public int At = 1; }", "N")]
+  [TestCase("private ref struct S(int n) { public int N = n; public int At { get; } = 1; public int None { get; set; } public int[] Rows { get; set; } }", "N")]
+  [TestCase("private ref struct S { public int N; public int At; public long To; public S(int n) { N = n; At = 1; this.To = 2; } }", "N")]
+  [TestCase("private ref struct S { public int At = 3; public int N => 4; public S(int n) => At = 5; }", "")]
+  [TestCase("private ref struct S(int n) { public int N = n; public int At = Made(n); }", "n,N,At")]
+  [TestCase("private ref struct S(int n) { public int At = 1; public int N => n + At; }", "n,At")]
+  [TestCase("private ref struct S(int n) { public int At = 1; public int N { get { At = 2; return n; } } }", "n,At")]
+  public void Field_NothingReads(string type, string kept) {
+    var module = AgreesWithDotNet($"private static int _made; private static int Made(int n) => _made += n; {type} public static int F(int n) {{ _made = 0; var s = new S(n); return s.N * 10 + _made; }}");
+    Assert.That(module.Functions.Single(function => function.Name == "F").Locals.Where(local => local.Name.StartsWith("s_", System.StringComparison.Ordinal)).Select(local => local.Name["s_".Length..]), Is.EqualTo(kept.Split(',', System.StringSplitOptions.RemoveEmptyEntries)));
+  }
+
   /// <summary>Test design 3: names that would hide a constant, a variable or a parameter.</summary>
   [TestCase("private const int Limit = 5; private ref struct S(int limit) { private int _limit = limit; private int _0 = 1; private int _Limit = 2; public int Go(int limit) => _limit * 100 + limit * 10 + Limit + _0 + _Limit; } public static int F(int n) { var s = new S(n); return s.Go(3); }")]
   [TestCase("private static readonly int[] table = [4, 5, 6]; private ref struct S(int n) { private int _table = n; private int _i; public int Go() { _table += table[_i++]; return _table; } } public static int F(int n) { var s = new S(n); return s.Go() * 100 + s.Go(); }")]
@@ -215,7 +228,7 @@ public sealed class CSharpCursorTests {
   [TestCase("private ref struct S { private int _n; public S(int n) { n += 1; _n = n; } } public static int F(int n) { var s = new S(n); return n; }", "a constructor of a ref struct that does more than assign its fields")]
   [TestCase("private ref struct S { private int _n; private static int _m; public S(int n) { _m = n; } } public static int F(int n) { var s = new S(n); return n; }", "a constructor of a ref struct that does more than assign its fields")]
   [TestCase("private ref struct S { private int _a, _b; public S(int n) { _a = _b; _b = n; } } public static int F(int n) { var s = new S(n); return n; }", "a constructor of a ref struct that reads a field before it gives it a value")]
-  [TestCase("private ref struct S { public string T; } public static int F(int n) { var s = new S(); return n; }", "a field of the type str of a ref struct without a value")]
+  [TestCase("private ref struct S { public string T; } public static int F(int n) { var s = new S(); return s.T == null ? 1 : n; }", "a field of the type str of a ref struct without a value")]
   public void Shape_IsRefused(string members, string construct) => IsRefused(members, construct);
 
 }

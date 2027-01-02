@@ -58,6 +58,17 @@ public static partial class GoEmitter {
           };
           return this.Wide(type, wide => Call(Member("math", name), wide(value)));
         }
+        case IrIntrinsicOp.RoundDigits when type.IsFloat: {
+          var operands = this.Operands([.. intrinsic.Arguments.Take(2)]);
+          var round = ((IrConst)intrinsic.Arguments[2]).Value switch {
+            FloatOperations.RoundToEven => "RoundToEven",
+            FloatOperations.RoundAwayFromZero => "Round",
+            FloatOperations.RoundToZero => "Trunc",
+            FloatOperations.RoundToNegativeInfinity => "Floor",
+            _ => "Ceil"
+          };
+          return this.CallHelper(type.Representation == IrType.F32 ? GoHelpers.RoundSingleDigits : GoHelpers.RoundDigits, result, operands[0], operands[1], Member("math", round));
+        }
         case IrIntrinsicOp.RoundHalfUp when type.IsFloat: {
           var value = this.Expression(intrinsic.Arguments[0]);
           return this.Wide(type, wide => this.CallHelper(GoHelpers.RoundHalfUp, IrType.F64, wide(value)));
@@ -172,7 +183,7 @@ public static partial class GoEmitter {
           return name with { Type = IrType.String };
         }
         default:
-          return this.EnumOperation(intrinsic) ?? this.TextOperation(intrinsic) ?? this.SearchOperation(intrinsic) ?? this.ViewOperation(intrinsic) ?? this.ArrayOperation(intrinsic) ?? this.Inexpressible(intrinsic.Op.ToString() + (intrinsic.Arguments.Count > 0 ? " of " + type : ""));
+          return this.XmlOperation(intrinsic) ?? this.StreamOperation(intrinsic) ?? this.EnumOperation(intrinsic) ?? this.TextOperation(intrinsic) ?? this.SearchOperation(intrinsic) ?? this.ViewOperation(intrinsic) ?? this.ArrayOperation(intrinsic) ?? this.Inexpressible(intrinsic.Op.ToString() + (intrinsic.Arguments.Count > 0 ? " of " + type : ""));
       }
     }
 

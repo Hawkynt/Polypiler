@@ -97,7 +97,6 @@ public sealed class KotlinIndicesTests {
 
   [TestCase("fun f(a: Int): Int = mapOf(1 to a).indices.last", "PLY1630")]
   [TestCase("fun f(a: Int): Int = (0..a).reversed(1).first", "PLY1630")]
-  [TestCase("fun f(a: Int): Boolean = (0..a).contains(1L)", "PLY1630")]
   public void OutsideTheSubset_IsRefused(string source, string code) {
     var result = KotlinFrontend.Import("Snippet.kt", source);
     Assert.Multiple(() => {

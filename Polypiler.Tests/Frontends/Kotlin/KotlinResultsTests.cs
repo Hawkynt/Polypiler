@@ -27,7 +27,7 @@ public sealed class KotlinResultsTests {
 
   private static string Program(string body) => Shared + "fun f(): String {\n    " + body + "\n}\n";
 
-  // Each case's expected text is what kotlinc's build of the same function printed (scratch-chars/res/pin/R.kt).
+  // Each case's expected text is what kotlinc 2.4.21 printed for the same function, built with a `main` that prints it.
   [TestCase("getOrNull", "return \"${half(4).getOrNull()} ${half(3).getOrNull()}\"", "2 null")]
   [TestCase("exceptionOrNull", "return \"${half(3).exceptionOrNull()?.message} ${half(4).exceptionOrNull()?.message}\"", "odd 3 null")]
   [TestCase("fold as a value", "return half(4).fold({ \"ok $it\" }, { \"no ${it.message}\" }) + \" \" + half(5).fold({ \"ok $it\" }, { \"no ${it.message}\" })", "ok 2 no odd 5")]
@@ -82,8 +82,6 @@ public sealed class KotlinResultsTests {
   [TestCase("return \"\" + Result.failure<Int>(\"x\").isFailure", "Result.failure of a")]
   [TestCase("return \"\" + Result.runCatching { 1 }.isSuccess", "Result.runCatching is outside the imported subset")]
   [TestCase("val r: Result<Unit> = Result.success(Unit)\n    return \"\" + r.isSuccess", "a Result of")]
-  [TestCase("val r: Result<Char> = Result.success('a')\n    return \"\" + r.isSuccess", "a Result of Char")]
-  [TestCase("return \"\" + Result.success('a').isSuccess", "a Result of Char")]
   [TestCase("return \"\" + half(4).value", "the member 'value' of a Result")]
   [TestCase("return \"\" + half(4).fold(onSuccess = { 1 }, onFailure = { 2 })", "a named or spread argument of fold")]
   [TestCase("return \"\" + half(4).fold({ 1 }, { \"x\" })", "fold whose lambdas give")]

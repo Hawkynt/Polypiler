@@ -68,6 +68,27 @@ public static class CSharpHostFiles {
     }
     """;
 
+  /// <summary>The name of <see cref="HostDigest"/>.</summary>
+  public const string HostDigestName = "HostDigest";
+
+  /// <summary>
+  /// The update of a digest (#2993): a range outside the array throws the <c>IndexOutOfRangeException</c> of the IR's
+  /// trap, where <c>IncrementalHash.AppendData</c> would throw an <c>ArgumentOutOfRangeException</c>; the range is then
+  /// appended. C# 2, as the other nested classes; the profiles from .NET Framework 4.8 on have <c>IncrementalHash</c>.
+  /// </summary>
+  public const string HostDigest = """
+    public static class HostDigest {
+
+      public static void Update(global::System.Security.Cryptography.IncrementalHash digest, byte[] bytes, int offset, int length) {
+        if (offset < 0 || length < 0 || offset > bytes.Length - length)
+          throw new global::System.IndexOutOfRangeException();
+
+        digest.AppendData(bytes, offset, length);
+      }
+
+    }
+    """;
+
   /// <summary>
   /// The clock of the host (#2067, #2068) in nanoseconds: the wall clock from <c>DateTime.UtcNow</c>
   /// in ticks of 100 ns since 0001-01-01, less the ticks of 1970-01-01; the offset of the local zone at
@@ -548,6 +569,54 @@ public static class CSharpHostFiles {
     """;
 
   /// <summary>
+  /// The standard output and error of a module whose standard streams are a byte per character
+  /// (<see cref="IrTextEncoding.Latin1"/>, #3977): each character below 256 is the byte of its code, written
+  /// to the stream and flushed; a character above it writes nothing and is the <c>IoError</c> of invalid data.
+  /// </summary>
+  public static readonly string HostByteStreams = $$"""
+    public static class HostStreams {
+
+      private static readonly global::System.IO.Stream output = global::System.Console.OpenStandardOutput();
+
+      private static readonly global::System.IO.Stream error = global::System.Console.OpenStandardError();
+
+      public static void Out(string text) {
+        Write(output, text);
+      }
+
+      public static void Err(string text) {
+        Write(error, text);
+      }
+
+      private static void Write(global::System.IO.Stream stream, string text) {
+        byte[] narrow = new byte[text.Length];
+        for (int index = 0; index < text.Length; ++index) {
+          if (text[index] > 255)
+            throw new IoError({{(int)IrIoErrorKind.InvalidData}}, null, "codec can't encode character in position " + index);
+
+          narrow[index] = (byte)text[index];
+        }
+
+        stream.Write(narrow, 0, narrow.Length);
+        stream.Flush();
+      }
+
+    }
+    """;
+
+  /// <summary>The standard output and error as a module's standard streams ask for them: <see cref="HostByteStreams"/> for a byte per character, <see cref="HostStreams"/> otherwise.</summary>
+  /// <param name="encoding">The encoding of the module's standard streams (<see cref="IrModule.StandardStreams"/>).</param>
+  /// <returns>The text of the class.</returns>
+  public static string Streams(IrTextEncoding encoding) => encoding == IrTextEncoding.Latin1 ? HostByteStreams : HostStreams;
+
+  /// <summary><see cref="HostFile"/> whose standard input is read in the encoding of the module's standard streams: UTF-8 as it always is, or a byte per character.</summary>
+  /// <param name="encoding">The encoding of the module's standard streams (<see cref="IrModule.StandardStreams"/>).</param>
+  /// <returns>The text of the class.</returns>
+  public static string File(IrTextEncoding encoding) => encoding == IrTextEncoding.Latin1
+    ? HostFile.Replace("OpenStandardInput(), true, 0, 1, true)", $"OpenStandardInput(), true, {(int)IrTextEncoding.Latin1}, 1, true)", System.StringComparison.Ordinal)
+    : HostFile;
+
+  /// <summary>
   /// The host-neutral error of the IR: an <c>IOException</c> with the kind, the number of its
   /// <see cref="IrIoErrorKind"/>, and the path, with the three constructors every library class has.
   /// </summary>
@@ -585,7 +654,7 @@ public static class CSharpHostFiles {
   /// 1 untranslated, 2 <c>\n</c>, 3 <c>\r\n</c>, 4 <c>\r</c>). A text file is decoded whole at its first
   /// read. A read or write of a closed file throws <c>InvalidOperationException</c>, one the mode does
   /// not allow <c>NotSupportedException</c>; every failure of the host is an <c>IoError</c>.
-  /// <c>Input</c> is standard input, read as UTF-8 with its line ends untranslated (#1844).
+  /// <c>Input</c> is standard input, read as UTF-8 with its line ends untranslated (#1844), or a byte per character where the module asks for it (<see cref="File"/>, #3977).
   /// <c>StreamOpen</c> and <c>StreamCreate</c> open a file to read and create one to write as the
   /// <c>FileStream</c> itself (#2745), checked and failing as <c>Open</c> does.
   /// </summary>

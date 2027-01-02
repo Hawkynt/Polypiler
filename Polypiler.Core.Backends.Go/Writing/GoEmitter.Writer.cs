@@ -81,6 +81,7 @@ public static partial class GoEmitter {
 
     /// <summary>The package of a module as one file: its declarations in source order, the helpers after them, which the emitter puts into a file of their own.</summary>
     public GoFile Module(IrModule module) {
+      this._streams = module.StandardStreams;
       module = GoUnreadLocals.Separate(GoStringArrays.Restore(GoBlockValues.Restore(module)));
       // In front of the word calls and the indexes, which read the integers.
       module = module with { Functions = WithoutFloats(module) };
@@ -97,19 +98,30 @@ public static partial class GoEmitter {
       foreach (var function in module.Functions)
         this._byName[function.Name] = function;
 
+      var makers = GoPrivateLists.Makers(module);
+      foreach (var function in module.Functions)
+        GoPrivateLists.Changes(function, makers, this._ownChanges);
+
+      this._apart = new(module, makers);
+      this._handed = new(module, this._apart.Calls);
+
       this._module = module;
-      this.Reserve();
+      this.Reserve(module);
       this._nulls = GoNullness.Of(module);
       if (this.KnowsRanges)
         this._fitting = GoKnownBounds.Fitting(module, this._nulls, this._parts);
 
       this.FindComparedArrays(module);
       this.FindMaps(module);
+      this.FindKinds(module);
       this.FindLibraryClasses(module);
+      this.FindListIndexes(module);
+      this.FindInnerExceptions(module);
       this.NameTypes(module);
       this.NameFunctions(module);
       this.NameMakers(module);
       this.NameUnions(module);
+      this.NameKinds();
       foreach (var constant in module.Constants)
         this._constants[constant.Name] = this.Take(GoNaming.Mixed(constant.Name, false));
 
@@ -120,6 +132,7 @@ public static partial class GoEmitter {
       var declarations = new List<GoDecl>();
       declarations.AddRange(this.TypeDeclarations(module));
       declarations.AddRange(this.UnionDeclarations());
+      declarations.AddRange(this.KindDeclarations());
       declarations.AddRange(module.Constants.Select(this.Constant));
       this._function = GoNullness.Package;
       declarations.AddRange(module.Globals.Select(this.Global));
@@ -138,7 +151,7 @@ public static partial class GoEmitter {
           declarations.Add(written);
       }
 
-      this._function = "";
+      this.WriteKeyFunctions();
       declarations.AddRange(this._patternDeclarations);
       declarations.AddRange(this.StartDeclaration());
       declarations.AddRange(this._bigDeclarations);
@@ -163,21 +176,28 @@ public static partial class GoEmitter {
 
       header.AddRange(FloatManifest.Lines(module, mode, Runtime));
       header.AddRange(ImplementationSources.Notices(module.Implementations.Select(pair => pair.Implementation).Concat(module.Inlined)));
-      return new GoFile(header, package, [], this.TypedNulls([.. declarations, .. helpers]));
+      return new GoFile(header, package, [.. this._hasStreams ? [StreamPackage] : Array.Empty<string>(), .. this._hasDigests ? _packagesOfDigests : []], this.TypedNulls([.. declarations, .. helpers]));
     }
 
     /// <summary>
     /// The packages of the standard library a file names, through the selectors it uses. Two are called <c>rand</c>:
     /// a helper reads bytes from <c>crypto/rand</c>, the package itself draws numbers from <c>math/rand/v2</c>, and no file does both.
+    /// The packages the tree names already are imported by a file that uses them: <c>io</c> in a module with streams, <c>hash</c> and those of the algorithms in one with digests.
     /// </summary>
     public static IReadOnlyList<string> Imports(GoFile file) {
       var used = GoSyntaxRewriter.DescendantsAndSelf(file).OfType<GoSelector>().Where(selector => selector.Target is GoIdent).Select(selector => (Package: ((GoIdent)selector.Target).Name, selector.Name)).ToHashSet();
       var names = used.Select(member => member.Package).ToHashSet(StringComparer.Ordinal);
       return [.. _packages.Where(pair => names.Contains(pair.Name)).Select(pair => pair.Path)
+        .Concat(_packagesOfFiles.Where(pair => names.Contains(pair.Name) && GoHelpers.HasFiles(file)).Select(pair => pair.Path))
+        .Concat(GoHelpers.XmlPackages.Where(pair => names.Contains(pair.Name) && GoHelpers.HasXml(file)).Select(pair => pair.Path))
+        .Concat(file.Imports.Where(path => names.Contains(path[(path.LastIndexOf('/') + 1)..])))
         .Concat(names.Contains("rand") ? [used.Contains(("rand", "Read")) ? "crypto/rand" : "math/rand/v2"] : []).Order(StringComparer.Ordinal)];
     }
 
-    private static readonly (string Name, string Path)[] _packages = [("big", "math/big"), ("binary", "encoding/binary"), ("bits", "math/bits"), ("cmp", "cmp"), ("errors", "errors"), ("fmt", "fmt"), ("iter", "iter"), ("math", "math"), ("os", "os"), ("regexp", "regexp"), ("runtime", "runtime"), ("slices", "slices"), ("strconv", "strconv"), ("strings", "strings"), ("time", "time"), ("unicode", "unicode"), ("utf16", "unicode/utf16"), ("utf8", "unicode/utf8")];
+    private static readonly (string Name, string Path)[] _packages = [("big", "math/big"), ("binary", "encoding/binary"), ("bits", "math/bits"), ("cmp", "cmp"), ("errors", "errors"), ("fmt", "fmt"), ("iter", "iter"), ("math", "math"), ("os", "os"), ("regexp", "regexp"), ("runtime", "runtime"), ("slices", "slices"), ("strconv", "strconv"), ("strings", "strings"), ("sync", "sync"), ("time", "time"), ("unicode", "unicode"), ("utf16", "unicode/utf16"), ("utf8", "unicode/utf8")];
+
+    /// <summary>The packages only the helpers of the files import (#4583): their names are taken in a module with files alone, so that no other loses a variable called <c>bytes</c>.</summary>
+    private static readonly (string Name, string Path)[] _packagesOfFiles = [("bytes", "bytes"), ("filepath", "path/filepath"), ("fs", "io/fs"), ("sort", "sort"), ("syscall", "syscall")];
 
     /// <summary>The Go name of every function, by its name in the IR.</summary>
     public IReadOnlyDictionary<string, string> Names(IrModule module) {
@@ -185,8 +205,9 @@ public static partial class GoEmitter {
       foreach (var function in module.Functions)
         this._byName[function.Name] = function;
 
-      this.Reserve();
+      this.Reserve(module);
       this.FindClasses(module);
+      this.FindInnerExceptions(module);
       this.NameTypes(module);
       this.NameFunctions(module);
       return this._functions;
@@ -196,7 +217,21 @@ public static partial class GoEmitter {
     private const string Initializer = "init";
 
     /// <summary>Takes the names of the helpers and of what the package imports, and <see cref="Initializer"/>, which nothing else of the package may have.</summary>
-    private void Reserve() {
+    private void Reserve(IrModule module) {
+      if (module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).Any(node => node is IrHost operation && IrHostOperations.IsFile(operation.Op)))
+        this._packageNames.UnionWith(_packagesOfFiles.Select(pair => pair.Name));
+
+      this._hasStreams = HasStreams(module);
+      if (this._hasStreams)
+        this._packageNames.UnionWith([StreamPackage, .. _packagesOfFiles.Select(pair => pair.Name)]);
+
+      this._hasDigests = HasDigests(module);
+      if (this._hasDigests)
+        this._packageNames.UnionWith(_packagesOfDigests.Select(path => path[(path.LastIndexOf('/') + 1)..]));
+
+      if (module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).Any(node => node is IrIntrinsic operation && IrXml.IsXml(operation.Op)))
+        this._packageNames.UnionWith(GoHelpers.XmlPackages.Select(pair => pair.Name));
+
       this._packageNames.UnionWith(GoNaming.Keywords);
       this._packageNames.UnionWith(GoNaming.Reserved);
       this._packageNames.Add(package);
@@ -336,8 +371,17 @@ public static partial class GoEmitter {
           return this.OptionalTypeOf(held);
         case { IsStruct: true, Declaration: { } declaration } when this._types.TryGetValue(declaration, out var name):
           return new GoIdent(name);
+        case { IsVariant: true }:
+        case { IsObject: true } when IsRoot(type):
+          return new GoIdent("any");
         case { IsObject: true } when IsError(type):
           return new GoIdent("error");
+        case { IsObject: true } when IrHostFiles.IsFile(type):
+          return this.FileType(type);
+        case { IsObject: true } when type == IrHostDigests.DigestType:
+          return Member("hash", "Hash");
+        case { IsObject: true } when IsXml(type):
+          return this.XmlType(type);
         case { IsObject: true, Declaration: { } declaration } when IsClass(declaration) && this._types.TryGetValue(declaration, out var name):
           return new GoStar(new GoIdent(name));
         case { InterfaceType: { } contract }:
@@ -346,6 +390,10 @@ public static partial class GoEmitter {
           return this.UnionTypeOf(union);
         case { IsLazySequence: true, Element: { } produced }:
           return this.SequenceTypeOf(produced);
+        case { IsStream: true } when type.Element == IrType.U8:
+          return StreamType(type);
+        case { IsCursor: true, Element: { } stepped }:
+          return new GoStar(new GoInstance(this.Helper(GoHelpers.Cursor), [this.TypeOf(stepped)]));
         default:
           this.Refuse(TypeUnsupportedDescriptor, $"type '{type}' has no Go representation in profile '{profile.Name}'");
           return new GoIdent("any");

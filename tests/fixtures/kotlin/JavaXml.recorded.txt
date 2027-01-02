@@ -1,0 +1,132 @@
+tree(0) => 9 #document null| 1 m null|  3 #text <\n >|  1 t null|   3 #text < Heat & Ax>|  8 #comment <c>|  7 pi <d>|  4 #cdata-section <z<>|  3 #text <q\n>|
+tree(1) => 9 #document null| 10 m null| 1 m null|  3 #text <aEEb>|
+tree(-1) => SAXParseException
+tree(2) => 9 #document null| 1 m null|  3 #text <a\nb\nc\n>|
+tree(7) => SAXParseException
+tree(-7) => SAXParseException
+tree(31) => SAXParseException
+tree(32) => SAXParseException
+tree(33) => 9 #document null| 8 #comment <c>| 1 m null|  3 #text < >|  1 a null|   3 #text < >| 8 #comment <d>|
+tree(65521) => 9 #document null| 10 m null| 1 m null|  3 #text <aEEb>|
+tree(2147483647) => SAXParseException
+tree(-2147483648) => 9 #document null| 1 a:b null|  3 #text <x>|
+namespaced(0) => SAXException
+namespaced(1) => a:b
+namespaced(-1) => SAXException
+namespaced(2) => SAXException
+namespaced(7) => a:b
+namespaced(-7) => SAXException
+namespaced(31) => a:b
+namespaced(32) => SAXException
+namespaced(33) => SAXException
+namespaced(65521) => a:b
+namespaced(2147483647) => a:b
+namespaced(-2147483648) => a:b
+nfo(0) => movie|Heat|null|[imdb=tt0113277, tmdb=949]|0|true
+nfo(1) => episodedetails|Pilot|null|[=1]|0|false
+nfo(-1) => tvshow|null|null|[]|0|false
+nfo(2) => tvshow|null|null|[]|0|false
+nfo(7) => episodedetails|Pilot|null|[=1]|0|false
+nfo(-7) => tvshow|null|null|[]|0|false
+nfo(31) => episodedetails|Pilot|null|[=1]|0|false
+nfo(32) => tvshow|null|null|[]|0|false
+nfo(33) => movie|Heat|null|[imdb=tt0113277, tmdb=949]|0|true
+nfo(65521) => episodedetails|Pilot|null|[=1]|0|false
+nfo(2147483647) => episodedetails|Pilot|null|[=1]|0|false
+nfo(-2147483648) => episodedetails|Pilot|null|[=1]|0|false
+attributes(0) => a=<x y z w>true,b=<\t\n\r>true,d=<dv>true,f=<y>true,t=<a b>true,zz=<>false|true
+attributes(1) => a=<>false,b=<>false,d=<>false,f=<>false,t=<>false,zz=<>false|false
+attributes(-1) => a=<>true,b=<q&r>true,d=<>false,f=<>false,t=<>false,zz=<>false|true
+attributes(2) => a=<>true,b=<q&r>true,d=<>false,f=<>false,t=<>false,zz=<>false|true
+attributes(7) => a=<>false,b=<>false,d=<>false,f=<>false,t=<>false,zz=<>false|false
+attributes(-7) => a=<>true,b=<q&r>true,d=<>false,f=<>false,t=<>false,zz=<>false|true
+attributes(31) => a=<>false,b=<>false,d=<>false,f=<>false,t=<>false,zz=<>false|false
+attributes(32) => a=<>true,b=<q&r>true,d=<>false,f=<>false,t=<>false,zz=<>false|true
+attributes(33) => a=<x y z w>true,b=<\t\n\r>true,d=<dv>true,f=<y>true,t=<a b>true,zz=<>false|true
+attributes(65521) => a=<>false,b=<>false,d=<>false,f=<>false,t=<>false,zz=<>false|false
+attributes(2147483647) => a=<>false,b=<>false,d=<>false,f=<>false,t=<>false,zz=<>false|false
+attributes(-2147483648) => a=<>false,b=<>false,d=<>false,f=<>false,t=<>false,zz=<>false|false
+texts(0) => null|<abyc>|<a>|false
+texts(1) => null|<>|null|true
+texts(-1) => null|<>|<only>|true
+texts(2) => null|<>|<only>|true
+texts(7) => null|<>|null|true
+texts(-7) => null|<>|<only>|true
+texts(31) => null|<>|null|true
+texts(32) => null|<>|<only>|true
+texts(33) => null|<abyc>|<a>|false
+texts(65521) => null|<>|null|true
+texts(2147483647) => null|<>|null|true
+texts(-2147483648) => null|<>|null|true
+walk(0) => a,b,#text,#text,null,null,#document,null,#document,null,9,true,false,null,null,b
+walk(1) => null,null,null,null,null,null,#document,null,#document,null,null,false,null,null,null,null
+walk(-1) => #text,#text,null,null,null,null,#document,null,#document,null,9,true,false,null,null,#text
+walk(2) => #text,#text,null,null,null,null,#document,null,#document,null,9,true,false,null,null,#text
+walk(7) => null,null,null,null,null,null,#document,null,#document,null,null,false,null,null,null,null
+walk(-7) => #text,#text,null,null,null,null,#document,null,#document,null,9,true,false,null,null,#text
+walk(31) => null,null,null,null,null,null,#document,null,#document,null,null,false,null,null,null,null
+walk(32) => #text,#text,null,null,null,null,#document,null,#document,null,9,true,false,null,null,#text
+walk(33) => a,b,#text,#text,null,null,#document,null,#document,null,9,true,false,null,null,b
+walk(65521) => null,null,null,null,null,null,#document,null,#document,null,null,false,null,null,null,null
+walk(2147483647) => null,null,null,null,null,null,#document,null,#document,null,null,false,null,null,null,null
+walk(-2147483648) => null,null,null,null,null,null,#document,null,#document,null,null,false,null,null,null,null
+tags(0) => [r, a, b, c, b, b, b]|[1, 2, 34, 4]|0
+tags(1) => [b]|[]|0
+tags(-1) => [r]|[]|0
+tags(2) => [r]|[]|0
+tags(7) => [b]|[]|0
+tags(-7) => [r]|[]|0
+tags(31) => [b]|[]|0
+tags(32) => [r]|[]|0
+tags(33) => [r, a, b, c, b, b, b]|[1, 2, 34, 4]|0
+tags(65521) => [b]|[]|0
+tags(2147483647) => [b]|[]|0
+tags(-2147483648) => [b]|[]|0
+kinds(0) => element:true:false:false:a,text:false:true:true:null,cdata:false:true:true:null,comment:false:false:true:null,pi:false:false:true:null
+kinds(1) => text:false:true:true:null
+kinds(-1) => text:false:true:true:null
+kinds(2) => element:true:false:false:a,text:false:true:true:null,cdata:false:true:true:null,comment:false:false:true:null,pi:false:false:true:null
+kinds(7) => text:false:true:true:null
+kinds(-7) => text:false:true:true:null
+kinds(31) => text:false:true:true:null
+kinds(32) => element:true:false:false:a,text:false:true:true:null,cdata:false:true:true:null,comment:false:false:true:null,pi:false:false:true:null
+kinds(33) => text:false:true:true:null
+kinds(65521) => text:false:true:true:null
+kinds(2147483647) => text:false:true:true:null
+kinds(-2147483648) => element:true:false:false:a,text:false:true:true:null,cdata:false:true:true:null,comment:false:false:true:null,pi:false:false:true:null
+cast(0) => a
+cast(1) => ClassCastException
+cast(-1) => ClassCastException
+cast(2) => a
+cast(7) => ClassCastException
+cast(-7) => ClassCastException
+cast(31) => ClassCastException
+cast(32) => a
+cast(33) => ClassCastException
+cast(65521) => ClassCastException
+cast(2147483647) => ClassCastException
+cast(-2147483648) => a
+caught(0) => true:true
+caught(1) => m
+caught(-1) => m
+caught(2) => true:true
+caught(7) => m
+caught(-7) => m
+caught(31) => m
+caught(32) => true:true
+caught(33) => m
+caught(65521) => m
+caught(2147483647) => m
+caught(-2147483648) => true:true
+encoded(0) => 233,8364
+encoded(1) => 233,8364
+encoded(-1) => 233,8364
+encoded(2) => 233,8364
+encoded(7) => SAXParseException
+encoded(-7) => IOException foo
+encoded(31) => SAXParseException
+encoded(32) => 233,8364
+encoded(33) => 233,8364
+encoded(65521) => SAXParseException
+encoded(2147483647) => SAXParseException
+encoded(-2147483648) => 233,8364

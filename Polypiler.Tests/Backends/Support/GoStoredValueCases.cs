@@ -30,13 +30,17 @@ internal static class GoStoredValueCases {
       public static int Lists(int n) { var h = new Holder(); for (var i = 0; i < 4; ++i) h.Items.Add(i * n); h.Items[1] = h.Items[2] + n; h.Items[h.Items.Count - 1] = h.At = h.Items[1] * 2; var s = h.At; foreach (var x in h.Items) s = s * 5 + x; return s; }
       public static int Narrow(int n) { var b = new byte[3]; b[0] = (byte)(1 << (n & 15)); b[1] = (byte)(b[0] + 255); int v = b[2] = (byte)(n * 77); return b[0] + b[1] * 256 + b[2] * 65536 + v; }
       public static int Captured(int n) { var k = 0; var a = new int[4]; System.Func<int> step = () => { k++; return k + n; }; a[k] = step(); a[k] = step() * 2; return a[0] + a[1] * 10 + a[2] * 100 + k * 1000; }
+      private static int Mixed(int a, int b, int c) { return a * 10007 + b * 101 + c; }
+      private static int Moves(Holder h, int n) { h.At += n; return h.At; }
+      public static int Between(int n) { var h = new Holder(); _count = n; return Mixed(Moves(h, n), h.At, Moves(h, 2)) * 3 + Mixed(Next(3), _count, Next(n)); }
+      public static int Trapped(int n) { _count = 0; var a = new int[2]; try { return Mixed(Next(4), a[n], Next(5)); } catch (System.IndexOutOfRangeException) { return _count; } }
     }
     """;
 
   /// <summary>The calls: every method with values on both sides of each limit.</summary>
   public static IReadOnlyList<PrototypeCall> Calls { get; } = [
-    .. new[] { "Moved", "Globals", "Indexed", "Lists", "Narrow", "Captured" }.SelectMany(method => new[] { 0, 1, 7 }.Select(value => new PrototypeCall(method, [value]))),
-    .. new[] { "Behind", "First" }.SelectMany(method => new[] { 0, 1, 2 }.Select(index => new PrototypeCall(method, [index]))),
+    .. new[] { "Moved", "Globals", "Indexed", "Lists", "Narrow", "Captured", "Between" }.SelectMany(method => new[] { 0, 1, 7 }.Select(value => new PrototypeCall(method, [value]))),
+    .. new[] { "Behind", "First", "Trapped" }.SelectMany(method => new[] { 0, 1, 2 }.Select(index => new PrototypeCall(method, [index]))),
     .. new[] { "Steps", "Fields" }.SelectMany(method => new[] { 0u, 1u, 0x9E3779B9u }.Select(word => new PrototypeCall(method, [word])))
   ];
 

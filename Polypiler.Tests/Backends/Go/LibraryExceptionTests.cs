@@ -113,29 +113,105 @@ public sealed class LibraryExceptionTests {
     Assert.That(text.Contains("\"index out of range\", \"slice bounds out of range\"", StringComparison.Ordinal), Is.EqualTo(taken));
   }
 
+  private const string Made = "static int[] M(int k) => k > 1 ? null : new int[1]; ";
+
+  /// <summary>Where a module tells a null reference from an index outside an array, an array that may be null is asked for it before it is indexed (#4527).</summary>
+  [TestCase("public static int F(int k) { var b = M(k); try { return b[k]; } catch (IndexOutOfRangeException) { return 1; } }", "plyNotNilInt32s(b)[k]", TestName = "Go library exception: a read of an array that may be null")]
+  [TestCase("public static int F(int k) { var b = M(k); try { b[k] = 3; } catch (NullReferenceException) { return 1; } return 0; }", "plyNotNilInt32s(b)[k] = 3", TestName = "Go library exception: a store into an array that may be null")]
+  [TestCase("public static int F(int k) { var b = M(k); try { b[k] ^= 3; } catch (NullReferenceException) { return 1; } return 0; }", "plyNotNilInt32s(b)[k] ^= 3", TestName = "Go library exception: an operator on an element of an array that may be null")]
+  [TestCase("public static int F(int k) { var b = M(k); try { return b[k]++; } catch (NullReferenceException) { return 1; } }", ":= plyNotNilInt32s(b)", TestName = "Go library exception: a step of an element of an array that may be null")]
+  [TestCase("public static int F(int k) { var b = M(k); try { return b[k]; } catch (Exception e) { return e is NullReferenceException ? 1 : 2; } }", "plyNotNilInt32s(b)[k]", TestName = "Go library exception: a type test for a null reference")]
+  [TestCase("static int _s; static int H(int x) { _s = _s * 10 + x; return 0; } public static int F(int k) { var b = M(k); try { b[H(1) + k] = H(2); } catch (NullReferenceException) { return _s; } return 0; }", "\t\tt := h(1) + k\n\t\tt2 := h(2)\n\t\tplyNotNilInt32s(b)[t] = t2\n", TestName = "Go library exception: calls run in front of the check")]
+  public void AnArrayThatMayBeNull_IsAskedForItWhereTheModuleTells(string members, string form)
+    => Assert.That(Text(Made + members), Does.Contain(form).And.Contain("panic(\"null reference\")"));
+
+  [TestCase("public static int F(int k) { var b = M(k); try { return b[k]; } catch (FormatException) { return 1; } }", TestName = "Go library exception: a class neither is of")]
+  [TestCase("public static int F(int k) { var b = M(k); try { return b[k]; } catch (Exception) { return 1; } }", TestName = "Go library exception: a class both are of")]
+  [TestCase("public static int F(int k) { var b = M(k); if (b == null) return 2; try { return b[k]; } catch (NullReferenceException) { return 1; } }", TestName = "Go library exception: an array tested for null")]
+  [TestCase("public static int F(int[] b, int k) { try { return b[k]; } catch (NullReferenceException) { return 1; } }", TestName = "Go library exception: an array that is never null")]
+  public void AnyOtherArray_IsIndexedAsItIs(string members) => Assert.That(Text(Made + members), Does.Not.Contain("plyNotNil"));
+
+  /// <summary>A word of an array that may be null is loaded through the check, which stands behind the calls of its index (#4527).</summary>
+  [Test]
+  public void AWordOfANullArray_IsToldFromAnIndexOutsideIt() {
+    var (b, k) = (L("b", IrType.Array(IrType.U8)), L("k", IrType.I32));
+    var h = Function("h", IrType.I32, [k], new IrReturn(R(k)));
+    var load = new IrIntrinsic(IrIntrinsicOp.LoadLittle, IrType.U32, [R(b), new IrCall("h", IrType.I32, [R(k)])]);
+    var attempt = new IrTry(Block(new IrReturn(load)), [new IrCatch(IrExceptionClass.NullReferenceException, null, null, Block(new IrReturn(C(IrType.U32, 1))))], null);
+    var f = Function("f", IrType.U32, [k], new IrDeclare(b, new IrConditional(new IrBinary(IrBinaryOp.Less, R(k), I(2)), new IrNull(b.Type), new IrNewArray(b.Type, I(8)))), attempt);
+    Assert.That(Emit(new IrModule("M", [h, f])), Does.Match(@"(t\d*) := H\(k\)\n\t+result = binary\.LittleEndian\.Uint32\(plyNotNilUint8s\(b\)\[\1:\]\)"));
+  }
+
   [Test]
   public void TwoTriesThatIndexDifferently_HaveATestEach() {
     var text = Text("public static int F(List<int> a, int k) { try { return a[k]; } catch (ArgumentException) { return 1; } } public static int H(int[] a, int k) { try { return a[k]; } catch (ArgumentException) { return 1; } } public static int I(int[] a, int k) { try { return a[k + 1]; } catch (ArgumentException) { return 1; } }");
     Assert.That(text, Does.Contain("func plyIsArgumentException(").And.Contain("func plyIsArgumentException2(").And.Not.Contain("func plyIsArgumentException3("));
   }
 
-  [TestCase("public static int F(List<int> a, int[] b, int k) { try { return a[k] + b[k]; } catch (IndexOutOfRangeException) { return 1; } }", "PLY2160", "catch of IndexOutOfRangeException where an index", TestName = "Go library exception: a list and an array")]
-  [TestCase("public static int F(int k) { int[] b = k > 1 ? null : new int[1]; try { return b[k]; } catch (IndexOutOfRangeException) { return 1; } }", "PLY2160", "of a null array", TestName = "Go library exception: an array that may be null")]
-  [TestCase("public static int F(List<int> a, int[] b, int k) { k = b[k]; Func<int, int> f = x => a[x]; try { return f(k); } catch (ArgumentException) { return 1; } }", "PLY2160", "catch of ArgumentException", TestName = "Go library exception: a function value may be any")]
-  [TestCase("public static int F(List<int> a, int[] b, Exception e, int k) { k = a[k]; try { if (k > 1) throw e; return b[k]; } catch (IndexOutOfRangeException) { return 1; } }", "PLY2160", "catch of IndexOutOfRangeException", TestName = "Go library exception: an exception held as a value")]
-  [TestCase("public static int F(List<int> a, int[] b, Exception e, int k) { k = a[k]; try { return k > 1 ? throw e : b[k]; } catch (IndexOutOfRangeException) { return 1; } }", "PLY2160", "catch of IndexOutOfRangeException", TestName = "Go library exception: an exception held as a value, in an expression")]
-  [TestCase("public static bool F(List<int> a, int[] b, int k) { try { return a[k] + b[k] > 0; } catch (Exception e) { return e is ArgumentException; } }", "PLY2151", "TypeTest of an exception to ArgumentException", TestName = "Go library exception: a type test over a list and an array")]
+  // #4753: where a clause asks for the class of only one of an index outside a list and one outside an array, and the
+  // body may do both, the element of the list is taken through a helper that panics with a text of its own.
+  private const string Both = "public static int F(List<int> a, int[] b, int k) { try { ";
+
+  private const string Caught = " } catch (ArgumentOutOfRangeException) { return 1; } return k; }";
+
+  [TestCase(Both + "return a[k] + b[k];" + Caught, "= *plyAt(a, int(k)) + b[k]\n", TestName = "Go list index: a read")]
+  [TestCase(Both + "a[k] = b[k];" + Caught, "\t\tt := b[k]\n\t\t*plyAt(a, int(k)) = t\n", TestName = "Go list index: a write")]
+  [TestCase(Both + "a[k] += b[1];" + Caught, "\t\t*plyAt(a, int(k)) += b[1]\n", TestName = "Go list index: an operator on an element")]
+  [TestCase(Both + "a[k]++; k = b[k];" + Caught, "\t\t*plyAt(a, int(k))++\n", TestName = "Go list index: a step")]
+  [TestCase(Both + "a[k] = b[k] / k;" + Caught, "\t\tt := plyDivInt32(b[k], k)\n\t\t*plyAt(a, int(k)) = t\n", TestName = "Go list index: a value that may panic runs first")]
+  [TestCase(Both + "a[k] = G(k) + b[0];" + Caught, "\t\tt := g(k) + b[0]\n\t\t*plyAt(a, int(k)) = t\n", TestName = "Go list index: a call runs first")]
+  [TestCase(Both + "a.RemoveAt(k); k = b[k];" + Caught, "\t\tplyAt(a, int(k))\n\t\t*a = append((*a)[:k], (*a)[k+1:]...)\n", TestName = "Go list index: a removal")]
+  [TestCase(Both + "a.RemoveAt(0); k = b[k];" + Caught, "\t\tplyAt(a, 0)\n\t\t*a = (*a)[1:]\n", TestName = "Go list index: a removal of the first")]
+  [TestCase("public static int F(List<int> a, int[] b, int k) { k = b[k]; Func<int, int> f = x => a[x]; try { return f(k); } catch (ArgumentException) { return 1; } }", "*plyAt(a, int(x))", TestName = "Go list index: a function value may be any")]
+  [TestCase("public static int F(List<int> a, int[] b, Exception e, int k) { k = a[k]; try { if (k > 1) throw e; return b[k]; } catch (IndexOutOfRangeException) { return 1; } }", "= *plyAt(a, int(k))\n", TestName = "Go list index: an exception held as a value")]
+  [TestCase("public static int F(List<int> a, int[] b, Exception e, int k) { k = a[k]; try { return k > 1 ? throw e : b[k]; } catch (IndexOutOfRangeException) { return 1; } }", "= *plyAt(a, int(k))\n", TestName = "Go list index: an exception held as a value, in an expression")]
+  [TestCase("public static bool F(List<int> a, int[] b, int k) { try { return a[k] + b[k] > 0; } catch (Exception e) { return e is ArgumentException; } }", "*plyAt(a, int(k))+b[k] > 0", TestName = "Go list index: a type test over a list and an array")]
+  public void AnIndexOfAList_IsToldFromOneOfAnArray(string members, string form)
+    => Assert.That(Text(members), Does.Contain(form).And.Contain("func plyAt[T any](list *[]T, index int) *T {").And.Contain("panic(\"argument out of range\")"));
+
+  [TestCase("public static int F(List<int> a, int[] b, int k) { k = b[k]; try { return a[k]; } catch (ArgumentException) { return 1; } }", TestName = "Go list index: no array in the body")]
+  [TestCase("public static int F(List<int> a, int[] b, int k) { try { return a[k] + b[k]; } catch (FormatException) { return 1; } }", TestName = "Go list index: a class neither is of")]
+  [TestCase("public static int F(List<int> a, int[] b, int k) { try { return a[k] + b[k]; } catch (Exception) { return 1; } }", TestName = "Go list index: a class both are of")]
+  [TestCase("public static int F(List<int> a, int[] b, int k) { try { if (k < 0 || k >= a.Count) throw new FormatException(); return a[k] + b[k]; } catch (ArgumentException) { return 1; } }", TestName = "Go list index: one tested in front")]
+  public void WhereNothingIsToTell_TheListIsIndexedAsItIs(string members)
+    => Assert.That(Text(members), Does.Contain("(*a)[k]").And.Not.Contain("plyAt"));
+
+  /// <summary>In a module that tells them, an index a test in front keeps inside is not tested again.</summary>
+  [Test]
+  public void AnIndexTestedInFront_IsNotTestedAgain()
+    => Assert.That(Text(Both + "if (k < 0 || k >= a.Count) throw new FormatException(); return a[k] + b[k] + a[k + 1];" + Caught), Does.Contain("(*a)[k] + b[k]").And.Contain("*plyAt(a, int(k+1))"));
+
+  /// <summary>An insertion may be at the length, so it has a test of its own, behind the value; below Go 1.21 it is two appends.</summary>
+  [TestCase("go1.27", "*a = slices.Insert(*a, int(k), t)")]
+  [TestCase("go1.18", "append([]int32{t}, (*a)[k:]...)")]
+  public void AnInsertion_IsTestedAgainstTheLength(string profile, string form)
+    => Assert.That(Emit(Import(Both + "a.Insert(k, b[k]);" + Caught), profile), Does.Contain("\t\tt := b[k]\n\t\tif k < 0 || int(k) > len(*a) {\n\t\t\tpanic(\"argument out of range\")\n\t\t}\n").And.Contain(form).And.Not.Contain("plyAt"));
+
+  /// <summary>The operations on an array that may be null ask it for null, so none of them is an index out of range.</summary>
+  [TestCase("Array.Fill(b, k);", TestName = "Go library exception: a fill of an array that may be null")]
+  [TestCase("Array.Copy(b, 0, new int[3], 0, k);", TestName = "Go library exception: a copy of an array that may be null")]
+  public void AnOperationOnAnArrayThatMayBeNull_AsksItForNull(string operation)
+    => Assert.That(Text(Made + $"public static int F(int k) {{ var b = M(k); try {{ {operation} }} catch (NullReferenceException) {{ return 1; }} return 0; }}"), Does.Contain("plyNotNilInt32s(b)"));
+
+  /// <summary>A word of a list (#3360) is taken through a helper of the same text.</summary>
+  [Test]
+  public void AWordOfAListBesideAnArray_IsToldToo() {
+    var module = Import("static uint W(uint a, uint b, uint c, uint d) => a | b << 8 | c << 16 | d << 24; public static uint F(List<byte> l, uint[] a, int k) { try { return W(l[k], l[k + 1], l[k + 2], l[k + 3]) + a[k]; } catch (ArgumentOutOfRangeException) { return 1; } }");
+    var text = string.Join("\n", GoEmitter.Emit(module, GoProfile.Default, FloatMode.Accurate, null, TargetPassOptions.Default).Files.Select(file => file.Content));
+    Assert.That(text, Does.Contain("binary.LittleEndian.Uint32(plyPart(l, int(k), 4)) + a[k]").And.Contain("func plyPart[T any](list *[]T, index, count int) []T {").And.Not.Contain("plyAt"));
+  }
+
   [TestCase("public static int F(int k) { try { k = G(k); } catch (FormatException e) when (10 / k > 1) { return 2; } return k; }", "PLY2160", "exception filter", TestName = "Go library exception: a filter that has to run first")]
   public void WhatGoCannotTell_IsRefused(string members, string code, string what) => Assert.That(Problems(Import(members)), Has.Some.Contains(code).And.Some.Contains(what));
 
   [Test]
-  public void AnIoError_IsRefused() {
+  public void AnIoError_OfAModuleWithoutFiles_IsItsText() {
     var (type, e) = (IrExceptionClass.IoError, L("e", IrExceptionClass.Reference));
     var thrown = new IrThrow(new IrNew(IrType.Object(type), IrExceptionClass.Constructor(type, 0), []));
-    Assert.Multiple(() => {
-      Assert.That(Problems(new IrModule("M", [Function("f", IrType.Void, [], new IrTry(Block(thrown), [new IrCatch(type, null, null, Block())], null))])), Has.Some.Contains("PLY2160").And.Contains("catch of IoError"));
-      Assert.That(Problems(new IrModule("M", [Function("f", IrType.Bool, [e], new IrReturn(new IrTypeTest(R(e), IrType.Object(type))))])), Has.Some.Contains("PLY2151"));
-    });
+    var text = Emit(new IrModule("M", [
+      Function("f", IrType.Void, [], new IrTry(Block(thrown), [new IrCatch(type, null, null, Block())], null)),
+      Function("g", IrType.Bool, [e], new IrReturn(new IrTypeTest(R(e), IrType.Object(type))))]));
+    Assert.That(text, Does.Contain("panic(plyIoError(\"I/O error occurred.\"))").And.Contain("type plyIoError string").And.Contain("case plyIoError:").And.Contain("return plyIsIoError(e)").And.Not.Contain("plyFileError"));
   }
 
   /// <summary>The methods that make an error of a type are called through the interface, which no declaration names.</summary>
@@ -152,6 +228,7 @@ public sealed class LibraryExceptionTests {
   public void TheCases_HaveNoProblem() => Assert.Multiple(() => {
     Assert.That(Problems(PrototypeFixture.Import("S.cs", GoLibraryExceptionCases.Source)), Is.Empty);
     Assert.That(Problems(PrototypeFixture.Import("S.cs", GoLibraryExceptionCases.Lists)), Is.Empty);
+    Assert.That(Problems(PrototypeFixture.Import("S.cs", GoLibraryExceptionCases.Both)), Is.Empty);
   });
 
 }

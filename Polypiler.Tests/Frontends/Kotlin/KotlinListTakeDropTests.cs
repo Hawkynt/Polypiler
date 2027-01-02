@@ -49,14 +49,28 @@ public sealed class KotlinListTakeDropTests {
   [TestCase("var log = \"\"\nfun s(): List<Int> { log += \"s\"; return listOf(1, 2, 3) }\nfun n(): Int { log += \"n\"; return 1 }\nfun f(): String = s().drop(n()).toString() + log", "[2, 3]sn")]
   [TestCase("var g = listOf(1, 2, 3)\nfun n(): Int { g = listOf(9); return 2 }\nfun f(): String = g.take(n()).toString() + g", "[1, 2][9]")]
   [TestCase("fun f(): String { val m = mutableListOf(2, 5, 6, 7); return m.take(m.removeAt(0)).toString() + m }", "[5, 6][5, 6, 7]")]
+  // Characters stay characters (#4828), null is an element, a data class compares by its value.
+  [TestCase("fun f(): String { val c = listOf('a', 'b', 'c'); return \"\" + c.take(2) + c.drop(1) + c.takeLast(1) + c.dropLast(1) + setOf('x', 'y').drop(1) + c.drop(1).first() }", "[a, b][b, c][c][a, b][y]b")]
+  [TestCase("fun f(): String { val x = listOf<Int?>(1, null, 3); return \"\" + x.take(2) + x.drop(1) + x.takeLast(2) + x.dropLast(2) }", "[1, null][null, 3][null, 3][1]")]
+  [TestCase("data class D(val x: Int)\nfun f(): String = listOf(D(1), D(2)).take(1).toString() + (listOf(D(1), D(2)).drop(1) == listOf(D(2)))", "[D(x=1)]true")]
+  // Beside the functions of a list around it: ifEmpty and minus (#4782), getOrElse (#4298), sum (#4310), chunked (#4136).
+  [TestCase("fun f(): String = listOf(1, 2).drop(2).ifEmpty { listOf(9) }.toString() + (listOf(1, 2, 3, 2).drop(1) - 2) + listOf(1, 2, 3).drop(1).getOrElse(5) { it * 2 } + listOf(1, 2, 3).takeLast(2).sum() + listOf(1, 2, 3, 4).drop(1).chunked(2)", "[9][3, 2]105[[2, 3], [4]]")]
+  // A receiver that may be null, and the receiver of run.
+  [TestCase("fun h(x: List<Int>?): List<Int>? = x?.take(2)\nfun f(): String = \"\" + h(null) + h(listOf(1, 2, 3)) + listOf(1, 4, 9).run { drop(1) }", "null[1, 2][4, 9]")]
+  // An extension the program declares is called where kotlinc calls it, a literal 1 being a Long too, and else the library's.
+  [TestCase("fun List<Int>.drop(n: String): Int = n.length\nfun f(): String = \"\" + listOf(1, 2).drop(\"abc\") + listOf(1, 2).drop(1)", "3[2]")]
+  [TestCase("fun List<Int>.take(n: Long): Int = -1\nfun f(): String = \"\" + listOf(1, 2).take(1) + listOf(1, 2).take(1L)", "-1-1")]
+  [TestCase("fun List<Int>.take(n: Int): Int = n * size\nfun f(): String = \"\" + listOf(\"a\", \"b\").take(1)", "[a]")]
+  [TestCase("fun take(n: Int): Int = -n\nfun f(): String = \"\" + take(3) + listOf(1, 2).take(1)", "-3[1]")]
   public void TakeAndDrop_HaveKotlinsMeaning(string source, string expected)
     => Assert.That(Run(source), Is.EqualTo(expected));
 
   // kotlinc has no takeLast or dropLast of a set and no take of a map; a range's stay outside the subset.
-  [TestCase("fun f(): String = setOf(1, 2).takeLast(1).toString()", "the member 'takeLast' of a Set<i32> is outside the imported subset")]
-  [TestCase("fun f(): String = setOf(1, 2).dropLast(1).toString()", "the member 'dropLast' of a Set<i32> is outside the imported subset")]
-  [TestCase("fun f(): String = mapOf(1 to 2).take(1).toString()", "the member 'take' of a Map<i32, i32> is outside the imported subset")]
+  [TestCase("fun f(): String = setOf(1, 2).takeLast(1).toString()", "the member 'takeLast' of a Set<Int> is outside the imported subset")]
+  [TestCase("fun f(): String = setOf(1, 2).dropLast(1).toString()", "the member 'dropLast' of a Set<Int> is outside the imported subset")]
+  [TestCase("fun f(): String = mapOf(1 to 2).take(1).toString()", "the member 'take' of a Map<Int, Int> is outside the imported subset")]
   [TestCase("fun f(): String = (1..5).take(2).toString()", "the class 'IntProgression' has no function 'take'")]
+  [TestCase("fun f(): String { val u: UShort = 7u; return listOf('a', 'b').take(1).toString() + u }", "a collection of Char beside a UShort is outside the imported subset")]
   public void OutsideTheSubset_IsRefusedByName(string source, string message)
     => Assert.That(string.Join("\n", KotlinFrontend.Import("Snippet.kt", source).Diagnostics), Does.Contain(message));
 

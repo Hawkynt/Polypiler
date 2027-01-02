@@ -25,7 +25,8 @@ internal enum CppWordPlace {
 /// <list type="bullet">
 /// <item>One whose every value is in <c>[0, 2^64)</c>, by the masks, the types and the counted loops that make it.</item>
 /// <item>One of which every read needs the low 64 bits alone: they depend on the low 64 bits of the operands of
-/// <c>+ - *</c>, <c>&amp; | ^</c>, <c>-</c>, <c>~</c> and a shift to the left (the lemma of demanded bits, O0062).</item>
+/// <c>+ - *</c>, <c>&amp; | ^</c>, <c>-</c>, <c>~</c> and a shift to the left (the lemma of demanded bits, O0062), and on those of
+/// a number shifted to the right where a mask or a type leaves no bit from above: <c>x &gt;&gt; 56 &amp; 255</c>.</item>
 /// </list>
 /// Both are the largest set that agrees with itself: all of them at first, less every one a write or a read refutes.
 /// </summary>
@@ -75,6 +76,15 @@ internal sealed class CppWordFacts {
   /// <summary>The results others than the module get too, which keep their type: what is known of them is only their values.</summary>
   private readonly HashSet<Place> _seen = [];
 
+  /// <summary>
+  /// The variables a counted loop takes apart, <c>low = word &amp; 255; word = word &gt;&gt; 8</c>, with the low bits that are
+  /// still those of the number in its last pass, as a word has nothing to move down from above bit 64, and the statement that moves them.
+  /// </summary>
+  private readonly Dictionary<Place, (int Left, IrStmt Move)> _apart = [];
+
+  /// <summary>The variables each loop of the function that is looked at takes apart, with the statements that do and by how many bits, where its passes are few enough.</summary>
+  private Dictionary<IrStmt, List<(IrLocal Local, IrStmt Move, int Count)>> _takes = [];
+
   /// <summary>The counters of the loops around what is looked at, and the counts of the shifts.</summary>
   private readonly CppWordCounters _counters;
 
@@ -104,6 +114,7 @@ internal sealed class CppWordFacts {
     foreach (var place in fields.Select(name => new Place(PlaceKind.Field, name)).Concat(globals.Select(name => new Place(PlaceKind.Global, name))).Concat(this._arrays.All.Select(group => Place.Elements(group)!.Value)))
       this._writes[place] = [];
 
+    var arguments = CppWordCounters.Arguments(this._internal, module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).Select(node => (Callee(node) ?? "", node)));
     foreach (var global in module.Globals)
       if (global.Initializer is { } first) {
         this.Written("", new(PlaceKind.Global, global.Name), first);
@@ -111,6 +122,8 @@ internal sealed class CppWordFacts {
       }
     foreach (var function in module.Functions) {
       this._hidden = Hidden(function);
+      this._counters.Begin(function, this._hidden, arguments.GetValueOrDefault(function.Name) ?? []);
+      this._takes = this.Takes(function);
       this.Collect(function.Name, function.Body, true);
     }
 
@@ -129,6 +142,11 @@ internal sealed class CppWordFacts {
   /// <param name="function">The function the variable is of.</param>
   /// <param name="local">The variable.</param>
   public bool Holds(string function, IrLocal local) => this.Holds(this.PlaceOf(function, local));
+
+  /// <summary>Whether a variable held in a <c>u64</c> is one a counted loop takes apart, whose reads need no bit its word does not have.</summary>
+  /// <param name="function">The function the variable is of.</param>
+  /// <param name="local">The variable.</param>
+  public bool IsTakenApart(string function, IrLocal local) => this.Holds(function, local) && this._apart.ContainsKey(Place.Of(function, local));
 
   /// <summary>Whether the elements of the arrays an expression of a function gives are held in <c>u64</c>.</summary>
   /// <param name="function">The function the expression stands in.</param>
@@ -206,7 +224,7 @@ internal sealed class CppWordFacts {
 
   private static IEnumerable<IrExpr> First(IrModule module) => module.Globals.Select(global => global.Initializer).OfType<IrExpr>().SelectMany(IrTree.Nodes);
 
-  private static bool IsInternal(IrVisibility visibility, string name) => visibility is IrVisibility.Private or IrVisibility.Internal || name.StartsWith('_');
+  internal static bool IsInternal(IrVisibility visibility, string name) => visibility is IrVisibility.Private or IrVisibility.Internal || name.StartsWith('_');
 
   /// <summary>
   /// The functions only calls of the module reach, whose parameters and result may change their types: none that is
@@ -214,19 +232,20 @@ internal sealed class CppWordFacts {
   /// those alone that are no part of the interface of their class and that a call names itself.
   /// </summary>
   /// <param name="module">The module.</param>
-  public static Dictionary<string, IrFunction> Internal(IrModule module) {
+  /// <param name="withLibrary">Whether those legalization copied from Polypiler's own libraries count, which keep the types of their numbers.</param>
+  public static Dictionary<string, IrFunction> Internal(IrModule module, bool withLibrary = false) {
     var types = module.Types.OfType<IrClassType>().ToList();
     var methods = types.SelectMany(type => type.Methods).Where(method => method is { Kind: IrMethodKind.Method, IsVirtual: false, Implements.Count: 0 } && IsInternal(method.Visibility, method.Name)).Select(method => method.Function).ToHashSet();
     var others = types.SelectMany(type => type.Functions).Where(function => !methods.Contains(function))
       .Concat(module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).OfType<IrFunctionRef>().Select(reference => reference.Function))
       .Concat(First(module).Select(Callee).OfType<string>())
-      .Concat(module.Implementations.Select(pair => pair.Function))
+      .Concat(withLibrary ? [] : module.Implementations.Select(pair => pair.Function))
       .ToHashSet();
     return module.Functions.Where(function => (!function.IsPublic || methods.Contains(function.Name)) && function.Defaults.Count == 0 && !others.Contains(function.Name)).ToDictionary(function => function.Name);
   }
 
   /// <summary>The variables of a function that something else than its statements reads or writes: a closure, a reference, an expression.</summary>
-  private static HashSet<IrLocal> Hidden(IrFunction function) {
+  internal static HashSet<IrLocal> Hidden(IrFunction function) {
     var hidden = IrReferences.Bound(function).ToHashSet();
     foreach (var node in IrTree.Nodes(function.Body))
       switch (node) {
@@ -346,8 +365,10 @@ internal sealed class CppWordFacts {
           break;
       }
 
-      if (Written(statement) is ( { } local, { } written))
+      if (Written(statement) is ( { } local, { } written)) {
         this.Written(function, Place.Of(function, local), written);
+        this._counters.Hold(local, written);
+      }
 
       if (Given(statement) is ( { } cell, var given)) {
         this.Forget(known, statement);
@@ -359,15 +380,25 @@ internal sealed class CppWordFacts {
       }
 
       var blocks = IrTree.Blocks(statement);
-      if (blocks.Count > 0 && CppCounters.CounterOf(statement) is { } counter && CppCounters.LoopOf(statement, counter) is { } loop
-        && known.TryGetValue(new(counter, null), out var start) && this._counters.Of(loop, counter, start) is var (least, most, passes)) {
+      var counted = blocks.Count > 0 && CppCounters.CounterOf(statement) is { } stepped && CppCounters.LoopOf(statement, stepped) is { } stepping && known.TryGetValue(new(stepped, null), out var first) ? (stepped, stepping, first) : default((IrLocal, IrFor, BigInteger)?);
+      if (counted is var (counter, loop, start) && this._counters.Of(loop, counter, start) is var (least, most, passes)) {
+        foreach (var (taken, move, count) in this._takes.GetValueOrDefault(statement) ?? [])
+          if (64 - (passes - 1) * count is > 0 and var left)
+            this._apart[Place.Of(function, taken)] = ((int)left, move);
+
         this._counters.Enter(counter, (least, most));
         this.CollectPass(function, loop.Body, returns, this.Gathers(function, loop.Condition, loop.Body, passes, known));
         this._counters.Leave(counter);
         this.Collect(function, loop.Step, returns, []);
-      } else
+      } else {
+        var rising = counted is var (up, risen, from) && from.Sign >= 0 && CppWordCounters.Rises(risen, up) ? up : null;
+        if (rising is not null)
+          this._counters.Enter(rising);
         foreach (var nested in blocks)
           this.Collect(function, nested, returns, []);
+        if (rising is not null)
+          this._counters.Leave(rising);
+      }
 
       this.Forget(known, statement);
     }
@@ -384,6 +415,38 @@ internal sealed class CppWordFacts {
         this.Collect(function, new IrBlock([statement]), returns, known);
       }
   }
+
+  /// <summary>
+  /// What the loops of a function take apart: a variable their body moves down by a constant once, which is given a whole
+  /// number in front of the loop each time the loop is reached, and which nothing reads but the statements of the body in
+  /// front of that move.
+  /// </summary>
+  private Dictionary<IrStmt, List<(IrLocal Local, IrStmt Move, int Count)>> Takes(IrFunction function) {
+    var takes = new Dictionary<IrStmt, List<(IrLocal, IrStmt, int)>>(ReferenceEqualityComparer.Instance);
+    Dictionary<IrLocal, int>? reads = null;
+    void Block(IrBlock block, HashSet<IrLocal> given) {
+      foreach (var statement in block.Statements) {
+        if (CppCounters.CounterOf(statement) is { } counter && CppCounters.LoopOf(statement, counter) is { Body: var body })
+          foreach (var (at, move) in body.Statements.Index())
+            if (move is IrAssign { Local: var local, Value: IrBinary { Op: IrBinaryOp.ShiftRight, Left: IrLocalRef { Type.IsBigInt: true, Local: var moved }, Right: var by } } && moved == local
+              && Constant(by) is { } count && count > 0 && count <= 64 && given.Contains(local) && !this._hidden.Contains(local) && Assigned(body)[local] == 1
+              && Reads(body.Statements.Take(at)).GetValueOrDefault(local) + 1 == (reads ??= Reads(function.Body.Statements))[local])
+              (takes.TryGetValue(statement, out var known) ? known : takes[statement] = []).Add((local, move, (int)count));
+        // A block of its own, as JavaScript has one around a loop with its counter, is reached with what stands in front of it.
+        foreach (var inner in statement is IrBlock same ? [same] : IrTree.Blocks(statement))
+          Block(inner, inner == statement ? [.. given] : []);
+        if (Written(statement) is ( { } written, not null))
+          given.Add(written);
+      }
+    }
+
+    Block(function.Body, [.. function.Parameters]);
+    return takes;
+  }
+
+  /// <summary>How often statements read each variable.</summary>
+  private static Dictionary<IrLocal, int> Reads(IEnumerable<IrStmt> statements)
+    => statements.SelectMany(IrTree.Nodes).OfType<IrLocalRef>().GroupBy(read => read.Local).ToDictionary(reads => reads.Key, reads => reads.Count());
 
   /// <summary>Notes a value that an array is given, as an element.</summary>
   private void Element(string function, IrExpr array, IrExpr value) {
@@ -426,21 +489,33 @@ internal sealed class CppWordFacts {
     return [.. body.Statements.Where(statement => statement is IrAssign or IrFieldStore && Given(statement) is ( { } cell, IrBinary { Op: IrBinaryOp.Or or IrBinaryOp.Add } joined)
       && known.TryGetValue(cell, out var first) && first.IsZero && IsWrittenOnce(cell)
       && (Moved(joined.Left, cell) ?? Moved(joined.Right, cell)) is { } count
-      && this.Unread(function, Moved(joined.Left, cell) is null ? joined.Left : joined.Right) is { } bits && bits <= count && passes * count <= 64)
+      && this.Unread(function, Moved(joined.Left, cell) is null ? joined.Left : joined.Right, body.Statements.TakeWhile(before => before != statement), writes) is { } bits && bits <= count && passes * count <= 64)
       .Select(statement => Given(statement).Cell!.Value)];
   }
 
-  /// <summary>The bits a value has by its types and masks alone, while the places are still being collected.</summary>
-  private int? Unread(string function, IrExpr value) => IrTree.Nodes(value).Any(node => Read(function, node) is not null) ? null : this.Bits(function, value);
+  /// <summary>
+  /// The bits a value has by its types and masks alone, while the places are still being collected and none is known to be
+  /// a word; of a variable those of the value a pass declares it with in front.
+  /// </summary>
+  private int? Unread(string function, IrExpr value, IEnumerable<IrStmt> before, Dictionary<IrLocal, int> writes) {
+    IrExpr Given(IrExpr read) => read is IrLocalRef { Local: var local } && writes.GetValueOrDefault(local) == 1 && !this._hidden.Contains(local)
+      && before.OfType<IrDeclare>().FirstOrDefault(declaration => declaration.Local == local) is { Initializer: { } given } ? given : read;
+    return this.Bits(function, value is IrConvert conversion ? conversion with { Operand = Given(conversion.Operand) } : Given(value));
+  }
 
   private static long? Moved(IrExpr value, Cell cell)
     => value is IrBinary { Op: IrBinaryOp.ShiftLeft, Left: var moved, Right: IrConst { Value: > 0 and <= 64 and var count } }
       && (cell.Field is null ? moved is IrLocalRef { Local: var local } && local == cell.Local : moved is IrFieldLoad { Target: IrLocalRef { Local: var target }, Field.Name: var field } && target == cell.Local && field == cell.Field) ? count : null;
 
-  private static BigInteger? Constant(IrExpr value) => value switch {
+  /// <summary>The number an expression of constants is; <see langword="null"/> for any other.</summary>
+  /// <param name="value">The expression.</param>
+  public static BigInteger? Constant(IrExpr value) => value switch {
     IrBigConst constant => constant.Value,
     IrConst { Type: { IsInteger: true, IsEnum: false } type } constant => IrBigInts.Of(type, constant.Value),
     IrConvert { Type: { IsBigInt: true }, Operand: { } operand } => Constant(operand),
+    // (1n << 64n) - 1n
+    IrBinary { Type.IsBigInt: true, Op: IrBinaryOp.ShiftLeft, Left: var moved, Right: var count } when Constant(count) is { } by && by >= 0 && by <= 1024 => Constant(moved) << (int)by,
+    IrBinary { Type.IsBigInt: true, Op: IrBinaryOp.Add or IrBinaryOp.Subtract, Left: var left, Right: var right } sum when Constant(left) is { } a && Constant(right) is { } b => sum.Op == IrBinaryOp.Add ? a + b : a - b,
     _ => CppWordCounters.Number(value)
   };
 
@@ -449,6 +524,11 @@ internal sealed class CppWordFacts {
   /// <summary>The number of bits that hold every value of an expression, which is then not negative; <see langword="null"/> where none is known.</summary>
   private int? Bits(string function, IrExpr value) {
     switch (value) {
+      case IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract } when Constant(value) is { Sign: >= 0 } number:
+        return (int)number.GetBitLength();
+      // 2^n - 1 has n bits.
+      case IrBinary { Op: IrBinaryOp.Subtract, Left: IrBinary { Op: IrBinaryOp.ShiftLeft, Left: var one, Right: var ones }, Right: var last } when Constant(one)?.IsOne == true && Constant(last)?.IsOne == true && this.MostOf(ones) is { } bits:
+        return bits;
       case IrBigConst { Value.Sign: >= 0 } constant:
         return (int)constant.Value.GetBitLength();
       case IrConvert { Type.IsBigInt: true } conversion:
@@ -526,14 +606,17 @@ internal sealed class CppWordFacts {
   /// <param name="count">The count of a shift.</param>
   public bool Count(IrExpr count) => this.MostOf(count) <= 63;
 
-  /// <summary>The most a count can be that is not negative, by its own bits or by the counters in it.</summary>
-  private int? MostOf(IrExpr count) => this.Bits(count) is <= 6 and var bits ? (1 << bits) - 1 : (int?)this._counters.MostOf(count);
+  /// <summary>The most a count can be that is not negative, by its own bits or by the counters in it; <see langword="null"/> where it may be negative or nothing is known.</summary>
+  /// <param name="count">The count of a shift.</param>
+  public int? MostOf(IrExpr count) => CppWordCounters.Number(count) is >= 0 and var number ? (int)number : (int?)this._counters.MostOf(count) ?? (this.Bits(count) is <= 6 and var bits ? (1 << bits) - 1 : null);
 
   /// <summary>Whether a call gives back its argument, or throws where that is a number with a fraction, as <c>BigInt(64 - n)</c> does.</summary>
   /// <param name="call">The call.</param>
   public bool GivesBack(IrCall call) => this._functions.GetValueOrDefault(call.Function) is { } function && IsIntegerTest(function);
 
-  private static bool IsIntegerTest(IrFunction function) => function is {
+  /// <summary>Whether a function gives back its argument, or throws where that is a number with a fraction.</summary>
+  /// <param name="function">The function.</param>
+  public static bool IsIntegerTest(IrFunction function) => function is {
     Parameters: [var number],
     Body.Statements: [IrIf { Condition: IrBinary { Op: IrBinaryOp.NotEqual, Left: IrIntrinsic { Op: IrIntrinsicOp.Truncate, Arguments: [IrLocalRef { Local: var cut }] }, Right: IrLocalRef { Local: var whole } }, Then.Statements: [IrThrow], Else: null }, IrReturn { Value: IrLocalRef { Local: var given } }]
   } && cut == number && whole == number && given == number;
@@ -542,6 +625,10 @@ internal sealed class CppWordFacts {
 
   private void Read(string function, IrBlock block, bool returns) {
     foreach (var statement in block.Statements) {
+      // What moves the next bits of a variable down reads none of them itself. A function and its copy may share it.
+      if (statement is IrAssign { Local: var taken } && this._apart.TryGetValue(Place.Of(function, taken), out var apart) && ReferenceEquals(apart.Move, statement))
+        continue;
+
       var value = statement switch {
         IrStore store when this.HoldsElements(function, store.Array) => store.Value,
         IrFieldStore store when this.Holds(store.Field) => store.Value,
@@ -551,33 +638,70 @@ internal sealed class CppWordFacts {
         _ => null
       };
       foreach (var expression in IrTree.Expressions(statement))
-        this.Read(function, expression, ReferenceEquals(expression, value));
+        this.Read(function, expression, ReferenceEquals(expression, value) ? 64 : null);
       foreach (var inner in IrTree.Blocks(statement))
         this.Read(function, inner, returns);
     }
   }
 
-  /// <summary>Goes through the reads of an expression, of which the low 64 bits alone are needed, or the whole value.</summary>
-  private void Read(string function, IrExpr expression, bool low) {
-    if (!low && Read(function, expression) is { } place)
+  /// <summary>Goes through the reads of an expression, of which <paramref name="needed"/> low bits are needed; <see langword="null"/> for the whole value.</summary>
+  private void Read(string function, IrExpr expression, int? needed) {
+    if (Read(function, expression) is { } place && !(needed <= (this._apart.TryGetValue(place, out var apart) ? apart.Left : 64)))
       this._low.Remove(place);
 
     var operands = IrTree.Operands(expression);
     for (var index = 0; index < operands.Count; ++index)
-      this.Read(function, operands[index], this.NeedsLow(function, expression, index, low));
+      this.Read(function, operands[index], this.Needed(function, expression, index, needed));
     foreach (var body in Bodies(expression))
       this.Read(function, body, expression is IrBlockValue);
   }
 
-  private bool NeedsLow(string function, IrExpr expression, int index, bool low) => expression switch {
-    IrConvert { Type: { IsInteger: true, Bits: <= 64 }, Contract: IrConversion.Wrap, Operand.Type.IsBigInt: true } => true,
-    IrBinary { Op: IrBinaryOp.And, Type.IsBigInt: true } mask => low || this.IsWord(function, mask.Left) || this.IsWord(function, mask.Right),
-    IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply or IrBinaryOp.Or or IrBinaryOp.Xor, Type.IsBigInt: true } => low,
-    IrBinary { Op: IrBinaryOp.ShiftLeft, Type.IsBigInt: true } shift => low && index == 0 && (this.Bits(shift.Right) is not null || this.MostOf(shift.Right) is not null),
-    IrUnary { Type.IsBigInt: true } => low,
-    IrConditional { Type.IsBigInt: true } => low && index > 0,
-    IrCall or IrMethodCall => Callee(expression) is { } name && this._internal.TryGetValue(name, out var callee) && this.Holds(name, callee.Parameters[index]),
-    _ => Stores(expression) is var (array, first) && index >= first && this.HoldsElements(function, array)
+  /// <summary>The low bits of an operand that decide the low bits needed of an expression.</summary>
+  private int? Needed(string function, IrExpr expression, int index, int? needed) => expression switch {
+    IrConvert { Type: { IsInteger: true, Bits: <= 64 and var bits }, Contract: IrConversion.Wrap, Operand.Type.IsBigInt: true } => Least(needed, bits),
+    IrBinary { Op: IrBinaryOp.And, Type.IsBigInt: true } mask => index == 0 ? this.Masks(function, mask, needed).Left : this.Masks(function, mask, needed).Right,
+    IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply or IrBinaryOp.Or or IrBinaryOp.Xor, Type.IsBigInt: true } => needed,
+    IrBinary { Op: IrBinaryOp.ShiftLeft, Type.IsBigInt: true } shift => index == 0 && (this.Bits(shift.Right) is not null || this.MostOf(shift.Right) is not null) ? needed : null,
+    // More than a word is the whole value, so that the sum of several counts stays a small number.
+    IrBinary { Op: IrBinaryOp.ShiftRight, Type.IsBigInt: true } shift => index == 0 && needed + this.MostOf(shift.Right) is <= 64 and var reached ? reached : null,
+    IrUnary { Type.IsBigInt: true } => needed,
+    IrConditional { Type.IsBigInt: true } => index > 0 ? needed : null,
+    _ when IsMachine(expression) => this.OfMachine(expression, index, needed),
+    IrCall or IrMethodCall => Callee(expression) is { } name && this._internal.TryGetValue(name, out var callee) && this.Holds(name, callee.Parameters[index]) ? 64 : null,
+    _ => Stores(expression) is var (array, first) && index >= first && this.HoldsElements(function, array) ? 64 : null
   };
+
+  /// <summary>Whether an expression computes a machine integer of its operands, which <see cref="OfMachine"/> knows about.</summary>
+  /// <param name="expression">The expression.</param>
+  public static bool IsMachine(IrExpr expression) => expression is { Type: { IsInteger: true, IsEnum: false } } and (IrBinary or IrUnary or IrConvert or IrConditional or IrIntrinsic { Op: IrIntrinsicOp.ZeroExtend or IrIntrinsicOp.SignExtend });
+
+  /// <summary>The low bits of an operand that decide the low bits needed of an expression of a machine integer, as of <c>(std::int64_t)(x &gt;&gt; 56) &amp; 255</c>.</summary>
+  /// <param name="expression">The expression.</param>
+  /// <param name="index">The operand.</param>
+  /// <param name="needed">The low bits needed of it; <see langword="null"/> for all.</param>
+  public int? OfMachine(IrExpr expression, int index, int? needed) => expression switch {
+    // As with the integers of any size, the side that bounds the other one is not cut by it.
+    IrBinary { Op: IrBinaryOp.And } mask when this.Bits(mask.Right) is { } bits => index == 0 ? Least(needed, bits) : needed,
+    IrBinary { Op: IrBinaryOp.And } mask => index == 1 ? Least(needed, this.Bits(mask.Left)) : needed,
+    IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply or IrBinaryOp.Or or IrBinaryOp.Xor } or IrUnary => needed,
+    IrConvert { Contract: IrConversion.Wrap, Operand.Type: { IsInteger: true, IsEnum: false } } => Least(needed, expression.Type.Bits),
+    IrConditional => index > 0 ? needed : null,
+    IrIntrinsic { Arguments: [_, IrConst { Value: > 0 and <= 64 and var width }] } => index == 0 ? Least(needed, (int)width) : null,
+    _ => null
+  };
+
+  /// <summary>
+  /// The low bits of both sides of a mask that decide the low bits needed of it. The side whose bits are known cuts the other
+  /// one, and is needed as a whole itself: were both cut, a bit above could come through where both have one.
+  /// </summary>
+  /// <param name="function">The function the mask stands in.</param>
+  /// <param name="mask">The conjunction.</param>
+  /// <param name="needed">The low bits needed of it; <see langword="null"/> for all.</param>
+  public (int? Left, int? Right) Masks(string function, IrBinary mask, int? needed) {
+    var (left, right) = (this.Bits(function, mask.Left), this.Bits(function, mask.Right));
+    return right is not null ? (Least(needed, right), Least(needed, right <= 64 ? 64 : null)) : (Least(needed, left <= 64 ? 64 : null), Least(needed, left));
+  }
+
+  private static int? Least(int? one, int? other) => one is { } a && other is { } b ? System.Math.Min(a, b) : one ?? other;
 
 }

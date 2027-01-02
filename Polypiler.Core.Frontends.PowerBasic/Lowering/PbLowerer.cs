@@ -105,6 +105,9 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
   private readonly Dictionary<string, PbRecord> _records = new(StringComparer.OrdinalIgnoreCase);
   private readonly Dictionary<string, PbValue> _equates = new(StringComparer.OrdinalIgnoreCase);
   private readonly Dictionary<string, PbSignature> _procedures = new(StringComparer.OrdinalIgnoreCase);
+
+  /// <summary>The names of the pb36 <c>FUNCTION</c> members of the program, which <c>o.F</c> may call.</summary>
+  private readonly HashSet<string> _memberFunctions = new(StringComparer.OrdinalIgnoreCase);
   private readonly List<IrGlobal> _globals = [];
   private readonly HashSet<string> _moduleNames = new(StringComparer.OrdinalIgnoreCase);
   private readonly PbType[] _defaults = Enumerable.Repeat(PbType.Single, 26).ToArray();
@@ -178,9 +181,11 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
       functions.Insert(0, this.Passes(main, pass));
     var types = this.HoldArrays(functions);
     List<IrModuleConst> constants = this._dataTable is { } table ? [table] : [];
+    // A PowerBASIC string is bytes, and so are the screen and the redirected streams (#3977).
     return new IrModule(name, functions, constants) {
       Globals = [.. this._globals],
-      Types = types
+      Types = types,
+      StandardStreams = IrTextEncoding.Latin1
     };
   }
 
@@ -249,6 +254,7 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
       this.DeclareRecord(type);
 
     var procedures = statements.OfType<PbProcedure>().ToList();
+    this._memberFunctions.UnionWith(procedures.Where(procedure => procedure.IsFunction).Select(procedure => procedure.Member).OfType<string>());
     foreach (var procedure in procedures) {
       if (this._procedures.ContainsKey(procedure.Name))
         throw this.Unresolved(procedure.At, $"the procedure '{procedure.Name}' is declared twice");
@@ -324,10 +330,15 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
   /// <summary>The most elements an array field of a <c>TYPE</c> has: each is a field of its own, which a subscript that is no constant selects among.</summary>
   private const int MaxArrayField = 1024;
 
+  /// <summary>The TYPE whose fields are being declared, which a pointer field may name before it is complete.</summary>
+  private string? _declaring;
+
   private void DeclareRecord(PbTypeDeclaration declaration) {
     if (this._records.ContainsKey(declaration.Name))
       throw this.Unresolved(declaration.At, $"the TYPE '{declaration.Name}' is declared twice");
     var record = new PbRecord(declaration.Name);
+    // its own fields may point at it before it is complete, a list's or a tree's node (#4252)
+    this._declaring = declaration.Name;
     foreach (var variable in declaration.Fields) {
       var type = this.TypeOf(variable.Name, variable.Suffix, variable.Type, variable.At).Stored;
       if (record.Fields.ContainsKey(variable.Name) || record.Arrays.ContainsKey(variable.Name))
@@ -367,14 +378,19 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
 
     if (declaration.IsUnion)
       this.Overlay(record);
+    this._declaring = null;
     this._records[declaration.Name] = record;
   }
 
   /// <summary>The type of a name: its <c>AS</c> clause, else its suffix, else the default of its first letter.</summary>
   private PbType TypeOf(string name, string suffix, PbTypeRef? declared, PbAt at) {
+    if (declared is { IsNullable: true })
+      return PbType.Of(this.NullableRecord(declared with { IsNullable = false }, at));
+
     // a pointer is the DWORD of a segment and an offset; what it points at must be a type
     if (declared is { IsPointer: true }) {
-      _ = this.TypeOf(name, "", declared with { IsPointer = false }, at);
+      if (!string.Equals(declared.Name, this._declaring, StringComparison.OrdinalIgnoreCase))
+        _ = this.TypeOf(name, "", declared with { IsPointer = false }, at);
       return PbType.Dword;
     }
 
@@ -421,21 +437,27 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
   /// </summary>
   private PbSignature Signature(PbProcedure procedure) {
     PbType? returns = procedure.IsFunction ? this.TypeOf(procedure.Name, procedure.Suffix, procedure.Returns, procedure.At).Stored : null;
-    var written = Written(procedure.Body);
+    if (returns?.Record is not null)
+      throw this.Unsupported(procedure.At, $"the FUNCTION '{procedure.Name}' that returns a {returns}");
+    var written = this.Written(procedure.Body);
     var parameters = new List<(PbParameter, PbType, bool)>();
     foreach (var parameter in procedure.Parameters) {
       var type = this.TypeOf(parameter.Name, parameter.Suffix, parameter.Type, parameter.At);
       if (parameter.IsArray)
         this._arrayRanks[parameter] = ArrayRank(procedure.Body, parameter.Name);
-      // A DEF FN takes its arguments by value.
-      parameters.Add((parameter, type, parameter.ByVal || procedure.IsDefFn || !written.Contains(parameter.Name)));
+      // A DEF FN takes its arguments by value; a TYPE member takes its record by reference, as a member it calls may change it.
+      var receiver = procedure.Member is not null && ReferenceEquals(parameter, procedure.Parameters[0]);
+      parameters.Add((parameter, type, !receiver && (parameter.ByVal || procedure.IsDefFn || !written.Contains(parameter.Name))));
     }
 
     return new(procedure.Name, this.ModuleName(procedure.Name), procedure.IsFunction, procedure.IsDefFn, returns, parameters, procedure);
   }
 
-  /// <summary>The names a body may write: the variables it assigns, steps or reads into, and every name it passes to a procedure or a function that is no built-in.</summary>
-  private static HashSet<string> Written(IReadOnlyList<PbStatement> body) {
+  /// <summary>
+  /// The names a body may write: the variables it assigns, steps or reads into, and every name it passes to a
+  /// procedure or a function that is no built-in, the record a <c>TYPE</c> member is called on among them.
+  /// </summary>
+  private HashSet<string> Written(IReadOnlyList<PbStatement> body) {
     var written = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     void Mark(PbExpr target) {
       switch (target) {
@@ -501,11 +523,27 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
         case PbCallStatement call:
           call.Arguments.ToList().ForEach(Mark);
           break;
+        case PbMemberCall call:
+          Mark(call.Receiver);
+          call.Arguments.ToList().ForEach(Mark);
+          break;
       }
 
       foreach (var expression in Expressions(statement).SelectMany(Descendants))
-        if (expression is PbCall { Target: PbName callee } call && !IsBuiltinName(callee.Name + callee.Suffix))
-          call.Arguments.ToList().ForEach(Mark);
+        switch (expression) {
+          case PbCall { Target: PbName callee } call when !IsBuiltinName(callee.Name + callee.Suffix):
+            call.Arguments.ToList().ForEach(Mark);
+            break;
+          case PbCall { Target: PbMember { Name: var member } } call when this._memberFunctions.Contains(member):
+            call.Arguments.ToList().ForEach(Mark);
+            break;
+          case PbMember member when this._memberFunctions.Contains(member.Name):
+            Mark(member.Target);
+            break;
+          case PbNullMember member when this._memberFunctions.Contains(member.Name):
+            Mark(member.Nullable);
+            break;
+        }
     }
 
     return written;
@@ -515,6 +553,7 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
   private static IEnumerable<PbExpr> Expressions(PbStatement statement) => statement switch {
     PbAssign assign => [assign.Target, assign.Value],
     PbCallStatement call => call.Arguments,
+    PbMemberCall call => [call.Receiver, .. call.Arguments],
     PbIf conditional => conditional.Branches.Select(branch => branch.Condition),
     PbSelect select => [select.Subject, .. select.Cases.SelectMany(arm => arm.Clauses).SelectMany(clause => clause.Upper is { } upper ? [clause.Value, upper] : new[] { clause.Value })],
     PbFor loop => loop.Step is { } step ? [loop.Counter, loop.Start, loop.End, step] : [loop.Counter, loop.Start, loop.End],
@@ -550,6 +589,8 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
     PbUnary unary => [unary.Operand],
     PbBinary binary => [binary.Left, binary.Right],
     PbTernary ternary => [ternary.Condition, ternary.WhenTrue, ternary.WhenFalse],
+    PbCoalesce coalesce => [coalesce.Nullable, coalesce.Default],
+    PbNullMember member => [member.Nullable],
     PbParenthesized parenthesized => [parenthesized.Inner],
     PbAny any => [any.Value],
     PbDeref deref => deref.Index is { } index ? [deref.Pointer, index] : [deref.Pointer],

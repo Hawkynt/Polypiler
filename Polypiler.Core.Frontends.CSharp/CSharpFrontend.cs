@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection.Metadata;
+using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Polypiler.Core.IR;
@@ -12,12 +13,22 @@ namespace Polypiler.Core.Frontends.CSharp;
 /// <summary>What importing a source file produced: a module, or the reasons there is none.</summary>
 /// <param name="Module">The imported module, or <see langword="null"/> when there are diagnostics.</param>
 /// <param name="Diagnostics">Why the source was refused; empty when <paramref name="Module"/> is set.</param>
-public sealed record ImportResult(IrModule? Module, IReadOnlyList<Diagnostic> Diagnostics);
+public sealed record ImportResult(IrModule? Module, IReadOnlyList<Diagnostic> Diagnostics) {
+
+  /// <summary>The paths of the files the module was made of: with <see cref="CSharpImportOptions.Entries"/>, those the entries need something of.</summary>
+  public IReadOnlyList<string> Files { get; init; } = [];
+
+}
 
 /// <summary>A C# source file to import.</summary>
 /// <param name="Path">The name of the file, used in diagnostics.</param>
 /// <param name="Text">The text of the file.</param>
-public sealed record CSharpSource(string Path, string Text);
+public sealed record CSharpSource(string Path, string Text) {
+
+  /// <summary>The preprocessor symbols its project defines.</summary>
+  public IReadOnlyList<string> Symbols { get; init; } = [];
+
+}
 
 /// <summary>
 /// Imports the prototype subset of C#: static classes of static methods over the integer types of
@@ -46,6 +57,20 @@ public static class CSharpFrontend {
   /// <summary>The registered diagnostic of <see cref="ConstantOverflow"/>, as <c>spec/diagnostics.yaml</c> records it.</summary>
   [Diagnostic]
   public static readonly DiagnosticDescriptor ConstantOverflowDescriptor = new(ConstantOverflow, DiagnosticSeverity.Error, ExitCode.InvalidSource, "{0}", "csharp.constant-overflow");
+
+  /// <summary>The code for files that are no set of sources: none is given, or one path twice.</summary>
+  public const string SourceSet = "PLY1004";
+
+  /// <summary>The registered diagnostic of <see cref="SourceSet"/>, as <c>spec/diagnostics.yaml</c> records it.</summary>
+  [Diagnostic]
+  public static readonly DiagnosticDescriptor SourceSetDescriptor = new(SourceSet, DiagnosticSeverity.Error, ExitCode.InvalidSource, "{0}", "csharp.source-set");
+
+  /// <summary>The code for the use of a type of a package, which is not read.</summary>
+  public const string PackageType = "PLY1007";
+
+  /// <summary>The registered diagnostic of <see cref="PackageType"/>, as <c>spec/diagnostics.yaml</c> records it.</summary>
+  [Diagnostic]
+  public static readonly DiagnosticDescriptor PackageTypeDescriptor = new(PackageType, DiagnosticSeverity.Error, ExitCode.UnsupportedConstruct, "{0}", "csharp.package");
 
   /// <summary>
   /// The caveat of a module that converts a number to text or back without a format provider, which
@@ -108,6 +133,12 @@ public static class CSharpFrontend {
   /// </summary>
   public const string DateTime = "cs-date-time";
 
+  /// <summary>
+  /// The caveat of a module in which a public or protected method of a class with a <c>ref</c>, <c>out</c> or <c>in</c>
+  /// parameter is a function of the module that only the module calls: code outside of it finds no such method.
+  /// </summary>
+  public const string MethodByReference = "cs-method-by-reference";
+
   private static readonly Lazy<MetadataReference> _coreLibrary = new(() => Loaded(typeof(object).Assembly));
   private static readonly Lazy<MetadataReference> _runtime = new(() => Loaded(System.Reflection.Assembly.Load("System.Runtime")));
   private static readonly Lazy<MetadataReference> _console = new(() => Loaded(typeof(Console).Assembly));
@@ -129,6 +160,9 @@ public static class CSharpFrontend {
     Loaded(typeof(System.Linq.Expressions.Expression).Assembly),
     Loaded(typeof(System.Collections.Concurrent.Partitioner).Assembly)
   ]);
+
+  /// <summary>HTTP, whose namespace the implicit usings name and whose types the import refuses by name.</summary>
+  private static readonly Lazy<MetadataReference> _http = new(() => Loaded(typeof(System.Net.Http.HttpClient).Assembly));
 
   /// <summary>Imports one C# source file.</summary>
   /// <param name="path">The name of the file, used in diagnostics.</param>
@@ -152,7 +186,7 @@ public static class CSharpFrontend {
   /// files are compiled together, and a method may call a method or read a constant of another file. The
   /// first public class gives the module its name; members of the others are named <c>Class_Member</c>.
   /// </summary>
-  /// <param name="files">The files, at least one; the functions of the module follow their order.</param>
+  /// <param name="files">The files, at least one, in any order; the functions of the module follow the ordinal order of their paths.</param>
   /// <param name="checkedByDefault">Whether arithmetic outside any <c>checked</c> or <c>unchecked</c> traps on overflow.</param>
   /// <returns>The module, or the diagnostics that explain why there is none.</returns>
   public static ImportResult Import(IReadOnlyList<CSharpSource> files, bool checkedByDefault = false) => Import(files, checkedByDefault, []);
@@ -163,13 +197,28 @@ public static class CSharpFrontend {
   /// method is otherwise instantiated only for the type arguments the module uses, and a public one
   /// that nothing instantiates is refused.
   /// </summary>
-  /// <param name="files">The files, at least one; the functions of the module follow their order.</param>
+  /// <param name="files">The files, at least one, in any order; the functions of the module follow the ordinal order of their paths.</param>
   /// <param name="checkedByDefault">Whether arithmetic outside any <c>checked</c> or <c>unchecked</c> traps on overflow.</param>
   /// <param name="instantiations">The instantiations to lower besides those the module uses.</param>
   /// <returns>The module, or the diagnostics that explain why there is none.</returns>
   /// <exception cref="ArgumentException">An instantiation names no generic method of the class, a type that is no type, or another number of type arguments.</exception>
   public static ImportResult Import(IReadOnlyList<CSharpSource> files, bool checkedByDefault, IReadOnlyList<CSharpInstantiation> instantiations)
-    => Import(files, checkedByDefault, instantiations, new Dictionary<string, IrIntrinsicOp>());
+    => Import(files, new CSharpImportOptions { CheckedByDefault = checkedByDefault, Instantiations = instantiations });
+
+  /// <summary>
+  /// Imports a set of files as <see cref="Import(IReadOnlyList{CSharpSource}, bool)"/> does, compiled as
+  /// <paramref name="options"/> say. A <c>global using</c> of any file holds for all of them.
+  /// </summary>
+  /// <param name="files">The files, at least one, in any order; the functions of the module follow the ordinal order of their paths.</param>
+  /// <param name="options">What their project says about the compilation.</param>
+  /// <returns>The module, or the diagnostics that explain why there is none.</returns>
+  /// <exception cref="ArgumentException">An instantiation names no generic method of the class, a type that is no type, or another number of type arguments.</exception>
+  public static ImportResult Import(IReadOnlyList<CSharpSource> files, CSharpImportOptions options) {
+    ArgumentNullException.ThrowIfNull(files);
+    ArgumentNullException.ThrowIfNull(options);
+    var sorted = SourceFiles.Sorted(files);
+    return SourceFiles.Problems(sorted) is { Count: > 0 } problems ? new(null, problems) : Import(sorted, options, new Dictionary<string, IrIntrinsicOp>());
+  }
 
   /// <summary>
   /// Imports a library of Polypiler's own: the files as <see cref="Import(IReadOnlyList{CSharpSource}, bool)"/>
@@ -180,34 +229,27 @@ public static class CSharpFrontend {
   /// <param name="intrinsics">The methods that stand for an operation of the IR, by their names.</param>
   /// <returns>The module, or the diagnostics of what keeps it from being imported.</returns>
   public static ImportResult ImportLibrary(IReadOnlyList<CSharpSource> files, IReadOnlyDictionary<string, IrIntrinsicOp> intrinsics)
-    => Import(files, false, [], intrinsics);
+    => Import(files, new CSharpImportOptions(), intrinsics);
 
-  private static ImportResult Import(IReadOnlyList<CSharpSource> files, bool checkedByDefault, IReadOnlyList<CSharpInstantiation> instantiations, IReadOnlyDictionary<string, IrIntrinsicOp> intrinsics) {
-    ArgumentNullException.ThrowIfNull(instantiations);
-    var trees = SortingSource.Beside(files)
-      .Select(file => CSharpSyntaxTree.ParseText(file.Text, new CSharpParseOptions(LanguageVersion.Latest), file.Path))
-      .ToList();
-    var needsLinq = files.Any(file => file.Text.Contains("Linq", StringComparison.Ordinal));
-    var needsConsole = files.Any(file => file.Text.Contains("Console", StringComparison.Ordinal));
-    var references = new List<MetadataReference> { _coreLibrary.Value, _collections.Value };
-    if (needsLinq)
-      references.AddRange(_linq.Value);
-    if (needsConsole)
-      references.Add(_console.Value);
-    if (needsLinq || needsConsole)
-      references.Add(_runtime.Value);
-    var compilation = CSharpCompilation.Create(
-      "Imported",
-      trees,
-      references,
-      new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, checkOverflow: checkedByDefault, allowUnsafe: true));
+  private static ImportResult Import(IReadOnlyList<CSharpSource> files, CSharpImportOptions options, IReadOnlyDictionary<string, IrIntrinsicOp> intrinsics) {
+    ArgumentNullException.ThrowIfNull(options.Instantiations);
+    var language = LanguageVersion.Latest;
+    if (options.LanguageVersion is { } version && !LanguageVersionFacts.TryParse(version, out language))
+      throw new ArgumentException($"'{version}' is no version of C#");
 
+    var needed = options.Entries.Count == 0
+      ? new EntrySources.Needed(files, SourceFiles.Usings(options), "", Array.Empty<string>().ToLookup(_ => ""))
+      : EntrySources.Of(files, options, (sources, usings) => Compilation(sources, usings, options, language));
+    files = needed.Files;
+    var compilation = Compilation(SortingSource.Beside(files), needed.Usings, options, language);
+    var packages = new PackageTypes(options.Packages, needed.Dropped);
     var errors = compilation.GetDiagnostics()
       .Where(diagnostic => diagnostic.Severity == RoslynSeverity.Error && !IsGeneratedPart(diagnostic))
       .Select(diagnostic => {
         var position = diagnostic.Location.GetLineSpan().StartLinePosition;
-        return (diagnostic.Id is "CS0220" or "CS0221" ? ConstantOverflowDescriptor : CompilerErrorDescriptor).At(
-          $"{diagnostic.Id}: {diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture)}",
+        var package = packages.Message(diagnostic);
+        return (package is not null ? PackageTypeDescriptor : diagnostic.Id is "CS0220" or "CS0221" ? ConstantOverflowDescriptor : CompilerErrorDescriptor).At(
+          package ?? $"{diagnostic.Id}: {diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture)}",
           diagnostic.Location.SourceTree?.FilePath ?? files[0].Path,
           position.Line + 1,
           position.Character + 1);
@@ -216,11 +258,32 @@ public static class CSharpFrontend {
     if (errors.Count > 0)
       return new(null, errors);
 
-    var missing = new List<(SyntaxNode Node, string What)>();
+    var missing = PartOrder.Unordered(compilation).ToList();
     compilation = ScalarPaths.Of(TimeSource.Of(StreamClasses.Of(compilation), missing));
     var model = new BoundModel(compilation.GetSemanticModel(compilation.SyntaxTrees[0]));
     var parts = compilation.SyntaxTrees.Select(tree => (tree.FilePath, model.Of(tree), tree.GetCompilationUnitRoot())).ToList();
-    return new Lowering(parts[0].FilePath, model) { Requested = instantiations, Intrinsics = intrinsics, Missing = missing }.Run(parts);
+    return new Lowering(parts[0].FilePath, model) { Requested = options.Instantiations, Host = needed.Host, Intrinsics = intrinsics, Missing = missing }.Run(parts) with { Files = [.. files.Select(file => file.Path)] };
+  }
+
+  /// <summary>The files as the compiler reads them, with the usings of all of them in a file behind them, and the parts of .NET they may name.</summary>
+  internal static CSharpCompilation Compilation(IReadOnlyList<CSharpSource> files, IReadOnlyList<string> usings, CSharpImportOptions options, LanguageVersion language) {
+    var parsed = usings.Count == 0 ? files : [.. files, SourceFiles.Global(usings)];
+    var trees = new SyntaxTree[parsed.Count];
+    // A loop its caller works in too: a parallel query would only wait, and many imports at once then hold every thread of the pool.
+    Parallel.For(0, trees.Length, index => trees[index] = CSharpSyntaxTree.ParseText(parsed[index].Text, new CSharpParseOptions(language, preprocessorSymbols: parsed[index].Symbols), parsed[index].Path));
+    var needsHttp = usings.Any(used => used.Contains("System.Net.Http", StringComparison.Ordinal));
+    var needsLinq = needsHttp || usings.Concat(files.Select(file => file.Text)).Any(text => text.Contains("Linq", StringComparison.Ordinal));
+    var needsConsole = files.Any(file => file.Text.Contains("Console", StringComparison.Ordinal));
+    var references = new List<MetadataReference> { _coreLibrary.Value, _collections.Value };
+    if (needsLinq)
+      references.AddRange(_linq.Value);
+    if (needsHttp)
+      references.Add(_http.Value);
+    if (needsConsole)
+      references.Add(_console.Value);
+    if (needsLinq || needsConsole)
+      references.Add(_runtime.Value);
+    return CSharpCompilation.Create("Imported", trees, references, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, checkOverflow: options.CheckedByDefault, allowUnsafe: options.AllowUnsafe));
   }
 
   /// <summary>

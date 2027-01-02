@@ -66,9 +66,9 @@ public sealed class KotlinHashOrderTests {
   }
 
   // Uses outside the subset for reasons of their own: values outside a loop read by a call the subset lacks, a reference, a lambda over a map, a map as a key, a member that is not called.
-  [TestCase("fun f(a: Int): Int {\n  val m = HashMap<Int, Int>()\n  m[a] = 1\n  return m.values.sum()\n}")]
+  [TestCase("fun f(a: Int): Int {\n  val m = HashMap<Int, Int>()\n  m[a] = 1\n  return m.values.average().toInt()\n}")]
   [TestCase("fun f(a: Int): Int {\n  val m = HashMap<Int, Int>()\n  val r = m::get\n  return a\n}")]
-  [TestCase("fun f(a: Int): Int {\n  val m = HashMap<Int, Int>()\n  m.forEach { (k, v) -> }\n  return a\n}")]
+  [TestCase("fun f(a: Int): Int {\n  val m = HashMap<Int, Int>()\n  m.sumOf { 1 }\n  return a\n}")]
   [TestCase("fun f(a: Int): Int {\n  val m = HashMap<Int, Int>()\n  val o = mapOf(1 to m)\n  return listOf(1)[m.size] + (o[1]?.size ?: 0)\n}\nfun g(o: Map<HashMap<Int, Int>, Int>, m: HashMap<Int, Int>): Int = o[m] ?: 0")]
   [TestCase("fun f(a: Int): Int {\n  val m = HashMap<Int, Int>()\n  val r = listOf(m.isEmpty)\n  return a\n}")]
   public void AnOrderedUseOutsideTheSubset_IsRefusedForWhatItIs(string source) {

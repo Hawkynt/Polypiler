@@ -13,7 +13,7 @@ namespace Polypiler.Core.Frontends.CSharp;
 /// collection initializers and collection expressions, <c>Add</c>, <c>Insert</c>, <c>RemoveAt</c>,
 /// <c>Clear</c>, <c>Count</c>, the indexer, <c>Contains</c>, <c>IndexOf</c>, <c>ToArray</c>.
 /// <c>Dictionary&lt;TKey, TValue&gt;</c>, whose order is that of its slots: initializers, the indexer,
-/// <c>Add</c>, <c>TryAdd</c>, <c>TryGetValue</c> as the condition of an <c>if</c>, <c>ContainsKey</c>,
+/// <c>Add</c>, <c>TryAdd</c>, <c>TryGetValue</c>, <c>GetValueOrDefault</c>, <c>ContainsKey</c>,
 /// <c>Remove</c>, <c>Clear</c>, <c>Count</c>, <c>Keys</c>, <c>Values</c> and its entries with
 /// <c>Key</c> and <c>Value</c> or deconstructed. <c>HashSet&lt;T&gt;</c>: <c>Add</c>, <c>Remove</c>,
 /// <c>Contains</c>, <c>Clear</c>, <c>Count</c>. A <c>foreach</c> over any of them checks for changes as
@@ -49,8 +49,16 @@ internal sealed partial class Lowering {
         return null;
     }
 
-    if ((collection.Key ?? (collection.Kind == IrTypeKind.Set ? collection.Element : null)) is { } key)
+    if ((collection.Key ?? (collection.Kind == IrTypeKind.Set ? collection.Element : null)) is { } key) {
+      // A Dictionary throws for a null key, which the IR's map takes as one more (#4345).
+      if (key.IsOptional)
+        throw new UnsupportedException(node, type!.ToDisplayString());
+
       this.RefuseComparison(key, node, "a key that is");
+      // A key of the IR that is an object is the object itself, whatever its class compares (#4484).
+      if (key.ClassType is { IsRecord: true })
+        throw new UnsupportedException(node, $"a key that is the record {key}, which .NET compares by its fields");
+    }
 
     return collection.IsStorable ? collection : throw new UnsupportedException(node, type!.ToDisplayString());
   }
@@ -194,7 +202,8 @@ internal sealed partial class Lowering {
       return CollectionOp(op, owner, [target, .. arguments.Select(argument => this.Value(argument.Expression))]);
     }
 
-    throw new UnsupportedException(invocation, Member(model.GetTypeInfo(member.Expression).Type!, name));
+    return this.LookupValue(invocation) ?? this.DefaultedLookup(invocation, member, owner)
+      ?? throw new UnsupportedException(invocation, Member(model.GetTypeInfo(member.Expression).Type!, name));
   }
 
   /// <summary>
@@ -299,7 +308,7 @@ internal sealed partial class Lowering {
   }
 
   /// <summary>
-  /// <c>if (d.TryGetValue(k, out var v)) S else E</c>, also negated: the value is read where the key is
+  /// <c>if (d.TryGetValue(k, out var v)) S else E</c>, also negated, or with <c>&amp;&amp; c</c> behind it and no <c>else</c>, where <c>if (c) S</c> is what runs: the value is read where the key is
   /// present and the default value of its type assigned where it is not, as .NET assigns it. The out
   /// variable is declared in front of the <c>if</c>, where C# scopes it. <see langword="false"/> for any other statement.
   /// </summary>
@@ -311,13 +320,15 @@ internal sealed partial class Lowering {
       negated = true;
     }
 
-    if (condition is not InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name.Identifier.Text: "TryGetValue" } member } invocation
-        || this.CollectionOf(member.Expression) is not { Kind: IrTypeKind.Map } map
-        || invocation.ArgumentList.Arguments is not [var key, { RefKindKeyword.RawKind: (int)SyntaxKind.OutKeyword, Expression: var output }])
+    List<ExpressionSyntax> also = [];
+    if (!negated && conditional.Else is null)
+      (condition, also) = (AllOf(condition).First(), [.. AllOf(condition).Skip(1)]);
+
+    if (Bare(condition) is not InvocationExpressionSyntax invocation || !this.IsLookup(invocation, out var dictionary, out var key, out var output, out var map))
       return false;
 
-    var collection = this.Once(this.Read(member.Expression), into);
-    var lookup = this.Once(this.Value(key.Expression), into);
+    var collection = this.Once(this.Read(dictionary), into);
+    var lookup = this.Once(this.Value(key), into);
     var value = map.Element!;
     IrLocal variable;
     ISymbol symbol;
@@ -337,12 +348,18 @@ internal sealed partial class Lowering {
     }
 
     IrStmt[] found = [new IrAssign(variable, CollectionOp(IrCollectionOp.MapGet, map, collection, lookup))];
-    var isNulled = value.IsString || value.IsArray || value.IsCollection || this.IsHeldTuple(value);
+    var isNulled = this.IsNulled(value);
     if (isNulled && this.IsReadWhereMissing(symbol, conditional, negated ? conditional.Statement : conditional.Else?.Statement))
-      throw new UnsupportedException(output, $"TryGetValue of {(value.IsString ? "a string" : value.IsArray ? "an array" : value.IsObject ? "a tuple with a text or a collection" : "a collection")} that is read where the key is missing, which .NET sets to null");
+      throw this.NullOfMissing(value, output);
 
     IrStmt[] missing = isNulled ? [] : [new IrAssign(variable, this.Defaulted(value, output))];
-    var then = this.Body(conditional.Statement).Statements;
+    var tested = new List<IrStmt>();
+    if (also.Count > 0) {
+      this.StepsInFront(also[0], tested);
+      tested.Add(new IrIf(also.Select(this.Value).Aggregate((all, next) => new IrBinary(IrBinaryOp.LogicalAnd, all, next)), this.Body(conditional.Statement), null));
+    }
+
+    var then = also.Count > 0 ? tested : this.Body(conditional.Statement).Statements;
     IReadOnlyList<IrStmt> otherwise = conditional.Else is null ? [] : this.Body(conditional.Else.Statement).Statements;
     var (whenFound, whenMissing) = negated ? (otherwise, then) : (then, otherwise);
     var test = CollectionOp(IrCollectionOp.MapContainsKey, map, collection, lookup);

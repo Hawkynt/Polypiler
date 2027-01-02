@@ -132,7 +132,7 @@ Statement[PbStatement]:
     | k='FUNCTION' n=&&(IDENT) p=Parameters? r=('AS' t=&&(TypeRef) { t })? Modifier* &&(EndStatement) b=&&(FunctionBlock) { this.Procedure(k, true, false, n, p, r, b) }
     | k='DEF' 'SEG' e=('=' s=&&(Expression) { s })? { new PbDefSeg(e, At(k)) }
     | k='DEF' n=&&(IDENT) p=Parameters? r=&&(DefBody) { this.DefFn(k, n, p, r) }
-    | k='TYPE' n=&&(IDENT) &&(EndStatement) f=TypeField* e=&&(TypeEnd) { this.TypeDeclaration(k, n, f, e) }
+    | k='TYPE' n=&&(IDENT) &&(EndStatement) f=TypeMember* e=&&(TypeEnd) { this.TypeDeclaration(k, n, f, e) }
     | k='UNION' n=&&(IDENT) &&(EndStatement) f=TypeField* e=&&(UnionEnd) { this.UnionDeclaration(k, n, f, e) }
     | k='DECLARE' (?more ANY)* { new PbDeclare(k.Text, At(k)) }
     | k=DEFTYPE f=&&(LetterRange) r=(',' x=&&(LetterRange) { x })* { DefType(k, Gathered(f, r)) }
@@ -146,7 +146,7 @@ Statement[PbStatement]:
     | k='INPUT' p=InputPrompt? f=&&(Target) r=(',' t=&&(Target) { t })* { new PbInputFile(null, false, Gathered(f, r), At(k)) { Prompt = p?.Text, Question = p?.Question ?? false } }
     | k='LINE' 'INPUT' p=InputPrompt? t=&&(Target) { new PbInputFile(null, true, [t], At(k)) { Prompt = p?.Text, Question = p?.Question ?? false } }
     | k='FIELD' n=&&(FileNumber) r=(',' w=&&(Expression) &&'AS' t=&&(Target) { new PbFieldItem(w, t) })+ { new PbField(n, r, At(k)) }
-    | k=('GET' | 'PUT') !'(' n=&&(FileNumber) a=(',' x=RecordNumber? { x })? b=(',' t=&&(Target) { t })? { new PbRecordIo(k.Is("PUT"), n, a, b, At(k)) }
+    | k=('GET' | 'PUT') !'(' !'=' n=&&(FileNumber) a=(',' x=RecordNumber? { x })? b=(',' t=&&(Target) { t })? { new PbRecordIo(k.Is("PUT"), n, a, b, At(k)) }
     | ?bytes_get k=ANY n=&&(FileNumber) &&',' c=&&(Expression) &&',' t=&&(Target) { new PbGetBytes(n, c, t, At(k)) }
     | ?bytes_put k=ANY n=&&(FileNumber) &&',' v=&&(Expression) { new PbPutBytes(n, v, At(k)) }
     | k='SEEK' n=&&(FileNumber) &&',' p=&&(Expression) { new PbSeek(n, p, At(k)) }
@@ -159,7 +159,7 @@ Statement[PbStatement]:
     | k=('MKDIR' | 'RMDIR' | 'CHDIR') p=&&(Expression) { new PbDirectory(k.Text.ToUpperInvariant(), p, At(k)) }
     | k='REG' r=&&(Expression) &&',' v=&&(Expression) { new PbRuntimeStatement("REG", [r, v], At(k)) }
     | k='CALL' 'INTERRUPT' n=&&(Expression) { new PbRuntimeStatement("INTERRUPT", [n], At(k)) }
-    | k=UNIMPORTED (?more ANY)* { new PbUnsupported(k.Text.ToUpperInvariant(), At(k)) }
+    | k=UNIMPORTED !'=' (?more ANY)* { new PbUnsupported(k.Text.ToUpperInvariant(), At(k)) }
     | k='CALL' n='ABSOLUTE' (?more ANY)* { new PbUnsupported("CALL " + n.Text.ToUpperInvariant(), At(k)) }
     | k='CALL' n=&&(IDENT) a=CallArguments? { new PbCallStatement(n.Text, n.Suffix, a ?? [], At(k)) }
     | &&(Subject) t=&&(CallTail) { this.Finish(t) }
@@ -254,7 +254,7 @@ Dimensions[PbDimensions]:
 
 Bound[PbBound]: a=&&(Expression) b=(('TO' | ':') e=&&(Expression) { e })? { b is null ? new PbBound(null, a) : new PbBound(a, b) }
 
-TypeRef[PbTypeRef]: t=NAME s=('*' e=&&(Expression) { e })? p='PTR'? { new PbTypeRef(t.Text.ToUpperInvariant(), s, At(t)) { IsPointer = p is not null } }
+TypeRef[PbTypeRef]: t=NAME s=('*' e=&&(Expression) { e })? p='PTR'? q='?'? { this.TypeReference(t, s, p, q) }
 
 Parameters[List<PbParameter>]:
     | '(' ')' { [] }
@@ -262,6 +262,12 @@ Parameters[List<PbParameter>]:
 
 Parameter[PbParameter]: h=&&(HERE) v=('BYVAL' | 'BYREF')? n=&&(IDENT) a=('(' INTEGER? &&')')? t=('AS' r=&&(TypeRef) { r })? { new PbParameter(n.Text, n.Suffix, v is not null && v.Is("BYVAL"), a is not null, t, At(h)) }
 
+# a field of a TYPE, or under pb36 a SUB or FUNCTION member, which the parser lifts to a procedure (#4177)
+TypeMember[PbNode]:
+    | Blanks? k='SUB' n=&&(IDENT) p=Parameters? &&(EndStatement) b=&&(SubBlock) { this.Procedure(k, false, false, n, p, null, b) }
+    | Blanks? k='FUNCTION' n=&&(IDENT) p=Parameters? r=('AS' t=&&(TypeRef) { t })? q='=' v=&&(Expression) &&(EndStatement) { this.Procedure(k, true, false, n, p, r, [new PbAssign(new PbName(n.Text, n.Suffix, At(q)), v, At(q))]) }
+    | Blanks? k='FUNCTION' n=&&(IDENT) p=Parameters? r=('AS' t=&&(TypeRef) { t })? &&(EndStatement) b=&&(FunctionBlock) { this.Procedure(k, true, false, n, p, r, b) }
+    | f=TypeField { f }
 TypeField[PbVariable]: Blanks? !'END' !EOF v=&&(Variable) &&(EndStatement) { v }
 TypeEnd[PbToken]:
     | Blanks? k='END' &&'TYPE' { k }
@@ -344,7 +350,9 @@ CallTail[PbCallTail]:
 
 # ---------------------------------------------------------------- Expressions
 
-Expression[PbExpr]: &&(B1)
+# pb36's ?? (#4208) binds loosest of all, left to right
+Expression[PbExpr]: l=&&(B1) r=[CoalesceOps] { Fold(l, r) }
+CoalesceOps[List<PbOperation>]: (k='??' x=&&(B1) { new PbOperation(this.Coalescing(k), x) })+
 
 B1[PbExpr]: l=&&(B2) r=[ImpOps] { Fold(l, r) }
 B2[PbExpr]: l=&&(B3) r=[EqvOps] { Fold(l, r) }
@@ -376,14 +384,15 @@ MulOps[List<PbOperation>]: (o=('*' | '/') x=&&(B13) { new PbOperation(o.Text, x)
 PowOps[List<PbOperation>]: ('^' x=&&(PowOperand) { new PbOperation("^", x) })+
 PowOperand[PbExpr]: k='-' o=&&(PowOperand) { new PbUnary("-", o, At(k)) } | '+' o=&&(PowOperand) { o } | &&(Postfix)
 
-Postfix[PbExpr]: p=&&(Primary) s=[Suffix+] { Suffixes(p, s) }
+Postfix[PbExpr]: p=&&(Primary) s=[Suffix+] { this.Suffixes(p, s) }
 Suffix[PbSuffix]:
     | '.' n=&&(NAME) { new PbSuffix(n.Text, null, n.Suffix) }
+    | q='?' '.' n=&&(NAME) { this.Conditional(q, n) }
     | '(' ')' { new PbSuffix(null, []) }
     | '(' f=&&(Argument) r=(',' e=&&(Argument) { e })* &&')' { new PbSuffix(null, Gathered(f, r)) }
 
 Primary[PbExpr]:
-    | t=IDENT { new PbName(t.Text, t.Suffix, At(t)) }
+    | t=IDENT { this.Named(t) }
     | t=EQUATE { new PbName(t.Text, "", At(t)) }
     | t=INTEGER { new PbInteger(t.Integer, t.Suffix, t.Radix, t.Digits, At(t)) }
     | t=STRING { new PbString(t.Text, At(t)) }

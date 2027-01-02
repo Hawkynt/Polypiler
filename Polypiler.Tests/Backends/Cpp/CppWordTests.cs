@@ -167,6 +167,15 @@ public sealed class CppWordTests {
   [TestCase("for (let i = 0; i < n && i <= 7; i++) z = (z << 8n) | 1n;")]
   public void ABoundedCounter_GathersAWord(string loop) => Holds($"let z = 0n; {loop} return (z >> 3n).toString();", "f.z", true);
 
+  /// <summary>What is put behind the word may be cut out of another number, or stand in a variable of the same pass (#4815).</summary>
+  [TestCase("let y = BigInt(n) & M; for (let i = 0; i < 8; i++) { z = (z << 8n) | (y & 0xFFn); y = y >> 8n; }", true)]
+  [TestCase("for (let i = 0; i < 8; i++) { const b = BigInt((n + i) & 255); z = (z << 8n) | b; }", true)]
+  [TestCase("for (let i = 0; i < 8; i++) { const at = 8 * (7 - i); z = z | BigInt((n + i) & 255) << BigInt(at); }", true)]
+  [TestCase("for (let i = 0; i < 8; i++) { const b = BigInt((n + i) & 511); z = (z << 8n) | b; }", false)]
+  [TestCase("for (let i = 0; i < 8; i++) { let b = BigInt((n + i) & 255); if (n > 5) b = BigInt(n) * 1000n; z = (z << 8n) | b; }", false)]
+  [TestCase("let b = 5n; for (let i = 0; i < 8; i++) { z = (z << 8n) | b; b = BigInt(n) * 1000n; }", false)]
+  public void WhatIsGathered_MayBeAVariableOfThePass(string loop, bool isWord) => Holds($"let z = 0n; {loop} return (z >> 3n).toString();", "f.z", isWord);
+
   [TestCase("for (let i = 0; i < n; i++) z = (z << 8n) | 1n;")]
   [TestCase("for (let i = 0; i < 8; i++) { z = (z << 8n) | 1n; if (z < 0x10000000000n) i--; }")]
   [TestCase("for (let i = 0; i < 8; i++) { z = (z << 8n) | 1n; z = (z << 8n) | 1n; }")]
@@ -272,8 +281,10 @@ public sealed class CppWordTests {
     Assert.That(Text(module, new TargetPassOptions { Level = OptimizationLevel.None }), Does.Contain("std::vector<PlyBigInt> w"));
     Assert.That(Text(module, new TargetPassOptions { Disabled = new HashSet<string> { "O0062" } }), Does.Contain("std::vector<PlyBigInt> w"));
     Assert.That(Text(module, new TargetPassOptions { Disabled = new HashSet<string> { "O0006" } }), Does.Contain("xor_("));
-    var once = CppWords.Run(CppOperatorCalls.RunOfAnySize(module));
+    var calls = CppOperatorCalls.RunOfAnySize(module);
+    var once = CppOperatorCalls.WithoutEmptied(calls, CppWords.Run(calls));
     Assert.That(Text(once), Is.EqualTo(Text(module)));
+    Assert.That(Text(module, new TargetPassOptions { Disabled = new HashSet<string> { "O0030" } }), Does.Not.Contain("ply_js_integer"), "the last call of the test is gone with the integer of any size");
   }
 
   private static readonly IrBigConst _mask = new(ulong.MaxValue);
@@ -402,7 +413,7 @@ public sealed class CppWordTests {
     private string Value(int depth, params string[] names) {
       string Any() => names[random.Next(names.Length)];
       string Inner() => this.Value(depth + 1, names);
-      return random.Next(depth > 3 ? 2 : 15) switch {
+      return random.Next(depth > 3 ? 2 : 17) switch {
         0 => Any(),
         1 => this.Constant(),
         2 or 3 or 4 => $"(({Inner()} {"+-*"[random.Next(3)]} {Inner()}) & M)",
@@ -415,6 +426,7 @@ public sealed class CppWordTests {
         11 => $"((~{Inner()}) & 0xFFFFn)",
         12 => $"({Inner()} {(random.Next(2) == 0 ? "/" : "%")} {random.Next(1, 99)}n)",
         13 => $"({Inner()} {(random.Next(2) == 0 ? "<" : "===")} {Inner()} ? {Any()} : {this.Constant()})",
+        14 or 15 => $"(({Inner()} >> {random.Next(70)}n) & {(random.Next(2) == 0 ? "0xFFn" : "0xFFFFFFFFn")})",
         _ => $"(- {Inner()})"
       };
     }

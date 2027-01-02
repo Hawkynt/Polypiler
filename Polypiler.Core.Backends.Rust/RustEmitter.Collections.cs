@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using Polypiler.Core.Backends.Rust.Emit;
 using Polypiler.Core.Backends.Rust.Syntax;
@@ -416,13 +417,26 @@ public static partial class RustEmitter {
     private RsExpression Helper(string name, IrType type, params IReadOnlyList<RsExpression> arguments)
       => this.HelperCall(name, type, arguments);
 
+    /// <summary>The room a list is made with (O0648), a <c>usize</c>: a number not below zero, each part of which is none either and cannot overflow.</summary>
+    private RsExpression Room(IrExpr room) => room switch {
+      IrConst constant => new RsLiteral(constant.Value.ToString(CultureInfo.InvariantCulture)),
+      IrArrayLength => this.Length(room),
+      // What is converted is cut to what an i32 holds, or of a type that holds no more.
+      IrConvert { Type.Kind: IrTypeKind.I32, Operand.Type.IsInteger: true } convert => this.Room(convert.Operand),
+      IrIntrinsic { Op: IrIntrinsicOp.Min, Arguments: [IrArrayLength measured, IrConst most] } => new RsMethodCall(this.Length(measured), "min", [this.Room(most)]),
+      IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Multiply or IrBinaryOp.Divide } binary
+        => new RsBinary(this.Room(binary.Left), binary.Op == IrBinaryOp.Add ? "+" : binary.Op == IrBinaryOp.Multiply ? "*" : "/", this.Room(binary.Right)),
+      _ => this.Cast(this.Expression(room), IrType.U64) with { Target = "usize" }
+    };
+
     /// <summary>An operation on a list, a map or a set.</summary>
     private RsExpression Collection(IrCollection operation) {
       var arguments = operation.Arguments;
       var type = operation.Type;
       if (operation.Op is IrCollectionOp.ListNew or IrCollectionOp.MapNew or IrCollectionOp.SetNew) {
         this.CollectionType(type);
-        RsExpression empty = new RsCall(new RsPath("Vec::new"), []) { Type = type };
+        RsExpression empty = operation is { Op: IrCollectionOp.ListNew, Arguments: [var room] } ? new RsCall(new RsPath("Vec::with_capacity"), [this.Room(room)]) { Type = type }
+          : new RsCall(new RsPath("Vec::new"), []) { Type = type };
         return this.IsSharedCollection(type) ? this.SharedCollection(empty, type) : empty;
       }
 
@@ -519,6 +533,9 @@ public static partial class RustEmitter {
             : this.Searched(each => this.Binary(each, "==", this.Key(arguments[1]), IrType.Bool))]);
           return new RsMethodCall(found, "map_or", [Literal(new IrConst(IrType.I32, -1)), new RsClosure(false, [new RsParameter("at", "")], new RsCast(new RsPath("at"), "i32"))]) { Type = IrType.I32 };
         }
+        case IrCollectionOp.ListCopyToArray when this._stringNulls.ElementsMayBeNull(type):
+          // The strings of a list are never null; the array they are copied into holds Option ones (#3317).
+          return new RsMethodCall(new RsMethodCall(new RsMethodCall(new RsMethodCall(place, "iter", []), "cloned", []), "map", [new RsPath("Some")]), $"collect::<Vec<{NullableString}>>", []) { Type = type };
         case IrCollectionOp.ListCopyToArray:
           return new RsMethodCall(place, "to_vec", []) { Type = type };
         case IrCollectionOp.MapGet:

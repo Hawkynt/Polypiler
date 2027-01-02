@@ -410,6 +410,146 @@ public sealed class PowerBasicDifferentialTests {
     Assert.That(mismatches, Is.Empty, translated.Files!.Single().Content);
   }
 
+  /// <summary>#3743: strings compared by their code units - equal, a proper prefix, the empty string and units above 127, also a variable the other side writes - agree with the interpreter.</summary>
+  [TestCase("pb35")]
+  [TestCase("pb36")]
+  public void StringOrder_Interpreter_AndCompiledProgram_Agree(string dialect) {
+    var a = new IrLocal("a", IrType.String);
+    var b = new IrLocal("b", IrType.String);
+    var held = new IrGlobal("held", IrType.String, new IrStrConst(""));
+    IrIntrinsic Order(IrExpr left, IrExpr right) => new(IrIntrinsicOp.StrCompareOrdinal, IrType.I32, [left, right]);
+    var write = new IrCall("Write", IrType.String, [new IrLocalRef(b)]);
+    var module = new IrModule("Order", [
+      new IrFunction("Cmp", true, IrType.I32, [a, b], [], new IrBlock([new IrReturn(Order(new IrLocalRef(a), new IrLocalRef(b)))])),
+      new IrFunction("Write", true, IrType.String, [b], [], new IrBlock([new IrGlobalAssign(held, new IrLocalRef(b)), new IrReturn(new IrLocalRef(b))])),
+      new IrFunction("WrittenRight", true, IrType.I32, [a, b], [], new IrBlock([new IrGlobalAssign(held, new IrLocalRef(a)), new IrReturn(Order(new IrGlobalRef(held), write))])),
+      new IrFunction("WrittenLeft", true, IrType.I32, [a, b], [], new IrBlock([new IrGlobalAssign(held, new IrLocalRef(a)), new IrReturn(Order(write, new IrGlobalRef(held)))]))
+    ]) { Globals = [held] };
+    var profile = PowerBasicProfile.Parse("powerbasic/" + dialect);
+    var translated = PowerBasicFixtures.Translate(module, profile);
+    Assert.That(translated.Problems, Is.Empty, string.Join("\n", translated.Problems));
+    (string, string)[] pairs = [("a", "b"), ("b", "a"), ("a", "a"), ("", ""), ("", "a"), ("a", ""), ("ab", "abc"), ("abc", "ab"), ("\u00C8", "z"), ("z", "\u00C8"), ("9", "A"), ("\u00FF", "\u0080")];
+    var calls = pairs.SelectMany(pair => new[] { "Cmp", "WrittenRight", "WrittenLeft" }.Select(name => new PrototypeCall(name, [pair.Item1, pair.Item2]))).ToList();
+    var runner = PowerBasicRunnerCaseTests.Runner(this._workspace!.FullName);
+    var outcomes = PowerBasicDriver.Outcomes(runner, translated.Files!, translated.Module!, translated.Names!, calls, profile.Name);
+    var mismatches = new List<string>();
+    for (var index = 0; index < calls.Count; ++index) {
+      var reference = PrototypeFixture.InterpretedOutcome(module, calls[index]);
+      if (outcomes[index] != reference)
+        mismatches.Add($"{calls[index]}: interpreter {reference}, powerbasic {outcomes[index]}");
+    }
+
+    Assert.That(mismatches, Is.Empty, translated.Files!.Single().Content);
+  }
+
+  /// <summary>
+  /// #3744: function values without closures - a lambda in a field that captures its object, a lambda that
+  /// captures a parameter, a function of the module, a virtual method bound to its object, a lambda over a
+  /// string, a lambda that makes a lambda, the call of <c>null</c>, a lambda that writes what the operand left of
+  /// its call reads, one that catches in a finally block, and arrays taken and returned by a function value
+  /// (#3781) - agree with the interpreter.
+  /// </summary>
+  [TestCase("pb35")]
+  [TestCase("pb36")]
+  public void FunctionValues_Interpreter_AndCompiledProgram_Agree(string dialect) {
+    var imported = Core.Frontends.CSharp.CSharpFrontend.Import("Functions.cs", FunctionValueSource);
+    Assert.That(imported.Module, Is.Not.Null, string.Join("\n", imported.Diagnostics));
+    var module = imported.Module!;
+    var profile = PowerBasicProfile.Parse("powerbasic/" + dialect);
+    var translated = PowerBasicFixtures.Translate(module, profile);
+    Assert.That(translated.Problems, Is.Empty, string.Join("\n", translated.Problems));
+    List<PrototypeCall> calls = [
+      new("Sum", [3, 4]), new("Sum", [-1, 0]), new("Values", [5, 6]), new("Values", [-2, 0]), new("Bound", [3, 2]), new("Bound", [0, 9]),
+      new("Text", ["n=", "7"]), new("Text", ["", ""]), new("Nested", [1, 2]), new("Nested", [10, -3]), new("Missing", [1]), new("Missing", [0]),
+      new("Held", [4]), new("Held", [0]), new("Local", [7]), new("Local", [-2]), new("Fresh", [5]), new("Returned", [9]),
+      new("Read", [4]), new("Read", [0]), new("Chosen", [0]), new("Chosen", [3]), new("Row", [0]), new("Row", [1]),
+      new("Order", [4]), new("Order", [-1]), new("Finally", [2]), new("Finally", [0])
+    ];
+    var runner = PowerBasicRunnerCaseTests.Runner(this._workspace!.FullName);
+    var outcomes = PowerBasicDriver.Outcomes(runner, translated.Files!, translated.Module!, translated.Names!, calls, profile.Name);
+    var mismatches = new List<string>();
+    for (var index = 0; index < calls.Count; ++index) {
+      var reference = PrototypeFixture.InterpretedOutcome(module, calls[index]);
+      if (outcomes[index] != reference)
+        mismatches.Add($"{calls[index]}: interpreter {reference}, powerbasic {outcomes[index]}");
+    }
+
+    Assert.That(mismatches, Is.Empty, translated.Files!.Single().Content);
+  }
+
+  /// <summary>
+  /// #3744: the call of a function value whose middle argument assigns a variable keeps JavaScript's order
+  /// in the compiled program - the callee, the argument left of the assignment, the assignment, then the
+  /// argument right of it - with the values node 22 gives.
+  /// </summary>
+  [TestCase("pb35")]
+  [TestCase("pb36")]
+  public void AnInvokeWithABlockValueArgument_KeepsNodesOrder(string dialect) {
+    var imported = Core.Frontends.JavaScript.JavaScriptFrontend.Import("order.js", InvokeOrderCases.Script);
+    Assert.That(imported.Module, Is.Not.Null, string.Join("\n", imported.Diagnostics));
+    var profile = PowerBasicProfile.Parse("powerbasic/" + dialect);
+    var translated = PowerBasicFixtures.Translate(imported.Module!, profile);
+    Assert.That(translated.Problems, Is.Empty, string.Join("\n", translated.Problems));
+    var calls = InvokeOrderCases.Node.Select(row => new PrototypeCall("ordered", [row.Argument])).ToList();
+    var runner = PowerBasicRunnerCaseTests.Runner(this._workspace!.FullName);
+    var outcomes = PowerBasicDriver.Outcomes(runner, translated.Files!, translated.Module!, translated.Names!, calls, profile.Name);
+    Assert.That(outcomes, Is.EqualTo(InvokeOrderCases.Node.Select(row => row.Value)), translated.Files!.Single().Content);
+  }
+
+  private const string FunctionValueSource = """
+    using System;
+    using System.Collections.Generic;
+    namespace Functions;
+    public abstract class Shape { public abstract int Area(int k); }
+    public sealed class Square : Shape {
+      private readonly int _side;
+      public Square(int side) { this._side = side; }
+      public override int Area(int k) => k * this._side * this._side;
+    }
+    public sealed class Absorber {
+      private readonly Action<int> _block;
+      public Absorber(Action<int> block) { this._block = block; }
+      public void Feed(int value) { this._block(value); }
+    }
+    public sealed class Summer {
+      private int _sum;
+      private readonly Absorber _absorber;
+      public Summer() { this._absorber = new Absorber(value => this.Add(value)); }
+      private void Add(int value) { this._sum += value; }
+      public void Feed(int value) { this._absorber.Feed(value); }
+      public int Total() => this._sum;
+    }
+    public static class Demo {
+      private static int Twice(int x) => 2 * x;
+      private static int Apply(Func<int, int> f, int x) => f(x);
+      public static int Sum(int a, int b) { var summer = new Summer(); summer.Feed(a); summer.Feed(b); return summer.Total(); }
+      public static int Values(int a, int b) { Func<int, int> add = x => x + a; Func<int, int> twice = Twice; return Apply(add, b) * 1000 + Apply(twice, b); }
+      public static int Bound(int side, int k) { Shape shape = new Square(side); Func<int, int> area = shape.Area; return area(k); }
+      public static string Text(string prefix, string name) { Func<string, string> label = text => prefix + text; return label(name); }
+      public static int Nested(int a, int b) { Func<int, Func<int, int>> adder = x => y => x + y + a; return adder(b)(1); }
+      private static int _count = 1;
+      public static int Order(int a) { _count = 1; Func<int, int> add = x => { _count += x; return x; }; var first = _count + add(a); return first * 100 + _count; }
+      private static int Low(int x) { if (x > 1) throw new ArgumentException("high"); if (x < 0) throw new InvalidOperationException("low"); return x; }
+      public static int Finally(int a) { Func<int, int> quiet = x => { try { return Low(x); } catch (InvalidOperationException) { return -1; } }; try { return Low(a); } finally { quiet(-5); } }
+      public static int Missing(int a) { Func<int, int>? none = a > 0 ? null : Twice; return none!(a); }
+      private static int[] Made(int k) => new[] { k, k + 1 };
+      private static void Fill(int[] a, int k) { a[0] = k; }
+      public static int Held(int v) { var holder = new Holder(block => { block[0] = block[1] + 1; block[2] = block[1] * 2; }); return holder.Feed(v); }
+      public static int Local(int k) { var a = new int[2]; Action<int[], int> fill = Fill; fill(a, k); return a[0]; }
+      public static int Fresh(int k) { Func<int[], int> second = x => x[1]; return second(new[] { k, k * 3 }); }
+      public static int Read(int k) { Func<int, int[]> make = Made; make(1); return make(k)[1] * 10 + make(k).Length; }
+      public static int Chosen(int k) { Func<int, int[]> make = Made; var a = k > 1 ? make(k) : new[] { 40 }; return a[0]; }
+      public static int Row(int k) { var rows = new List<int[]>(); rows.Add(new[] { 1, 2, 3 }); rows.Add(new[] { 4, 5, 6 }); var part = rows[k].AsSpan(1).ToArray(); part[0] += 70; return part[0] * 100 + rows[k][1] * 10 + part.Length; }
+      public static int Returned(int k) { Func<int, int[]> make = Made; var a = make(k); return a[0] + a[1]; }
+    }
+    public sealed class Holder {
+      private readonly int[] _held = new int[3];
+      private readonly Action<int[]> _block;
+      public Holder(Action<int[]> block) { this._block = block; }
+      public int Feed(int value) { this._held[1] = value; this._block(this._held); return this._held[0] * 10 + this._held[2]; }
+    }
+    """;
+
   /// <summary>
   /// The lists of the collections fixture (#2546): handles into a store per element type - growth,
   /// insertion, removal, search, copies to and from arrays, lists of strings and of objects, and loops

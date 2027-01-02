@@ -48,6 +48,19 @@ public sealed class KotlinMapValuesTests {
   public void MapValues_IsANewMapInTheOrderOfTheSource(string source, int a, string expected)
     => Assert.That(Run(source, a), Is.EqualTo(expected));
 
+  private const string Twice = "fun f(a: Int): String { " + Map + "return \"${m.mapValues { it.value * 2 }.mapValues { (k, v) -> k + v }}\" }";
+  private const string Thrice = "fun f(a: Int): String { " + Map + "return \"${m.mapValues { it.value + 1 }.mapValues { it.value * 2 }.mapValues { \"${it.key}:${it.value}\" }}\" }";
+
+  // A mapValues of a mapValues: the map its receiver makes is made before its loop, not inside the lambda's body.
+  [TestCase(Twice, 0, "{2=42, 1=21, 0=0}")]
+  [TestCase(Twice, 1, "{2=42, 1=3}")]
+  [TestCase(Twice, 3, "{2=42, 1=21, 3=9}")]
+  [TestCase(Thrice, 0, "{2=2:42, 1=1:22, 0=0:2}")]
+  [TestCase(Thrice, 1, "{2=2:42, 1=1:4}")]
+  [TestCase(Thrice, 3, "{2=2:42, 1=1:22, 3=3:8}")]
+  public void AChainOfMapValues_MapsEachMapOnce(string source, int a, string expected)
+    => Assert.That(Run(source, a), Is.EqualTo(expected));
+
   /// <summary>The result is a map in the order of insertion, also of a HashMap's values.</summary>
   [Test]
   public void TheResult_KeepsTheOrderOfInsertion() {

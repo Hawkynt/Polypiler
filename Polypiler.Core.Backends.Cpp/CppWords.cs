@@ -30,7 +30,10 @@ internal sealed class CppWords {
 
   private readonly Dictionary<string, IrGlobal> _globals = new(StringComparer.Ordinal);
 
-  private CppWords(IrModule module, CppWordFacts facts) {
+  private readonly CppWordWebs _webs;
+
+  private CppWords(IrModule module, CppWordFacts facts, CppWordWebs webs) {
+    this._webs = webs;
     this._functions = module.Functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
     this._facts = facts;
     // The first value of a global belongs to no function.
@@ -49,8 +52,9 @@ internal sealed class CppWords {
     if (!module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).Any(node => node is IrBinary { Left.Type.IsBigInt: true }))
       return module;
 
-    module = new CppWordCopies(module with { Functions = [.. module.Functions.Select(Split)] }).Run(out var facts);
-    var words = new CppWords(module, facts);
+    var webs = new CppWordWebs();
+    module = CppWordCopies.Run(module with { Functions = [.. module.Functions.Select(Split).Select(webs.Split)] }, out var facts);
+    var words = new CppWords(module, facts, webs);
     return CppWordClasses.Run(module with {
       Globals = [.. module.Globals.Select(global => words._globals.GetValueOrDefault(global.Name, global))],
       Functions = [.. module.Functions.Select(words.Rewritten)]
@@ -97,9 +101,20 @@ internal sealed class CppWords {
       return function;
 
     this._function = function;
-    this._counts.Clear();
     this._words = function.Parameters.Concat(function.Locals).Distinct().Where(local => this._facts.Holds(function.Name, local))
       .ToDictionary(local => local, local => local with { Type = CppWordArrays.Narrow(local.Type) });
+    var rewritten = this.Body(function);
+    if (this._webs.Idle(function.Locals, this._words, rewritten) is { Count: > 0 } idle) {
+      foreach (var local in idle)
+        this._words.Remove(local);
+      rewritten = this.Body(function);
+    }
+
+    return this._webs.Join(function.Locals, this._words, rewritten);
+  }
+
+  private IrFunction Body(IrFunction function) {
+    this._counts.Clear();
     var writes = IrBodies.Writes(function.Body);
     var statements = new List<IrStmt>();
     foreach (var statement in function.Body.Statements) {
@@ -151,19 +166,24 @@ internal sealed class CppWords {
 
   private bool IsWord(IrExpr value) => this._facts.IsWord(this._function.Name, value);
 
+  private IrExpr Value(IrExpr expression) => this.Computed(expression, null);
+
   /// <summary>An expression of the type it has, the words in it computed as such.</summary>
-  private IrExpr Value(IrExpr expression) {
+  /// <param name="expression">The expression.</param>
+  /// <param name="needed">How many low bits of a machine integer have to be right; <see langword="null"/> for all.</param>
+  private IrExpr Computed(IrExpr expression, int? needed) {
     var value = expression switch {
       IrBigConst or IrConvert { Type.IsBigInt: true, Operand: IrConst or IrConstRef } => expression,
       { Type.IsBigInt: true } when this.Native(expression) is { } word => new IrConvert(IrType.BigInt, word),
       IrBinary { Type.IsBigInt: true } or IrConditional { Type.IsBigInt: true } when this.IsWord(expression) => new IrConvert(IrType.BigInt, this.Word(expression)),
       // A mask cuts what it is laid on, whatever that is.
-      IrConvert { Type.IsInteger: true, Operand.Type.IsBigInt: true } cut when cut.Contract == IrConversion.Wrap || this.IsWord(cut.Operand) => Converted(cut.Type, this.Word(cut.Operand), cut.Contract),
+      IrConvert { Type.IsInteger: true, Operand.Type.IsBigInt: true } cut when cut.Contract == IrConversion.Wrap || this.IsWord(cut.Operand) => Converted(cut.Type, this.Word(cut.Operand, cut.Contract == IrConversion.Wrap ? Math.Min(needed ?? 64, Math.Min(cut.Type.Bits, 64)) : 64), cut.Contract),
       IrConvert { Type.IsFloat: true, Operand: { Type.IsBigInt: true } operand } when this.IsWord(operand) => new IrConvert(expression.Type, this.Word(operand)),
       IrBinary { Op: >= IrBinaryOp.Equal, Left.Type.IsBigInt: true } comparison when this.IsWord(comparison.Left) && this.IsWord(comparison.Right)
         => comparison with { Left = this.Word(comparison.Left), Right = this.Word(comparison.Right) },
       IrBinary { Op: IrBinaryOp.Or, Type.Kind: IrTypeKind.U64 } joined when this.Rotation(Cut(joined.Left), Cut(joined.Right)) is { } rotation => rotation,
       _ when CppWordArrays.IsArray(expression.Type) && this._facts.HoldsElements(this._function.Name, expression) => this.Array(expression),
+      _ when CppWordFacts.IsMachine(expression) => IrTree.With(expression, [.. IrTree.Operands(expression).Select((operand, index) => this.Computed(operand, this._facts.OfMachine(expression, index, needed)))]),
       _ => this.Inside(expression)
     };
     return value.Origins.Count == 0 && expression.Origins.Count > 0 ? value with { Origins = expression.Origins } : value;
@@ -211,31 +231,41 @@ internal sealed class CppWords {
   };
 
   /// <summary>The low 64 bits of an expression of type <c>bigint</c>, as a <c>u64</c>.</summary>
-  private IrExpr Word(IrExpr expression) {
+  /// <param name="expression">The expression.</param>
+  /// <param name="needed">How many of them have to be right, where what is made of the word leaves the others.</param>
+  private IrExpr Word(IrExpr expression, int needed = 64) {
     if (this.Native(expression) is { } native)
       return native;
 
+    // (1n << 64n) - 1n is one number, however it is written.
+    if (CppWordFacts.Constant(expression) is { } number)
+      return new IrConst(IrType.U64, IrBigInts.Wrap(IrType.U64, number));
+
     switch (expression) {
-      case IrBigConst constant:
-        return new IrConst(IrType.U64, IrBigInts.Wrap(IrType.U64, constant.Value));
       case IrConvert { Operand.Type.IsInteger: true } conversion:
         return Converted(IrType.U64, this.Value(conversion.Operand));
       case IrUnary { Op: IrUnaryOp.Negate } negation:
-        return new IrBinary(IrBinaryOp.Subtract, new IrConst(IrType.U64, 0), this.Word(negation.Operand));
+        return new IrBinary(IrBinaryOp.Subtract, new IrConst(IrType.U64, 0), this.Word(negation.Operand, needed));
       case IrUnary { Op: IrUnaryOp.BitNot } complement:
-        return new IrUnary(IrUnaryOp.BitNot, this.Word(complement.Operand));
+        return new IrUnary(IrUnaryOp.BitNot, this.Word(complement.Operand, needed));
       case IrConditional choice:
-        return new IrConditional(this.Value(choice.Condition), this.Word(choice.WhenTrue), this.Word(choice.WhenFalse));
+        return new IrConditional(this.Value(choice.Condition), this.Word(choice.WhenTrue, needed), this.Word(choice.WhenFalse, needed));
       case IrBinary { Op: IrBinaryOp.And, Right: IrBigConst { Value: var mask } } masked when mask == ulong.MaxValue:
-        return this.Word(masked.Left);
+        return this.Word(masked.Left, needed);
+      case IrBinary { Op: IrBinaryOp.And } masked:
+        var (left, right) = this._facts.Masks(this._function.Name, masked, needed);
+        return new IrBinary(masked.Op, this.Word(masked.Left, Math.Min(left ?? 64, 64)), this.Word(masked.Right, Math.Min(right ?? 64, 64)));
       case IrBinary { Op: IrBinaryOp.Or } joined when this.Rotation(joined.Left, joined.Right) is { } rotation:
         return rotation;
-      case IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply or IrBinaryOp.And or IrBinaryOp.Or or IrBinaryOp.Xor } binary:
-        return new IrBinary(binary.Op, this.Word(binary.Left), this.Word(binary.Right));
+      case IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply or IrBinaryOp.Or or IrBinaryOp.Xor } binary:
+        return new IrBinary(binary.Op, this.Word(binary.Left, needed), this.Word(binary.Right, needed));
       case IrBinary { Op: IrBinaryOp.Divide or IrBinaryOp.Remainder } division when this.IsWord(division.Left) && this.IsWord(division.Right):
         return new IrBinary(division.Op, this.Word(division.Left), this.Word(division.Right));
-      // The bits a shift to the right brings down are there only in a word.
-      case IrBinary { Op: IrBinaryOp.ShiftLeft or IrBinaryOp.ShiftRight } shift when this.IsCount(shift.Right) && (shift.Op == IrBinaryOp.ShiftLeft || this.IsWord(shift.Left)):
+      case IrBinary { Op: IrBinaryOp.ShiftLeft } shift when this.IsCount(shift.Right):
+        return new IrBinary(shift.Op, this.Word(shift.Left, needed), this.Value(shift.Right));
+      // The bits a shift to the right brings down are there in a word, and those below them in any number.
+      case IrBinary { Op: IrBinaryOp.ShiftRight } shift when this.IsCount(shift.Right) && (this.IsWord(shift.Left) || needed + this._facts.MostOf(shift.Right) <= 64
+        || shift.Left is IrLocalRef { Local: var local } && this._words.ContainsKey(local) && this._facts.IsTakenApart(this._function.Name, local)):
         return new IrBinary(shift.Op, this.Word(shift.Left), this.Value(shift.Right));
       default:
         return Converted(IrType.U64, this.Inside(expression));

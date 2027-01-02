@@ -210,6 +210,8 @@ public static partial class RustEmitter {
         // compression/lzwl.js, whose typed-array sort orders indices by a list of the elements).
         else if (capture.Type.IsList && this.StaysInCall(lambda) && !WritesList(lambda, capture))
           value = new RsMethodCall(new RsPath(name) { Type = capture.Type }, "clone", []) { Type = capture.Type };
+        else if (capture.Type.IsVariant)
+          value = this.Expression(place);
         else if (!IsValue(capture.Type))
           value = this.Refuse($"a closure that captures a variable of the type {capture.Type}");
 

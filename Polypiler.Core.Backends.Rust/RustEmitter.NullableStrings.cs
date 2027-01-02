@@ -27,6 +27,8 @@ public static partial class RustEmitter {
     private RsExpression? NullableStringPlace(IrExpr text) => text switch {
       IrLocalRef reference => new RsPath(this._locals[reference.Local]) { Type = text.Type },
       IrFieldLoad { Target.Type.IsObject: true } load when !this.IsPlain(load.Target.Type) => new RsMethodCall(this.FieldCell(load.Target, load.Field), "borrow", []) { Type = text.Type },
+      IrArrayLoad load => this.Expression(load),
+      IrVariantValue read => this.VariantHeld(read),
       _ => null
     };
 
@@ -64,7 +66,8 @@ public static partial class RustEmitter {
       if (this.NullableStringPlace(text) is not { } place)
         return this.Checked(this.Expression(text), IrTrap.NullReference);
 
-      var held = this.NonNull(place);
+      // What a dynamic value holds is a borrow already.
+      var held = text is IrVariantValue && !this.Results ? new RsCall(new RsPath(this.StringHelper("ply_non_null")), [place]) { Type = text.Type } : this.NonNull(place);
       return owned ? new RsMethodCall(this.Receiver(held), "clone", []) { Type = text.Type } : held;
     }
 

@@ -30,7 +30,11 @@ public static partial class RustEmitter {
         return global.Initializer;
 
       this._folded ??= Folded(this._source);
-      return this._folded.GetValueOrDefault(global.Name) ?? global.Initializer;
+      if (this._folded.GetValueOrDefault(global.Name) is { } folded)
+        return folded;
+
+      this.CheckFirstValue(global);
+      return global.Initializer;
     }
 
     /// <summary>Whether a static takes an initializer as it is.</summary>

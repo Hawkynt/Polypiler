@@ -38,6 +38,9 @@ internal sealed partial class Lowering {
     /// <summary>What the members looked at so far use and write.</summary>
     public Dictionary<(SyntaxNode Code, int Parameter), (HashSet<ISymbol> Used, HashSet<ISymbol> Written)> Uses { get; } = [];
 
+    /// <summary>The fields only the constructors name, which nothing reads (#4448): a constant or nothing at all in one makes no variable.</summary>
+    public IReadOnlySet<ISymbol> Unread { get; init; } = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
+
   }
 
   private readonly Dictionary<INamedTypeSymbol, Cursor> _cursors = new(SymbolEqualityComparer.Default);
@@ -57,12 +60,13 @@ internal sealed partial class Lowering {
   private bool IsFieldOfCursor(ExpressionSyntax expression) => model.GetSymbolInfo(expression).Symbol is { } symbol && this.IsCursorField(symbol);
 
   /// <summary>Declares the cursors of every file, once the types their fields may have are declared.</summary>
-  private void DeclareCursors(IEnumerable<(string Path, BoundModel Model, TypeDeclarationSyntax Type)> structs) {
+  private void DeclareCursors(IEnumerable<(string Path, BoundModel Model, TypeDeclarationSyntax Type)> structs, IReadOnlyList<(string Path, BoundModel Model, CompilationUnitSyntax Root)> parts) {
     foreach (var (file, semantics, type) in structs.Where(this.IsCursor)) {
       (path, model) = (file, semantics);
       var symbol = semantics.GetDeclaredSymbol(type)!;
       try {
-        this._cursors[symbol] = new(symbol, file, semantics, this.CursorFields(type, symbol));
+        var fields = this.CursorFields(type, symbol);
+        this._cursors[symbol] = new(symbol, file, semantics, fields) { Unread = UnreadFields(fields, parts) };
         this._structParts.Add((file, semantics, type));
       } catch (UnsupportedException unsupported) {
         this.Report(unsupported);
@@ -70,6 +74,25 @@ internal sealed partial class Lowering {
         this._structs[symbol] = new(symbol.Name);
         this._structs[symbol].Define([]);
       }
+    }
+  }
+
+  /// <summary>The fields nothing names but an assignment in a constructor of their cursor.</summary>
+  private static HashSet<ISymbol> UnreadFields(IReadOnlyList<CursorField> fields, IReadOnlyList<(string Path, BoundModel Model, CompilationUnitSyntax Root)> parts) {
+    var unread = fields.Select(field => field.Symbol).Where(symbol => symbol is not IParameterSymbol).ToHashSet(SymbolEqualityComparer.Default);
+    var names = unread.Select(symbol => symbol.Name).ToHashSet();
+    foreach (var part in parts)
+      foreach (var name in part.Root.DescendantNodes().OfType<IdentifierNameSyntax>().Where(name => names.Contains(name.Identifier.ValueText)))
+        if (!IsGivenByConstructor(name) && part.Model.GetSymbolInfo(name).Symbol is { } symbol)
+          unread.Remove(symbol);
+
+    return unread;
+
+    // F = v or this.F = v as a statement of a constructor.
+    static bool IsGivenByConstructor(IdentifierNameSyntax name) {
+      var target = name.Parent is MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax } access && access.Name == name ? access : (ExpressionSyntax)name;
+      return target.Parent is AssignmentExpressionSyntax { RawKind: (int)SyntaxKind.SimpleAssignmentExpression, Parent: ExpressionStatementSyntax { Parent.Parent: ConstructorDeclarationSyntax } or ArrowExpressionClauseSyntax { Parent: ConstructorDeclarationSyntax } } assignment
+        && assignment.Left == target;
     }
   }
 
@@ -107,6 +130,7 @@ internal sealed partial class Lowering {
               throw new UnsupportedException(field, "a ref field");
 
             fields.Add(new(declared, this.Map(declared.Type, field.Declaration.Type), variable.Initializer?.Value));
+            this.StartsAbsent(declared, fields[^1].Type, variable.Initializer);
           }
 
           break;
@@ -114,6 +138,7 @@ internal sealed partial class Lowering {
           RefuseExtras(property);
           var automatic = model.GetDeclaredSymbol(property)!;
           fields.Add(new(automatic, this.Map(automatic.Type, property.Type), property.Initializer?.Value));
+          this.StartsAbsent(automatic, fields[^1].Type, property.Initializer);
           break;
         case ConstructorDeclarationSyntax constructor:
           if (constructor.Modifiers.Any(SyntaxKind.StaticKeyword))
@@ -411,6 +436,9 @@ internal sealed partial class Lowering {
           continue;
         }
 
+        if (cursor.Unread.Contains(field.Symbol) && model.GetConstantValue(value).HasValue)
+          continue;
+
         if (UsesOf(cursor, value).Used.Any(read => !this._variables.ContainsKey(read)))
           throw new UnsupportedException(value, $"a constructor of a {(cursor.Type.IsRefLikeType ? "ref " : "")}struct that reads a field before it gives it a value");
 
@@ -422,7 +450,7 @@ internal sealed partial class Lowering {
         this._variables[field.Symbol] = variable;
       }
 
-      foreach (var field in cursor.Fields.Where(field => !variables.ContainsKey(field.Symbol)))
+      foreach (var field in cursor.Fields.Where(field => !variables.ContainsKey(field.Symbol) && !cursor.Unread.Contains(field.Symbol)))
         Give(Variable(field), this.Nothing(field.Type, declarator));
     } finally {
       (path, model) = (file, semantics);

@@ -216,6 +216,15 @@ internal sealed class LambdaSpecialisationTests {
     Assert.That((result.Clones.Count, result.ScopeFunctions.Count), Is.EqualTo((1, 1)));
   }
 
+  /// <summary>A copy inlined everywhere stays listed, and the next one takes another name: the list is read by name.</summary>
+  [Test]
+  public void Copy_DoesNotTakeTheNameOfOneThatWasInlined() {
+    var module = Legalized(Distinct(1)) with { Clones = [new IrClone("Apply_Bound", "Apply", "1=Gone", 1)] };
+    var (result, _) = Specialised(module);
+    Assert.That(result.Clones.Select(clone => clone.Function).ToList(), Is.Unique.And.Count.EqualTo(2));
+    Assert.That(result.Functions.Select(function => function.Name), Does.Contain(result.Clones[1].Function));
+  }
+
   /// <summary>The growth: a copy of exactly the size left is made, one that is one larger is not.</summary>
   [TestCase(0, 1)]
   [TestCase(1, 0)]

@@ -116,7 +116,8 @@ public static partial class RustEmitter {
 
     /// <summary>
     /// A global that has no atomic form, as a static of the process behind a <c>Mutex</c> (Rust 1.63 made
-    /// <c>Mutex::new</c> const): an array as the fixed array it always is, <c>Mutex&lt;[u32; 4]&gt;</c>, a
+    /// <c>Mutex::new</c> const): an array as the fixed array it always is, <c>Mutex&lt;[u32; 4]&gt;</c>, one a statement replaces as
+    /// <c>Mutex&lt;Vec&lt;u32&gt;&gt;</c> (#3938), a
     /// string as <c>Mutex&lt;Vec&lt;u16&gt;&gt;</c>, a floating-point number and an enum as themselves. A first value
     /// Rust cannot make in a constant - a string that is not empty - is made on first use by a
     /// <c>LazyLock</c> (Rust 1.80). A <c>thread_local!</c> would give each thread a global of its own,
@@ -127,7 +128,14 @@ public static partial class RustEmitter {
       RsExpression initial;
       var lazy = false;
       var first = this.FirstValue(global);
-      if (global.Type.IsArray && global.Type.Element is { } element && (IsValue(element) || element.IsString)) {
+      if (global.Type.IsArray && global.Type.Element is { } replacedElement && (IsValue(replacedElement) || replacedElement.IsString)
+          && this.IsReplaced(global)) {
+        // An array a statement replaces with another of any length (#3938) is the Vec a reassignable array local is, made on first use
+        // where it starts with elements, as vec! is no constant.
+        type = $"Vec<{this.Type(replacedElement)}>";
+        initial = first is null or IrNewArray { Length: IrConst { Value: 0 } } ? new RsCall(new RsPath("Vec::new"), []) : this.Expression(first);
+        lazy = initial is not RsCall { Callee: RsPath { Name: "Vec::new" } };
+      } else if (global.Type.IsArray && global.Type.Element is { } element && (IsValue(element) || element.IsString)) {
         var elementType = this.Type(element);
         List<RsExpression> values;
         switch (first) {
@@ -266,6 +274,7 @@ public static partial class RustEmitter {
 
     /// <summary>An element of a locked global array: <c>ply_with(&amp;TABLE, |table| table[i])</c>, a string cloned.</summary>
     private RsExpression LockedElement(IrGlobal global, IrExpr index) {
+      this.CheckReplaced(global, index);
       var before = new List<RsStatement>();
       var at = this.Settled(index, "index", before, this.Index);
       var read = this.Results
@@ -300,16 +309,18 @@ public static partial class RustEmitter {
       };
     }
 
-    /// <summary>A global that is no array written: its value first, then <c>ply_with(&amp;TEXT, |text| *text = value)</c>.</summary>
+    /// <summary>A global written as a whole: its value first, then <c>ply_with(&amp;TEXT, |text| *text = value)</c>.</summary>
     private void LockedAssign(IrGlobalAssign assign, List<RsStatement> into) {
-      var value = this.Settled(assign.Value, "value", into, write => assign.Global.Type.IsString ? this.StringValue(write) : this.Expression(write));
+      var value = this.Settled(assign.Value, "value", into, write => assign.Global.Type.IsString ? this.StringValue(write)
+        : assign.Global.Type.IsArray ? this.Replacement(assign.Global, write) : this.Expression(write));
       into.Add(new RsExpressionStatement(this.WithLocked(assign.Global, place => new RsAssign(new RsUnary("*", place), "=", value))));
     }
 
     /// <summary>An element of a global array written: the index, then the value, then <c>ply_with(&amp;TABLE, |table| table[i] = v)</c>.</summary>
     private void LockedStore(IrStore store, IrGlobal global, List<RsStatement> into) {
+      this.CheckReplaced(global, store.Index, store.Value);
       var at = this.Settled(store.Index, "index", into, this.Index);
-      var value = this.Settled(store.Value, "value", into, this.ElementValue);
+      var value = this.Settled(store.Value, "value", into, value => this.ElementValue(value, store.Array.Type));
       if (this.Results) {
         var element = this.Fresh("element");
         into.Add(new RsExpressionStatement(this.Checked(this.WithLocked(global, place => new RsMethodCall(new RsMethodCall(place, "get_mut", [at]), "map", [
@@ -332,6 +343,7 @@ public static partial class RustEmitter {
       if (this.Results)
         return this.LimitResult("a step of an element of module state behind a lock");
 
+      this.CheckReplaced(global, load.Index);
       var at = this.Settled(load.Index, "index", before, this.Index);
       var stepped = this.WithLocked(global, place => {
         var element = new RsIndex(place, at) { Type = load.Type };

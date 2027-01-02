@@ -52,8 +52,7 @@ internal sealed partial class KotlinLowerer {
   /// </summary>
   private IrExpr GenericCall(KFunction function, KCall call, Container owner, IrExpr? self) {
     // A trailing lambda is the argument of the last parameter, of a member's call as of a function's.
-    if (call.Trailing is { } trailing)
-      call = call with { Arguments = [.. call.Arguments, trailing], Trailing = null };
+    call = this.Folded(call);
 
     var arguments = this.TypeArguments(function, call);
     var key = string.Join(",", arguments.Select(type => type.ToString()));
@@ -142,7 +141,7 @@ internal sealed partial class KotlinLowerer {
     if (parameter.Arguments.Count == 0 && !parameter.IsFunction && names.Contains(parameter.Name)) {
       var type = parameter.Nullable && argument.IsOptional ? argument.Underlying! : argument;
       if (bound.TryGetValue(parameter.Name, out var earlier) && earlier != type)
-        throw Refuse(KotlinFrontend.Type, at, $"the type argument '{parameter.Name}' of {call} is both {earlier} and {type}, whose common supertype is outside the imported subset");
+        throw Refuse(KotlinFrontend.Type, at, $"the type argument '{parameter.Name}' of {call} is both {this.Spelled(earlier)} and {this.Spelled(type)}, whose common supertype is outside the imported subset");
 
       bound[parameter.Name] = type;
       return;
@@ -177,7 +176,7 @@ internal sealed partial class KotlinLowerer {
     try {
       var parameters = function.Parameters.Select(this.ParameterType).ToList();
       var result = this.ResultOf(function);
-      var own = function.Name + "_" + string.Join("_", arguments.Select(type => type.ToString()));
+      var own = function.Name + "_" + string.Join("_", arguments.Select(type => type.ToString().Replace("?", "_or_null", StringComparison.Ordinal)));
       var stem = owner.Type is { } type ? $"{type.Name}.{own}" : own;
       var irName = this._probing > 0 ? stem : this.TakeName(stem);
       var isPublic = !function.Modifiers.Contains("private");

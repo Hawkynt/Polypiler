@@ -28,6 +28,13 @@ public sealed class RangeAnalysisTests {
   [TestCase("7 & x", 0, 7)]
   [TestCase("(x & 7) & (x & 3)", 0, 3)]
   [TestCase("i & -1", -2147483648, 2147483647)]
+  [TestCase("i ^ -1", -2147483648, 2147483647)]
+  [TestCase("(i & 7) | (i & 3)", 0, 7)]
+  [TestCase("(i & 7) ^ 8", 0, 15)]
+  [TestCase("(i & 7) ^ -8", -8, 7)]
+  [TestCase("(i64) i ^ (i64) i", -2147483648, 2147483647)]
+  [TestCase("x | big", 0, 4294967295L)]
+  [TestCase("length", 0, 2147483647)]
   [TestCase("(x & 7) + 1", 1, 8)]
   [TestCase("(x & 7) - 1", 0, 4294967295L)]
   [TestCase("(x & 7) * 3", 0, 21)]
@@ -52,6 +59,13 @@ public sealed class RangeAnalysisTests {
       "7 & x" => Op(IrBinaryOp.And, K(7), R(X)),
       "(x & 7) & (x & 3)" => Op(IrBinaryOp.And, Mask(7), Mask(3)),
       "i & -1" => Op(IrBinaryOp.And, R(_i), I(-1)),
+      "i ^ -1" => Op(IrBinaryOp.Xor, R(_i), I(-1)),
+      "(i & 7) | (i & 3)" => Op(IrBinaryOp.Or, Op(IrBinaryOp.And, R(_i), I(7)), Op(IrBinaryOp.And, R(_i), I(3))),
+      "(i & 7) ^ 8" => Op(IrBinaryOp.Xor, Op(IrBinaryOp.And, R(_i), I(7)), I(8)),
+      "(i & 7) ^ -8" => Op(IrBinaryOp.Xor, Op(IrBinaryOp.And, R(_i), I(7)), I(-8)),
+      "(i64) i ^ (i64) i" => Op(IrBinaryOp.Xor, new IrConvert(IrType.I64, R(_i)), new IrConvert(IrType.I64, R(_i))),
+      "x | big" => Op(IrBinaryOp.Or, R(X), new IrConst(IrType.U32, 4294967295L)),
+      "length" => new IrArrayLength(new IrNewArray(IrType.Array(IrType.I32), I(3))),
       "(x & 7) + 1" => Op(IrBinaryOp.Add, Mask(7), K(1)),
       "(x & 7) - 1" => Op(IrBinaryOp.Subtract, Mask(7), K(1)),
       "(x & 7) * 3" => Op(IrBinaryOp.Multiply, Mask(7), K(3)),
@@ -83,6 +97,8 @@ public sealed class RangeAnalysisTests {
     Assert.That(analysis.At(Op(IrBinaryOp.Multiply, Op(IrBinaryOp.Multiply, R(big), R(big)), R(big)), entry), Is.EqualTo(ValueRange.Of(IrType.U64)));
     Assert.That(analysis.At(Op(IrBinaryOp.MultiplyChecked, R(big), Op(IrBinaryOp.Multiply, R(big), R(big))), entry), Is.EqualTo(ValueRange.Of(IrType.U64)));
     Assert.That(analysis.At(Op(IrBinaryOp.Subtract, R(big), R(big)), entry), Is.EqualTo(ValueRange.Of(IrType.U64)));
+    // Beyond 2^62 the bitwise operations claim the type only.
+    Assert.That(analysis.At(Op(IrBinaryOp.Or, R(big), R(big)), entry), Is.EqualTo(ValueRange.Of(IrType.U64)));
   }
 
   /// <summary>Comparisons narrow their variables on both edges, from either side; equal ranges decide; contradictions make no value.</summary>
@@ -216,6 +232,55 @@ public sealed class RangeAnalysisTests {
     }
 
     Assert.That(violations, Is.Zero);
+  }
+
+  /// <summary>
+  /// Two bounds tested with one unsigned comparison of a distance bound the signed variable on the side where they hold; a
+  /// distance that runs over the end of the type, another width, another shape and the other side say nothing.
+  /// </summary>
+  [TestCase("(uint)i <= 9", true, 0, 9)]
+  [TestCase("(uint)i < 9", true, 0, 8)]
+  [TestCase("(uint)(i - 5) <= 4", true, 5, 9)]
+  [TestCase("(uint)(i + 5) <= 4", true, -5, -1)]
+  [TestCase("(uint)(i - max) <= 0", true, 2147483647, 2147483647)]
+  [TestCase("(uint)(i - max) <= 1", true, -2147483648, 2147483647)]
+  [TestCase("(uint)i > 9", false, 0, 9)]
+  [TestCase("(uint)i > 9", true, -2147483648, 2147483647)]
+  [TestCase("(uint)i == 9", true, -2147483648, 2147483647)]
+  [TestCase("(uint)(i * 2) <= 4", true, -2147483648, 2147483647)]
+  [TestCase("(ulong)i <= 9", true, -2147483648, 2147483647)]
+  [TestCase("(long)i <= 9", true, -2147483648, 2147483647)]
+  [TestCase("(uint)x <= 9", true, -2147483648, 2147483647)]
+  public void AnUnsignedDistance_BoundsTheVariable(string condition, bool holds, int min, int max) {
+    IrExpr Wide(IrType type, IrExpr value) => new IrConvert(type, value, IrConversion.Wrap);
+    IrExpr Distance(IrBinaryOp op, int from) => Wide(IrType.U32, Op(op, R(_i), I(from)));
+    var parsed = condition switch {
+      "(uint)i <= 9" => Op(IrBinaryOp.LessOrEqual, Wide(IrType.U32, R(_i)), K(9)),
+      "(uint)i < 9" => Op(IrBinaryOp.Less, Wide(IrType.U32, R(_i)), K(9)),
+      "(uint)(i - 5) <= 4" => Op(IrBinaryOp.LessOrEqual, Distance(IrBinaryOp.Subtract, 5), K(4)),
+      "(uint)(i + 5) <= 4" => Op(IrBinaryOp.LessOrEqual, Distance(IrBinaryOp.Add, 5), K(4)),
+      "(uint)(i - max) <= 0" => Op(IrBinaryOp.LessOrEqual, Distance(IrBinaryOp.Subtract, int.MaxValue), K(0)),
+      "(uint)(i - max) <= 1" => Op(IrBinaryOp.LessOrEqual, Distance(IrBinaryOp.Subtract, int.MaxValue), K(1)),
+      "(uint)i > 9" => Op(IrBinaryOp.Greater, Wide(IrType.U32, R(_i)), K(9)),
+      "(uint)i == 9" => Op(IrBinaryOp.Equal, Wide(IrType.U32, R(_i)), K(9)),
+      "(uint)(i * 2) <= 4" => Op(IrBinaryOp.LessOrEqual, Distance(IrBinaryOp.Multiply, 2), K(4)),
+      "(ulong)i <= 9" => Op(IrBinaryOp.LessOrEqual, Wide(IrType.U64, R(_i)), new IrConst(IrType.U64, 9)),
+      "(long)i <= 9" => Op(IrBinaryOp.LessOrEqual, Wide(IrType.I64, R(_i)), new IrConst(IrType.I64, 9)),
+      _ => Op(IrBinaryOp.LessOrEqual, Wide(IrType.U32, R(X)), K(9))
+    };
+    var (then, otherwise) = (new IrBlock([new IrReturn(K(1))]), new IrBlock([new IrReturn(K(2))]));
+    var function = Function([X, _i, C], new IrIf(parsed, then, otherwise));
+    Assert.That(new RangeAnalysis(function).At(R(_i), ProgramPoint.Entry(holds ? then : otherwise)), Is.EqualTo(new ValueRange(min, max)));
+  }
+
+  /// <summary>A value that is not one end of its range is within the rest of it; one that is not a number in the middle may be any other.</summary>
+  [TestCase(0, 1, 7)]
+  [TestCase(7, 0, 6)]
+  [TestCase(3, 0, 7)]
+  public void AValueThatIsNotAnEnd_IsWithinTheRest(int other, int min, int max) {
+    var then = new IrBlock([new IrReturn(K(1))]);
+    var function = Function([X, _i, C], new IrIf(Op(IrBinaryOp.LessOrEqual, R(X), K(7)), new IrBlock([new IrIf(Op(IrBinaryOp.NotEqual, R(X), K((uint)other)), then, null)]), null), new IrReturn(K(2)));
+    Assert.That(new RangeAnalysis(function).At(R(X), ProgramPoint.Entry(then)), Is.EqualTo(new ValueRange(min, max)));
   }
 
 }

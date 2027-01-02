@@ -34,7 +34,38 @@ public static partial class GoEmitter {
     private static GoCall Call(GoExpr callee, params GoExpr[] arguments) => new(callee, arguments);
 
     /// <summary>A conversion to a Go type.</summary>
-    private GoCall Conversion(IrType type, GoExpr value) => new(this.TypeOf(type), [Length(value)]) { Type = type };
+    private GoCall Conversion(IrType type, GoExpr value) => new(this.TypeOf(type), [Wrapped(type, value) ?? Length(value)]) { Type = type };
+
+    /// <summary>
+    /// An integer constant as an integer type that does not hold it holds it (#4512): Go converts a constant exactly and
+    /// refuses <c>uint32(-1)</c> and <c>uint32(int32(-1))</c>. <see langword="null"/> for one that fits and for anything else.
+    /// </summary>
+    private static GoExpr? Wrapped(IrType type, GoExpr value) {
+      if (!type.IsInteger)
+        return null;
+
+      var constant = value is GoCall { Type: { IsInteger: true }, Callee: GoIdent, Arguments: [GoInt or GoUnary { Op: "-", Operand: GoInt }] } converted ? converted.Arguments[0] : value;
+      BigInteger number;
+      switch (constant) {
+        case GoInt { Value: var positive }:
+          number = positive;
+          break;
+        case GoUnary { Op: "-", Operand: GoInt { Value: var negated } }:
+          number = -negated;
+          break;
+        default:
+          return null;
+      }
+
+      var size = BigInteger.One << type.Bits;
+      var least = type.IsSigned ? -(size >> 1) : BigInteger.Zero;
+      if (number >= least && number < least + size)
+        return null;
+
+      var wrapped = BigInteger.Remainder(number - least, size);
+      wrapped += (wrapped.Sign < 0 ? size : BigInteger.Zero) + least;
+      return wrapped.Sign < 0 ? new GoUnary("-", new GoInt(-wrapped)) : new GoInt(wrapped);
+    }
 
     /// <summary>Whether an expression of the tree is an untyped constant of Go: a literal, or a unary minus in front of one.</summary>
     private static bool IsUntyped(GoExpr expression) => expression is GoInt or GoFloat or GoUnary { Operand: GoInt or GoFloat };
@@ -45,8 +76,8 @@ public static partial class GoEmitter {
     /// <summary>An expression with the Go type of its IR type also where Go would give a constant another: an untyped literal is converted.</summary>
     private GoExpr Typed(GoExpr expression, IrType type) => IsUntyped(expression) ? this.Conversion(type, expression) : expression;
 
-    /// <summary>Whether a variable of a type is declared with the type: a union written as an interface, whose value would give <c>:=</c> the type of a member, or an interface, whose value may be written as the pointer to a class.</summary>
-    private static bool NeedsDeclaredType(IrType type) => type.InterfaceType is not null || (type.UnionType is { } union && !IsTaggedStruct(union));
+    /// <summary>Whether a variable of a type is declared with the type: a union written as an interface, whose value would give <c>:=</c> the type of a member, or an interface or <c>any</c>, whose value may be written as what it holds.</summary>
+    private static bool NeedsDeclaredType(IrType type) => type.InterfaceType is not null || type.IsVariant || IsRoot(type) || (type.UnionType is { } union && !IsTaggedStruct(union));
 
     /// <summary>A temporary of the function, declared with its value in the prelude.</summary>
     private GoIdent Hoist(GoExpr value, IrType type) {
@@ -83,6 +114,7 @@ public static partial class GoEmitter {
         IrBigConst integer => this.Big(integer.Value),
         IrConstRef reference => Name(this._constants[reference.Constant.Name]),
         IrLocalRef { Local: var list } when this._slices.Contains(list) => new GoUnary("&", Name(this.LocalName(list))),
+        IrLocalRef { Local: var kept } when this._stepped.Contains(kept) => this.CallHelper(GoHelpers.Remaining, kept.Type, Name(this.LocalName(kept))),
         IrLocalRef local => Name(this.LocalName(local.Local)),
         IrGlobalRef global => Name(this._globals[global.Global]),
         IrUnary unary => this.Unary(unary),
@@ -105,6 +137,7 @@ public static partial class GoEmitter {
         IrLambda lambda => this.Lambda(lambda),
         IrInvoke invoke => this.Invoke(invoke),
         IrArraySequence sequence => this.ArraySequence(sequence),
+        IrCursor { Op: IrCursorOp.Open or IrCursorOp.MoveNext or IrCursorOp.Current } operation => this.Cursor(operation),
         IrRef reference => this.Address(reference),
         IrRefLoad load => this.Through(load.Reference),
         IrFunctionRef reference when this._functions.ContainsKey(reference.Function) => this.FunctionValue(reference.Function),
@@ -113,7 +146,7 @@ public static partial class GoEmitter {
         IrNull { Type.IsFunction: true } => Name("nil"),
         IrThrowExpression thrown => this.Thrown(thrown),
         IrHost operation => this.Host(operation),
-        _ => this.Optional(expression) ?? this.Union(expression) ?? this.Exceptions(expression) ?? this.Objects(expression) ?? this.Lists(expression) ?? this.Inexpressible(expression switch {
+        _ => this.Optional(expression) ?? this.Union(expression) ?? this.Variant(expression) ?? this.Exceptions(expression) ?? this.Objects(expression) ?? this.Lists(expression) ?? this.Inexpressible(expression switch {
           IrNull missing => $"Null of {missing.Type}",
           IrIsNull test => $"IsNull of {test.Value.Type}",
           _ => KindOf(expression)
@@ -225,20 +258,26 @@ public static partial class GoEmitter {
     /// around them, nor the statements an operand needs. Where a later operand calls or needs
     /// statements, an earlier one that reads what that could change, or may panic in front of what it does, is taken
     /// into a temporary first (<see cref="IsSeenBy"/>, <see cref="IsOrdered"/>), as is one that reads a variable a closure
-    /// writes in front of any call (#3718), unless it is a call itself; a variable that none of them writes is read where it stands.
+    /// writes in front of any call (#3718), unless it is a call itself, and as is one that may not swap with a later one
+    /// that is taken into a temporary (#4420); a variable that none of them writes is read where it stands.
     /// </summary>
     private GoExpr[] Operands(params IReadOnlyList<IrExpr> operands) {
       var written = operands.Select(this.Capture).ToArray();
       var results = new GoExpr[operands.Count];
-      for (var index = 0; index < operands.Count; ++index) {
-        this._prelude.AddRange(written[index].Prelude);
+      var waits = new bool[operands.Count];
+      // From the last to the first: one that is taken into a temporary passes those in front of it that are not.
+      for (var index = operands.Count - 1; index >= 0; --index) {
         var value = written[index].Value;
         var later = Enumerable.Range(index + 1, operands.Count - index - 1);
-        var hoist = !IsConstant(value) && operands[index] is not IrConst and not IrConstRef && !this.IsFixed(operands[index])
+        waits[index] = !IsConstant(value) && operands[index] is not IrConst and not IrConstRef && !this.IsFixed(operands[index])
           && (IsPassed(operands, index) || (value is GoIdent && operands[index] is IrLocalRef { Local: { Type.IsStruct: false } local }
             ? later.Any(next => this.MayWrite(operands[next], local))
-            : (!this.IsCalled(operands[index]) && ReadBy(operands[index]).Any(this._shared.Contains) && later.Any(next => this.Calls(operands[next]))) || later.Any(next => written[next].Prelude.Count > 0 && this.IsOrdered(operands[index], operands[next])) || (this.ReadsState(operands[index]) && later.Any(next => this.Calls(operands[next]) && this.IsSeenBy(operands[index], operands[next])))));
-        results[index] = hoist ? this.Hoist(value, operands[index].Type) : value;
+            : (!this.IsCalled(operands[index]) && ReadBy(operands[index]).Any(this._shared.Contains) && later.Any(next => this.Calls(operands[next]))) || later.Any(next => (waits[next] || written[next].Prelude.Count > 0) && this.IsOrdered(operands[index], operands[next])) || (this.ReadsState(operands[index]) && later.Any(next => this.Calls(operands[next]) && this.IsSeenBy(operands[index], operands[next])))));
+      }
+
+      for (var index = 0; index < operands.Count; ++index) {
+        this._prelude.AddRange(written[index].Prelude);
+        results[index] = waits[index] ? this.Hoist(written[index].Value, operands[index].Type) : written[index].Value;
       }
 
       return results;
@@ -268,12 +307,14 @@ public static partial class GoEmitter {
       IrCall or IrMethodCall or IrStep or IrInvoke or IrBind or IrHost => true,
       IrNew created => this._makers.ContainsKey(created.Constructor.Function),
       IrCollection { Op: IrCollectionOp.MapGet } => !this._found.ContainsKey(node),
+      IrCollection { Op: IrCollectionOp.ListGet } read => this.IsTold(read),
       IrCollection operation => IrCollections.Kind(operation.Op) != IrTypeKind.List && IrCollections.Mutates(operation.Op),
       IrBinary { Op: IrBinaryOp.AddChecked or IrBinaryOp.SubtractChecked or IrBinaryOp.MultiplyChecked or IrBinaryOp.Divide or IrBinaryOp.Remainder } binary => (binary.Left.Type.IsInteger || binary.Left.Type.IsBigInt) && !this._fitting.ContainsKey(binary),
       IrUnary { Op: IrUnaryOp.NegateChecked } => !this._fitting.ContainsKey(node),
       IrConvert { Contract: not IrConversion.Wrap } => !this._exact.ContainsKey(node) && !this._indexes.Contains(node) && !this._fitting.ContainsKey(node),
-      IrIntrinsic operation => ChangesElements(operation) || (MayLeaveView(operation) && !this._parts.ContainsKey(operation)) || (operation.Op == IrIntrinsicOp.ViewOf && this.MayBeNull(operation.Arguments[0])),
+      IrIntrinsic operation => ChangesElements(operation) || (this._tellsLists && operation.Arguments is [{ Type.IsList: true }, ..]) || IsStreamCall(operation) || (MayLeaveView(operation) && !this._parts.ContainsKey(operation)) || (operation.Op == IrIntrinsicOp.ViewOf && this.MayBeNull(operation.Arguments[0])),
       IrArrayLength length => this.MayBeNull(length.Array),
+      IrArrayLoad load => this.IsMissing(load.Array),
       IrBoundMethod { Receiver: { } receiver } => !this.IsObject(receiver),
       IrCast { Type.IsObject: true } cast => !cast.Value.Type.IsAssignableTo(cast.Type),
       _ => false
@@ -508,14 +549,14 @@ public static partial class GoEmitter {
       var name = Name(this.Temporary());
       if (choice.WhenFalse is IrConst or IrConstRef or IrStrConst && falsePrelude.Count == 0) {
         this._prelude.Add(new GoVarStmt(new GoValueSpec([name.Name], this.TypeOf(choice.Type), IsZero(choice.WhenFalse) ? [] : [whenFalse])));
-        this._prelude.Add(new GoIf(clause, condition, new GoBlock([.. truePrelude, Arm(name, whenTrue, choice.WhenTrue, choice.Type)]), null));
+        this._prelude.Add(new GoIf(clause, condition, new GoBlock([.. truePrelude, this.Arm(name, whenTrue, choice.WhenTrue, choice.Type)]), null));
         return name;
       }
 
       this._prelude.Add(new GoVarStmt(new GoValueSpec([name.Name], this.TypeOf(choice.Type), [])));
       this._prelude.Add(new GoIf(clause, condition,
-        new GoBlock([.. truePrelude, Arm(name, whenTrue, choice.WhenTrue, choice.Type)]),
-        new GoBlockStmt(new GoBlock([.. falsePrelude, Arm(name, whenFalse, choice.WhenFalse, choice.Type)]))));
+        new GoBlock([.. truePrelude, this.Arm(name, whenTrue, choice.WhenTrue, choice.Type)]),
+        new GoBlockStmt(new GoBlock([.. falsePrelude, this.Arm(name, whenFalse, choice.WhenFalse, choice.Type)]))));
       return name;
     }
 
@@ -523,7 +564,7 @@ public static partial class GoEmitter {
       if (!IsSlice(load.Array.Type))
         return this.Inexpressible($"ArrayLoad of {load.Array.Type}");
 
-      var operands = this.Operands(load.Array, this.Unclamped(load.Index));
+      var operands = this.Indexed(load.Array, this.Unclamped(load.Index));
       return this.ElementAt(operands[0], operands[1]) with { Type = load.Type };
     }
 
@@ -547,7 +588,7 @@ public static partial class GoEmitter {
           break;
         case IrArrayLoad element when IsSlice(element.Array.Type): {
           var position = this.Unclamped(element.Index);
-          var operands = this.Operands(element.Array, position);
+          var operands = this.Indexed(element.Array, position);
           var array = operands[0] is GoIdent ? operands[0] : this.Hoist(operands[0], element.Array.Type);
           var index = operands[1] is GoIdent || IsUntyped(operands[1]) ? operands[1] : this.Hoist(operands[1], position.Type);
           target = this.ElementAt(array, index) with { Type = step.Type };

@@ -297,9 +297,12 @@ iconst_m1; istore_2; iload_1; …; ifle; getstatic K; iload_1; iaload; goto; ico
 
 Java code may give a public method any number, so its signature stays. The calls inside the module go to a copy of it,
 `<name>$whole`, where that takes or gives an integer in place of a `double`
-([#3957](https://github.com/Hawkynt/Polypiler/issues/3957), `JvmWholeCopies.cs`). A static method has one, and one called on the
-caller's own object that no class overrides; a constructor, a method that calls its base class and a function of more than
-500 nodes have none. What a public method calls with numbers of others has a copy too, so that those numbers do not
+([#3957](https://github.com/Hawkynt/Polypiler/issues/3957), `JvmWholeCopies.cs`). A static method has one, and one that no
+class overrides, called on the caller's own object or on one the caller made: `new Finder(n).at(p)`, or a variable that every
+declaration gives a `new` and nothing else writes ([#4225](https://github.com/Hawkynt/Polypiler/issues/4225)). Any other object
+may be `null`, which java checks where it calls the method itself. Where the calls on objects others made give a method fractions, its copy is there for
+the calls of the class itself alone. A constructor, a method that calls its base class and a
+function of more than 500 nodes have none. What a public method calls with numbers of others has a copy too, so that those numbers do not
 reach the calls of the module.
 
 ```text
@@ -314,6 +317,21 @@ read-only, and those whose names are words in capitals, as JavaScript marks a co
 fields of the type they had; Java code that writes another number to one of them gets the whole part of it where the module
 expects an integer. A name with a single capital letter, such as `X`, may be a coordinate and is not followed, nor is a
 property or a field of a record.
+
+It also follows the fields of a class of which the module only ever sees objects it has made itself
+([#4244](https://github.com/Hawkynt/Polypiler/issues/4244), `JvmOwnObjects.cs`), such as the match a finder returns:
+`const m = finder.find(p); p += m.length;`. Java code gets such an object only when the module is done with it, so what it
+writes there is never read. No field, global, array, lambda or generator holds one, no public function and no method takes
+one, and the class has no base, no derived class, no interface, no property and no instance method. What a `new` passes to a
+constructor that stores it as it is counts as stored, and what a function only others call puts into an object it only
+returns does not: that number goes back to them.
+
+```text
+// xpress: the call of findMatch in compressChunk, before
+invokevirtual HashChainMatchFinder.findMatch:(Lxpress$ByteList;DIII)LXpressMatch;
+// after
+invokestatic findMatch$whole:(LHashChainMatchFinder;Lxpress$ByteList;IIII)LXpressMatch;
+```
 
 ## What it does
 
@@ -390,9 +408,32 @@ conversion to an integer reads stays a float. One that is read through a copy is
 ([#3538](https://github.com/Hawkynt/Polypiler/issues/3538)): `t = p; p++; a[t]`, also where an expression makes it,
 `a[t = p++]`.
 
+The condition may be one of a sum ([#4219](https://github.com/Hawkynt/Polypiler/issues/4219)): `pos + rate <= n` is
+`pos <= n - rate`, `n - pos >= rate` is `pos <= n - rate`. The step bounds the position from below, so the `rate` must not
+be negative: an integer variable that only declarations and assignments write holds one of the values written, followed
+through three such variables. A parameter, a field and a variable that is stepped or referred to may hold any value of
+their type; a position stepped by one of these is an integer only where the pass checks it. What the checks at the end
+of both arms of an `if` have in common holds behind it.
+
+```go
+// spook.js, before
+for float64(len(ad))-offset >= float64(rate) {
+	t := (*state)[i]
+	(*state)[i] = t ^ ad[plyFloatToInt32Checked(offset+float64(i))]
+// after
+for int64(len(ad))-offset >= int64(rate) {
+	(*state)[i] ^= ad[offset+int64(i)]
+```
+
 It may begin at a constant of the module, or at a global that no function writes, steps or refers to and no caller of
 the package can write: that is its number, computed from its initializer (numbers, other such globals, `+ - * / %`,
 `Math.floor`, `Math.trunc`). A tree of such numbers converted to an integer is written as the integer.
+
+A variable that is an integer from the start has an interval too
+([#4367](https://github.com/Hawkynt/Polypiler/issues/4367)), found the same way, and keeps its type: `f64(i) * 65536`
+with `i` counted in an `i32` from 0 is no more negative than with `i` counted in an `f64`. An integer wraps around where a
+double goes on, so a variable that a step may take out of its type is not known, and a condition outlives a step
+only on the side the wrapped number falls on: `i <= k` is `i <= k + 1` behind `i++`, `i >= 0` is nothing.
 
 ```go
 // twofish.js, before
@@ -749,6 +790,208 @@ static std::int32_t sbox_whole(std::uint32_t row, std::uint32_t col) { return st
 std::int32_t b0 = sbox_whole(r0, (w >> 24) & 255u);
 return (((static_cast<std::uint32_t>(b0) << 24) | …
 ```
+
+What is left is asked from the other side as in Go ([#4264](https://github.com/Hawkynt/Polypiler/issues/4264)): `CppWordNumbers`
+holds a number in 32 bits where every read of it is a word, or every value written to it is an integer of one type. Three
+things differ from Go. A sum, a difference or a product of integers is a whole number by the ranges of its variables
+(`CppWholeTrees`): `j * 8` below `j < 8` is one, a product with a factor below zero is not, since it may be `-0`. A parameter
+whose function keeps its signature is converted once where the function begins, if that saves conversions; a constructor and
+the code of a library begin as they did. And a number is weighed with those it is written to and from, so that one conversion
+more at the end of a chain does not keep the chain. `CppFrameCopies` makes another copy, `compress_words_frames`, for the
+calls that give such a copy an array of the frame while another call gives it one of the heap.
+A field is followed too where nobody but the module names it ([#4292](https://github.com/Hawkynt/Polypiler/issues/4292)): it
+is private or internal, or its name begins with an underscore, it is behind no property, and no closure reads or writes it.
+`this._state = (this._state ^ (this._state << 13)) >>> 0` is `this->state ^= this->state << 13;`; `this.length` stays a `double`.
+
+```cpp
+// blake3.js, the mixing function, before
+static void g_frames(std::array<double, 16>& state, …) {
+  ply_at(state, a) = static_cast<double>(static_cast<std::uint32_t>(ply_to_int32(ply_at(state, a))) + (static_cast<std::uint32_t>(ply_to_int32(ply_at(state, b))) + mx));
+  ply_at(state, d) = static_cast<double>(std::rotr(static_cast<std::uint32_t>(ply_to_int32(ply_at(state, d))) ^ static_cast<std::uint32_t>(ply_to_int32(ply_at(state, a))), 16));
+// after
+static void g_words(std::array<std::uint32_t, 16>& state, …) {
+  ply_at(state, a) += ply_at(state, b) + mx;
+  ply_at(state, d) = std::rotr(ply_at(state, d) ^ ply_at(state, a), 16);
+```
+
+The elements of a copy are numbers of their own ([#4351](https://github.com/Hawkynt/Polypiler/issues/4351)): `[...s]`, a list made of
+an array and an array made of a list write each element of the one to the other, so that `s` may hold words where the copy is
+kept as numbers, and a copy may hold words of an array a caller gives. Where the two types differ a private function
+`converted0` copies and converts, which counts as a conversion in a loop; a copy that only words are read of takes `ToInt32` or
+`ToUint32` of any number. The function a frontend writes for `[...bytes]` gives each call the type it asks for. A slice and a
+copy of a new array have the type of their source. Views that are made where they are used are followed: `s.fill(0)`, a slice,
+the parts of `[...a, ...b]`. A loop that appends all of the words to a list of doubles is one `insert`.
+
+```cpp
+// gost.js, a step of Kuznyechik, before
+void l_transformation(const std::shared_ptr<std::vector<double>>& state) { …
+  x = static_cast<double>(static_cast<std::uint32_t>(ply_to_int32(x)) ^ this->gf_multiply(static_cast<std::uint32_t>(ply_to_int32(ply_at(*state, i))), …));
+… round_keys->push_back(std::make_shared<std::vector<double>>(left->begin(), left->end()));
+// after
+void l_transformation(const std::shared_ptr<std::vector<std::uint32_t>>& state) { …
+  x ^= this->gf_multiply(ply_at(*state, i), …);
+… round_keys->push_back(converted1(left));
+```
+
+A copy that is read as a fraction keeps its doubles, and so does an array that is kept itself, `kept.push(s)`.
+
+A counter below a bound of type `double` is bounded by the time as in Go ([#4315](https://github.com/Hawkynt/Polypiler/issues/4315)):
+`CppWholeNumbers` runs once more behind the conditions, the passes and the checks, and takes one call to run a statement at
+most 2^48 times, three days at one a nanosecond. Go takes twice as many; with 2^48 a step of 16, the block of most
+ciphers, stays below 2^53, one of 32 does not. All loops around a statement share that time. The variable has 64 bits, and
+is an integer only where something reads it as one.
+
+A remainder of whole numbers is one of integers where it is converted to an integer or compared
+([#4316](https://github.com/Hawkynt/Polypiler/issues/4316), by the rules of `GoIntegerRemainders`), as neither sees the
+sign of a `-0`. A divisor that may be 0 makes a NaN: as an index that throws, and `ply_rem` throws as well, though
+`std::domain_error` for `std::overflow_error`, so that a module that asks for a library class of exceptions keeps the
+conversion. `a % b !== 0` is `(b == 0) || ((a % b) != 0)`. In C++ `a` and `b` may read fields and lengths of objects known not
+to be `null` there ([#4460](https://github.com/Hawkynt/Polypiler/issues/4460)), `this.data.length % this.size !== 0` behind a line
+that has read the length; of any other object the read may throw, ahead of the test. Read by `ToInt32` the NaN is 0, for which `IrIntegralFloats` has a
+choice already.
+
+Read as a double it is one of integers too, where no divisor in the tree may be 0 and the tree may not be `-0`
+([#4506](https://github.com/Hawkynt/Polypiler/issues/4506)): `r[i] = i % 251` divides integers and converts the result once. `-0`
+comes of a dividend that may be below zero, of a product with a factor that may be, and of the constant; `(n % 8) + 1` is
+never `-0`, `n % 8` and `(n % 8) * -3` stay doubles. `floor(a / b)` and `trunc(a / b)` are `a / b` of integers for `a >= 0` and
+`b > 0`, also in a variable: below 2^53 the quotient is at least `1 / b` under the next whole number, more than half the distance
+of two doubles, so it is not rounded up to it. For `a < 0` the integers would round towards zero, and `floor` stays. The magnitude of
+a number from 0 on is the number, so that JavaScript's test `hex.length % 2 ? …` compares integers.
+
+```cpp
+// serpent.js, the S-box of a round, before
+double sbox_num = std::fmod((3.0 - std::fmod(static_cast<double>(round), 4.0)) + (std::fmod(std::floor(static_cast<double>(round) / 4.0), 2.0) * 4.0), 8.0);
+// after
+std::int32_t sbox_num = ((3 - (round % 4)) + (((round / 4) % 2) * 4)) % 8;
+```
+
+A remainder kept in a variable is an integer where nothing tells its `-0` from 0
+([#4331](https://github.com/Hawkynt/Polypiler/issues/4331)). `CppZeroSigns` follows every read: a comparison and a conversion
+to an integer do not, `+`, `-`, `*`, `%`, a negation, `floor`, `trunc` and a choice hand it on to what reads them, and so does a
+write to another `f64` variable; a division, a call, a field, an element, a `return` and a closure see it. Behind
+`p = p % 64` it is known that `-64 < p < 64`, so that `p -= 32` stays in 32 bits. A copy that returns an array it also returns
+to others has another one for the frames, `rotl64_whole_frames`.
+
+```cpp
+// keyak.js, the rotation of a 64-bit word in two halves, before
+double positions_0 = static_cast<double>(positions);
+positions_0 = std::fmod(positions_0, 64.0);
+if (positions_0 < 32.0) {
+  lane = {((low << (ply_to_int32(positions_0) & 31)) | (high >> (ply_to_int32(32.0 - positions_0) & 31))), …};
+// after
+std::int32_t positions_0 = positions;
+positions_0 = positions_0 % 64;
+if (positions_0 < 32) {
+  lane = {((low << (positions_0 & 31)) | (high >> (static_cast<std::int32_t>(32u - static_cast<std::uint32_t>(positions_0)) & 31))), …};
+```
+
+It stays a `double` where the sign is asked for, `1 / r < 0` behind `r = n % 8`, and where the divisor may be 0.
+
+In C++ the result of a function is followed the same way ([#4458](https://github.com/Hawkynt/Polypiler/issues/4458)): it may be
+`-0` and an integer where every call of it ends in a conversion to an integer, a comparison or a value nobody reads, itself
+or through the results of other functions. What a caller of the package, a function value or a closure gets is seen, and
+the copy the calls of the module take is looked at by itself. `trunc` and `floor` of a whole number are that number, and a
+choice between two is one of both; what its condition says of a variable holds in the one, the opposite in the other.
+
+```cpp
+// sm3.js and 57 more hashes, before
+static double byte(std::int32_t value) {
+  double reduced = std::fmod(std::trunc(static_cast<double>(value)), 256.0);
+  return (reduced < 0.0) ? (reduced + 256.0) : reduced;
+}
+// after
+static std::int32_t byte(std::int32_t value) {
+  std::int32_t reduced = value % 256;
+  return (reduced < 0) ? static_cast<std::int32_t>(static_cast<std::uint32_t>(reduced) + 256u) : reduced;
+}
+```
+
+`1 / byte(n) < 0` keeps the `double`, and so does `trunc` of a number that need not be whole.
+
+```cpp
+// groestl.js, the mixing of a column, before
+for (double col = 0.0; col < this->cols; ++col) {
+  … ply_at(column, ply_float_to_int<std::int32_t, true>(std::fmod(static_cast<double>(row_2) + static_cast<double>(k), static_cast<double>(ply_c_rows))))
+// after
+for (std::int64_t col = 0LL; static_cast<double>(col) < this->cols; ply_pre_inc(col)) {
+  … column[(row_2 + k) % ply_c_rows]
+```
+
+A field that counts what a block holds is an `i32` as well ([#4468](https://github.com/Hawkynt/Polypiler/issues/4468)):
+`CppFillCounts` proves `0 <= count <= size` for a field of type `f64` nobody but the module names. The size is a constant or an
+`i32` field the constructors alone write, once and behind a test that leaves out negative numbers; the count gets 0, a
+constant within, or `count + take` with `take = min(size - count, rest)` and a rest that is whole and not negative. What
+`CppWholeNumbers` knows beside it: the smaller and the larger of whole numbers are whole, `x - y` is not negative as long as
+`y < x` holds, and `y + t` is at most `x` as long as `t <= x - y` does. A write of either side ends that.
+
+```cpp
+// BlockAbsorber of 58 hashes, before
+double take = ply_fmin(static_cast<double>(block_size) - this->pending, static_cast<double>(total) - offset);
+for (double i = 0.0; i < take; ++i) {
+  … ply_at(*data, ply_float_to_int<std::int32_t, true>(offset + i))
+// after, the sums wrapped by casts to std::uint32_t left out here
+std::int32_t take = std::min<std::int32_t>(block_size - this->pending, total - offset);
+for (std::int32_t i = 0; i < take; ++i) {
+  … ply_at(*data, offset + i)
+```
+
+The input may be a list as well ([#4497](https://github.com/Hawkynt/Polypiler/issues/4497)), as in HMAC, PBKDF2 and scrypt: the
+shared summaries take an operation on a list for a write of every place, `CppCallEffects` for one of its elements alone, and
+looks through what is called. Between `take` and `count + take` nothing may write the count.
+
+A size that may be negative, a count that is stepped, and one a closure writes are no such count, nor is one a call
+or a function value may write between the two.
+
+A field that is stepped is bounded by time, as a position in a variable is
+([#4599](https://github.com/Hawkynt/Polypiler/issues/4599)). `CppWholeFields` looks at every store in the module: a whole
+number of at most 32 bits, another such field, or one of these with a constant of at most 16 added or subtracted. All
+fields and variables together get no farther from zero than 2^32 + 16 * 2^48, which is below 2^53, so each is a
+`std::int64_t`. Only a field that is stepped and that the module reads as an integer somewhere becomes one.
+
+```cpp
+// before
+return ply_at(this->buffer, ply_float_to_int<std::int32_t, true>(this->buffer_pos++));
+// after
+return ply_at(this->buffer, ply_post_inc(this->buffer_pos));
+```
+
+A field that is halved, given a parameter, a product, a fraction or `-0`, or stepped by 17 stays a `double`, and so does
+one a caller of the module can name, who may give it any number.
+
+A `bigint` made of a whole number is made of the integer ([#4487](https://github.com/Hawkynt/Polypiler/issues/4487)), and a
+number made of at most 32 bits of a wide integer is an integer of 32 bits
+([#4488](https://github.com/Hawkynt/Polypiler/issues/4488)). `CppWholeNumbers` runs once in front of the words of
+[O0062](O0062-python-int-specialization.md), so that a count of a shift has the bounds they need; `CppIntegerTests` drops the
+test for a fraction, which no integer has; `CppMaskedNumbers` reads the bits from the masks, the shifts and the types.
+
+```cpp
+// hpc.js, a subkey of a round, before
+std::uint64_t kk = ply_at(kx, ply_float_to_int<std::int32_t, true>(to_num(static_cast<std::uint64_t>(
+  ((t_2 + PlyBigInt::of_double(ply_js_integer(3.0 * static_cast<double>(ri))).low()) + 1ULL) & 255ULL)))).low();
+// after
+std::uint64_t kk = ply_at(kx, static_cast<std::int32_t>(((t_2 + static_cast<std::uint64_t>(3 * ri)) + 1ULL) & 255ULL)).low();
+```
+
+`BigInt(n / 4)` keeps the test, which throws for `n = 1`, and so does a number that may grow without a bound.
+
+Variables and arrays a `bigint` is made of are integers too ([#4751](https://github.com/Hawkynt/Polypiler/issues/4751)): `CppWordNumbers`
+takes the test for a fraction for a read of an integer, which passes it as it is. What is a `bigint` only between two
+conversions is none: `PlyBigInt(b0).fit<std::uint64_t>()` of a `std::uint64_t` is `b0`.
+
+```cpp
+// kalyna.js, the bytes of a round key, before
+std::array<double, 16> odd_bytes{};
+word |= PlyBigInt::of_double(ply_js_integer(odd_bytes[(i_4 * 8) + j_2])).low() << (j_2 * 8);
+// after
+std::array<std::int32_t, 16> odd_bytes{};
+word |= static_cast<std::uint64_t>(odd_bytes[(i_4 * 8) + j_2]) << (j_2 * 8);
+```
+
+`Number(x & 0x1FFFFFFFFn)` has 33 bits and stays a `double`.
+
+A position is an `i32` where its loop leaves it no larger value ([#4489](https://github.com/Hawkynt/Polypiler/issues/4489)): `CppWholeNumbers`
+takes the narrower of what the types say and the range `CppWholeTrees` finds, so `at = i * 8` with `i < 8` is
+`std::int32_t at = i * 8;`. With `i < 268435458` it passes the last `i32` and stays an `i64`.
 
 What the emitter knows of the variables goes further ([#3612](https://github.com/Hawkynt/Polypiler/issues/3612)):
 `CppProvenRanges` asks `RangeAnalysis` for the state at every statement, and where the exact result is an `i32`, a sum,

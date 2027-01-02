@@ -17,6 +17,9 @@ internal sealed record PbTypeRef(string Name, PbExpr? Length, PbAt At) : PbNode(
   /// <summary>Whether the type is a pointer to the type named: <c>AS INTEGER PTR</c>.</summary>
   public bool IsPointer { get; init; }
 
+  /// <summary>Whether the type is pb36's nullable of the type named: <c>AS INTEGER?</c> (#4208).</summary>
+  public bool IsNullable { get; init; }
+
 }
 
 /// <summary>The bounds of one dimension of an array: <c>upper</c> or <c>lower TO upper</c>.</summary>
@@ -85,6 +88,9 @@ internal sealed record PbAssign(PbExpr Target, PbExpr Value, PbAt At) : PbStatem
 
 /// <summary>A call of a <c>SUB</c>: <c>CALL name(args)</c>, <c>name args</c> or <c>name</c>.</summary>
 internal sealed record PbCallStatement(string Name, string Suffix, IReadOnlyList<PbExpr> Arguments, PbAt At) : PbStatement(At);
+
+/// <summary>pb36's call of a <c>TYPE</c> member as a statement, <c>o.M a</c> or <c>o.M(a)</c>: its parentheses are the argument list.</summary>
+internal sealed record PbMemberCall(PbExpr Receiver, string Name, string Suffix, IReadOnlyList<PbExpr> Arguments, PbAt At) : PbStatement(At);
 
 internal sealed record PbIfBranch(PbExpr Condition, IReadOnlyList<PbStatement> Body);
 
@@ -297,10 +303,22 @@ internal sealed record PbMeta(string Name, string Rest, PbAt At) : PbStatement(A
 internal sealed record PbUnsupported(string Construct, PbAt At) : PbStatement(At);
 
 /// <summary><c>SUB</c>, <c>FUNCTION</c> or <c>DEF FN</c>; it stands where it is written among the statements of the main program.</summary>
-internal sealed record PbProcedure(bool IsFunction, bool IsDefFn, string Name, string Suffix, IReadOnlyList<PbParameter> Parameters, PbTypeRef? Returns, bool IsStatic, IReadOnlyList<PbStatement> Body, PbAt At) : PbStatement(At);
+internal sealed record PbProcedure(bool IsFunction, bool IsDefFn, string Name, string Suffix, IReadOnlyList<PbParameter> Parameters, PbTypeRef? Returns, bool IsStatic, IReadOnlyList<PbStatement> Body, PbAt At) : PbStatement(At) {
+
+  /// <summary>
+  /// The name a pb36 <c>TYPE</c> member has inside its <c>TYPE</c>, which its body names its result by; the procedure
+  /// itself is <c>Type.Member</c>, with the record as its first parameter <c>THIS</c>. <see langword="null"/> for
+  /// a procedure of its own.
+  /// </summary>
+  public string? Member { get; init; }
+
+}
 
 /// <summary><c>TYPE name … END TYPE</c>.</summary>
 internal sealed record PbTypeDeclaration(string Name, IReadOnlyList<PbVariable> Fields, PbAt At) : PbStatement(At) {
+
+  /// <summary>pb36's <c>SUB</c> and <c>FUNCTION</c> members, lifted to procedures <c>Type.Member</c> that take the record as <c>THIS</c>.</summary>
+  public IReadOnlyList<PbProcedure> Methods { get; init; } = [];
 
   /// <summary>Whether it is a <c>UNION</c>, whose fields all start at its first byte.</summary>
   public bool IsUnion { get; init; }
@@ -335,6 +353,12 @@ internal sealed record PbCall(PbExpr Target, IReadOnlyList<PbExpr> Arguments, Pb
 
 /// <summary><c>record.field</c>.</summary>
 internal sealed record PbMember(PbExpr Target, string Name, PbAt At, string Suffix = "") : PbExpr(At);
+
+/// <summary>pb36's <c>x ?? d</c> (#4208): the value of the nullable <c>x</c>, or <c>d</c> when it is empty.</summary>
+internal sealed record PbCoalesce(PbExpr Nullable, PbExpr Default, PbAt At) : PbExpr(At);
+
+/// <summary>pb36's <c>x?.m</c> (#4208): the member of the nullable's value, or the default when it is empty.</summary>
+internal sealed record PbNullMember(PbExpr Nullable, string Name, string Suffix, PbAt At) : PbExpr(At);
 
 internal sealed record PbUnary(string Operator, PbExpr Operand, PbAt At) : PbExpr(At);
 

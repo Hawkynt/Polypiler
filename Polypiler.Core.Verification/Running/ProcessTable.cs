@@ -18,6 +18,12 @@ namespace Polypiler.Core.Verification.Running;
 /// <param name="CpuTime">The processor time it and the children it has waited for have used.</param>
 public sealed record ProcessEntry(int Pid, int ParentPid, int Group, string Name, ulong StartTime, long ResidentBytes, TimeSpan CpuTime) {
 
+  /// <summary>
+  /// Where its stack starts, which <c>execve</c> draws anew: two processes with the same one share an address
+  /// space. 0 when the table does not know.
+  /// </summary>
+  public ulong StackStart { get; init; }
+
   /// <summary>Whether two entries are the same process: same ID and same start time.</summary>
   public bool IsSameProcess(ProcessEntry other) => this.Pid == other.Pid && this.StartTime == other.StartTime;
 
@@ -44,20 +50,32 @@ public interface IProcessTable {
 
 }
 
-/// <summary>The process table of Linux, read from <c>/proc/&lt;pid&gt;/stat</c> (proc(5)).</summary>
+/// <summary>
+/// The process table of Linux, read from <c>/proc/&lt;pid&gt;/stat</c> (proc(5)). A child this process has just
+/// started may still run in this process's address space: the runtime starts it with <c>vfork</c>, and
+/// <see cref="Process.Start()"/> can return before <c>execve</c> has replaced that space. What such a child shows as
+/// its resident memory is this process's, so it is given with none (#4766).
+/// </summary>
 public sealed class ProcFileSystemTable : IProcessTable {
 
   /// <summary><c>USER_HZ</c>, the unit of the times in <c>/proc/&lt;pid&gt;/stat</c>: 100 on every Linux ABI (proc(5), times(2)).</summary>
   public const int ClockTicksPerSecond = 100;
 
+  /// <summary>The place of <c>startstack</c>, field 28 of the stat line, among the fields behind the name.</summary>
+  private const int StackStartField = 25;
+
   private readonly string _root;
+  private readonly Lazy<ProcessEntry?> _self;
 
   /// <summary>Reads the machine's <c>/proc</c>.</summary>
   public ProcFileSystemTable() : this("/proc") { }
 
   /// <summary>Reads a directory laid out like <c>/proc</c>.</summary>
   /// <param name="root">The directory.</param>
-  public ProcFileSystemTable(string root) => this._root = root;
+  public ProcFileSystemTable(string root) {
+    this._root = root;
+    this._self = new(() => ReadStat(Path.Combine(root, "self")));
+  }
 
   /// <inheritdoc />
   public IReadOnlyList<ProcessEntry> Snapshot() {
@@ -66,7 +84,7 @@ public sealed class ProcFileSystemTable : IProcessTable {
       if (!int.TryParse(Path.GetFileName(directory), NumberStyles.None, CultureInfo.InvariantCulture, out _))
         continue;
 
-      if (Read(directory) is { } entry)
+      if (this.Read(directory) is { } entry)
         entries.Add(entry);
     }
 
@@ -84,7 +102,7 @@ public sealed class ProcFileSystemTable : IProcessTable {
     var pending = new Queue<int>(roots);
     while (pending.TryDequeue(out var pid)) {
       var directory = Path.Combine(this._root, pid.ToString(CultureInfo.InvariantCulture));
-      if (!seen.Add(pid) || Read(directory) is not { } entry)
+      if (!seen.Add(pid) || this.Read(directory) is not { } entry)
         continue;
 
       entries.Add(entry);
@@ -98,9 +116,18 @@ public sealed class ProcFileSystemTable : IProcessTable {
     return entries;
   }
 
+  /// <summary>Reads one process, without resident memory while it still runs in the address space of this process.</summary>
+  /// <returns>The process; <see langword="null"/> when it has ended, is a zombie or cannot be read.</returns>
+  private ProcessEntry? Read(string directory)
+    => ReadStat(directory) is { } entry ? this.SharesOurMemory(entry) ? entry with { ResidentBytes = 0 } : entry : null;
+
+  /// <summary>Whether another process runs in the address space of this one; a start of the stack the kernel hides says nothing.</summary>
+  private bool SharesOurMemory(ProcessEntry entry)
+    => entry.StackStart != 0 && this._self.Value is { } self && entry.Pid != self.Pid && entry.StackStart == self.StackStart;
+
   /// <summary>Reads the stat line of one process directory.</summary>
   /// <returns>The process; <see langword="null"/> when it has ended, is a zombie or cannot be read.</returns>
-  private static ProcessEntry? Read(string directory) {
+  private static ProcessEntry? ReadStat(string directory) {
     try {
       return ParseStat(File.ReadAllText(Path.Combine(directory, "stat")), Environment.SystemPageSize);
     } catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) {
@@ -161,7 +188,9 @@ public sealed class ProcFileSystemTable : IProcessTable {
 
     long Field(int index) => long.Parse(fields[index], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
     var ticks = Field(11) + Field(12) + Field(13) + Field(14);
-    return new(pid, (int)Field(1), (int)Field(2), line[(open + 1)..close], (ulong)Field(19), Field(21) * pageSize, TimeSpan.FromSeconds((double)ticks / ClockTicksPerSecond));
+    return new(pid, (int)Field(1), (int)Field(2), line[(open + 1)..close], (ulong)Field(19), Field(21) * pageSize, TimeSpan.FromSeconds((double)ticks / ClockTicksPerSecond)) {
+      StackStart = fields.Length > StackStartField ? ulong.Parse(fields[StackStartField], NumberStyles.None, CultureInfo.InvariantCulture) : 0
+    };
   }
 
 }

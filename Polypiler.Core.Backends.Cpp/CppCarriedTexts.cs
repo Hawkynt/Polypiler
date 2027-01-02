@@ -21,6 +21,7 @@ internal sealed class CppCarriedTexts {
   private readonly List<(CppForm Target, CppForm Source)> _joins = [];
   private readonly HashSet<object> _carried = new(ReferenceEqualityComparer.Instance);
   private readonly bool _readsMessages;
+  private readonly bool _writesBytes;
   private readonly CppExceptions _exceptions;
 
   /// <summary>Follows the constants of a module.</summary>
@@ -29,6 +30,8 @@ internal sealed class CppCarriedTexts {
   /// <param name="exceptions">Its exceptions.</param>
   public CppCarriedTexts(IrModule module, CppForms forms, CppExceptions exceptions) {
     (this._forms, this._exceptions) = (forms, exceptions);
+    // A stream of a byte per character (#3977) refuses a unit above U+00FF, so it looks into the text.
+    this._writesBytes = module.StandardStreams == IrTextEncoding.Latin1;
     var nodes = module.Functions.SelectMany(function => IrTree.Nodes(function.Body).Select(node => (Function: function.Name, Node: node)))
       .Concat(module.Globals.SelectMany(global => global.Initializer is { } value ? IrTree.Nodes(value).Select(node => (Function: "", Node: node)) : []))
       .ToList();
@@ -82,7 +85,7 @@ internal sealed class CppCarriedTexts {
       case IrCall or IrMethodCall or IrInvoke or IrConditional or IrBind or IrCoalesce or IrSome or IrUnwrap or IrIsNone or IrIsNull
         or IrStructNew or IrUnionOf or IrUnionValue or IrUnionTagOf or IrFieldLoad or IrArrayLoad or IrArrayLength or IrBlockValue
         or IrAwait or IrAsync or IrArraySequence or IrBoundMethod or IrIntrinsic { Op: IrIntrinsicOp.ArrayOf }
-        or IrHost { Op: IrHostOp.WriteOutput or IrHostOp.WriteError }:
+        or IrHost { Op: IrHostOp.WriteOutput or IrHostOp.WriteError } when !this._writesBytes || node is not IrHost:
       case IrCollection {
         Op: IrCollectionOp.ListOf or IrCollectionOp.ListNew or IrCollectionOp.ListCount or IrCollectionOp.ListGet or IrCollectionOp.ListSet
         or IrCollectionOp.ListAdd or IrCollectionOp.ListInsert or IrCollectionOp.ListRemoveAt or IrCollectionOp.ListClear
