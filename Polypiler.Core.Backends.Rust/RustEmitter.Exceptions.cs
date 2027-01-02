@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using Polypiler.Core.Backends.Rust.Emit;
+using Polypiler.Core.Backends.Rust.Naming;
 using Polypiler.Core.Backends.Rust.Syntax;
 using Polypiler.Core.IR;
 
@@ -388,10 +390,37 @@ public static partial class RustEmitter {
       return new RsBlockExpression(new RsBlock(statements, null));
     }
 
+    /// <summary>Whether an exception bound to a name is of a class, <c>ply_is(e.class, 13)</c>.</summary>
+    private RsExpression IsOfClass(string error, IrClassType type)
+      => new RsCall(new RsPath(this.StringHelper("ply_is")), [new RsField(new RsPath(error), "class"), new RsLiteral(this.ErrorClass(type).ToString(CultureInfo.InvariantCulture))]) { Type = IrType.Bool };
+
+    /// <summary>
+    /// The body of a clause whose tests of the class of its exception read variables (#4717): the class of an exception never
+    /// changes, so each test is asked once, before the body, <c>let is_range = ply_is(error.class, 1)</c>.
+    /// </summary>
+    private IrBlock Asked(IrCatch clause, string error, List<RsStatement> into) {
+      if (clause.Local is not { } caught || IrClosures.Within(clause.Body).Any(statement => statement is IrAssign assign && assign.Local == caught))
+        return clause.Body;
+
+      var answers = new Dictionary<IrClassType, IrLocal>(ReferenceEqualityComparer.Instance);
+      return AliasSpecialization.Rewrite(clause.Body, expression => {
+        if (expression is not IrTypeTest { Value: IrLocalRef { Local: var tested }, Target.ClassType: { } type } || tested != caught || this.ErrorClass(type) == 0)
+          return expression;
+
+        if (!answers.TryGetValue(type, out var answer)) {
+          var name = this.Temporary("is_" + RustNames.Snake(type.Name, this.Edition));
+          answers[type] = answer = new IrLocal(name, IrType.Bool);
+          this._locals[answer] = name;
+          into.Add(new RsLet(name, false, null, this.IsOfClass(error, type)));
+        }
+
+        return new IrLocalRef(answer);
+      }, true);
+    }
+
     /// <summary>Whether a catch clause takes an exception bound to a name: its class, <c>ply_is(e.class, 13)</c>, and its filter; <see langword="null"/> for a clause that takes every one.</summary>
     private RsExpression? ClauseTest(IrCatch clause, string error) {
-      RsExpression? test = this.ErrorClass(clause.Class) == 0 ? null
-        : new RsCall(new RsPath(this.StringHelper("ply_is")), [new RsField(new RsPath(error), "class"), new RsLiteral(this.ErrorClass(clause.Class).ToString(CultureInfo.InvariantCulture))]) { Type = IrType.Bool };
+      var test = this.ErrorClass(clause.Class) == 0 ? null : this.IsOfClass(error, clause.Class);
       if (clause.Filter is { } filter)
         test = test is null ? this.Expression(filter) : this.Binary(test, "&&", this.Expression(filter), IrType.Bool);
 
@@ -694,7 +723,7 @@ public static partial class RustEmitter {
       var within = IrTree.Nodes(body).OfType<IrLocalRef>().ToHashSet<object>(ReferenceEqualityComparer.Instance);
       var elsewhere = IrTree.Nodes(this._function.Body).OfType<IrLocalRef>().Where(reference => !within.Contains(reference)).Select(reference => reference.Local).ToHashSet<object>(ReferenceEqualityComparer.Instance);
       return [.. IrClosures.Within(body).OfType<IrReturn>().Select(result => result.Value).OfType<IrLocalRef>()
-        .Where(value => !inside.Contains(value.Local) && elsewhere.Contains(value.Local) && (value.Type.IsArray || value.Type.IsString || value.Type.IsBigInt || value.Type.IsObject || value.Type.IsCollection || value.Type.IsFunction))
+        .Where(value => !inside.Contains(value.Local) && elsewhere.Contains(value.Local) && (value.Type.IsArray || value.Type.IsString || value.Type.IsBigInt || value.Type.IsVariant || value.Type.IsObject || value.Type.IsCollection || value.Type.IsFunction))
         .Select(value => this._locals[value.Local])];
     }
 
@@ -750,7 +779,9 @@ public static partial class RustEmitter {
         var test = selection is null ? this.ClauseTest(clause, error)
           : new RsBinary(new RsPath(selection), "==", new RsLiteral(index.ToString(CultureInfo.InvariantCulture))) { Type = IrType.Bool };
         this._caught.Add(error);
-        var body = this.Block(clause.Body.Statements);
+        var asked = new List<RsStatement>();
+        var body = this.Block(this.Asked(clause, error, asked).Statements);
+        body = body with { Statements = [.. asked, .. body.Statements] };
         this._caught.RemoveAt(this._caught.Count - 1);
         if (test is null) {
           // A clause that takes every exception: what follows it never runs.
@@ -951,6 +982,9 @@ public static partial class RustEmitter {
       IrBinary binary => this.TrapFree(binary.Left) && this.TrapFree(binary.Right),
       IrUnary { Op: IrUnaryOp.LogicalNot or IrUnaryOp.BitNot or IrUnaryOp.Negate } unary => this.TrapFree(unary.Operand),
       IrConvert { Contract: not IrConversion.Trap } convert => this.TrapFree(convert.Operand),
+      IrVariantOf made => made.Value is null || this.TrapFree(made.Value),
+      IrVariantTagOf tag => this.TrapFree(tag.Value),
+      IrVariantValue { IsTested: true } read => this.TrapFree(read.Value),
       IrConditional choice => this.TrapFree(choice.Condition) && this.TrapFree(choice.WhenTrue) && this.TrapFree(choice.WhenFalse),
       IrNew creation when IsCatchable(creation.Type) => creation.Arguments.All(this.TrapFree),
       IrThrowExpression thrown => this.ThrowTrapFree(thrown.Exception),

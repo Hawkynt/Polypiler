@@ -251,7 +251,7 @@ public sealed class CppWordFieldTests {
   public void ALargeFunction_HasNoCopy(int more, bool hasCopy) {
     var (n, v, k) = (L("n", IrType.I32), L("v", IrType.BigInt), L("k", IrType.I32));
     var end = new IrReturn(Bin(IrBinaryOp.And, R(v), new IrBigConst(ulong.MaxValue)));
-    var g = Function("g", true, IrType.BigInt, [v, k], [.. Enumerable.Range(0, CppWordCopies.Limit + more - IrTree.Nodes(end).Count()).Select(_ => new IrExprStmt(R(k))), end]);
+    var g = Function("g", true, IrType.BigInt, [v, k], [.. Enumerable.Range(0, CppWordHelpers.Limit + more - IrTree.Nodes(end).Count()).Select(_ => new IrExprStmt(R(k))), end]);
     var f = Function("f", IrType.BigInt, [n], new IrReturn(Bin(IrBinaryOp.ShiftRight, new IrCall("g", IrType.BigInt, [new IrConvert(IrType.BigInt, R(n)), R(n)]), I(3))));
     Assert.That(Same(new IrModule("Words", [f, g])).Functions.Any(function => function.Name == "gWords"), Is.EqualTo(hasCopy));
   }
@@ -260,7 +260,7 @@ public sealed class CppWordFieldTests {
   [TestCase("return v & M;", true)]
   [TestCase("if (v > 5n) return 1n; return v;", false)]
   public void TheResultOfAFunctionThatStays_IsKnown(string body, bool isWord) {
-    var filler = string.Concat(Enumerable.Repeat("k = (k * 3 + 1) | 0; ", 60));
+    var filler = string.Concat(Enumerable.Repeat("k = (k * 3 + 1) | 0; ", CppWordHelpers.Limit / 7));
     var words = Same(Script($"/** @param {{bigint}} v @returns {{bigint}} */ export function g(v) {{ let k = 0; {filler} if (k === 7) return 0n; {body} }} export function f(n) {{ const y = g(BigInt(n) * -7n); return (y >> 3n).toString(); }}"));
     Assert.That(words.Functions.Any(function => function.Name == "gWords"), Is.False);
     Assert.That(Named(words, "f")!.Locals.Single(local => local.Name == "y").Type, Is.EqualTo(isWord ? IrType.U64 : IrType.BigInt));

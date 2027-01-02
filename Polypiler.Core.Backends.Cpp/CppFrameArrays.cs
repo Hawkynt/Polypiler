@@ -12,13 +12,16 @@ namespace Polypiler.Core.Backends.Cpp;
 /// for no memory and whose length the compiler knows. The places it flows between - variables, and the parameters and
 /// results of functions only the module calls - are the ones <see cref="CppForm"/> unites: all of them are arrays of
 /// one length, or none is. The rules are those of O0340: a
-/// function that may call itself keeps its arrays on the heap, and all arrays of a function fit into
-/// <see cref="MaxFrameBytes"/>.
+/// function that may call itself keeps its arrays of more than <see cref="VectorBytes"/> on the heap, and all arrays of
+/// a function fit into <see cref="MaxFrameBytes"/>.
 /// </summary>
 internal sealed class CppFrameArrays {
 
   /// <summary>The most bytes the arrays of one function take: one page, the step in which a stack grows.</summary>
   public const int MaxFrameBytes = 4096;
+
+  /// <summary>The bytes of a <c>std::vector</c> itself, three pointers of 64 bits, which stand in the frame wherever its elements are.</summary>
+  public const int VectorBytes = 24;
 
   /// <summary>Room a function needs in its frame: for the memory of a <c>stackalloc</c>, or for a container of a form.</summary>
   private readonly record struct Room(IrDeclare? Stack, CppForm? Form);
@@ -58,7 +61,7 @@ internal sealed class CppFrameArrays {
   public CppFrameArrays(IrModule module, CppTables tables, CppForms forms) {
     (this._tables, this._forms) = (tables, forms);
     this._functions = [.. module.Functions.Select(function => function.Name)];
-    var known = CppWordFacts.Internal(module);
+    var known = CppWordFacts.Internal(module, withLibrary: true);
     foreach (var function in module.Functions)
       this.Add(function, known.ContainsKey(function.Name));
 
@@ -66,6 +69,8 @@ internal sealed class CppFrameArrays {
     var every = forms.Every.SelectMany(form => form.All).Distinct().ToList();
     this._nested.AddRange(every.Where(form => IsArray(form.Type) && !IsNumber(form.Type.Element!)));
     foreach (var form in forms.Members.Concat(every.Where(form => !IsArray(form.Type)).SelectMany(form => form.All.Skip(1))))
+      this.Leave(form);
+    foreach (var form in forms.Linked)
       this.Leave(form);
     foreach (var form in this._replaced.ToList())
       this._replaced.UnionWith(form.All);
@@ -90,7 +95,11 @@ internal sealed class CppFrameArrays {
 
   /// <summary>Whether an expression makes an array or a list a <c>std::array</c> can be.</summary>
   /// <param name="expression">The expression.</param>
-  public static bool IsMade(IrExpr expression) => expression is IrNewArray { Length: IrConst } || Elements(expression).Count > 0;
+  public static bool IsMade(IrExpr expression) => Zeros(expression) is { Length: var length } && CppNamedNumbers.Computed(length) is not null || Elements(expression).Count > 0;
+
+  /// <summary>The new array of zeros an expression is, or makes a list of; <see langword="null"/> for any other expression.</summary>
+  /// <param name="value">The expression.</param>
+  public static IrNewArray? Zeros(IrExpr? value) => value is IrCollection { Op: IrCollectionOp.ListFromArray, Arguments: [IrNewArray filled] } ? filled : value as IrNewArray;
 
   /// <summary>The elements a new array or list is written with; none for one of zeros.</summary>
   /// <param name="value">The new array or list.</param>
@@ -102,15 +111,20 @@ internal sealed class CppFrameArrays {
   };
 
   /// <summary>The number of elements of a new array or list, 0 where it is not known.</summary>
-  private static long Count(IrExpr? value) => value switch {
-    IrNewArray { Length: IrConst { Value: var length } } => length,
-    IrIntrinsic { Op: IrIntrinsicOp.StackAlloc, Arguments: [IrConst { Value: var length }] } => length,
+  /// <param name="value">The new array or list.</param>
+  public static long Count(IrExpr? value) => value switch {
+    _ when Zeros(value) is { Length: var length } => (long)(CppNamedNumbers.Computed(length) ?? 0),
+    IrIntrinsic { Op: IrIntrinsicOp.StackAlloc, Arguments: [var length] } => (long)(CppNamedNumbers.Computed(length) ?? 0),
     _ => Elements(value).Count
   };
 
   /// <summary>Whether values of a type are arrays or lists of numbers, or of such arrays.</summary>
   /// <param name="type">The type.</param>
   public static bool IsArray(IrType type) => type is { IsArray: true } or { IsList: true } && (IsNumber(type.Element!) || IsArray(type.Element!));
+
+  /// <summary>Whether a new array of numbers has a known length the frame of a function has room for: it asks for no memory where it never leaves the function.</summary>
+  /// <param name="zeros">The new array.</param>
+  public static bool IsSmall(IrNewArray zeros) => Count(zeros) is > 0 and var count && Bytes(zeros.Type.Element!, count) <= MaxFrameBytes;
 
   private static bool IsNumber(IrType type) => type.IsEnum || type.IsNumeric || type.Representation == IrType.Bool;
 
@@ -235,6 +249,10 @@ internal sealed class CppFrameArrays {
       return;
     }
 
+    // Nor is the array a list of zeros is made of one of its own.
+    if (expression is IrCollection && Zeros(expression) is not null && IsMade(expression))
+      return;
+
     var operands = IrTree.Operands(expression);
     for (var index = 0; index < operands.Count; ++index)
       this.Expression(operands[index], rooms, this.IsWork(expression, index), hasPlace && expression is IrConditional);
@@ -262,6 +280,8 @@ internal sealed class CppFrameArrays {
 
   private long BytesOf(CppForm form) => IsNumber(form.Type.Element!) ? Bytes(form.Type.Element!, this._lengths[form]) : this._lengths[form] * this.BytesOf(form.Element!.Whole);
 
+  private long BytesOf(Room room) => room.Form is { } form ? this.BytesOf(form) : Bytes(room.Stack!.Local.Type.Element!, Count(room.Stack.Initializer));
+
   private bool IsInFrame(CppForm form) => this._lengths.ContainsKey(form) && !this._heap.Contains(form);
 
   /// <summary>Leaves an array of arrays on the heap where its rows are, and its rows where it is.</summary>
@@ -274,13 +294,17 @@ internal sealed class CppFrameArrays {
     }
   }
 
-  /// <summary>Leaves the arrays of the functions that may call themselves on the heap.</summary>
+  /// <summary>
+  /// Leaves the arrays of the functions that may call themselves on the heap, but for those no larger than the
+  /// <c>std::vector</c> that would stand in the frame for them (#4425): every run of the function takes that much either way.
+  /// </summary>
   private void LeaveRecursive(IrModule module) {
     var calls = new CppCalledWrites(module);
     foreach (var (function, rooms) in this._rooms)
-      if (rooms.Any(room => room.Stack is not null || this.IsInFrame(room.Form!)) && (calls.Reached(function.Body.Statements) is not { } reached || reached.Contains(function.Name))) {
-        this._heap.UnionWith(rooms.Select(room => room.Form).OfType<CppForm>());
-        rooms.Clear();
+      if (rooms.Any(room => room.Stack is not null || this.IsInFrame(room.Form!)) && calls.MayRunAgain(function)) {
+        rooms.RemoveAll(room => room.Form is not null && !this.IsInFrame(room.Form));
+        this._heap.UnionWith(rooms.Where(room => this.BytesOf(room) > VectorBytes).Select(room => room.Form).OfType<CppForm>());
+        rooms.RemoveAll(room => room.Form is null ? this.BytesOf(room) > VectorBytes : this._heap.Contains(room.Form));
       }
   }
 
@@ -293,7 +317,7 @@ internal sealed class CppFrameArrays {
         if (form is not null && !this.IsInFrame(form))
           continue;
 
-        var size = form is not null ? this.BytesOf(form) : Bytes(stack!.Local.Type.Element!, Count(stack.Initializer));
+        var size = this.BytesOf(new Room(stack, form));
         if (size <= free) {
           free -= size;
           if (stack is not null)

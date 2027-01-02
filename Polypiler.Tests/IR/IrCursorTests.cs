@@ -8,7 +8,6 @@ using Polypiler.Core;
 using Polypiler.Core.Backends.Batch;
 using Polypiler.Core.Backends.Cpp;
 using Polypiler.Core.Backends.CSharp;
-using Polypiler.Core.Backends.Go;
 using Polypiler.Core.Backends.JavaScript;
 using Polypiler.Core.Backends.Jvm;
 using Polypiler.Core.Backends.Kotlin;
@@ -28,7 +27,7 @@ namespace Polypiler.Tests.IR;
 /// <summary>
 /// The cursor of a sequence (#1870): opened, stepped by <c>Next</c>, <c>NextOr</c>, <c>MoveNext</c> and
 /// <c>Current</c>, walked further by a loop over <c>Rest</c> that leaves it open when the loop breaks,
-/// passed to a function - alike in the interpreter, in C# and in JavaScript; every other backend refuses it.
+/// passed to a function - alike in the interpreter, in C# and in JavaScript; Go has tests of its own, and every other backend refuses it.
 /// </summary>
 [TestFixture]
 public sealed class IrCursorTests {
@@ -235,7 +234,6 @@ public sealed class IrCursorTests {
   private static IEnumerable<TestCaseData> Others() {
     yield return new TestCaseData("python", (Func<IrModule, IReadOnlyList<Diagnostic>>)(module => PythonEmitter.Check(module, PythonProfile.Default)));
     yield return new TestCaseData("rust", (Func<IrModule, IReadOnlyList<Diagnostic>>)(module => RustEmitter.Check(module, RustProfile.Default)));
-    yield return new TestCaseData("go", (Func<IrModule, IReadOnlyList<Diagnostic>>)(module => GoEmitter.Check(module, GoProfile.Default)));
     yield return new TestCaseData("kotlin", (Func<IrModule, IReadOnlyList<Diagnostic>>)(module => KotlinEmitter.Check(module, KotlinProfile.Default)));
     yield return new TestCaseData("cpp", (Func<IrModule, IReadOnlyList<Diagnostic>>)(module => CppEmitter.Check(module, CppProfile.Default)));
     yield return new TestCaseData("jvm", (Func<IrModule, IReadOnlyList<Diagnostic>>)(module => JvmEmitter.Check(module, JvmProfile.Default)));
@@ -256,7 +254,6 @@ public sealed class IrCursorTests {
   private static IEnumerable<TestCaseData> Emitters() {
     yield return new TestCaseData("python", (Action<IrModule>)(module => PythonEmitter.Emit(module)));
     yield return new TestCaseData("rust", (Action<IrModule>)(module => RustEmitter.Emit(module, RustProfile.Default)));
-    yield return new TestCaseData("go", (Action<IrModule>)(module => GoEmitter.Emit(module)));
     yield return new TestCaseData("kotlin", (Action<IrModule>)(module => KotlinEmitter.Emit(module)));
     yield return new TestCaseData("cpp", (Action<IrModule>)(module => CppEmitter.Emit(module)));
     yield return new TestCaseData("jvm", (Action<IrModule>)(module => JvmEmitter.Emit(module)));

@@ -72,6 +72,17 @@ and the files (#2352):
 `LOC`,
 `FREEFILE`,
 `MKI$`…`CVD`,
+`MKE$` and `CVE` as the ten bytes of an x87 extended real (#4088);
+`SEEK` below the first position is error 63, and it moves a file written in sequence too (#4102),
+a `FIELD` past the end of the record error 50 (#4103),
+`EOF` of a file written in sequence error 54 and its `LOC` 0,
+`LOC` of a file read in sequence its 128-byte blocks (#4104),
+`LOC` and `SEEK` of a RANDOM file the last and the next record (#4105),
+`INPUT$` of a file checked before it reads - error 54 of a BINARY file,
+62 of a RANDOM one or past the end,
+5 for a negative count,
+15 past the longest string (#4106),
+`GET` and `PUT` of a BINARY file at a byte from 0 (#4116),
 with PowerBASIC's error numbers,
 and the errors (#2355):
 `ON ERROR GOTO`,
@@ -112,6 +123,7 @@ array fields of a `TYPE`,
 `STATIC` dynamic arrays of a procedure and shared dynamic arrays of the main program (#2356);
 the keyboard read from standard input (#2353):
 `INPUT` with its prompts,
+one line for all its variables as in PowerBASIC 3.50 (#4107),
 `LINE INPUT`,
 `INPUT$`,
 `INKEY$` and `INSTAT`;
@@ -163,7 +175,9 @@ also inside records and records inside them;
 pointers - `VARPTR`,
 `VARSEG`,
 `VARPTR32`,
-`AS type PTR`,
+`AS type PTR` (a `TYPE`'s field pointing at its own `TYPE` too,
+for lists and trees,
+#4252),
 `@p`,
 `@p[i]`,
 `@p.field` and a pointer passed `BYVAL` - over variables and arrays of the main program that then lie in that megabyte,
@@ -204,9 +218,11 @@ and reads array initializer literals `DIM a%() = {10,
 20 TO 25,
 ..b}`,
 typing an array without suffix or type from its widest element (#4127),
-and `FOR EACH v IN` an array (#4134),
+`FOR EACH v IN` an array (#4134),
 `DIM x [AS type] = value` with the type inferred as PB-Compiler infers it and `FUNCTION f(...) = expression` (#4143),
-`ENUM` blocks of integer constants and type aliases `TYPE Handle AS DWORD`, of pointers too (#4242).
+the ternary `IF(c, a, b)` and `ANDALSO`/`ORELSE`, which evaluate only what they need (#4198),
+nullables `AS T?` with `NOTHING`, `??` and `?.`, error 5 for an empty one read as a value (#4208),
+and `ENUM` blocks of integer constants and type aliases `TYPE Handle AS DWORD`, of pointers too (#4242).
 Not yet:
 devices,
 `ON KEY`,
@@ -323,6 +339,25 @@ virtual and interface calls go through a dispatcher (`PlyV<Method>`) that runs a
 tags are numbered so that a class and its descendants are one range,
 which `is`,
 `as` and casts test (a failed cast is error 13).
+Function values (#3744),
+which PowerBASIC has none of:
+each place that makes one - a lambda,
+a function of the module,
+a method bound to its object - has a tag,
+a lambda is a procedure that takes what it captures in front of its parameters,
+a closure is a record of a pool that holds the tag and the captures,
+a `LONG` handle (0 for `null`),
+and a call goes through one `PlyCall<n>` per shape of signature,
+a `SELECT CASE` on the tag that raises error 91 for `null`.
+A closure copies what it captures,
+so a lambda that captures a variable something assigns (#3774) or an array is refused by name,
+and so is a function value in the signature of a public function.
+An array a function value takes or returns is a handle (#3781),
+a `LONG` that `PlyCall<n>` passes on,
+so the function called writes the caller's array;
+a table or a global,
+which PowerBASIC keeps as a native array,
+is passed as a copy and refused by name where the program writes elements of it or of what the function takes.
 Lists (#2546) are handles too:
 a table of sequences holds each list's start,
 count,
@@ -340,6 +375,14 @@ the indexer (error 5 outside the list),
 copies to and from arrays,
 and loops over a list,
 which raise error 203 where .NET's enumerator sees the list changed.
+A function whose allocations all die with its call is a region (#3815, [O0503](../optimizations/O0503-target-region-release.md)):
+it marks the top of every pool,
+store and the table of sequences it reaches when it starts and sets them back before each exit,
+zeroing released records and emptying their strings,
+so a loop of temporary objects stays within one 64 KiB array;
+a whole-module escape analysis (`AllocationEscape`) keeps every function that returns,
+stores,
+captures or passes on a reference.
 Arrays the IR shares (#2546) are handles into those stores:
 an array a field or a list holds,
 that is assigned from another,
@@ -388,6 +431,9 @@ a loop or a new array (#3587):
 `ToArray` a copy of the part,
 each part tested as `AsSpan` tests it;
 an array that a call in the operation may replace in its field is held first.
+`ToArray` also takes a view of an element of an array or a list such a name holds,
+`rows[i]`,
+which is held first (#3781).
 A regular expression that tests one character class - `^[...]*$`,
 `^[...]+$`,
 `^[...]{n,}$` or a class anywhere,
@@ -401,6 +447,8 @@ the nearest double for the radixes 2,
 10,
 16 and 32,
 and `PlyParseRadix#` with V8's approximation for any other (#3742).
+The ordinal order of two strings is `(a < b) - (a > b)`,
+as PowerBASIC compares strings by their bytes (#3743).
 Refused with PLY1250-PLY1265:
 records,
 an interface implemented in two hierarchies,

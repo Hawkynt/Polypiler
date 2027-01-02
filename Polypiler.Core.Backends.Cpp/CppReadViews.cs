@@ -23,15 +23,24 @@ internal static class CppReadViews {
 
   /// <summary>The views an operation reads and does not keep, each with the views it is made of.</summary>
   /// <param name="operation">The operation.</param>
-  public static IEnumerable<IrIntrinsic> Read(IrIntrinsic operation) {
-    foreach (var operand in operation.Arguments.Take(ReadBy(operation.Op)))
-      for (var view = operand as IrIntrinsic; view is { Op: IrIntrinsicOp.ViewOf or IrIntrinsicOp.Slice or IrIntrinsicOp.Reinterpret }; view = view.Arguments[0] as IrIntrinsic)
-        yield return view;
+  public static IEnumerable<IrIntrinsic> Read(IrIntrinsic operation) => operation.Arguments.Take(ReadBy(operation.Op)).SelectMany(Views);
+
+  /// <summary>A view with the views it is made of.</summary>
+  /// <param name="operand">The view, or any other value.</param>
+  public static IEnumerable<IrIntrinsic> Views(IrExpr operand) {
+    for (var view = operand as IrIntrinsic; view is { Op: IrIntrinsicOp.ViewOf or IrIntrinsicOp.Slice or IrIntrinsicOp.Reinterpret }; view = view.Arguments[0] as IrIntrinsic)
+      yield return view;
   }
 
   /// <summary>Whether elements cannot be written through a value of a type.</summary>
   /// <param name="type">The type.</param>
   public static bool IsReadOnly(IrType type) => type.Kind is IrTypeKind.ReadOnlySpan or IrTypeKind.ReadOnlyMemory;
+
+  /// <summary>Whether an operation reads a view, or makes one nobody writes through.</summary>
+  /// <param name="operation">The operation.</param>
+  public static bool OnlyReads(IrIntrinsic operation) => !operation.Type.IsVolatile && !operation.Arguments.Any(argument => argument.Type.IsVolatile || argument.Type.IsPointer)
+    && (operation.Op is IrIntrinsicOp.ViewLength or IrIntrinsicOp.ViewToArray or IrIntrinsicOp.ViewEqual or IrIntrinsicOp.LoadLittle or IrIntrinsicOp.LoadBig
+      || (operation.Op is IrIntrinsicOp.ViewOf or IrIntrinsicOp.Slice or IrIntrinsicOp.Reinterpret && IsReadOnly(operation.Type)));
 
   /// <summary>How many of its first operands an operation reads where they are views.</summary>
   private static int ReadBy(IrIntrinsicOp operation) => operation switch {

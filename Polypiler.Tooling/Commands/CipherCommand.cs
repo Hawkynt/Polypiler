@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using Polypiler.Core.Verification.Gates;
 using Polypiler.Core.Verification.Running;
 using Polypiler.Tooling.Bench;
 using Polypiler.Tooling.Cipher;
@@ -14,13 +15,14 @@ namespace Polypiler.Tooling.Commands;
 
 /// <summary>
 /// <c>polypiler-tooling cipher kat (&lt;file&gt;... | --all) [--targets csharp,rust,python,perl] [--require &lt;target&gt;,...] [--jobs &lt;n&gt;]
-/// [--polypiler &lt;path&gt;] [--report &lt;file.md&gt;] [--work &lt;dir&gt;]</c> checks the translations of
+/// [--polypiler &lt;path&gt;] [--report &lt;file.md&gt;] [--work &lt;dir&gt;] [--gates &lt;dir&gt; [--commit &lt;sha&gt;]]</c> checks the translations of
 /// Cipher algorithm files on their known-answer tests (#1365): a file is named below <c>algorithms/</c>
 /// (<c>checksum/adler.js</c>). The corpus is the one <c>corpus import --fixture cipher.algorithms</c>
 /// imported, the golden files those of <c>tests/fixtures/corpus/cipher</c>, both below the nearest
 /// directory, from the current one upwards, that holds <c>tooling/corpus/corpus.yaml</c>. Polypiler is
 /// the Release build of <c>Polypiler.Cli</c> unless <c>--polypiler</c> names another. It prints the row
-/// of every file and, with <c>--report</c>, writes the table. It fails when a target of <c>--require</c>
+/// of every file and, with <c>--report</c>, writes the table; with <c>--gates</c> it
+/// records what every file reached as evidence of the pair (<see cref="CorpusEvidence"/>, #4575). It fails when a target of <c>--require</c>
 /// does not pass every checked vector of a file, and only then.
 /// </summary>
 /// <param name="runner">Starts polypiler and the toolchains.</param>
@@ -39,6 +41,9 @@ public sealed class CipherCommand(IProcessRunner runner, string currentDirectory
 
   /// <summary>The folder the translations and test projects go to below the repository root.</summary>
   public const string Work = "artifacts/cipher-kat";
+
+  /// <summary>The source profile of the algorithm files, as <c>spec/languages/javascript</c> names it.</summary>
+  public const string Profile = "es2022";
 
   /// <summary>Creates the command for this machine.</summary>
   public CipherCommand()
@@ -68,7 +73,7 @@ public sealed class CipherCommand(IProcessRunner runner, string currentDirectory
       var name = args[index];
       if (name == "--all") {
         all = true;
-      } else if (name is "--targets" or "--require" or "--polypiler" or "--report" or "--work" or "--jobs") {
+      } else if (name is "--targets" or "--require" or "--polypiler" or "--report" or "--work" or "--jobs" or CorpusEvidence.Gates or CorpusEvidence.Commit) {
         if (index + 1 == args.Count)
           return Usage(error, $"option '{name}' requires a value");
         options[name] = args[++index];
@@ -96,6 +101,10 @@ public sealed class CipherCommand(IProcessRunner runner, string currentDirectory
     var required = Names(options.GetValueOrDefault("--require") ?? "").ToList();
     if (required.FirstOrDefault(name => targets.All(target => target.Name != name)) is { } missing)
       return Usage(error, $"the required target '{missing}' is not checked");
+
+    var recorder = CorpusEvidence.Recorder(options, Environment.GetEnvironmentVariable(GateRecorder.CommitVariable), out var problem);
+    if (problem is not null)
+      return Usage(error, problem);
 
     var root = this.FindRoot();
     CorpusManifest manifest;
@@ -130,7 +139,8 @@ public sealed class CipherCommand(IProcessRunner runner, string currentDirectory
 
     var polypiler = options.TryGetValue("--polypiler", out var given) ? Command(given) : Command(Path.Combine(root, "Polypiler.Cli", "bin", "Release", "net10.0", "polypiler.dll"));
     var harness = new KatHarness(runner, polypiler, corpus, Path.Combine(root, Goldens), Path.GetFullPath(options.GetValueOrDefault("--work") ?? Path.Combine(root, Work))) {
-      Emulation = () => emulation(root)
+      Emulation = () => emulation(root),
+      KeepIr = recorder is not null
     };
     // Every golden file is read before anything runs, so that a missing one stops the run at once.
     foreach (var file in files) {
@@ -161,6 +171,18 @@ public sealed class CipherCommand(IProcessRunner runner, string currentDirectory
         `{Goldens}`, which node records with `tooling/cipher/record-kats.mjs`.
         """;
       File.WriteAllText(report, KatReport.Markdown(rows, targets, header));
+    }
+
+    if (recorder is not null) {
+      var evidence = new CorpusEvidence(recorder, "javascript", Profile, "the known-answer tests of the algorithm files, which node passes", pin.Name);
+      try {
+        foreach (var (target, column) in targets.Select((target, column) => (target, column)))
+          evidence.Record(target, [.. rows.Select(row => new CorpusOutcome(row.File, $"{Program.Name} {Verb} kat {row.File} --targets {target.Name}", row.Targets[column]))]);
+      } catch (CorpusException exception) {
+        foreach (var diagnostic in exception.Diagnostics)
+          error.WriteLine(Core.DiagnosticRenderer.ToText(diagnostic));
+        return Program.Failure;
+      }
     }
 
     var failing = rows.Where(row => row.Targets.Any(result => required.Contains(result.Target) && !result.AllPassed)).ToList();

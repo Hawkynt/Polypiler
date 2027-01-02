@@ -90,9 +90,39 @@ internal sealed class CppCalledWrites {
     return seen.Select(run => run.Function!).ToHashSet(StringComparer.Ordinal);
   }
 
+  /// <summary>
+  /// Whether a function may run again before it returns (#4352). A function value runs one of those the module makes, so
+  /// that a call of one is no reason by itself; the steps of a sequence or of an asynchronous function run any function.
+  /// </summary>
+  /// <param name="function">The function.</param>
+  public bool MayRunAgain(IrFunction function) {
+    var open = new Queue<Run>(this.Direct(function.Body.Statements, null).Calls);
+    var seen = new HashSet<Run>(open);
+    while (open.TryDequeue(out var next)) {
+      // A lambda has a frame of its own and no name: one that is called as a value may be the one that calls.
+      if (next.Function is null || next.Function == function.Name || (next == _value && CppInPlace.Closures(function.Body).Any()))
+        return true;
+
+      foreach (var call in this.Direct(next).Calls.Where(seen.Add))
+        open.Enqueue(call);
+    }
+
+    return false;
+  }
+
   /// <summary>The functions a call of a method may run.</summary>
   /// <param name="call">The call.</param>
   public IEnumerable<string> Selected(IrMethodCall call) => this.Selected(call.Method, call.Kind);
+
+  /// <summary>The arguments of a call, each with the parameters it may be given to.</summary>
+  /// <param name="node">The call of a function, a method or a constructor; any other node has none.</param>
+  public IEnumerable<(IrExpr Value, List<(string Function, int Index)> To)> Arguments(IrExpr node) => node switch {
+    IrCall call => call.Arguments.Select((value, index) => (value, new List<(string, int)> { (call.Function, index) })),
+    IrNew creation => creation.Arguments.Select((value, index) => (value, new List<(string, int)> { (creation.Constructor.Function, index + 1) })),
+    IrMethodCall call when this.Selected(call).Append(call.Method.Function).Distinct().ToList() is var run
+      => call.Arguments.Select((value, index) => (value, run.Select(name => (name, index + (call.Target is null ? 0 : 1))).ToList())),
+    _ => []
+  };
 
   private IEnumerable<string> Selected(IrMethod method, IrMethodCallKind kind) => kind switch {
     IrMethodCallKind.Virtual => this.Overrides(method),
@@ -146,7 +176,9 @@ internal sealed class CppCalledWrites {
   /// <param name="made">The variable of an object that is being made, whose own fields are left out.</param>
   private (CppWritten Written, List<Run> Calls) Direct(IReadOnlyList<IrStmt> statements, IrLocal? made) {
     var (written, calls, body) = (new CppWritten(), new List<Run>(), new IrBlock(statements));
-    written.Locals.UnionWith(IrBodies.Writes(body).Keys);
+    // A store into a field of an object leaves the variable that names the object as it is.
+    var given = CppLookingParameters.Given(body).ToHashSet();
+    written.Locals.UnionWith(IrBodies.Writes(body).Keys.Where(local => !local.Type.IsObject || given.Contains(local)));
     foreach (var statement in CppInPlace.Statements(body).Concat(CppInPlace.Closures(body).SelectMany(lambda => CppInPlace.Statements(lambda.Body))))
       switch (statement) {
         case IrAssign { Local: var local }:

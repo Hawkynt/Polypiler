@@ -79,6 +79,7 @@ public sealed class PassRegistryTests {
     var registry = TranslateCommand.Registry;
     Assert.That(registry.Find("O0500")!.Stage, Is.EqualTo(PassStage.Target));
     Assert.That(registry.Find("O0501")!.Stage, Is.EqualTo(PassStage.Target));
+    Assert.That(registry.Find("O0503")!.Name, Is.EqualTo("region release"));
     Assert.That(PassRegistry.Core.Ids, Is.SubsetOf(registry.Ids));
   }
 

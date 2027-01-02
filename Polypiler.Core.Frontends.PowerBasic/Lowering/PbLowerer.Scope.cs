@@ -327,8 +327,10 @@ internal sealed partial class PbLowerer {
       return new PbSlot(PbType.Long, null, held);
     }
 
-    public IrFunction Function(string name, bool isPublic, IrType returnType, IReadOnlyList<IrLocal> parameters, List<IrStmt> body)
-      => new(name, isPublic, returnType, parameters, [.. this._locals], new IrBlock([.. this.Prologue, .. body]));
+    public IrFunction Function(string name, bool isPublic, IrType returnType, IReadOnlyList<IrLocal> parameters, List<IrStmt> body) {
+      var lowered = new PbStatementsInValues(this).Block(new IrBlock(body));
+      return new(name, isPublic, returnType, parameters, [.. this._locals], new IrBlock([.. this.Prologue, .. lowered.Statements]));
+    }
 
   }
 

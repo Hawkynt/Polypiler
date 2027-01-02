@@ -54,7 +54,7 @@ public sealed class CppLiteralTests {
     var source = Emitted(JavaScriptFrontend.Import("m.js", "class P { constructor() { this.name = 'n'; } /** @param {string} s */ of(s) { return s.length + this.name.length; } } export function f() { const p = new P(); p.name = 'm'; return p.of('o'); }").Module!);
     Assert.Multiple(() => {
       Assert.That(source, Does.Contain("  this->name = \"n\";\n"));
-      Assert.That(source, Does.Contain("->name = \"m\";\n"));
+      Assert.That(source, Does.Contain(".name = \"m\";\n"));
       Assert.That(source, Does.Contain("(\"o\")"));
       Assert.That(source, Does.Not.Contain("std::string(\""));
     });
@@ -64,8 +64,10 @@ public sealed class CppLiteralTests {
   public void ConstantsOfTheModuleAndMessagesOfExceptions_AreLiterals() {
     var files = CppEmitter.Emit(Legalize(ImportCSharp("public class Own : System.Exception { public Own() { } public Own(string m) : base(m) { } } public static class C { const string K = \"konst\"; static readonly string[] T = { \"one\", \"two\" }; public static int F(int n) { if (n > 5) throw new Own(); if (n > 4) throw new Own(K + n); return K.Length + T[n].Length; } }"), CppProfile.Cpp20));
     var text = string.Concat(files.Select(file => file.Content));
+    var constant = IrModuleConst.OfStrings("K", IrType.String, ["konst"]);
+    var named = Emitted(new IrModule("M", [Function("f", IrType.String, [_s], new IrReturn(Joined(R(_s), new IrConstRef(constant))))]) { Constants = [constant] });
     Assert.Multiple(() => {
-      Assert.That(text, Does.Contain(" = \"konst\";\n"));
+      Assert.That(named, Does.Contain("const std::string ply_c_k = \"konst\";\n"));
       Assert.That(text, Does.Contain(" = {\"one\", \"two\"};\n"));
       Assert.That(text, Does.Contain("throw Own(\"Exception of type 'Own' was thrown.\");"));
       Assert.That(text, Does.Contain("throw Own(\"konst\" + std::to_string(n));"));
@@ -80,7 +82,7 @@ public sealed class CppLiteralTests {
       Assert.That(source, Does.Contain(" = \"kind\";\n"));
       Assert.That(source, Does.Contain("{std::optional<std::string>(), \"a\"}"));
       Assert.That(source, Does.Contain("std::optional<std::string>(\"xyz\") : std::optional<std::string>()"));
-      Assert.That(source, Does.Contain(", 1) = \"b\";\n"));
+      Assert.That(source, Does.Contain("a[1] = \"b\";\n"));
     });
   }
 

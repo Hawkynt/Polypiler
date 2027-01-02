@@ -201,7 +201,7 @@ internal sealed record PbType(PbKind Kind, IrType Ir) {
   public override string ToString() => this.Kind switch {
     PbKind.Fixed => this.Overlaid is { } union ? union.Name : $"STRING * {this.Length}",
     PbKind.Asciiz => $"ASCIIZ * {this.Length}",
-    PbKind.Record => this.Record!.Name,
+    PbKind.Record => this.Record!.Name is var name && name.StartsWith(PbLowerer.NullableStem, StringComparison.Ordinal) ? name[PbLowerer.NullableStem.Length..] + "?" : name,
     _ => this.Kind.ToString().ToUpperInvariant()
   };
 

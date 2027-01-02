@@ -6,7 +6,7 @@ namespace Polypiler.Backends.Testing;
 
 /// <summary>
 /// Filters that test the class of the exception caught (#3231): classes of the library and of the module, thrown
-/// and raised by a trap, with a <c>finally</c> block between the throw and the clause. The number of a call
+/// and raised by a trap, with a <c>finally</c> block between the throw and the clause; filters that read what a constructor stored (#4466). The number of a call
 /// selects what is thrown.
 /// </summary>
 internal static class GoExceptionFilterCases {
@@ -22,8 +22,38 @@ internal static class GoExceptionFilterCases {
 
     public sealed class Bad : FormatException { public Bad(string text) : base(text) { } }
 
+    public enum Kind { Low, High }
+
+    public class Coded : Exception {
+      public readonly int Code; public readonly string Name; public Kind Kind; public bool Even;
+      public Coded(int code, string name) : base("coded " + name) { this.Code = code; this.Name = name; this.Kind = code > 6 ? Kind.High : Kind.Low; this.Even = code % 2 == 0; }
+    }
+
+    public sealed class Deep : Coded { public Deep(int code) : base(code, "deep") { } }
+
     public static class S {
       static string _log = "";
+
+      static int Code(int k) {
+        if (k > 9) throw new Deep(k);
+        if (k > 2) throw new Coded(k, k > 4 ? "x" : "y");
+        return 10 / k;
+      }
+
+      static string Fields(int k) {
+        try { try { return "got " + Code(k); } finally { _log += "finally "; } }
+        catch (Coded a) when (a.Code > 8) { return _log + "nine " + a.Code; }
+        catch (Coded b) when (b.Kind == Kind.High && b.Even) { return _log + "eight " + b.Message; }
+        catch (Coded c) when (c.Name == "x" && c.Code != 5) { return _log + "x " + c.Code; }
+        catch (Exception) { return _log + "rest"; }
+      }
+
+      static string OfTheClassAbove(int k) {
+        try { Code(k); }
+        catch (Deep d) when (d.Code == 10 || d.Name == "none") { return "ten"; }
+        catch (Coded c) when (!c.Even) { return "odd"; }
+        return "end";
+      }
 
       static int Fail(int k) {
         var none = new int[k - k];
@@ -111,7 +141,9 @@ internal static class GoExceptionFilterCases {
             case 4: return PassedOn(k);
             case 5: return Again(k);
             case 6: return Empty(k);
-            default: { var l = new List<int> { 1, 2, 3 }; return "" + Last(l, k); }
+            case 7: { var l = new List<int> { 1, 2, 3 }; return "" + Last(l, k); }
+            case 8: return Fields(k);
+            default: return OfTheClassAbove(k);
           }
         } catch (Exception) {
           return "left " + _log;
@@ -122,7 +154,7 @@ internal static class GoExceptionFilterCases {
 
   /// <summary>The calls of <see cref="Source"/>, whose outcomes are .NET's: every way with every number.</summary>
   public static IReadOnlyList<PrototypeCall> Calls { get; } = [
-    .. from way in Enumerable.Range(0, 8) from thrown in Enumerable.Range(0, 13) select new PrototypeCall("Run", [way, thrown])
+    .. from way in Enumerable.Range(0, 10) from thrown in Enumerable.Range(0, 13) select new PrototypeCall("Run", [way, thrown])
   ];
 
 }

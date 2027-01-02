@@ -759,7 +759,8 @@ public sealed class O0463LambdaSpecialisation : IIrPass {
       return name;
     }
 
-    private HashSet<string> Names() => new(this._order.Concat(this._module.Constants.Select(constant => constant.Name)).Concat(this._module.Globals.Select(global => global.Name)), StringComparer.Ordinal);
+    /// <summary>The names a new function may not have: those of the module, and of the copies listed, one inlined everywhere included.</summary>
+    private HashSet<string> Names() => new(this._order.Concat(this._clones.Select(clone => clone.Function)).Concat(this._module.Constants.Select(constant => constant.Name)).Concat(this._module.Globals.Select(global => global.Name)), StringComparer.Ordinal);
 
     /// <summary>
     /// A lambda as a function of the module - its parameters, then what it captures, those in cells as

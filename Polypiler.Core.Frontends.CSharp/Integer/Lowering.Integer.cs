@@ -87,10 +87,10 @@ internal sealed partial class Lowering {
       return (this.ByteArray(bytes, name, isRead), this.Index(start));
 
     if (model.GetTypeInfo(bytes).Type is IArrayTypeSymbol)
-      return (this.ByteArray(bytes, name, isRead), new IrConst(IrType.I32, 0));
+      return (this.Viewable(this.ByteArray(bytes, name, isRead), bytes), new IrConst(IrType.I32, 0));
 
     if (this.SpanOfArray(bytes) is { } arguments && (arguments.Count < 3 || model.GetConstantValue(arguments[2]) is { HasValue: true, Value: int length } && length == value.Size))
-      return (this.ByteArray(arguments[0], name, isRead), arguments.Count == 1 ? new IrConst(IrType.I32, 0) : this.Index(arguments[1]));
+      return (this.Viewable(this.ByteArray(arguments[0], name, isRead), arguments[0]), arguments.Count == 1 ? new IrConst(IrType.I32, 0) : this.Index(arguments[1]));
 
     // Any other span of bytes is a view, read from its start: a value outside it traps as the call throws.
     if (this.ViewType(model.GetTypeInfo(bytes).ConvertedType, bytes) is { Element.Kind: IrTypeKind.U8 })

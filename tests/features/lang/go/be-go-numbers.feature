@@ -28,7 +28,30 @@ Feature: Go backend: numbers of text
     When it is translated to Go for "go1.27"
     Then the package contains "return int32(plyParseInt(text, 32))"
 
-  Scenario: Visual Basic's text of a number stays refused
-    Given a function that writes a double as Visual Basic does
-    When it is checked for Go
-    Then it is refused with "PLY2151"
+  Scenario Outline: Numbers have the text Visual Basic gives them
+    Given the functions that write numbers as Visual Basic does
+    When they are translated to Go for "<profile>"
+    Then every call gives what the interpreter gives
+
+    Examples:
+      | profile |
+      | go1.18  |
+      | go1.27  |
+
+  Scenario Outline: A script writes numbers as Visual Basic does
+    Given the VBScript source of "<expression>"
+    When it is translated to Go for "go1.27"
+    Then the script gives "<text>"
+
+    Examples:
+      | expression       | text                          |
+      | 1 / 3            | 0.333333333333333             |
+      | 10 ^ 20          | 1E+20                         |
+      | -1 / 2           | -0.5                          |
+      | CSng(1 / 3) & "" | 0.3333333                     |
+      | 0.1 + 0.2        | 0.3                           |
+
+  Scenario: A text of .NET needs no such helper
+    Given the C# source "public static class S { public static string F(double x) => x.ToString(); }"
+    When it is translated to Go for "go1.27"
+    Then the package does not contain "plyFormatVisualBasic"

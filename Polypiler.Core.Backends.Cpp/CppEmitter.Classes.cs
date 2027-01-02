@@ -49,6 +49,10 @@ public static partial class CppEmitter {
           var fname = CppNaming.Free(CppNaming.Identifier(field.Name, "field"), takenMembers.Contains);
           takenMembers.Add(fname);
           this._fieldNames[field] = fname;
+          if (this._fieldTables.TryGetValue(field, out var constant) && !constant.IsShared) {
+            this._staticClassGlobals.Add(constant.Table);
+            this._globalNames[constant.Table] = $"{clsName}::{fname}";
+          }
         }
 
         foreach (var sf in cls.StaticFields) {
@@ -155,7 +159,10 @@ public static partial class CppEmitter {
         text.Append("class ").Append(name).Append(" : ").AppendJoin(", ", bases).Append(" {\npublic:\n");
 
         foreach (var field in cls.Fields)
-          text.Append("  ").Append(this.CppType(field.Type, inHeader: true, this._forms.Of(field))).Append(' ').Append(this._fieldNames[field]).Append("{};\n");
+          if (this._fieldTables.TryGetValue(field, out var constant))
+            text.Append(this.EmitMemberTable(field, constant));
+          else
+            text.Append("  ").Append(this.CppType(field.Type, inHeader: true, this._forms.Of(field))).Append(' ').Append(this._fieldNames[field]).Append("{};\n");
 
         foreach (var sf in cls.StaticFields) {
           var localName = this._globalNames[sf][(name.Length + 2)..];
@@ -202,13 +209,14 @@ public static partial class CppEmitter {
     /// <summary>The name and the parameters a constructor of the source is declared with in the header.</summary>
     private string FormatConstruction(string name, IrFunction fn) {
       var modes = this._forms.Modes(fn);
+      var names = CppNaming.Parameters(fn.Parameters.Skip(1).Select(parameter => parameter.Name));
       var sb = new StringBuilder();
       sb.Append(name).Append('(');
       for (var i = 1; i < fn.Parameters.Count; ++i) {
         if (i > 1)
           sb.Append(", ");
         var p = fn.Parameters[i];
-        sb.Append(this.FormatParamType(fn, p, modes[i], inHeader: true)).Append(' ').Append(CppNaming.Identifier(p.Name, "p"));
+        sb.Append(this.FormatParamType(fn, p, modes[i], inHeader: true)).Append(' ').Append(names[i - 1]);
       }
       sb.Append(')');
       return sb.ToString();
@@ -222,9 +230,16 @@ public static partial class CppEmitter {
         this._currentClass = cls;
         var clsName = this._typeNames[cls];
 
+        var references = cls.Fields.Where(field => this._fieldTables.TryGetValue(field, out var constant) && IsReference(field, constant)).ToList();
+        foreach (var field in references)
+          text.Append(this.EmitTableReference(clsName, field));
+        if (references.Count > 0)
+          text.Append('\n');
+
         foreach (var sf in cls.StaticFields) {
           var sType = this.CppType(sf.Type, inHeader: false, this._forms.Of(sf));
-          var init = sf.Initializer is { } expr ? this.EmitGiven(expr) : this.DefaultValue(sf.Type, this._forms.Of(sf));
+          var init = sf.Initializer is IrGlobalRef { Global: var table } && this._tables.Holds(table) ? this.TableCopy(this._globalNames[table], sf.Type, CppTables.Lengths(table.Initializer)!)
+            : sf.Initializer is { } expr ? this.EmitGiven(expr) : this.DefaultValue(sf.Type, this._forms.Of(sf));
           text.Append(sType).Append(' ').Append(this._globalNames[sf]).Append(" = ").Append(Braced(sType, init)).Append(";\n\n");
         }
 
@@ -390,6 +405,8 @@ public static partial class CppEmitter {
             this._sourceIncludes.Add("<cmath>");
             text.Append("((this->").Append(fname).Append(" == other.").Append(fname)
               .Append(") || (std::isnan(this->").Append(fname).Append(") && std::isnan(other.").Append(fname).Append(")))");
+          } else if (ComparesInside(field.Type)) {
+            text.Append(this.Helper(CppHelpers.ValueEquals)).Append("(this->").Append(fname).Append(", other.").Append(fname).Append(')');
           } else {
             text.Append("(this->").Append(fname).Append(" == other.").Append(fname).Append(')');
           }
@@ -407,14 +424,14 @@ public static partial class CppEmitter {
       if (load.Target is IrLocalRef r && ReferenceEquals(r.Local, this._currentThis))
         return $"this->{fname}";
 
-      return $"{this.EmitPresent(load.Target, this.EmitAlone(load.Target))}->{fname}";
+      return this.EmitObject(load.Target) + fname;
     }
 
     private void EmitClassFieldStore(IrFieldStore store, StringBuilder text, int indent) {
       var name = this._fieldNames[store.Field];
       var place = CppExceptions.IsException(store.Target.Type)
         ? this.EmitExceptionMember(store.Target, name)
-        : $"{(this.IsSelf(store.Target) ? "this" : this.EmitPresent(store.Target, this.EmitAlone(store.Target)))}->{name}";
+        : (this.IsSelf(store.Target) ? "this->" : this.EmitObject(store.Target)) + name;
       text.Append(Indent(indent)).Append(this.EmitAssignment(place, new IrFieldLoad(store.Target, store.Field), store.Value)).Append(";\n");
     }
 
@@ -442,7 +459,35 @@ public static partial class CppEmitter {
       if (call.Target is IrLocalRef r && ReferenceEquals(r.Local, this._currentThis))
         return $"this->{methodName}";
 
-      return $"{this.EmitPresent(call.Target, this.EmitCallee(call.Target, call.Method.Function))}->{methodName}";
+      return this.EmitObject(call.Target, call.Method.Function) + methodName;
+    }
+
+    /// <summary>
+    /// An object in front of its member, with the operator between them: <c>x-></c>, or <c>dynamic_cast&lt;T&amp;>(*x).</c>
+    /// for a cast, which counts no reference (#4655). A call that may let the object go is made on a copy of its pointer.
+    /// </summary>
+    /// <param name="reference">The object.</param>
+    /// <param name="called">The method called or the function that takes a reference to the member; <see langword="null"/> where neither is.</param>
+    private string EmitObject(IrExpr reference, string? called = null) {
+      if (this.IsInFrame(reference))
+        return $"{this.EmitAlone(reference)}.";
+
+      var isLetGo = called is not null && this._forms.MayBeLetGo(this.FunctionName, reference, called);
+      if (!isLetGo && reference is IrCast cast && !CppExceptions.IsException(cast.Type) && cast.Value.Type != IrVariants.RootObjectType)
+        return $"{this.EmitObjectCast(cast)}.";
+
+      return $"{this.EmitPresent(reference, called is null ? this.EmitAlone(reference) : this.EmitCallee(reference, called))}->";
+    }
+
+    /// <summary>An object as one of another class: <c>dynamic_cast</c> of a reference throws <c>std::bad_cast</c> for one of none such, <c>static_cast</c> stands where the class is known.</summary>
+    private string EmitObjectCast(IrCast cast) {
+      var value = cast.Value;
+      while (value is IrCast { Type.Declaration: IrClassType above } inner && cast.Type.ClassType is { } own && own.DerivesFrom(above) && this.IsProven(inner))
+        value = inner.Value;
+      var held = value is IrCast further ? this.EmitObjectCast(further)
+        : this.IsSelf(value) ? "*this"
+        : "*" + (this.IsPresent(cast) ? CppText.Operand(this.EmitAlone(value)) : this.EmitPresent(value, this.EmitAlone(value)));
+      return $"{(this.IsProven(cast) ? "static_cast" : "dynamic_cast")}<{this._typeNames[cast.Type.Declaration!]}&>({held})";
     }
 
     /// <summary>A reference in front of its member: tested for <c>null</c>, unless it is known to hold an object (#3471).</summary>
@@ -457,27 +502,44 @@ public static partial class CppEmitter {
     }
 
     /// <summary>Whether a value is known not to be <c>null</c> where it is written: where it stands, or in front of the loop written as one call.</summary>
-    private bool IsPresent(IrExpr value) => this._appending is { } loop ? this._presence.HoldsBefore(loop, value) : this._presence.Holds(value);
+    private bool IsPresent(IrExpr value) => this.IsInFrame(value) || (this._appending is { } loop ? this._presence.HoldsBefore(loop, value) : this._presence.Holds(value));
+
+    /// <summary>Whether the class of the object a cast is given is known; a loop written as one call reads in front of what its passes show.</summary>
+    private bool IsProven(IrCast cast) => this._appending is null && this._presence.IsProven(cast);
 
     /// <summary>
     /// What a call is made on: the place itself, or a copy of the pointer or the function value, which lives until
-    /// the call has returned, where the call may give the place another one (#3297).
+    /// the call has returned, where the call may give the place another one (#3297). What a cast gives is such a copy.
     /// </summary>
     private string EmitCallee(IrExpr callee, string? called) {
       var code = this.EmitAlone(callee);
-      return this._forms.MayBeLetGo(this.FunctionName, callee, called) ? $"{this.TypeOf(callee)}({code})" : code;
+      return callee is not IrCast && this._forms.MayBeLetGo(this.FunctionName, callee, called) ? $"{this.TypeOf(callee)}({code})" : code;
     }
 
     private string EmitTypeTest(IrTypeTest test) {
       if (CppExceptions.IsException(test.Value.Type))
         return this.EmitExceptionTest(test);
 
+      if (this.RefuseRoot(test.Value) is { } refused)
+        return refused;
+
       this._sourceIncludes.Add("<memory>");
       var targetName = this._typeNames[test.Target.Declaration!];
-      return $"(std::dynamic_pointer_cast<{targetName}>({this.EmitAlone(test.Value)}) != nullptr)";
+      // The test needs the object alone: a pointer that owns it would count a reference (#4580).
+      if (test.Value is IrLocalRef { Local: var local } && ReferenceEquals(local, this._currentThis))
+        return this.IsAlways(test.Target) ? "true" : $"(dynamic_cast<{targetName}*>(this) != nullptr)";
+      return $"(dynamic_cast<{targetName}*>({CppText.Operand(this.EmitAlone(test.Value))}.get()) != nullptr)";
     }
 
+    /// <summary>Whether every object of the class being written is of a type; compilers warn of a test that cannot fail.</summary>
+    private bool IsAlways(IrType target) => target.Declaration is IrInterfaceType implemented
+      ? this._currentClass!.AllInterfaces.Contains(implemented)
+      : target.Declaration is IrClassType type && (type == this._currentClass || this._currentClass!.DerivesFrom(type));
+
     private string EmitAsCast(IrAsCast cast) {
+      if (this.RefuseRoot(cast.Value) is { } refused)
+        return refused;
+
       this._sourceIncludes.Add("<memory>");
       var targetName = this._typeNames[cast.Type.Declaration!];
       return $"std::dynamic_pointer_cast<{targetName}>({this.EmitAlone(cast.Value)})";
@@ -486,9 +548,16 @@ public static partial class CppEmitter {
     private string EmitCast(IrCast cast) {
       if (CppExceptions.IsException(cast.Type))
         return this.EmitExceptionCast(cast);
+      if (this.RefuseRoot(cast.Value) is { } refused)
+        return refused;
+
+      var targetName = this._typeNames[cast.Type.Declaration!];
+      if (this.IsProven(cast)) {
+        this._sourceIncludes.Add("<memory>");
+        return $"std::static_pointer_cast<{targetName}>({this.EmitAlone(cast.Value)})";
+      }
 
       this.UseHelper(CppHelpers.Cast);
-      var targetName = this._typeNames[cast.Type.Declaration!];
       return $"{CppHelpers.Cast}<{targetName}>({this.EmitAlone(cast.Value)})";
     }
 
