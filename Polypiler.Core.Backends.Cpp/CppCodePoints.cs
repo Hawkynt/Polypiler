@@ -42,7 +42,7 @@ internal sealed class CppCodePoints : CppMapper {
 
   protected override IrBlock Block(IrBlock block) {
     var rebuilt = base.Block(block);
-    return new([.. rebuilt.Statements.Where(statement => statement is not IrDeclare { Local: var local } || !this._dropped.Contains(local))]) { Origins = block.Origins };
+    return new([.. rebuilt.Statements.Where(statement => statement is not IrDeclare { Local: var local, Initializer: null or IrConst } || !this._dropped.Contains(local))]) { Origins = block.Origins };
   }
 
   /// <summary>The loop with the width of its code points known, or <see langword="null"/> for any other statement.</summary>

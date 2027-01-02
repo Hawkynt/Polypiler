@@ -52,6 +52,9 @@ public sealed class CppCodePointTests {
     yield return (Over("counted", new IrWhile(Inside, Block(Add(_at, Units(R(_text), R(_at))), Add(_sum, I(1))))), true, false);
     yield return (Over("stepped", new IrDeclare(_width, I(0)),
       new IrFor(Inside, Block(new IrAssign(_width, Units(R(_text), R(_at))), Part, When(IsB, new IrContinue()), Hash), Block(Add(_at, R(_width))))), true, false);
+    // The value the width has ahead of the loop is never read, but the way to it can throw.
+    yield return (Over("declared", new IrDeclare(_width, new IrConvert(IrType.I32, Op(IrIntrinsicOp.StrCodeUnitAt, IrType.U16, R(_text), I(0)))),
+      new IrWhile(Inside, Block(new IrAssign(_width, Units(R(_text), R(_at))), Add(_at, R(_width)), Add(_sum, I(1))))), true, false);
     // The rest of the pass names the position, or a pass can end ahead of the step.
     yield return (Over("named", new IrWhile(Inside, Block(Width, Part, Add(_at, R(_width)), Hash, Add(_sum, R(_at))))), false, false);
     yield return (Over("afterwards", new IrWhile(Inside, Block(Width, Part, Add(_at, R(_width)), When(IsB, new IrBreak()), Hash)), Add(_sum, R(_at))), false, false);
@@ -92,12 +95,31 @@ public sealed class CppCodePointTests {
     var (calls, expected) = (new StringBuilder(), new StringBuilder());
     foreach (var (function, _, _) in Loops())
       foreach (var text in texts) {
-        calls.Append($"  std::cout << code_points::{CppNaming.Snake(function.Name)}(\"{text}\") << '\\n';\n");
-        expected.Append(Eval(module, function.Name, text)).Append('\n');
+        calls.Append($"  show(code_points::{CppNaming.Snake(function.Name)}, \"{text}\");\n");
+        expected.Append(Value(module, function.Name, text)).Append('\n');
       }
 
-    var output = CompileAndRun(module, profile, $"#include \"code_points.hpp\"\n#include <iostream>\n\nint main() {{\n{calls}}}\n", flags: Sanitizers);
+    var output = CompileAndRun(module, profile, $"#include \"code_points.hpp\"\n#include <iostream>\n#include <stdexcept>\n\n{Show}\nint main() {{\n{calls}}}\n", flags: Sanitizers);
     Assert.That(output, Is.EqualTo(expected.ToString()));
+  }
+
+  private const string Show = """
+    void show(std::int32_t (*call)(const std::string&), const char* text) {
+      try {
+        std::cout << call(text) << '\n';
+      } catch (const std::out_of_range&) {
+        std::cout << "!\n";
+      }
+    }
+
+    """;
+
+  private static string Value(IrModule module, string function, string text) {
+    try {
+      return $"{Eval(module, function, text)}";
+    } catch (Exception exception) when (exception is not AssertionException) {
+      return "!";
+    }
   }
 
   private static string[] Sanitizers => OperatingSystem.IsLinux() ? ["-fsanitize=address,undefined", "-fno-sanitize-recover=all"] : [];
