@@ -22,15 +22,17 @@ public static partial class RustEmitter {
         : node);
     }
 
+    private static readonly HashSet<string> _integers = ["i8", "i16", "i32", "i64", "i128", "isize", "u8", "u16", "u32", "u64", "u128", "usize"];
+
     /// <summary>The empty value of a type a variable is declared with, or <see langword="null"/> where it has none that costs nothing.</summary>
     private RsExpression? FirstValue(string? type) => type switch {
-      "i8" or "i16" or "i32" or "i64" or "i128" or "isize" or "u8" or "u16" or "u32" or "u64" or "u128" or "usize" => new RsLiteral("0"),
       "f32" or "f64" => new RsLiteral("0.0"),
       "bool" => new RsLiteral("false"),
       not null when type.StartsWith("Option<", StringComparison.Ordinal) => new RsPath("None"),
       not null when type.StartsWith("Vec<", StringComparison.Ordinal) => new RsCall(new RsPath("Vec::new"), []),
       not null when type.StartsWith("&[", StringComparison.Ordinal) => new RsReference(false, new RsArray([])),
       not null when type.StartsWith("&mut [", StringComparison.Ordinal) => new RsReference(true, new RsArray([])),
+      not null when _integers.Contains(type) => new RsLiteral("0"),
       _ when this._types.Any(pair => pair.Value == type && (pair.Key is IrEnumType || pair.Key is IrStructType { HasDefault: true } made && !OwnsBuffer(made))) => new RsCall(new RsPath($"{type}::default"), []),
       _ => null
     };

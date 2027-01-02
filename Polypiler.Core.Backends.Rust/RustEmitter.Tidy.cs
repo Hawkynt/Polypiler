@@ -331,7 +331,7 @@ public static partial class RustEmitter {
           && exit.Label == label ? call : new RsCall(new RsPath("Ok"), [last])
       };
       RsExpression run = RustSyntaxRewriter.DescendantsAndSelf(given).Any(node => node is RsBreak left && left.Label == label) ? new RsLabeledBlock(label, given)
-        : given is { Statements.Count: 0, Tail: RsCall or RsMethodCall } ? given.Tail
+        : given.Statements.Count == 0 ? given.Tail!
         : new RsBlockExpression(given);
 
       // What a call borrows of a cell would live as long as a match of it.
