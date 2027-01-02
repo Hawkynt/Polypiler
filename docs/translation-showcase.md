@@ -129549,7 +129549,7 @@ T ply_checked_add(T a, T b) {
 
 std::int32_t top_squared_sum(const std::vector<std::int32_t>& values, std::int32_t count) {
   std::int32_t sum = 0;
-  if (!(count <= 0)) {
+  if (count > 0) {
     bool stop = false;
     std::int32_t i = 0;
     std::int32_t n = 0;

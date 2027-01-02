@@ -63,7 +63,7 @@ public static partial class CppEmitter {
   /// <summary>The part of O0451 the legalization runs over a whole module (#4334): arrays of numbers put together with one allocation (<see cref="CppJoins"/>).</summary>
   public static PassEntry Joins { get; } = new("O0451", "multi-concatenation", PassStage.Target, PassKind.Optional);
 
-  /// <summary>The part of O0010 the legalization runs over a whole module (#4365, #4401): elements converted from where they are (<see cref="CppElementCopies"/>) and copies of whole lists (<see cref="CppListCopies"/>).</summary>
+  /// <summary>The part of O0010 the legalization runs over a whole module (#4365, #4401, #4907): elements converted from where they are (<see cref="CppElementCopies"/>), copies of whole lists (<see cref="CppListCopies"/>) and fields a variable names for one expression (<see cref="CppFieldNames"/>).</summary>
   public static PassEntry ElementCopies { get; } = new("O0010", "copy elision", PassStage.Target, PassKind.Optional);
 
   /// <summary>The part of O0011 the legalization runs over a whole module (#4443): new arrays made with the value they are filled with (<see cref="CppFills"/>).</summary>
@@ -166,7 +166,7 @@ public static partial class CppEmitter {
     legalized = Runs(OperatorCalls, passes ?? TargetPassOptions.Default) ? CppOperatorCalls.Run(legalized) : legalized;
     legalized = Runs(Fills, passes ?? TargetPassOptions.Default) ? CppFills.Run(legalized) : legalized;
     // Nothing behind them has to know what a copy or a join reads: the types of the elements are settled.
-    legalized = Runs(ElementCopies, passes ?? TargetPassOptions.Default) ? CppElementCopies.Run(CppListCopies.Run(legalized)) : legalized;
+    legalized = Runs(ElementCopies, passes ?? TargetPassOptions.Default) ? CppFieldNames.Run(CppElementCopies.Run(CppListCopies.Run(legalized))) : legalized;
     legalized = Runs(Joins, passes ?? TargetPassOptions.Default) ? CppJoins.Run(legalized) : legalized;
     // Behind all that knows a slice by its clamps.
     legalized = Runs(Clamps, passes ?? TargetPassOptions.Default) ? CppClamps.Run(legalized, counts) : legalized;

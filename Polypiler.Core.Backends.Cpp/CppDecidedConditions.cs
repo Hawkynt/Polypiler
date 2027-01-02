@@ -111,6 +111,21 @@ internal static class CppDecidedConditions {
       IrBinary { Op: IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr, Right: IrConst right } logical when (right.Value != 0) == (logical.Op == IrBinaryOp.LogicalAnd) => logical.Left,
       IrBinary comparison when CppWideRanges.Answer(comparison) is { } answer && IrPurity.IsPure(comparison) => new IrConst(IrType.Bool, answer ? 1 : 0),
       IrUnary { Op: IrUnaryOp.LogicalNot } or IrBinary { Op: >= IrBinaryOp.Equal and <= IrBinaryOp.GreaterOrEqual or IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr } or IrConditional => O0001ConstantFolding.Fold(expression),
+      IrIntrinsic { Op: IrIntrinsicOp.StrEquals, Arguments: [IrConditional choice, IrStrConst text] } => Chosen(choice, text.Value),
+      IrIntrinsic { Op: IrIntrinsicOp.StrEquals, Arguments: [IrStrConst text, IrConditional choice] } => Chosen(choice, text.Value),
+      _ => null
+    };
+
+    /// <summary>
+    /// What a choice between two texts compared with a text asks (#4880): <c>(x is null ? "object" : "string") == "string"</c>, the
+    /// <c>typeof</c> of a value that may be missing, is <c>!(x is null)</c>. Alternatives that answer alike leave the condition only where it has no effect.
+    /// </summary>
+    private static IrExpr? Chosen(IrConditional choice, string text) => choice switch {
+      { WhenTrue: IrStrConst first, WhenFalse: IrStrConst second } when (first.Value == text) is var isFirst && isFirst == (second.Value == text)
+        => IrPurity.IsPure(choice.Condition) ? new IrConst(IrType.Bool, isFirst ? 1 : 0) : null,
+      { WhenTrue: IrStrConst first, WhenFalse: IrStrConst } when first.Value == text => choice.Condition,
+      { WhenTrue: IrStrConst, WhenFalse: IrStrConst, Condition: IrUnary { Op: IrUnaryOp.LogicalNot } negation } => negation.Operand,
+      { WhenTrue: IrStrConst, WhenFalse: IrStrConst } => new IrUnary(IrUnaryOp.LogicalNot, choice.Condition),
       _ => null
     };
 

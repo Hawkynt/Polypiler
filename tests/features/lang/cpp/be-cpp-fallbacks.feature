@@ -20,3 +20,15 @@ Feature: C++ writes the fallback of a missing value without a lambda
     When the optional module is translated to C++ with "--profile cpp/cpp20"
     Then the optional C++ does not contain 'value_or'
     And "f" of the optional C++ gives 11 for 1 and 20 for 2
+
+  Scenario Outline: A missing text in a text is a fallback
+    Given the optional module "class A { constructor(name) { /** @type {string|null} */ this.name = name; } } /** @param {A} a */ function size(a) { return ('<' + a.name + '>').length; } export function f(n) { return size(new A(n > 2 ? 'abcdef' : null)); }"
+    When the optional module is translated to C++ with "--profile <profile>"
+    Then the optional C++ contains '->name.value_or("null")'
+    And "f" of the optional C++ gives 6 for 1 and 8 for 3
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |

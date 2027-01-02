@@ -51,6 +51,7 @@ each of these with a named constant of the module as with its number,
 operations on bits in the type that needs fewer of them,
 and no parentheses around a condition,
 an argument or a value that stands alone, #3431;
+the negation of a comparison as the opposite one, `n <= 0` for `!(n > 0)`, save for an order of floats, which a NaN has none of, #4879;
 a step used as a value is `x++` or,
 for a signed integer of 32 or 64 bits,
 `ply_post_inc(x)`, #3359,
@@ -60,7 +61,9 @@ without a call that takes the object, #4598,
 and an assignment `(t = v)`, #3505;
 a call of a function value as `ply_nonnull_fn(f)(a, b)`,
 its operands held in variables only where their order counts, #3580;
-`x ?? c` as `x.value_or(c)` or `x.has_value() ? *x : f()`, #3581;
+`x ?? c` as `x.value_or(c)` or `x.has_value() ? *x : f()`, #3581,
+a constant for a missing text, `x == null ? "null" : x`, as `x.value_or("null")`, #4906;
+a field that is tested and read in one expression without a copy of it, `a->name.has_value() && !a->name->empty()`, #4907;
 an operation of a place on itself as `ply_at(x, a) ^= t`,
 `n += 7u` or,
 for a text,

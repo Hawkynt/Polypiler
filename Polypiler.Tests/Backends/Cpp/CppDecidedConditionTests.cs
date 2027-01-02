@@ -352,6 +352,46 @@ public sealed class CppDecidedConditionTests {
     });
   }
 
+  private static IrStrConst Word(string text) => new(text);
+
+  private static IrIntrinsic IsText(IrExpr left, IrExpr right) => new(IrIntrinsicOp.StrEquals, IrType.Bool, [left, right]);
+
+  /// <summary>A choice between two texts compared with a text is its condition (#4880), which still runs where it calls or may trap.</summary>
+  [Test]
+  public void AChoiceBetweenTwoTexts_ComparedWithAText_IsItsCondition() => Assert.Multiple(() => {
+    foreach (var condition in new[] { R(_t), _call, _trap }) {
+      var choice = new IrConditional(condition, Word("object"), Word("string"));
+      Assert.That(Decided(IsText(choice, Word("object"))), Is.SameAs(condition));
+      Assert.That(Decided(IsText(Word("object"), choice)), Is.SameAs(condition));
+      Assert.That(Decided(IsText(choice, Word("string"))), Is.EqualTo(Not(condition)));
+      Assert.That(Decided(IsText(Word("string"), choice)), Is.EqualTo(Not(condition)));
+      Assert.That(Decided(Not(IsText(new IrConditional(Not(condition), Word("object"), Word("string")), Word("string")))), Is.EqualTo(Not(condition)), "no double negation");
+    }
+  });
+
+  [Test]
+  public void AlternativesThatAnswerAlike_LeaveTheConditionOnlyWithoutAnEffect() => Assert.Multiple(() => {
+    foreach (var (one, other, answer) in new[] { ("a", "b", _no), ("c", "c", _yes) }) {
+      Assert.That(Decided(IsText(new IrConditional(R(_t), Word(one), Word(other)), Word("c"))), Is.EqualTo(answer));
+      foreach (var condition in new[] { _call, _trap }) {
+        var kept = IsText(new IrConditional(condition, Word(one), Word(other)), Word("c"));
+        Assert.That(Decided(kept), Is.SameAs(kept));
+      }
+    }
+  });
+
+  [Test]
+  public void AChoiceOfOtherTexts_IsCompared() {
+    var name = L("name", IrType.String);
+    var (choice, chosen) = (new IrConditional(R(_t), Word("a"), Word("b")), new IrConditional(R(_t), R(name), Word("b")));
+    Assert.Multiple(() => {
+      foreach (var kept in new[] { IsText(chosen, Word("a")), IsText(new IrConditional(R(_t), Word("a"), R(name)), Word("a")), IsText(choice, R(name)), IsText(R(name), choice), IsText(R(name), Word("a")), IsText(choice, choice) }) {
+        var module = new IrModule("M", [Function("f", IrType.Bool, [_t, name], new IrReturn(kept))]);
+        Assert.That(Decided(module), Is.SameAs(module));
+      }
+    });
+  }
+
   /// <summary>The branches the writer leaves out, whether the pass ran or not.</summary>
   [Test]
   public void AnEmptyBranch_IsNotWritten_WhereTheOtherTestSaysAsMuch() {
@@ -361,10 +401,10 @@ public sealed class CppDecidedConditionTests {
       Assert.That(Written(R(_t), Block(Set(1)), Block()), Is.EqualTo("  if (t) {\n    x = 1;\n  }"));
       Assert.That(Written(R(_t), Block(), Block(Set(1))), Is.EqualTo("  if (!t) {\n    x = 1;\n  }"));
       Assert.That(Written(Not(R(_t)), Block(), Block(Set(1))), Is.EqualTo("  if (t) {\n    x = 1;\n  }"));
-      Assert.That(Written(above, Block(), Block(Set(1), Set(2))), Is.EqualTo("  if (!(x > 0)) {\n    x = 1;\n    x = 2;\n  }"));
+      Assert.That(Written(above, Block(), Block(Set(1), Set(2))), Is.EqualTo("  if (x <= 0) {\n    x = 1;\n    x = 2;\n  }"));
       Assert.That(Written(_call, Block(), Block()), Is.EqualTo("  if (g(x)) {\n  }"));
       Assert.That(Written(R(_t), Block(), Block(new IrIf(above, Block(Set(1)), Block(Set(2))))), Is.EqualTo("  if (t) {\n  } else if (x > 0) {\n    x = 1;\n  } else {\n    x = 2;\n  }"));
-      Assert.That(Written(R(_t), Block(Set(1)), Block(new IrIf(above, Block(), Block(Set(2))))), Is.EqualTo("  if (t) {\n    x = 1;\n  } else if (!(x > 0)) {\n    x = 2;\n  }"));
+      Assert.That(Written(R(_t), Block(Set(1)), Block(new IrIf(above, Block(), Block(Set(2))))), Is.EqualTo("  if (t) {\n    x = 1;\n  } else if (x <= 0) {\n    x = 2;\n  }"));
     });
   }
 

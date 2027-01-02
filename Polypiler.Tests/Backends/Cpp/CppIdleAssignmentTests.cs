@@ -70,7 +70,7 @@ public sealed class CppIdleAssignmentTests {
 
   [Test]
   public void AChoiceWithSomethingLeft_Stays() {
-    Assert.That(Emitted(Checked(Module(new IrIf(Less, Block(_idle), Block(_step))))), Does.Contain("if (!(x < y)) {\n    x ^= 5;\n  }\n"), "the other branch alone");
+    Assert.That(Emitted(Checked(Module(new IrIf(Less, Block(_idle), Block(_step))))), Does.Contain("if (x >= y) {\n    x ^= 5;\n  }\n"), "the other branch alone");
     Assert.That(Emitted(Checked(Module(new IrIf(Less, Block(_step), Block(_idle))))), Does.Contain("if (x < y) {\n    x ^= 5;\n  }\n"));
     Assert.That(Emitted(Checked(Module(new IrIf(Less, Block(_idle, _step), null)))), Does.Contain("if (x < y) {\n    x ^= 5;\n  }\n"));
   }

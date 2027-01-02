@@ -135,7 +135,7 @@ public static partial class CppEmitter {
       if (isSplit)
         text.Append(inner).Append("if (!").Append(this.IsOfClass(clause.Class, "&" + name)).Append(") throw;\n");
       if (clause.Filter is { } filter)
-        text.Append(inner).Append("if (").Append(CppText.Alone(CppText.Not(this.EmitExpr(filter)))).Append(") throw;\n");
+        text.Append(inner).Append("if (").Append(CppText.Alone(this.EmitNot(filter))).Append(") throw;\n");
       this.EmitBlockStatements(clause.Body, text, indent + 1);
     }
 
