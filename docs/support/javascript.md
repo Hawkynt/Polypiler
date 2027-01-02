@@ -794,6 +794,8 @@ checked (#2394);
 a function of the module whose stated int32 parameters the calls widen to doubles gets an int32 copy where that copy lowers to less,
 and the calls of the file call a guard that runs the copy for arguments that are int32 and not -0 and the function for any other,
 which keeps its body for a caller from outside (#3410, #3881);
+the copy reads the int32 fields of an object parameter that only the constructors of its class store as integers of [0, 2^15 - 1],
+which the guard tests (#3405);
 the counter of a `for` loop whose test bounds it by an int32 and that only the update writes is an `int32` (#2398),
 stepped by `++`,
 `--` or by `+=` and `-=` of a positive integer literal (#3196),
