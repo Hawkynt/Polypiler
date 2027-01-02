@@ -7,7 +7,8 @@ namespace Polypiler.Core.Backends.Cpp;
 
 /// <summary>
 /// Private copies of functions that others than the module can call, for the calls that give them tables (#4536): the
-/// parameters of a copy are views of the tables (<see cref="CppTableViews"/>), while the function itself keeps its signature.
+/// parameters of a copy are views of the tables (<see cref="CppTableViews"/>), or references to those that have rows
+/// (<see cref="CppTableParameters"/>, #4799), while the function itself keeps its signature.
 /// So has a function only the module calls that some calls give a table and others an array of their own.
 /// </summary>
 internal sealed class CppTableCopies : CppCopies {
@@ -20,6 +21,9 @@ internal sealed class CppTableCopies : CppCopies {
 
   /// <summary>The views of the module last looked at.</summary>
   private CppTableViews _views = null!;
+
+  /// <summary>Its tables, once what looks into them does.</summary>
+  private CppTables? _tables;
 
   private CppTableCopies(IrModule module, IReadOnlySet<string> given)
     : base(module, Suffix, Limit, function => !function.IsAsync && !IrSequences.IsIterator(function) && given.Contains(function.Name), Inner(module, given)) { }
@@ -58,8 +62,9 @@ internal sealed class CppTableCopies : CppCopies {
   /// <summary>The functions only the module calls that are given tables, but not by every call. A method stays in its class.</summary>
   private static HashSet<string> Inner(IrModule module, IReadOnlySet<string> given) {
     var views = new CppTableViews(module);
+    var tables = TablesOf(module, views);
     var members = module.Types.OfType<IrClassType>().SelectMany(type => type.Functions).ToHashSet();
-    return [.. CppTableViews.Called(module).Where(name => given.Contains(name) && !members.Contains(name) && !views.Takes(name))];
+    return [.. CppTableViews.Called(module).Where(name => given.Contains(name) && !members.Contains(name) && !views.Takes(name) && tables?.Takes(name) is not true)];
   }
 
   protected override bool TellsCallsApart => true;
@@ -67,10 +72,14 @@ internal sealed class CppTableCopies : CppCopies {
   /// <summary>Finds the views as the writer has them.</summary>
   protected override IrModule Look(IrModule module) {
     this._views = new(module);
+    this._tables = TablesOf(module, this._views);
     return module;
   }
 
-  protected override bool IsUseful(IrFunction copy) => this._views.Takes(copy.Name);
+  /// <summary>The tables of a module where a function has a parameter for one of rows.</summary>
+  private static CppTables? TablesOf(IrModule module, CppTableViews views) => module.Functions.Any(function => function.Parameters.Any(CppTableParameters.HasRows)) ? new(views.Run()) : null;
+
+  protected override bool IsUseful(IrFunction copy) => this._views.Takes(copy.Name) || this._tables?.Takes(copy.Name) is true;
 
   /// <summary>Whether a variable of a function is given a table the module holds.</summary>
   private static bool HasVariable(IrFunction function) => CppTables.Statements(function.Body).Any(statement => statement is IrDeclare { Local: var local, Initializer: { } first } && CppTableViews.IsLookedInto(local) && CppTableViews.Choices(first).Any(IsWritten));
@@ -83,7 +92,7 @@ internal sealed class CppTableCopies : CppCopies {
     var calls = functions.Values.Select(function => {
       var tables = CppTables.Statements(function.Body).OfType<IrDeclare>().Where(declare => CppTableViews.Choices(declare.Initializer).Any(value => IsWritten(value) || CppTables.Listed(value) is not null)).Select(declare => declare.Local).ToHashSet();
       return (function.Name, Arguments: IrTree.Nodes(function.Body)
-        .Where(node => CppWordFacts.Callee(node) is { } name && functions.TryGetValue(name, out var called) && called.Parameters.Any(CppTableViews.IsLookedInto))
+        .Where(node => CppWordFacts.Callee(node) is { } name && functions.TryGetValue(name, out var called) && called.Parameters.Any(parameter => CppTableViews.IsLookedInto(parameter) || CppTableParameters.HasRows(parameter)))
         .SelectMany(call => IrTree.Operands(call).SelectMany(CppTableViews.Choices).Select(value => (Called: CppWordFacts.Callee(call)!, IsTable: IsWritten(value) || (value is IrLocalRef { Local: var local } && tables.Contains(local)), IsPassed: value is IrLocalRef { Local: var passed } && function.Parameters.Contains(passed)))).ToList());
     }).ToList();
 
