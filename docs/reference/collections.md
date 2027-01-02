@@ -52,7 +52,9 @@ Related: [repository README](../../README.md) · [optional values](optional-valu
   after any change - also after the last pass; a map or a set after the insertion of a new key, not
   after a removal, a clear or the replacement of a value (.NET Core 3.0 and later). `Live` is
   JavaScript's: a list is walked by index up to its current length; a map or a set visits what is
-  inserted during the walk and skips what is removed before it is reached.
+  inserted during the walk and skips what is removed before it is reached. The C++ backend compares
+  the number of elements for `Checked` (#4932), and refuses a loop whose body may write an element, or
+  both add and remove some; a `Live` one over a map or a set that may be cleared and added to as well.
 
 The example of the order: insert 1, 2, 3, remove 1 and 3, insert 4, 5, 6.
 

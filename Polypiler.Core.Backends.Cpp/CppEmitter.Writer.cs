@@ -88,6 +88,9 @@ public static partial class CppEmitter {
     /// <summary>The loops that take blocks from the front of a list (#3749).</summary>
     private CppFronts _fronts = null!;
 
+    /// <summary>How the loops over collections go through them (#4932).</summary>
+    private CppWalks _walks = null!;
+
     /// <summary>The constructors of the classes made in two steps.</summary>
     private IReadOnlySet<string> _steps = null!;
 
@@ -136,6 +139,7 @@ public static partial class CppEmitter {
       this._presence = new(module, this._order.Receivers);
       this._throws = new(module, this._presence.Holds);
       this._fronts = new(module);
+      this._walks = new(module);
       this._fieldSteps = CppFieldSteps.Of(module);
       this._proven = new(module);
       this._known = CppListStores.Known(module);

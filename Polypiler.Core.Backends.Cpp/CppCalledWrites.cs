@@ -90,6 +90,18 @@ internal sealed class CppCalledWrites {
     return seen.Select(run => run.Function!).ToHashSet(StringComparer.Ordinal);
   }
 
+  /// <summary>The functions statements may run, and whether they may run the closures of the module (#4932): what a function value runs is no reason to take all functions.</summary>
+  /// <param name="statements">The statements.</param>
+  public (IReadOnlySet<string> Functions, bool Closures) Runs(IReadOnlyList<IrStmt> statements) {
+    var open = new Queue<Run>(this.Direct(statements, null).Calls);
+    var seen = new HashSet<Run>(open);
+    while (open.TryDequeue(out var next))
+      foreach (var call in this.Direct(next).Calls.Where(seen.Add))
+        open.Enqueue(call);
+
+    return (seen.Select(run => run.Function).OfType<string>().ToHashSet(StringComparer.Ordinal), seen.Contains(_value));
+  }
+
   /// <summary>
   /// Whether a function may run again before it returns (#4352). A function value runs one of those the module makes, so
   /// that a call of one is no reason by itself; the steps of a sequence or of an asynchronous function run any function.

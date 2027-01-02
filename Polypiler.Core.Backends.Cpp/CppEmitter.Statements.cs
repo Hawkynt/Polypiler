@@ -401,11 +401,19 @@ public static partial class CppEmitter {
       var innerPad = Indent(indent + 1);
       var used = CollectReferencedLocals(each.Body);
       var collection = this.EmitHeld(each.Collection);
-      if (this.FormOf(each.Collection) is { IsShared: true }) {
+      // What a call gives back by value, or what is made here, nobody else has.
+      var isShared = this.FormOf(each.Collection) is { IsShared: true };
+      var walk = isShared || each.Collection is not (IrCall or IrMethodCall or IrInvoke or IrCollection { Op: not IrCollectionOp.ListGet }) ? this._walks.Of(this._currentFunction!, each) : CppWalk.Plain;
+      if (isShared) {
         // The loop walks the collection it began with, whatever the place it was read from is given meanwhile.
         var walked = this.Temp("ply_walked");
         text.Append(pad).Append("const auto ").Append(walked).Append(" = ").Append(this.EmitAlone(each.Collection)).Append(";\n");
         collection = this.FormOf(each.Collection)!.MayBeNull && !this.IsPresent(each.Collection) ? $"{CppHelpers.Deref}({walked})" : $"*{walked}";
+      } else if (walk != CppWalk.Plain && each.Collection is not (IrLocalRef or IrGlobalRef or IrRefLoad or IrFieldLoad { Target: IrLocalRef })) {
+        // The range of a helper refers to what it goes through, which has to last as long as the loop.
+        var walked = this.Temp("ply_walked");
+        text.Append(pad).Append("const auto& ").Append(walked).Append(" = ").Append(CppText.Alone(collection)).Append(";\n");
+        collection = walked;
       }
 
       if (each.Collection.Type.IsList) {
@@ -415,10 +423,10 @@ public static partial class CppEmitter {
         if (this._capturedLocals.Contains(elem)) {
           this._sourceIncludes.Add("<memory>");
           var raw = this.Temp("ply_el");
-          text.Append(pad).Append("for (const auto& ").Append(raw).Append(" : ").Append(CppText.Alone(collection)).Append(") {\n");
+          text.Append(pad).Append("for (const auto& ").Append(raw).Append(" : ").Append(this.Walked(each, walk, collection)).Append(") {\n");
           text.Append(innerPad).Append(attr).Append("auto ").Append(this.LocalName(elem)).Append(" = std::make_shared<").Append(elemType).Append(">(").Append(raw).Append(");\n");
         } else {
-          text.Append(pad).Append("for (").Append(attr).Append(elemType).Append(' ').Append(this.LocalName(elem)).Append(" : ").Append(CppText.Alone(collection)).Append(") {\n");
+          text.Append(pad).Append("for (").Append(attr).Append(elemType).Append(' ').Append(this.LocalName(elem)).Append(" : ").Append(this.Walked(each, walk, collection)).Append(") {\n");
         }
         this.EmitBlockStatements(each.Body, text, indent + 1);
         text.Append(pad).Append("}\n");
@@ -426,7 +434,7 @@ public static partial class CppEmitter {
       }
 
       var entryVar = this.Temp("ply_e");
-      text.Append(pad).Append("for (const auto& ").Append(entryVar).Append(" : ").Append(CppText.Member(collection, "entries")).Append(") {\n");
+      text.Append(pad).Append("for (const auto& ").Append(entryVar).Append(" : ").Append(this.Walked(each, walk, collection)).Append(") {\n");
       text.Append(innerPad).Append("if (!").Append(entryVar).Append(".occupied) continue;\n");
       if (each.Element is { } keyLocal) {
         var keyType = this.TypeOf(keyLocal);
@@ -450,6 +458,23 @@ public static partial class CppEmitter {
       }
       this.EmitBlockStatements(each.Body, text, indent + 1);
       text.Append(pad).Append("}\n");
+    }
+
+    /// <summary>What a loop over a collection goes through: the elements themselves, or a range that stands a change of them (#4932, #4936).</summary>
+    private string Walked(IrForEachCollection each, CppWalk walk, string collection) {
+      var isList = each.Collection.Type.IsList;
+      var items = isList ? CppText.Alone(collection) : CppText.Member(collection, "entries");
+      switch (walk) {
+        case CppWalk.Live:
+          return $"{this.Helper(CppHelpers.LiveWalk)}({items})";
+        case CppWalk.Checked:
+          return $"{this.Helper(CppHelpers.CheckedWalk)}({items}{(isList ? "" : ", " + CppText.Member(collection, "count_"))})";
+        case CppWalk.Refused:
+          this.ReportUnsupportedConstruct($"a loop over a {each.Collection.Type} whose body may {(isList ? "write an element of such a list, or both lengthen and shorten it" : "both add a key to such a collection and remove one")}");
+          return items;
+        default:
+          return items;
+      }
     }
 
     private void EmitForEachSequence(IrForEachSequence each, StringBuilder text, int indent) {
