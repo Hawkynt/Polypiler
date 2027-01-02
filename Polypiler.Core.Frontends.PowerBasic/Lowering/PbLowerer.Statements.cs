@@ -309,11 +309,11 @@ internal sealed partial class PbLowerer {
   }
 
   private void Assign(PbAssign assign, List<IrStmt> into) {
-    // the first assignment to the name of an ENUM's member makes the variable: its value still reads the member where it is an operand
+    // the first assignment to the name of an ENUM's member makes the variable: what pbc binds of its value before that still reads the member
     if (assign.Target is PbName name && this.IsMember(name)) {
-      var operands = new HashSet<PbName>(Operands(assign.Value).Where(this.IsMember), ReferenceEqualityComparer.Instance);
+      var before = new HashSet<PbName>(BoundBefore(assign.Value).Where(this.IsMember), ReferenceEqualityComparer.Instance);
       var made = this.Target(assign.Target);
-      this._stillMembers = operands;
+      this._stillMembers = before;
       var first = this.Expression(assign.Value);
       this._stillMembers = [];
       this.Store(made, first, assign.At, into);

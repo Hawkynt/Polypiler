@@ -213,8 +213,9 @@ constants of the enum's type, which must be an integer one, on lines of their ow
 count up from 0 or from the value set before, a later one of the same name replacing the earlier. A member
 folds to its constant wherever it is read, unless a variable of its name is in scope, and passed by
 reference it is a copy. The first assignment to its name makes such a variable; as in pbc its value still reads
-the member where the name stands by itself or under binary operators, and the new variable in an argument, under
-`-` and `NOT`, in an `IF()` and a `??`. Values and equates see the equates and members before them, and fold
+the member in the left operand of its outermost operator, whatever that holds, and where it is a name or a member
+access alone (`q(Blue).a`, `r.F(Blue)`); the right operand, a call, `-`, `NOT`, an `IF()` and a `??` read the new
+variable. Values and equates see the equates and members before them, and fold
 with the bounds and lengths as pbc's constant folder folds them (64 bits, `+ - * \ MOD`, comparisons,
 `NOT AND OR XOR EQV IMP`, the arm a constant `IF()` takes); in all four a member is its value even beside a
 variable of its name. Exact arithmetic on a member or an equate is typed as on any value of its type, `%B + 1`

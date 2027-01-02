@@ -102,14 +102,16 @@ internal sealed partial class PbLowerer {
   private HashSet<PbName> _stillMembers = [];
 
   /// <summary>
-  /// The names a first assignment to a member's name reads as the member: those that stand by themselves or under
-  /// binary operators. pbc has made the variable before it binds the rest - an argument, the operand of <c>-</c> and
-  /// <c>NOT</c>, an <c>IF()</c> - which reads 0.
+  /// The names a first assignment to a member's name reads as the member. pbc binds the left operand of the value's
+  /// outermost operator before it makes the variable, looking for an operator a <c>TYPE</c> overloads, and so it does
+  /// a value that is a name or a member access alone, looking for a nullable (Semantics/Binder.cs, AssignStmt); all
+  /// they hold reads the member. What it binds after - the right operand, a call, the operand of <c>-</c> and
+  /// <c>NOT</c>, an <c>IF()</c> - reads the new variable, which is 0.
   /// </summary>
-  private static IEnumerable<PbName> Operands(PbExpr expression) => expression switch {
-    PbName name => [name],
-    PbParenthesized parenthesized => Operands(parenthesized.Inner),
-    PbBinary binary => Operands(binary.Left).Concat(Operands(binary.Right)),
+  private static IEnumerable<PbName> BoundBefore(PbExpr value) => value switch {
+    PbParenthesized parenthesized => BoundBefore(parenthesized.Inner),
+    PbBinary binary => Descendants(binary.Left).OfType<PbName>(),
+    PbName or PbMember or PbCall { Target: PbMember } => Descendants(value).OfType<PbName>(),
     _ => []
   };
 
