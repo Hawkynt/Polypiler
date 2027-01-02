@@ -529,6 +529,12 @@ public sealed partial class TranslateCommand : ICliCommand {
   private static readonly HashSet<string> _valueTables = ["csharp", "javascript", "python"];
 
   /// <summary>
+  /// The targets whose lists are made with the room a loop fills (O0648). C++ and Go make the room themselves, in front of
+  /// the loop and from their own trees; the lists of the others take none, or have not been looked at.
+  /// </summary>
+  private static readonly HashSet<string> _listCapacities = ["csharp", "msil", "rust", "visualbasic"];
+
+  /// <summary>
   /// Runs the pass pipeline on an imported module with the options of the command line; with
   /// <c>--explain-opt</c> every rule application is written to the error stream as a note.
   /// </summary>
@@ -547,7 +553,7 @@ public sealed partial class TranslateCommand : ICliCommand {
       Level = LevelOf(options)!.Value,
       Disabled = disabled,
       // Without a backend the rules see the neutral target, which no target's capabilities narrow.
-      Target = backend is null ? RuleTarget.Neutral : backend.Target with { Native = CapabilityQuery(backend, options).Native, ValueTables = _valueTables.Contains(backend.Name) },
+      Target = backend is null ? RuleTarget.Neutral : backend.Target with { Native = CapabilityQuery(backend, options).Native, ValueTables = _valueTables.Contains(backend.Name), ListCapacities = _listCapacities.Contains(backend.Name) },
       Contract = ContractOf(options),
       Prover = new Polypiler.Core.Verification.Proofs.SmtRecognitionProver(),
       // A function a rule changed is checked again (#157); a module the frontend left invalid is the backend's to refuse, not a rule's fault.
@@ -653,7 +659,8 @@ public sealed partial class TranslateCommand : ICliCommand {
   private static int Emit(IrModule module, IReadOnlyDictionary<string, string> options, CliContext context, Backend backend, Record? record = null) {
     // A write the frontend made as written although outside code may pass a frozen Array into it (#3753) is a warning on every backend
     // that does not give the frozen Arrays the module lets out a read-only type: the warning names the gap.
-    foreach (var warning in IrFrozenBoundary.Warnings(module, backend.HonoursFrozenBoundary))
+    var honoured = backend.HonoursFrozenBoundary(module, options);
+    foreach (var warning in IrFrozenBoundary.Warnings(module, honoured))
       context.Report(warning);
 
     // An optional of several missing values (#2029) is written natively or as a struct where the target
@@ -673,11 +680,18 @@ public sealed partial class TranslateCommand : ICliCommand {
       return UnsupportedConstruct;
     }
 
+    // Standard streams of a byte per character (#3977) are written where the target writes them, and refused everywhere else.
+    var streams = IrStandardStreams.Refusals(module, backend.Name, backend.StandardStreams);
+    if (streams.Count > 0) {
+      context.Report(streams[0]);
+      return UnsupportedConstruct;
+    }
+
     if (!backend.WritesMissingSets)
       module = IrMissingSets.ToVariants(module);
 
     // A backend that types no boundary read-only has reported what the marks were for; the passes need not keep them.
-    if (!backend.HonoursFrozenBoundary)
+    if (!honoured)
       module = module with { FrozenBoundary = IrFrozenBoundary.None };
 
     // A reference local - perl's foreach aliasing among them - is written as its place on every target
@@ -1286,7 +1300,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     (module, options) => JavaScriptEmitter.Legalize(module, implementations, JavaScriptProfileOf(options).Profile!, FloatModeOf(options), capabilities),
     (module, options) => JavaScriptEmitter.Check(module, JavaScriptProfileOf(options).Profile!, capabilities),
     (module, options, passes, _) => JavaScriptEmitter.Emit(module, JavaScriptProfileOf(options).Profile!, FloatModeOf(options), capabilities, passes),
-    JavaScriptProfile.LevelNames) { WritesUnions = true, WritesMissingSets = true, HoldsMissingSets = true, ReplacesArrayGlobals = true };
+    JavaScriptProfile.LevelNames) { WritesUnions = true, WritesMissingSets = true, HoldsMissingSets = true, ReplacesArrayGlobals = true, StandardStreams = ByteStreams };
 
   /// <summary>The JavaScript profile the options of a command line name, or what is wrong with them.</summary>
   private static (JavaScriptProfile? Profile, string? Error) JavaScriptProfileOf(IReadOnlyDictionary<string, string> options) {
@@ -1314,7 +1328,10 @@ public sealed partial class TranslateCommand : ICliCommand {
     (module, options) => CSharpEmitter.Legalize(module, implementations, CSharpProfileOf(options), FloatModeOf(options), capabilities, PassesOf(options)),
     (module, options) => CSharpEmitter.Check(module, CSharpProfileOf(options), capabilities),
     (module, options, passes, _) => CSharpEmitter.Emit(module, CSharpProfileOf(options), FloatModeOf(options), options.GetValueOrDefault(Namespace), capabilities, passes),
-    [.. CSharpProfile.All.Select(profile => profile.Name)]) { WritesUnions = true, WritesMissingSets = true, KeepsMonitors = true, MakesInstancesOnFirstUse = true, ReplacesArrayGlobals = true };
+    [.. CSharpProfile.All.Select(profile => profile.Name)]) {
+    WritesUnions = true, WritesMissingSets = true, KeepsMonitors = true, MakesInstancesOnFirstUse = true, ReplacesArrayGlobals = true, StandardStreams = ByteStreams,
+    HonoursFrozenBoundary = (module, options) => CSharpEmitter.TypesFrozenBoundary(module, CSharpProfileOf(options), capabilities)
+  };
 
   private static Backend Batch(Func<IrModule> implementations) => new("batch", "cmd", options => options.GetValueOrDefault(Profile, BatchEmitter.Profile), RuleTarget.Neutral,
     [new(Profile, "<cmd|dos622>")],
@@ -1356,7 +1373,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     (module, options) => JvmEmitter.Legalize(module, implementations, JvmProfileOf(options).Profile!, FloatModeOf(options), PassesOf(options)),
     (module, options) => JvmEmitter.Check(module, JvmProfileOf(options).Profile!),
     (module, options, _, _) => JvmEmitter.EmitTarget(module, JvmProfileOf(options).Profile!),
-    JvmProfile.Names);
+    JvmProfile.Names) { StandardStreams = ByteStreams };
 
   private static (JvmProfile? Profile, string? Error) JvmProfileOf(IReadOnlyDictionary<string, string> options) {
     JvmProfile.TryParse(options.GetValueOrDefault(Profile), options.GetValueOrDefault(PackageFormatOption), out var profile, out var error);
@@ -1375,7 +1392,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     (module, options, _, _) => CppEmitter.EmitTarget(module, CppProfileOf(options).Profile!, new CppEmitOptions {
       Namespace = options.GetValueOrDefault(Namespace)
     }),
-    CppProfile.Names) { WritesMissingSets = true };
+    CppProfile.Names) { WritesMissingSets = true, ReplacesArrayGlobals = true, StandardStreams = ByteStreams };
 
   private static (CppProfile? Profile, string? Error) CppProfileOf(IReadOnlyDictionary<string, string> options) {
     CppProfile.TryParse(options.GetValueOrDefault(Profile), out var profile, out var error);
@@ -1405,7 +1422,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     (module, options) => VisualBasicEmitter.Check(module, VisualBasicProfileOf(options).Profile!),
     (module, options, passes, _) => VisualBasicEmitter.Emit(module, VisualBasicProfileOf(options).Profile!, FloatModeOf(options), null, passes),
     VisualBasicProfile.Names,
-    options => VisualBasicEmitter.RuntimeOf(VisualBasicProfileOf(options).Profile!));
+    options => VisualBasicEmitter.RuntimeOf(VisualBasicProfileOf(options).Profile!)) { StandardStreams = ByteStreams };
 
   /// <summary>The PowerBASIC backend; <c>--profile</c> selects <c>powerbasic/pb35</c>, PowerBASIC 3.5 for DOS, or the experimental <c>powerbasic/pb36</c>.</summary>
   private static Backend PowerBasic(Func<IrModule> implementations) => new("powerbasic",
@@ -1418,6 +1435,9 @@ public sealed partial class TranslateCommand : ICliCommand {
     (module, options) => PowerBasicEmitter.Check(module, PowerBasicProfileOf(options).Profile!),
     (module, options, passes, _) => PowerBasicEmitter.Emit(module, PowerBasicProfileOf(options).Profile!, passes),
     PowerBasicProfile.Names);
+
+  /// <summary>The encodings of the standard streams of a backend that writes each character as a byte itself (#3977).</summary>
+  private static IrTextEncoding[] ByteStreams => [IrTextEncoding.Utf8, IrTextEncoding.Latin1];
 
   private static (PowerBasicProfile? Profile, string? Error) PowerBasicProfileOf(IReadOnlyDictionary<string, string> options) {
     PowerBasicProfile.TryParse(options.GetValueOrDefault(Profile), out var profile, out var error);
@@ -1449,7 +1469,7 @@ public sealed partial class TranslateCommand : ICliCommand {
       PackageName = layout?.Package,
       TestFunctions = layout?.Tests is { Count: > 0 } tests ? tests.ToHashSet(StringComparer.Ordinal) : new HashSet<string>(StringComparer.Ordinal)
     }),
-    PerlProfile.Names) { ReplacesArrayGlobals = true };
+    PerlProfile.Names) { ReplacesArrayGlobals = true, StandardStreams = ByteStreams };
 
   private static (PerlProfile? Profile, string? Error) PerlProfileOf(IReadOnlyDictionary<string, string> options) {
     PerlProfile.TryParse(options.GetValueOrDefault(Profile), options.GetValueOrDefault(ByteStorageOption), options.GetValueOrDefault(ObjectModelOption), out var profile, out var error);
@@ -1466,7 +1486,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     (module, options) => GoEmitter.Legalize(module, implementations, GoProfileOf(options).Profile!, FloatModeOf(options), capabilities, PassesOf(options)),
     (module, options) => GoEmitter.Check(module, GoProfileOf(options).Profile!, capabilities, GoOptionsOf(options)),
     (module, options, passes, _) => GoEmitter.Emit(module, GoProfileOf(options).Profile!, FloatModeOf(options), capabilities, passes, GoOptionsOf(options)),
-    GoProfile.Names);
+    GoProfile.Names) { StandardStreams = ByteStreams };
 
   /// <summary>The Go profile <c>--profile</c> names, the default one without it, or what is wrong with the name.</summary>
   private static (GoProfile? Profile, string? Error) GoProfileOf(IReadOnlyDictionary<string, string> options) {
@@ -1487,7 +1507,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     (module, options) => PythonEmitter.Legalize(module, implementations, PythonProfileOf(options).Profile!, FloatModeOf(options), capabilities, PassesOf(options)),
     (module, options) => PythonEmitter.Check(module, PythonProfileOf(options).Profile!, capabilities),
     (module, options, passes, _) => PythonEmitter.Emit(module, PythonProfileOf(options).Profile!, FloatModeOf(options), capabilities, passes),
-    PythonProfile.Names) { WritesUnions = true, WritesMissingSets = true, BlockValueForms = PythonEmitter.BlockValueForms, ReplacesArrayGlobals = true };
+    PythonProfile.Names) { WritesUnions = true, WritesMissingSets = true, BlockValueForms = PythonEmitter.BlockValueForms, ReplacesArrayGlobals = true, StandardStreams = ByteStreams };
 
   /// <summary>The Kotlin backend; <c>--profile</c> names the language version and, after <c>-jvm</c>, the JVM target (<c>kotlin2.4-jvm17</c>).</summary>
   private static Backend Kotlin(Func<IrModule> implementations) => new("kotlin",
@@ -1529,7 +1549,7 @@ public sealed partial class TranslateCommand : ICliCommand {
       CrateRoot = layout?.Modules.Count > 0,
       TestFunctions = layout?.Tests ?? []
     }),
-    [.. RustProfile.All.Select(profile => profile.Name)]) { WritesMissingSets = true, ReplacesArrayGlobals = true };
+    [.. RustProfile.All.Select(profile => profile.Name)]) { WritesMissingSets = true, ReplacesArrayGlobals = true, StandardStreams = ByteStreams };
 
   /// <summary>The Rust profile the options of a command line name, unsafe code allowed by <c>--allow-unsafe</c>, or what is wrong with them.</summary>
   private static (RustProfile? Profile, string? Error) RustProfileOf(IReadOnlyDictionary<string, string> options) {
@@ -1790,12 +1810,16 @@ public sealed partial class TranslateCommand : ICliCommand {
     /// <summary>Whether the backend writes closed unions (#1596, #1598, #1599), so that the de-dynamicization makes them (ADR 0300 level 5).</summary>
     public bool WritesUnions { get; init; }
 
+    /// <summary>The encodings of the standard streams the backend writes (#3977): UTF-8 everywhere, a byte per character too in every backend that writes the streams.</summary>
+    public IReadOnlyList<IrTextEncoding> StandardStreams { get; init; } = [IrTextEncoding.Utf8];
+
     /// <summary>
-    /// Whether the backend gives every frozen Array the module lets out a read-only type at the boundary - each marked field, static,
-    /// result and exported constant (#3753) - so that the writes the frontend made on that promise need no refusal. A backend claims it
-    /// only with the test that no marked value of a module prints writable.
+    /// Whether the backend gives every frozen Array a module lets out a read-only type at the boundary with the options given - each
+    /// marked field, static, result and exported constant (#3753) - so that the writes the frontend made on that promise need no
+    /// warning. A backend claims it only with the test that no marked value of a module prints writable: C# where the profile has the
+    /// read-only form of every marked place (#3754), no other backend yet.
     /// </summary>
-    public bool HonoursFrozenBoundary { get; init; }
+    public Func<IrModule, IReadOnlyDictionary<string, string>, bool> HonoursFrozenBoundary { get; init; } = (_, _) => false;
 
     /// <summary>The forms the backend writes a block value in where it stands, which legalization did not take out (#1994).</summary>
     public IrBlockValueForms BlockValueForms { get; init; }

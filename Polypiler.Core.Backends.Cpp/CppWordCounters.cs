@@ -17,6 +17,12 @@ internal sealed class CppWordCounters {
 
   private readonly Dictionary<IrLocal, (long Least, long Most)> _counters = [];
 
+  /// <summary>The counters of the loops around that only go up from a number that is not below zero, whatever they end at.</summary>
+  private readonly HashSet<IrLocal> _rising = [];
+
+  /// <summary>The numbers the one value a variable is given can be, where it is given it.</summary>
+  private readonly Dictionary<IrLocal, (long Least, long Most)> _held = [];
+
   private readonly Dictionary<IrExpr, long?> _counts = new(ReferenceEqualityComparer.Instance);
 
   private readonly Func<IrCall, bool> _givesBack;
@@ -39,6 +45,7 @@ internal sealed class CppWordCounters {
     var writes = IrBodies.Writes(function.Body);
     this._parameters = function.Parameters.Zip(arguments).Where(pair => pair.Second is not null && !hidden.Contains(pair.First) && !writes.ContainsKey(pair.First)).ToDictionary(pair => pair.First, pair => pair.Second!.Value);
     this._given = [];
+    this._held.Clear();
     foreach (var writing in IrBodies.Statements(function.Body).Where(statement => statement is IrDeclare or IrAssign).GroupBy(statement => statement is IrDeclare declaration ? declaration.Local : ((IrAssign)statement).Local)) {
       var values = writing.Select(statement => statement is IrDeclare declaration ? declaration.Initializer : ((IrAssign)statement).Value).ToList();
       if (!hidden.Contains(writing.Key) && !function.Parameters.Contains(writing.Key) && !values.Contains(null) && writes.GetValueOrDefault(writing.Key) == writing.Count(statement => statement is IrAssign))
@@ -61,6 +68,14 @@ internal sealed class CppWordCounters {
     return given;
   }
 
+  /// <summary>Notes what a variable holds from here on, where this is the one value it is given.</summary>
+  /// <param name="local">The variable.</param>
+  /// <param name="value">The value.</param>
+  public void Hold(IrLocal local, IrExpr value) {
+    if (this._given.TryGetValue(local, out var values) && values.Count == 1 && this.RangeOf(value) is { } range)
+      this._held[local] = range;
+  }
+
   /// <summary>Notes the counts of the shifts in an expression where it stands.</summary>
   /// <param name="shift">The expression, without what is inside of it.</param>
   public void Note(IrExpr shift) {
@@ -81,8 +96,8 @@ internal sealed class CppWordCounters {
   /// <param name="counter">The counter.</param>
   /// <param name="start">What the counter is in front of the loop.</param>
   public (long Least, long Most, long Passes)? Of(IrFor loop, IrLocal counter, BigInteger start) {
+    // A narrow counter wraps around, and one without a sign is never below zero.
     if (CppCounters.StepOf(loop.Step.Statements[0]) is not { Amount: { } amount, IsUp: var isUp } || Number(amount) is not (> 0 and <= 64 and var step) || BigInteger.Abs(start) >= Limit
-      // A narrow counter wraps around, and one without a sign is never below zero.
       || !(counter.Type.Kind == IrTypeKind.F64 || counter.Type is { IsInteger: true, Bits: >= 32 } type && (isUp || type.IsSigned))
       || loop.Body.Statements.Prepend(new IrExprStmt(loop.Condition)).Any(statement => CppCounters.Writes(statement, counter)))
       return null;
@@ -96,6 +111,17 @@ internal sealed class CppWordCounters {
     return isUp ? (first, first + steps * step, steps + 1) : (first - steps * step, first, steps + 1);
   }
 
+  /// <summary>Whether a counter is never below what it is in front of its loop: it goes up, does not wrap around, and nothing but the step writes it. A narrow counter is computed in an int and may wrap around.</summary>
+  /// <param name="loop">The loop.</param>
+  /// <param name="counter">The counter.</param>
+  public static bool Rises(IrFor loop, IrLocal counter) => CppCounters.StepOf(loop.Step.Statements[0]) is { IsUp: true, Amount: { } amount } step && Number(amount) > 0
+    && (counter.Type.Kind == IrTypeKind.F64 ? !loop.Body.Statements.Prepend(new IrExprStmt(loop.Condition)).Any(statement => CppCounters.Writes(statement, counter))
+      : counter.Type.Bits >= 32 && CppCounters.Fits(step, loop.Condition, loop.Body.Statements));
+
+  /// <summary>Enters the body of a loop whose counter <see cref="Rises"/> from a number that is not below zero.</summary>
+  /// <param name="counter">The counter.</param>
+  public void Enter(IrLocal counter) => this._rising.Add(counter);
+
   /// <summary>Enters the body of a loop.</summary>
   /// <param name="counter">The counter.</param>
   /// <param name="range">The numbers it can be there.</param>
@@ -103,7 +129,10 @@ internal sealed class CppWordCounters {
 
   /// <summary>Leaves the body of a loop.</summary>
   /// <param name="counter">The counter.</param>
-  public void Leave(IrLocal counter) => this._counters.Remove(counter);
+  public void Leave(IrLocal counter) {
+    this._counters.Remove(counter);
+    this._rising.Remove(counter);
+  }
 
   /// <summary>The last number of a counter with which a condition holds.</summary>
   private long? EndOf(IrExpr condition, IrLocal counter, bool isUp) => condition switch {
@@ -141,7 +170,7 @@ internal sealed class CppWordCounters {
 
   private (long Least, long Most)? RangeOf(IrExpr value) {
     var range = value switch {
-      IrLocalRef { Local: var local } => this._counters.TryGetValue(local, out var known) || this._parameters.TryGetValue(local, out known) ? known : null,
+      IrLocalRef { Local: var local } => this._counters.TryGetValue(local, out var known) || this._parameters.TryGetValue(local, out known) || this._held.TryGetValue(local, out known) ? known : null,
       IrConvert { Operand: var operand } => this.RangeOf(operand),
       IrCall { Arguments: [var argument] } call when this._givesBack(call) => this.RangeOf(argument),
       IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.AddChecked } sum when this.RangeOf(sum.Left) is var (a, b) && this.RangeOf(sum.Right) is var (c, d) => (a + c, b + d),
@@ -150,11 +179,21 @@ internal sealed class CppWordCounters {
       IrBinary { Op: IrBinaryOp.Multiply or IrBinaryOp.MultiplyChecked } product when this.RangeOf(product.Left) is ( >= 0 and var a, var b) && this.RangeOf(product.Right) is ( >= 0 and var c, var d) => (a * c, b * d),
       // (i % 8) * 8 and (i & 7) * 8: the sign of a remainder is the dividend's, a mask leaves none.
       IrBinary { Op: IrBinaryOp.Remainder } remainder when this.RangeOf(remainder.Left) is ( >= 0, var b) && this.RangeOf(remainder.Right) is ( > 0, var d) => (0, Math.Min(b, d - 1)),
+      IrBinary { Op: IrBinaryOp.Remainder } remainder when this.IsNotNegative(remainder.Left) && this.RangeOf(remainder.Right) is ( > 0, var d) => (0, d - 1),
       IrBinary { Op: IrBinaryOp.And } mask when (Number(mask.Right) ?? Number(mask.Left)) is >= 0 and var bits => (0, bits),
       _ => Number(value) is { } number ? (number, number) : ((long, long)?)null
     };
     return range is var (least, most) && Fits(value.Type, least, most) ? range : null;
   }
+
+  /// <summary>Whether a value is known not to be below zero, however large it can be.</summary>
+  private bool IsNotNegative(IrExpr value) => value switch {
+    IrArrayLength or IrCollection { Op: IrCollectionOp.ListCount } or { Type: { IsInteger: true, IsEnum: false, IsSigned: false } } => true,
+    IrLocalRef { Local: var local } => this._rising.Contains(local),
+    IrConvert { Operand: { Type: var from } operand, Type: var to } => (to.Kind == IrTypeKind.F64 || from.IsInteger && to.IsInteger && (to.Bits > from.Bits || to.Bits == from.Bits && from.IsSigned)) && this.IsNotNegative(operand),
+    IrCall { Arguments: [var argument] } call when this._givesBack(call) => this.IsNotNegative(argument),
+    _ => false
+  };
 
   /// <summary>Whether a type holds each number of a range; a <c>double</c> and an integer of any size hold all below <see cref="Limit"/>, and every number has those of seven bits.</summary>
   private static bool Fits(IrType type, long least, long most) => least > -Limit && most < Limit

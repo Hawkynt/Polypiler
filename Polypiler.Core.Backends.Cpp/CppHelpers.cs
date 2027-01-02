@@ -96,6 +96,7 @@ internal static partial class CppHelpers {
   public const string ToRadix = "ply_to_radix";
   public const string ToUtf16 = "ply_to_u16";
   public const string ToUtf8 = "ply_to_utf8";
+  public const string ToBytes = "ply_to_bytes";
   public const string Widen = "ply_widen";
   public const string NumberText = "ply_number_text";
   public const string PlyTask = "PlyTask";
@@ -136,7 +137,7 @@ internal static partial class CppHelpers {
     PostIncrement, PostDecrement, PreIncrement, PreDecrement,
     CheckedConv, FloatToInt, ToInt32, RoundHalfUp, NumberText, ParseIntEcma, ShortDigits, ParseInt, ParseInt32, DecimalEnd, DecimalValue, ParseRealEcma, ParseNumberEcma, ParseFloatEcma, NetNumber, ParseNet, ParseRealNet, FloatMin, FloatMax, Clamp, RoundDigits, IntAbs, FloatSign, IntSign,
     BitCast17, Rotl17, Rotr17, Clz17, Ctz17, PopCount17, ByteSwap, Pext, Pdep,
-    LoadEndian, StoreEndian, LoadView, StoreView, NewArray, FilledArray, FilledFrame, ArrayAt, ListItem, ArrayCopy, TableCopy, Append, AppendItems, AppendAll, Join,
+    LoadEndian, StoreEndian, LoadView, StoreView, NewArray, FilledArray, FilledFrame, ArrayAt, Put, ListItem, ArrayCopy, TableCopy, Append, AppendItems, AppendAll, Join,
     Unwrap, NonNull, Deref, NonNullFn, Cast, UnionAs, AnyObject, ScopeGuard, ThrowingGuard, WhenAll,
     ViewOf, ViewSlice, ViewCopy, ViewTryCopy, ViewEqual, ViewReinterpret, ToVector, Fill,
     Pin, PtrLoad, PtrStore, PtrAdd,
@@ -145,7 +146,7 @@ internal static partial class CppHelpers {
     StrReplaceAll, StrReplaceFirst, StrSplit, StrJoin, StrTrim, StrPad,
     AllUnits, AnyUnit, RegexTest,
     ListRemoveLast, ListRemoveLastRef, ListInsert, ListRemoveAt, ListTake, ListFront, Kept, ValueEquals, ListIndexOf, ListIndexOfEquals,
-    GenericCompare, FormatFloat, ToFixed, FixedNet, ToRadix, Widen, ToUtf16, ToUtf8,
+    GenericCompare, FormatFloat, ToFixed, FixedNet, ToRadix, Widen, ToUtf16, ToUtf8, ToBytes,
     HostRandom, HostSecureBytes, HostWallClock, HostMonotonicClock
   ];
 
@@ -157,6 +158,7 @@ internal static partial class CppHelpers {
     [PreIncrement] = StepOf(PreIncrement, '+', isPostfix: false),
     [PreDecrement] = StepOf(PreDecrement, '-', isPostfix: false),
     [Append] = AppendSpec,
+    [Put] = PutSpec,
     [AppendItems] = AppendItemsSpec,
     [AppendAll] = AppendAllSpec,
     [Join] = JoinSpec,
@@ -1531,6 +1533,20 @@ internal static partial class CppHelpers {
         return out;
       }
       """, ["<cstddef>", "<cstdint>", "<string>", "<string_view>"]),
+
+    // A text as a standard stream of a byte per character takes it (#3977).
+    [ToBytes] = new("""
+      std::string ply_to_bytes(std::u16string_view text) {
+        std::string out;
+        out.reserve(text.size());
+        for (const char16_t unit : text) {
+          if (unit > 0xFF)
+            throw std::runtime_error("codec can't encode a character above 255");
+          out.push_back(static_cast<char>(unit));
+        }
+        return out;
+      }
+      """, ["<stdexcept>", "<string>", "<string_view>"]),
 
     // A text as the parsers of numbers read it, a unit per byte: white space above U+00FF is a no-break space, any other unit there a character of no number.
     [NumberText] = new("""

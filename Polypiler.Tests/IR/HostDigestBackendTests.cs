@@ -7,7 +7,6 @@ using Polypiler.Core;
 using Polypiler.Core.Backends.Batch;
 using Polypiler.Core.Backends.Cpp;
 using Polypiler.Core.Backends.CSharp;
-using Polypiler.Core.Backends.Go;
 using Polypiler.Core.Backends.JavaScript;
 using Polypiler.Core.Backends.Jvm;
 using Polypiler.Core.Backends.Kotlin;
@@ -26,7 +25,7 @@ namespace Polypiler.Tests.IR;
 /// <summary>
 /// The digests of the host in the backends (#2993): the C# backend writes them over
 /// <c>System.Security.Cryptography.IncrementalHash</c> from .NET Framework 4.8 and .NET Standard 2.0 on
-/// and refuses them below; every other backend refuses a module that hashes, naming the function.
+/// and refuses them below, the Go backend over <c>hash</c> (#4865, <c>DigestEmissionTests</c>); every other backend refuses a module that hashes, naming the function.
 /// </summary>
 [TestFixture]
 public sealed class HostDigestBackendTests {
@@ -91,13 +90,12 @@ public sealed class HostDigestBackendTests {
     });
   }
 
-  /// <summary>The refusals of each backend but C#, each message with its cause.</summary>
+  /// <summary>The refusals of each backend but C# and Go, each message with its cause.</summary>
   private static IEnumerable<TestCaseData> Others() {
     static TestCaseData Of(string name, Func<IrModule, IReadOnlyList<Diagnostic>> check) => new TestCaseData(check) { TestName = $"{{m}}({name})" };
     yield return Of("Batch", module => BatchEmitter.Check(module));
     yield return Of("DosBatch", module => DosBatchEmitter.Check(module));
     yield return Of("Cpp", module => CppEmitter.Check(module));
-    yield return Of("Go", module => GoEmitter.Check(module, GoProfile.Default));
     yield return Of("JavaScript", module => JavaScriptEmitter.Check(module, JavaScriptProfile.Default));
     yield return Of("Jvm", module => JvmEmitter.Check(module));
     yield return Of("Kotlin", module => KotlinEmitter.Check(module, KotlinProfile.Default));

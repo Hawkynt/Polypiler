@@ -35,10 +35,14 @@ public static class IrReplacedGlobals {
   /// <summary>The statements of a module that give an array global another array.</summary>
   /// <param name="module">The module.</param>
   /// <returns>The assignments; empty where no array global is replaced.</returns>
-  public static IEnumerable<IrGlobalAssign> Assignments(IrModule module)
+  public static IEnumerable<IrGlobalAssign> Assignments(IrModule module) => AllAssignments(module).Where(assign => assign.Global.Type.IsArray);
+
+  /// <summary>The statements of a module that give a global of any type another value.</summary>
+  /// <param name="module">The module.</param>
+  /// <returns>The assignments; empty where no global is given one.</returns>
+  public static IEnumerable<IrGlobalAssign> AllAssignments(IrModule module)
     => module.Functions.SelectMany(function => IrClosures.Within(function.Body)
         // An assignment that is a value stands in the block of a block value.
-        .Concat(IrTree.Nodes(function.Body).OfType<IrBlockValue>().SelectMany(value => IrClosures.Within(value.Body)))).OfType<IrGlobalAssign>()
-      .Where(assign => assign.Global.Type.IsArray);
+        .Concat(IrTree.Nodes(function.Body).OfType<IrBlockValue>().SelectMany(value => IrClosures.Within(value.Body)))).OfType<IrGlobalAssign>();
 
 }

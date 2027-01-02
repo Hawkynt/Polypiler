@@ -41,6 +41,9 @@ public sealed class RustCapabilities {
   /// <summary>A labelled block that <c>break 'label</c> leaves, <c>label_break_value</c> (Rust 1.65).</summary>
   public const string LabeledBlock = "label_break_value";
 
+  /// <summary>The macro <c>matches!</c> (Rust 1.42).</summary>
+  public const string Matches = "matches";
+
   /// <summary><c>Mutex::new</c> as a constant, so that a <c>static</c> holds a <c>Mutex</c> (Rust 1.63).</summary>
   public const string ConstMutex = "const_mutex_new";
 
@@ -69,6 +72,7 @@ public sealed class RustCapabilities {
     [TryFrom] = new(1, 34),
     [CopySign] = new(1, 35),
     [ReverseBits] = new(1, 37),
+    [Matches] = new(1, 42),
     [IsSubnormal] = new(1, 53),
     [RustVersionKey] = new(1, 56),
     [ConstThreadLocal] = new(1, 59),
