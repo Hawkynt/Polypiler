@@ -62,6 +62,39 @@ public sealed class PowerBasicSizedTypeTests {
   public void ASizedName_StandsWhereverATypeDoes(string program, string expected)
     => Assert.That(Run(program), Is.EqualTo(expected));
 
+  [TestCase("UINT8", "BYTE", "200", " 200")]
+  [TestCase("INT16", "INTEGER", "-1000", "-1000")]
+  [TestCase("UINT16", "WORD", "65535", " 65535")]
+  [TestCase("INT32", "LONG", "-70000", "-70000")]
+  [TestCase("UINT32", "DWORD", "4000000000", " 4000000000")]
+  [TestCase("INT64", "QUAD", "-5000000000", "-5000000000")]
+  public void ANullableOfASizedName_IsTheNullableOfItsClassicType(string sized, string classic, string value, string printed) {
+    var declared = $"DIM x AS {sized}?, y AS {classic}?\n";
+    Assert.Multiple(() => {
+      Assert.That(Run($"{declared}x = {value}\ny = x\nPRINT y ?? 3\n"), Is.EqualTo(printed), "assigned to the classic one");
+      Assert.That(Run($"{declared}y = {value}\nx = y\nPRINT x ?? 3\n"), Is.EqualTo(printed), "assigned from the classic one");
+      Assert.That(Run($"{declared}y = {value}\nSWAP x, y\nPRINT x ?? 3; y ?? 4\n"), Is.EqualTo(printed + "  4"), "swapped");
+      Assert.That(Run($"DIM x AS {sized}?\nx = {value}\nP x\nPRINT x ?? 3\nSUB P(y AS {classic}?)\n PRINT y ?? 3\n y = NOTHING\nEND SUB\n"), Is.EqualTo(printed + "\n 3"), "passed by reference");
+      Assert.That(Run($"DIM x AS {sized}?\nx = {value}\nP\nSUB P\n SHARED x AS {classic}?\n PRINT x ?? 3\nEND SUB\n"), Is.EqualTo(printed), "shared");
+    });
+  }
+
+  [Test]
+  public void ANullableOfASizedName_IsTheScalarWhereATypeHasTheName()
+    => Assert.That(Run("TYPE INT16\n v AS INTEGER\nEND TYPE\nDIM s AS INT16?, t AS INTEGER?\nt = 5\ns = t\nPRINT s ?? 1\n"), Is.EqualTo(" 5"));
+
+  [Test]
+  public void ANullableOfARemovedName_IsThatOfTheTypeOfTheName()
+    => Assert.That(Run("TYPE SHORT\n v AS LONG\nEND TYPE\nDIM s AS SHORT?\nPRINT s?.v ?? 7\n"), Is.EqualTo(" 7"));
+
+  [TestCase("DIM x AS INT32?, y AS INT16?\ny = 5\nx = y\n")]
+  [TestCase("DIM x AS INT32?, y AS UINT32?\ny = 5\nx = y\n")]
+  [TestCase("DIM x AS LONG?, y AS INT64?\ny = 5\nx = y\n")]
+  public void NullablesOfTwoClassicTypes_StayApart(string program) {
+    var result = Import(program, "pb36");
+    Assert.That((result.Module, result.Diagnostics.Count > 0 && result.Diagnostics[0].Message.Contains("type mismatch")), Is.EqualTo(((IrModule?)null, true)), () => string.Join("\n", result.Diagnostics));
+  }
+
   [TestCase("PRINT SIZEOF(UINT8)\n", " 4")]
   [TestCase("SHORT = 5\nPRINT SIZEOF(SHORT)\n", " 4")]
   [TestCase("DIM SHORT AS QUAD\nPRINT SIZEOF(SHORT)\n", " 8")]
@@ -78,6 +111,7 @@ public sealed class PowerBasicSizedTypeTests {
   [TestCase("DIM SHORT(3) AS QUAD\nPRINT SIZEOF(SHORT)\n")]
   [TestCase("SHORT = 1\nP\nSUB P\n  PRINT SIZEOF(SHORT)\nEND SUB\n")]
   [TestCase("DIM p AS SHORT PTR\n")]
+  [TestCase("DIM p AS SHORT?\n")]
   [TestCase("TYPE R\n  a AS SHORT\nEND TYPE\n")]
   [TestCase("SUB P(x AS SHORT)\nEND SUB\n")]
   public void ARemovedName_IsRefusedInEveryTypePosition(string program) {

@@ -22,11 +22,14 @@ internal sealed partial class PbLowerer {
 
   /// <summary>
   /// The record of pb36's nullable of a type: an <c>INTEGER</c> <c>HasValue</c> and a <c>Value</c> of the type, one
-  /// record per type, made when a declaration first names it.
+  /// record per type, made when a declaration first names it. A sized name (#4262) is its classic type, so
+  /// <c>INT16?</c> is <c>INTEGER?</c>; as in PB-Compiler that holds where a <c>TYPE</c> has the name too.
   /// </summary>
   private PbRecord NullableRecord(PbTypeRef inner, PbAt at) {
     if (inner.Length is not null || inner.IsPointer)
       throw this.Unsupported(inner.At, $"a nullable {inner.Name} {(inner.IsPointer ? "PTR" : "* n")} (PB-Compiler's nullables hold a number, a STRING or a TYPE)");
+    if (_sized.TryGetValue(inner.Name, out var classic))
+      inner = inner with { Name = classic };
     var value = this.TypeOf("", "", inner, at);
     var name = NullableStem + inner.Name;
     if (this._records.TryGetValue(name, out var known))

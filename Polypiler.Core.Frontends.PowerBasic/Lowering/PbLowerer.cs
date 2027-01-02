@@ -412,9 +412,9 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
   }
 
   /// <summary>pb36's explicit-width names of the classic scalars (#4262, docs/PB36-LANGUAGE.md "Sized type names").</summary>
-  private static readonly Dictionary<string, PbType> _sized = new(StringComparer.OrdinalIgnoreCase) {
-    ["UINT8"] = PbType.Byte, ["INT16"] = PbType.Integer, ["UINT16"] = PbType.Word,
-    ["INT32"] = PbType.Long, ["UINT32"] = PbType.Dword, ["INT64"] = PbType.Quad
+  private static readonly Dictionary<string, string> _sized = new(StringComparer.OrdinalIgnoreCase) {
+    ["UINT8"] = "BYTE", ["INT16"] = "INTEGER", ["UINT16"] = "WORD",
+    ["INT32"] = "LONG", ["UINT32"] = "DWORD", ["INT64"] = "QUAD"
   };
 
   /// <summary>The names pb36 once accepted and removed, each with the name it says to write instead.</summary>
@@ -426,7 +426,7 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
   /// <summary>A type name that is no keyword and no TYPE: a sized name under pb36, else refused, a removed name with what replaces it.</summary>
   private PbType SizedType(PbTypeRef declared) {
     if (_sized.TryGetValue(declared.Name, out var sized))
-      return this.Pb36 ? sized : throw this.Unresolved(declared.At, $"the sized type name '{declared.Name}' needs the pb36 dialect");
+      return this.Pb36 ? PbType.OfKeyword(sized)! : throw this.Unresolved(declared.At, $"the sized type name '{declared.Name}' needs the pb36 dialect");
     this.RefuseRemoved(declared.Name, declared.At);
     throw this.Unresolved(declared.At, $"the type '{declared.Name}' is not declared");
   }

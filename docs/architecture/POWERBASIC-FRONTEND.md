@@ -178,7 +178,8 @@ but the first, statements included.
 
 pb36's sized type names (#4262, docs/PB36-LANGUAGE.md "Sized type names") name the classic scalars in type
 position only: `UINT8` is `BYTE`, `INT16` `INTEGER`, `UINT16` `WORD`, `INT32` `LONG`, `UINT32` `DWORD`,
-`INT64` `QUAD`, so a variable may still be called `int16`. A user `TYPE` of the name wins. The spellings
+`INT64` `QUAD`, so a variable may still be called `int16`. A user `TYPE` of the name wins, but for
+a nullable: `INT16?` is `INTEGER?` whatever `TYPE` there is, as in pbc. The spellings
 pb36 removed (`SBYTE`, `SHORT`, `DQUAD`, ...) are refused with the name that replaces them, in `SIZEOF`
 too unless a variable or a `TYPE` has the name; `INT8`, `QWORD` and the wide integers are not read yet.
 `SIZEOF(UINT8)` is 4, as in pbc: outside a type position the name is a variable's.
