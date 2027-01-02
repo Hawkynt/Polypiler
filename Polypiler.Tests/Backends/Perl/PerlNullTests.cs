@@ -150,6 +150,18 @@ public sealed class PerlNullTests {
     });
   }
 
+  /// <summary>A choice that gives a string only where it is not null needs no second test; one that gives another string does.</summary>
+  [Test]
+  public void AStringFoundNotNull_IsNotTestedAgain() {
+    var (n, a, b) = (L("n", IrType.I32), L("a", IrType.String), L("b", IrType.String));
+    IrExpr maybe() => new IrConditional(Bin(IrBinaryOp.Equal, R(n), I(0)), new IrNull(IrType.String), new IrStrConst("ab"));
+    IrFunction size(string name, IrExpr tested, IrExpr found) => Function(name, IrType.I32, [n],
+      new IrDeclare(a, maybe()), new IrDeclare(b, maybe()),
+      new IrReturn(new IrIntrinsic(IrIntrinsicOp.StrLength, IrType.I32, [new IrConditional(new IrIsNull(tested), new IrStrConst("null"), found)])));
+    var source = Legalized(new IrModule("Found", [size("same", R(a), R(a)), size("held", new IrBind(b, R(a)), R(b)), size("other", R(a), R(b))], []));
+    Assert.That(Regex.Count(source, "NullReference"), Is.EqualTo(1), source);
+  }
+
   /// <summary>A field and a value the module tests for null are compared as such, by both spellings of the test.</summary>
   [Test]
   public void ATestedField_IsComparedAsOneThatMayBeNull() {

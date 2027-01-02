@@ -88,6 +88,8 @@ internal sealed class PerlNulls {
     IrGlobalRef read => this._globals.Contains(read.Global.Name),
     IrFieldLoad load => this._fields.Contains(load.Field),
     IrArrayLoad { Array: not IrConstRef } load => this._elements.Contains(load.Type),
+    // x == null ? t : x gives an x that is there.
+    IrConditional { Condition: IrIsNull test } choice when Named(test.Value) is { } asked && Equals(asked, Named(choice.WhenFalse)) => this.MayBeNull(function, choice.WhenTrue),
     IrConditional choice => this.MayBeNull(function, choice.WhenTrue) || this.MayBeNull(function, choice.WhenFalse),
     IrCoalesce choice => this.MayBeNull(function, choice.Fallback),
     IrCall call => this._results.Contains(call.Function),
@@ -95,6 +97,12 @@ internal sealed class PerlNulls {
     IrInvoke => this._valuesGive,
     IrCollection read => this._elements.Contains(read.Type),
     _ => false
+  };
+
+  private static IrLocal? Named(IrExpr value) => value switch {
+    IrBind bind => bind.Local,
+    IrLocalRef reference => reference.Local,
+    _ => null
   };
 
   /// <summary>The functions a method call may run: every method of its name where the object chooses.</summary>
