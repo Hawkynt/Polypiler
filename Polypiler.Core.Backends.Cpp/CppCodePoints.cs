@@ -53,9 +53,9 @@ internal sealed class CppCodePoints : CppMapper {
       _ => ((IrExpr?)null, null!, null)
     };
     if (condition is not IrBinary {
-          Op: IrBinaryOp.Less, Left: IrLocalRef { Local: var at },
-          Right: IrIntrinsic { Op: IrIntrinsicOp.StrLength, Arguments: [IrLocalRef { Local: var text }] }
-        }
+      Op: IrBinaryOp.Less, Left: IrLocalRef { Local: var at },
+      Right: IrIntrinsic { Op: IrIntrinsicOp.StrLength, Arguments: [IrLocalRef { Local: var text }] }
+    }
         || body.Statements is not [IrDeclare or IrAssign or IrExprStmt, ..] || this.IsShared(at) || this.IsShared(text))
       return null;
 
