@@ -232,6 +232,8 @@ other classes as `Rc` of a struct with a `Cell`/`RefCell` per field (array field
 `Option<Rc<T>>` where a nullness analysis finds null possible;
 interfaces and class hierarchies as traits with `Rc<dyn Trait>` values,
 virtual calls,
+a result or a parameter one implementation of a method gives or takes as null an `Option` in the trait and in every implementation,
+overloads of a trait as `add`, `add_2`,
 a method that hands its object on called directly with the caller's own (Simpira's test vectors, #3167),
 `is`/`as`/casts,
 a constructor's argument that may be null elsewhere given as `Some` by a maker whose callers never pass null;

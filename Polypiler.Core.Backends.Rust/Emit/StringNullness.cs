@@ -49,6 +49,7 @@ internal sealed class StringNullness {
     IrArrayLoad { Array: not IrConstRef } load => this.ElementsMayBeNull(load.Array.Type),
     IrVariantValue => this._variants,
     IrCall call => this._results.Contains(call.Function),
+    IrMethodCall call => this._results.Contains(call.Method.Function),
     IrAwait { Operand: IrCall call } => this._results.Contains(call.Function),
     IrAwait { Operand: IrAsync { Op: IrAsyncOp.FromResult } result } => this.MayBeNull(function, result.Arguments[0]),
     IrConditional choice => this.MayBeNull(function, choice.WhenTrue) || this.MayBeNull(function, choice.WhenFalse),
@@ -76,14 +77,6 @@ internal sealed class StringNullness {
   public static StringNullness Of(IrModule module) {
     var facts = new StringNullness();
     var byName = module.Functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
-    // A call through a slot passes its arguments to every method of the slot.
-    var slots = new Dictionary<IrMethod, List<string>>(ReferenceEqualityComparer.Instance);
-    foreach (var method in module.Types.OfType<IrClassType>().SelectMany(type => type.Methods).Concat(module.Types.OfType<IrInterfaceType>().SelectMany(type => type.Methods))) {
-      if (!slots.TryGetValue(method.Root, out var functions))
-        slots[method.Root] = functions = [];
-      functions.Add(method.Function);
-    }
-
     var groups = SlotGroups.Of(module);
     var arrays = StringArrayUses.AllowNull(module);
     var guarded = module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).OfType<IrConditional>().Select(Guarded).OfType<IrVariantOf>().ToHashSet<IrVariantOf>(ReferenceEqualityComparer.Instance);
@@ -142,11 +135,11 @@ internal sealed class StringNullness {
                   if (target.Parameters[index].Type.IsString && Nullable(call.Arguments[index]))
                     changed |= facts._variables.Add((target.Name, target.Parameters[index]));
                 break;
-              case IrMethodCall method when slots.TryGetValue(method.Method.Root, out var implementations):
-                foreach (var implementation in implementations.Select(name => byName.GetValueOrDefault(name)).OfType<IrFunction>())
-                  for (var index = 0; index < method.Arguments.Count && index + 1 < implementation.Parameters.Count; ++index)
-                    if (implementation.Parameters[index + 1].Type.IsString && Nullable(method.Arguments[index]))
-                      changed |= facts._variables.Add((implementation.Name, implementation.Parameters[index + 1]));
+              case IrMethodCall call when byName.TryGetValue(call.Method.Function, out var target):
+                // A call through a slot passes its arguments to every method of the slot.
+                for (var index = 0; index < call.Arguments.Count && index + 1 < target.Parameters.Count; ++index)
+                  if (target.Parameters[index + 1].Type.IsString && Nullable(call.Arguments[index]))
+                    changed |= facts._variables.Add((target.Name, target.Parameters[index + 1]));
                 break;
             }
           }

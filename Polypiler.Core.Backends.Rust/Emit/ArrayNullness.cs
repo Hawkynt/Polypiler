@@ -119,6 +119,12 @@ internal sealed class ArrayNullness {
                   if (target.Parameters[index].Type.IsArray && facts.MayBeNull(function.Name, call.Arguments[index]))
                     changed |= facts._variables.Add((target.Name, target.Parameters[index]));
                 break;
+              case IrMethodCall call when byName.TryGetValue(call.Method.Function, out var target):
+                // The object is the first parameter; every other method of the slot takes what this one does (#3656).
+                for (var index = 0; index < call.Arguments.Count && index + 1 < target.Parameters.Count; ++index)
+                  if (target.Parameters[index + 1].Type.IsArray && facts.MayBeNull(function.Name, call.Arguments[index]))
+                    changed |= facts._variables.Add((target.Name, target.Parameters[index + 1]));
+                break;
             }
           }
         }

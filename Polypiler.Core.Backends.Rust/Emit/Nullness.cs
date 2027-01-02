@@ -94,11 +94,16 @@ internal sealed class Nullness {
               continue;
             }
 
-            if (node is not IrCall call || !byName.TryGetValue(call.Function, out var target))
+            // A call through a slot gives every method of it what it gives the one it names (#3656).
+            var (called, arguments) = node switch {
+              IrCall call => (call.Function, call.Arguments),
+              IrMethodCall { Target: { } subject } call => (call.Method.Function, [subject, .. call.Arguments]),
+              _ => ("", [])
+            };
+            if (!byName.TryGetValue(called, out var target))
               continue;
 
-            var arguments = call.Arguments;
-            var first = receivers.Contains(call.Function) ? 1 : 0;
+            var first = node is IrMethodCall || receivers.Contains(called) ? 1 : 0;
             for (var index = first; index < arguments.Count && index < target.Parameters.Count; ++index)
               if (IsReference(target.Parameters[index].Type) && facts.MayBeNull(function.Name, arguments[index]))
                 changed |= facts._variables.Add((target.Name, target.Parameters[index]));
