@@ -54,7 +54,7 @@ internal sealed partial class Lowering {
 
       // A value an earlier import folded is the constant it computes, which is static (#2754).
       if (this.Folded.TryGetValue(global.Name, out var computed) && ModuleState.Constant(type, computed) is { } folded) {
-        global.Global = new IrGlobal(global.Name, type, folded) { IsPublic = global.IsExported, Mutability = Handed(global) };
+        global.Global = new IrGlobal(global.Name, type, folded) { IsPublic = global.IsExported, Visibility = Visible(global), Mutability = Handed(global) };
         if (global.IsConstant)
           this._constantGlobals.Add(global.Global);
 
@@ -87,12 +87,12 @@ internal sealed partial class Lowering {
           IrTypeKind.Object => new IrNull(type),
           _ => null
         };
-        global.Global = new IrGlobal(global.Name, type, placeholder) { IsPublic = global.IsExported };
+        global.Global = new IrGlobal(global.Name, type, placeholder) { IsPublic = global.IsExported, Visibility = Visible(global) };
         this.Deferred.Add(new(global, initializer, [.. this._locals]));
         return;
       }
 
-      global.Global = new IrGlobal(global.Name, type, initializer) { IsPublic = global.IsExported, Mutability = Handed(global) };
+      global.Global = new IrGlobal(global.Name, type, initializer) { IsPublic = global.IsExported, Visibility = Visible(global), Mutability = Handed(global) };
       if (global.IsConstant)
         this._constantGlobals.Add(global.Global);
     } catch (Refusal refusal) {
@@ -128,6 +128,9 @@ internal sealed partial class Lowering {
   /// </summary>
   private bool IsInternal(IrType type)
     => type.IsVariant || type.ClassType is { } row && types.Classes.Values.Any(owner => owner.IsMade && owner.Ir == row) || type.Element is { } element && this.IsInternal(element);
+
+  /// <summary>Who may name a variable of the module: a private static field its class alone.</summary>
+  private static IrVisibility Visible(Variable global) => global.IsPrivate ? IrVisibility.Private : IrVisibility.Public;
 
   /// <summary>
   /// How an exported variable is handed out (#3783): a const, which nothing assigns again, read-only, so that a target names and writes it as

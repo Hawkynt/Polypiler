@@ -22,6 +22,9 @@ internal sealed class Candidate(string name, Node anchor, IFunction function) {
   /// <summary>The function itself.</summary>
   public IFunction Function { get; } = function;
 
+  /// <summary>Whether the function has a <c>$</c> in its name the source does not write: an accessor and a method of its class would share one (#4778), or a base class has a private member of the name (#4762).</summary>
+  public bool IsMoved { get; init; }
+
   /// <summary>Whether the function is a property of an object literal rather than a declaration.</summary>
   public bool IsProperty { get; init; }
 
@@ -200,6 +203,7 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
   }
 
   public List<Candidate> Collect(Program program) {
+    PrivateNames.Resolve(program);
     this.Escapes(program, null, null);
     this._errorNameObserved = ErrorNameObserved(program);
     // An exported table is no constant: an importer may store into it, as into any array it is given (#3783).

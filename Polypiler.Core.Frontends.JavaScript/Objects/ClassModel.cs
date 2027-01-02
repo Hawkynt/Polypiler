@@ -283,7 +283,10 @@ internal sealed class ClassModel(string name, Node declaration, IrClassType? lib
   /// <summary>The method in the IR of a member of the class or of a class it derives from.</summary>
   public static IrMethod MethodOf(Candidate member) => member.Class!.Methods[member];
 
+  /// <summary>The name of a method or an accessor of a key in the IR, as <see cref="IrName"/> but for a private one a base class has as well (#4762).</summary>
+  public static string MethodName(string key) => key.StartsWith('#') ? PrivateNames.MethodName(key) : key;
+
   /// <summary>The name of a key in the IR: a private <c>#name</c> is <c>_name</c>, the convention of C#.</summary>
-  public static string IrName(string key) => key.StartsWith('#') ? "_" + key[1..] : key;
+  public static string IrName(string key) => key.StartsWith('#') ? "_" + PrivateNames.Spelled(key)[1..] : key;
 
 }

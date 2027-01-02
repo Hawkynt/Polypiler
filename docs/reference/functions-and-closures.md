@@ -197,7 +197,7 @@ return x * x; }` or `delegate { … }`, is the lambda it spells to every pass.
 | --- | --- | --- |
 | `IrLambda` | `function (x) { … }`; `this` of a method as `var $self = this` | arrow function; an expression body for one `return` |
 | local function | `var f = function f(…) { … };` | `const f = (…) => …;` |
-| local function O0463 classified as capturing, declared at the top of its function | `function f(…) { … }`, a nested declaration | same |
+| local function O0463 classified as capturing, declared at the top of its function | `function f(…) { … }`, a nested declaration, `this` of a method as `$self` | same, `var $self = this` included (#4953) |
 | function of a scope O0463 lifted, capture-free | a function of the module | same |
 | `IrFunctionRef` | the function's name | same |
 | `IrBoundMethod` | `(function (o) { return function (a1) { return o.m(a1); }; })(receiver)` - never `bind` | `((o) => (a1) => o.m(a1))(receiver)` |

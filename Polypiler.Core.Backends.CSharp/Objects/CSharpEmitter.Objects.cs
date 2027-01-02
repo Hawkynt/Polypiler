@@ -80,7 +80,7 @@ public static partial class CSharpEmitter {
       var fields = type.Fields.Select(field => ((object)field, type.PropertyOf(field) is { } property ? (this.Auto(field) ? property.Name : "_" + property.Name) : field.Name)).ToList();
       var others = new List<(object Member, string Name)>();
       others.AddRange(type.Properties.Where(property => property.BackingField is null || !this.Auto(property.BackingField)).Select(property => ((object)property, property.Name)));
-      others.AddRange(type.Methods.Where(method => method.Kind == IrMethodKind.Method).Select(method => ((object)method, method.Name)));
+      others.AddRange(type.Methods.Where(method => method.Kind == IrMethodKind.Method).Select(method => ((object)method, this.BesideAccessors(method.Name))));
       others.AddRange(type.StaticFields.Select(global => ((object)global, global.Name[(type.Name.Length + 1)..])));
       if (type.Instance is { } instance)
         others.Add((instance, "Instance"));
@@ -98,6 +98,36 @@ public static partial class CSharpEmitter {
         names[property] = names[property.BackingField!];
 
       return this._classMembers[type] = names;
+    }
+
+    private Dictionary<string, string>? _besideAccessors;
+
+    /// <summary>
+    /// The name of a method: its own, or with underscores behind it where a class of the module has a property whose accessor the
+    /// compiler gives that name and the parameters of the method, <c>get_p()</c> or <c>set_p(v)</c> beside <c>p</c> (CS0082, #4778).
+    /// The name is one for the whole module, so a method and its overrides keep sharing it.
+    /// </summary>
+    private string BesideAccessors(string name) {
+      if (this._besideAccessors is null) {
+        var classes = this._module.Types.OfType<IrClassType>().ToList();
+        var functions = this._module.Functions.ToLookup(function => function.Name);
+        List<IrType> Taken(IrMethod method) => [.. functions[method.Function].Take(1).SelectMany(function => function.Parameters).Skip(method.IsStatic ? 0 : 1).Select(parameter => parameter.Type)];
+        bool Reserved(IrClassType type, IrMethod method) => type.Properties.Any(property
+          => method.Name == "get_" + property.Name && Taken(method).Count == 0
+          || method.Name == "set_" + property.Name && Taken(method) is [var value] && (value == property.Type || property.Setter is { } setter && Taken(setter) is [var stored] && value == stored));
+        var names = classes.SelectMany(type => type.Methods.Select(method => method.Name)
+          .Concat(type.Fields.Select(field => field.Name)).Concat(type.Properties.Select(property => property.Name))).ToHashSet();
+        this._besideAccessors = [];
+        foreach (var clash in classes.SelectMany(type => type.Methods.Where(method => method.Kind == IrMethodKind.Method && Reserved(type, method))).Select(method => method.Name).Distinct()) {
+          var free = clash + "_";
+          while (!names.Add(free))
+            free += "_";
+
+          this._besideAccessors[clash] = free;
+        }
+      }
+
+      return this._besideAccessors.GetValueOrDefault(name, name);
     }
 
     /// <summary>

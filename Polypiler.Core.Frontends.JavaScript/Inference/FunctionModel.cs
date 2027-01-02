@@ -226,6 +226,9 @@ internal sealed class Variable(string name, Node declaration, bool isParameter) 
   /// </summary>
   public bool IsExported { get; set; }
 
+  /// <summary>Whether the variable is a static field of a private name, <c>static #s</c>, which its class alone reads and writes (#4762).</summary>
+  public bool IsPrivate { get; init; }
+
   /// <summary>The global in the IR, once the variable of the module is lowered.</summary>
   public IrGlobal? Global { get; set; }
 

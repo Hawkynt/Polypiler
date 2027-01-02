@@ -34,7 +34,7 @@ public static partial class JavaScriptEmitter {
     /// <summary>The loops of variables of every pass whose variables the loop's own header declares.</summary>
     private readonly HashSet<IrFor> _headed = new(ReferenceEqualityComparer.Instance);
 
-    /// <summary>How many function expressions around the expression being written stand in for lambdas.</summary>
+    /// <summary>How many functions around the expression being written have a <c>this</c> of their own: function expressions and nested declarations, no arrow functions.</summary>
     private int _functionDepth;
 
     /// <summary>Whether a function expression of the method being written reads <c>this</c>.</summary>
@@ -198,7 +198,8 @@ public static partial class JavaScriptEmitter {
     private (JsExpression Node, bool Atomic) Lambda(IrLambda lambda, bool arrows) {
       var outer = this._taken.Keys.ToHashSet();
       var parameters = lambda.Parameters.Select(this.Declare).ToList();
-      ++this._functionDepth;
+      // An arrow function has the this around it.
+      this._functionDepth += arrows ? 0 : 1;
       JsExpression node;
       if (arrows && lambda.Body.Statements is [IrReturn { Value: { } value }])
         node = new JsArrowFunction(parameters, null, this.Value(value));
@@ -207,7 +208,7 @@ public static partial class JavaScriptEmitter {
       else
         node = new JsFunctionExpression(null, parameters, new JsBlock(this.Statements(lambda.Body)));
 
-      --this._functionDepth;
+      this._functionDepth -= arrows ? 0 : 1;
       foreach (var name in this._taken.Keys.Where(name => !outer.Contains(name)).ToList())
         this._taken.Remove(name);
 

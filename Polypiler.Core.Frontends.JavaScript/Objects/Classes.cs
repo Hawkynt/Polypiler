@@ -106,9 +106,9 @@ internal static class Classes {
   /// it, the key and the class of the hiding getter, a property of its own beside the one whose setter it may still override.
   /// </summary>
   private static string PropertyName(Candidate member)
-    => member.Member != MemberKind.Getter ? ClassModel.IrName(member.Key)
-      : member.Hides is not null ? $"{ClassModel.IrName(member.Key)}${member.Class!.Name}"
-      : member.Overrides is { } replaced ? PropertyName(replaced) : ClassModel.IrName(member.Key);
+    => member.Member != MemberKind.Getter ? ClassModel.MethodName(member.Key)
+      : member.Hides is not null ? $"{ClassModel.MethodName(member.Key)}${member.Class!.Name}"
+      : member.Overrides is { } replaced ? PropertyName(replaced) : ClassModel.MethodName(member.Key);
 
   /// <summary>The accessor of the virtual property of a field that a getter or a setter of a derived class overrides.</summary>
   private static IrMethod Accessor(ClassField field, MemberKind kind) => kind == MemberKind.Getter ? field.Getter! : field.Setter!;
