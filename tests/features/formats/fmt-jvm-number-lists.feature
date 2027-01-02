@@ -37,3 +37,15 @@ Feature: Lists of numbers on the JVM
     When it is translated to JVM bytecode
     Then java prints 1 for Run of an array of 1 and 2
     And the class of the module calls "copyOf"
+
+  Scenario: A list a counted loop fills is made with its size
+    Given the C# list method "static int Squares(int n) { var list = new List<int>(); for (var i = 0; i < n; i++) list.Add(i * i); return list.Count == 0 ? -1 : list[list.Count - 1]; }"
+    When it is translated to JVM bytecode
+    Then java prints "9801 -1" for Squares of 100 and 0
+    And the class of the module makes the list with its size
+
+  Scenario: A loop that may add nothing gives a list no size
+    Given the C# list method "static int Some(int n) { var list = new List<int>(); for (var i = 0; i < n; i++) if (i % 3 == 0) list.Add(i); return list.Count; }"
+    When it is translated to JVM bytecode
+    Then java prints "34" for Some of 100
+    And the class of the module makes the list without a size

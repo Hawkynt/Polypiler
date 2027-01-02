@@ -5,6 +5,7 @@ using Polypiler.Core.Backends.Jvm.ClassFile;
 using Polypiler.Core.IR;
 using Polypiler.Core.Legalize;
 using Polypiler.Core.Optimize;
+using Polypiler.Core.Optimize.Passes;
 using Polypiler.Core.Optimize.Target;
 
 namespace Polypiler.Core.Backends.Jvm;
@@ -94,7 +95,16 @@ public static partial class JvmEmitter {
     var legalized = LibraryLegalization.Lower(SequenceFusion.Run(LowerBlockValues(module)), implementations,
       (expression, calls) => floats(expression, calls) ?? ecma(expression, calls) ?? integers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
     // Last: O0030 knows the functions of its results by their calls.
-    return OperatorCalls.Run(IntegralFloatNarrowing.Run(legalized, IrType.I64, passes), passes);
+    return WithListSizes(OperatorCalls.Run(IntegralFloatNarrowing.Run(legalized, IrType.I64, passes), passes), passes ?? TargetPassOptions.Default);
+  }
+
+  /// <summary>
+  /// O0648 (#4941): a new list gets the number of elements a counted loop appends. It runs behind the passes of the
+  /// floats, since the counters of JavaScript are integers only then; a list that has its size keeps it.
+  /// </summary>
+  private static IrModule WithListSizes(IrModule module, TargetPassOptions passes) {
+    var sizes = new ReserveKnownSize();
+    return passes.Level == OptimizationLevel.None || passes.Disabled.Contains(sizes.Id) ? module : sizes.Run(module, _ => true, (_, _) => { });
   }
 
   /// <summary>The classfile version of Java 9, the first with <c>java.lang.invoke.VarHandle</c> (#2049).</summary>

@@ -18,13 +18,16 @@ public static partial class JvmEmitter {
     /// <summary>The list classes a checked loop runs over: only there does a write of an element count as a change.</summary>
     private readonly HashSet<string> _checkedNumberLists = new(StringComparer.Ordinal);
 
+    /// <summary>The list classes a list is made of with its size (O0648, #4941): only those have a constructor that takes one.</summary>
+    private readonly HashSet<string> _sizedLists = new(StringComparer.Ordinal);
+
     /// <summary>The arrays a list may keep (#3699), looked for when the first list is made of an array.</summary>
     private readonly Lazy<JvmOwnArrays> _ownArrays;
 
     /// <summary>Writes the class of every kind of list of numbers the module's classes name, after all of them.</summary>
     private void EmitNumberListClasses() {
       foreach (var (element, name) in this._names.NumberLists)
-        this.RegisterExtraClass(name, new NumberListClass(this._names, this._profile, element, name).Write(this._checkedNumberLists.Contains(name)));
+        this.RegisterExtraClass(name, new NumberListClass(this._names, this._profile, element, name).Write(this._checkedNumberLists.Contains(name), this._sizedLists.Contains(name)));
     }
 
   }
@@ -71,13 +74,14 @@ public static partial class JvmEmitter {
 
     /// <summary>The class: its fields, its factories and the methods of a list.</summary>
     /// <param name="countsWrites">Whether <c>set</c> counts as a change of the list.</param>
+    /// <param name="takesSize">Whether a list is made with room for a number of elements.</param>
     /// <returns>The class file.</returns>
-    public byte[] Write(bool countsWrites) {
+    public byte[] Write(bool countsWrites, bool takesSize) {
       this._writer.AddField(new(0, "items", this._array));
       this._writer.AddField(new(0, "size", "I"));
       this._writer.AddField(new(0, "modCount", "I"));
 
-      this.Constructors();
+      this.Constructors(takesSize);
       this.Static("of", $"({this._array})L{this._name};", ClassFileWriter.AccPublic | ClassFileWriter.AccVarargs, [this._arrayType], code => {
         code.EmitNew(this._name);
         code.EmitDup();
@@ -186,7 +190,7 @@ public static partial class JvmEmitter {
 
     // --------------------------------------------------------- Methods
 
-    private void Constructors() {
+    private void Constructors(bool takesSize) {
       void Fields(JvmCodeBuilder code, Action items) {
         code.EmitLoad(0, this._this);
         code.EmitInvoke(JvmOpcode.Invokespecial, "java/lang/Object", "<init>", "()V", 0);
@@ -195,13 +199,17 @@ public static partial class JvmEmitter {
         code.EmitField(JvmOpcode.Putfield, this._name, "items", this._array, this._arrayType);
       }
 
-      this.Method("<init>", "()V", ClassFileWriter.AccPublic, [this._this], code => {
+      void Empty(string descriptor, VType[] parameters, Action<JvmCodeBuilder> room) => this.Method("<init>", descriptor, ClassFileWriter.AccPublic, parameters, code => {
         Fields(code, () => {
-          code.EmitConstInt(FirstCapacity);
+          room(code);
           code.EmitNewPrimitiveArray(JvmTypeMapper.PrimitiveArrayType(this._type), this._array);
         });
         code.EmitReturn(JvmOpcode.Return);
       });
+
+      Empty("()V", [this._this], code => code.EmitConstInt(FirstCapacity));
+      if (takesSize)
+        Empty("(I)V", [this._this, VType.Int], code => code.EmitLoad(1, VType.Int));
       this.Method("<init>", $"({this._array})V", ClassFileWriter.AccPrivate, [this._this, this._arrayType], code => {
         Fields(code, () => code.EmitLoad(1, this._arrayType));
         code.EmitLoad(0, this._this);
@@ -472,6 +480,18 @@ public static partial class JvmEmitter {
         }
       }
 
+      /// <summary>Emits a new empty list, with room for the number of elements its operand gives (O0648, #4941).</summary>
+      private void EmitNewList(IrCollection operation, string list) {
+        var size = this.EvaluateBeforeConstruction(operation.Arguments);
+        this.Code.EmitNew(list);
+        this.Code.EmitDup();
+        foreach (var load in size)
+          load();
+        if (size.Count > 0)
+          this._owner._sizedLists.Add(list);
+        this.Code.EmitInvoke(JvmOpcode.Invokespecial, list, "<init>", size.Count > 0 ? "(I)V" : "()V", size.Count);
+      }
+
       /// <summary>Emits an operation on a list of numbers, held by the class <paramref name="list"/>.</summary>
       private void EmitNumberList(IrCollection operation, IrType type, string list) {
         var args = operation.Arguments;
@@ -481,9 +501,7 @@ public static partial class JvmEmitter {
         var arrayDescriptor = this.Names.Descriptor(array);
         var factory = $"({arrayDescriptor})L{list};";
         if (operation.Op == IrCollectionOp.ListNew) {
-          this.Code.EmitNew(list);
-          this.Code.EmitDup();
-          this.Code.EmitInvoke(JvmOpcode.Invokespecial, list, "<init>", "()V", 0);
+          this.EmitNewList(operation, list);
           return;
         }
 

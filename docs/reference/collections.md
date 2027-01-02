@@ -258,6 +258,7 @@ map or a set whose loops may change it, or whose slots are used again, is a tabl
 | IR | list of numbers | list of references |
 | --- | --- | --- |
 | `ListNew`, `ListOf`, `ListFromArray` | `new`, `of(T...)`, which keeps the array, `copyOf(T[])` of an array something else may name (below) | `new ArrayList()`, `add` |
+| `ListNew` with the number of elements a counted loop appends ([O0648](../optimizations/O0648-reserve-known-size.md), #4941) | `new` with an array of that length; the constructor is there only where it is called | `new ArrayList(n)` |
 | `ListGet`, `ListSet`, `ListAdd`, `ListInsert`, `ListRemoveAt`, `ListClear`, `ListCount` | `get`, `set`, `add`, `insert`, `removeAt`, `clear`, `size` | the methods of `ArrayList` |
 | `ListCopyToArray` | `toArray()` | a loop |
 | `ListIndexOfStrict` | `indexOf`, by `==` | `indexOf`, by `equals` |

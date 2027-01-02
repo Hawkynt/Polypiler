@@ -348,9 +348,7 @@ public static partial class JvmEmitter {
         var objType = VType.Object(this.Pool.AddClass("java/lang/Object"));
         switch (col.Op) {
           case IrCollectionOp.ListNew:
-            this.Code.EmitNew(this.Names.ReferenceInternalName(colType));
-            this.Code.EmitDup();
-            this.Code.EmitInvoke(JvmOpcode.Invokespecial, this.Names.ReferenceInternalName(colType), "<init>", "()V", 0);
+            this.EmitNewList(col, this.Names.ReferenceInternalName(colType));
             break;
           case IrCollectionOp.ListOf: {
             var listType = this.VTypeOf(colType);
