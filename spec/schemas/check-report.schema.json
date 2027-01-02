@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Hawkynt/Polypiler/spec/schemas/check-report.schema.json",
+  "title": "Check report",
+  "description": "What polypiler check --format json writes: the functions of a source with what was found out about each, and the reasons that keep some from being translated, those that block most functions first.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "from", "to", "summary", "reasons", "functions"],
+  "$defs": {
+    "count": { "type": "integer", "minimum": 0 }
+  },
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "from": { "type": "string", "minLength": 1 },
+    "to": { "type": ["string", "null"], "description": "The target language; null where only the import was checked." },
+    "summary": {
+      "description": "Null where the import of the source language names no function of a source it refuses.",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["functions", "translate", "refused", "notChecked"],
+          "properties": {
+            "functions": { "$ref": "#/$defs/count" },
+            "translate": { "$ref": "#/$defs/count" },
+            "refused": { "$ref": "#/$defs/count" },
+            "notChecked": { "$ref": "#/$defs/count" }
+          }
+        }
+      ]
+    },
+    "reasons": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["stage", "code", "message", "functions", "places"],
+        "properties": {
+          "stage": { "enum": ["frontend", "backend"] },
+          "code": { "type": "string", "pattern": "^PLY[0-9]{4}$" },
+          "message": { "type": "string" },
+          "functions": { "type": ["integer", "null"], "minimum": 0, "description": "How many functions the reason blocks; null where they are not counted." },
+          "places": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["file", "line", "column"],
+              "properties": {
+                "file": { "type": "string", "minLength": 1 },
+                "line": { "$ref": "#/$defs/count" },
+                "column": { "$ref": "#/$defs/count" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "functions": {
+      "type": ["array", "null"],
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "file", "line", "state", "reasons"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "file": { "type": ["string", "null"] },
+          "line": { "$ref": "#/$defs/count" },
+          "state": { "enum": ["translates", "refused", "not-checked"] },
+          "reasons": { "type": "array", "items": { "$ref": "#/$defs/count" }, "description": "The indices of its reasons in reasons." }
+        }
+      }
+    }
+  }
+}
