@@ -73,7 +73,7 @@ public static partial class GoEmitter {
 
       return operation.Op switch {
         IrHostOp.Open => this.Open(operation.File!, this.Expression(operation.Arguments[0]), operation.Type),
-        IrHostOp.Input => OnPath(GoHelpers.Input),
+        IrHostOp.Input => OnPath(this._streams == IrTextEncoding.Latin1 ? GoHelpers.InputBytes : GoHelpers.Input),
         IrHostOp.Read => OnFile("read"),
         IrHostOp.ReadLine => OnFile("readLine"),
         IrHostOp.WriteFile => OnFile("write"),

@@ -71,7 +71,7 @@ reference source (`Dictionary.Remove` links the freed entry as the new head of t
 
 | Kind | Operation | Value | Traps |
 | --- | --- | --- | --- |
-| list | `ListNew`, `ListFromArray`, `ListOf` (a list of the operands, for elements no array holds: objects, arrays; #1365), `ListCount`, `ListCopyToArray` | the list, its count, a new array | - |
+| list | `ListNew` (with the number of elements to make room for as an operand where O0648 gives it one; no program sees it), `ListFromArray`, `ListOf` (a list of the operands, for elements no array holds: objects, arrays; #1365), `ListCount`, `ListCopyToArray` | the list, its count, a new array | - |
 | list | `ListGet`, `ListSet`, `ListRemoveAt`; `ListInsert` (0 … count) | the element; nothing | `ArgumentOutOfRange` outside |
 | list | `ListAdd`, `ListClear` | nothing | - |
 | list | `ListRemoveLast` (`pop`) | an optional element, `null` for references, none when empty | - |
@@ -190,7 +190,7 @@ A list is a `std::vector`, by value where it has one name and as a `std::shared_
 and no call (#3502). A length compared with zero is `empty()`.
 
 A new list that a counted loop appends to is given its capacity in front of the loop (#3604):
-`list.reserve(data.size())`, `list.reserve((data.size() + 3) / 4)` for a step of 4. `CppReserves` asks for the
+`list.reserve(data.size())`, `list.reserve((data.size() + 3) / 4)` for a step of 4. `ListReserves` asks for the
 number of elements only where the counter ends at the length of an array, a view, a list or a string, at a
 constant up to 65536, literal or named, or at the smaller of two such, and where nothing leaves the loop early.
 A number the program is only given, a parameter, a variable or a field, is reserved where the body does nothing

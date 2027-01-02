@@ -96,6 +96,7 @@ internal static partial class CppHelpers {
   public const string ToRadix = "ply_to_radix";
   public const string ToUtf16 = "ply_to_u16";
   public const string ToUtf8 = "ply_to_utf8";
+  public const string ToBytes = "ply_to_bytes";
   public const string Widen = "ply_widen";
   public const string NumberText = "ply_number_text";
   public const string PlyTask = "PlyTask";
@@ -145,7 +146,7 @@ internal static partial class CppHelpers {
     StrReplaceAll, StrReplaceFirst, StrSplit, StrJoin, StrTrim, StrPad,
     AllUnits, AnyUnit, RegexTest,
     ListRemoveLast, ListRemoveLastRef, ListInsert, ListRemoveAt, ListTake, ListFront, Kept, ValueEquals, ListIndexOf, ListIndexOfEquals,
-    GenericCompare, FormatFloat, ToFixed, FixedNet, ToRadix, Widen, ToUtf16, ToUtf8,
+    GenericCompare, FormatFloat, ToFixed, FixedNet, ToRadix, Widen, ToUtf16, ToUtf8, ToBytes,
     HostRandom, HostSecureBytes, HostWallClock, HostMonotonicClock
   ];
 
@@ -1531,6 +1532,20 @@ internal static partial class CppHelpers {
         return out;
       }
       """, ["<cstddef>", "<cstdint>", "<string>", "<string_view>"]),
+
+    // A text as a standard stream of a byte per character takes it (#3977).
+    [ToBytes] = new("""
+      std::string ply_to_bytes(std::u16string_view text) {
+        std::string out;
+        out.reserve(text.size());
+        for (const char16_t unit : text) {
+          if (unit > 0xFF)
+            throw std::runtime_error("codec can't encode a character above 255");
+          out.push_back(static_cast<char>(unit));
+        }
+        return out;
+      }
+      """, ["<stdexcept>", "<string>", "<string_view>"]),
 
     // A text as the parsers of numbers read it, a unit per byte: white space above U+00FF is a no-break space, any other unit there a character of no number.
     [NumberText] = new("""

@@ -50,7 +50,7 @@ public static partial class JavaScriptFrontend {
           // A value and the same value or null are one kind: the copy for both takes the null, as two copies of one signature cannot (#2344).
           // A stated BigInt the calls pass Numbers and BigInts gets a copy per kind, a Number of any range being one (#2677).
           return (entry.Caller, entry.Call, Kinds: string.Join(",", entry.Call.Arguments.Select((argument, index) => model.Parameters.ElementAtOrDefault(index) is { } parameter && IsStatedBigInt(parameter)
-            ? StatedKind(argument, index) : Kind(Passed(inference.Of(argument), model.Parameters.ElementAtOrDefault(index)), fine))), Views: Views(inference, model, entry.Call));
+            ? StatedKind(argument, index) : Kind(Passed(inference.Of(argument), model.Parameters.ElementAtOrDefault(index)), fine))), Views: Views(inference, model, entry.Caller, entry.Call));
         })
         .ToList();
       if (model.IsPublic) {
@@ -122,13 +122,14 @@ public static partial class JavaScriptFrontend {
   private static bool StatedArray(Variable parameter) => parameter.Declared is { Kind: JsKind.Array, IsGrowable: false, IsView: false };
 
   /// <summary>
-  /// Which arguments of a call are views passed for an array JSDoc states that the function writes: a <c>v</c> for each, a <c>-</c> for
-  /// any other. One the function only reads takes a copy of the view instead, which nobody can tell from it (#2839). The inference has
-  /// to have entered the caller.
+  /// Which arguments of a call are views passed for an array JSDoc states that the function writes, or a copy of which could be told
+  /// from the view (#2675): a <c>v</c> for each, a <c>-</c> for any other, which takes a copy of the view instead (#2839). A
+  /// function that keeps the parameter past the call takes no view, which lives on the stack of the caller, and the call is refused
+  /// where it is lowered. The inference has to have entered the caller.
   /// </summary>
-  private static string Views(TypeInference inference, FunctionModel model, CallExpression call)
-    => new([.. call.Arguments.Select((argument, index) => model.Parameters.ElementAtOrDefault(index) is { } parameter && StatedArray(parameter) && !inference.OnlyReads(parameter)
-      && inference.Of(argument).Present.IsView ? 'v' : '-')]);
+  private static string Views(TypeInference inference, FunctionModel model, FunctionModel caller, CallExpression call)
+    => new([.. call.Arguments.Select((argument, index) => model.Parameters.ElementAtOrDefault(index) is { } parameter && StatedArray(parameter) && inference.Of(argument).Present.IsView
+      && (!inference.OnlyReads(parameter) || inference.KeepsNoReference(parameter) && inference.TellsCopy(caller, call, argument, parameter)) ? 'v' : '-')]);
 
   /// <summary>Whether a call of the file passes a view for a parameter (#2839).</summary>
   private static bool PassesView(TypeInference inference, List<FunctionModel> models, FunctionModel model, Variable parameter) {
@@ -199,7 +200,7 @@ public static partial class JavaScriptFrontend {
         .DistinctBy(entry => (entry.Caller, entry.Call))
         .Select(entry => {
           inference.Enter(entry.Caller);
-          return (entry.Caller, entry.Call, Views: Views(inference, model, entry.Call));
+          return (entry.Caller, entry.Call, Views: Views(inference, model, entry.Caller, entry.Call));
         })
         .Where(entry => entry.Views.Contains('v'))
         .ToList();
