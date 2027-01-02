@@ -1140,14 +1140,6 @@ public static partial class CppEmitter {
         this._locals[local] = name;
       }
 
-      var paramDecls = new List<string>(lambda.Parameters.Count);
-      foreach (var (local, _) in functions?.Members ?? []) {
-        var name = CppNaming.Free(functions!.Members.Count == 1 ? "self" : this._locals[local] + "_self", taken.Contains);
-        taken.Add(name);
-        this._locals[local] = name;
-        paramDecls.Add($"const auto& {name}");
-      }
-
       this._variableNames = [.. savedNames, .. taken];
       var captures = new List<string>();
       var hasThis = false;
@@ -1167,6 +1159,7 @@ public static partial class CppEmitter {
       }
 
       var usedLocals = CollectReferencedLocals(lambda.Body);
+      var paramDecls = functions is null ? [] : this.EmitFunctionParameters(functions, taken);
       var cellBinds = new System.Text.StringBuilder();
       foreach (var p in lambda.Parameters) {
         var pname = this._locals[p];

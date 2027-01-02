@@ -19,6 +19,20 @@ public static partial class CppEmitter {
         text.Append(Indent(indent)).Append(functions.IsNamed ? "" : "[[maybe_unused]] ").Append("const auto ").Append(this._locals[local]).Append(" = ").Append(this.EmitLambda(lambda, functions: functions)).Append(";\n");
     }
 
+    /// <summary>The parameters by which each of the functions is given all of them, whose names they have in its body.</summary>
+    private List<string> EmitFunctionParameters(CppRecursiveFunctions.Group functions, HashSet<string> taken) {
+      var parameters = new List<string>();
+      foreach (var (local, _) in functions.Members) {
+        var name = CppNaming.Free(functions.Members.Count == 1 ? "self" : this._locals[local] + "_self", taken.Contains);
+        taken.Add(name);
+        this._variableNames.Add(name);
+        this._locals[local] = name;
+        parameters.Add($"const auto& {name}");
+      }
+
+      return parameters;
+    }
+
     /// <summary>What the functions are called where the code being written stands: in one of them, the names of its parameters.</summary>
     private IEnumerable<string> NamesOf(CppRecursiveFunctions.Group functions) => functions.Members.Select(member => this._locals[member.Local]);
 
