@@ -548,6 +548,8 @@ internal sealed partial class KotlinLowerer {
       // The selectors of a list or a set alone; a map, an array or a string keeps the refusal of its own members.
       case "minOfOrNull" or "maxOfOrNull" or "firstNotNullOfOrNull" when others.Count == 0 && this.ProbedType(member.Receiver) is { } probed && (probed.IsOptional ? probed.Underlying! : probed) is { IsList: true } or { Kind: IrTypeKind.Set }:
         return this.Looping(member, call, lambda, others, expected);
+      case "reduce" or "reduceOrNull" when others.Count == 0:
+        return this.Looping(member, call, lambda, others, expected);
       // groupBy { key } and groupBy({ key }) { value } (#4), a callable reference standing for either lambda.
       case "distinctBy" when others.Count == 0:
         return this.DistinctBy(member, call, lambda, expected);
@@ -566,6 +568,7 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>The functions of the library <see cref="HigherOrder"/> inlines.</summary>
   private static readonly HashSet<string> _higherOrder = new(StringComparer.Ordinal) {
+    "reduce", "reduceOrNull",
     "let", "also", "run", "apply", "takeIf", "takeUnless", "forEach", "forEachIndexed", "map", "mapIndexed", "filter", "filterNot", "any", "all", "none", "count",
     "sumOf", "firstOrNull", "lastOrNull", "first", "last", "indexOfFirst", "indexOfLast", "maxOf", "minOf", "maxByOrNull", "minByOrNull", "maxBy", "minBy", "fold", "joinToString",
     "mapNotNull", "filterIndexed", "associateWith", "sortedBy", "sortedByDescending", "mapValues", "flatMap", "filterKeys", "filterValues", "associate", "groupBy", "associateBy", "distinctBy",
@@ -842,54 +845,12 @@ internal sealed partial class KotlinLowerer {
         result = new IrLocalRef(at);
         break;
       }
-      case "maxOf" or "minOf" or "maxByOrNull" or "minByOrNull" or "maxBy" or "minBy": {
-        // maxBy and minBy give the element itself and throw on an empty receiver, as maxOf does (#4196).
-        var by = name.EndsWith("OrNull", StringComparison.Ordinal);
-        var itself = name is "maxBy" or "minBy";
-        var type = Result([element]);
-        if (!type.IsInteger && !type.IsFloat)
-          throw Refuse(KotlinFrontend.Function, lambda, $"{name} of {this.Spelled(type)} values is outside the imported subset");
-
-        if (type.IsFloat)
-          throw Refuse(KotlinFrontend.Function, lambda, $"{name} of floating-point values, whose NaN Kotlin orders by its own rules, is outside the imported subset");
-
-        if (by && !element.IsOptionalUnderlying)
-          throw Refuse(KotlinFrontend.Function, call, $"{name} of {this.Spelled(element)} elements is outside the imported subset");
-
-        var best = this.NewLocal("best", type);
-        statements.Add(new IrDeclare(best, new IrConst(type, 0)));
-        var any = this.NewLocal("seen", IrType.Bool);
-        statements.Add(new IrDeclare(any, new IrConst(IrType.Bool, 0)));
-        // The element chosen so far, none before the first: minBy and maxBy unwrap it once the receiver had one.
-        IrLocal? chosen = null;
-        if (by || itself) {
-          chosen = this.NewLocal("chosen", IrType.Optional(element));
-          statements.Add(new IrDeclare(chosen, new IrNone(IrType.Optional(element))));
-          Mark(chosen);
-        }
-
-        var greater = name.StartsWith("max", StringComparison.Ordinal);
-        this.Each(member.Receiver, statements, (value, _, body) => {
-          var held = this.Held(value, isChar);
-          var key = this.Inline(lambda, name, [held], type, body)!;
-          var wide = type.Bits < 32 ? type.IsSigned ? IrType.I32 : IrType.U32 : type;
-          var better = new IrBinary(greater ? IrBinaryOp.Greater : IrBinaryOp.Less, Widen(new IrLocalRef(key), wide), Widen(new IrLocalRef(best), wide));
-          var take = new List<IrStmt> { new IrAssign(best, new IrLocalRef(key)), new IrAssign(any, new IrConst(IrType.Bool, 1)) };
-          if (chosen is not null)
-            take.Add(new IrAssign(chosen, new IrSome(held)));
-
-          body.Add(new IrIf(new IrBinary(IrBinaryOp.LogicalOr, new IrUnary(IrUnaryOp.LogicalNot, new IrLocalRef(any)), better), new IrBlock(take), null));
-        });
-        if (by) {
-          result = new IrLocalRef(chosen!);
-          break;
-        }
-
-        statements.Add(new IrIf(new IrUnary(IrUnaryOp.LogicalNot, new IrLocalRef(any)),
-          new IrBlock([new IrThrow(this.NewException(IrExceptionClass.KeyNotFoundException, "Collection is empty."))]), null));
-        result = chosen is null ? new IrLocalRef(best) : new IrUnwrap(new IrLocalRef(chosen)) { IsTested = true };
+      case "maxOf" or "minOf" or "maxByOrNull" or "minByOrNull" or "maxBy" or "minBy":
+        result = this.Extremes(member, call, lambda, element, Result([element]), isChar, statements);
         break;
-      }
+      case "reduce" or "reduceOrNull":
+        result = this.Reduced(member, call, lambda, element, isChar, statements);
+        break;
       case "minOfOrNull" or "maxOfOrNull": {
         // The least or greatest value of the selector, null for an empty collection; a NaN of a Double or a
         // Float is the result once met, as the min and max of kotlin.comparisons have it.

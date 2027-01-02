@@ -18,17 +18,18 @@ internal sealed partial class KotlinLowerer {
     "\u0660\u06F0\u07C0\u0966\u09E6\u0A66\u0AE6\u0B66\u0BE6\u0C66\u0CE6\u0D66\u0DE6\u0E50\u0ED0\u0F20\u1040\u1090"
     + "\u17E0\u1810\u1946\u19D0\u1A80\u1A90\u1B50\u1BB0\u1C40\u1C50\uA620\uA8D0\uA900\uA9D0\uA9F0\uAA50\uABF0\uFF10";
 
-  /// <summary><c>c.isDigit()</c>, <c>c.isWhitespace()</c>, <c>c.lowercaseChar()</c> and <c>c.uppercaseChar()</c>; <see langword="null"/> for any other member.</summary>
+  /// <summary><c>c.isDigit()</c>, <c>c.isWhitespace()</c>, <c>c.isISOControl()</c>, <c>c.lowercaseChar()</c> and <c>c.uppercaseChar()</c>; <see langword="null"/> for any other member.</summary>
   private IrExpr? CharFunction(string name, IrExpr receiver, KCall call) => (name, call.Arguments.Count, call.Trailing) switch {
     ("isDigit", 0, null) => new IrCall(this.DigitTest(), IrType.Bool, [receiver]),
     ("isWhitespace", 0, null) => new IrCall(this.WhitespaceTest(), IrType.Bool, [receiver]),
+    ("isISOControl", 0, null) => new IrCall(this.ControlTest(), IrType.Bool, [receiver]),
     ("lowercaseChar" or "uppercaseChar", 0, null) => this.Char(new IrCall(this.CharCased(name == "lowercaseChar"), IrType.U16, [receiver])),
     _ => null
   };
 
-  /// <summary><c>Char::isDigit</c> and <c>Char::isWhitespace</c> of the library: the lambda that calls it, or <see langword="null"/> for any other reference.</summary>
+  /// <summary><c>Char::isDigit</c>, <c>Char::isWhitespace</c> and <c>Char::isISOControl</c> of the library: the lambda that calls it, or <see langword="null"/> for any other reference.</summary>
   private (KLambda Lambda, IrFunctionType Type)? CharPredicateReference(KReference reference) {
-    if (reference is not { Receiver: KName { Name: "Char" } owner, Name: "isDigit" or "isWhitespace" } || this.Scope.Find(owner.Name) is not null || this._functions.ContainsKey(reference.Name))
+    if (reference is not { Receiver: KName { Name: "Char" } owner, Name: "isDigit" or "isWhitespace" or "isISOControl" } || this.Scope.Find(owner.Name) is not null || this._functions.ContainsKey(reference.Name))
       return null;
 
     var at = reference.At;
@@ -58,6 +59,12 @@ internal sealed partial class KotlinLowerer {
   /// <summary>The function of <c>isWhitespace</c> (<see cref="KotlinWhitespace"/>).</summary>
   private string WhitespaceTest() => this.Helper("char isWhitespace", IrType.Bool, [new IrLocal("unit", IrType.U16)],
     parameters => [new IrReturn(KotlinWhitespace(Local(parameters[0])))]);
+
+  /// <summary>The function of <c>isISOControl</c>: U+0000 to U+001F and U+007F to U+009F.</summary>
+  private string ControlTest() => this.Helper("char isISOControl", IrType.Bool, [new IrLocal("unit", IrType.U16)], parameters => {
+    var code = new IrConvert(IrType.I32, Local(parameters[0]));
+    return [new IrReturn(Binary(IrBinaryOp.LogicalOr, Binary(IrBinaryOp.Less, code, Integer(0x20)), Within(code, 0x7F, 0x9F)))];
+  });
 
   /// <summary>
   /// The function of <c>lowercaseChar</c> or <c>uppercaseChar</c>, the JDK's <c>Character.toLowerCase</c> and <c>toUpperCase</c>: a
