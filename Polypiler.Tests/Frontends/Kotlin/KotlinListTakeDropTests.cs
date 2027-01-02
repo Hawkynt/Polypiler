@@ -62,6 +62,17 @@ public sealed class KotlinListTakeDropTests {
   [TestCase("fun List<Int>.take(n: Long): Int = -1\nfun f(): String = \"\" + listOf(1, 2).take(1) + listOf(1, 2).take(1L)", "-1-1")]
   [TestCase("fun List<Int>.take(n: Int): Int = n * size\nfun f(): String = \"\" + listOf(\"a\", \"b\").take(1)", "[a]")]
   [TestCase("fun take(n: Int): Int = -n\nfun f(): String = \"\" + take(3) + listOf(1, 2).take(1)", "-3[1]")]
+  // The order of the operands (#4544, #4545, #4590), steps of an element (#4829), a sorted map (#4838) and compareTo (#4839).
+  [TestCase("fun f(): String { var n = 1; val xs = listOf(1, 2, 3, 4, 5); return xs.take(n++).toString() + n + xs.drop(n++) + n + xs.takeLast(--n) + xs.dropLast(n--) + n }", "[1]2[3, 4, 5]3[4, 5][1, 2, 3]1")]
+  [TestCase("fun f(): String { var n = 2; return listOf(n, n + 1, 5).take(n--).toString() + n }", "[2, 3]1")]
+  [TestCase("fun f(): String { val m = mutableListOf(1, 2, 3); return m.take(m[0]++).toString() + m + m.take(++m[0]) + m.takeLast(m[1]--) + m }", "[2][2, 2, 3][3, 2, 3][1, 3][3, 1, 3]")]
+  [TestCase("fun f(): String { var i = 1; val xs = listOf(1, 2, 3); return \"\" + (i++ in xs.take(i)) + i + (i in xs.take(i--)) + i + (i in xs.drop(i++)) + i }", "true2true1true2")]
+  [TestCase("var t = \"\"\nfun a(): Int { t += \"a\"; return t.length }\nfun b(): Int { t += \"b\"; return 2 }\nfun src(): List<Int> { t += \"s\"; return listOf(1, 2, 3) }\nfun f(): String = \"\" + (a() in src().take(b())) + t", "falsesba")]
+  [TestCase("var t = \"\"\nfun a(): Int { t += \"a\"; return t.length }\nfun b(): Int { t += \"b\"; return 2 }\nfun src(): List<Int> { t += \"s\"; return listOf(1, 2, 3) }\nfun f(): String = mapOf(a() to src().take(b()), a() + 5 to src().drop(b())).toString() + t", "{1=[1, 2], 9=[3]}asbasb")]
+  [TestCase("fun f(): String { var xs = listOf(1, 2, 3); fun c(): Int { xs = listOf(4, 5); return 1 }; return xs.drop(c()).toString() + xs }", "[2, 3][4, 5]")]
+  [TestCase("fun f(): String { var n = 1; val x: List<Int>? = null; val y: List<Int>? = listOf(1, 2, 3); return x?.drop(n++).toString() + n + y?.drop(n++) + n }", "null1[2, 3]2")]
+  [TestCase("fun f(): String { val m = mapOf(3 to \"c\", 1 to \"a\", 2 to \"b\").toSortedMap(); return m.keys.take(1).toString() + m.values.toList().drop(1) + listOf(1, 2, 3).take(5.compareTo(3) + 1) }", "[1][b, c][1, 2]")]
+  [TestCase("fun f(): String { val y = List<Int?>(4) { if (it == 1) null else it }; return y.drop(1).toString() + y.take(2) }", "[null, 2, 3][0, null]")]
   public void TakeAndDrop_HaveKotlinsMeaning(string source, string expected)
     => Assert.That(Run(source), Is.EqualTo(expected));
 
