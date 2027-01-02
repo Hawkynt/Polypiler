@@ -215,6 +215,8 @@ public static class CSharpSyntaxReader {
     IsPatternExpressionSyntax { Pattern: DeclarationPatternSyntax { Designation: SingleVariableDesignationSyntax name } declaration } test
       => new CsIsType(Read(test.Expression), new CsType(declaration.Type.ToString())) { Designation = name.Identifier.Text },
     BaseExpressionSyntax => new CsName("base"),
+    BinaryExpressionSyntax { RawKind: (int)SyntaxKind.AsExpression } cast
+      => new CsBinary(Read(cast.Left), "as", new CsName(cast.Right.ToString())) { BreakBefore = Apart(cast.Left.GetLastToken(), cast.OperatorToken) },
     BinaryExpressionSyntax binary => new CsBinary(Read(binary.Left), binary.OperatorToken.Text, Read(binary.Right)) { BreakBefore = Apart(binary.Left.GetLastToken(), binary.OperatorToken) },
     AssignmentExpressionSyntax assignment => new CsAssignment(Read(assignment.Left), assignment.OperatorToken.Text, Read(assignment.Right)),
     ConditionalExpressionSyntax choice => new CsConditional(Read(choice.Condition), Read(choice.WhenTrue), Read(choice.WhenFalse)) {
