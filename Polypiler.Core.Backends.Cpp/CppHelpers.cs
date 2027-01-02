@@ -72,6 +72,8 @@ internal static partial class CppHelpers {
   public const string StrCompare = "ply_str_cmp";
   public const string StrIndexOf = "ply_str_index_of";
   public const string StrLastIndexOf = "ply_str_last_index_of";
+  public const string UnitIndexOf = "ply_unit_index_of";
+  public const string UnitLastIndexOf = "ply_unit_last_index_of";
   public const string StrStartsWith = "ply_str_starts_with";
   public const string StrEndsWith = "ply_str_ends_with";
   public const string StrReplaceAll = "ply_str_replace_all";
@@ -142,7 +144,7 @@ internal static partial class CppHelpers {
     ViewOf, ViewSlice, ViewCopy, ViewTryCopy, ViewEqual, ViewReinterpret, ToVector, Fill,
     Pin, PtrLoad, PtrStore, PtrAdd,
     StrCodeUnitAt, CodePointAt, CodePointUnits, StrFromCodeUnits, StrOfCodeUnits, StrToCodeUnits, StrRepeat, StrSubstring, StrView,
-    StrCompare, StrIndexOf, StrLastIndexOf, StrStartsWith, StrEndsWith,
+    StrCompare, StrIndexOf, StrLastIndexOf, UnitIndexOf, UnitLastIndexOf, StrStartsWith, StrEndsWith,
     StrReplaceAll, StrReplaceFirst, StrSplit, StrJoin, StrTrim, StrPad,
     AllUnits, AnyUnit, RegexTest,
     ListRemoveLast, ListRemoveLastRef, ListInsert, ListRemoveAt, ListTake, ListFront, Kept, ValueEquals, ListIndexOf, ListIndexOfEquals,
@@ -1098,6 +1100,24 @@ internal static partial class CppHelpers {
         if (from < 0 || static_cast<std::size_t>(from) > s.size())
           throw std::out_of_range("index out of range");
         const auto pos = s.find(needle, static_cast<std::size_t>(from));
+        return pos == std::string::npos ? -1 : static_cast<std::int32_t>(pos);
+      }
+      """, ["<cstddef>", "<cstdint>", "<stdexcept>", "<string>"]),
+
+    [UnitIndexOf] = new("""
+      std::int32_t ply_unit_index_of(const std::string& s, char unit, std::int32_t from) {
+        if (from < 0 || static_cast<std::size_t>(from) > s.size())
+          throw std::out_of_range("index out of range");
+        const auto pos = s.find(unit, static_cast<std::size_t>(from));
+        return pos == std::string::npos ? -1 : static_cast<std::int32_t>(pos);
+      }
+      """, ["<cstddef>", "<cstdint>", "<stdexcept>", "<string>"]),
+
+    [UnitLastIndexOf] = new("""
+      std::int32_t ply_unit_last_index_of(const std::string& s, char unit, std::int32_t from) {
+        if (from < 0 || static_cast<std::size_t>(from) > s.size())
+          throw std::out_of_range("index out of range");
+        const auto pos = s.rfind(unit, static_cast<std::size_t>(from));
         return pos == std::string::npos ? -1 : static_cast<std::int32_t>(pos);
       }
       """, ["<cstddef>", "<cstdint>", "<stdexcept>", "<string>"]),

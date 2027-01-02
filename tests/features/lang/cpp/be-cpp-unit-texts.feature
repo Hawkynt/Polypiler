@@ -21,3 +21,22 @@ Feature: C++ has a character that is only compared as a number
     Then the C++ contains "string(1, "
     And the program prints "10" for 0
     And the program prints "21" for 1
+
+  Scenario Outline: A character is searched for without a text made of it
+    Given the C# class body "public static int F(int n) { var s = "abcabc"; var c = (char)(97 + n); return s.IndexOf(c) * 100 + s.LastIndexOf(c) * 10 + (s.Contains(c) ? 1 : 0); }"
+    When it is translated to C++ for "<profile>" and compiled with g++
+    Then the C++ does not contain "string(1, "
+    And the program prints "141" for 1
+    And the program prints "-110" for 3
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: A text of two characters is searched for as a text
+    Given the C# class body "public static int F(int n) { var s = "abcabc"; var t = "" + (char)(97 + n) + 'c'; return s.IndexOf(t, System.StringComparison.Ordinal); }"
+    When it is translated to C++ for "cpp/cpp20" and compiled with g++
+    Then the C++ contains "ply_str_index_of("
+    And the program prints "1" for 1

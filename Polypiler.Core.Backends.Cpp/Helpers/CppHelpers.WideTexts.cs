@@ -8,7 +8,7 @@ internal static partial class CppHelpers {
 
   /// <summary>The helpers that take or give strings of the module; those that write or read numbers keep to <c>std::string</c>.</summary>
   private static readonly HashSet<string> _textHelpers = new(StringComparer.Ordinal) {
-    StrCodeUnitAt, StrFromCodeUnits, StrOfCodeUnits, StrToCodeUnits, StrRepeat, StrSubstring, StrView, StrCompare, StrIndexOf, StrLastIndexOf,
+    StrCodeUnitAt, StrFromCodeUnits, StrOfCodeUnits, StrToCodeUnits, StrRepeat, StrSubstring, StrView, StrCompare, StrIndexOf, StrLastIndexOf, UnitIndexOf, UnitLastIndexOf,
     StrStartsWith, StrEndsWith, StrReplaceAll, StrReplaceFirst, StrSplit, StrJoin, StrTrim, StrPad, AllUnits, AnyUnit, RegexTest, GenericCompare
   };
 
@@ -23,6 +23,7 @@ internal static partial class CppHelpers {
     ("static_cast<char>(units[static_cast<std::size_t>(start + i)] & 0xFFu)", "static_cast<char16_t>(units[static_cast<std::size_t>(start + i)])"),
     ("static_cast<char>(unit & 0xFFu)", "static_cast<char16_t>(unit)"),
     ("static_cast<std::uint16_t>(static_cast<unsigned char>(c))", "static_cast<std::uint16_t>(c)"),
+    ("char unit,", "char16_t unit,"),
     ("for (char c : s)", "for (char16_t c : s)"),
     ("using PlyUnitSet = std::array<std::uint64_t, 4>;", "struct PlyUnitRange {\n  char16_t low;\n  char16_t high;\n};"),
     ("template <std::size_t Count, std::size_t Sets>", "template <std::size_t Count, std::size_t Ranges>"),

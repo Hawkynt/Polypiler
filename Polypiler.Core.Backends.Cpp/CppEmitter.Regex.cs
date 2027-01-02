@@ -47,7 +47,7 @@ public static partial class CppEmitter {
       var predicate = this.UnitPredicate(run.Units);
       // A text of one unit is in the class as its unit is.
       if (run.Least is null or 0 or 1 && intrinsic.Arguments[0] is IrIntrinsic { Op: IrIntrinsicOp.StrFromCodeUnit } text)
-        return $"{predicate}(static_cast<{(this._isWide ? "char16_t" : "char")}>({this.EmitAlone(text.Arguments[0])}))";
+        return $"{predicate}({this.Character(this.EmitAlone(text.Arguments[0]))})";
 
       if (run.Least is not { } least) {
         this.UseHelper(CppHelpers.AnyUnit);

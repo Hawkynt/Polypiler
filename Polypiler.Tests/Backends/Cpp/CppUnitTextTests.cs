@@ -25,6 +25,19 @@ public sealed class CppUnitTextTests {
   private static string Emitted(IrModule module, TargetPassOptions? passes = null)
     => string.Concat(CppEmitter.Emit(CppEmitter.Legalize(module, () => PrecomputedImplementations.Module, CppProfile.Cpp20, passes: passes), CppProfile.Cpp20).Select(file => file.Content));
 
+  private static IrModule CSharpModule(string members) => ImportCSharp("public static class C { " + members + " }");
+
+  [TestCase("public static int F(string s, char c) { return s.IndexOf(c); }", "ply_unit_index_of(s, static_cast<char16_t>(c), 0)", TestName = "searched: from the start")]
+  [TestCase("public static int F(string s, char c, int n) { return s.IndexOf(c, n); }", "static_cast<char16_t>(c), n)", TestName = "searched: from a place")]
+  [TestCase("public static int F(string s, char c) { return s.LastIndexOf(c); }", "ply_unit_last_index_of(", TestName = "searched: the last one")]
+  [TestCase("public static bool F(string s, char c) { return s.Contains(c); }", "s.find(static_cast<char16_t>(c)) != std::u16string::npos", TestName = "searched: whether there is one")]
+  [TestCase("public static bool F(byte b) { return \"abc\".Contains((char)b); }", "find(static_cast<char>(", TestName = "searched: a byte")]
+  public void OneUnit_IsSearchedForAsACharacter(string members, string expected) => Assert.That(Emitted(CSharpModule(members)), Does.Contain(expected).And.Not.Contain("string(1, "));
+
+  [Test]
+  public void ATextOfAnyLength_IsSearchedForAsAText()
+    => Assert.That(Emitted(CSharpModule("public static int F(string s, string t) { return s.IndexOf(t, System.StringComparison.Ordinal); }")), Does.Contain("ply_str_index_of(s, t, 0)").And.Not.Contain("ply_unit_index_of"));
+
   /// <summary>The bodies over a number <c>n</c>, and whether one still makes the text of a unit.</summary>
   private static readonly (string Name, string Body, bool MakesText)[] _bodies = [
     ("compared", "let r = 0; const d = new Uint8Array([47 + n, 48, 57, 58, 65 + n, 200]); for (let i = 0; i < d.length; i++) { const c = String.fromCharCode(d[i]); if (c >= '0' && c <= '9') r = r * 7 + d[i]; else if (c > 'A' || c < '0') r += 3; if (c !== 'B') r++; } return r;", false),
@@ -42,6 +55,8 @@ public sealed class CppUnitTextTests {
     ("sameName", "let r = 0; { const c = String.fromCharCode(65 + n); if (c > 'B') r += 1; } { const c = String.fromCharCode(70 - n); if (c > 'B') r += c.charCodeAt(0); } return r;", false),
     ("wide", "const c = String.fromCharCode(0xFFFD + n); let r = 0; if (c < 'A') r = 1; if (c > '\\u4e00') r += 2; return r * 100000 + c.charCodeAt(0);", false),
     ("walked", "let r = 0; for (const c of 'b7a' + n) if (c >= '0' && c <= '9') r = r * 10 + (c.charCodeAt(0) - 48); return r;", false),
+    ("searched", "let r = 0, used = ''; for (let i = 0; i < 6; i++) { const c = String.fromCharCode(65 + (i * n) % 7); if (used.indexOf(c) < 0 && 'ABCDEF'.includes(c)) used += c; r = r * 3 + used.lastIndexOf(c) + 'XYBA'.indexOf(c, 1); } return r * 10 + used.length;", false),
+    ("matchedWide", "const c = String.fromCharCode(0x4dff + n); return (/[\\u4e00-\\u4e02]/.test(c) ? 1 : 2) + (c < '\\u4e01' ? 4 : 8);", false),
     ("onePlace", "let t = ''; for (let i = 0; i < 9; i++) { const c = String.fromCharCode(60 + n + i); if (c < 'A') t = c + t; } return t.length * 1000 + (t.charCodeAt(0) || 0);", true),
     ("twoPlaces", "const a = []; for (let i = 0; i < 3; i++) { const c = String.fromCharCode(64 + n + i); if (c > 'B') { a.push(c); a.push(c); } } return a.join('').length;", true),
     ("inLoop", "const c = String.fromCharCode(64 + n); const a = []; if (c > 'A') for (let i = 0; i < 3; i++) a.push(c); return a.join('').length * 100 + c.charCodeAt(0);", true),
@@ -95,6 +110,8 @@ public sealed class CppUnitTextTests {
     sameName: 70 69 69 68 1 1
     wide: 265533 265534 265535 100000 100001 100002
     walked: 70 71 72 73 74 75
+    searched: 10921 10306 7565 6965 8625 7985
+    matchedWide: 6 5 9 9 10 10
     onePlace: 5064 4064 3064 2064 1064 0
     twoPlaces: 0 2 4 6 6 6
     inLoop: 64 65 366 367 368 369
@@ -112,6 +129,10 @@ public sealed class CppUnitTextTests {
       public static int Outside(int n) { var c = ((char)(66 + n)).ToString(); try { return c == "B" ? c[n] : c[n & 1]; } catch (IndexOutOfRangeException) { return -1; } }
       public static int Given(int n) { var c = ((char)n).ToString(); var r = c == "B" ? 1 : 0; return r + Twice(ref c) * 10 + c[1] * 100; }
       public static int Effect(int n) { _calls = 0; var l = ((char)Next(n)).ToString().Length; var c = ((char)Next(n)).ToString(); return l + _calls * 10 + (c == "C" ? 100 : 0); }
+      public static int First(int n) { var s = "abcabc\u00ff"; var c = (char)n; return s.IndexOf(c) * 100 + s.LastIndexOf(c) * 10 + (s.Contains(c) ? 1 : 0); }
+      public static int From(int n) { var s = "ABCABC"; try { return s.IndexOf('C', n & 7) * 10 + s.IndexOf((char)(n | 1), n & 7); } catch (Exception) { return -99; } }
+      public static int Empty(int n) { var s = ""; var c = (char)n; return s.IndexOf(c) * 100 + s.LastIndexOf(c) * 10 + (s.Contains(c) ? 1 : 0) + s.IndexOf(c, 0); }
+      public static int Wide(int n) { var s = "a\u0141\uffffA\u0141"; var c = (char)n; return s.IndexOf(c) * 100 + s.LastIndexOf(c) * 10 + (s.Contains(c) ? 1 : 0); }
       public static int Names(int n) { var r = 0; { var c = (char)(n + 1); r += c; } { var c = ((char)n).ToString(); r += c == "B" ? 1000 : c[0]; } return r; }
     }
     """;
@@ -121,6 +142,10 @@ public sealed class CppUnitTextTests {
     Outside: 66 -1 -1 132 -1 -1 -1
     Given: 20 120 6520 6621 6720 25520 6553520
     Effect: 21 21 121 21 21 21 21
+    First: -110 -110 -110 -110 -110 661 -110
+    From: 19 19 23 22 55 -99 -99
+    Empty: -111 -111 -111 -111 -111 -111 -111
+    Wide: -110 -110 331 -110 -110 -110 221
     Names: 1 3 131 1067 135 511 65535
     """;
 

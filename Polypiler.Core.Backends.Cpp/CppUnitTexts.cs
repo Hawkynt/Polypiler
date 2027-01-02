@@ -117,6 +117,8 @@ internal sealed class CppUnitTexts : CppMapper {
     // "A".charCodeAt(0) is a number.
     IrIntrinsic { Op: IrIntrinsicOp.StrLength, Arguments: [IrStrConst { Value: var text }] } => new IrConst(IrType.I32, text.Length),
     IrIntrinsic { Op: IrIntrinsicOp.StrCodeUnitAt, Arguments: [IrStrConst { Value: var text }, IrConst { Value: var index }] } when index >= 0 && index < text.Length => new IrConst(expression.Type, text[(int)index]),
+    IrIntrinsic { Op: IrIntrinsicOp.StrIndexOf or IrIntrinsicOp.StrLastIndexOf or IrIntrinsicOp.StrContains, Arguments: [var text, IrIntrinsic { Op: IrIntrinsicOp.StrFromCodeUnit, Arguments: [var unit] }, ..] } search
+      => search with { Arguments = [text, unit, .. search.Arguments.Skip(2)] },
     IrIntrinsic { Op: IrIntrinsicOp.StrEquals, Arguments: [var left, var right] } => Compared(IrBinaryOp.Equal, left, right),
     IrBinary { Op: >= IrBinaryOp.Equal and <= IrBinaryOp.GreaterOrEqual, Left: IrIntrinsic { Op: IrIntrinsicOp.StrCompareOrdinal, Arguments: [var left, var right] }, Right: IrConst { Value: 0 } } order => Compared(order.Op, left, right),
     _ => null
