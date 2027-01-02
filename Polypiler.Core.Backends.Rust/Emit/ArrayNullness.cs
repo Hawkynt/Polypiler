@@ -145,6 +145,7 @@ internal sealed class ArrayNullness {
     IrCollectionOp.ListAdd => [operation.Arguments[1]],
     IrCollectionOp.ListInsert or IrCollectionOp.ListSet => [operation.Arguments[2]],
     IrCollectionOp.ListOf => operation.Arguments,
+    IrCollectionOp.ListFromArray when operation.Arguments is [IrIntrinsic { Op: IrIntrinsicOp.ArrayOf } rows] => rows.Arguments,
     _ => []
   };
 
