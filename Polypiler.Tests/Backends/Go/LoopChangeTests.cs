@@ -10,15 +10,24 @@ namespace Polypiler.Tests.Backends.Go;
 
 /// <summary>
 /// Checked loops in Go (#4439): refused where a step may come behind a change of the collection, a plain loop where
-/// none does. <c>GoLookupSteps</c> runs <see cref="GoLoopCases"/> against .NET.
+/// none does; told by a variable where its own statements change the list (#4956). <c>GoLookupSteps</c> runs <see cref="GoLoopCases"/> and <see cref="GoToldLoopCases"/> against .NET.
 /// </summary>
 [TestFixture]
 public sealed class LoopChangeTests {
 
-  private static string[] Problems(string members)
-    => [.. GoEmitter.Check(PrototypeFixture.Import("S.cs", $"using System; using System.Collections.Generic; public class N {{ public int V; }} public static class S {{ {members} }}"), GoProfile.Default).Select(problem => problem.ToString())];
+  private static IrModule Imported(string members)
+    => PrototypeFixture.Import("S.cs", $"using System; using System.Collections.Generic; public class N {{ public int V; }} public static class S {{ {members} }}");
 
-  private static string[] InLoop(string body) => Problems($"private static void Grow(List<int> l) {{ l.Add(1); }} private static bool More(List<int> l) {{ l.Add(1); return true; }} public static int F(List<int> l, int n) {{ var s = 0; foreach (var x in l) {{ {body} }} return s + l.Count; }}");
+  private static string[] Problems(string members) => [.. GoEmitter.Check(Imported(members), GoProfile.Default).Select(problem => problem.ToString())];
+
+  private static string Text(string members) => string.Join('\n', GoFixtures.Translate(Imported(members)).Files!.Select(file => file.Content));
+
+  /// <summary>Whether a loop reckons with a change of its list: it is refused, or asks a variable before every step. Judged as it is written, before the optimizer.</summary>
+  private static bool Reckons(string members) => Problems(members) is { Length: > 0 } problems ? problems.Any(problem => problem.Contains("PLY2160", StringComparison.Ordinal)) : GoEmitter.Emit(Imported(members), GoProfile.Default).Any(file => file.Content.Contains("= plyNextIndex(", StringComparison.Ordinal));
+
+  private static string Method(string body) => $"private static void Grow(List<int> l) {{ l.Add(1); }} private static bool More(List<int> l) {{ l.Add(1); return true; }} public static int F(List<int> l, int n) {{ var s = 0; foreach (var x in l) {{ {body} }} return s + l.Count; }}";
+
+  private static string[] InLoop(string body) => Problems(Method(body));
 
   // Rows 1, 2 and 6.
   [TestCase("if (x > n) { l.Add(x); break; }", TestName = "Go checked loop: a change, then break")]
@@ -41,10 +50,85 @@ public sealed class LoopChangeTests {
   [TestCase("if (x > n) { try { l.Add(x); s /= n; } catch (DivideByZeroException) { s = 1; } }", TestName = "Go checked loop: a change in a try")]
   [TestCase("if (x > n) { l.Add(x); try { s /= n; } catch (DivideByZeroException) { s = 1; } break; }", TestName = "Go checked loop: a try between the change and the jump")]
   [TestCase("while (s < 5) { s++; l.Add(x); break; }", TestName = "Go checked loop: the break of an inner loop")]
-  [TestCase("if (More(l)) s++;", TestName = "Go checked loop: a change in a condition")]
   [TestCase("if (x > n) { s++; if (x > 9) l.Clear(); s += 2; }", TestName = "Go checked loop: two conditions deep and a step")]
   [TestCase("if (x > n) s++; else l.Clear();", TestName = "Go checked loop: in the other arm and a step")]
-  public void AStepBehindAChange_IsRefused(string body) => Assert.That(InLoop(body), Has.One.Items.And.All.Contain("PLY2160").And.All.Contain("a checked loop over a list<i32>"));
+  public void AStepBehindAChangeOfItsOwn_IsTold(string body) {
+    var text = Text(Method(body));
+    Assert.That(text, Does.Contain("for t, changed := 0, false; t < len(*l); t = plyNextIndex(t, changed) {"));
+    Assert.That(text, Does.Contain("changed = true").And.Not.Contain("== l {"), "the variable looped over needs no test");
+  }
+
+  [TestCase("if (More(l)) s++;", TestName = "Go checked loop: a change in a condition")]
+  [TestCase("if (x > n) Grow(l);", TestName = "Go checked loop: a change in a function")]
+  [TestCase("if (x > n) Grow(l); else l.Add(x);", TestName = "Go checked loop: a change in a function and one of its own")]
+  [TestCase("Action g = () => l.Add(x); if (x > n) g();", TestName = "Go checked loop: a change in a closure")]
+  [TestCase("l.Add(More(l) ? 1 : 2);", TestName = "Go checked loop: a change in the value of another")]
+  public void AStepBehindAChangeOfACall_IsRefused(string body) => Assert.That(InLoop(body), Has.One.Items.And.All.Contain("PLY2160").And.All.Contain("a checked loop over a list<i32>"));
+
+  [TestCase("private static List<int> Id(List<int> l) => l; public static int F(List<int> l) { foreach (var x in l) Id(l).Add(x); return l.Count; }", TestName = "Go checked loop: the list a call gives")]
+  [TestCase("public static IEnumerable<int> F(List<int> l) { foreach (var x in l) { l.Add(x); yield return x; } }", TestName = "Go checked loop: a change in an iterator")]
+  public void AChangeNoVariableTells_IsRefused(string members) => Assert.That(Problems(members), Has.Some.Contains("PLY2160"));
+
+  // A list that may be another one is asked for, one that is another one is not told of.
+  [TestCase("public static int F(List<int> l, List<int> r) { foreach (var x in l) r.Add(x); return r.Count; }", "if r == l {", TestName = "Go told loop: another parameter")]
+  [TestCase("private static List<int> _k = new List<int>(); public static int F(List<int> l) { foreach (var x in l) { _k.Add(x); _k.Add(1); } return 0; }", "if k == l {", TestName = "Go told loop: a global, two appends in one")]
+  [TestCase("private static List<int> _k = new List<int>(); public static int F(List<int> l) { foreach (var x in _k) l.Add(x); return 0; }", "if l == t {", TestName = "Go told loop: over a global")]
+  [TestCase("public static int F(List<int> l) { var k = l; foreach (var x in l) { l = new List<int>(); k.Add(x); } return 0; }", "if k == t {", TestName = "Go told loop: over a variable that gets another list")]
+  public void AListThatMayBeAnotherOne_IsComparedFirst(string members, string expected) => Assert.That(Text(members), Does.Contain(expected));
+
+  [Test]
+  public void ALoopOfAppends_KeepsItsPasses_WhereALoopIsTold() {
+    var text = Text("public static int F(List<int> l, int[] a, int n) { foreach (var x in l) { if (x == n) foreach (var y in a) l.Add(y); if (x == 3) for (var i = 0; i < a.Length; i++) l.Add(a[i]); } return l.Count; }");
+    Assert.That(text, Does.Not.Contain("a..."));
+    Assert.That(text.Split("changed = true"), Has.Length.EqualTo(3));
+  }
+
+  // Each change tells behind itself, where it was made.
+  [TestCase("l.Insert(1, n);", "*l = slices.Insert(*l, 1, n)\n\t\tchanged = true\n", "go1.27", TestName = "Go told loop: an insertion")]
+  [TestCase("l.Insert(1, n);", "(*l)[1:]...)...)\n\t\tchanged = true\n", "go1.18", TestName = "Go told loop: an insertion below 1.21")]
+  [TestCase("l.Clear();", "*l = (*l)[:0]\n\t\tchanged = true\n", "go1.27", TestName = "Go told loop: a clear")]
+  [TestCase("l.RemoveAt(0);", "*l = (*l)[1:]\n\t\tchanged = true\n", "go1.27", TestName = "Go told loop: the first element removed")]
+  [TestCase("l.RemoveAt(n);", "(*l)[n+1:]...)\n\t\tchanged = true\n", "go1.27", TestName = "Go told loop: an element removed")]
+  [TestCase("l[0] = n;", "(*l)[0] = n\n\t\tchanged = true\n", "go1.27", TestName = "Go told loop: a written element")]
+  [TestCase("l[0]++;", "(*l)[0]++\n\t\tchanged = true\n", "go1.27", TestName = "Go told loop: a counted element")]
+  public void AChange_TellsBehindItself(string body, string expected, string profile)
+    => Assert.That(string.Join('\n', GoEmitter.Emit(Imported($"public static int F(List<int> l, int n) {{ foreach (var x in l) {{ {body} }} return n; }}"), GoProfile.Parse(profile)).Select(file => file.Content)), Does.Contain(expected));
+
+  /// <summary>A change in a loop in a loop tells both, each of its own list.</summary>
+  [Test]
+  public void AChange_TellsEveryLoopAroundIt() {
+    var text = Text("public static int F(List<int> l, List<int> q) { var s = 0; foreach (var x in l) foreach (var y in q) { s += x * y; if (s > 9) l.Add(y); } return s; }");
+    Assert.That(text, Does.Contain("*l = append(*l, y)\n\t\t\t\tchanged = true\n\t\t\t\tif l == q {\n\t\t\t\t\tchanged2 = true\n"));
+  }
+
+  /// <summary>Boundary: an empty list loses no element, so nothing is told.</summary>
+  [TestCase(true)]
+  [TestCase(false)]
+  public void TheLastElementRemoved_TellsWhereThereIsOne(bool isRead) {
+    var (list, element, last) = (GoIr.L("l", IrType.List(IrType.Object(Item))), GoIr.L("x", IrType.Object(Item)), GoIr.L("v", IrType.Object(Item)));
+    var removal = new IrCollection(IrCollectionOp.ListRemoveLast, IrType.Object(Item), [GoIr.R(list)]);
+    IrStmt[] body = isRead ? [new IrDeclare(last, removal), new IrReturn(new IrIsNull(GoIr.R(last)))] : [new IrExprStmt(removal)];
+    var loop = new IrForEachCollection(GoIr.R(list), EnumerationMode.Checked, element, null, isRead ? new IrBlock([body[0], new IrIf(new IrIsNull(GoIr.R(last)), new IrBlock([body[1]]), null)]) : new IrBlock(body));
+    var function = GoIr.Function("f", IrType.Bool, [list], loop, new IrReturn(new IrConst(IrType.Bool, 0)));
+    var text = GoIr.Emit(new IrModule("M", [function]) { Types = [Item] });
+    Assert.That(text, Does.Match(@"if n := len\(\*l\); n > 0 \{\n(\t+\w+ = .*\n)?\t+\*l = \(\*l\)\[:n-1\]\n\t+changed = true\n\t+\}"));
+  }
+
+  private static readonly IrClassType Item = Defined();
+
+  private static IrClassType Defined() {
+    var type = new IrClassType("Item");
+    type.Define([new IrField("Value", IrType.I32, false)]);
+    type.DefineMembers([], [], [], []);
+    return type;
+  }
+
+  /// <summary>The handler of a class the trap is of knows its text where a loop may panic with it, and only there.</summary>
+  [TestCase("l.Add(x);", true)]
+  [TestCase("if (x > 3) { l.Add(x); break; }", false)]
+  [TestCase("s += x;", false)]
+  public void AHandler_KnowsThePanic(string body, bool knows)
+    => Assert.That(Text($"public static int F(List<int> l) {{ var s = 0; try {{ foreach (var x in l) {{ {body} }} }} catch (InvalidOperationException) {{ return -1; }} return s; }}").Contains("collection modified", StringComparison.Ordinal), Is.EqualTo(knows));
 
   // #4457: a collection nothing but its variable can reach is not the one the loop goes over.
   [TestCase("public static List<int> F(List<int> l) { var r = new List<int>(); foreach (var x in l) r.Add(x * 2); return r; }", TestName = "Go own collection: an append")]
@@ -66,7 +150,7 @@ public sealed class LoopChangeTests {
   [TestCase("private static int Grow(List<int> l) { l.Add(1); return 1; } public static List<int> F(List<int> l) { var r = new List<int>(); foreach (var x in l) r.Add(Grow(l)); return r; }", TestName = "Go own collection: the value changes the list")]
   [TestCase("public static List<int> F(List<int> l, List<int> r) { foreach (var x in l) r.Add(x); return r; }", TestName = "Go own collection: a parameter")]
   [TestCase("public static Dictionary<int, int> F() { var r = new Dictionary<int, int>(); r[1] = 1; foreach (var p in r) r[p.Value + 1] = p.Key; return r; }", TestName = "Go own collection: the map looped over")]
-  public void AChangeThatMayBeOfTheCollection_IsRefused(string members) => Assert.That(Problems(members), Has.Some.Contains("PLY2160"));
+  public void AChangeThatMayBeOfTheCollection_IsReckonedWith(string members) => Assert.That(Reckons(members));
 
   // #4465: a variable that only ever gets collections made on the spot holds none a parameter or another such variable does.
   private const string Cut = "if (part.Count == k) { all.Add(part); part = new List<int>(); } part.Add(x);";
@@ -100,7 +184,7 @@ public sealed class LoopChangeTests {
   [TestCase("public static List<List<int>> F(List<int> l, int k) { " + All + "var part = new List<int>(); if ((part = l).Count > k) all.Add(part); foreach (var x in l) { " + Cut + " } return all; }", TestName = "Go parts: the variable gets the parameter in an expression")]
   [TestCase("private static void G(ref List<int> l, List<int> o) { l = o; var r = new List<int>(); o.Add(1); foreach (var x in l) o.Add(x); } public static int F(List<int> l) { G(ref l, l); return l.Count; }", TestName = "Go parts: over a parameter by reference")]
   [TestCase("private static IEnumerable<List<int>> G() { var r = new List<int>(); r.Add(1); yield return r; r.Add(2); yield return r; } public static int F() { var s = 0; foreach (var q in G()) foreach (var x in q) foreach (var z in G()) s += z.Count; return s; }", TestName = "Go parts: an iterator changes the list it gave out")]
-  public void ACollectionTheLoopMayGoOver_IsRefused(string members) => Assert.That(Problems(members), Has.Some.Contains("PLY2160"));
+  public void ACollectionTheLoopMayGoOver_IsReckonedWith(string members) => Assert.That(Reckons(members));
 
   // #4479: an assignment makes a collection as a declaration does.
   // Rows 1 to 3.
@@ -128,7 +212,7 @@ public sealed class LoopChangeTests {
   [TestCase("public static int F(int n) { var s = 0; var t = new List<int>(); t.Add(n); var u = t; foreach (var x in u) { s += x; t.Add(x); } return s; }", TestName = "Go new collection: moved, and the second variable looped over")]
   [TestCase("public static int F(int n) { var s = 0; " + All + "var t = new List<int>(); for (var i = 0; i < n; ++i) { var u = t; all.Add(u); foreach (var x in all[0]) { s += x; u = t; u.Add(x); } } return s; }", TestName = "Go new collection: moved in a loop behind the one that made it")]
   [TestCase("public static List<List<int>> F(List<int> l, int k) { " + All + "var t = new List<int> { 1 }; var part = t; foreach (var x in part) { all.Add(part); t.Add(x); } return all; }", TestName = "Go new collection: moved and changed by its first name")]
-  public void ACollectionTheAssignmentDoesNotReach_IsRefused(string members) => Assert.That(Problems(members), Has.Some.Contains("PLY2160"));
+  public void ACollectionTheAssignmentDoesNotReach_IsReckonedWith(string members) => Assert.That(Reckons(members));
 
   // #4482: parameters every call gives two collections for, and changes a called function makes through a parameter.
   private const string Put = "private static void Put(List<int> o, int x) { o.Add(x); if (x > 9) o.Add(0); } ";
@@ -176,7 +260,7 @@ public sealed class LoopChangeTests {
   [TestCase("public static int F(int n) { " + Two + "void Emit(int x) { run.Add(x); } void Flush() { foreach (var x in run) Emit(x); } Flush(); return o.Count; }", TestName = "Go apart: a closure fills the one looped over")]
   [TestCase("public static int F(int n) { " + Two + "List<int> Both() => n > 3 ? run : o; void Emit(int x) { Both().Add(x); } void Flush() { foreach (var x in run) Emit(x); } Flush(); return o.Count; }", TestName = "Go apart: a closure fills one of both")]
   [TestCase("private static IEnumerable<int> G(List<int> o) { yield return 1; o.Add(2); yield return 3; } public static int F(int n) { " + Two + "void Emit(int x) { o.Add(x); } void Flush() { foreach (var x in run) { Emit(x); foreach (var y in G(run)) n += y; } } Flush(); return o.Count; }", TestName = "Go apart: a closure, and an iterator that changes the one looped over")]
-  public void AListTheLoopMayGoOverInAHelper_IsRefused(string members) => Assert.That(Problems(members), Has.Some.Contains("PLY2160"));
+  public void AListTheLoopMayGoOverInAHelper_IsReckonedWith(string members) => Assert.That(Reckons(members));
 
   // #4521: what a function returns that makes a collection at every call is made on the spot.
   [TestCase("private static List<int> Copy(List<int> l) { var r = new List<int>(); foreach (var x in l) r.Add(x); return r; } public static List<int> F(List<int> l) { var r = Copy(l); foreach (var x in l) r.Add(x); return r; }", TestName = "Go maker: a copy by a helper")]
@@ -198,7 +282,7 @@ public sealed class LoopChangeTests {
   [TestCase("private static List<int> Made(int n) => n > 0 ? Made(n - 1) : new List<int>(); public static List<int> F(List<int> l) { var r = Made(1); foreach (var x in l) r.Add(x); return r; }", TestName = "Go maker: calls itself")]
   [TestCase("private static List<int> One(int n) => new List<int> { n }; public static List<int> F(List<int> l) { var r = One(1); foreach (var x in r) r.Add(x); return r; }", TestName = "Go maker: the loop goes over it")]
   [TestCase("private static List<int> One(int n) => new List<int> { n }; public static List<int> F(List<int> l) { var r = One(1); var q = r; foreach (var x in q) r.Add(x); return r; }", TestName = "Go maker: the loop goes over it by another name")]
-  public void AChangeOfWhatAnyOtherFunctionReturned_IsRefused(string members) => Assert.That(Problems(members), Has.Some.Contains("PLY2160"));
+  public void AChangeOfWhatAnyOtherFunctionReturned_IsReckonedWith(string members) => Assert.That(Reckons(members));
 
   // A loop that counts asks for the collection itself, not for one it goes over.
   [TestCase("for (var i = 0; i < r.Count; ++i) r[i] = 0;", "[i] = 0", TestName = "Go own collection: a counted loop that stores")]

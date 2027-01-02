@@ -1,6 +1,7 @@
 using System.Linq;
 using NUnit.Framework;
 using Polypiler.Backends.Testing;
+using Polypiler.Core.IR;
 using Polypiler.Prototype.Testing;
 
 namespace Polypiler.Tests.Backends.Go;
@@ -50,6 +51,16 @@ public sealed class MethodValueTests {
   [TestCase("static", "A")]
   public void AMethodOfAStringThatMayBeNull_TakesAPointer(string modifier, string owner)
     => Assert.That(GoIr.Emit(GoMethodValueCases.OfANullString(modifier, owner)), Does.Contain(") func(*string) bool {").And.Contain("(s2 *string) bool {"));
+
+  /// <summary>A function value is none where a place holds none (#4958); a function named or written there is always one.</summary>
+  [Test]
+  public void AFunctionValue_IsAskedForNull() {
+    var type = IrType.Function(IrType.I32, IrType.I32);
+    var (held, taken) = (GoIr.L("held", type), GoIr.L("v", IrType.I32));
+    string Tested(IrExpr value) => GoIr.Emit(GoIr.Returning(IrType.Bool, [held], new IrIsNull(value)));
+    Assert.That(Tested(GoIr.R(held)), Does.Contain("return held == nil\n"));
+    Assert.That(Tested(new IrLambda(type, [], [taken], [], GoIr.Block(new IrReturn(GoIr.R(taken))))), Does.Contain("return false\n"));
+  }
 
   /// <summary>Go calls a closure in front of the reads beside it, so what it may write is read before (#3718).</summary>
   [TestCase("public static int F(int n) { int x = n; Func<int> g = () => { x = 9; return 1; }; return H(x + 1, g()); }", ":= x + 1\n")]

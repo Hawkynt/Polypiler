@@ -176,6 +176,7 @@ shortest is `BoxIntG`, the other `BoxIntG2` (#4923). A module called `main` is t
 | interface (#3628) | `type IBlock interface { … }`, the interfaces it extends embedded, the accessors of a property `Id()` and `SetId(v)`; one without methods is `interface{}`. A value is the pointer to the object's own class, or `nil`; [below](#interfaces) |
 | call through an interface (#3628) | `b.Pack(x)`, which panics for `nil` as the IR traps; `plyNotNilIBlock(b).Pack(next())` where an argument calls something, since Go evaluates it first |
 | call through an interface of a method the class of the receiver has (#3653) | the call of that method: `r.Dispose()` |
+| null test of a function value (#4958) | `f == nil`; `false` for a function named or a closure written in the test |
 | method as a function value (#3714) | Go's method value, `twice(a.add, n)` for `Twice(this.Add, n)`: it holds the object the receiver was when the value was made. Of a virtual method the one that selects the body, of a static one the function. `plyNotNilAdder(a).add` where the receiver may be `nil`, since Go panics for a pointer only where the method reads the object; for a `nil` interface it panics itself |
 | async function (#3725), [every task awaited where it is made](../reference/async.md) | a function that blocks, `func Run(n int32) int32`; `await F(x)` is `f(x)`, a fault a panic. `Task.CompletedTask` is nothing, `Task.FromResult(v)` is `v`, `Task.WhenAll(F(a), G(b))` is `[]int32{f(a), g(b)}`, without goroutines: .NET runs these calls one after the other too. Where an argument may trap behind a call that may fault, the arguments stand in variables in front; one that writes more than a local there is `PLY2170` |
 | object where an interface is expected (#3628) | the object itself, `x.Object().(IBlock)` of a class others derive from; through `plyLzAsIBlock(x)` where the value may be `nil`, whose pointer in an interface would not equal `nil` |
@@ -793,12 +794,30 @@ Nothing a loop calls changes a collection only its own function has, a function 
 included (#4924): the variable only ever gets collections made on the spot, no closure captures it, and the function uses it for
 operations and loops alone. So `foreach (var f in handlers) s += f(s);` over `var handlers = new List<Func<int, int>> { … }` is a `range`.
 
-One call `flush(&l, &l)` anywhere in the module, or a public `Flush`, and the loop is `PLY2160`.
+One call `flush(&l, &l)` anywhere in the module, or a public `Flush`, and the loop asks for its list as below.
 A loop that counts up to a length, a key that is looked up and an operand that is read first may be of that very
 collection, so for them its changes count.
 
 .NET's checked loop traps at the step behind a change of the list, by a count of the changes a slice does not
-have: a loop that may take one is `PLY2160`. Where the statements from the change to the end of their block end in
+have. Where the statements of the body make every change the loop may see, they tell it (#4956,
+`Writing/GoEmitter.WatchedLoops.cs`), with a test where the list may be another one:
+
+```go
+for t, changed := 0, false; t < len(*l); t = plyNextIndex(t, changed) {
+	x := (*l)[t]
+	if x == n {
+		*r = append(*r, x)
+		if r == l {
+			changed = true
+		}
+	}
+}
+```
+
+`plyNextIndex` panics with `collection modified`, which `catch (InvalidOperationException)` takes, behind the last
+element as well. What changes nothing tells nothing: an index outside, the last element of an empty list. A loop of
+appends in such a body keeps its passes. Where a function, a closure or the consumer of an iterator may make the change, or a
+change names its list by a call, the loop is `PLY2160`. Where the statements from the change to the end of their block end in
 `break`, `return` or `throw`, with no `continue` and no `try` among them, no step comes, and the loop is `range`:
 
 ```go

@@ -51,6 +51,7 @@ public static partial class GoEmitter {
       this._shared.Clear();
       this._made.Clear();
       this._private.Clear();
+      this._watches.Clear();
       this._slices.Clear();
       this._handedOver.Clear();
       this._found.Clear();
@@ -369,7 +370,7 @@ public static partial class GoEmitter {
           return [new GoExprStmt(Call(Member("fmt", "Println"), this.Expression(this.MayBeNull(line.Value) ? new IrCoalesce(this.Nullable(line.Value), new IrStrConst("")) : line.Value)))];
         case IrIf conditional:
           return this.If(conditional, ends);
-        case IrWhile or IrFor when this.AppendRange(statement) is { } range:
+        case IrWhile or IrFor when !this.AreWatched([statement]) && this.AppendRange(statement) is { } range:
           return [range];
         case IrWhile loop:
           return this.While(loop.Condition, loop.Body, null);
@@ -817,14 +818,14 @@ public static partial class GoEmitter {
           return false;
       }
 
-      if (declare && (this.AppendAll(local, initializer, condition, body, step) ?? this.AppendRange(local, initializer, condition, body, step)
+      if (declare && !this.AreWatched(body) && (this.AppendAll(local, initializer, condition, body, step) ?? this.AppendRange(local, initializer, condition, body, step)
         ?? this.CopyAll(local, initializer, condition, body, step)) is { } whole) {
         output.Add(whole);
         return true;
       }
 
       // The assignment stays, and the loop is written on its own.
-      if (!declare && this.AppendRange(statements[index + 1]) is not null)
+      if (!declare && !this.AreWatched(body) && this.AppendRange(statements[index + 1]) is not null)
         return false;
 
       // The last statement of a while may read a variable of the body, which the clause of the loop does not see.

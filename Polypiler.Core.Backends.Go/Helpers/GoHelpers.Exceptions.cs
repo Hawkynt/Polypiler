@@ -32,6 +32,9 @@ internal static partial class GoHelpers {
   /// <summary>The name of the helper that gives the address of an element of a list and panics outside it, in a module that tells an index outside a list from one outside an array (#4753).</summary>
   public const string At = "plyAt";
 
+  /// <summary>The next index of a loop over a list, or the panic where its body changed the list (#4956).</summary>
+  public const string NextIndex = "plyNextIndex";
+
   /// <summary>The name of the helper that gives a word of a list of bytes as <see cref="At"/> gives an element.</summary>
   public const string Part = "plyPart";
 
@@ -79,6 +82,14 @@ internal static partial class GoHelpers {
       		panic("{{ArgumentOutOfRange}}")
       	}
       	return &(*list)[index]
+      }
+      """,
+    NextIndex => $$"""
+      func plyNextIndex(index int, changed bool) int {
+      	if changed {
+      		panic("{{CollectionModified}}")
+      	}
+      	return index + 1
       }
       """,
     Part => $$"""

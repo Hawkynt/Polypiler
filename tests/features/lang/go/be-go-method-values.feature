@@ -36,6 +36,17 @@ Feature: Go backend: methods as function values
       | go1.18  |
       | go1.27  |
 
+  Scenario Outline: A class asks whether it was given a function
+    Given a JavaScript class that asks whether it was given a function
+    When it is translated to Go for "<profile>"
+    Then the package contains "if each == nil {"
+    And every call gives what node gives
+
+    Examples:
+      | profile |
+      | go1.18  |
+      | go1.27  |
+
   Scenario: A function that never gives null is a string to its callers
     Given the C# source "public static class S { private static string Maybe(int n) => n > 0 ? "m" : null; private static string Name(int n) => "a" + n; public static int F(int n) { System.Func<int, string> f = Maybe; if (n > 2) f = Name; return f(n).Length; } public static string G(int n) { if (n > 3) n -= 3; return Name(n); } }"
     When it is translated to Go for "go1.27"

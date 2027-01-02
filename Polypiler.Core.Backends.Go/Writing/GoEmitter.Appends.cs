@@ -34,7 +34,7 @@ public static partial class GoEmitter {
 
     /// <summary>The same of a loop over a list that sees the elements added to it: <c>for (const x of a) l.push(x)</c>.</summary>
     private GoStmt? AppendAll(IrForEachCollection loop)
-      => loop.Mode != EnumerationMode.Checked && IsPath(loop.Collection) && Appended(loop.Body.Statements) is (var target, IrLocalRef { Local: var value }) && value == loop.Element
+      => loop.Mode != EnumerationMode.Checked && !this.AreWatched(loop.Body.Statements) && IsPath(loop.Collection) && Appended(loop.Body.Statements) is (var target, IrLocalRef { Local: var value }) && value == loop.Element
         ? this.AppendAll(target, loop.Collection)
         : null;
 
@@ -141,6 +141,7 @@ public static partial class GoEmitter {
         : this.ListOperands([list, .. values.Select(pair => pair.Value)]);
       output.AddRange(this._prelude);
       output.Add(Become(operands[0], new GoCall(Name("append"), [Items(operands[0]), .. operands[1..]])));
+      output.AddRange(this.Told((IrCollection)((IrExprStmt)appends[0]).Expression));
       this._prelude = saved;
     }
 

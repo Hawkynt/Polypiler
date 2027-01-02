@@ -230,6 +230,23 @@ internal static class GoMethodValueCases {
     };
   }
 
+  /// <summary>A class of JavaScript that asks whether it was given a function (#4958).</summary>
+  public const string Asked = """
+    class Checked {
+      /** @param {function(int32): int32} each */
+      constructor(each) { if (each === null) throw new Error("each"); this.each = each; }
+      /** @param {int32} v @returns {int32} */
+      feed(v) { return this.each(v); }
+    }
+    /** @param {int32} n @returns {int32} */
+    export function made(n) { const c = new Checked(x => (x * 2) | 0); return c.feed(n); }
+    /** @param {int32} n @returns {int32} */
+    export function none(n) { try { const c = new Checked(null); return c.feed(n); } catch (e) { return 7; } }
+    """;
+
+  /// <summary>The calls of <see cref="Asked"/> and what node gives.</summary>
+  public static IReadOnlyList<(PrototypeCall Call, string Value)> AskedCalls { get; } = [(new PrototypeCall("made", [3]), "6"), (new PrototypeCall("made", [0]), "0"), (new PrototypeCall("none", [3]), "7")];
+
   private static IEnumerable<PrototypeCall> Of(string method, params int[] arguments) => arguments.Select(argument => new PrototypeCall(method, [argument]));
 
 }
